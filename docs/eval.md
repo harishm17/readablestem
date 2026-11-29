@@ -3131,7 +3131,8 @@ answers replayed; pipeline 0.5.24, no reader changed; the student page). On
 | pages `why` `xjoin` | 5 | 4 |
 | pages `why` `entries_joined` | 17 | 15 |
 | pages `why` `lost` | | 30 |
-| `found_under_half`, `stamp_in_text`, `numbers_out_of_order` | 1 each | 1 each |
+| `found_under_half` | 1 | 0 |
+| `stamp_in_text`, `numbers_out_of_order` | 1 each | 1 each |
 
 Of the pages that change `right`, 21 become right (17 had a moved block the stream tests
 scored, 4 a block with a formula counted `broken`; none loses a block) and 9 that were right
@@ -3141,7 +3142,8 @@ glossary terms that the output splits over two elements, which the scorer does n
 built: one document). Of the 112 blocks version 6 called lost, 92 are lost in version 7: 79
 are not in the output, 7 are elsewhere in the document, 3 on a page next to the one that
 needs them and 3 are the glossary terms. On the pipeline's elements: 210 pages right (190),
-163 faultless (149), 27 lost blocks (44), 57 moved (51), 2 pages `lost`.
+163 faultless (149), 27 lost blocks (44), 57 moved (51), 2 pages `lost`. Documents with every
+gold page right: 32 of 60 (21).
 
 On the corpus (34 uploads, 62 pages; the 13 uploads whose files this machine does not hold
 are not replayed here, so the corpus figures are those of the same 34 as the record): 56
