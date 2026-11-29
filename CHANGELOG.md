@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased: entries at a column break stay separate entries
+
+- A paragraph cut by a column break is joined again when its first part does not end a sentence
+  and the next block starts higher in lower case. An index entry ends in its page number and a
+  key term starts with a bold term, so the last entry of a column was joined to the first of the
+  next (`eclipsing binary 604` and `ecliptic 35, 37` as one paragraph; the last key term of a
+  column and the first of the next as one definition). An index page's line that ends in a page
+  number, and two blocks that each start with a bold term, are no longer joined this way
+  (`pipeline/layout/entries.py`, `pipeline/layout/page.py`).
+- On `layout-dev-1` (answers replayed, no recorded answer missed): 194 of 267 pages right (186),
+  147 with no fault (141), `entries_joined` on 9 pages (17). 9 pages change and 8 become right: the
+  13 index joins were on 9 pages of 9 documents (8 OpenStax books and 1 self-made index; 6 of the
+  pages become right), and 2 key-term joins on 2 pages of 2 OpenStax books (both right). No page is made wrong; found, lost, moved, broken, furniture and merged do not
+  move. `cut` goes from 325 to 328: the scorer counts a term and its definition (`dt`, `dd`) as
+  a cut block, and on 3 pages an entry that was glued into the entry above is now one `dt` and
+  one `dd` like its neighbors. The corpus record (91 pages, 84 right) is the same page by page.
+- Not changed: 9 pages still count `entries_joined`. Five of them are not read wrong: the
+  scorer's gold gives the wrapped second line of an entry a unit of its own, or a repeated short
+  word is matched to the wrong place (5 OpenStax pages, 7 places). One document, a self-made
+  index, reads a letter heading ("A") with the first entry (3 places); another reads two index
+  pages as a table (2 places); one self-made glossary splits a bold term in the middle of a name.
+  Each is one document, not built.
+
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
 - `PIPELINE_VERSION` is 0.5.24 and `RENDER_VERSION` stays 11. The flag policy is on again in the

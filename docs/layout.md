@@ -730,7 +730,16 @@ changed nothing in production.
     glossary: the line before it ends short of the right edge by a size and a half, because a
     line that runs to the edge is a paragraph going on, under a heading or the last page's
     tail, with its first line indented), or when both open with a section number or a bold
-    term.
+    term. Entries at a column break stay apart (`page._merge_column_continuations`, which joins a
+    paragraph cut by a column break when the first part does not end a sentence and the next
+    block starts higher in lower case): on an index page the first part ends its entry when its
+    last line ends in a page number (`entries.ends_entry`), and two blocks that each start with
+    a bold term are two entries (`entries.are_entries`). On `layout-dev-1` (pipeline 0.5.24,
+    answers replayed) the first guard removes 13 joins on 9 index pages of 9 documents (6 of
+    the pages become right, 3 still count a scorer fault below) and the second 2 joins of key
+    terms on 2 pages of 2 documents (both become right): 186 to 194 pages right,
+    `entries_joined` 17 to 9 pages. The 9 that remain are mostly not made by the reader: see the
+    changelog.
 12. Numbered runs, the reordering only: where a run of six or more numbered labels is out of
     sequence, the column-by-column reading is used if it makes the run consecutive.
 
