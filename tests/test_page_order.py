@@ -171,6 +171,37 @@ def test_a_model_block_of_a_question_and_its_options_stays_a_question_and_its_op
     assert any(t.strip().endswith("Carbon dioxide") for t in texts)
 
 
+def test_a_model_block_across_a_column_break_is_one_block_in_the_models_order() -> None:
+    """The rules read the left column first; a block the model names from the right column on to
+    the left one goes on from a row of a block the rules put after it, and still joins it."""
+    import pymupdf
+
+    document = pymupdf.open()
+    page = document.new_page(width=612, height=792)
+    for k in range(8):
+        page.insert_text((50, 100 + 14 * k), f"left column row {k} of the story", fontsize=10)
+        page.insert_text((320, 100 + 14 * k), f"right column row {k} of the story", fontsize=10)
+    pdf = document.tobytes()
+
+    def reply(request: object) -> dict:
+        lines = request.context_text.split("\n")  # type: ignore[attr-defined]
+        right = [n for n, line in enumerate(lines) if "right column" in line]
+        left = [n for n, line in enumerate(lines) if "left column" in line]
+        return {"blocks": [{"kind": "paragraph", "items": right + left}], "furniture": []}
+
+    settings = Settings(_env_file=None, env="test", feature_layout_model_order=True)  # type: ignore[call-arg]
+    output = convert_pdf(
+        pdf,
+        settings=settings,
+        client=FakeVisionClient(responders={"page_order": reply}),
+        options=ConversionOptions.from_settings(settings),
+        concurrency=1,
+    )
+    texts = [" ".join((e.text or "").split()) for e in output.result.elements]
+    assert len(texts) == 1
+    assert texts[0].index("right column row 0") < texts[0].index("left column row 0")
+
+
 def test_a_footnote_the_model_names_is_read_at_the_end_of_the_page() -> None:
     import pymupdf
 

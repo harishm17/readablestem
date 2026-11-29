@@ -926,22 +926,27 @@ def _starts_item(prev: _Row, row: _Row, right: float) -> bool:
 def _join_answer_pieces(blocks: list[_Block], continues: dict[int, int]) -> list[_Block]:
     """The pieces of one answer block joined again in the finished order: a text block whose
     first row goes on from a row of another text block is added to that block, wherever the
-    order put it, as `_merge_column_continuations` joins a paragraph cut by a column."""
-    holder: dict[int, _Block] = {}
-    out: list[_Block] = []
+    order put it, as `_merge_column_continuations` joins a paragraph cut by a column. The
+    piece may stand before the block it goes on from: the pieces of one answer block share a
+    place, and the rules' order, which the tie keeps, can read the top of the next column
+    before the foot of this one."""
+    holder = {id(row): block for block in blocks for row in block.rows or ()}
+    joined: set[int] = set()
     for block in blocks:
         rows = block.rows or []
         head = holder.get(continues.get(id(rows[0]), -1)) if rows else None
-        if head is not None and head.kind in _TEXT_BLOCKS and block.kind in _TEXT_BLOCKS:
+        if (
+            head is not None
+            and head is not block
+            and head.kind in _TEXT_BLOCKS
+            and block.kind in _TEXT_BLOCKS
+        ):
             head.rows.extend(rows)
             head.bbox = _union([head.bbox, block.bbox])
             for row in rows:
                 holder[id(row)] = head
-            continue
-        out.append(block)
-        for row in rows:
-            holder[id(row)] = block
-    return out
+            joined.add(id(block))
+    return [block for block in blocks if id(block) not in joined]
 
 
 def _answer_order(
