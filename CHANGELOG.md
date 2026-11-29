@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: olmOCR-Bench, error pages and the failures at 0.5.24
+
+- `eval parsing-bench --model-order`: a page that ended in an error is written with the page
+  order mode like any other page, so a second run in the same mode (a replay, or a resumed live
+  run) leaves it alone instead of converting it again (O-494). A run folder made before this fix
+  still converts its error pages once more. No reader, request or score changes.
+- The benchmark replayed at 0.5.24 from the 589 recorded answers: 0 missed, and the four scores
+  of the record (multi-column 77.5, headers and footers 84.0, tiny text 65.1, tables 70.6) come
+  out again. The failed checks of the three categories are counted by cause in
+  [docs/eval-parsing-benchmark.md](docs/eval-parsing-benchmark.md) "Failures by cause at 0.5.24".
+  No furniture or table rule is built: no one furniture cause holds on 5 or more PDFs without
+  also taking text the benchmark names as content.
+
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
 - `PIPELINE_VERSION` is 0.5.24 and `RENDER_VERSION` stays 11. The flag policy is on again in the
