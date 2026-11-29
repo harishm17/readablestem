@@ -186,6 +186,72 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
     assert (here["moved"], here["lost"]) == (0, 1)
 
 
+_SURVEY = {
+    "opening": "the survey asked every household how often the bus ran in the evening",
+    "tail": (
+        "most answered that it came twice an hour and was rarely late during the winter "
+        "months on the northern routes"
+    ),
+    "second": (
+        "a second round of visits followed in spring to check the first answers and the "
+        "results were steady across every district"
+    ),
+    "depot": (
+        "households near the depot reported more delays than households on the northern "
+        "routes during the winter months"
+    ),
+}
+
+
+def test_a_moved_block_takes_no_part_in_the_order_of_the_page_it_is_not_on() -> None:
+    # The first paragraph of page 2 is kept by page 1; page 2's last paragraph repeats the
+    # end of it. The words of the moved paragraph are not on page 2 to be read in order, so
+    # they must not be placed at the repeated phrase and called out of order.
+    s = _SURVEY
+    gold = {
+        "id": "moved",
+        "pages": [
+            {"page": 1, "blocks": [{"role": "body", "text": s["opening"] + " " + s["tail"]}]},
+            {
+                "page": 2,
+                "blocks": [
+                    {"role": "body", "text": t} for t in (s["tail"], s["second"], s["depot"])
+                ],
+            },
+        ],
+    }
+    heard = {
+        1: [{"kind": "p", "text": s["opening"] + " " + s["tail"]}],
+        2: [{"kind": "p", "text": s["second"]}, {"kind": "p", "text": s["depot"]}],
+    }
+    row = order.score_document(gold, heard)[1]
+    assert (row["moved"], row["lost"], row["right"], row["why"]) == (1, 0, 1, [])
+    # Scored as before the scorer left moved blocks out of the stream tests, it fails.
+    old = order.score_document(gold, heard, scorer=order.BAR_VERSION)[1]
+    assert old["right"] == 0 and old["why"] == ["order"]
+
+
+def test_a_block_the_page_does_not_hold_fails_the_page_as_lost() -> None:
+    # Every word of the second paragraph stands on the page, in the reverse order: the
+    # paragraph is not read, and the page is not right for it.
+    s = _SURVEY
+    lost = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
+    reversed_words = " ".join(reversed(lost.split()))
+    gold = {
+        "id": "lost",
+        "pages": [
+            {
+                "page": 1,
+                "blocks": [{"role": "body", "text": t} for t in (s["opening"], lost, s["second"])],
+            }
+        ],
+    }
+    heard = {1: [{"kind": "p", "text": t} for t in (s["opening"], reversed_words, s["second"])]}
+    row = order.score_document(gold, heard)[0]
+    assert (row["lost"], row["right"], row["why"]) == (1, 0, ["lost"])
+    assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["right"] == 1
+
+
 def test_headings_are_counted_at_the_level_the_document_keeps() -> None:
     def heading(text: str, level: int | None) -> dict:
         return {"role": "heading", "text": text, **({"level": level} if level else {})}
@@ -277,14 +343,15 @@ def test_what_a_replay_keeps_of_the_order_holds_none_of_the_documents_words() ->
     page = "".join(f"<p>{html.escape(element['text'])}</p>" for element in labeled)
     result = SimpleNamespace(elements=layout.analyze(pdf).elements, html=f"<main>{page}</main>")
 
-    kept = measure.order_rows(entry.id, pdf, result)
+    kept, by_bar = measure.order_rows(entry.id, pdf, result)
 
     assert kept is not None and set(kept) == {"elements", "html"}
+    assert by_bar is not None and set(by_bar) == {"elements", "html"}
     (heard,), (held,) = kept["html"], kept["elements"]
     assert heard["right"] and heard["faultless"] and held["found"] > 0
     words = {key for row in (heard, held) for key, value in row.items() if isinstance(value, str)}
     assert words == {"id"}  # the entry's name: no fault's text is kept
-    assert measure.order_rows("w_lecture_5111", pdf, result) is None  # a file with no gold
+    assert measure.order_rows("w_lecture_5111", pdf, result) == (None, None)  # no gold
 
 
 def _replayed(entry_id: str, *, out_of_order: bool = False) -> Converted:
@@ -296,11 +363,21 @@ def _replayed(entry_id: str, *, out_of_order: bool = False) -> Converted:
         first = pages[1]
         a, b = [i for i, e in enumerate(first) if len(e["text"].split()) >= 30][:2]
         first[a], first[b] = first[b], first[a]
-    rows = [
-        {key: value for key, value in row.items() if key != "detail"}
-        for row in order.score_document(gold, pages)
-    ]
-    return Converted(entry_id, pages=len(rows), order={"html": rows, "elements": rows})
+
+    def counted(scorer: int) -> dict[str, list]:
+        rows = [
+            {key: value for key, value in row.items() if key != "detail"}
+            for row in order.score_document(gold, pages, scorer=scorer)
+        ]
+        return {"html": rows, "elements": rows}
+
+    now = counted(order.VERSION)
+    return Converted(
+        entry_id,
+        pages=len(now["html"]),
+        order=now,
+        order_bar=counted(order.BAR_VERSION),
+    )
 
 
 def test_a_page_that_was_right_and_is_not_fails_the_bar(tmp_path, capsys) -> None:
@@ -327,8 +404,16 @@ def test_a_page_that_was_right_and_is_not_fails_the_bar(tmp_path, capsys) -> Non
     # The other way round a page became right, which the bar allows and the report names.
     assert eval_order("--from", good, "--against", after) == 0
     assert "became right: s01_newsletter_3col page 1" in capsys.readouterr().out
-    # A record scored by another version of the scorer counts other things.
+    # A record made by the version a bar was written under is held to that version: this
+    # run's figures by it are in the same record, and the bar is judged on them.
     older = json.loads(Path(before).read_text())
+    bar = json.loads(Path(after).read_text())["metrics"]["bar"]
+    assert bar["scorer"] == order.BAR_VERSION == order.VERSION - 1
+    older["metrics"] = older["metrics"]["bar"]
+    Path(before).write_text(json.dumps(older))
+    assert eval_order("--from", good, "--against", before) == 0
+    assert f"by version {order.BAR_VERSION} of the scorer" in capsys.readouterr().out
+    # A record scored by any other version counts other things.
     older["metrics"]["scorer"] -= 1
     Path(before).write_text(json.dumps(older))
     assert eval_order("--from", good, "--against", before) == 2
@@ -371,6 +456,10 @@ def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a
     assert code == 0 and record["split"]["name"] == "held-out"
     assert record["metrics"]["sources"]["html"]["all"]["pages"] == 1
     assert record["metrics"]["pages"] == []
+    # The bar of an earlier version is reported beside it, from the same run, with no page.
+    bar = record["metrics"]["bar"]
+    assert bar["scorer"] == order.BAR_VERSION and bar["pages"] == []
+    assert bar["sources"]["html"]["all"]["pages"] == 1
     # It is scored once for a version: the second run for the same release is refused.
     assert eval_order("held-out", "--for-release")[0] == 2
     # A registry with any other word for its side is refused, for a release too.

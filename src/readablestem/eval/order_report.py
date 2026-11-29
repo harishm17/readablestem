@@ -245,6 +245,7 @@ def _set_document(
         pages=output.result.stats.pages,
         facts=output.facts or StepFacts(),
         order=measure.order_of(gold, pdf, output.result),
+        order_bar=measure.order_of(gold, pdf, output.result, bar=True),
         **extra,
     )
     return done.as_dict()
@@ -333,12 +334,39 @@ def report(
     failed = sorted(done.upload for done in measured if done.error)
     whole = [done for done in scored if not done.missed]
     short = {done.upload: done.missed for done in scored if done.missed}
+    made = _figures(scored, whole, group_of, "order", order.VERSION, listed)
+    if scored and all(done.order_bar is not None for done in scored):
+        made["bar"] = _figures(scored, whole, group_of, "order_bar", order.BAR_VERSION, listed)
+    model_order = _model_order([done.page_order for done in scored if done.page_order is not None])
+    return {
+        **made,
+        **({"model_order": model_order} if model_order else {}),
+        "uploads": {
+            "measured": len(whole),
+            "answers_missing": dict(sorted(short.items())),
+            "not_measured": failed,
+            "without_gold": sum(1 for done in measured if not done.error and done.order is None),
+        },
+    }
+
+
+def _figures(
+    scored: Sequence[Converted],
+    whole: Sequence[Converted],
+    group_of: Mapping[str, str],
+    field_name: str,
+    scorer: int,
+    listed: bool,
+) -> dict[str, Any]:
+    """The sums and pages of one version of the scorer: `field_name` is the `Converted` field
+    its rows are in."""
+    short = {done.upload for done in scored if done.missed}
 
     def rows_of(uploads: Iterable[Converted], source: str) -> list[dict[str, Any]]:
         return [
             {**row, "upload": done.upload, "group": group_of.get(done.upload.split("+")[0], OTHER)}
             for done in uploads
-            for row in (done.order or {}).get(source, [])
+            for row in (getattr(done, field_name) or {}).get(source, [])
         ]
 
     sources = {}
@@ -368,17 +396,9 @@ def report(
             if "opairs" in row:
                 kept |= {"pairs": row["opairs"], "pairs_ok": row["opairs_ok"]}
             page[source] = kept | ({} if row["right"] else {"why": row.get("why") or ["not clean"]})
-    model_order = _model_order([done.page_order for done in scored if done.page_order is not None])
     return {
-        "scorer": order.VERSION,
+        "scorer": scorer,
         "listed": listed,
-        **({"model_order": model_order} if model_order else {}),
-        "uploads": {
-            "measured": len(whole),
-            "answers_missing": dict(sorted(short.items())),
-            "not_measured": failed,
-            "without_gold": sum(1 for done in measured if not done.error and done.order is None),
-        },
         "sources": sources,
         "pages": [pages[key] for key in sorted(pages)] if listed else [],
     }
@@ -407,6 +427,10 @@ def judge(now: dict[str, Any], before: dict[str, Any], *, source: str = "html") 
     if not here or here != there:
         return Verdict(False, "the two records are not of the same documents")
     one, other = now["metrics"], before["metrics"]
+    if one["scorer"] != other["scorer"] and one.get("bar", {}).get("scorer") == other["scorer"]:
+        # An earlier record's bar is held to the version it was scored by: this run's figures
+        # by that version are in the record beside the current ones (`report`).
+        one = one["bar"]
     if one["scorer"] != other["scorer"]:
         return Verdict(
             False,
@@ -506,6 +530,40 @@ def _model_order_lines(done: dict[str, Any] | None) -> list[str]:
     ]
 
 
+def _bar_lines(made: dict[str, Any]) -> list[str]:
+    """The figures of the version of the scorer a bar written before this one is held to,
+    from the same run: the page a student is given, as the headline is."""
+    bar = made.get("bar")
+    if not bar:
+        return []
+    student = bar["sources"]["html"]["all"]
+    with_ = student["pages_with"]
+    reasons = Counter(
+        why for page in bar["pages"] if "html" in page for why in page["html"].get("why", ())
+    )
+    lines = [
+        "",
+        f"by version {bar['scorer']} of the scorer (the version a bar written before version "
+        f"{made['scorer']} is held to), from the same run: {student.get('right', 0)} of "
+        f"{student['pages']} pages right, {student.get('faultless', 0)} faultless; "
+        f"{with_['furniture']} pages read furniture aloud, {with_['cut']} cut a block, "
+        f"{with_['merged']} run blocks together; {student.get('lost', 0)} blocks lost, "
+        f"{student.get('moved', 0)} moved. {student.get('documents_right', 0)} of "
+        f"{student.get('documents', 0)} documents have every gold page right.",
+    ]
+    if reasons:
+        lines.append(
+            "its pages not right, by reason: "
+            + ", ".join(f"{n} {why}" for why, n in reasons.most_common())
+        )
+    elements = bar["sources"]["elements"]["all"]
+    lines.append(
+        f"in the elements, by version {bar['scorer']}: {elements.get('right', 0)} of "
+        f"{elements['pages']} pages right, {elements.get('faultless', 0)} faultless."
+    )
+    return lines
+
+
 def render(record: dict[str, Any], verdict: Verdict | None = None) -> str:
     """An order record as the lines `readablestem eval order` prints."""
     made = record["metrics"]
@@ -536,6 +594,7 @@ def render(record: dict[str, Any], verdict: Verdict | None = None) -> str:
         "Pages right is one count of several, and none of them sees a formula missing from "
         "a sentence. The page check's flag rate on these pages is not measured yet.",
     ]
+    lines += _bar_lines(made)
     for source in SOURCES:
         lines += ["", f"{SAID[source]} (a count as pages, and places in brackets):"]
         lines += _source_table(sources[source])
