@@ -313,3 +313,40 @@ def test_what_stands_under_a_matching_exercise_is_read_after_it(under):
     markers = [e.list_marker for e in elements if e.list_marker]
     assert markers[:7] == ["7.", "1.", "2.", "3.", "A.", "B.", "C."]
     assert markers[7] == "8."
+
+
+def _entries_in_two_columns(page: pymupdf.Page, kind: str) -> None:
+    """Two columns of entries, set lower case, the second column starting where the first ends:
+    index entries that end in a page number, or key terms (a bold term, then its definition on
+    lines that hang)."""
+    for column, x in enumerate((40.0, 220.0)):
+        y = 100.0 + 6 * column  # not on the lines of the other column
+        for k in range(14):
+            term = f"{'abcdefghijklmn'[k]}{'xy'[column]}onic"
+            if kind == "index":
+                pages = ", ".join(str(7 * k + 3 + 11 * j) for j in range(1 + k % 3))
+                page.insert_text(
+                    (x, y),
+                    f"{term} {('cell', 'wall')[k % 2]} of the {WORDS.split()[k]}   {pages}",
+                    fontsize=9,
+                )
+                y += 13
+                continue
+            page.insert_text((x, y), term, fontsize=9, fontname="hebo")
+            page.insert_text((x + 45, y), "alpha beta gamma delta", fontsize=9)
+            for line in range(1 + (k + column) % 3):
+                page.insert_text(
+                    (x + 12, y + 12 * (line + 1)), "epsilon zeta eta theta", fontsize=9
+                )
+            y += 12 * (2 + (k + column) % 3) + 4
+
+
+@pytest.mark.parametrize("kind", ["index", "keyterms"])
+def test_the_last_entry_of_a_column_is_not_joined_to_the_first_of_the_next(kind):
+    """A paragraph cut by a column break is one again, but an entry that ends in a page number
+    or starts with a bold term, over another such entry, is a list entry on its own."""
+    doc, page = _page()
+    _entries_in_two_columns(page, kind)
+    found = layout.analyze(doc.tobytes(), region_tree=True).elements
+    texts = [e.text or "" for e in found if e.kind in ("paragraph", "list_item")]
+    assert [len(re.findall(r"[a-n][xy]onic", t)) for t in texts] == [1] * 28
