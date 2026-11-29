@@ -34,7 +34,11 @@ named as not measured.
 
 The bar (`judge`): against an earlier record of the same documents, scored by the same
 version of the scorer, no page that was right is not right now. A page that became right
-is named too. The corpus is a development set: these figures meet no release bar.
+is named too. A record keeps its figures by two versions of the scorer, from one run: the
+current one and, under `bar`, `order.BAR_VERSION`, the version a release bar written before
+the current one was registered under. A bar made at that version is judged on the `bar`
+figures. A held-out set keeps both as totals with no page. The corpus is a development set:
+these figures meet no release bar.
 
 A layout gold set (`gold/layout_gold.py`: a folder of files and gold built from their
 sources, registered under `data/gold/layout/`) is scored by `set_run`: each file converted
