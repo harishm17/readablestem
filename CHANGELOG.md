@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: a job given back reads as restarting, and the held-out run must write its record
+
+- A job a stopped worker gave back (a deploy) now shows "Restarting" while it waits to be claimed,
+  like a job put back after a lost attempt, and no longer "Waiting for its turn." `jobs.given_back`
+  (migration `a6e2c8d4f013`, additive, default 0) counts the give-backs; "Try again" sets it to 0.
+- The give-backs are capped at 3 for each try. After that a stop counts as a lost attempt as
+  before 0.5.24, so a job that gets every worker stopped fails with `lease_expired` after three
+  more starts instead of being given back for ever.
+- `eval order --for-release` is refused without `--out`, before the run is listed, so a held-out
+  run cannot print its totals and leave no record.
+- No reader change. No `PIPELINE_VERSION` or `RENDER_VERSION` bump is owed.
+
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
 - `PIPELINE_VERSION` is 0.5.24 and `RENDER_VERSION` stays 11. The flag policy is on again in the

@@ -31,6 +31,8 @@ OUTCOMES = "c2f4a8d61e57"
 REQUEST_TOKENS = "8b3d5f0e2a71"  # SW43: one row per submitted form
 STEP_FACTS = "8b1d5f3a9e04"
 STATE_FACTS = "e4b8c2d6a193"
+GIVEN_BACK = "a6e2c8d4f013"  # O-493: how many times a stopped worker gave a job back
+COURSE_GRANTS = "d3a8f1c5e692"
 OUTPUT_VERSION = "a9c3e5b7d1f2"  # WS20.1: a count and a time of the changes to an output
 
 # (revision, the one before it, columns it adds to jobs, tables it adds)
@@ -43,6 +45,7 @@ CHAIN = [
     (HTML_VERSION, STEP_FACTS, HTML_VERSION_COLUMNS, set()),
     (REQUEST_TOKENS, HTML_VERSION, set(), {"request_tokens"}),
     (OUTPUT_VERSION, STATE_FACTS, {"output_version", "output_changed_at"}, set()),
+    (GIVEN_BACK, COURSE_GRANTS, {"given_back"}, set()),
 ]
 
 

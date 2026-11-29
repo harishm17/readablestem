@@ -133,6 +133,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
+# How many times a stopped worker may give a job's attempt back before a try (a stop counts
+# as a lost attempt after that), so a job that gets its worker stopped every time cannot be
+# given back for ever.
+GIVE_BACKS_PER_TRY = 3
 DEFAULT_LEASE_S = 120.0
 # Time limit for one conversion: a base (layout, assembly, a slow start) plus a share per
 # page for the model calls, with retries and fallback. Generous for real documents; it is
@@ -1645,11 +1649,16 @@ class Worker:
                             lease_until=self.clock(),
                             # The attempt was cut short by us, not by the job: it is given back,
                             # or a job met by three deploys would fail (`requeue_expired` counts
-                            # `attempts - attempts_at_retry`). `attempts` itself is left alone so
-                            # each claim keeps its own number and `_owned` never matches a
-                            # stopped worker's late write. A crash never gets here and still
-                            # counts.
-                            attempts_at_retry=Job.attempts_at_retry + 1,
+                            # `attempts - attempts_at_retry`), and `given_back` says it was
+                            # started and put back (the job page reads "restarting"). Only
+                            # `GIVE_BACKS_PER_TRY` times: after that the stop counts as a lost
+                            # attempt, so a job that makes every worker stop still fails.
+                            # `attempts` itself is left alone so each claim keeps its own number
+                            # and `_owned` never matches a stopped worker's late write. A crash
+                            # never gets here and still counts.
+                            attempts_at_retry=Job.attempts_at_retry
+                            + case((Job.given_back < GIVE_BACKS_PER_TRY, 1), else_=0),
+                            given_back=Job.given_back + 1,
                         )
                         .execution_options(synchronize_session=False)
                     )

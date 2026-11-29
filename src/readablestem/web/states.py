@@ -318,6 +318,7 @@ class Facts:
     retries: int = 0
     attempts: int = 0
     attempts_at_retry: int = 0
+    given_back: int = 0
     lease_until: datetime | None = None
     is_sample: bool = False
     deleted: bool = False
@@ -340,6 +341,7 @@ class Facts:
             retries=job.retries or 0,
             attempts=job.attempts or 0,
             attempts_at_retry=job.attempts_at_retry or 0,
+            given_back=job.given_back or 0,
             lease_until=job.lease_until,
             is_sample=bool(job.is_sample),
             image_pages=bool(job.image_pages),
@@ -410,7 +412,7 @@ def state_of(
         steps = (Step("open", "Open", f"/jobs/{job.id}"),)
         return _make("sample", under.message, steps, under.gaps, group=under.group)
     if job.status == JobStatus.QUEUED:
-        if job.attempts > job.attempts_at_retry:  # put back after a lost attempt
+        if job.attempts > job.attempts_at_retry or job.given_back:  # started and put back
             return _make("restarting", _restart_message())
         if ctx.budget_closed:
             reset = _next_reset(ctx.now)
@@ -875,6 +877,7 @@ _COLUMNS = (
     Job.retries,
     Job.attempts,
     Job.attempts_at_retry,
+    Job.given_back,
     Job.lease_until,
     Job.is_sample,
     Job.open_decisions,
@@ -946,6 +949,7 @@ def load(
             retries=r.retries or 0,
             attempts=r.attempts or 0,
             attempts_at_retry=r.attempts_at_retry or 0,
+            given_back=r.given_back or 0,
             lease_until=r.lease_until,
             is_sample=bool(r.is_sample),
             cancel_requested=r.cancel_requested_at is not None,
