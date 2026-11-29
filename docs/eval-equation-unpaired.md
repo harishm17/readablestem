@@ -80,3 +80,44 @@ same causes: 94 found by the pipeline and not paired by the scorer, 59 not found
 - **What the table cells would cost**, if the table step is taken up (Phase 2): at most 36 new equation
   requests on these papers, about $0.003 at Haiku's recorded price ($0.00009 a request), $0.02 with the
   share that Opus reads a second time (13%, $0.0038 a request).
+
+## O-481: what moving the box on the line image would cost to record again (an estimate; nothing drawn differently)
+
+The line image of an inline equation (`layout.access.crop_line`) carries the box drawn 1 pt outside the span.
+The box is part of the picture, so any move of it changes the bytes of every inline request, and every
+recorded answer to an inline request stops matching. Counted from the replay (dev) and the corpus replay
+(`dbg-out/w11-04/corpus_scan.py`; counts only), priced at the recorded price of one request (Haiku $0.00009,
+Opus $0.0038, from the recorded calls of the current prompt):
+
+| Set | Inline equations | Requests (Haiku + Opus) | Recorded price |
+|---|---|---|---|
+| dev, the 12 papers | 932 | 1,040 (921 + 119) | $0.54 |
+| dev2, the same PDFs: the other 13 papers added (25 papers, layout only) | 1,982 in all (85 are table cells) | about 2,210 at dev's mix | about $1.15 |
+| corpus, 73 uploads | 1,188 | 1,391 (1,063 + 328) | $1.44 |
+
+Drawn outside the text (any move of the box): every one of these, about $1.15 for dev and dev2 together and
+$1.44 for the corpus, about $2.6 in all, with the second readings (Opus) as they are today; a changed
+first reading can change whether a second is asked, so the figure is not exact.
+
+Moved only where a root, a bar or an accent is (equations whose reading has `\sqrt`, `\bar`, `\hat`,
+`\tilde`, `\vec` and the like, or whose text layer has the root sign): dev 72 equations, 88 requests, $0.07
+(the 54 of the box test of O-481: 52 still exist, 59 requests, $0.035); dev2's 25 papers about 150
+equations, 190 requests, $0.15 (scaled by inline equations); corpus 48 equations, 69 requests, $0.22.
+About $0.4 in all, 260 requests. The first variant re-records everything; the second changes one request in
+13.
+
+## O-489: readings that drop a bar, bracket, comma or slash the text layer has (count only)
+
+A reading drops a sign when the PDF text of its span has more of it than the reading's MathML
+(`dbg-out/w11-04/dev_o489.py`, `corpus_scan.py`; spans under 300 characters, table cells left out).
+
+| | Readings with a text layer | Drop a sign | Already asked | Not asked |
+|---|---|---|---|---|
+| dev, 12 papers | 903 | 4 (all brackets) | 2 (1 right, 1 wrong) | 2 (1 right, 1 wrong) |
+| corpus, 73 uploads | 1,350 | 18 (17 brackets, 1 comma, 1 bar; one drops two kinds) | 13 | 5 |
+
+Of the 15 wrong readings on dev that have a text layer, 13 have the same letters, digits and Greek letters as
+the text layer, and 2 of those differ in a sign alone: one is asked about, one is not. A check that counted
+these signs would ask 2 more readings of 903 on dev (1 of them wrong) and 5 more of 1,350 on the corpus; the
+corpus has no gold, so how many of the 5 are wrong is not known. Nothing is built: a count of this size
+does not show the check is worth widening (the plan's own line says a wider check asks more).
