@@ -109,6 +109,26 @@ def test_papers_named_by_an_earlier_set_are_used(tmp_path):
     assert layout_sources.used_papers(project, cache) == {"2403.06350", "2403.06409", "2502.22222"}
 
 
+def test_books_and_repositories_of_an_earlier_layout_set_are_used(tmp_path):
+    project = tmp_path / "project"
+    (project / "data" / "gold" / "layout").mkdir(parents=True)
+    registry = {
+        "documents": [
+            {"source": "OpenStax anatomy-and-physiology v1 (CC BY)"},
+            {"source": "GitHub Some-Owner/notes handout.tex (MIT)"},
+        ],
+        "passed": {"books": ["OpenStax psychology-2e"], "course": ["GitHub other/repo"]},
+    }
+    (project / "data" / "gold" / "layout" / "layout-heldout-9.json").write_text(
+        json.dumps(registry)
+    )
+    assert layout_sources.registered_sources(project, "OpenStax") == {
+        "anatomy-and-physiology",
+        "psychology-2e",
+    }
+    assert layout_sources.used_repos(project) == {"some-owner/notes", "other/repo"}
+
+
 @pytest.mark.parametrize(
     ("document_class", "family"),
     [
