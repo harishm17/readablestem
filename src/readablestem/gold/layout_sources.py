@@ -250,6 +250,8 @@ def registered_sources(project: Path, prefix: str) -> set[str]:
     named: set[str] = set()
     for path in sorted((project / "data" / "gold" / "layout").glob("*.json")):
         registry = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(registry, dict):  # a list of runs, not a registry
+            continue
         passed = [source for group in registry.get("passed", {}).values() for source in group]
         for source in [doc.get("source", "") for doc in registry.get("documents", [])] + passed:
             words = source.split()

@@ -122,6 +122,7 @@ def test_books_and_repositories_of_an_earlier_layout_set_are_used(tmp_path):
     (project / "data" / "gold" / "layout" / "layout-heldout-9.json").write_text(
         json.dumps(registry)
     )
+    (project / "data" / "gold" / "layout" / "layout-heldout-9.runs.json").write_text("[]")
     assert layout_sources.registered_sources(project, "OpenStax") == {
         "anatomy-and-physiology",
         "psychology-2e",
