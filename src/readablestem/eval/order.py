@@ -480,7 +480,7 @@ def _element_counts(
     """The first scorer's counts. `before` and `after` are the last text elements of the page
     before and the first of the page after, for a block that is moved."""
     read = [b for b in blocks if b["role"] != "dropped"]
-    row = dict.fromkeys(
+    row: dict[str, Any] = dict.fromkeys(
         ("found", "lost", "moved", "split", "pairs", "pairs_ok", "stitched", "dropped", "leaked"),
         0,
     )

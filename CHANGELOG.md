@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased: the reading-order scorer, version 7
+
+- `eval order` scores at version 7: a gold block that is `moved` or `lost` is no longer tested
+  in the page's word stream, so it no longer fails the page for `order`, `broken` or `xjoin`;
+  a lost block fails the page by its own reason, `lost`. Matching is fixed where the scorer
+  missed text that is there (a formula's glyphs, a line to write on, a section number, a
+  title page's notes, the page's first block once another was found), a block with a formula
+  is measured by the words between its word pairs, and `entries_joined` counts only elements
+  whose two entries the scorer placed with confidence. On `layout-dev-1` (0.5.24, no reader
+  changed): 198 of 267 pages right (186 at version 6), 151 faultless (141); on the corpus 56
+  of 62 (58), 38 faultless (40), 4 lost blocks (14). No reader and no output changes, and
+  `PIPELINE_VERSION` is not raised.
+- Version 6 stays computable: an order record also holds the same run's figures by version 6
+  (`metrics.bar`, `order.BAR_VERSION`), printed beside version 7's, and held-out sets keep
+  both as totals with no page. `--against` a version 6 record compares on those. The records
+  under `data/eval/` are version 6 and are not re-made here.
+  [docs/eval.md](docs/eval.md) "Reading order".
+
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
 - `PIPELINE_VERSION` is 0.5.24 and `RENDER_VERSION` stays 11. The flag policy is on again in the

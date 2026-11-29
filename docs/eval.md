@@ -2964,22 +2964,22 @@ the same way. Its counts per page:
 | Count | Meaning |
 |---|---|
 | found | at least half of a gold block's words are on the page |
-| moved | a block not found on the page, whose words are whole in the paragraph the page next to it keeps across the break (the page's first block and the last three text elements of the page before, or its last block and the first three of the page after) |
-| lost | a block neither found nor moved |
+| moved | a block not found on the page, whose words are whole in the paragraph the page next to it keeps across the break (the page's first block and the last eight text elements of the page before, or its last block and the first eight of the page after; three up to version 6) |
+| lost | a block neither found nor moved. From version 7 it fails the page (`why` `lost`) and is not scored in the tests below |
 | flow | the block's word 4-grams that appear unbroken in the page's word stream |
-| broken | a block of 6 or more words with other text inside it, or under 80% of its 4-grams kept |
+| broken | a block of 6 or more words with other text inside it, or under 80% of its 4-grams kept (found blocks only, from version 7) |
 | neighbors in order | consecutive gold blocks whose places in the stream are in gold order |
 | cross-join | an element holding text of two gold blocks that are not neighbors |
 | leaked | text that must not be read (a running header, a page number) that is in the output |
 | clean page | no broken block, every neighboring pair in order, no cross-join, half the blocks found |
-| right page | clean, and no margin stamp read inside text, no index entries joined, numbered blanks in order |
+| right page | clean, and no margin stamp read inside text, no index entries joined, numbered blanks in order, and (version 7) no lost block |
 | stray | a text element none of whose words any gold block accounts for |
 | furniture | a stray element that is the page's furniture: the words of a block that must not be read, or of a line printed in the page's margins (a running head, a page number, a stamp) |
 | cut | an unbroken block of 6 or more words heard in two or more elements |
 | merged | neighboring gold blocks heard in one element; `heading merged` is the part where one of the two is a heading |
 | caption wrong | a caption heard with, or nearest to, another picture or table than its own |
 | faultless page | a right page with none of the five |
-| why | the conditions of a right page that failed, by name: `found_under_half`, `broken`, `order`, `xjoin`, `stamp_in_text`, `entries_joined`, `numbers_out_of_order` |
+| why | the conditions of a right page that failed, by name: `found_under_half`, `broken`, `order`, `xjoin`, `stamp_in_text`, `entries_joined`, `numbers_out_of_order`, and from version 7 `lost` |
 | levels | the gold headings that carry a source level, and `levels_ok`, those read as a heading (`h1` to `h6`) at the document's usual level against the source's; the student page only |
 
 The module text gives the exact rules. A paragraph that layout joins across a page break
@@ -3029,6 +3029,53 @@ the version is raised. The first scorer (version 2) was not
 moved: its element-level counts are still reported by this one (`pairs`, `stitched`,
 `split`, `lost`).
 
+Version 7 (wave 11) stops scoring blocks the scorer did not find. In version 6 a block that
+was `moved` or `lost` was still placed in the page's word stream and tested there, so a
+paragraph the page before keeps, or a block whose words stand elsewhere on the page, failed
+the page for `order`, `broken` or `xjoin`, faults of text that is not on the page to be read
+in order. Version 7 leaves such a block out of those tests and gives a lost block its own
+reason, so a page that really loses text is still not right, and says so. The changes, with
+what each does to the counts that decide `clean`, `right` and `faultless`:
+
+- **`moved` and `lost` blocks are not scored in the stream stage** (`broken`, `opairs`,
+  `xjoin`, `ejoin`). Changes `broken`, `order` (neighbors in order) and `xjoin`, so `clean`.
+- **A lost block fails the page: `why` `lost`.** Changes `right` (and so `faultless`): a page
+  that version 6 called right with a block missing is not right.
+- **Matching** (changes `found`, `moved`, `lost`; so `clean` and `right`). A block is looked
+  for by its words as version 6 reads them and by a second reading, and is found if either
+  finds it, so no block version 6 found is lost. The second reading masks a formula's
+  glyph tokens as one word (a 4-gram holding a mask is not matched), drops a run of
+  underscores (a line to write on is no word), a leading section or list number and a
+  trailing page number. A block that holds only a line to write on has no word to read and is
+  found. The edge of the neighboring page searched for `moved` is the last (first) eight
+  text elements, not three: a title page's notes follow the paragraph it continues. A bug of
+  version 6 is fixed: once any block was found, the page's first flowing block was no longer
+  the one that can be `moved`, so a paragraph kept by the page before was `lost`.
+- **`broken` for a block with a formula**: a formula is one mask in the gold and as many words
+  in the output, so its stretch of the stream is longer than the block's mask count. The
+  words between neighboring word pairs that stand once on the page are counted, not the span.
+  Changes `broken`.
+- **`entries_joined` counts an element holding two units only where the scorer placed both
+  with confidence.** An index or glossary entry is placed with confidence when it is three
+  words or fewer and found once in the page's words and once in the gold, or longer and has a
+  4-gram that stands once in the page and in the gold. An element that holds an entry whose
+  place a repeated word decides ("foci:", "vertices:", a short term that is also a sentence's
+  word) is not counted as a join. Changes `entries_joined`, so `right`.
+
+The counts of `furniture`, `stray`, `cut`, `merged` and `caption wrong` (what decides
+`faultless` beyond `right`) are those of version 6.
+
+**Version 6 stays computable for one release.** The 0.5.25 held-out run is held to bars that
+were registered under version 6. A record of `eval order` holds both: its `scorer` and
+figures are version 7's, and under `bar` (`order.BAR_VERSION`, 6) are the same run's figures
+scored by version 6, in the same shape (sources, groups, pages; a held-out set keeps totals
+and no page, for both). `render` prints version 6's totals beside version 7's, and the bar
+(`--against`) compares the figures of the version the earlier record was scored by: against
+a version 6 record it reads this record's `bar`. A record scored by any other version cannot
+be compared and exits 2. No flag is needed; each document is scored twice from one
+conversion (`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the second
+scoring once no registered bar is at version 6.
+
 **Why a page is not right, and heading levels (version 6).** A page's record in the order
 file keeps `found`, `lost`, `moved`, `broken`, `xjoin`, `pairs` and `pairs_ok` (neighboring
 blocks and those in gold order), and for a page that is not right, `why`. The reasons are
@@ -3068,6 +3115,39 @@ level (162 in papers, 176 in books), and 250 of them are read as a heading at th
 document's usual level (134 of 162 in papers, 116 of 176 in books); with the model's order
 off, 252. The corpus record (`data/eval/order-corpus.json`) is the same 56 right and 37
 faultless pages of 62, with 13 lost and 2 moved blocks (15 lost at version 5).
+
+**What version 7 shows** (the same elements, the model's page order on with its recorded
+answers replayed; pipeline 0.5.24, no reader changed; the student page). On
+`layout-dev-1` (267 pages, 4,460 gold blocks):
+
+| | version 6 | version 7 |
+|---|---|---|
+| pages right | 186 | 198 |
+| faultless | 141 | 151 |
+| `lost` blocks | 112 | 92 |
+| `moved` blocks | 52 | 58 |
+| pages `why` `order` | 50 | 28 |
+| pages `why` `broken` | 37 | 21 |
+| pages `why` `xjoin` | 5 | 4 |
+| pages `why` `entries_joined` | 17 | 15 |
+| pages `why` `lost` | | 30 |
+| `found_under_half`, `stamp_in_text`, `numbers_out_of_order` | 1 each | 1 each |
+
+Of the pages that change `right`, 21 become right (17 had a moved block the stream tests
+scored, 4 a block with a formula counted `broken`; none loses a block) and 9 that were right
+are not right: each has a lost block (the page is not right for it). Of the 9, 7 have a block
+whose words are not in the output (or stand on no page next to it), and 2 are one document's
+glossary terms that the output splits over two elements, which the scorer does not match (not
+built: one document). Of the 112 blocks version 6 called lost, 92 are lost in version 7: 79
+are not in the output, 7 are elsewhere in the document, 3 on a page next to the one that
+needs them and 3 are the glossary terms. On the pipeline's elements: 210 pages right (190),
+163 faultless (149), 27 lost blocks (44), 57 moved (51), 2 pages `lost`.
+
+On the corpus (34 uploads, 62 pages; the 13 uploads whose files this machine does not hold
+are not replayed here, so the corpus figures are those of the same 34 as the record): 56
+right (58), 38 faultless (40), 4 lost blocks (14), 2 moved, 4 pages `lost` (b4 line numbers
+read inside a paragraph, a poster, a form line whose words are not in the output, and one
+equation block). No page becomes right; 2 that were right are not right, for a lost block.
 
 ### Gold built from sources (`gold/layout_gold.py`)
 
