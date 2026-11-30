@@ -31,7 +31,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.24 as of 2026-11-27; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.25 as of 2026-11-29; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -5437,8 +5437,10 @@ move. The fallback note is checked by the tests, not counted on a recorded run.
 Pipeline 0.5.25 changes two joins of the page step. On an index page, an entry that ends in its
 page number is no longer joined to the first entry of the next column. On any page, two blocks
 that each start with a bold term (a key-terms list) are not joined across a column break either:
-on 334 public and development PDFs (every PDF of the hash run's list) this rule kept 2 joins
-apart that every other test allowed, both of them key terms, and split no paragraph; a paragraph
+on 333 public and development PDFs (every PDF of the hash run's list but one the reader refused),
+read with production's layout switches and the model's page order off, this rule kept apart one
+join that every other test allowed, a passage of key terms found in two files, and split no
+paragraph (the corpus replay and `layout-dev-1`, both in production's configuration, agree); a paragraph
 that starts in bold and goes on into a bold term at the top of the next column would be split,
 and the fix is owed (an entry ends short of its column's edge). A piece of a model block that the model
 reads before the block it goes on from is joined to it (the join looked only backwards). A job
@@ -5500,7 +5502,7 @@ orders more (about $2, cap $3.50), at the next release's run. The ledger keeps o
 bar a row, from one set, so the second set can carry no bar yet; bars per set are owed before it
 can replace the first set, which has been scored at eight versions (O-473). Nor can a bar be
 moved to version 7: `--replace-bar` writes a bar under the view the row is read through, which
-is the old bar's version, so the release bars never see a lost block fail a page (on this run
+is the old bar's version, so the release bars miss version 7's rule that a lost block fails its page (on this run
 version 7 has 60 of 247 held-out pages not right against the bar's 56 under version 6); a way to
 register under `order.VERSION` is owed before the next bar is set. The key-terms rule above
 wants its edge test (a block that is an entry ends short of its column's edge). In the student page

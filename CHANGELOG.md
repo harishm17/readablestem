@@ -5,7 +5,8 @@
 - `PIPELINE_VERSION` is 0.5.25 and `RENDER_VERSION` stays 11. On an index page an entry that
   ends in its page number is no longer joined to the first entry of the next column, and on any
   page neither is a block that starts with a bold term to a next one that also does (two key
-  terms; on 334 public and development PDFs this kept 2 joins apart, both of key terms); a piece
+  terms; on 333 public and development PDFs read with production's layout switches, the model's
+  page order off, this kept one passage of key terms apart, found in two files); a piece
   of a model block read before the block it goes on from is joined to it (the entries below). A job given back by a stopped worker reads that it is being
   started again. No request to a model changes and no profile row changes; 0.5.24 opens 0.5.25
   results.
