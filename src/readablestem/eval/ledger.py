@@ -224,6 +224,15 @@ def _furniture(metrics: Mapping[str, Any]) -> Raw | None:
     return (sums["pages_with"]["furniture"], sums["pages"]) if sums.get("pages") else None
 
 
+def _scored_by(metrics: Mapping[str, Any], scorer: int) -> Mapping[str, Any] | None:
+    """The figures of an order record scored by version `scorer` of the scorer: the record's
+    own, or the same run's under `bar` (`eval.order_report.report`); None when it has neither."""
+    if metrics.get("scorer") == scorer:
+        return metrics
+    bar = metrics.get("bar") or {}
+    return bar if bar.get("scorer") == scorer else None
+
+
 def _wrong_places(output: str) -> Callable[[Mapping[str, Any]], Raw | None]:
     def read(metrics: Mapping[str, Any]) -> Raw | None:
         whole = metrics.get("whole", {})
@@ -599,23 +608,44 @@ def build(
         for name, file, record in records:
             if name != row.eval or row.read is None:
                 continue
-            raw = row.read(record["metrics"])
+            metrics = record["metrics"]
+            label = _label(record, release)
+            scored: dict[str, Any] = {}
+            if row.eval == "order":
+                # A release bar is held to the version of the order scorer it was registered
+                # under: a record that holds no figures by that version is not read around.
+                wanted = (bars.get(row.key) or {}).get("scorer")
+                if row.key in bars and wanted is None:
+                    raise Refused(f"the release bar of {row.key} does not say its scorer version")
+                view = metrics if wanted is None else _scored_by(metrics, wanted)
+                if view is None:
+                    if label == HELD_OUT:
+                        raise Refused(
+                            f"{file} holds no figures by version {wanted} of the order scorer, "
+                            f"the version the release bar of {row.key} was registered under"
+                        )
+                    continue
+                metrics, scored = view, {"scorer": view.get("scorer")}
+            raw = row.read(metrics)
             if raw is None:
                 continue
-            label = _label(record, release)
-            found = figure(row, raw) | {
-                "set": record.get("set") or "corpus",
-                "set_sha256": record["split"]["set_sha256"],
-                "label": label,
-                "release": release_of(record),
-                "record": file,
-                "stopped_early": len(record.get("not_finished") or []),
-                # Uploads the record measured nothing of because they owe recorded answers:
-                # the figure is of the rest of the set, not of the whole set its hash names.
-                "set_apart": len(
-                    (record["metrics"].get("uploads") or {}).get("answers_missing") or {}
-                ),
-            }
+            found = (
+                figure(row, raw)
+                | scored
+                | {
+                    "set": record.get("set") or "corpus",
+                    "set_sha256": record["split"]["set_sha256"],
+                    "label": label,
+                    "release": release_of(record),
+                    "record": file,
+                    "stopped_early": len(record.get("not_finished") or []),
+                    # Uploads the record measured nothing of because they owe recorded answers:
+                    # the figure is of the rest of the set, not of the whole set its hash names.
+                    "set_apart": len(
+                        (record["metrics"].get("uploads") or {}).get("answers_missing") or {}
+                    ),
+                }
+            )
             judged = label == HELD_OUT
             found["goal_bar"] = _goal(row, found) if judged else ""
             found["release_bar"] = _release(row, found, bars.get(row.key)) if judged else ""
@@ -690,6 +720,7 @@ def register(
                 "set_sha256": line["set_sha256"],
                 "release": line["release"],
                 "date": ledger["date"],
+                **({"scorer": line["scorer"]} if line.get("scorer") is not None else {}),
             }
             written.append(row["key"])
             break

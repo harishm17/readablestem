@@ -145,3 +145,30 @@ def test_the_kept_records_feed_every_row_that_names_their_eval(tmp_path: Path) -
     rows = json.loads(out.read_text(encoding="utf-8"))["rows"]
     kept = {row.key for row in ledger.ROWS if row.eval in ("order", "burden", "outputs")}
     assert kept and {row["key"] for row in rows if row["measured"]} >= kept
+
+
+def _order_view(scorer: int, right: int) -> dict[str, Any]:
+    all_ = {"pages": 100, "right": right, "documents": 10, "documents_right": 5}
+    return {"scorer": scorer, "sources": {"html": {"all": all_ | {"pages_with": {"furniture": 4}}}}}
+
+
+def test_an_order_bar_is_read_from_the_view_scored_by_the_version_it_was_registered_under(
+    tmp_path: Path,
+) -> None:
+    # A record holds version 7's figures and, under `bar`, the same run by version 6.
+    now = _order_view(7, right=90) | {"bar": _order_view(6, right=80)}
+    record = _record(now)
+    (tmp_path / "order-made.json").write_text(json.dumps(record), encoding="utf-8")
+    bar = {"value": 20.0, "set": "made", "set_sha256": "a" * 64, "release": "x", "scorer": 6}
+    (tmp_path / ledger.BARS_FILE).write_text(
+        json.dumps({"bars": {"pages.not_right": bar}}), encoding="utf-8"
+    )
+    out = tmp_path / "ledger.json"
+    assert main(["eval", "ledger", "--records", str(tmp_path), "--out", str(out)]) == 0
+    line = _line(json.loads(out.read_text(encoding="utf-8")), "pages.not_right")
+    # 20 of 100 not right by version 6, not the 10 of version 7: equal to the bar, not better.
+    assert (line["value"], line["scorer"], line["release_bar"]) == (20.0, 6, "met")
+
+    # A record with no figures by the bar's version cannot be held to it.
+    (tmp_path / "order-made.json").write_text(json.dumps(_record(_order_view(7, 90))))
+    assert main(["eval", "ledger", "--records", str(tmp_path), "--out", str(out)]) == 2

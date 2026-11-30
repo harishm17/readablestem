@@ -403,28 +403,30 @@ def elements_from_html(document: str) -> Pages:
 # --- The first scorer's element-level counts --------------------------------------------
 
 
-def _plain_words(text: str) -> list[str]:
-    return re.findall(r"\w+", (text or "").lower())
+def _plain_words(text: str, scorer: int = VERSION) -> list[str]:
+    # From version 7 the output's bold or double-struck digits read as the digits they are.
+    text = unicodedata.normalize("NFKC", text or "") if scorer >= 7 else text or ""
+    return re.findall(r"\w+", text.lower())
 
 
-def _gold_words(block: dict) -> list[str]:
-    tokens = _plain_words(_text(block))
+def _gold_words(block: dict, scorer: int = VERSION) -> list[str]:
+    tokens = _plain_words(_text(block), scorer)
     if block["role"] == "list" and len(tokens) > 1 and _MARKED.match(_text(block).strip()):
         return tokens[1:]  # the output keeps the list marker in its own field
     return tokens
 
 
-def _shingles(tokens: list[str]) -> set[tuple[str, ...]]:
-    return {gram for gram in grams(tokens, 3) if MASK not in gram}
+def _shingles(tokens: list[str], scorer: int = VERSION) -> set[tuple[str, ...]]:
+    return {gram for gram in grams(tokens, 3) if scorer < 7 or MASK not in gram}
 
 
 def _matched_words(block: dict) -> list[str]:
-    """The words of a block that the output is looked for, as the stream tests take them
-    (`words`): a formula's glyphs are masks, and a leading section or list number, a trailing
-    page number and a line to write on are not words of the text (the output keeps them
-    outside it)."""
+    """The words of a block that the output is looked for from version 7 (the second reading),
+    as the stream tests take them (`words`): a formula's glyphs are masks and a line to write
+    on is not a word of the text. A leading or trailing number stays: "3.2 Results" and
+    "Example 7" are not a list marker or a page number every time."""
     text = _MASKS.sub(f" {MASK} ", block.get("mtext") or _text(block))
-    return _plain_words(_TRAIL.sub("", _LEAD.sub("", _BLANK.sub(" ", text), count=1)))
+    return _plain_words(_BLANK.sub(" ", text))
 
 
 def _holds(hay: list[str], needle: list[str]) -> bool:
@@ -436,16 +438,17 @@ def _is_coarse(block: dict) -> bool:
     return bool(block.get("coarse")) or block["role"] in COARSE_ROLES
 
 
-def _prepared(elements: Iterable[Element]) -> list[dict[str, Any]]:
+def _prepared(elements: Iterable[Element], scorer: int = VERSION) -> list[dict[str, Any]]:
     heard: list[dict[str, Any]] = []
     for order, element in enumerate(elements):
-        tokens = _plain_words(element["text"])
-        heard.append({**element, "order": order, "tk": tokens, "sh": _shingles(tokens)})
+        tokens = _plain_words(element["text"], scorer)
+        heard.append({**element, "order": order, "tk": tokens, "sh": _shingles(tokens, scorer)})
     return heard
 
 
 EDGE = 3  # elements at a page's end that can hold a paragraph that runs across the break
 LONG_EDGE = 8  # the same from version 7: a title page's notes and addresses can be six or more
+CUT_SLACK = 2  # words that may stand between a moved block and the end (or start) of its element
 
 
 def _edge(heard: list[dict[str, Any]], *, last: bool, size: int = EDGE) -> list[dict[str, Any]]:
@@ -455,10 +458,25 @@ def _edge(heard: list[dict[str, Any]], *, last: bool, size: int = EDGE) -> list[
     return texty[-size:] if last else texty[:size]
 
 
-def _runs_across(tokens: list[str], edge: Sequence[dict[str, Any]]) -> bool:
+def _runs_across(
+    tokens: list[str], edge: Sequence[dict[str, Any]], *, last: bool, scorer: int = VERSION
+) -> bool:
     """Whether one of `edge`, the output elements standing next to a page break, holds a
-    block's text and more: the paragraph that runs across the break."""
-    shingles = _shingles(tokens)
+    block's text and more: the paragraph that runs across the break. From version 7 the
+    block must stand at the end of the element (the page before: `last`) or at its start
+    (the page after), where the paragraph that runs across is cut."""
+    shingles = _shingles(tokens, scorer)
+
+    def at_the_cut(element: dict[str, Any]) -> bool:
+        if scorer < 7:
+            return True
+        # The block's last (or first) three words end (or start) the element, give or take
+        # a word cut at a line end or a citation.
+        size = min(len(tokens), 3)
+        want = tokens[-size:] if last else tokens[:size]
+        held = element["tk"]
+        return _holds(held[-size - CUT_SLACK :] if last else held[: size + CUT_SLACK], want)
+
     return any(
         len(element["tk"]) > len(tokens)
         and (
@@ -466,6 +484,7 @@ def _runs_across(tokens: list[str], edge: Sequence[dict[str, Any]]) -> bool:
             if len(tokens) <= 3
             else bool(shingles) and len(shingles & element["sh"]) / len(shingles) >= 0.5
         )
+        and at_the_cut(element)
         for element in edge
     )
 
@@ -489,7 +508,10 @@ def _element_counts(
     flowing = [
         b
         for b in read
-        if b["role"] != "footnote" and not b.get("float") and not _is_coarse(b) and _gold_words(b)
+        if b["role"] != "footnote"
+        and not b.get("float")
+        and not _is_coarse(b)
+        and _gold_words(b, scorer)
     ]
     first, last = (flowing[0], flowing[-1]) if flowing else (None, None)
     page_words = {t for e in elements for t in e["tk"]}
@@ -497,10 +519,13 @@ def _element_counts(
     all_shingles = set().union(*[e["sh"] for e in elements]) if elements else set()
     owners: list[int | None] = []
 
-    def look(block: dict, tokens: list[str]) -> tuple[bool, int | None, list[int], bool]:
+    def look(
+        block: dict, tokens: list[str], *, opening: bool = False
+    ) -> tuple[bool, int | None, list[int], bool]:
         """Whether `tokens`, a block's words, are on the page; the element that holds them,
         the elements that hold their first three words, and whether they are split over
-        two or more elements."""
+        two or more elements. Of three words or fewer, `opening` asks for an element that
+        starts with them (where a heading, label or list item stands)."""
         if _is_coarse(block):
             distinct = set(tokens)
             is_figure = block["role"] == "figure" and bool(pictures)
@@ -515,11 +540,15 @@ def _element_counts(
                 owner = pictures[0]["order"]
             return found, owner, [], False
         if len(tokens) <= 3:
-            holders = [e for e in elements if _holds(e["tk"], tokens)]
+            holders = [
+                e
+                for e in elements
+                if (e["tk"][: len(tokens)] == tokens if opening else _holds(e["tk"], tokens))
+            ]
             if holders:
                 return True, min(holders, key=lambda e: len(e["tk"]))["order"], [], False
             return False, None, [], False
-        shingles = _shingles(tokens)
+        shingles = _shingles(tokens, scorer)
         shares = []
         for element in elements:
             overlap = len(shingles & element["sh"])
@@ -536,43 +565,46 @@ def _element_counts(
         return True, owner, starts, sum(1 for share, _ in shares if share >= 0.2) >= 2
 
     for index, block in enumerate(read):
-        tokens = _gold_words(block)
+        tokens = _gold_words(block, scorer)
         if not tokens:
             continue
         # From version 7 a block is also looked for by the words the stream tests take: a
-        # formula's glyphs masked, a section or list number, a page number and a line to write
-        # on left out. It is found if either reading finds it, so no block that version 6
-        # found is lost.
-        readings = [tokens]
+        # formula's glyphs masked, a leading section or list number and a line to write on
+        # left out. It is found if either reading finds it, so no block that version 6 found
+        # is lost. Of three words or fewer the second reading is found only in an element
+        # that starts with them.
+        readings = [(tokens, False)]
         if scorer >= 7:
             matched = _matched_words(block)
             real = [t for t in matched if t != MASK]
-            if _is_coarse(block):
-                alt = real
-            else:
-                alt = matched if len(real) > 3 and _shingles(matched) else real
+            alt: list[str] = []
+            if MASK not in matched:
+                alt = matched
+            elif len(real) > 3 and _shingles(matched, scorer):
+                # A masked block is looked for by its stretches of words only. Its masks
+                # are the formulas, and the gold also masks a section number or a word:
+                # with the masks left out, a short heading could match anywhere.
+                alt = real if _is_coarse(block) else matched
             if alt and alt != tokens:
-                readings.append(alt)
+                readings.append((alt, len(alt) <= 3))
         owner, found, moved = None, False, False
-        if scorer >= 7 and not any(t != MASK for t in _matched_words(block)):
-            # A line to write on holds no word to read: the page cannot lose it.
-            row["found"] += 1
-            states[index] = "found"
-            owners.append(None)
-            continue
-        for reading in readings:
-            found, owner, starts, split = look(block, reading)
+        for reading, opening in readings:
+            found, owner, starts, split = look(block, reading, opening=opening)
             if found:
                 if not _is_coarse(block) and len(reading) > 3:
                     if scorer < 7:
                         first = starts  # (version 6 lost the page's first block here)
                     row["split"] += split
                 break
-            moved = (block is first and _runs_across(reading, before)) or (
-                block is last and _runs_across(reading, after)
+        if not found:
+            # Moved: not on this page, but all of it inside the paragraph that runs across the
+            # break, which stands at the end of the page before's or the start of the page
+            # after's text. Every reading is tried for found before it is.
+            moved = any(
+                (block is first and _runs_across(reading, before, last=True, scorer=scorer))
+                or (block is last and _runs_across(reading, after, last=False, scorer=scorer))
+                for reading, _ in readings
             )
-            if moved:
-                break
         state = "found" if found else "moved" if moved else "lost"
         row[state] += 1
         states[index] = state
@@ -586,7 +618,7 @@ def _element_counts(
             continue
         held = 0
         for block in read:
-            tokens = _gold_words(block)
+            tokens = _gold_words(block, scorer)
             if not tokens or _is_coarse(block):
                 continue
             if len(tokens) <= 3:
@@ -594,13 +626,13 @@ def _element_counts(
                 ends = element["tk"][:n] == tokens or element["tk"][-n:] == tokens
                 held += len(element["tk"]) > n and ends and n >= 2
             else:
-                shingles = _shingles(tokens)
+                shingles = _shingles(tokens, scorer)
                 held += bool(shingles) and len(shingles & element["sh"]) / len(shingles) >= 0.6
         row["stitched"] += held >= 2
     for block in blocks:
         if block["role"] == "dropped":
             row["dropped"] += 1
-            tokens = _gold_words(block)
+            tokens = _gold_words(block, scorer)
             row["leaked"] += bool(tokens) and any(_holds(e["tk"], tokens) for e in elements)
     return row
 
@@ -624,13 +656,13 @@ def score_blocks(
     elements of the page before and the page after, where a block is looked for that its own
     page does not hold (`moved`).
     """
-    heard = _prepared(elements)
+    heard = _prepared(elements, scorer)
     edge = LONG_EDGE if scorer >= 7 else EDGE
     row = _element_counts(
         blocks,
         heard,
-        _edge(_prepared(page_before), last=True, size=edge),
-        _edge(_prepared(page_after), last=False, size=edge),
+        _edge(_prepared(page_before, scorer), last=True, size=edge),
+        _edge(_prepared(page_after, scorer), last=False, size=edge),
         scorer,
     )
     states = row.pop("states")
@@ -678,6 +710,7 @@ def score_blocks(
     short: set[int] = set()  # blocks of one to three words
     whole: set[int] = set()  # blocks of 6 or more words that are found and not broken
     sure: set[int] = set()  # blocks whose place no repeated text decides (see `entries`)
+    opening: dict[int, int] = {}  # a short block's place where one copy starts an element
 
     def last_place() -> float:
         return next((place for _, place in reversed(positions) if place is not None), -1)
@@ -704,6 +737,13 @@ def score_blocks(
             place = alone[0] if alone else at
             if len(hits) == 1 and twins[tuple(tokens)] == 1:
                 sure.add(index)
+            else:
+                # Several copies of its words: the entry is heard where the one copy that
+                # starts an element stands (an index entry starts its line).
+                starting = [i for i in hits if owned[owner[i]].start == i]
+                if scorer >= 7 and len(starting) == 1 and twins[tuple(tokens)] == 1:
+                    sure.add(index)
+                    opening[index] = starting[0]
             if place is not None:
                 claims[index] = list(range(int(place), int(place) + n))
                 short.add(index)
@@ -747,9 +787,9 @@ def score_blocks(
                         if len(pair_places.get(g, ())) == 1 and MASK not in g
                     ]
                     foreign = sum(
-                        x2 - x1 - 1
+                        max(0, (x2 - x1) - (k2 - k1))
                         for (k1, x1), (k2, x2) in itertools.pairwise(at)
-                        if k2 == k1 + 1 and 0 < x2 - x1 <= 40
+                        if x2 > x1 and MASK not in tokens[k1 : k2 + 2]
                     )
                     span = len(tokens) + foreign
                 if far >= max(3, 0.2 * len(nearest)):
@@ -822,6 +862,7 @@ def score_blocks(
     for index, place in positions:
         if scorer >= 7 and index not in sure:
             continue
+        place = opening.get(index, place)
         if place is not None and read[index].get("entry") and 0 <= int(place) < len(owner):
             entries[owner[int(place)]].add(read[index].get("unit", index))
     ejoin = 0

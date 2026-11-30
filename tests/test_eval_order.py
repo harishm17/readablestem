@@ -68,6 +68,45 @@ def test_two_columns_read_line_by_line_across_are_broken_blocks() -> None:
     assert row["flow_ok"] < row["flow_tot"]
 
 
+def test_a_block_with_a_formula_that_another_column_cuts_into_is_broken() -> None:
+    # The formula is one mask in the gold and three words in the output, so the block's span
+    # is not its length; words from a far column read inside it still cut the block.
+    before = "we minimise over every admissible path the energy"
+    after = "so that the final value of the objective stays below the bound the theory predicts"
+    gold = {
+        "id": "formula",
+        "pages": [
+            {
+                "page": 1,
+                "blocks": [
+                    {
+                        "role": "body",
+                        "text": f"{before} E = mc2 {after}",
+                        "mtext": f"{before} zqzq {after}",
+                    }
+                ],
+            }
+        ],
+    }
+    whole = f"{before} E = mc2 {after}"
+    other = "meanwhile the hardware setup uses two lasers and a cooled detector in the lab"
+    middle = [*before.split()[:6], other, *before.split()[6:], "E = mc2", after]
+    for text, broken in ((whole, 0), (" ".join(middle), 1)):
+        row = order.score_document(gold, {1: [{"kind": "p", "text": text}]})[0]
+        assert (row["broken"], row["lost"]) == (broken, 0), text
+        assert (
+            order.score_document(gold, {1: [{"kind": "p", "text": text}]}, scorer=6)[0]["broken"]
+            == broken
+        )
+
+
+def test_a_value_the_output_sets_in_bold_digits_is_the_value() -> None:
+    gold = {"id": "bold", "pages": [{"page": 1, "blocks": [{"role": "body", "text": "value 395"}]}]}
+    heard = {1: [{"kind": "p", "text": "the value \U0001d7d1\U0001d7d7\U0001d7d3 volts"}]}
+    assert order.score_document(gold, heard)[0]["found"] == 1
+    assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["lost"] == 1
+
+
 def test_a_sidebar_joined_to_a_far_paragraph_is_a_cross_join() -> None:
     page, elements, long = _newsletter()
     a, far = long[0], long[-1]
@@ -184,6 +223,31 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
     # The same words on no page next to it are lost.
     _, here = order.score_document(gold, {2: [{"kind": "p", "text": next_one}]})
     assert (here["moved"], here["lost"]) == (0, 1)
+    # A page's first block is still moved when a footnote that is found stands before it in
+    # the gold (a footnote found must not hide the first block of the page).
+    note = "a note from the survey office says that the visits were paid for by the council"
+    with_note = {
+        **gold,
+        "pages": [
+            gold["pages"][0],
+            {
+                "page": 2,
+                "blocks": [
+                    {"role": "footnote", "text": note},
+                    *gold["pages"][1]["blocks"],
+                ],
+            },
+        ],
+    }
+    joined[2] = [{"kind": "p", "text": next_one}, {"kind": "p", "text": note}]
+    _, here = order.score_document(with_note, joined)
+    assert (here["moved"], here["lost"]) == (1, 0)
+    # Only the paragraph that ends the page before runs across: the same words read in the
+    # middle of its last element, with more text after them, are not on this page.
+    middle = {1: [{"kind": "p", "text": opening + " " + tail + " " + next_one + " " + note}]}
+    middle[2] = [{"kind": "p", "text": next_one}]
+    _, here = order.score_document(gold, middle)
+    assert (here["moved"], here["lost"]) == (0, 1)
 
 
 _SURVEY = {
@@ -231,25 +295,51 @@ def test_a_moved_block_takes_no_part_in_the_order_of_the_page_it_is_not_on() -> 
     assert old["right"] == 0 and old["why"] == ["order"]
 
 
-def test_a_block_the_page_does_not_hold_fails_the_page_as_lost() -> None:
-    # Every word of the second paragraph stands on the page, in the reverse order: the
-    # paragraph is not read, and the page is not right for it.
+_LOST = {
+    # every word of the paragraph stands on the page, in the reverse order
+    "reversed": (
+        {"role": "body", "text": "alpha beta gamma delta epsilon zeta eta theta iota kappa"},
+        "kappa iota theta eta zeta epsilon delta gamma beta alpha",
+    ),
+    # a number after a heading's words is its own, not a page number
+    "example number": ({"role": "heading", "text": "Example 7"}, "example of the survey"),
+    # a section number in front of a heading's word
+    "section number": ({"role": "heading", "text": "3.2 Results"}, "results were steady"),
+    # a block of formulas, with the glue words "for all" starting another paragraph
+    "formula glue": (
+        {"role": "body", "text": "x > 0 for all x", "mtext": "zqzq > zqzq for all zqzq"},
+        "for all of the households the answers hold",
+    ),
+    # a heading that the gold masks whole, which is not on the page
+    "masked heading": (
+        {"role": "heading", "text": "PRELIMINARIES", "mtext": "zqzq"},
+        "the survey asked every household",
+    ),
+    # a line to fill in, whose label stands inside another paragraph and does not start it
+    "blank line": (
+        {"role": "body", "text": "Name: ____________"},
+        "the name of the survey office is on the cover",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _LOST)
+def test_a_block_the_page_does_not_hold_fails_the_page_as_lost(name: str) -> None:
+    # The block is not read, and the page is not right for it, though words of it stand on
+    # the page: the second reading of version 7 must not find it there.
     s = _SURVEY
-    lost = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
-    reversed_words = " ".join(reversed(lost.split()))
+    block, other = _LOST[name]
     gold = {
         "id": "lost",
         "pages": [
-            {
-                "page": 1,
-                "blocks": [{"role": "body", "text": t} for t in (s["opening"], lost, s["second"])],
-            }
+            {"page": 1, "blocks": [{"role": "body", "text": s["opening"]}, block]},
         ],
     }
-    heard = {1: [{"kind": "p", "text": t} for t in (s["opening"], reversed_words, s["second"])]}
+    heard = {1: [{"kind": "p", "text": t} for t in (s["opening"], other)]}
     row = order.score_document(gold, heard)[0]
-    assert (row["lost"], row["right"], row["why"]) == (1, 0, ["lost"])
-    assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["right"] == 1
+    assert (row["lost"], row["right"], row["why"]) == (1, 0, ["lost"]), name
+    if name == "reversed":
+        assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["right"] == 1
 
 
 def test_headings_are_counted_at_the_level_the_document_keeps() -> None:
