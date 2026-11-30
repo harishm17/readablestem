@@ -311,6 +311,83 @@ Fixed after this run (`page_type.drawn_size`, docs/layout.md "a span drawn under
 pages are now typed `born_digital` and read from their text. The scores above were made
 before the fix. n = 2 of 747.
 
+## Failures by cause at 0.5.24 (model order, replayed, 2026-11-29)
+
+The 747 pages were converted again at 0.5.24 (`edf3e7d3`) with the model's page order on and the
+589 recorded answers replayed: 0 missed, 31 not usable as at 0.5.23, $0. The four scores are
+those of the record (multi-column 549 of 708, headers and footers 531 of 632, tiny text 54 of 83,
+tables 605 of 857), and every failed check is the same check as at 0.5.23. The sections above
+were read on older runs. Each failed check was put in a class by a script that looks at the
+PDF's text lines and at the student page (not by hand), and the classes follow the order of the
+code's own decisions. The check texts are the benchmark's public ones; nothing of them is kept
+here.
+
+### headers_footers: 101 failed checks on 52 PDFs
+
+All 101 are "must be absent" checks, and in all of them the line is in our page. A page is a file
+of its own, so nothing repeats and a head or foot is found by its shape
+(`_MarginFilter.by_shape`: at most 4 lines in the outer 12 % of the page, one line clear of the
+text, no heading look, and a page number in the stack).
+
+| Cause (the step that keeps the line) | Checks | PDFs |
+|---|---|---|
+| The stack has no page number and its words are set at the body size or larger (a title, a chapter line, a journal's "Contents lists available at": the same shape as the first line of a document) | 23 | 17 |
+| The stack has no page number and its words are set at least 0.5 pt under the body size | 22 | 12 |
+| The stack runs into the page: the head has no line of space before the text, so `_stack` returns nothing | 23 | 16 |
+| The stack is more than 4 lines (a journal's front matter) | 16 | 4 |
+| A bare page number with words at the body size (the quiz guard of `_is_furniture_stack`) | 5 | 5 |
+| The text is not matched to one line of the text layer (a logo's words, letter-spaced words); our page keeps them as text | 8 | 5 |
+| The line is further in than 12 % of the page height | 3 | 3 |
+| The stack passes the rule's tests in the probe, so the line is kept by something else | 1 | 1 |
+
+Four checks have texts of four characters or fewer ("1", "98", "esg", "4/ 5"), which any
+list item or number can match; they are in the table above.
+
+**Measured and not built: the two largest, a stack with no page number.** 45 checks on 27 PDFs
+(of which 22 on 12 PDFs are in small type) are the only cause that holds on 5 or more PDFs and
+reaches 20 checks, and it is the rule that "Small-type heads and feet" above measured and did not
+build. It was probed again on the 747 pages with nothing removed (`PyMuPDF` lines, the stack
+rules of `by_shape` with no page number needed, words 0.5 pt under the body size or smaller, no
+heading look, no raised mark, no note text): it takes 150 lines on 107 pages. 65 of the lines are
+named by an absent check (51 PDFs). It would reach 28 of the 101 failed checks (15 PDFs). But 4
+lines are named by a reading-order or table check (4 PDFs; 16 order, table and tiny-text checks
+on those pages, 7 of them pass now), and 81 lines are named by no check, which cannot be told from a footnote or a
+note under a table (the earlier measurement read 89 of 447 such lines as content). A rule that
+takes text a check names as content makes pages wrong, so it is not built. The cause "the stack
+runs into the page" is the same question one step earlier: a line with no space before the text
+is a title as often as a head.
+
+### table_tests: 252 failed checks on 78 PDFs (measured only)
+
+| Cause (the step) | Checks | PDFs |
+|---|---|---|
+| A table is built and the table step asks a model for it (refused at $0), so the page has a flagged block and no table: a $0 effect, not a reader fault | 24 | 6 |
+| `tables.find` proposed a box and the region tree refused it ("prose on both sides of a gutter") | 9 | 2 |
+| `tables.find` proposed nothing, the cell's text is in our page as prose, the PDF has 8 or more drawn rules | 34 | 9 |
+| ... the same with fewer drawn rules | 14 | 5 |
+| ... nothing proposed and the cell's text is in the PDF but not in our page (ruled) | 12 | 5 |
+| ... nothing proposed and the cell's text is not in the PDF's text layer (a picture, or glyphs the layer cannot give) | 41 | 8 |
+| A table is built; the cell's text is inside a longer cell (cells or columns joined, the table grid) | 32 | 13 |
+| A table is built; the cell's text sits outside it as prose (rows left out of the grid) | 10 | 4 |
+| A table is built; the cell's text is in the PDF and not in our page | 17 | 8 |
+| A table is built; the cell's text differs from the PDF's (math, Unicode, or a picture) | 13 | 9 |
+| The cell is found and its heading or neighbor is not the expected one (14 top heading, 12 cell above, 8 left heading, 6 cell below, 6 other) | 46 | 28 |
+
+Nothing proposed (`tables.find`) is 101 checks on 22 PDFs in all; a table built and a cell not
+found is 72 on 28; the heading and neighbor checks are the largest group by PDFs (28). "Ruled"
+counts drawn lines and boxes on the page, which also counts page boxes that are no table's rules,
+so the split is rough. The step that makes the largest group by PDFs (the heading and neighbor
+checks) is the table grid's header detection and row merging, not the finder.
+
+### long_tiny_text: 29 failed checks on 6 PDFs
+
+Only 83 of 442 checks run (the other pages are scans). All six PDFs are pages of one source
+document (their names share the prefix `20_pg`). By the amount of foreign text inside the check's
+span: about 26 checks have text of another column or line of the page inside the span (the page's
+lines are joined across a gutter or a picture's text box: the reading step, `blocks` and the
+page order, which builder 01 of wave 11 measures), 2 differ by word spaces only, and 1 by a
+difference of the PDF's own text layer. One document is too thin a sample to build on.
+
 ## Adapter share
 
 The adapter's own failures are small. The fixes made after reading the first run (ordered-list

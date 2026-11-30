@@ -810,7 +810,7 @@ missing request, one page at a time in one process, writes the answer to the rec
 N dollars are paid asks no more (the pages left are misses). The record's `run.model_order`
 holds `on`, `pages_asked`, `answered`, `missed` (no answer and none asked, or the cap),
 `failed` (an answer that did not pass the check), `answered_live` and `usd`. A `--run-dir`
-page made in the other mode is converted again. The live pass is run once by the person who
+page made in the other mode is converted again (a page that ended in an error records the mode too, so it is converted once per mode). The live pass is run once by the person who
 integrates, never by a builder:
 
 ```bash
