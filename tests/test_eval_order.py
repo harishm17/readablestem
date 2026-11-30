@@ -367,6 +367,10 @@ def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a
     # A held-out set is not scored while the reader is worked on, and its record names no page.
     assert eval_order("held-out") == (2, {})
     assert eval_order("held-out", "--for-release", "--only", "news")[0] == 2  # scored whole
+    # A held-out run writes its record: without --out it is refused before it is listed as run.
+    held = ["--set", "tiny", "--root", str(root), "--registry", str(tmp_path / "held-out.json")]
+    assert main(["eval", "order", *held, "--for-release"]) == 2
+    assert not (tmp_path / "held-out.runs.json").exists()
     code, record = eval_order("held-out", "--for-release")
     assert code == 0 and record["split"]["name"] == "held-out"
     assert record["metrics"]["sources"]["html"]["all"]["pages"] == 1

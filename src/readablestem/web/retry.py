@@ -118,4 +118,5 @@ def start(job: Job, *, active_others: int, max_active: int) -> str:
     elif not canceled:  # converting what its owner stopped is not a try after a failure
         job.retries = (job.retries or 0) + 1
     job.attempts_at_retry = job.attempts or 0
+    job.given_back = 0
     return "rerun" if rerun else "retry"

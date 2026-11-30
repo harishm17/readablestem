@@ -719,7 +719,9 @@ added from November 2026 on:
    registry, `data/gold/layout/NAME.runs.json`, before it reads a document, so a run that was
    started counts; and it refuses a set the list already names for the current version. The
    list is committed with the release: a reviewer reads in it every run made in a tree whose
-   list was committed. A run made with another `--registry`, or in a tree whose list is then
+   list was committed. The command refuses `--for-release` without `--out`: a run that writes
+   no record can only be repeated by setting its entry in the list aside in a commit (done once,
+   for 0.5.24), so the run is not started. A run made with another `--registry`, or in a tree whose list is then
    put back, is in no list anyone reads; the command cannot see that. The list is a tracked
    file, so writing it changes the tree: the run's record is stamped with the state of the
    source read before the write, and an entry made on a tree that already had changes says
@@ -5230,10 +5232,10 @@ before the deploy, and after it the start-up log has no `profile_mismatch` line 
 a note the model names is moved to the end of the page, the whole page takes the model's
 places, also on a page where the rules' own order would otherwise stand; the held-out run
 measured that code and no measured page got worse, and a per-page check that no page read in
-the rules' order changes apart from its note is owed. And a job given back by a stopped worker
-(a deploy) reads "Waiting for its turn." on its page while it waits to be claimed, where a job
-put back after a lost attempt reads that it is being started again; telling the two apart needs
-a signal the job does not keep yet. A page of olmOCR-Bench that ended in an error is converted
+the rules' order changes apart from its note is owed. A job given back by a stopped worker
+(a deploy) read "Waiting for its turn." on its page while it waited to be claimed; since
+0.5.25 the job keeps a count of give-backs and reads that it is being started again, and a stop
+counts as a lost attempt after 3 give-backs. A page of olmOCR-Bench that ended in an error is converted
 again by every run with the model's page order (it keeps no page-order facts), so a live run
 resumed after an error asks for it again.
 

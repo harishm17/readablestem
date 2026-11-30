@@ -692,7 +692,7 @@ drains open connections for at most 5 seconds (`GRACEFUL_SHUTDOWN_S`) and the ap
 makes sure the worker is stopped (3 seconds). If the process is killed before the lease is
 ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
 from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
-shut down cleanly gives its attempt back). Look for
+shut down cleanly gives its attempt back, up to 3 times for each try). Look for
 `sigterm_received`, `job_cancelled reason=shutdown` and `worker_stopped` in the logs. A conversion
 runs in a child process (below): cancelling it kills the child within 0.2 seconds, so shutdown
 leaves nothing running.
