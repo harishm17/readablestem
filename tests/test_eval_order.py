@@ -97,6 +97,7 @@ def test_a_block_with_a_formula_that_another_column_cuts_into_is_broken() -> Non
         (" ".join(middle), 1),
         (f"{before} {other} E = mc2 {after}", 1),
         (f"{before} E = mc2 {other} {after}", 1),
+        (f"{before} {' '.join(other.split()[:9])} E = mc2 {after}", 1),
     )
     for text, broken in cases:
         row = order.score_document(gold, {1: [{"kind": "p", "text": text}]})[0]
@@ -105,6 +106,25 @@ def test_a_block_with_a_formula_that_another_column_cuts_into_is_broken() -> Non
             order.score_document(gold, {1: [{"kind": "p", "text": text}]}, scorer=6)[0]["broken"]
             == broken
         )
+    # A short formula beside a long one: each formula has its own length, so a line read
+    # beside the short one is not hidden by the long one's.
+    lead, long_formula = (
+        "in what follows we now let",
+        "E = 1/2 m v^2 + 1/2 k x^2 + m g h + q V + p^2",
+    )
+    tail_text = "be the position and recall that the energy is"
+    two = {
+        "role": "body",
+        "text": f"{lead} x {tail_text} {long_formula} which we minimise",
+        "mtext": f"{lead} zqzq {tail_text} zqzq which we minimise",
+    }
+    page = {"id": "two", "pages": [{"page": 1, "blocks": [two]}]}
+    for text, broken in (
+        (f"{lead} x {tail_text} {long_formula} which we minimise", 0),
+        (f"{lead} {other} x {tail_text} {long_formula} which we minimise", 1),
+    ):
+        row = order.score_document(page, {1: [{"kind": "p", "text": text}]})[0]
+        assert row["broken"] == broken, text
 
 
 def test_a_value_the_output_sets_in_bold_digits_is_the_value() -> None:
@@ -200,6 +220,11 @@ def test_two_blocks_read_as_one_element_are_merged_and_a_heading_among_them_is_n
 _INDEX = {
     # the same words twice in the gold, told apart only by the page number
     "same words": (["mass 3", "mass 7", "matter 9"], ["mass 3 mass 7", "matter 9"]),
+    # the second of two entries with the same words, joined to the entry after it
+    "twin and next": (
+        ["mass 3", "mass 7", "matter 9"],
+        ["mass 3", "mass 7 matter 9"],
+    ),
     # a letter heading whose word starts the entry after it
     "letter heading": (
         ["A", "A prime 142", "abacus 12", "abc 15"],
@@ -301,6 +326,12 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
             1,
         ),
     }
+    alike = [f"paragraph {w} of the first page says {w} things on the topic." for w in "abcde"]
+    page_one["paragraphs follow, alike"] = (
+        [("body", p) for p in alike],
+        [alike[0], alike[1] + " " + tail, *alike[2:]],
+        0,
+    )
     for blocks, read, moved in page_one.values():
         cases = {
             "id": "after",
@@ -317,6 +348,44 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
         assert (here["moved"], here["lost"], here["right"]) == (moved, 1 - moved, moved)
         # Read into the sentence that ends the page before, it is a merge there.
         assert first["merged"] == moved
+    # The page's text that follows is read in pieces: together they hold the paragraph.
+    last_words = paragraphs[4].split()
+    third = len(last_words) // 3
+    pieces = [
+        " ".join(last_words[:third]),
+        " ".join(last_words[third : 2 * third]),
+        " ".join(last_words[2 * third :]),
+    ]
+    cases = {
+        "id": "pieces",
+        "pages": [
+            {"page": 1, "blocks": [{"role": "body", "text": text} for text in paragraphs]},
+            gold["pages"][1],
+        ],
+    }
+    heard = {
+        1: [{"kind": "p", "text": text} for text in (*paragraphs[:3], paragraphs[3] + " " + tail)]
+        + [{"kind": "p", "text": text} for text in pieces],
+        2: [{"kind": "p", "text": next_one}],
+    }
+    _, here = order.score_document(cases, heard)
+    assert (here["moved"], here["lost"]) == (0, 1)
+    # Where the page before has no gold, only the three elements at its end can hold the
+    # paragraph that runs across; where the page after has none, its first three.
+    read = [paragraphs[0], paragraphs[1] + " " + tail, *paragraphs[2:]]
+    heard = {
+        1: [{"kind": "p", "text": text} for text in read],
+        2: [{"kind": "p", "text": next_one}],
+    }
+    (here,) = order.score_document({"id": "alone", "pages": [gold["pages"][1]]}, heard)
+    assert (here["moved"], here["lost"]) == (0, 1)
+    last_on_one = {"role": "body", "text": tail}
+    page_one_only = {"id": "alone", "pages": [{"page": 1, "blocks": [last_on_one]}]}
+    for before_it, moved in (paragraphs[1:3], 1), (paragraphs[1:4], 0):
+        read = [*before_it, tail + " " + next_one]
+        heard = {1: [], 2: [{"kind": "p", "text": text} for text in read]}
+        (here,) = order.score_document(page_one_only, heard)
+        assert (here["moved"], here["lost"]) == (moved, 1 - moved), len(before_it)
     # A block that the page does hold, as the second reading finds it, is not moved because
     # the page before ends with the same words.
     masked = {

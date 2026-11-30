@@ -3055,20 +3055,26 @@ what each does to the counts that decide `clean`, `right` and `faultless`:
   version 7 the block must end the element on the page before (its last three words, give or
   take two words: a word cut at a line end, a citation) or start the element on the page
   after, since a paragraph read inside another is not the paragraph that runs across, and the
-  neighboring page's own text must not go on after it: when a later element of the page before
-  (an earlier one on the page after) holds one of that page's flowing blocks (half its
-  3-grams), the paragraph was read in the middle of that page and the block is `lost`. A
-  footnote, a note or an address can follow. A bug of version 6 is fixed: once any block was
+  neighboring page's own text must not go on after it: when the later elements of the page
+  before (the earlier ones on the page after), taken together, hold half the 3-grams of one
+  of that page's flowing blocks, the paragraph was read in the middle of that page and the
+  block is `lost`. A footnote, a note or an address can follow. This needs the neighboring
+  page's gold: on a side where the neighboring page has no gold page (gold is sampled), the
+  edge stays the last (first) three elements of version 6, and only that edge holds there, so
+  up to two paragraphs of that page may still stand after (before) a moved block. A bug of version 6 is fixed: once any block was
   found, the page's first flowing block was no longer the one that can be `moved`, so a
   paragraph kept by the page before was `lost`; and every reading is tried for `found` before
   `moved` is.
 - **`broken` for a block with a formula**: a formula is one mask in the gold and as many words
   in the output, so its stretch of the stream is longer than the block's mask count. The words
   between two of its word pairs that stand once on the page are counted. Where a mask lies
-  between the pairs, a gap is allowed as long as the formula may be heard (three times its
-  glyph words in the gold's text, plus two); a longer gap counts, less the formula's own
-  words, so text read inside the block, or right before or after its formula (another
-  column's line), still cuts it. Changes `broken`.
+  between the pairs, a gap is allowed as long as the formula is heard, plus two words (each
+  formula's own glyph words in the gold's text); a longer gap counts, less the formula's own
+  words, so a line of text read inside the block, or right before or after its formula
+  (another column's line), cuts it. Still not seen: an insertion of a few words right next
+  to a formula (up to about seven, beside a formula of three glyph words), which stays under
+  the threshold of a cut block. A formula read in many more words than its glyphs (twelve
+  words for three) counts as `broken` with nothing inserted. Changes `broken`.
 - **`entries_joined` counts an element holding two units only where the scorer placed both
   with confidence.** An index or glossary entry is placed with confidence when it is three
   words or fewer and found once in the page's words and once in the gold, or found in several
@@ -3076,8 +3082,10 @@ what each does to the counts that decide `clean`, `right` and `faultless`:
   and has a 4-gram that stands once in the page and in the gold. An element that holds an
   entry whose place a repeated word decides ("foci:", "vertices:", a short term that is also
   a sentence's word) is not counted as a join. Two entries are twins (the same place) only
-  when their whole text matches, a number included: "mass 3" and "mass 7" are two entries.
-  Changes `entries_joined`, so `right`.
+  when their whole text matches, a number included: "mass 3" and "mass 7" are two entries, and
+  where the entries with the same words stand in several places, an entry is placed where its
+  whole text, number included, stands once in the page's words ("mass 7" in "mass 7 matter
+  9"). Changes `entries_joined`, so `right`.
 
 Matching rules tried and not kept, because each changes the blocks of fewer than three
 documents of `layout-dev-1` and the corpus, and a loose one finds text that is not there:
@@ -3099,11 +3107,17 @@ stand between a moved block and the end of its element (`CUT_SLACK`) change two 
 ("over-fitting" cut at a line end, a citation). The matching rules that change four documents
 are the masked second reading's, and in each the block's words are on the page.
 
+The checks added to version 7 after the second and third reviews (the neighboring page's text
+after a moved block, the length allowed across a formula, an entry placed by its whole text,
+the merge into the page before) change no page of `layout-dev-1` or the corpus. They tighten
+the scorer and close holes found with built cases, so the reason given above for leaving
+rules out does not apply to them.
+
 The counts of `furniture`, `stray`, `cut`, `merged` and `caption wrong` (what decides
 `faultless` beyond `right`) are those of version 6, with one addition: a page counts a merge
 when the paragraph its next page keeps was read at the end of it (the next page's block is
-`moved`), joined into the last block of this page, and that block ends a sentence. It changes
-no page of `layout-dev-1` or the corpus.
+`moved`), in the element that holds this page's last block, which ends a sentence, with none
+of this page's own text after it. It changes no page of `layout-dev-1` or the corpus.
 
 **Version 6 stays computable for one release.** The 0.5.25 held-out run is held to bars that
 were registered under version 6. A record of `eval order` holds both: its `scorer` and

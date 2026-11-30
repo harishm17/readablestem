@@ -438,6 +438,32 @@ def _matched_words(block: dict) -> list[str]:
     return _plain_words(_BLANK.sub(" ", text))
 
 
+def _formula_sizes(text: str, masked: str) -> list[int]:
+    """The words each formula of a block is heard as, one size per mask: the words of `text`
+    from where a mask stands up to the next word that the masked text has. Where the two
+    texts do not line up, the words that the formulas add are shared evenly."""
+    heard, kept = _every_word(text), _every_word(masked)
+    sizes: list[int] = []
+    at = 0
+    for place, word in enumerate(kept):
+        if word == MASK:
+            following = next((w for w in kept[place + 1 :] if w != MASK), None)
+            end = at
+            while end < len(heard) and heard[end] != following:
+                end += 1
+            if end == len(heard) and following is not None:
+                break
+            sizes.append(end - at)
+            at = end
+        elif at < len(heard) and heard[at] == word:
+            at += 1
+    runs = kept.count(MASK)
+    if len(sizes) != runs:
+        extra = max(len(heard) - (len(kept) - runs), 0)
+        sizes = [-(-extra // runs)] * runs
+    return sizes
+
+
 def _holds(hay: list[str], needle: list[str]) -> bool:
     n = len(needle)
     return any(hay[i : i + n] == needle for i in range(len(hay) - n + 1))
@@ -485,25 +511,35 @@ def _holds_block(element: dict[str, Any], tokens: list[str], scorer: int = VERSI
     return bool(shingles) and len(shingles & element["sh"]) / len(shingles) >= 0.5
 
 
-def _runs_across(
+def _crossing(
     tokens: list[str],
     edge: Sequence[dict[str, Any]],
     *,
     last: bool,
     scorer: int = VERSION,
     keeps: Sequence[list[str]] = (),
-) -> bool:
-    """Whether one of `edge`, the output elements standing next to a page break, holds a
+) -> list[dict[str, Any]]:
+    """The elements of `edge`, the output elements standing next to a page break, that hold a
     block's text and more: the paragraph that runs across the break. From version 7 the
     block must stand at the end of the element (the page before: `last`) or at its start
     (the page after), where the paragraph that runs across is cut, and the page's own text
     must not go on after it (before it, on the page after): `keeps` are the words of that
-    page's flowing blocks. A footnote or an address can follow."""
+    page's flowing blocks, looked for in all the elements beyond together, since the output
+    may read a paragraph in pieces. A footnote or an address can follow."""
     shingles = _shingles(tokens, scorer)
 
     def text_goes_on(at: int) -> bool:
         beyond = edge[at + 1 :] if last else edge[:at]
-        return scorer >= 7 and any(_holds_block(e, kept, scorer) for e in beyond for kept in keeps)
+        if scorer < 7 or not beyond:
+            return False
+        pooled = set().union(*(e["sh"] for e in beyond))
+        for kept in keeps:
+            if len(kept) <= 3:
+                if any(_holds(e["tk"], kept) for e in beyond):
+                    return True
+            elif (own := _shingles(kept, scorer)) and len(own & pooled) / len(own) >= 0.5:
+                return True
+        return False
 
     def at_the_cut(element: dict[str, Any]) -> bool:
         if scorer < 7:
@@ -515,8 +551,10 @@ def _runs_across(
         held = element["tk"]
         return _holds(held[-size - CUT_SLACK :] if last else held[: size + CUT_SLACK], want)
 
-    return any(
-        len(element["tk"]) > len(tokens)
+    return [
+        element
+        for at, element in enumerate(edge)
+        if len(element["tk"]) > len(tokens)
         and (
             _holds(element["tk"], tokens)
             if len(tokens) <= 3
@@ -524,8 +562,19 @@ def _runs_across(
         )
         and at_the_cut(element)
         and not text_goes_on(at)
-        for at, element in enumerate(edge)
-    )
+    ]
+
+
+def _runs_across(
+    tokens: list[str],
+    edge: Sequence[dict[str, Any]],
+    *,
+    last: bool,
+    scorer: int = VERSION,
+    keeps: Sequence[list[str]] = (),
+) -> bool:
+    """Whether the paragraph that runs across the break holds `tokens` (see `_crossing`)."""
+    return bool(_crossing(tokens, edge, last=last, scorer=scorer, keeps=keeps))
 
 
 def _element_counts(
@@ -694,12 +743,17 @@ def score_blocks(
     """
     heard = _prepared(elements, scorer)
     after_heard = _prepared(page_after, scorer)
-    edge = LONG_EDGE if scorer >= 7 else EDGE
+    blocks_before, blocks_after = list(blocks_before), list(blocks_after)
+    # The long edge holds a title page's notes after the paragraph that runs across, and
+    # relies on the neighboring page's gold to see that its own text does not go on after
+    # it. A side with no gold keeps the edge of version 6.
+    edge_before = LONG_EDGE if scorer >= 7 and blocks_before else EDGE
+    edge_after = LONG_EDGE if scorer >= 7 and blocks_after else EDGE
     row = _element_counts(
         blocks,
         heard,
-        _edge(_prepared(page_before, scorer), last=True, size=edge),
-        _edge(after_heard, last=False, size=edge),
+        _edge(_prepared(page_before, scorer), last=True, size=edge_before),
+        _edge(after_heard, last=False, size=edge_after),
         scorer,
         (_flowing_words(blocks_before, scorer), _flowing_words(blocks_after, scorer)),
     )
@@ -733,18 +787,14 @@ def score_blocks(
         return whole if whole.lower() in page_words else match.group(1) + " " + match.group(2)
 
     read = []
-    glyphs: list[int] = []  # the words each formula of a block is heard as, by block
+    glyphs: list[list[int]] = []  # the words each formula of a block is heard as, by block
     for block in blocks:
         if block["role"] != "dropped":
             source = block.get("mtext") or _text(block)
             masked = _MASKS.sub(f" {MASK} ", source)
-            # The words a formula is heard as, for each formula of the block (see `allow`).
-            heard_as = len(_every_word(_text(block))) - len(
-                [t for t in _every_word(source) if t != MASK]
-            )
-            runs = len(_MASKS.findall(source))
+            sizes = _formula_sizes(_text(block), masked) if MASK in masked else []
+            glyphs.append(sizes)
             read.append({**block, "text": _HYPHENATED.sub(join, masked)})
-            glyphs.append(-(-max(heard_as, 0) // runs) if runs else 0)
 
     in_blocks = Counter(g for b in read for g in set(grams(words(_text(b)))) if MASK not in g)
 
@@ -797,6 +847,15 @@ def score_blocks(
                 if scorer >= 7 and len(starting) == 1 and twins[same_text(block)] == 1:
                     sure.add(index)
                     opening[index] = starting[0]
+                elif scorer >= 7:
+                    # Entries that differ only by their number ("mass 3", "mass 7") have the
+                    # same words: the one place its whole text, number included, stands in
+                    # the stream is where it is heard.
+                    full = list(same_text(block))
+                    whole_text = [i for i in hits if stream[i : i + len(full)] == full]
+                    if len(full) > n and len(whole_text) == 1:
+                        sure.add(index)
+                        opening[index] = whole_text[0]
             if place is not None:
                 claims[index] = list(range(int(place), int(place) + n))
                 short.add(index)
@@ -834,9 +893,9 @@ def score_blocks(
                     # A formula is one mask in the gold and as many words in the output, so
                     # the span is not the block's length: count the words that stand
                     # between two words the gold has side by side. Across a formula the
-                    # gap may be as long as the formula is heard (a formula's glyphs may
-                    # be read as words: `allow`); a longer gap is text read inside or
-                    # beside it, and counts without the formula's own words.
+                    # gap may be two words longer than the formula is heard (a formula's
+                    # glyphs may be read as more words); a longer gap is text read inside
+                    # or beside it, and counts without the formula's own words.
                     at = [
                         (k, pair_places[g][0])
                         for k, g in enumerate(grams(tokens, 2))
@@ -844,11 +903,11 @@ def score_blocks(
                     ]
                     foreign = 0
                     for (k1, x1), (k2, x2) in itertools.pairwise(at):
-                        masks = tokens[k1 : k2 + 2].count(MASK)
+                        first = tokens[:k1].count(MASK)
+                        sizes = glyphs[index][first : first + tokens[k1 : k2 + 2].count(MASK)]
                         gap = (x2 - x1) - (k2 - k1)
-                        allow = masks * (3 * glyphs[index] + 2)
-                        if x2 > x1 and gap > allow:
-                            foreign += gap - masks * glyphs[index]
+                        if x2 > x1 and gap > sum(g + 2 for g in sizes):
+                            foreign += gap - sum(sizes)
                     span = len(tokens) + foreign
                 if far >= max(3, 0.2 * len(nearest)):
                     foreign = max(foreign, 3)
@@ -954,10 +1013,16 @@ def score_blocks(
             and not any(_holds_block(e, kept[0], scorer) for e in after_heard)
         ):
             mine = _gold_words(last_block, scorer)
-            if any(
-                _holds_block(e, mine, scorer) and _runs_across(kept[0], [e], last=True)
-                for e in heard
-            ):
+            # The element that holds the next page's block as the paragraph that runs across
+            # the break, with no text of this page after it, must be the one with this block.
+            crossing = _crossing(
+                kept[0],
+                _edge(heard, last=True, size=LONG_EDGE),
+                last=True,
+                scorer=scorer,
+                keeps=_flowing_words(blocks, scorer),
+            )
+            if any(_holds_block(e, mine, scorer) for e in crossing):
                 row["merged"] += 1
                 detail.append(
                     ["merged", f"{last_block['role']}+next page", _text(last_block)[:40], ""]
