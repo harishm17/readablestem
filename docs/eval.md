@@ -826,7 +826,11 @@ converted.
 
 Measured on 2026-11-27 at 0.5.23. Both rows ran on the same pages, 747 converted and 161 scans
 dropped. The live pass asked about 589 pages: 558 answers held, 31 did not pass the check, and
-it paid $0.68. The record is `data/eval/parsing-bench-olmocr.json`.
+it paid $0.68. That pass's recording is kept in the cache, not in a run folder
+(`<cache>/bench/page-order-answers.jsonl`), so a replay names it: `--model-order --order-answers
+<cache>/bench/page-order-answers.jsonl` with a new `--run-dir`. Replayed so at 0.5.24 and 0.5.25
+(0 missed, $0), every score is the same as at 0.5.23. The record is
+`data/eval/parsing-bench-olmocr.json` (made at 0.5.25).
 
 | olmOCR-Bench, 0.5.23 | Multi-column | Headers, footers | Tiny text | Tables | Baseline |
 |---|---|---|---|---|---|
@@ -5419,6 +5423,78 @@ code alone; four pages more read right is not a measured gain against that sampl
 of the held-out set was looked at. The stray count rises (789 places to 848) and the
 pages it touches were not looked at, because they are held out; on the corpus it does not
 move. The fallback note is checked by the tests, not counted on a recorded run.
+
+## The release of 2026-11-29 (pipeline 0.5.25)
+
+Pipeline 0.5.25 changes two joins of the page step. On an index page, an entry that ends in its
+page number is no longer joined to the first entry of the next column, and neither are two blocks
+that each start with a bold term (a key-terms list). A piece of a model block that the model
+reads before the block it goes on from is joined to it (the join looked only backwards). A job
+given back by a stopped worker reads that it is being started again, and a stop counts as a lost
+attempt after 3 give-backs. No request to a model changes and no profile row changes, so every
+recording replays and the profile's hash is still `4e6db211ccc1`. The reading-order scorer is at
+version 7 ("Why a page is not right"): moved and lost blocks are counted and a lost block fails
+its page. Every run is scored by both versions, and a bar written under version 6 is held
+against version 6's figures of the same run (`metrics.bar`). Measured on the release branch:
+
+- **Corpus hashes.** Every corpus upload replayed: only `r16_openstax_physics_ch4_end` changes
+  what the result holds (210 elements to 211, the key-terms join). Every other upload differs
+  only in the version written into its files (no render code changed).
+- **Decisions.** `data/eval/burden-corpus.json`: 47 uploads, 110 pages, 72 decisions (72 at
+  0.5.24); the bar is met.
+- **Reading order, development.** `data/eval/order-layout-dev-1.json`: by version 6, 195 of 267
+  pages right and 148 faultless (186 and 141 at 0.5.24); by version 7, 203 right and 155
+  faultless. 9 pages are made right and none wrong.
+- **Reading order, corpus.** `data/eval/order-corpus.json`: 58 of 62 pages right by version 6
+  (58), 53 by version 7, which also fails a page that loses a block.
+- **Headings, local tables and olmOCR-Bench.** Re-made at 0.5.25 with every score as before
+  (`data/eval/latest-headings.json`, `latest-tables-local.json`; olmOCR-Bench with the model's
+  page order replayed from the 0.5.23 recording, 0 missed, $0: multi-column 77.5, headers and
+  footers 84.0, tiny text 65.1, tables 70.6, baseline 100.0).
+- **The held-out run, `layout-heldout-1`.** Once (2026-11-29, `eval order --set
+  layout-heldout-1 --for-release --model-order --live --max-usd 1.6 --out
+  data/eval/order-layout-heldout-1.json` on the clean release branch at `52d74e98`). It asked
+  for the 1,013 page orders and every one was in the recording, so it paid $0; 26 answers failed
+  the check and kept the rules, as before. In the student page, against 0.5.24:
+
+  | | 0.5.25, version 6 | 0.5.24, version 6 | release bar | 0.5.25, version 7 |
+  |---|---|---|---|---|
+  | pages right, of 247 | 199 | 196 | at most 56 not right | 187 |
+  | pages with no fault | 146 | 143 | | 138 |
+  | documents with every gold page right, of 49 | 22 | 22 | at least 20 | 16 |
+  | pages with furniture read aloud | 13 | 13 | at most 20 | 13 |
+  | pages with a paragraph cut | 36 | 36 | | 37 |
+  | pages with paragraphs run together | 28 | 28 | | 28 |
+
+  With 95% intervals (Wilson): pages right 80.6% [75.2, 85.0] against 79.4% [73.9, 83.9];
+  faultless 59.1% [52.9, 65.1] against 57.9% [51.7, 63.9]. Both overlap: no figure moves beyond
+  its interval. `eval ledger --for-release` passes on all three rows: 48 of 247 not right, 22
+  of 49 documents, 13 of 247 with furniture.
+- **The first scoring of `layout-heldout-2`, in part.** `eval order --set layout-heldout-2
+  --for-release --model-order --live --max-usd 2`. It was run twice on the same code. The first
+  run was stopped from outside (a time limit on the session's background commands) after 25
+  page orders were asked; it printed nothing and wrote no record. Its entry was set aside in a
+  commit of its own (`1c91492f`), as was done once for 0.5.24, and the run was repeated, the 25
+  answers replayed. Both entries are in `data/gold/layout/layout-heldout-2.runs.json`, each with a
+  note. The repeat reached its cap: it asked 573 pages in 1,107 calls ($1.89, about $0.003 a
+  page asked, against $0.0009 on the first set), and 1,068 page orders were not asked. Its 27 documents that lack answers were set apart, so 17 documents (79 gold
+  pages, all papers) were scored: 60 right and 36 faultless by version 7, 59 and 40 by version 6
+  (75.9% [65.5, 84.0] and 74.7% [64.1, 83.0]). That is a figure of part of the set: the ledger
+  prints it and holds it against no bar. The answers it asked are recorded.
+
+**Open after this release.** `layout-heldout-2` owes its first whole scoring: about 1,068 page
+orders more (about $2, cap $3.50), at the next release's run. The ledger keeps one release
+bar a row, from one set, so the second set can carry no bar yet; bars per set are owed before it
+can replace the first set, which has been scored at eight versions (O-473). In the student page
+of textbook pages, blocks are lost that the elements hold: on `layout-dev-1`, 63 places lost in the
+page against 0 in the elements, and 81 textbook pages right in the elements against 65 in the
+page (version 7; the held-out totals show the same shape, 140 places against 16). Version 6 did
+not count lost blocks, so this is not new, and it is the largest gap version 7 shows.
+
+**What these numbers do not show.** The first set's run is the same 247 pages with the same
+recorded answers as 0.5.24's, so what moved is the code alone; three pages more read right is
+no measured gain against that sample. The second set's figure is of 17 papers, and none of its
+books or course handouts. No page of either held-out set was looked at.
 
 ## What the numbers do not show
 

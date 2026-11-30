@@ -1,5 +1,32 @@
 # Changelog
 
+## Pipeline 0.5.25, render 11 (2026-11-29)
+
+- `PIPELINE_VERSION` is 0.5.25 and `RENDER_VERSION` stays 11. On an index page an entry that
+  ends in its page number, and a block that starts with a bold term, are no longer joined to the
+  first entry of the next column; a piece of a model block read before the block it goes on from
+  is joined to it (the entries below). A job given back by a stopped worker reads that it is being
+  started again. No request to a model changes and no profile row changes; 0.5.24 opens 0.5.25
+  results.
+- The reading-order scorer is at version 7 (below): moved and lost blocks are counted, and a
+  lost block fails its page. Each run is scored by both versions, and the release bars, written
+  under version 6, are held against version 6's figures of the same run.
+- On held-out pages (`layout-heldout-1`, answers replayed, $0), by version 6 against 0.5.24, in
+  the page a student is given: 199 of 247 pages right (196), 146 with no fault (143), 22 of 49
+  documents with every gold page right (22), furniture on 13 pages (13), a paragraph cut on 36
+  (36), paragraphs run together on 28 (28). By version 7: 187 right, 138 with no fault, 16 of 49
+  documents. Every release bar of the ledger is met; no figure moves beyond its 95% interval.
+- The second held-out set (`layout-heldout-2`) was scored for the first time, and only in part:
+  its live page-order run reached its $2 cap ($1.89 paid) with 1,068 answers not asked, so 17 of
+  44 documents (79 gold pages) were scored: 60 right by version 7 and 59 by version 6. That is a
+  figure of part of the set and is held against no bar. The run was made twice on the same code,
+  because the first was stopped from outside before it printed or wrote anything.
+- On `layout-dev-1`: 203 of 267 pages right by version 7, and 195 by version 6 (186 at 0.5.24),
+  148 with no fault by version 6 (141); no page is made wrong. On the corpus: 58 of 62 by version 6
+  (58) and 53 by version 7. Decisions on the corpus: 72 on 110 pages (72). The headings and
+  local tables reports and olmOCR-Bench (model order replayed) are unchanged.
+  [docs/eval.md](docs/eval.md) "The release of 2026-11-29 (pipeline 0.5.25)".
+
 ## Unreleased: a piece of a model block read before its head is joined to it
 
 - When the model's page order puts a block across a column break, its pieces are joined into one
