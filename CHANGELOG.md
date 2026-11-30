@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased: a piece of a model block read before its head is joined to it
+
+- When the model's page order puts a block across a column break, its pieces are joined into one
+  block. The join looked only backwards, so a continuation that came before the block it goes on
+  from in the reading stayed a block of its own (`pipeline/layout/page.py`,
+  `_join_answer_pieces`). It now joins in either direction.
+- On `layout-dev-1` (answers replayed, none missed): 187 of 267 pages right (186), 142 with no
+  fault (141); `sm_stamp_a` page 1 becomes right and `ax_eesssp_240306460` page 2 has one order
+  fault, not two. No page is made wrong; the corpus pages and the corpus hashes are the same.
+- Measured and not built (O-492): resetting the answer order on pages where the rules' order
+  stands changes 0 of 213 blocks on the 17 dev pages it applies to, and the corpus has none.
+
+## Unreleased: a second held-out reading-order set, `layout-heldout-2`
+
+- Drawn on 2026-11-28 by the same commands as the first (seed `layout-heldout-2-2026-11-29`): 28
+  arXiv papers, 2 OpenStax books (only 2 are in no earlier set), 15 course handouts; 45 documents,
+  176 pages, 2,139 blocks. No page was opened and no reader was run on it before its first
+  scoring (docs/eval.md, the set table). `layout-heldout-1` has been scored at seven versions
+  (O-473).
+- `gold layout draw-books` and `draw-course` now leave out the books and repositories of every
+  layout registry (`layout_sources.registered_sources`); before, only papers were left out, so a
+  new seed could draw a first-set book or repository again.
+
 ## Unreleased: a job given back reads as restarting, and the held-out run must write its record
 
 - A job a stopped worker gave back (a deploy) now shows "Restarting" while it waits to be claimed,
