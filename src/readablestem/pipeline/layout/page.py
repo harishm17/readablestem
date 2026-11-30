@@ -17,7 +17,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind
 from readablestem.pipeline import baseline_rules, named_links, page_type, say_once, tables
-from readablestem.pipeline.layout import regions
+from readablestem.pipeline.layout import entries, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     EQUATION_IMAGE_REASON,
@@ -1527,6 +1527,8 @@ def _merge_column_continuations(blocks: list[_Block]) -> list[_Block]:
             and not any(row.note for row in prev.rows)  # a footnote the file names ends there
             and block.bbox[1] < prev.bbox[1]
             and prev.rows[-1].clean[-1:] not in tuple(".?!:")
+            and not entries.ends_entry(prev.rows[-1])  # an index entry ends in its page number
+            and not entries.are_entries(prev.rows[0], block.rows[0])  # two key terms
             and block.rows[0].clean[:1].islower()
         ):
             prev.rows.extend(block.rows)
