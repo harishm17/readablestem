@@ -456,7 +456,13 @@ log = logging.getLogger(__name__)
 # changes; the result's schema is the same, so 0.5.23 opens a 0.5.24 result, results from 0.5.10
 # to 0.5.23 load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays
 # at 0.5.12.
-PIPELINE_VERSION = "0.5.24"
+# 0.5.25 (2026-11-29): one raise for wave 11 (CHANGELOG.md has each change). On an index page an
+# entry that ends in its page number, and a block that starts with a bold term, are no longer
+# joined to the first entry of the next column; a piece of a model block read before the block
+# it goes on from is joined to it. No request changes (every recorded answer replays); the
+# result's schema is the same, so 0.5.24 opens a 0.5.25 result, results from 0.5.10 to 0.5.24
+# load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.25"
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
 # Live progress by stage, for the job page (content-free; see `ProgressEvent`).

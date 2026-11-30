@@ -35,6 +35,17 @@ def _bold_lead(row: _Row) -> bool:
     return 2 <= n <= 0.7 * len(letters)
 
 
+def ends_entry(row: _Row) -> bool:
+    """Is `row` a line of an index page that ends in a page number: the end of its entry."""
+    return row.column.endswith(INDEX_PAGE) and PAGE_NUMBER_END.search(row.clean) is not None
+
+
+def are_entries(first: _Row, row: _Row) -> bool:
+    """Do the blocks that start with `first` and with `row` both start with a bold term: two
+    entries of a list of key terms, never one paragraph."""
+    return _bold_lead(first) and _bold_lead(row)
+
+
 def starts_entry(prev: _Row, row: _Row, run: _Run) -> bool:
     """Does `row` start a new entry rather than continue `run`, whose last row is `prev`?"""
     size = prev.size

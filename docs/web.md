@@ -1538,7 +1538,7 @@ offer and the admin queue (F-213).
 | `waiting` | Waiting | queued | Working | none |
 | `waiting_reset` | Waiting until 00:00 UTC | queued, today's budget spent | Working | none |
 | `converting` | Converting | running, its lease current | Working | none |
-| `restarting` | Restarting | running past its lease, or put back after a lost attempt | Working | none |
+| `restarting` | Restarting | running past its lease, put back after a lost attempt, or given back by a stopped worker (`jobs.given_back` above 0) | Working | none |
 | `stopping` | Stopping | running, the owner pressed Cancel (`jobs.cancel_requested_at`) | Working | none |
 | `canceled` | Canceled | failed with the code `canceled` | Needs you | Convert it |
 | `stopped_file` | Stopped: this file cannot be converted as it is | failed by the file (encrypted, unreadable, scanned, no content, ...) | Needs you | Upload it again |
@@ -2496,8 +2496,8 @@ a dead end:
 
 `POST /jobs/{id}/retry` (owner only, CSRF, rate limits `retry` per address and `retry_user`
 per person) puts the **same job** back in the queue: `queued`, `jobs.retries` plus one,
-`jobs.attempts_at_retry` set to `attempts` (the limit of 3 interrupted attempts counts from
-there). What it does not do:
+`jobs.attempts_at_retry` set to `attempts` and `jobs.given_back` to 0 (the limit of 3 interrupted attempts
+and of 3 give-backs by a stopped worker count from there). What it does not do:
 
 - **Charge pages again.** Pages are counted when a file is uploaded (`quota_days`); this is
   not an upload, and nothing in the route touches the quota. The route restarts the
@@ -4397,6 +4397,7 @@ test fails when a table with a user id is added without it.
 - `5d8e1f2a7c39` (the head as of 2026-11-04): `users.keep_week_default`, the Account page's "Keep new
   documents for 7 days by default" (server default false). Additive; the downgrade drops the column.
 - `d3a8f1c5e692` (course grants, after `c5d9e1a3b7f4`): the table `course_grants` (`course_id` FK cascade, the sign-in address in lower case, `role` `view` or `review`; unique per course and address). Additive; the downgrade drops the table.
+- `a6e2c8d4f013` (given back, after `d3a8f1c5e692`): `jobs.given_back` (integer, server default 0): how many times a stopped worker gave the running attempt back since the last "Try again". Additive; the downgrade drops the column.
 - `b7112167eb0d` (job shares): the table `job_shares` (`job_id`, the sign-in address in
   lower case, `role` `view` or `review`; unique per document and address). Additive: nothing else
   changes, and the downgrade drops the table (the shares are lost, the documents are not).

@@ -200,3 +200,34 @@ def test_a_live_run_asks_again_the_pages_an_earlier_cap_left_missed(
         == 1
     )
     assert converted == ["missed"]
+
+
+def test_a_page_that_ended_in_an_error_is_not_converted_again_in_the_same_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The page file of an error keeps the page order mode, so a second run (replay or live)
+    # leaves it alone instead of converting it again.
+    category = bench.CATEGORIES[0]
+    pdfs = tmp_path / "bench" / "bench_data" / "pdfs" / category.folder
+    pdfs.mkdir(parents=True)
+    (pdfs / "broken.pdf").write_bytes(b"not a pdf")
+    recording = tmp_path / "answers.jsonl"
+    recording.write_text("")
+
+    class Inline:  # the pool's own processes would not see this test's settings
+        def __init__(self, **kwargs: object) -> None: ...
+        def __enter__(self) -> Inline:
+            return self
+
+        def __exit__(self, *exc: object) -> None: ...
+        def map(self, function: object, *iterables: object) -> object:
+            return map(function, *iterables)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(bench, "ProcessPoolExecutor", Inline)
+    answers = OrderAnswers(str(recording))
+    run = tmp_path / "run"
+
+    assert bench.convert_all(tmp_path / "bench", run, [category], at_once=1, answers=answers) == 1
+    written = json.loads((run / "pages" / category.folder / "broken.json").read_text())
+    assert written["error"] and written["model_order"]
+    assert bench.convert_all(tmp_path / "bench", run, [category], at_once=1, answers=answers) == 0

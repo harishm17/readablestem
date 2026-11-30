@@ -121,13 +121,19 @@ def _cmd_draw_papers(args: argparse.Namespace) -> int:
 
 
 def _cmd_draw_books(args: argparse.Namespace) -> int:
+    from readablestem.cli.main import project_root
     from readablestem.gold import layout_sources
 
     root = set_root(args.set, args.root)
     if not _outside_project(root):
         return _error(f"{root} is inside the repository; a set's files stay outside it")
     walk = layout_sources.draw_books(
-        args.seed, root, _work(args), count=args.count, log=lambda line: print(line, flush=True)
+        args.seed,
+        root,
+        _work(args),
+        count=args.count,
+        used=layout_sources.registered_sources(project_root(), "OpenStax"),
+        log=lambda line: print(line, flush=True),
     )
     pages = sum(row["pages"] for row in walk["taken"])
     print(f"{len(walk['taken'])} books taken, {pages} pages; {len(walk['passed'])} passed over")

@@ -140,6 +140,10 @@ class Converted:
     # holds and under `html` for the page a student is given. None when the file has no
     # gold, and in a record made before this was kept.
     order: dict[str, list[dict[str, Any]]] | None = None
+    # The same counts by the scorer a bar written before the current one is held to
+    # (`eval.order.BAR_VERSION`), from the same conversion, so that one run reports both.
+    # None when `order` is, and in a record made before this was kept.
+    order_bar: dict[str, list[dict[str, Any]]] | None = None
     # The say-once counts of each page (`pipeline.say_once.PageMeasure.record`): words and
     # glyphs by code, and what layout left out by name. Counts only. None when the replay
     # did not take them (`eval.say_once_report`), and in a record made before this was kept.
@@ -397,22 +401,29 @@ def _table_search_stopped(facts: StepFacts | None) -> bool:
     return any(stop.step == step_facts.TABLE_SEARCH for stop in stops)
 
 
-def order_rows(entry_id: str, pdf: bytes, result: DocumentResult) -> dict[str, list] | None:
+def order_rows(
+    entry_id: str, pdf: bytes, result: DocumentResult
+) -> tuple[dict[str, list] | None, dict[str, list] | None]:
     """The reading-order counts of a corpus file's gold pages against a conversion of it
-    (`order_of`), or None when the file has no gold."""
+    (`order_of`), by the current scorer and by the bar's (`order_of`'s `bar`); both None when
+    the file has no gold."""
     entry = corpus.load_manifest()[entry_id]
     if not entry.gold:
-        return None
-    return order_of(corpus.load_gold(entry, pdf), pdf, result)
+        return None, None
+    gold = corpus.load_gold(entry, pdf)
+    return order_of(gold, pdf, result), order_of(gold, pdf, result, bar=True)
 
 
-def order_of(gold: dict[str, Any], pdf: bytes, result: DocumentResult) -> dict[str, list]:
+def order_of(
+    gold: dict[str, Any], pdf: bytes, result: DocumentResult, *, bar: bool = False
+) -> dict[str, list]:
     """The reading-order counts of each gold page (`eval.order.score_document`) against a
     conversion of its file: under `elements` for what the pipeline holds and under `html`
     for the page a student is given. The `detail` of a row holds the document's words and
     is left out. Each gold page is given the lines printed in its margins, so that a
     running head that is read is counted as furniture. Heading levels are counted for the
-    student page only: the pipeline's elements carry none."""
+    student page only: the pipeline's elements carry none. `bar`: by the version of the
+    scorer a bar written before the current one is held to (`order.BAR_VERSION`)."""
     import pymupdf
 
     from readablestem.eval import order
@@ -431,7 +442,12 @@ def order_of(gold: dict[str, Any], pdf: bytes, result: DocumentResult) -> dict[s
     return {
         source: [
             {key: value for key, value in row.items() if key != "detail"}
-            for row in order.score_document(gold, pages, levels=source == "html")
+            for row in order.score_document(
+                gold,
+                pages,
+                levels=source == "html",
+                scorer=order.BAR_VERSION if bar else order.VERSION,
+            )
         ]
         for source, pages in heard.items()
     }
@@ -477,6 +493,7 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         from readablestem.eval.outputs import audit_document
 
         audit = audit_document(result)
+    rows, bar_rows = order_rows(upload.entry, pdf, result)
     return Converted(
         upload.name,
         pages=result.stats.pages,
@@ -498,7 +515,8 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         decisions=[asdict(decision) for decision in triage.decisions(result)],
         optional=sorted(f.element_id for f in result.fixes if triage.tier_for(f) == "optional"),
         outputs=audit,
-        order=order_rows(upload.entry, pdf, result),
+        order=rows,
+        order_bar=bar_rows,
         error=TABLE_SEARCH_STOPPED if _table_search_stopped(facts) else "",
         not_compared=held_against_nothing(result),
     )

@@ -487,7 +487,21 @@ def convert_page(pdf: bytes, answers: Any = None) -> dict[str, Any]:
     except Exception as exc:
         from readablestem.web.worker import error_code_for
 
-        return {"error": error_code_for(exc), "seconds": round(time.monotonic() - started, 2)}
+        # A page that ended in an error still records the mode it was converted in, with no
+        # page asked: `convert_all` leaves it alone on the next run in the same mode.
+        no_order = {
+            "pages": 0,
+            "failed": 0,
+            "applied_pages": 0,
+            "missed": 0,
+            "answered_live": 0,
+            "usd": 0.0,
+        }
+        return {
+            "error": error_code_for(exc),
+            "seconds": round(time.monotonic() - started, 2),
+            **({} if answers is None else {"model_order": no_order}),
+        }
     result = output.result
     if isinstance(client, order_report.PageOrderOnly):
         asked = dict(client.refused)

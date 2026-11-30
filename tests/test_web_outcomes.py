@@ -55,6 +55,7 @@ from readablestem.web.routes import jobs as jobs_routes
 from readablestem.web.spend import largest_reservation_usd
 from readablestem.web.uploads import UploadRejected
 from readablestem.web.worker import (
+    GIVE_BACKS_PER_TRY,
     MAX_ATTEMPTS,
     JobCancelled,
     Worker,
@@ -361,8 +362,9 @@ def test_stopping_the_worker_cancels_the_running_job_and_ends_its_lease(env):
     assert env.worker().requeue_expired() == (1, 0)  # ... requeues it at once
 
 
-def test_a_job_stopped_by_shutdown_keeps_its_attempts(env):
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
+def stop_the_worker_mid_job(env) -> None:
+    """One deploy: a worker claims the job, is stopped while converting, and the next worker
+    requeues it."""
     started, release = threading.Event(), threading.Event()
 
     def converter(pdf_bytes, /, *, settings, client, progress=None):
@@ -370,22 +372,44 @@ def test_a_job_stopped_by_shutdown_keeps_its_attempts(env):
         release.wait(5)
         return fake_output()
 
-    for _ in range(MAX_ATTEMPTS + 1):  # one deploy more than a job has attempts
-        started.clear()
-        release.clear()
-        worker = env.worker(lease_s=60)
-        worker.converter = converter
-        runner = threading.Thread(target=worker.run_once)
-        runner.start()
-        assert started.wait(5)
-        worker.stop(timeout=1)
-        release.set()
-        runner.join(10)
+    worker = env.worker(lease_s=60)
+    worker.converter = converter
+    runner = threading.Thread(target=worker.run_once)
+    runner.start()
+    assert started.wait(5)
+    worker.stop(timeout=1)
+    release.set()
+    runner.join(10)
+
+
+def test_a_job_stopped_by_shutdown_keeps_its_attempts_and_reads_as_restarting(env):
+    job_id = job_id_from(upload(env.browser, make_pdf(1)))
+    assert states.TABLE["waiting"].label in page_text(env.browser.get(f"/jobs/{job_id}").text)
+    for _ in range(GIVE_BACKS_PER_TRY):  # as many deploys as a job is given back for
+        stop_the_worker_mid_job(env)
         assert env.worker().requeue_expired() == (1, 0)
-    assert env.job(job_id).status == "queued"
+    job = env.job(job_id)
+    assert job.status == "queued"
+    # Started and put back: the page says it is starting again, not that it waits its turn.
+    shown = page_text(env.browser.get(f"/jobs/{job_id}").text)
+    assert states.TABLE["restarting"].label in shown
+    assert states.TABLE["waiting"].label not in shown
     claim = env.worker().claim()
     # The stopped attempts were given back, and each claim kept a number of its own.
-    assert claim is not None and claim.attempt == MAX_ATTEMPTS + 2
+    assert claim is not None and claim.attempt == GIVE_BACKS_PER_TRY + 1
+
+
+def test_a_job_that_gets_every_worker_stopped_is_given_back_a_few_times_and_then_fails(env):
+    job_id = job_id_from(upload(env.browser, make_pdf(1)))
+    for _ in range(GIVE_BACKS_PER_TRY):
+        stop_the_worker_mid_job(env)
+        assert env.worker().requeue_expired() == (1, 0)
+    for _ in range(MAX_ATTEMPTS - 1):  # after the cap a stop counts as a lost attempt
+        stop_the_worker_mid_job(env)
+        assert env.worker().requeue_expired() == (1, 0)
+    stop_the_worker_mid_job(env)
+    assert env.worker().requeue_expired() == (0, 1)
+    assert env.job(job_id).status == "failed"
 
 
 # --------------------------------------------------------------------------- scanned pages

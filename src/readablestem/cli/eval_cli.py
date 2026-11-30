@@ -1105,6 +1105,12 @@ def _scored_set(
                 f"{args.set} is a held-out set: it is scored for a release, once, and a score "
                 "read while the reader is being changed spends it (--for-release)"
             )
+        if args.out is None:
+            return _error(
+                f"{args.set} is a held-out set: --for-release needs --out, because a run that "
+                "writes no record cannot be told from a run that never ran, and can only be "
+                "repeated by setting its entry in the runs list aside"
+            )
         if args.against is not None:
             return _error("a held-out set is held to its release bar, not compared page by page")
         if args.records is not None or args.records_from is not None:

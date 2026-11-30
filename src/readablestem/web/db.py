@@ -222,6 +222,10 @@ class Job(Base):
     # one began (a job interrupted `MAX_ATTEMPTS` times since then is failed, as before).
     retries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     attempts_at_retry: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # How many times a stopped worker (a deploy) gave this job's running attempt back since the last
+    # "Try again": a queued job with a count above 0 was started and put back
+    # (`web.states.state_of` reads "restarting"). Capped by `web.worker.GIVE_BACKS_PER_TRY`.
+    given_back: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # A Word or PowerPoint upload (T3-30): the census its preflight counted (what the PDF route
     # did with the file; `web.office_convert.Census.to_json`, counts only). NULL for a PDF.
     office_json: Mapped[dict | None] = mapped_column(JSON)

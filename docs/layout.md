@@ -730,7 +730,16 @@ changed nothing in production.
     glossary: the line before it ends short of the right edge by a size and a half, because a
     line that runs to the edge is a paragraph going on, under a heading or the last page's
     tail, with its first line indented), or when both open with a section number or a bold
-    term.
+    term. Entries at a column break stay apart (`page._merge_column_continuations`, which joins a
+    paragraph cut by a column break when the first part does not end a sentence and the next
+    block starts higher in lower case): on an index page the first part ends its entry when its
+    last line ends in a page number (`entries.ends_entry`), and two blocks that each start with
+    a bold term are two entries (`entries.are_entries`). On `layout-dev-1` (pipeline 0.5.24,
+    answers replayed) the first guard removes 13 joins on 9 index pages of 9 documents (6 of
+    the pages become right, 3 still count a scorer fault below) and the second 2 joins of key
+    terms on 2 pages of 2 documents (both become right): 186 to 194 pages right,
+    `entries_joined` 17 to 9 pages. The 9 that remain are mostly not made by the reader: see the
+    changelog.
 12. Numbered runs, the reordering only: where a run of six or more numbered labels is out of
     sequence, the column-by-column reading is used if it makes the run consecutive.
 
@@ -3821,7 +3830,9 @@ no extra call and no change to any request): its words of three letters or more 
 no word like (within an edit or so, which a scanner's noise explains) are counted, and when they
 are 15 % or more of the layer's words (a layer of fewer than 20 words is left alone) the page
 gets the notice `image_page_layer_differs` (optional, with the count). It ships off because it
-adds a notice to the output and real scanners' layers are not measured (O-058). The threshold was
+adds a notice to the output, and a real scanner's layer has been measured only against the page's
+gold, not against a reading (O-058, measured 2026-11-29 and left off: see "Real scanner layers"
+below). The threshold was
 chosen on the tracked scans with a layer (`tests/fixtures/handwriting/scan_ocr.pdf`,
 `scan_stamp_ocr.pdf`, `scan_text_under_image.pdf`, page 4 of `mixed_course.pdf`; 58 to 68 words
 each): layer words edited once in 5 to 40 % of them left at most 0.12 without a partner in the
@@ -3833,6 +3844,27 @@ PDF of scans through and counts its scanned and handwritten pages (`pdf_probe MA
 image_pages`, `page_type.image_page_count`), and `worker.result_outcome` does not fail the result for
 being only scans; the job's spend allowance is wider ([web.md](web.md), "Scanned and handwritten
 pages on request").
+
+**Real scanner layers (measured 2026-11-29, $0, nothing built).** Whether a scan's reading
+lacks real text could not be measured, because no page that has a layer also has a recorded
+reading. The recorded readings (`scans-dev`, the 8 real pages) are image-only scans with 0 layer
+words; `layout-dev-1` (60 files, 924 pages), the development papers (25 files, 842 pages) hold no
+scan page; the corpus (25 files, 342 pages) has 1 `scan_ocr` page and 3 `scan_no_text` pages in 3
+files, none read from its picture; olmOCR-Bench has 72 `scan_ocr` pages in 72 files, but the
+benchmark run refuses every image-page request, so none has a reading. With no document showing a
+reading that lost a line, the bar for building (3 documents) is not met and `SCAN_LAYER_CHECK`
+stays off. What the 72 benchmark pages do show about the layers: 69 have 20 words or more (the
+check's floor); the layer holds 99 % of the words of the benchmark's own "present" checks on
+long-tiny-text pages (23 pages, 1,650 words), 94 % on multi-column order checks (25 pages, 2,917
+words), 87 % on table cells (7 pages) and 83 % on the headers-and-footers pages (17 pages, 207
+words). As a stand-in for a reading, Tesseract 5.5 (not a model, and weaker than one) read the
+69 pages from their pictures: at the 15 % bar 9 of 69 pages (13 %) would be flagged, 4 of them
+headers-and-footers, 3 tables, 2 multi-column. On at least 2 of those 9 the layer itself misses
+a third or more of the benchmark's checked words, so a correct reading would be flagged too; on
+the rest the picture reading may be the weaker one. Either way 13 % is far above the bar of 1
+flagged right page in 20, so the 15 % threshold set on generated layers does not carry over to
+scanners' layers. A decision needs a recorded reading of layer-bearing pages (the model's, about
+$0.10 a page at the main model), which is a paid run.
 
 **What is not detected** (the text reaches the HTML, or the content is lost as before):
 

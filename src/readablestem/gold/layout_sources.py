@@ -243,6 +243,23 @@ def used_papers(project: Path, cache: Path | None = None) -> set[str]:
     return used
 
 
+def registered_sources(project: Path, prefix: str) -> set[str]:
+    """The names after `prefix` ("OpenStax", "GitHub") in the `source` of every document and
+    in the passed-over lists of the layout registries (`data/gold/layout`), lower-cased: what
+    an earlier layout set took or looked at, so that a later set leaves it out."""
+    named: set[str] = set()
+    for path in sorted((project / "data" / "gold" / "layout").glob("*.json")):
+        registry = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(registry, dict):  # a list of runs, not a registry
+            continue
+        passed = [source for group in registry.get("passed", {}).values() for source in group]
+        for source in [doc.get("source", "") for doc in registry.get("documents", [])] + passed:
+            words = source.split()
+            if len(words) > 1 and words[0] == prefix:
+                named.add(words[1].lower())
+    return named
+
+
 def note_passed(root: Path, group: str, sources: list[str]) -> None:
     """Keep, next to the set, the sources a walk visited and did not take: the registry
     lists them, so that a later set leaves them out as well."""
@@ -505,15 +522,22 @@ def draw_books(
     cache: Path,
     *,
     count: int = 8,
+    used: Collection[str] = (),
     fetcher: openstax.Fetcher | None = None,
     log: Callable[[str], None] = print,
 ) -> dict[str, Any]:
     """Walk the candidate books (science, math and computing first, each group in the order
     of SHA-256(seed:slug)) and write the first `count` that give gold into the set folder
-    `root`, one per family. Returns the record of the walk, kept in `cache/books.json`."""
+    `root`, one per family. A book whose slug or family is in `used` (the books of earlier
+    sets) is left out. Returns the record of the walk, kept in `cache/books.json`."""
     fetcher = fetcher or openstax.HttpFetcher(cache_dir=cache / "archive", delay_seconds=1.0)
     items = fetcher.get_json(BOOK_LIST_URL).get("items", [])
-    candidates = {c["slug"]: c for c in book_candidates(items)}
+    earlier = {book_family(slug) for slug in used} | set(used)
+    candidates = {
+        c["slug"]: c
+        for c in book_candidates(items)
+        if c["slug"] not in earlier and c["family"] not in earlier
+    }
     order = [
         slug
         for stem in (True, False)
@@ -567,8 +591,9 @@ COURSE_VISITS_PER_REPO = 3  # documents tried in one repository; one is taken at
 
 def used_repos(project: Path) -> set[str]:
     """Every repository an earlier set took or visited: the `repo` entries of the files under
-    data/realworld, lower-cased (the pool files list every repository and are not read)."""
-    used: set[str] = set()
+    data/realworld, lower-cased (the pool files list every repository and are not read), and
+    the repositories of the layout registries."""
+    used: set[str] = registered_sources(project, "GitHub")
 
     def walk(node: Any) -> None:
         if isinstance(node, dict):
