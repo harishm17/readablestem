@@ -1,7 +1,14 @@
 [
   {
     "pipeline_version": "0.5.25",
+    "source": "40b12886",
+    "date": "2026-11-29",
+    "note": "stopped from outside (the session's time limit for a background command) after 25 page orders were asked live; it printed no total and wrote no record; its entry was set aside (1c91492f) for one repeat on the same code, the 25 answers replayed"
+  },
+  {
+    "pipeline_version": "0.5.25",
     "source": "1c91492f",
-    "date": "2026-11-29"
+    "date": "2026-11-29",
+    "note": "the repeat; it reached its $2 cap with 1,068 page orders not asked, so 27 of the 44 measured documents were set apart and 17 (79 gold pages) were scored: a figure of part of the set, held against no bar; the answers it asked are recorded and replay"
   }
 ]
