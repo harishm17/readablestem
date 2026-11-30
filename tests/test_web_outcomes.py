@@ -384,14 +384,16 @@ def stop_the_worker_mid_job(env) -> None:
 
 def test_a_job_stopped_by_shutdown_keeps_its_attempts_and_reads_as_restarting(env):
     job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    assert states.state_of(states.Facts.of(env.job(job_id))).key == "waiting"
+    assert states.TABLE["waiting"].label in page_text(env.browser.get(f"/jobs/{job_id}").text)
     for _ in range(GIVE_BACKS_PER_TRY):  # as many deploys as a job is given back for
         stop_the_worker_mid_job(env)
         assert env.worker().requeue_expired() == (1, 0)
     job = env.job(job_id)
     assert job.status == "queued"
     # Started and put back: the page says it is starting again, not that it waits its turn.
-    assert states.state_of(states.Facts.of(job)).key == "restarting"
+    shown = page_text(env.browser.get(f"/jobs/{job_id}").text)
+    assert states.TABLE["restarting"].label in shown
+    assert states.TABLE["waiting"].label not in shown
     claim = env.worker().claim()
     # The stopped attempts were given back, and each claim kept a number of its own.
     assert claim is not None and claim.attempt == GIVE_BACKS_PER_TRY + 1

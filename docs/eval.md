@@ -43,7 +43,7 @@ The committed development-set reports (checked against the files by `tests/test_
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-11-27 | 0.5.24 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-11-29 | 0.5.25 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
 | `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
 
@@ -3306,7 +3306,7 @@ version cuts differently.
 
 `layout-heldout-2` was drawn on November 28, 2026 by the same three commands (`register --side
 held-out` last) with the seed `layout-heldout-2-2026-11-29`, from documents that are in no other
-set. It was made because `layout-heldout-1` has been scored at seven versions, once after a
+set. It was made because `layout-heldout-1` had been scored at seven versions, once after a
 rule was built in knowledge of its totals (O-473). Papers: 28 taken and 232 passed over (200
 because their family was full, 17 whose source is a PDF, 3 that LaTeXML timed out on, 3 with
 too few gold pages, 3 outside 6 to 120 pages, 2 that LaTeXML failed on, 2 with no main file, 2
@@ -4607,8 +4607,9 @@ written under version 6 of the scorer, so these lines are version 6's figures of
 run's version 7 figures are in its record. Each page row also has a line of
 `layout-heldout-2`, of the 17 documents its first run scored (27 set apart for answers owed):
 the ledger holds it against no bar, because the bar is of the first set and the figure is of
-part of the set. The corpus lines are of the 47 uploads that hold every answer (the 26 that
-owe answers are left out), as at 0.5.23. The
+part of the set. The corpus lines leave out the uploads that owe answers: the decisions line
+is of 47 uploads (26 left out), the reading-order lines of the 34 with gold that hold every
+answer (13 left out), and the output lines are a record of 0.5.10 (10 left out). The
 bars are the figures of the second run for 0.5.20 (`data/eval/ledger-bars.json`,
 registered again 2026-11-25 with `--replace-bar`): a later release may not read fewer of
 these pages right, give fewer documents with every gold page right, or read furniture
@@ -5434,8 +5435,12 @@ move. The fallback note is checked by the tests, not counted on a recorded run.
 ## The release of 2026-11-29 (pipeline 0.5.25)
 
 Pipeline 0.5.25 changes two joins of the page step. On an index page, an entry that ends in its
-page number is no longer joined to the first entry of the next column, and neither are two blocks
-that each start with a bold term (a key-terms list). A piece of a model block that the model
+page number is no longer joined to the first entry of the next column. On any page, two blocks
+that each start with a bold term (a key-terms list) are not joined across a column break either:
+on 334 public and development PDFs (every PDF of the hash run's list) this rule kept 2 joins
+apart that every other test allowed, both of them key terms, and split no paragraph; a paragraph
+that starts in bold and goes on into a bold term at the top of the next column would be split,
+and the fix is owed (an entry ends short of its column's edge). A piece of a model block that the model
 reads before the block it goes on from is joined to it (the join looked only backwards). A job
 given back by a stopped worker reads that it is being started again, and a stop counts as a lost
 attempt after 3 give-backs. No request to a model changes and no profile row changes, so every
@@ -5484,15 +5489,21 @@ against version 6's figures of the same run (`metrics.bar`). Measured on the rel
   commit of its own (`1c91492f`), as was done once for 0.5.24, and the run was repeated, the 25
   answers replayed. Both entries are in `data/gold/layout/layout-heldout-2.runs.json`, each with a
   note. The repeat reached its cap: it asked 573 pages in 1,107 calls ($1.89, about $0.003 a
-  page asked, against $0.0009 on the first set), and 1,068 page orders were not asked. Its 27 documents that lack answers were set apart, so 17 documents (79 gold
-  pages, all papers) were scored: 60 right and 36 faultless by version 7, 59 and 40 by version 6
+  page asked, against $0.0009 on the first set), and 1,068 page orders were not asked. Its 27 documents that lack answers were set apart, and 1 of the 45
+  is longer than a job may be and is not measured (as 2 of the first set), so 17 documents (79
+  gold pages, all papers) were scored: 60 right and 36 faultless by version 7, 59 and 40 by version 6
   (75.9% [65.5, 84.0] and 74.7% [64.1, 83.0]). That is a figure of part of the set: the ledger
   prints it and holds it against no bar. The answers it asked are recorded.
 
 **Open after this release.** `layout-heldout-2` owes its first whole scoring: about 1,068 page
 orders more (about $2, cap $3.50), at the next release's run. The ledger keeps one release
 bar a row, from one set, so the second set can carry no bar yet; bars per set are owed before it
-can replace the first set, which has been scored at eight versions (O-473). In the student page
+can replace the first set, which has been scored at eight versions (O-473). Nor can a bar be
+moved to version 7: `--replace-bar` writes a bar under the view the row is read through, which
+is the old bar's version, so the release bars never see a lost block fail a page (on this run
+version 7 has 60 of 247 held-out pages not right against the bar's 56 under version 6); a way to
+register under `order.VERSION` is owed before the next bar is set. The key-terms rule above
+wants its edge test (a block that is an entry ends short of its column's edge). In the student page
 of textbook pages, blocks are lost that the elements hold: on `layout-dev-1`, 63 places lost in the
 page against 0 in the elements, and 81 textbook pages right in the elements against 65 in the
 page (version 7; the held-out totals show the same shape, 140 places against 16). Version 6 did

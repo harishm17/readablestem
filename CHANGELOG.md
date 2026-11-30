@@ -3,9 +3,10 @@
 ## Pipeline 0.5.25, render 11 (2026-11-29)
 
 - `PIPELINE_VERSION` is 0.5.25 and `RENDER_VERSION` stays 11. On an index page an entry that
-  ends in its page number, and a block that starts with a bold term, are no longer joined to the
-  first entry of the next column; a piece of a model block read before the block it goes on from
-  is joined to it (the entries below). A job given back by a stopped worker reads that it is being
+  ends in its page number is no longer joined to the first entry of the next column, and on any
+  page neither is a block that starts with a bold term to a next one that also does (two key
+  terms; on 334 public and development PDFs this kept 2 joins apart, both of key terms); a piece
+  of a model block read before the block it goes on from is joined to it (the entries below). A job given back by a stopped worker reads that it is being
   started again. No request to a model changes and no profile row changes; 0.5.24 opens 0.5.25
   results.
 - The reading-order scorer is at version 7 (below): moved and lost blocks are counted, and a
@@ -18,8 +19,9 @@
   documents. Every release bar of the ledger is met; no figure moves beyond its 95% interval.
 - The second held-out set (`layout-heldout-2`) was scored for the first time, and only in part:
   its live page-order run reached its $2 cap ($1.89 paid) with 1,068 answers not asked, so 17 of
-  44 documents (79 gold pages) were scored: 60 right by version 7 and 59 by version 6. That is a
-  figure of part of the set and is held against no bar. The run was made twice on the same code,
+  its 45 documents (79 gold pages) were scored: 60 right by version 7 and 59 by version 6; 27
+  were set apart for answers owed, and 1 is longer than a job may be and is not measured (as 2 of
+  the first set). That is a figure of part of the set and is held against no bar. The run was made twice on the same code,
   because the first was stopped from outside before it printed or wrote anything.
 - On `layout-dev-1`: 203 of 267 pages right by version 7, and 195 by version 6 (186 at 0.5.24),
   148 with no fault by version 6 (141); no page is made wrong. On the corpus: 58 of 62 by version 6
@@ -44,8 +46,8 @@
 - Drawn on 2026-11-28 by the same commands as the first (seed `layout-heldout-2-2026-11-29`): 28
   arXiv papers, 2 OpenStax books (only 2 are in no earlier set), 15 course handouts; 45 documents,
   176 pages, 2,139 blocks. No page was opened and no reader was run on it before its first
-  scoring (docs/eval.md, the set table). `layout-heldout-1` has been scored at seven versions
-  (O-473).
+  scoring (docs/eval.md, the set table). `layout-heldout-1` had been scored at seven versions
+  when it was drawn (O-473).
 - `gold layout draw-books` and `draw-course` now leave out the books and repositories of every
   layout registry (`layout_sources.registered_sources`); before, only papers were left out, so a
   new seed could draw a first-set book or repository again.
@@ -146,7 +148,8 @@
 - Version 6 stays computable: an order record also holds the same run's figures by version 6
   (`metrics.bar`, `order.BAR_VERSION`), printed beside version 7's, and held-out sets keep
   both as totals with no page. `--against` a version 6 record compares on those. The records
-  under `data/eval/` are version 6 and are not re-made here.
+  under `data/eval/` are re-made for 0.5.25 with both versions (`metrics.scorer` 7, `metrics.bar`
+  version 6).
   [docs/eval.md](docs/eval.md) "Reading order".
 
 ## Pipeline 0.5.24, render 11 (2026-11-27)
