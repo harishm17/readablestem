@@ -10,17 +10,21 @@ Per page, over the gold blocks whose role is not `dropped`:
 - `found` of `blocks`: at least half of the block's words are on the page.
   From version 7 a block is also looked for by a second reading of its words, and is found
   if either reading finds it: a formula's glyph tokens are masked as one word and a
-  4-gram with a mask is not matched, a run of underscores (an answer blank) is no word, and
-  a leading section number or list marker and a trailing page number are not words. No
-  block that version 6 found is lost by it. The page's first flowing block is kept for
-  `moved` when a found block stands before it (version 6 lost the first block's place once
-  any block was found).
+  4-gram with a mask is not matched (a masked block is read this way only when it has four
+  or more words and a 3-gram without a mask), and a run of underscores (an answer blank) is
+  no word. A second reading of three words or fewer is found only in an element that starts
+  with them, where a heading, a label or a list item stands. The output's bold and
+  double-struck digits are read as the digits they are (NFKC). No block that version 6 found
+  is lost by it. The page's first flowing block is kept for `moved` when a found block stands
+  before it (version 6 lost the first block's place once any block was found).
 - `moved`: a block that is not found on the page but is whole in the output of the page next
   to it, in a paragraph that runs across the break (a paragraph layout rightly joins to the one
   it continues from, which the output keeps on the page where it starts). Only a block that
   stands first on its page (looked for among the last eight text elements of the page before:
   a footnote or a title page's notes can follow the paragraph; three up to version 6) or last
-  (among the first eight of the page after) can be moved. `lost` is the blocks that are
+  (among the first eight of the page after) can be moved. From version 7 the block must end
+  the element on the page before (its last three words, give or take two words, as a word cut
+  at a line end or a citation) or start the element on the page after. `lost` is the blocks that are
   neither found nor moved. From version 7 a block that is moved or lost is not scored in the
   tests below (`broken`, `opairs`, `xjoin`, `ejoin`): its words are not on the page to be read
   in order, whole or joined. A block that is lost fails the page on its own (`why` `lost`).
@@ -29,9 +33,11 @@ Per page, over the gold blocks whose role is not `dropped`:
   line, or read in the wrong order inside a block, loses 4-grams.
 - `broken`: blocks of 6 or more words that are found but have other text inside them or keep
   under 80% of their 4-grams. A listener hears a cut sentence.
-  A block that holds a formula mask is measured by the words between neighbouring word
-  pairs that are unique on the page (from version 7): a formula is one mask in the gold and
-  as many words in the output, so the length of the stretch it covers is not the block's.
+  A block that holds a formula mask is measured, from version 7, by the words that stand
+  between two of its word pairs that are unique on the page, where no mask lies between them
+  in the block: a formula is one mask in the gold and as many words in the output, so the
+  length of the stretch it covers is not the block's, and text read inside the block shows as
+  more words between the pairs than between the pairs in the gold.
 - `opairs_ok` of `opairs`: neighbouring found blocks whose places in the stream come out in
   gold order. `tau_ok` of `tau_tot` is the same over all pairs.
 - `xjoin`: elements holding text of two gold blocks that are not neighbours (a column joined
@@ -39,13 +45,16 @@ Per page, over the gold blocks whose role is not `dropped`:
 - `leaked` of `dropped`: text that must not be read (a running header, a page number) that
   is in the output.
 - `clean`: every found block unbroken, every neighbouring pair in order, no cross-join, and
-  at least half of the blocks found.
+  at least half of the blocks found. From version 7 a lost block does not fail `clean`
+  (it is not scored in those tests); it fails `right`.
 - `right`: clean, and also no margin stamp read inside the text, no index or glossary
   entries joined, numbered blanks in order, on pages whose gold lists those things, and (from
   version 7) no lost block. Index or glossary entries count as joined only where the scorer
   placed both with confidence: a short entry (three words or fewer) found once in the page's
-  words and once in the gold, or a longer one with a 4-gram that is unique in the page and in
-  the gold. An element that holds an entry whose place a repeated word decides is not a join.
+  words and once in the gold, or found in several places of which one starts an element (an
+  index entry starts its line, and is heard there), or a longer one with a 4-gram that is
+  unique in the page and in the gold. An element that holds an entry whose place a repeated
+  word decides is not a join.
 - `why`: the conditions of `right` that failed, by name (`found_under_half`, `broken`,
   `order`, `xjoin`, `stamp_in_text`, `entries_joined`, `numbers_out_of_order`, and from
   version 7 `lost`); empty on a right page.
@@ -855,9 +864,10 @@ def score_blocks(
             detail.append(["xjoin", heard[element]["kind"], heard[element]["text"][:70], names])
 
     # An entry counts as heard in an element only where the scorer put it with confidence:
-    # from version 7, a block of one to three words that occurs once on the page, or a longer
-    # one with a 4-gram that occurs once. An entry placed at the first of several copies of
-    # its words is not heard in that element, and two such entries are not joined there.
+    # from version 7, a block of one to three words that occurs once on the page (or once at
+    # the start of an element), or a longer one with a 4-gram that occurs once. An entry
+    # placed at the first of several copies of its words is not heard in that element, and
+    # two such entries are not joined there.
     entries = defaultdict(set)
     for index, place in positions:
         if scorer >= 7 and index not in sure:

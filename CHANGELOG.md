@@ -5,13 +5,21 @@
 - `eval order` scores at version 7: a gold block that is `moved` or `lost` is no longer tested
   in the page's word stream, so it no longer fails the page for `order`, `broken` or `xjoin`;
   a lost block fails the page by its own reason, `lost`. Matching is fixed where the scorer
-  missed text that is there (a formula's glyphs, a line to write on, a section number, a
-  title page's notes, the page's first block once another was found), a block with a formula
-  is measured by the words between its word pairs, and `entries_joined` counts only elements
-  whose two entries the scorer placed with confidence. On `layout-dev-1` (0.5.24, no reader
-  changed): 198 of 267 pages right (186 at version 6), 151 faultless (141); on the corpus 56
-  of 62 (58), 38 faultless (40), 4 lost blocks (14). No reader and no output changes, and
+  missed text that is there (a formula's glyphs, a line to write on inside a block, bold math
+  digits, a title page's notes, the page's first block once another was found); a moved block
+  must end the element on the page before or start the one on the page after; a block with a
+  formula is measured by the words between its word pairs (text read inside it still breaks
+  it); `entries_joined` counts only elements whose two entries the scorer placed with
+  confidence (an entry whose words stand in several places is placed where one starts an
+  element). Rules that touched fewer than three documents are not in (a leading or trailing
+  number, a masked block read with its masks left out, a line to write on as found). `clean`
+  no longer fails on a lost block: `right` does. On `layout-dev-1` (0.5.24, no reader changed):
+  195 of 267 pages right (186 at version 6), 149 faultless (141); on the corpus 53 of 62 (58),
+  37 faultless (40), 14 lost blocks (14). No reader and no output changes, and
   `PIPELINE_VERSION` is not raised.
+- The ledger holds an order row to its bar by the scorer version the bar was registered under
+  (`scorer` in `ledger-bars.json`, 6 for the three order bars), and refuses a record that has no
+  figures of that version.
 - Version 6 stays computable: an order record also holds the same run's figures by version 6
   (`metrics.bar`, `order.BAR_VERSION`), printed beside version 7's, and held-out sets keep
   both as totals with no page. `--against` a version 6 record compares on those. The records
