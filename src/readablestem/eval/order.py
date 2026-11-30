@@ -467,14 +467,43 @@ def _edge(heard: list[dict[str, Any]], *, last: bool, size: int = EDGE) -> list[
     return texty[-size:] if last else texty[:size]
 
 
+def _flowing_words(blocks: Iterable[dict], scorer: int = VERSION) -> list[list[str]]:
+    """The words of a page's flowing blocks: what the page's own text is made of, not a
+    footnote, a float, a table or a form."""
+    flowing = (
+        _gold_words(b, scorer)
+        for b in blocks
+        if b["role"] not in ("dropped", "footnote") and not b.get("float") and not _is_coarse(b)
+    )
+    return [tokens for tokens in flowing if tokens]
+
+
+def _holds_block(element: dict[str, Any], tokens: list[str], scorer: int = VERSION) -> bool:
+    if len(tokens) <= 3:
+        return _holds(element["tk"], tokens)
+    shingles = _shingles(tokens, scorer)
+    return bool(shingles) and len(shingles & element["sh"]) / len(shingles) >= 0.5
+
+
 def _runs_across(
-    tokens: list[str], edge: Sequence[dict[str, Any]], *, last: bool, scorer: int = VERSION
+    tokens: list[str],
+    edge: Sequence[dict[str, Any]],
+    *,
+    last: bool,
+    scorer: int = VERSION,
+    keeps: Sequence[list[str]] = (),
 ) -> bool:
     """Whether one of `edge`, the output elements standing next to a page break, holds a
     block's text and more: the paragraph that runs across the break. From version 7 the
     block must stand at the end of the element (the page before: `last`) or at its start
-    (the page after), where the paragraph that runs across is cut."""
+    (the page after), where the paragraph that runs across is cut, and the page's own text
+    must not go on after it (before it, on the page after): `keeps` are the words of that
+    page's flowing blocks. A footnote or an address can follow."""
     shingles = _shingles(tokens, scorer)
+
+    def text_goes_on(at: int) -> bool:
+        beyond = edge[at + 1 :] if last else edge[:at]
+        return scorer >= 7 and any(_holds_block(e, kept, scorer) for e in beyond for kept in keeps)
 
     def at_the_cut(element: dict[str, Any]) -> bool:
         if scorer < 7:
@@ -494,7 +523,8 @@ def _runs_across(
             else bool(shingles) and len(shingles & element["sh"]) / len(shingles) >= 0.5
         )
         and at_the_cut(element)
-        for element in edge
+        and not text_goes_on(at)
+        for at, element in enumerate(edge)
     )
 
 
@@ -504,9 +534,11 @@ def _element_counts(
     before: Sequence[dict[str, Any]] = (),
     after: Sequence[dict[str, Any]] = (),
     scorer: int = VERSION,
+    keeps: tuple[Sequence[list[str]], Sequence[list[str]]] = ((), ()),
 ) -> dict:
     """The first scorer's counts. `before` and `after` are the last text elements of the page
-    before and the first of the page after, for a block that is moved."""
+    before and the first of the page after, for a block that is moved; `keeps` the words of
+    the flowing blocks of those two pages."""
     read = [b for b in blocks if b["role"] != "dropped"]
     row: dict[str, Any] = dict.fromkeys(
         ("found", "lost", "moved", "split", "pairs", "pairs_ok", "stitched", "dropped", "leaked"),
@@ -528,13 +560,10 @@ def _element_counts(
     all_shingles = set().union(*[e["sh"] for e in elements]) if elements else set()
     owners: list[int | None] = []
 
-    def look(
-        block: dict, tokens: list[str], *, opening: bool = False
-    ) -> tuple[bool, int | None, list[int], bool]:
+    def look(block: dict, tokens: list[str]) -> tuple[bool, int | None, list[int], bool]:
         """Whether `tokens`, a block's words, are on the page; the element that holds them,
         the elements that hold their first three words, and whether they are split over
-        two or more elements. Of three words or fewer, `opening` asks for an element that
-        starts with them (where a heading, label or list item stands)."""
+        two or more elements."""
         if _is_coarse(block):
             distinct = set(tokens)
             is_figure = block["role"] == "figure" and bool(pictures)
@@ -549,11 +578,7 @@ def _element_counts(
                 owner = pictures[0]["order"]
             return found, owner, [], False
         if len(tokens) <= 3:
-            holders = [
-                e
-                for e in elements
-                if (e["tk"][: len(tokens)] == tokens if opening else _holds(e["tk"], tokens))
-            ]
+            holders = [e for e in elements if _holds(e["tk"], tokens)]
             if holders:
                 return True, min(holders, key=lambda e: len(e["tk"]))["order"], [], False
             return False, None, [], False
@@ -577,28 +602,22 @@ def _element_counts(
         tokens = _gold_words(block, scorer)
         if not tokens:
             continue
-        # From version 7 a block is also looked for by the words the stream tests take: a
-        # formula's glyphs masked, a leading section or list number and a line to write on
-        # left out. It is found if either reading finds it, so no block that version 6 found
-        # is lost. Of three words or fewer the second reading is found only in an element
-        # that starts with them.
-        readings = [(tokens, False)]
+        # From version 7 a block that holds formulas is also looked for by the words the stream
+        # tests take (the formulas' glyphs masked, a line to write on left out), by its
+        # stretches of words only: it is found if either reading finds it, so no block that
+        # version 6 found is lost. A section number the gold masks, or a masked word, stays
+        # a mask, as with the masks left out a short heading could match anywhere.
+        readings = [tokens]
         if scorer >= 7:
             matched = _matched_words(block)
             real = [t for t in matched if t != MASK]
-            alt: list[str] = []
-            if MASK not in matched:
-                alt = matched
-            elif len(real) > 3 and _shingles(matched, scorer):
-                # A masked block is looked for by its stretches of words only. Its masks
-                # are the formulas, and the gold also masks a section number or a word:
-                # with the masks left out, a short heading could match anywhere.
+            if MASK in matched and len(real) > 3 and _shingles(matched, scorer):
                 alt = real if _is_coarse(block) else matched
-            if alt and alt != tokens:
-                readings.append((alt, len(alt) <= 3))
+                if alt != tokens:
+                    readings.append(alt)
         owner, found, moved = None, False, False
-        for reading, opening in readings:
-            found, owner, starts, split = look(block, reading, opening=opening)
+        for reading in readings:
+            found, owner, starts, split = look(block, reading)
             if found:
                 if not _is_coarse(block) and len(reading) > 3:
                     if scorer < 7:
@@ -610,9 +629,15 @@ def _element_counts(
             # break, which stands at the end of the page before's or the start of the page
             # after's text. Every reading is tried for found before it is.
             moved = any(
-                (block is first and _runs_across(reading, before, last=True, scorer=scorer))
-                or (block is last and _runs_across(reading, after, last=False, scorer=scorer))
-                for reading, _ in readings
+                (
+                    block is first
+                    and _runs_across(reading, before, last=True, scorer=scorer, keeps=keeps[0])
+                )
+                or (
+                    block is last
+                    and _runs_across(reading, after, last=False, scorer=scorer, keeps=keeps[1])
+                )
+                for reading in readings
             )
         state = "found" if found else "moved" if moved else "lost"
         row[state] += 1
@@ -657,22 +682,26 @@ def score_blocks(
     margins: Iterable[str] = (),
     page_before: Iterable[Element] = (),
     page_after: Iterable[Element] = (),
+    blocks_before: Iterable[dict] = (),
+    blocks_after: Iterable[dict] = (),
     scorer: int = VERSION,
 ) -> dict:
     """One page's counts (see the module text). `detail` lists each fault found.
 
     `margins` are the lines printed in the page's margins. `page_before` and `page_after` are the
     elements of the page before and the page after, where a block is looked for that its own
-    page does not hold (`moved`).
+    page does not hold (`moved`); `blocks_before` and `blocks_after` their gold blocks.
     """
     heard = _prepared(elements, scorer)
+    after_heard = _prepared(page_after, scorer)
     edge = LONG_EDGE if scorer >= 7 else EDGE
     row = _element_counts(
         blocks,
         heard,
         _edge(_prepared(page_before, scorer), last=True, size=edge),
-        _edge(_prepared(page_after, scorer), last=False, size=edge),
+        _edge(after_heard, last=False, size=edge),
         scorer,
+        (_flowing_words(blocks_before, scorer), _flowing_words(blocks_after, scorer)),
     )
     states = row.pop("states")
     # From version 7 a block that is not found on the page (moved or lost) takes no part in
@@ -704,13 +733,28 @@ def score_blocks(
         return whole if whole.lower() in page_words else match.group(1) + " " + match.group(2)
 
     read = []
+    glyphs: list[int] = []  # the words each formula of a block is heard as, by block
     for block in blocks:
         if block["role"] != "dropped":
-            masked = _MASKS.sub(f" {MASK} ", block.get("mtext") or _text(block))
+            source = block.get("mtext") or _text(block)
+            masked = _MASKS.sub(f" {MASK} ", source)
+            # The words a formula is heard as, for each formula of the block (see `allow`).
+            heard_as = len(_every_word(_text(block))) - len(
+                [t for t in _every_word(source) if t != MASK]
+            )
+            runs = len(_MASKS.findall(source))
             read.append({**block, "text": _HYPHENATED.sub(join, masked)})
+            glyphs.append(-(-max(heard_as, 0) // runs) if runs else 0)
 
     in_blocks = Counter(g for b in read for g in set(grams(words(_text(b)))) if MASK not in g)
-    twins = Counter(tuple(t for t in words(_text(b)) if t != MASK) for b in read)
+
+    def same_text(block: dict) -> tuple[str, ...]:
+        # From version 7 two entries are twins only when their whole text matches: "mass 3"
+        # and "mass 7" are two entries, which the number a page-number strip drops tells apart.
+        tokens = words(_text(block)) if scorer < 7 else _every_word(_text(block))
+        return tuple(t for t in tokens if t != MASK)
+
+    twins = Counter(same_text(b) for b in read)
     detail: list[list] = []
     flow_tot = flow_ok = broken = 0
     positions: list[tuple[int, float | None]] = []
@@ -744,13 +788,13 @@ def score_blocks(
             # An element that is exactly the block holds it, wherever its words occur again.
             alone = [i for i in hits if owned[owner[i]] == range(i, i + n)]
             place = alone[0] if alone else at
-            if len(hits) == 1 and twins[tuple(tokens)] == 1:
+            if len(hits) == 1 and twins[same_text(block)] == 1:
                 sure.add(index)
             else:
                 # Several copies of its words: the entry is heard where the one copy that
                 # starts an element stands (an index entry starts its line).
                 starting = [i for i in hits if owned[owner[i]].start == i]
-                if scorer >= 7 and len(starting) == 1 and twins[tuple(tokens)] == 1:
+                if scorer >= 7 and len(starting) == 1 and twins[same_text(block)] == 1:
                     sure.add(index)
                     opening[index] = starting[0]
             if place is not None:
@@ -789,17 +833,22 @@ def score_blocks(
                 if scorer >= 7 and MASK in tokens:
                     # A formula is one mask in the gold and as many words in the output, so
                     # the span is not the block's length: count the words that stand
-                    # between two words the gold has side by side.
+                    # between two words the gold has side by side. Across a formula the
+                    # gap may be as long as the formula is heard (a formula's glyphs may
+                    # be read as words: `allow`); a longer gap is text read inside or
+                    # beside it, and counts without the formula's own words.
                     at = [
                         (k, pair_places[g][0])
                         for k, g in enumerate(grams(tokens, 2))
                         if len(pair_places.get(g, ())) == 1 and MASK not in g
                     ]
-                    foreign = sum(
-                        max(0, (x2 - x1) - (k2 - k1))
-                        for (k1, x1), (k2, x2) in itertools.pairwise(at)
-                        if x2 > x1 and MASK not in tokens[k1 : k2 + 2]
-                    )
+                    foreign = 0
+                    for (k1, x1), (k2, x2) in itertools.pairwise(at):
+                        masks = tokens[k1 : k2 + 2].count(MASK)
+                        gap = (x2 - x1) - (k2 - k1)
+                        allow = masks * (3 * glyphs[index] + 2)
+                        if x2 > x1 and gap > allow:
+                            foreign += gap - masks * glyphs[index]
                     span = len(tokens) + foreign
                 if far >= max(3, 0.2 * len(nearest)):
                     foreign = max(foreign, 3)
@@ -885,6 +934,34 @@ def score_blocks(
 
     places_of = (stream, owner, owned, claims)
     row.update(_further(read, heard, places_of, whole, short, blocks_in_element, detail, by_hand))
+    # From version 7 a paragraph of the page after, read at the end of this page, is no fault
+    # of that page's (it is `moved`), but it joined the last block of this page when it ends
+    # an element that holds that block, which ends a sentence: that is a merge, here.
+    if scorer >= 7 and (kept := _flowing_words(blocks_after, scorer)):
+        flowing = [
+            index
+            for index, block in enumerate(read)
+            if block["role"] != "footnote"
+            and not block.get("float")
+            and not _is_coarse(block)
+            and _gold_words(block, scorer)
+        ]
+        last_block = read[flowing[-1]] if flowing else None
+        if (
+            last_block
+            and states.get(flowing[-1]) == "found"
+            and _ENDS.search(_text(last_block))
+            and not any(_holds_block(e, kept[0], scorer) for e in after_heard)
+        ):
+            mine = _gold_words(last_block, scorer)
+            if any(
+                _holds_block(e, mine, scorer) and _runs_across(kept[0], [e], last=True)
+                for e in heard
+            ):
+                row["merged"] += 1
+                detail.append(
+                    ["merged", f"{last_block['role']}+next page", _text(last_block)[:40], ""]
+                )
     furniture = [_every_word(text) for text in margins]
     furniture += [_every_word(_text(block)) for block in blocks if block["role"] == "dropped"]
     strays = [found for found in detail if found[0] == "stray"]
@@ -1121,10 +1198,13 @@ def score_page(
     by_hand: bool = False,
     before: Iterable[Element] = (),
     after: Iterable[Element] = (),
+    blocks_before: Iterable[dict] = (),
+    blocks_after: Iterable[dict] = (),
     scorer: int = VERSION,
 ) -> dict:
     """Every count for one gold page against the elements heard on it. `before` and `after`
-    are the elements of the pages either side, for a block that is `moved`. `scorer`: the
+    are the elements of the pages either side, for a block that is `moved`, and
+    `blocks_before` and `blocks_after` the gold blocks of those pages. `scorer`: the
     version of the rules (`VERSION`, or `BAR_VERSION` for what a bar made under it holds)."""
     margins = page.get("margins") or ()
     row = score_blocks(
@@ -1134,6 +1214,8 @@ def score_page(
         margins=margins,
         page_before=before,
         page_after=after,
+        blocks_before=blocks_before,
+        blocks_after=blocks_after,
         scorer=scorer,
     )
     row.update(_stamps(page, elements))
@@ -1168,6 +1250,7 @@ def score_document(
     `levels`: also count `levels` and `levels_ok` on each page, for output whose headings
     carry a level (the student page). Absent when the gold has no heading with a level."""
     rows = []
+    blocks_of = {page["page"]: page["blocks"] for page in gold["pages"]}
     for page in gold["pages"]:
         number = page["page"]
         row = score_page(
@@ -1176,6 +1259,8 @@ def score_document(
             by_hand=bool(gold.get("by_hand")),
             before=pages.get(number - 1, []),
             after=pages.get(number + 1, []),
+            blocks_before=blocks_of.get(number - 1, ()),
+            blocks_after=blocks_of.get(number + 1, ()),
             scorer=scorer,
         )
         rows.append({**row, "id": gold["id"], "page": number})

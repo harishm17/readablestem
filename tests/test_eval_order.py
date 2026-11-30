@@ -70,7 +70,7 @@ def test_two_columns_read_line_by_line_across_are_broken_blocks() -> None:
 
 def test_a_block_with_a_formula_that_another_column_cuts_into_is_broken() -> None:
     # The formula is one mask in the gold and three words in the output, so the block's span
-    # is not its length; words from a far column read inside it still cut the block.
+    # is not its length; words from a far column read inside it or beside the formula cut it.
     before = "we minimise over every admissible path the energy"
     after = "so that the final value of the objective stays below the bound the theory predicts"
     gold = {
@@ -91,7 +91,14 @@ def test_a_block_with_a_formula_that_another_column_cuts_into_is_broken() -> Non
     whole = f"{before} E = mc2 {after}"
     other = "meanwhile the hardware setup uses two lasers and a cooled detector in the lab"
     middle = [*before.split()[:6], other, *before.split()[6:], "E = mc2", after]
-    for text, broken in ((whole, 0), (" ".join(middle), 1)):
+    # Text read right before or right after the formula cuts the block as well.
+    cases = (
+        (whole, 0),
+        (" ".join(middle), 1),
+        (f"{before} {other} E = mc2 {after}", 1),
+        (f"{before} E = mc2 {other} {after}", 1),
+    )
+    for text, broken in cases:
         row = order.score_document(gold, {1: [{"kind": "p", "text": text}]})[0]
         assert (row["broken"], row["lost"]) == (broken, 0), text
         assert (
@@ -190,6 +197,28 @@ def test_two_blocks_read_as_one_element_are_merged_and_a_heading_among_them_is_n
     assert (row["merged"], row["heading_merged"]) == (1, 1) and not row["faultless"]
 
 
+_INDEX = {
+    # the same words twice in the gold, told apart only by the page number
+    "same words": (["mass 3", "mass 7", "matter 9"], ["mass 3 mass 7", "matter 9"]),
+    # a letter heading whose word starts the entry after it
+    "letter heading": (
+        ["A", "A prime 142", "abacus 12", "abc 15"],
+        ["A A prime 142", "abacus 12", "abc 15"],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _INDEX)
+def test_two_index_entries_read_as_one_element_are_joined(name: str) -> None:
+    entries, joined = _INDEX[name]
+    blocks = [{"role": "body", "text": t, "entry": True, "unit": i} for i, t in enumerate(entries)]
+    gold = {"id": "index", "pages": [{"page": 1, "blocks": blocks}]}
+    for texts, right in ((entries, 1), (joined, 0)):
+        heard = {1: [{"kind": "p", "text": text} for text in texts]}
+        row = order.score_document(gold, heard)[0]
+        assert (row["right"], row["ejoin"]) == (right, 1 - right), (name, texts)
+
+
 def test_a_caption_heard_with_the_other_picture_is_on_the_wrong_one() -> None:
     page, elements = _report_page()
     assert order.score_page(page, elements)["caption_judged"] == 2
@@ -248,6 +277,72 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
     middle[2] = [{"kind": "p", "text": next_one}]
     _, here = order.score_document(gold, middle)
     assert (here["moved"], here["lost"]) == (0, 1)
+    # The paragraph the page before keeps ends the text of that page: when the page's own
+    # paragraphs are heard after it, page 2's block is read in the middle of page 1 and the
+    # page is not right. A title page's notes and addresses (here six) may follow it.
+    paragraphs = [
+        "the council funded the survey office for three years",
+        "buses on the northern routes ran late during every winter month",
+        "households near the depot reported the most delays overall",
+        "a vote in spring approved a new timetable for the evening service",
+        "the committee thanked every volunteer who drove the survey vans",
+    ]
+    paragraphs = [text + "." for text in paragraphs]
+    notes = [f"note {n} gives the address of the author" for n in "abcdef"]
+    page_one = {
+        "paragraphs follow": (
+            [("body", p) for p in paragraphs],
+            [paragraphs[0], paragraphs[1] + " " + tail, *paragraphs[2:]],
+            0,
+        ),
+        "notes follow": (
+            [("body", paragraphs[0]), *[("footnote", n) for n in notes]],
+            [paragraphs[0] + " " + tail, *notes],
+            1,
+        ),
+    }
+    for blocks, read, moved in page_one.values():
+        cases = {
+            "id": "after",
+            "pages": [
+                {"page": 1, "blocks": [{"role": role, "text": text} for role, text in blocks]},
+                gold["pages"][1],
+            ],
+        }
+        heard = {
+            1: [{"kind": "p", "text": text} for text in read],
+            2: [{"kind": "p", "text": next_one}],
+        }
+        first, here = order.score_document(cases, heard)
+        assert (here["moved"], here["lost"], here["right"]) == (moved, 1 - moved, moved)
+        # Read into the sentence that ends the page before, it is a merge there.
+        assert first["merged"] == moved
+    # A block that the page does hold, as the second reading finds it, is not moved because
+    # the page before ends with the same words.
+    masked = {
+        "role": "body",
+        "text": "let a b c d e f g h be the values we keep",
+        "mtext": "let zqzq be the values we keep",
+    }
+    ends = "earlier text ends with let a b c d e f g h be the values we keep"
+    both = {
+        "id": "masked",
+        "pages": [
+            {"page": 1, "blocks": [{"role": "body", "text": ends}]},
+            {"page": 2, "blocks": [masked, {"role": "body", "text": next_one}]},
+        ],
+    }
+    heard = {
+        1: [{"kind": "p", "text": ends}],
+        2: [
+            {"kind": "p", "text": "let \u03b1 be the values we keep"},
+            {"kind": "p", "text": next_one},
+        ],
+    }
+    _, here = order.score_document(both, heard)
+    assert (here["found"], here["moved"], here["lost"]) == (2, 0, 0)
+    _, old = order.score_document(both, heard, scorer=order.BAR_VERSION)
+    assert (old["found"], old["moved"]) == (1, 1)
 
 
 _SURVEY = {

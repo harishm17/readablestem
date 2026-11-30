@@ -3045,43 +3045,65 @@ what each does to the counts that decide `clean`, `right` and `faultless`:
   comparable with version 6's; `right` is.
 - **Matching** (changes `found`, `moved`, `lost`; so `clean` and `right`). A block is looked
   for by its words as version 6 reads them and by a second reading, and is found if either
-  finds it, so no block version 6 found is lost. The second reading drops a run of
-  underscores (a line to write on is no word) and masks a formula's glyph tokens as one
-  word (a 3-gram holding a mask is not matched, and a masked block has a second reading only
-  when it has four or more words and a 3-gram without a mask). A second reading of three words
-  or fewer is found only in an element that starts with them, where a heading, a label or a
-  list item stands. The output's bold and double-struck digits are read as the digits they
-  are (NFKC), so a value printed in bold math digits is found. The edge of the neighboring
-  page searched for `moved` is the last (first) eight text elements, not three, because a
-  title page's notes follow the paragraph it continues; and from version 7 the block must end
-  the element on the page before (its last three words, give or take two words: a word cut at
-  a line end, a citation) or start the element on the page after, since a paragraph read
-  inside another is not the paragraph that runs across. A bug of version 6 is fixed: once any
-  block was found, the page's first flowing block was no longer the one that can be `moved`,
-  so a paragraph kept by the page before was `lost`.
+  finds it, so no block version 6 found is lost. Only a block that holds a formula has a
+  second reading: the formulas' glyph tokens masked as one word and a line to write on left
+  out (a 3-gram holding a mask is not matched, and the reading is made only when the block
+  has four or more words and a 3-gram without a mask). The output's bold and double-struck
+  digits are read as the digits they are (NFKC), so a value printed in bold math digits is
+  found. The edge of the neighboring page searched for `moved` is the last (first) eight text
+  elements, not three, because a title page's notes follow the paragraph it continues. From
+  version 7 the block must end the element on the page before (its last three words, give or
+  take two words: a word cut at a line end, a citation) or start the element on the page
+  after, since a paragraph read inside another is not the paragraph that runs across, and the
+  neighboring page's own text must not go on after it: when a later element of the page before
+  (an earlier one on the page after) holds one of that page's flowing blocks (half its
+  3-grams), the paragraph was read in the middle of that page and the block is `lost`. A
+  footnote, a note or an address can follow. A bug of version 6 is fixed: once any block was
+  found, the page's first flowing block was no longer the one that can be `moved`, so a
+  paragraph kept by the page before was `lost`; and every reading is tried for `found` before
+  `moved` is.
 - **`broken` for a block with a formula**: a formula is one mask in the gold and as many words
   in the output, so its stretch of the stream is longer than the block's mask count. The words
-  between two of its word pairs that stand once on the page are counted, where no mask lies
-  between the pairs in the gold, so text read inside the block (another column's line) still
-  cuts it. Changes `broken`.
+  between two of its word pairs that stand once on the page are counted. Where a mask lies
+  between the pairs, a gap is allowed as long as the formula may be heard (three times its
+  glyph words in the gold's text, plus two); a longer gap counts, less the formula's own
+  words, so text read inside the block, or right before or after its formula (another
+  column's line), still cuts it. Changes `broken`.
 - **`entries_joined` counts an element holding two units only where the scorer placed both
   with confidence.** An index or glossary entry is placed with confidence when it is three
   words or fewer and found once in the page's words and once in the gold, or found in several
   places of which exactly one starts an element (an index entry starts its line), or longer
   and has a 4-gram that stands once in the page and in the gold. An element that holds an
   entry whose place a repeated word decides ("foci:", "vertices:", a short term that is also
-  a sentence's word) is not counted as a join. Changes `entries_joined`, so `right`.
+  a sentence's word) is not counted as a join. Two entries are twins (the same place) only
+  when their whole text matches, a number included: "mass 3" and "mass 7" are two entries.
+  Changes `entries_joined`, so `right`.
 
 Matching rules tried and not kept, because each changes the blocks of fewer than three
 documents of `layout-dev-1` and the corpus, and a loose one finds text that is not there:
 dropping a leading section or list number (2 documents) and a trailing number (1: "Example 7"
 is not a page number), reading a masked block with its masks left out (2 documents, both a
 gold that masks a heading's section number "1." or a heading word, which is the gold's fault
-and not a matching gap; a third document had a real formula) and counting a line to write on
-as found (2 corpus documents). They were in the first version 7 and were dropped after review.
+and not a matching gap; a third document had a real formula), a second reading of a block
+with no formula (no document) and counting a line to write on as found (2 corpus documents).
+They were in the first version 7 and were dropped after review.
+
+Three rules that touch fewer than three documents stay, because none of them makes a page
+with a fault right: each finds text, or joins, that are there. Reading the output's bold
+digits as digits (NFKC, which the word stream already applied) finds one block of one
+document (`os_organic_chemistry`, page 20) and changes no page's `right`. Placing an index
+entry where the one copy that starts an element stands changes one document (`sm_index_a`,
+page 1: `entries_joined` 2 to 3), and counts more joins, not fewer. The two words that may
+stand between a moved block and the end of its element (`CUT_SLACK`) change two documents
+(`ax_cscv_240306361` and `ax_qbionc_240306496`, page 3 of each), both a real paragraph end
+("over-fitting" cut at a line end, a citation). The matching rules that change four documents
+are the masked second reading's, and in each the block's words are on the page.
 
 The counts of `furniture`, `stray`, `cut`, `merged` and `caption wrong` (what decides
-`faultless` beyond `right`) are those of version 6.
+`faultless` beyond `right`) are those of version 6, with one addition: a page counts a merge
+when the paragraph its next page keeps was read at the end of it (the next page's block is
+`moved`), joined into the last block of this page, and that block ends a sentence. It changes
+no page of `layout-dev-1` or the corpus.
 
 **Version 6 stays computable for one release.** The 0.5.25 held-out run is held to bars that
 were registered under version 6. A record of `eval order` holds both: its `scorer` and
@@ -3095,8 +3117,9 @@ conversion (`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the
 scoring once no registered bar is at version 6. The quality ledger holds an order row to its
 bar by the bar's own version: `data/eval/ledger-bars.json` records the scorer a bar was registered
 under (6 for `pages.not_right`, `pages.documents_right` and `pages.furniture`), the row reads the
-record's figures of that version (`metrics` or `metrics.bar`), and a record with none is refused
-(exit 2), so a change of scorer alone cannot meet a release bar.
+record's figures of that version (`metrics` or `metrics.bar`). A held-out record with none is
+refused (exit 2), so a change of scorer alone cannot meet a release bar; any other record with
+none is left out of the row.
 
 **Why a page is not right, and heading levels (version 6).** A page's record in the order
 file keeps `found`, `lost`, `moved`, `broken`, `xjoin`, `pairs` and `pairs_ok` (neighboring
@@ -3116,27 +3139,25 @@ elements hold none. Gold made before levels existed scores as before, with no le
 Self-made files have none: the unit list that was written next to each file is not kept.
 
 **What version 6 shows on `layout-dev-1`** (`data/eval/order-layout-dev-1.json`, the model's
-page order on with its recorded answers replayed; pipeline 0.5.23, no reader changed). Of
-267 pages, 184 are right in the student page (as at version 5) and 83 are not. Why the 83 are
-not right (a page can have several reasons):
+page order on with its recorded answers replayed; pipeline 0.5.24, no reader changed). Of
+267 pages, 186 are right in the student page and 81 are not. Why the 81 are not right (a page
+can have several reasons):
 
 | Reason | Pages |
 |---|---|
-| `order` (neighboring blocks out of order) | 52 |
+| `order` (neighboring blocks out of order) | 50 |
 | `broken` (a block with other text inside it) | 37 |
 | `entries_joined` (index or glossary entries run together) | 17 |
 | `xjoin` (a cross-join of blocks that are not neighbors) | 5 |
 | `found_under_half`, `stamp_in_text`, `numbers_out_of_order` | 1 each |
 
-Of the 4,460 gold blocks: 4,296 found, 110 lost and 54 moved (version 5 counted the 54
-as lost, 164 lost in all). With the model's order off (a run with no `--model-order`) 4,302
-are found, 113 lost and 45 moved, and 183 pages are right. On the pipeline's elements, with
-the model's order on, 4,365 are found, 42 lost and 53 moved. The seven paragraphs joined
-across a page break that version 5 counted as lost with the model's order on are moved. Heading levels: 338 gold headings carry a
-level (162 in papers, 176 in books), and 250 of them are read as a heading at their
-document's usual level (134 of 162 in papers, 116 of 176 in books); with the model's order
-off, 252. The corpus record (`data/eval/order-corpus.json`) is the same 56 right and 37
-faultless pages of 62, with 13 lost and 2 moved blocks (15 lost at version 5).
+Of the 4,460 gold blocks: 4,296 found, 112 lost and 52 moved (version 5 counted the 52
+as lost, 164 lost in all). On the pipeline's elements, with the model's order on, 4,365 are
+found, 44 lost and 51 moved. Heading levels: 338 gold headings carry a level (162 in papers,
+176 in books), and 250 of them are read as a heading at their document's usual level (134 of
+162 in papers, 116 of 176 in books). The corpus record (`data/eval/order-corpus.json`) is
+58 right and 40 faultless pages of 62, with 14 lost and 2 moved blocks (16 lost at
+version 5).
 
 **What version 7 shows** (the same elements, the model's page order on with its recorded
 answers replayed; pipeline 0.5.24, no reader changed; the student page). On
