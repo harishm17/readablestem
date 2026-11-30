@@ -3112,6 +3112,7 @@ matcher is fixed.
 |---|---|---|---|---|
 | `layout-dev-1` | 28 arXiv papers, 10 OpenStax books, 22 files made here | 267 | 4,460 | development |
 | `layout-heldout-1` | 28 arXiv papers, 8 OpenStax books, 15 course handouts | 256 | 3,811 | held-out |
+| `layout-heldout-2` | 28 arXiv papers, 2 OpenStax books, 15 course handouts | 176 | 2,139 | held-out |
 
 `layout-dev-1` was built in the second measuring round of November 2026 by research scripts,
 and `layout_gold.py` rebuilds all of it value for value from the kept sources. Half of it
@@ -3144,6 +3145,25 @@ The rebuilt fetch path was compared with the research set on the papers both can
 of 110 pages and 1,045 of 1,070 blocks are identical. The papers of `layout-dev-1` took
 their HTML from ar5iv, which runs another LaTeXML version; the differences are blocks that
 version cuts differently.
+
+`layout-heldout-2` was drawn on November 28, 2026 by the same three commands (`register --side
+held-out` last) with the seed `layout-heldout-2-2026-11-29`, from documents that are in no other
+set. It was made because `layout-heldout-1` has been scored at seven versions, once after a
+rule was built in knowledge of its totals (O-473). Papers: 28 taken and 232 passed over (200
+because their family was full, 17 whose source is a PDF, 3 that LaTeXML timed out on, 3 with
+too few gold pages, 3 outside 6 to 120 pages, 2 that LaTeXML failed on, 2 with no main file, 2
+that arXiv no longer serves), 127 pages and 1,323 blocks; the walk stopped at its 200-visit
+limit with 27, and a second call with `--visits 500` went on from the record to the 28th.
+Books: only 2 are left (129 on the publisher's list, 21 under CC BY in English with a PDF
+and not a development book, 2 in no earlier layout set), both taken, 20 pages and 465 blocks.
+Course handouts: 15 taken and 50 repositories passed over (tries that did not compile, had no
+LaTeX document, gave fewer than 3 gold pages, were over 200 pages or failed in LaTeXML), 29
+pages and 351 blocks. 45 documents, 176 pages and 2,139 blocks in all. The registry
+(`data/gold/layout/layout-heldout-2.json`) is committed as the first set's was; the files stay
+in the cache folder. No page, gold block or picture of the set was opened or printed, and no
+reader or `eval order` was run on it. The commands left out the papers of every registered set
+already; `draw-books` and `draw-course` did not read the layout registries, so a first-set
+book or repository could have been drawn again, and they do now (`registered_sources`).
 
 No page of the held-out set was opened while it was built, and none is while the reader is
 worked on: `eval bar` reads its scores, and a failing page is not looked at. What it still
