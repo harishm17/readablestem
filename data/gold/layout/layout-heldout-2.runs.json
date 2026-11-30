@@ -1,0 +1,8 @@
+[
+  {
+    "pipeline_version": "0.5.25",
+    "source": "40b12886",
+    "date": "2026-11-29",
+    "note": "stopped from outside (the session's time limit for a background command) after 25 page orders were asked live; it printed no total and wrote no record; repeated on the same code, the 25 answers replayed"
+  }
+]
