@@ -63,6 +63,41 @@
   carry over to scanners' layers. The numbers and the paid run that would decide it:
   [docs/layout.md](docs/layout.md) "Real scanner layers". No request or output changes; no version
   bump is owed.
+## Unreleased: the reading-order scorer, version 7
+
+- `eval order` scores at version 7: a gold block that is `moved` or `lost` is no longer tested
+  in the page's word stream, so it no longer fails the page for `order`, `broken` or `xjoin`;
+  a lost block fails the page by its own reason, `lost`. Matching is fixed where the scorer
+  missed text that is there (a formula's glyphs, a line to write on inside a block, bold math
+  digits, a title page's notes, the page's first block once another was found); a moved block
+  must end the element on the page before or start the one on the page after, and that page's
+  own text must not go on after it (where the neighboring page has no gold only the three
+  elements of version 6 are looked at, so up to two paragraphs of it may still follow); a
+  block with a formula is measured by the words between its word pairs (a line of text read
+  inside it, or beside its formula, breaks it; a few words next to a formula are not seen);
+  `entries_joined` counts only elements whose two entries the scorer placed with confidence
+  (an entry whose words stand in several places is placed where one starts an element, or
+  where its whole text with its number stands once; two entries are twins only when their
+  whole text matches). Rules that touched fewer than three
+  documents are not in (a leading or trailing number, a masked block read with its masks left
+  out, a second reading of a block with no formula, a line to write on as found); three that
+  do touch fewer than three stay, because none makes a faulty page right and each finds text
+  or joins that are there: bold digits read as digits (1 document), an index entry placed
+  where the one copy that starts an element stands (1), and two words of slack at the end of
+  a moved block's element (2). The checks added after reviews 53 and 54 change no page of
+  `layout-dev-1` or the corpus; they tighten the scorer and close holes found with built
+  cases. `clean` no longer fails on a lost block: `right` does. On
+  `layout-dev-1` (0.5.24, no reader changed): 195 of 267 pages right (186 at version 6),
+  149 faultless (141); on the corpus 53 of 62 (58), 37 faultless (40), 14 lost blocks (14). No reader and no output changes, and
+  `PIPELINE_VERSION` is not raised.
+- The ledger holds an order row to its bar by the scorer version the bar was registered under
+  (`scorer` in `ledger-bars.json`, 6 for the three order bars), and refuses a held-out
+  record that has no figures of that version (any other record with none is left out of the row).
+- Version 6 stays computable: an order record also holds the same run's figures by version 6
+  (`metrics.bar`, `order.BAR_VERSION`), printed beside version 7's, and held-out sets keep
+  both as totals with no page. `--against` a version 6 record compares on those. The records
+  under `data/eval/` are version 6 and are not re-made here.
+  [docs/eval.md](docs/eval.md) "Reading order".
 
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
