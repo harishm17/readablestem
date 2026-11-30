@@ -45,6 +45,14 @@
   index, reads a letter heading ("A") with the first entry (3 places); another reads two index
   pages as a table (2 places); one self-made glossary splits a bold term in the middle of a name.
   Each is one document, not built.
+## Unreleased: what the 164 unpaired gold equations are
+
+- Measured, nothing built, $0. Of the 164 of 1,096 gold equations on the 12 development papers that the
+  document task does not pair (replayed at 0.5.24), 95 are equations the pipeline found and read that the
+  scorer's alignment could not pair, 11 are not in the page's text layer, and 58 are not found: 36 table
+  cells (three causes of the table step, 4 papers), 10 inline formulas left unmarked, 8 bare scripts or signs
+  the gold types alone, 4 numbers with a percent sign. No cause in equation detection or spans holds on 3
+  papers, so no rule is built. No request changes. [docs/eval-equation-unpaired.md](docs/eval-equation-unpaired.md).
 
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
