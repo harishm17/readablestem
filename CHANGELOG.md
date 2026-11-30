@@ -53,6 +53,16 @@
   cells (three causes of the table step, 4 papers), 10 inline formulas left unmarked, 8 bare scripts or signs
   the gold types alone, 4 numbers with a percent sign. No cause in equation detection or spans holds on 3
   papers, so no rule is built. No request changes. [docs/eval-equation-unpaired.md](docs/eval-equation-unpaired.md).
+## Unreleased: the scan layer check is measured and stays off
+
+- `SCAN_LAYER_CHECK` (O-058) stays off and nothing is built. No page with an OCR layer has a recorded
+  reading (the recorded scans have 0 layer words; olmOCR-Bench's 72 `scan_ocr` pages in 72 files were
+  never read from their pictures; the corpus has 1 such page), so whether a reading loses text could
+  not be counted on any document. Against a stand-in reading (Tesseract, not a model), 9 of 69
+  benchmark pages (13 %) would be flagged at the 15 % bar, well over 1 in 20, so the bar does not
+  carry over to scanners' layers. The numbers and the paid run that would decide it:
+  [docs/layout.md](docs/layout.md) "Real scanner layers". No request or output changes; no version
+  bump is owed.
 
 ## Pipeline 0.5.24, render 11 (2026-11-27)
 
