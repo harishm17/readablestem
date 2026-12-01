@@ -146,6 +146,14 @@ the file's plain `p` outside the gold piece. The test compares what is printed, 
 the letter alone there; the miss is on the conservative side of the scorer's own split (a wrong
 reading counted wrong, never a wrong reading counted right).
 
+Replay of the 12 papers on the review 61 branch (`dbg_eq.py w12-r61-offline`, seeded as above, $0,
+0 answers asked of a model), against the review 60 branch (`w12-r60-offline`): no gold equation
+changes verdict (0 of 999 pairs, 95% interval 0 to 0.38%, Wilson), so the new rows touch no real
+page of the 12 papers. Against `w12-rel-seed03` the table is the
+review 59 one: pairing misses 36 (37 before), asked and wrong 16 (15), right and accepted 882, right
+and asked 60, wrong and accepted 5; the one change, a pairing miss counted wrong and asked, is the
+damaged text layer described above.
+
 Replay of the 12 papers on the review 59 branch (`dbg_eq.py w12-r59-final`, seeded as above, $0),
 against `w12-rel-seed03`: one gold equation changes verdict, from pairing miss to asked and wrong
 (1 of 1,096, 0.09%, 95% interval 0.02% to 0.52%, Wilson). The element's text layer there lacks
