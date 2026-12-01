@@ -724,7 +724,7 @@ def _formulas_in_a_box(
     the page keeps, and nothing else drawn is left out with the box."""
     # The marks of maths: outlined glyphs and short straight strokes (a fraction bar, an
     # overline, an underline); a list bullet is the box's.
-    glyphs = [g for g in _outline_glyphs(members) if not _bullet_mark(g, index)]
+    glyphs = [g for g in _outline_glyphs(members) if not _list_bullet(g, index, inside)]
     glyphs += [
         p
         for p in members
@@ -788,6 +788,22 @@ def _formulas_in_a_box(
 
 def _size(box: BBox) -> tuple[float, float]:
     return box[2] - box[0], box[3] - box[1]
+
+
+def _list_bullet(mark: _Path, index: _RowIndex, rows: Sequence[_Row]) -> bool:
+    """A drawn list bullet: a mark of half a character at most (`_bullet_mark`) that opens
+    its line, with nothing of the box to its left on it. An outlined letter just before a
+    word of the line is no bullet: text stands before it."""
+    x0, y0, x1, y1 = mark.bbox
+    centre = (y0 + y1) / 2
+    return (
+        _bullet_mark(mark, index)
+        and not any(not r.vertical and r.y0 <= centre <= r.y1 and r.x1 <= x0 + 1 for r in rows)
+        and any(
+            max(x1 - x0, y1 - y0) <= 0.5 * r.size and r.y0 <= centre <= r.y1 and r.x0 >= x1 - 1
+            for r in rows
+        )
+    )
 
 
 def _in_a_line(box: BBox, rows: Sequence[_Row]) -> bool:
