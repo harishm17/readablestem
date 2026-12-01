@@ -2477,9 +2477,12 @@ math by the document's evidence; the equation step's own tiers then decide it.
   shading is a member at least `BOX_RULE_SHARE` of the box's width across that holds the
   centers of two rows or more (`_shades_a_row`: one row inside a wide bar is a bar of a chart
   with its label, as the rule has always read it); any other member that holds the center of a
-  row, a bar of a chart with its label inside, is a mark of a drawing. Those are the only marks
-  left out of every figure whose omission could lose something a person reads, and they are the
-  kinds the real boxes show: of the 286 documents of `layout-dev-1`, `dev` and `dev2` and the
+  row, a bar of a chart with its label inside, is a mark of a drawing. Those are the marks left
+  out of every figure, and they are the kinds the real boxes show. Made-up boxes can still lose a
+  mark a person reads, each the same way ordinary paragraphs lose it (review 62): an overline over
+  the next line when the lines are set closer than about 1.1 times the type size, a drawn minus,
+  plus or point before typed digits, and the bar of a word fraction whose numerator's row runs on
+  beside it. No real box shows any of them: of the 286 documents of `layout-dev-1`, `dev` and `dev2` and the
   repository's public files, 11 boxes were text with formulas, and their own marks were thin bars
   on a row (4 boxes, 5 bars of 78, 65, 42, 37 and 37 pt, none thicker than a hairline, all
   link-colored and lying 1.0 to 1.5 pt above the row's bottom edge, every one read as an
@@ -2498,8 +2501,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   underline is written nowhere in the output (`baseline_rules.py` is the one answer for a thin
   rule beside a row, and the text pass writes a blank as underscores (`layout._mark_blanks`),
   and struck text as `<del>` (`text_pass.struck_glyphs`), and for an underline, with a link or
-  without, writes nothing), so a screen reader hears the same words whether the bar is a figure
-  or left out; the text a blank leaves in the row is its underscores, so the bar of a blank is
+  without, writes nothing), so a screen reader hears the box's words as it would hear them in
+  ordinary text; the text a blank leaves in the row is its underscores, so the bar of a blank is
   an underline of that row, and the blank is not lost with it. A lone underline or a lone rule
   under the heading of a box that was meant as a drawing is left out with them: the cost of
   keeping those 10 boxes as text, and no real box has such a drawing. Every other mark is a

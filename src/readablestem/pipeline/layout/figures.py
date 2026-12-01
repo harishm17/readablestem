@@ -733,7 +733,7 @@ def _formulas_in_a_box(
     pipeline's one answer for a thin rule beside a row, text marks blanks
     (`layout._mark_blanks`, as underscores) and struck text (`text_pass.struck_glyphs`, as
     `<del>`), and an underline, with a link or without, is written nowhere, so a screen reader
-    hears the same words whether the bar is a figure or not. The 286 development and
+    hears the box's words as it would hear them in ordinary text. The 286 development and
     repository documents show 11 boxes of text with formulas drawn as outlines: 4 with an
     underline (5 bars; 1 of the 6 bars checked has a link annotation, so a link is not
     asked for), 3 with a rule under the heading, 1 with a list mark (5 of the 6 once counted
@@ -903,7 +903,9 @@ def _heading_like(row: _Row, below: _Row) -> bool:
 
 def _underlines(bar: BBox, row: _Row) -> bool:
     """Is the rule `bar` an underline of `row` for `baseline_rules.classify`, the one answer
-    layout (the blank) and the text pass (the strike-through) ask for a thin rule beside a row?"""
+    layout (the blank) and the text pass (the strike-through) ask for a thin rule beside a row?
+    The bar of a blank is one: `layout._mark_blanks` has written the blank's underscores into the
+    row by then, and the bar underlines them, so the blank stays in the text."""
     ink = [
         baseline_rules.Ink((c.x0, c.y0, c.x1, c.y1), c.size, c.baseline)
         for c in row.chars
@@ -923,11 +925,12 @@ def _box_bar(
     on one baseline, long (2 x FORMULA_GAP), each path at most BOX_BAR_PT thick, its middle at
     most BOX_BAR_ROW_PT under the foot of a row of the box's text and an underline of that row by
     `baseline_rules.classify` (the one answer for a thin rule beside a row: not a strike through
-    it, a blank, or a rule), that row's text over the bar's whole width and beyond it by a font
+    it or a rule; the bar of a blank already written as underscores is an underline of them),
+    that row's text over the bar's whole width and beyond it by a font
     size at least, no line of its own just under it and within it, and no mark of the box
     (`others`: what is not its backdrop, a strip along a side or shading behind a row) within
     BOX_BAR_TOUCH of it? A bar across a row (a strike line), a bar wider than the text above it
-    (a fraction bar, a sum line, a blank), an overline of the next line (the bar over repeating
+    (a fraction bar, a sum line), an overline of the next line (the bar over repeating
     digits, a negation bar: it lies above its own row, a line's gap under the row above), a bar
     with no line of text over it (a level line, a bar of a chart), two or more bars side by side
     (parallel lines, a spectrum, a bar chart, a double bar), a vertical bar (a stripe, a

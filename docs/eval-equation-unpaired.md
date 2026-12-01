@@ -141,10 +141,16 @@ and Sk, but keeps a combining mark of class 1 (an overlay: the slash of `≠`, `
 operator stands on its own). Three rows are added to the existing longer-span test
 (`tests/test_eval_pipeline_document.py`): `≠` read as `\neq` is a pairing miss, `≠` read as `=` is a
 wrong reading, and `~p` read as `p` is a wrong reading; the last two fail on 516a0aee and pass now.
-One reading stays judged wrong though the file spans more, and is accepted: `\hat p` read against
-the file's plain `p` outside the gold piece. The test compares what is printed, and the file prints
-the letter alone there; the miss is on the conservative side of the scorer's own split (a wrong
-reading counted wrong, never a wrong reading counted right).
+Two leftovers are accepted. A reading that adds an accent the file does not print, outside the gold
+piece (`\hat p` or `\tilde p` against the file's plain `p`), is counted a pairing miss, not a wrong
+reading: the printed form drops the accent on both sides, so the reading is a run of the file's
+longer span. That side is not conservative: such a wrong reading is hidden among the misses rather
+than counted wrong. And three right readings are now counted wrong, because "straight after a letter
+or digit" stands in for "is an accent": an ASCII `^` exponent after a bracket in the file's text
+(`(a+b)^2`), `\widehat` over a bracketed group, and `\hat{f'}`, where the hat follows a prime;
+those err the conservative way. Neither shows on the 12 papers (the replay below: 0 of 999 pairs
+change against review 60), so the printed form is left as it is; counting the accents each side
+drops, and asking the reading for no more than the file, would close the first (review 62).
 
 Replay of the 12 papers on the review 61 branch (`dbg_eq.py w12-r61-offline`, seeded as above, $0,
 0 answers asked of a model), against the review 60 branch (`w12-r60-offline`): no gold equation

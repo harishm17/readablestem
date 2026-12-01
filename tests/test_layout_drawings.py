@@ -835,13 +835,13 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
         _label(
             page, (80, top + 130), "The block of digits that repeats in one seventh is long.", 10
         )
-        _label(page, (80, top + 143.5), "So 1/7 = 0.142857 and the digits go on without end.", 10)
+        _label(page, (80, top + 142), "So 1/7 = 0.142857 and the digits go on without end.", 10)
         start = 80 + pymupdf.get_text_length("So 1/7 = 0.", fontsize=10)
         width = pymupdf.get_text_length("142857", fontsize=10)
         _rect(
-            page, (start, top + 134.8, start + width, top + 135.4), colour=None, width=0, fill=BLACK
+            page, (start, top + 133.4, start + width, top + 134.0), colour=None, width=0, fill=BLACK
         )
-        drawn.append((start, top + 134.8, start + width, top + 135.4))
+        drawn.append((start, top + 133.4, start + width, top + 134.0))
     elif drawing == "bars nearly as wide as the box":
         for i, share in enumerate((0.98, 0.94, 0.91)):
             y = top + 100 + 28 * i
