@@ -85,14 +85,48 @@ Review 58 found the same test too wide the other way: when the element's text is
 in the file, gold `v=at`), a reading with an added token (`v = a t^2`, `v = a t_x`; `F = m a_x`
 for `F=ma`; `x = 2y` for gold `x=2` with the text `x = 2`) still held the gold as a run of tokens,
 and was counted a pairing miss: a wrong reading left the reading-quality rate. `_longer_span` now
-also needs the element's own text signature to be longer than the gold's (the file spans more than
-the gold does), so those four are wrong readings, and `x = 2y` read from the text `x = 2y` against
-gold `x=2` stays a pairing miss. Review 58 also names two readings that stay judged wrong though the file
+also needs the element's own text signature to be longer than the gold's, so those four are wrong
+readings, and `x = 2y` read from the text `x = 2y` against gold `x=2` stays a pairing miss. Review 58 also names two readings that stay judged wrong though the file
 spans more (tokens that do not split as the gold's do, `<mi>ab</mi>` against gold `a b`; a
 combining accent, which the signature composes and the token-by-token test does not): the
 conservative side, seen on no real page of the 12 papers (the 37 pairing misses do not change).
 The four synthetic cases are a case of the existing test
 (`tests/test_eval_pipeline_document.py`); each of the first three fails on 39e0bb2c.
+
+Review 59 found that the review 58 test was still too wide: it needed the element's text to be
+longer than the gold, but not that our reading span only what the file prints. When the text is
+longer than the gold only by an equation number (`v = at (3)` for gold `v=at`), a reading that
+adds a token the file does not hold (`v = a t^2`, `(v = a t)`) still held the gold as a run of
+tokens and was counted a pairing miss: a wrong reading left the reading-quality rate.
+`_longer_span` now needs both when the element's text has a signature: the text is longer than
+the gold, and our reading's signature is a run of whole tokens of the text's signature (our
+reading spans only what the file prints). A reading that is the text, `x = 2y` read from `x = 2y`,
+stays a pairing miss. When the element has no text layer (a picture of an equation: the text gives
+no signature) there is nothing to compare the reading with, and the reading-only test of 39e0bb2c
+stays. (The review 58 version had lost this side: with no text its length guard compared the gold
+with an empty signature and called a real longer span, `(R_{*,2})` in a picture, a wrong reading.)
+Three rows are added to the existing longer-span test (`tests/test_eval_pipeline_document.py`):
+the numbered text, the text with a comma and a number, and the empty text; each fails on
+1c4238c1 and passes now.
+
+The first version of this guard compared the reading with the raw signature of the text. Replayed
+on the 12 papers it turned four real longer spans into wrong readings, three of them only because
+the file's text and the MathML spell a mark differently: the asterisk operator for `*` in
+`(R_{*,2})`, the combining arrow of `\vec` written before its letter (the MathML has `→` after
+it), and a root sign the MathML draws as a structure. The two are now compared as the file prints
+them (`_printed_form`: no accents, root signs or asterisk operators), and a row with the asterisk
+operator in the text is added to the same test.
+
+Replay of the 12 papers on the review 59 branch (`dbg_eq.py w12-r59-final`, seeded as above, $0),
+against `w12-rel-seed03`: one gold equation changes verdict, from pairing miss to asked and wrong
+(1 of 1,096, 0.09%, 95% interval 0.02% to 0.52%, Wilson). The element's text layer there lacks
+the first letters of what the answer reads (a damaged text layer: the reading spans more than the
+file prints), so the answer is its own and is counted, as the review asks; it was flagged for
+review, so no wrong answer is accepted on its account. Pairing misses 36 (3.6% of 999 pairs,
+interval 2.6% to 5.0%; 37 before), asked and wrong 16 (15), wrong and accepted 5 of 887 accepted
+(unchanged), right 942 of the 963 pairs that are not pairing misses (0.978, interval 0.967 to
+0.986), never paired 97 (unchanged). A reading that is right but longer than a damaged text layer
+therefore counts as wrong: the conservative side, seen once in the 12 papers.
 
 Replay of the 12 development papers on the release branch with the fix (`dbg_eq.py
 w12-rel-seed03`, seeded with the answers of the arms above; n = 1,096 gold equations in 12
