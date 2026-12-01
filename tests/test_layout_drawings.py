@@ -651,6 +651,41 @@ def test_a_shaded_exercise_box_with_an_icon_on_its_heading_strip_stays_text():
     assert "amount of soda in a pitcher" in _text_of(out)
 
 
+def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentences_as_text():
+    # A worked example: a shaded box of sentences with two formulas drawn as filled
+    # outlines of glyphs (ovals here), a word space apart. The curves made the box a
+    # drawing and its sentences its labels. The box is text; each formula is a figure of
+    # its own, a line wide.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (72, top, 540, top + 150), colour=None, width=0, fill=(0.91, 0.92, 0.93))
+    _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
+    _label(
+        page, (80, top + 34), "The total mass of the gas is found from its density and volume.", 10
+    )
+    for line, y in enumerate((top + 52, top + 96)):
+        for glyph in range(8):
+            x = 200 + 13 * glyph + (4 if glyph >= 4 else 0)
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+        _label(
+            page,
+            (80, y + 52 if line else y + 30),
+            "This is enough to make a billion stars of the Sun.",
+            10,
+        )
+    _running_text(page, top + 180, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    formulas = _figures(out)
+    assert len(formulas) == 2 and all(f.bbox[2] - f.bbox[0] < 150 for f in formulas)
+    assert "EXAMPLE 20.1" in _text_of(out)
+    assert "found from its density and volume" in _text_of(out)
+    assert "enough to make a billion stars" in _text_of(out)
+
+
 # --------------------------------------------------------------------------- formulas, circuits
 
 

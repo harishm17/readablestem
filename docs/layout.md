@@ -2435,6 +2435,22 @@ math by the document's evidence; the equation step's own tiers then decide it.
   callout around text is not a figure. One check-mark icon in a table cell does not make the
   table a figure. A small mark just left of a text row at its height is a drawn list
   bullet, not a curve of a figure. Equation rules are taken out first.
+  **A box of text with an icon or with formulas drawn as outlines** (wave 12, O-499). The
+  shaded "YOUR TURN" and "TRY IT" boxes of a textbook were one figure each, their sentences
+  its labels. (1) The icon on the heading strip is a disc with a mark inside it: two filled
+  shapes, which counted as two bars, and two bars made the box a chart. A filled shape at most
+  `NESTED_MARK` (0.5) of the area of another that holds it is a mark on it, and no bar
+  (`_vector_figures`). (2) A shaded example box holding formulas drawn as filled outlines (at
+  least `FORMULA_GLYPHS` glyphs with curves) and a sentence of the page (`SENTENCE_WORDS`
+  words): the curves made the cluster a drawing, and every row in it a label.
+  `_formulas_in_a_box` finds it when what is left without the glyphs is a box round text and no
+  drawing; the box is then no figure, its rows stay text, and the glyphs, clustered
+  `FORMULA_GAP` apart (a word space), are a figure each, as a formula standing alone on a page
+  is, to be read as an equation (`_equation_pictures`) like it. `_label_owners` gives such a
+  figure no labels (`_Figure.formula`): the words beside a formula are the page's text. A box with
+  a raster image in it (`pictures`) is no box of text. A box
+  of formulas with no sentence in it (a table of identities, a labeled drawing) is decided as
+  before.
   **Drawings that fill the page** (85 % both ways: a full-page plot, a slide's chart):
   a plotted line or bars on axes with evidence of a plot, or on a ruler, is a figure
   whatever text is inside its axes (a title, a note, a legend: running text stays in
