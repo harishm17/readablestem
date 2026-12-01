@@ -709,6 +709,11 @@ def _kept(out: layout.Layout, box) -> bool:
         "ruled table",
         "typed fraction",
         "bar holding its label",
+        "sum line under the second row",
+        "overline of the next line",
+        "fraction heading the box",
+        "bars nearly as wide as the box",
+        "minus opening a line",
     ],
 )
 def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
@@ -723,7 +728,13 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     # rules of a table: one is a heading's hairline, two are a drawing). So are the bar of a
     # fraction typed as text above and below it (a bar as wide as its numerator is no
     # underline) and a bar of a chart with its label inside it (shading behind a row only when
-    # a band across the box).
+    # a band across the box). Also a sum line under the box's second row (a rule is a heading's
+    # only under the first), the bar over the next line's repeating digits (an overline lies above
+    # its own row, a line's gap under the row above, so it is no underline of that row), a box that
+    # opens with a fraction typed as text (a numerator over a full-width bar: the first row is no
+    # heading), bars of a chart almost as wide as the box (shading of one row is no band across
+    # the box), and a minus sign drawn as an outline that opens a line, with the outlined letter
+    # after it (a bullet is followed by words, not by a glyph of a formula).
     # The box was text with the formulas as figures, or three unlabelled head-sized figures,
     # and the circle, the shafts, the number line (its labels left as stray text) or the
     # crossed circle (its sentence read without it) were dropped with no figure, no kept page
@@ -732,8 +743,14 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     page = _page(doc)
     top = _running_text(page, 72, 1) + 20
     _rect(page, (72, top, 540, top + 200), colour=None, width=0, fill=(0.91, 0.92, 0.93))
-    _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
-    _label(page, (80, top + 34), "The total mass of the gas is found from its density.", 10)
+    fraction = drawing == "fraction heading the box"
+    if fraction:
+        _label(page, (80, top + 16), "mass of solute in grams", 10)
+        _label(page, (80, top + 34), "volume of solution in litres", 10)
+        _rect(page, (72, top + 24.8, 540, top + 25.5), colour=None, width=0, fill=BLACK)
+    else:
+        _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
+        _label(page, (80, top + 34), "The total mass of the gas is found from its density.", 10)
     drawn: list[tuple[float, float, float, float]] = []
     if drawing != "arrows":
         for y in (top + 52, top + 80):
@@ -802,6 +819,45 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
         _rect(page, (300, top + 100, 460, top + 112), colour=None, width=0, fill=BLUE)
         _label(page, (303, top + 109), "Fe", 8)
         drawn.append((300, top + 100, 460, top + 112))
+    elif fraction:
+        _label(
+            page,
+            (80, top + 130),
+            "This is the mass concentration of the solution, in g per litre.",
+            10,
+        )
+        drawn.append((72, top + 24.8, 540, top + 25.5))
+    elif drawing == "sum line under the second row":
+        _label(page, (80, top + 112), "Add the two masses of the sample.", 10)
+        _rect(page, (72, top + 38.2, 540, top + 38.9), colour=None, width=0, fill=BLACK)
+        drawn.append((72, top + 38.2, 540, top + 38.9))
+    elif drawing == "overline of the next line":
+        _label(
+            page, (80, top + 130), "The block of digits that repeats in one seventh is long.", 10
+        )
+        _label(page, (80, top + 143.5), "So 1/7 = 0.142857 and the digits go on without end.", 10)
+        start = 80 + pymupdf.get_text_length("So 1/7 = 0.", fontsize=10)
+        width = pymupdf.get_text_length("142857", fontsize=10)
+        _rect(
+            page, (start, top + 134.8, start + width, top + 135.4), colour=None, width=0, fill=BLACK
+        )
+        drawn.append((start, top + 134.8, start + width, top + 135.4))
+    elif drawing == "bars nearly as wide as the box":
+        for i, share in enumerate((0.98, 0.94, 0.91)):
+            y = top + 100 + 28 * i
+            bar = (76, y, 76 + share * 464, y + 20)
+            _rect(page, bar, colour=None, width=0, fill=BLUE)
+            _label(page, (80, y + 13), f"Series {i + 1}", 8)
+            drawn.append(bar)
+    elif drawing == "minus opening a line":
+        y = top + 150
+        _rect(page, (86, y - 3.7, 90.6, y - 2.9), colour=None, width=0, fill=BLACK)
+        shape = page.new_shape()
+        shape.draw_oval(pymupdf.Rect(91.6, y - 5, 96, y + 2))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+        _label(page, (101, y), "is the charge of the sample in coulombs.", 10)
+        drawn.append((86, y - 3.7, 90.6, y - 2.9))
     elif drawing == "circled number":
         y = top + 150
         shape = page.new_shape()
