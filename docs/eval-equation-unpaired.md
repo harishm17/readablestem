@@ -114,8 +114,23 @@ on the 12 papers it turned four real longer spans into wrong readings, three of 
 the file's text and the MathML spell a mark differently: the asterisk operator for `*` in
 `(R_{*,2})`, the combining arrow of `\vec` written before its letter (the MathML has `→` after
 it), and a root sign the MathML draws as a structure. The two are now compared as the file prints
-them (`_printed_form`: no accents, root signs or asterisk operators), and a row with the asterisk
-operator in the text is added to the same test.
+them (`_printed_form`: no accents, root signs or asterisk operators; review 60 below says exactly
+what), and a row with the asterisk operator in the text is added to the same test.
+
+Review 60 found that "no accents" was not true: `_printed_form` dropped the categories Mn, Me
+and Lm of the signature as it was, with no decomposition first and without the modifier
+symbols (Sk, which holds `^` and the spacing dot above U+02D9) or the `~` of `\tilde`. A
+correct longer span with `\hat`, `\tilde` or `\dot` in it was therefore compared with a
+file that spells the accent another way (a letter with its dot composed, a spacing mark, a
+combining mark), counted a wrong reading and left in the reading-quality rate. `_printed_form`
+is now NFD first (a letter with an accent is the letter and its combining mark), then every
+character of category Mn, Me, Lm or Sk is dropped, and `^` and `~`, with the asterisk operator
+(U+2217, `*`), the root sign (U+221A) and the arrow of `\vec` (U+2192) mapped as before; the
+text and the reading go through the same function. Four rows are added to the existing
+longer-span test (`tests/test_eval_pipeline_document.py`): `\hat` as `^` against a combining
+circumflex in the file, `\hat` against U+02C6, `\tilde` against a combining tilde, and `\dot`
+as U+02D9 against a letter with its dot composed; each is a pairing miss and fails on
+750c2884 (all four are counted wrong readings there) and passes now.
 
 Replay of the 12 papers on the review 59 branch (`dbg_eq.py w12-r59-final`, seeded as above, $0),
 against `w12-rel-seed03`: one gold equation changes verdict, from pairing miss to asked and wrong
