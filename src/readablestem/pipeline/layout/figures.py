@@ -724,15 +724,22 @@ def _formulas_in_a_box(
     own, so that nothing is lost.
 
     The box's own marks, left out of every figure as the panel rule does (`_round_text`), are
-    the only marks it leaves out unseen, and there are three kinds, each as narrow as the real
-    boxes show it: a list bullet; one underline, a thin bar under a few words of a row of the
-    box's text (`_box_bar`: a hyperlink's); and one thin rule across the box under its heading,
-    the first row of the box and the only line above it (`_box_divider`, counted with the box's
-    shading). The 286 development and repository documents show 11 boxes of text with
-    formulas drawn as outlines under the rule of review 58: 1 with 6 bullets, 4 with an
-    underline (5 bars, all under links), 3 with a rule under the heading, 2 with no mark of
-    their own, and 1 that is a drawing (an infographic: one figure again); no icon, no stripe,
-    no blank, no fraction bar. Every other mark is a drawing: a bar across a row (a strike
+    three kinds, each as narrow as the real boxes show it: a list bullet; one underline, a thin
+    bar under a few words of a row of the box's text, at most BOX_BAR_ROW_PT under the row and
+    an underline by `baseline_rules.classify` (`_box_bar`); and one thin rule across the box
+    under its heading, the first row of the box, which is set apart from the row below it, and
+    the only line above it (`_box_divider`, counted with the box's shading). An underline
+    left out in a box loses nothing that ordinary text would keep: `baseline_rules` is the
+    pipeline's one answer for a thin rule beside a row, text marks blanks
+    (`layout._mark_blanks`, as underscores) and struck text (`text_pass.struck_glyphs`, as
+    `<del>`), and an underline, with a link or without, is written nowhere, so a screen reader
+    hears the same words whether the bar is a figure or not. The 286 development and
+    repository documents show 11 boxes of text with formulas drawn as outlines: 4 with an
+    underline (5 bars; 1 of the 6 bars checked has a link annotation, so a link is not
+    asked for), 3 with a rule under the heading, 1 with a list mark (5 of the 6 once counted
+    as bullets are commas and decimal points of formulas), 2 with no mark of their own, and 1
+    that is a drawing (an infographic: one figure again); no icon, no stripe, no blank, no
+    fraction bar. Every other mark is a drawing: a bar across a row (a strike
     line), a bar as long as its line of text or longer (a blank, a fraction bar, a sum line), a
     bar with a line of its own just under it (a fraction's denominator), a bar with no line of
     text over it (a level line, a bar of a chart), parallel bars side by side (a spectrum, a
