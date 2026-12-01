@@ -20,7 +20,7 @@ import pymupdf
 from readablestem.core import images as pixel_budget
 from readablestem.core.captions import FIGURE_CAPTION as CAPTION
 from readablestem.core.types import BBox
-from readablestem.pipeline import equation_images
+from readablestem.pipeline import baseline_rules, equation_images
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout.context import LayoutError, _Document
 from readablestem.pipeline.layout.drawings import JOIN_PT, MIN_IMAGE_PT
@@ -58,8 +58,7 @@ FORMULA_RULE_PT = 100.0  # an outlined bar or root longer than this is no mark o
 FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are one formula
 BOX_BAR_PT = 2.5  # the thickest a bar or rule is that a box of text draws for itself (a blank)
 BOX_BAR_TOUCH = 1.0  # pt: a mark this close to such a bar is part of a drawing with it
-BOX_BAR_ROW_PT = 4.0  # pt: a bar of the box (an underline) lies at most this far under its row
-BOX_UNDERLINE_EM = 0.25  # x font size: an underline lies this far above its row's foot at most
+BOX_BAR_ROW_PT = 0.5  # pt: a bar of the box (an underline) lies at most this far under its row
 BOX_RULE_SHARE = 0.9  # x the box's width: a band or a rule this long across it is the box's own
 NESTED_MARK = 0.5  # x a shape's area: a filled shape this small inside it is a mark on it
 CLUSTER_BAND_PT = 16.0  # `_cluster` looks up earlier boxes in horizontal bands this tall
@@ -725,15 +724,22 @@ def _formulas_in_a_box(
     own, so that nothing is lost.
 
     The box's own marks, left out of every figure as the panel rule does (`_round_text`), are
-    the only marks it leaves out unseen, and there are three kinds, each as narrow as the real
-    boxes show it: a list bullet; one underline, a thin bar under a few words of a row of the
-    box's text (`_box_bar`: a hyperlink's); and one thin rule across the box under its heading,
-    the first row of the box and the only line above it (`_box_divider`, counted with the box's
-    shading). The 286 development and repository documents show 11 boxes of text with
-    formulas drawn as outlines under the rule of review 58: 1 with 6 bullets, 4 with an
-    underline (5 bars, all under links), 3 with a rule under the heading, 2 with no mark of
-    their own, and 1 that is a drawing (an infographic: one figure again); no icon, no stripe,
-    no blank, no fraction bar. Every other mark is a drawing: a bar across a row (a strike
+    three kinds, each as narrow as the real boxes show it: a list bullet; one underline, a thin
+    bar under a few words of a row of the box's text, at most BOX_BAR_ROW_PT under the row and
+    an underline by `baseline_rules.classify` (`_box_bar`); and one thin rule across the box
+    under its heading, the first row of the box, which is set apart from the row below it, and
+    the only line above it (`_box_divider`, counted with the box's shading). An underline
+    left out in a box loses nothing that ordinary text would keep: `baseline_rules` is the
+    pipeline's one answer for a thin rule beside a row, text marks blanks
+    (`layout._mark_blanks`, as underscores) and struck text (`text_pass.struck_glyphs`, as
+    `<del>`), and an underline, with a link or without, is written nowhere, so a screen reader
+    hears the same words whether the bar is a figure or not. The 286 development and
+    repository documents show 11 boxes of text with formulas drawn as outlines: 4 with an
+    underline (5 bars; 1 of the 6 bars checked has a link annotation, so a link is not
+    asked for), 3 with a rule under the heading, 1 with a list mark (5 of the 6 once counted
+    as bullets are commas and decimal points of formulas), 2 with no mark of their own, and 1
+    that is a drawing (an infographic: one figure again); no icon, no stripe, no blank, no
+    fraction bar. Every other mark is a drawing: a bar across a row (a strike
     line), a bar as long as its line of text or longer (a blank, a fraction bar, a sum line), a
     bar with a line of its own just under it (a fraction's denominator), a bar with no line of
     text over it (a level line, a bar of a chart), parallel bars side by side (a spectrum, a
@@ -749,7 +755,8 @@ def _formulas_in_a_box(
     figures at its cost. When in doubt the answer is no formulas: the box stays one figure."""
     # The marks of maths: outlined glyphs and short straight strokes (a fraction bar, an
     # overline, an underline); a list bullet is the box's.
-    glyphs = [g for g in _outline_glyphs(members) if not _list_bullet(g, index, inside)]
+    outlined = _outline_glyphs(members)
+    glyphs = [g for g in outlined if not _list_bullet(g, index, inside, outlined)]
     glyphs += [
         p
         for p in members
@@ -812,7 +819,9 @@ def _formulas_in_a_box(
     # points thick, a small outline, a mark too long to be a glyph) is the box's own only as a
     # bar of the kinds `_box_bar` lists; any other mark is a drawing.
     marked = {id(g) for g in glyphs}
-    strays = [p for p in others if id(p) not in marked and not _list_bullet(p, index, inside)]
+    strays = [
+        p for p in others if id(p) not in marked and not _list_bullet(p, index, inside, outlined)
+    ]
     for group in _overlapping(_cluster([p.bbox for p in strays], FORMULA_GAP), strays):
         rest = [strays[i] for i in group]
         if any(p.curved for p in rest) or not _box_bar(
@@ -845,14 +854,12 @@ def _size(box: BBox) -> tuple[float, float]:
 
 def _shades_a_row(path: _Path, whole: BBox, rows: Sequence[_Row]) -> bool:
     """Is `path` shading behind the rows of the box: a band (BOX_RULE_SHARE of the box's width)
-    that holds two rows or more (the body), or one row with room round it (a heading strip, at
-    least twice the row's height)? A shape that holds a row's centre and is no such band (a bar
-    of a chart with its label inside, a short one or one as long as the box) is a mark of a
-    drawing."""
+    that holds two rows or more (the body of a shaded box)? A shape that holds one row's centre
+    (a heading strip, or a bar of a chart with its label inside, however long) is a mark of a
+    drawing: no real box shows a strip of one row, and a bar as long as the box is a chart's."""
     if path.bbox[2] - path.bbox[0] < BOX_RULE_SHARE * (whole[2] - whole[0]):
         return False
-    held = [r for r in rows if _centre_inside(r.bbox, path.bbox)]
-    return len(held) >= 2 or any(path.bbox[3] - path.bbox[1] >= 2 * r.height for r in held)
+    return sum(1 for r in rows if _centre_inside(r.bbox, path.bbox)) >= 2
 
 
 def _box_divider(path: _Path, whole: BBox, rows: Sequence[_Row], marks: Sequence[_Path]) -> bool:
@@ -860,12 +867,17 @@ def _box_divider(path: _Path, whole: BBox, rows: Sequence[_Row], marks: Sequence
     with no other mark of the box (`marks`: what is no backdrop, side strip or shading) against
     it: the line under a heading, drawn as a faint hairline between the shaded bands of a box.
     The heading is the first row of the box, the only line above the rule (a rule under the
-    second line is the sum line of a column or a fraction bar), and a row stands below it. It
-    is the box's own like its shading, not a drawing."""
+    second line is the sum line of a column or a fraction bar), and it looks like a heading: bold
+    where the row under the rule is not, larger than it, or in another face (the numerator of a
+    fraction is set like its denominator). A row stands below the rule. It is the box's own like
+    its shading, not a drawing."""
     x0, y0, x1, y1 = path.bbox
     middle = (y0 + y1) / 2
     above = [r for r in rows if not r.vertical and r.y1 <= middle + 1]
     heading = min(above, key=lambda r: r.y0, default=None)
+    below = min(
+        (r for r in rows if not r.vertical and r.y0 >= middle - 1), key=lambda r: r.y0, default=None
+    )
     return (
         path.kind == "hrule"
         and not path.curved
@@ -873,28 +885,54 @@ def _box_divider(path: _Path, whole: BBox, rows: Sequence[_Row], marks: Sequence
         and x1 - x0 >= BOX_RULE_SHARE * (whole[2] - whole[0])
         and _inside(path.bbox, whole)
         and heading is not None
+        and below is not None
         and all(r.y0 < heading.y1 - 1 for r in above)  # the heading's own line, nothing else
-        and any(not r.vertical and r.y0 >= middle - 1 for r in rows)
+        and _heading_like(heading, below)
         and not any(q is not path and _within(q.bbox, path.bbox, BOX_BAR_TOUCH) for q in marks)
     )
 
 
+def _heading_like(row: _Row, below: _Row) -> bool:
+    """Is `row` set as a heading over `below`: bold where it is not, larger, or in another face?"""
+    return (
+        (row.bold and not below.bold)
+        or row.size > below.size + 0.5
+        or (bool(row.family) and bool(below.family) and row.family != below.family)
+    )
+
+
+def _underlines(bar: BBox, row: _Row) -> bool:
+    """Is the rule `bar` an underline of `row` for `baseline_rules.classify`, the one answer
+    layout (the blank) and the text pass (the strike-through) ask for a thin rule beside a row?"""
+    ink = [
+        baseline_rules.Ink((c.x0, c.y0, c.x1, c.y1), c.size, c.baseline)
+        for c in row.chars
+        if not c.blank
+    ]
+    return baseline_rules.classify(bar, ink).kind == "underline"
+
+
 def _box_bar(
-    marks: Sequence[_Path], others: Sequence[_Path], reach: BBox, rows: Sequence[_Row]
+    marks: Sequence[_Path],
+    others: Sequence[_Path],
+    reach: BBox,
+    rows: Sequence[_Row],
 ) -> bool:
     """Is a cluster of `marks` (no curved glyph among them, `reach` its box) an underline, the
-    one thin bar a box of text draws for itself (a hyperlink's): one horizontal bar, or pieces
-    of one end to end on one baseline, long (2 x FORMULA_GAP), each path at most BOX_BAR_PT
-    thick, its middle under a row of the box's text (from BOX_UNDERLINE_EM of the row's font
-    size above its bottom edge to BOX_BAR_ROW_PT under it, never across the row's middle), that
-    row's text over the bar's whole width and beyond it by a font size at least, no line of its
-    own just under it and within it, and no mark of the box (`others`: what is not its backdrop,
-    a strip along a side or shading behind a row) within BOX_BAR_TOUCH of it? A bar across a
-    row (a strike line), a bar wider than the text above it (a fraction bar, a sum line, a
-    blank), a bar with no line of text over it (a level line, a bar of a chart), two or more
-    bars side by side (parallel lines, a spectrum, a bar chart, a double bar), a vertical bar
-    (a stripe, a divider, an axis), a bar of another direction next to it (the axes of a plot,
-    a number line with its ticks), a thick bar and a mark against it are a drawing."""
+    one thin bar a box of text draws for itself: one horizontal bar, or pieces of one end to end
+    on one baseline, long (2 x FORMULA_GAP), each path at most BOX_BAR_PT thick, its middle at
+    most BOX_BAR_ROW_PT under the foot of a row of the box's text and an underline of that row by
+    `baseline_rules.classify` (the one answer for a thin rule beside a row: not a strike through
+    it, a blank, or a rule), that row's text over the bar's whole width and beyond it by a font
+    size at least, no line of its own just under it and within it, and no mark of the box
+    (`others`: what is not its backdrop, a strip along a side or shading behind a row) within
+    BOX_BAR_TOUCH of it? A bar across a row (a strike line), a bar wider than the text above it
+    (a fraction bar, a sum line, a blank), an overline of the next line (the bar over repeating
+    digits, a negation bar: it lies above its own row, a line's gap under the row above), a bar
+    with no line of text over it (a level line, a bar of a chart), two or more bars side by side
+    (parallel lines, a spectrum, a bar chart, a double bar), a vertical bar (a stripe, a
+    divider, an axis), a bar of another direction next to it (the axes of a plot, a number line
+    with its ticks), a thick bar and a mark against it are a drawing."""
     if max(_size(reach)) < 2 * FORMULA_GAP or _size(reach)[1] > BOX_BAR_PT:
         return False
     if any(
@@ -907,10 +945,11 @@ def _box_bar(
         r
         for r in rows
         if not r.vertical
-        and r.y1 - BOX_UNDERLINE_EM * r.size <= middle <= r.y1 + BOX_BAR_ROW_PT
+        and middle <= r.y1 + BOX_BAR_ROW_PT
         and r.x0 - 1 <= reach[0]
         and reach[2] <= r.x1 + 1
         and (reach[0] - r.x0) + (r.x1 - reach[2]) >= r.size
+        and _underlines(reach, r)
     ]
     if not over:
         return False  # no line of text over it, or the whole line: a drawn line, not an underline
@@ -930,15 +969,25 @@ def _box_bar(
     return not any(id(p) not in ids and _within(p.bbox, reach, BOX_BAR_TOUCH) for p in others)
 
 
-def _list_bullet(mark: _Path, index: _RowIndex, rows: Sequence[_Row]) -> bool:
+def _list_bullet(
+    mark: _Path, index: _RowIndex, rows: Sequence[_Row], glyphs: Sequence[_Path] = ()
+) -> bool:
     """A drawn list bullet: a mark of half a character at most (`_bullet_mark`) that opens
-    its line, with nothing of the box to its left on it. An outlined letter just before a
-    word of the line is no bullet: text stands before it."""
+    its line, with nothing of the box to its left on it and no other outlined glyph (`glyphs`)
+    within FORMULA_GAP to its right on its line: a bullet stands before words. An outlined
+    letter just before a word of the line is no bullet: text stands before it, and a small sign
+    that opens a formula (a minus, the point of ".05") is no bullet: a glyph follows it."""
     x0, y0, x1, y1 = mark.bbox
     centre = (y0 + y1) / 2
     return (
         _bullet_mark(mark, index)
         and not any(not r.vertical and r.y0 <= centre <= r.y1 and r.x1 <= x0 + 1 for r in rows)
+        and not any(
+            g is not mark
+            and g.bbox[1] <= centre <= g.bbox[3]
+            and x1 - 1 <= g.bbox[0] <= x1 + FORMULA_GAP
+            for g in glyphs
+        )
         and any(
             max(x1 - x0, y1 - y0) <= 0.5 * r.size and r.y0 <= centre <= r.y1 and r.x0 >= x1 - 1
             for r in rows

@@ -1627,15 +1627,25 @@ def _printed_form(signature: str) -> str:
     """A signature without what the file's text and the MathML spell differently, the same on
     both sides: accents (decomposed first, so a letter with a dot above is the letter and a
     combining dot; then the combining marks, enclosing marks, modifier letters and modifier
-    symbols go, and so do the `^` and `~` that the MathML spells `\\hat` and `\\tilde` with:
-    `\\vec` is a combining arrow before the letter in the text and `→` after it in the MathML),
-    the root sign (the MathML draws a root as a structure) and the asterisk operator, which
-    the MathML writes as `*`."""
-    return "".join(
-        ch
-        for ch in unicodedata.normalize("NFD", signature).translate(_SPELLED)
-        if unicodedata.category(ch) not in ("Mn", "Me", "Lm", "Sk") and ch not in "^~"
-    )
+    symbols go, and so do the `^` and `~` straight after a letter or a digit, which the MathML
+    spells `\\hat` and `\\tilde` with: `\\vec` is a combining arrow before the letter in the text
+    and `→` after it in the MathML), the root sign (the MathML draws a root as a structure) and
+    the asterisk operator, which the MathML writes as `*`.
+
+    What negates stays: an overlay (the slash of `≠`, `∉` and `≮`, U+0334 to U+0338 and U+20D2
+    to U+20D6, combining class 1) is no accent, and a `~` or `^` that does not follow a letter or
+    a digit (the logic sign for not, an exponent mark) is no accent either."""
+    kept: list[str] = []
+    for ch in unicodedata.normalize("NFD", signature).translate(_SPELLED):
+        if ch in "^~":
+            if kept and kept[-1].isalnum():
+                continue
+        elif (
+            unicodedata.category(ch) in ("Mn", "Me", "Lm", "Sk") and unicodedata.combining(ch) != 1
+        ):
+            continue
+        kept.append(ch)
+    return "".join(kept)
 
 
 def _digit_ends(signature: str) -> set[int]:

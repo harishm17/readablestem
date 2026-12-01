@@ -2454,40 +2454,63 @@ math by the document's evidence; the equation step's own tiers then decide it.
   its own, so that nothing is lost (a decorative icon on a heading strip is then a small figure
   of the box; the box has no icon in the real boxes below). The marks of the box itself, which
   the box round text leaves out as the panel rule does, are three kinds, each as narrow as the
-  real boxes show. (a) A list bullet. (b) An underline, the thin bar of a hyperlink
-  (`_box_bar`): one horizontal bar, or pieces of one end to end on one baseline, each path at
-  most `BOX_BAR_PT` (2.5 pt) thick, at least twice `FORMULA_GAP` long, no other mark of the box
-  within `BOX_BAR_TOUCH` of it, its middle under a row of the box's text (from `BOX_UNDERLINE_EM`,
-  a quarter of the row's font size, above the row's bottom edge to `BOX_BAR_ROW_PT`, 4 pt,
-  under it, never across the row's middle), that row's text over its whole width and beyond it
-  by a font size at least, and no row of its own just under it and within it (a fraction's
-  denominator). (c) The rule under the heading (`_box_divider`): one thin rule across the box
-  (`BOX_RULE_SHARE`, 0.9 of its width) with no mark against it, where the first row of the box is
-  the only row above it and a row stands below. The backdrop, a strip along a side and the
-  shading behind the rows are not marks; shading is a member at least `BOX_RULE_SHARE` of the
-  box's width across that holds two rows, or one row with room round it (at least twice its
-  height: a heading strip) (`_shades_a_row`); any other member that holds the center of a row,
-  a bar of a chart with its label inside, is a mark of a drawing. Those are the only marks left
-  out of every figure unseen, and they are the kinds the real boxes show: of the 286 documents
-  of `layout-dev-1`, `dev` and `dev2` and the repository's public files, 11 boxes were text with
-  formulas under the rule as merged for review 58 (1c4238c1), and their own marks were 6 list
-  bullets (1 box), thin bars on a row (4 boxes, 5 bars of 78, 65, 42, 37 and 37 pt, none thicker
-  than a hairline; every one of those checked is a hyperlink's underline, lying 1.0 to 1.5 pt
-  above the row's bottom edge, which is why the underline begins at a quarter of the font size
-  above it and not at 1 pt), a rule under the heading across the box (3 boxes: 468 pt, 1 pt;
-  the shaded "definition" boxes of two OpenStax books), nothing (2 boxes) and, in 1 box, a
-  drawing (an infographic with icons), which is one figure again. With the three kinds as
-  narrowed, 10 of the 11 stay text and the infographic stays one figure. No icon, no stripe and
-  no other mark. A lone underline or a lone rule under the heading of a box that was meant as a
-  drawing is left out with them: the cost of keeping those 10 boxes as text, and no real box has
-  such a drawing. Every other mark is a drawing: a bar across a row (a strike line, a cancel
-  line), a bar wider than the text above it (a fraction bar, a sum line, a blank), a bar with
-  no row over it (a level line, a bar of a chart), a rule across the box below the second row
-  (a column's sum line, a fraction bar), two or more bars side by side (a spectrum, a bar
-  chart, a double-bar sign), a vertical bar (a stripe, a divider, an axis), two rules across
-  the box (a ruled table), a bar with another mark against it, a thick bar, a small outline (a
-  checkbox that is no list bullet), and what is left once formulas and marks are taken off: a
-  curve, a stroke, two bars or a sign of a drawing (`_diagram_signs`).
+  real boxes show. (a) A list bullet (`_list_bullet`): a small mark just left of a row at its
+  height, with no outlined glyph of a formula standing right after it (a comma or a decimal
+  point of a formula is an outlined mark that lies just left of the digit after it, not a bullet
+  before words). (b) An underline (`_box_bar`): one horizontal bar, or pieces of one end to end
+  on one baseline, each path at most `BOX_BAR_PT` (2.5 pt) thick, at least twice `FORMULA_GAP`
+  long, no other mark of the box within `BOX_BAR_TOUCH` of it, with a row of the box's text
+  above it that it underlines: its middle at most `BOX_BAR_ROW_PT` (0.5 pt) under the row's
+  bottom edge (the next line's overline is a font size's leading under that row, and that is no
+  underline of it), that row's text over its whole width and beyond it by a font size at least,
+  and `baseline_rules.classify` says "underline" for the bar and the row (the glyphs of the row
+  over at least half of the bar, the bar just under their baseline), with no row of its own just
+  under it and within it (a fraction's denominator). The rule for a thin rule beside a row is
+  that module's, the pipeline's one answer: a bar across the glyphs is a strike, a bar under
+  spaces a blank, and `_box_bar` asks it rather than keep a geometry of its own. (c) The rule
+  under the heading (`_box_divider`): one thin rule across the box (`BOX_RULE_SHARE`, 0.9 of its
+  width) with no mark against it, where the first row of the box is the only row above it, a row
+  stands below it, and the first row is a heading of the two (`_heading_like`: bold where the
+  row below is not, larger than it by more than half a point, or of another font family than
+  it); a rule under a first row that is set like the rows below is a fraction bar or a sum
+  line. The backdrop, a strip along a side and the shading behind the rows are not marks;
+  shading is a member at least `BOX_RULE_SHARE` of the box's width across that holds the
+  centers of two rows or more (`_shades_a_row`: one row inside a wide bar is a bar of a chart
+  with its label, as the rule has always read it); any other member that holds the center of a
+  row, a bar of a chart with its label inside, is a mark of a drawing. Those are the only marks
+  left out of every figure whose omission could lose something a person reads, and they are the
+  kinds the real boxes show: of the 286 documents of `layout-dev-1`, `dev` and `dev2` and the
+  repository's public files, 11 boxes were text with formulas, and their own marks were thin bars
+  on a row (4 boxes, 5 bars of 78, 65, 42, 37 and 37 pt, none thicker than a hairline, all
+  link-colored and lying 1.0 to 1.5 pt above the row's bottom edge, every one read as an
+  underline by `baseline_rules.classify`; of the six bars checked for a link annotation in the
+  files only 1 carries one, so the claim of an earlier version of this paragraph, that every bar
+  is a hyperlink's underline, was too strong and is dropped: the rule asks for the bar's
+  geometry, not for a link), a rule under
+  the heading across the box (3 boxes: 468 pt, 1 pt; the shaded "definition" boxes of two
+  OpenStax books, which `_heading_like` accepts), nothing (2
+  boxes) and, in 1 box, a drawing (an infographic with icons), which is one figure again. The
+  list bullets that an earlier count gave (6 in 1 box) are not bullets: they are the commas and
+  decimal points of the box's formulas, and the box stays text with 1 list mark of 7 formulas.
+  With the three kinds as narrowed, 10 of the 11 stay text and the infographic stays one figure;
+  the figures of all 286 documents are the same as before this change. No icon, no stripe and no
+  other mark. A box that is left out an underline loses nothing ordinary text would keep: an
+  underline is written nowhere in the output (`baseline_rules.py` is the one answer for a thin
+  rule beside a row, and the text pass writes a blank as underscores (`layout._mark_blanks`),
+  and struck text as `<del>` (`text_pass.struck_glyphs`), and for an underline, with a link or
+  without, writes nothing), so a screen reader hears the same words whether the bar is a figure
+  or left out; the text a blank leaves in the row is its underscores, so the bar of a blank is
+  an underline of that row, and the blank is not lost with it. A lone underline or a lone rule
+  under the heading of a box that was meant as a drawing is left out with them: the cost of
+  keeping those 10 boxes as text, and no real box has such a drawing. Every other mark is a
+  drawing: a bar across a row (a strike line, a cancel line), a bar wider than the text above it
+  (a fraction bar, a sum line, a blank not written as underscores), a bar with no row over it (a
+  level line, a bar of a chart), a rule across the box below the second row (a column's sum line,
+  a fraction bar), a rule under a first row that is no heading, two or more bars side by side (a
+  spectrum, a bar chart, a double-bar sign), a vertical bar (a stripe, a divider, an axis), two
+  rules across the box (a ruled table), a bar with another mark against it, a thick bar, a small
+  outline (a checkbox that is no list bullet), and what is left once formulas and marks are
+  taken off: a curve, a stroke, two bars or a sign of a drawing (`_diagram_signs`).
   Then the cluster is no box of text and is decided as before: a box with a circle and a labeled
   radius, with force arrows, with a number line, with a line spectrum or with a small bar chart
   stays one figure, and the formulas are not made figures at its cost. Each formula of a box
