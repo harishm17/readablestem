@@ -1580,7 +1580,12 @@ def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
     it) whatever the reading says, and a wrong reading would then leave the reading-quality
     rate. Only an element that states no reading (`read` is None, it stays text) is judged by
     its text, where a token is a number or one other character. At least `LONGER_SPAN_MIN`
-    characters, and the run starts and ends between two tokens (`10` is not a run of `100`)."""
+    characters, and the run starts and ends between two tokens (`10` is not a run of `100`).
+    The element's own text must also be longer than the gold: when the text is the gold (`v=at`
+    in the file, our reading `v = a t^2`), the extra tokens are the reading's own, a wrong
+    reading and no span the file spans."""
+    if len(text_signature(text).rstrip(".,;")) <= len(gold_sig):
+        return False
     if read:
         try:
             root = normalize(read, lenient=True)

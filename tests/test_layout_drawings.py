@@ -695,13 +695,16 @@ def _kept(out: layout.Layout, box) -> bool:
     return any(_holds(f, box) for f in _figures(out)) or 0 in out.kept_pages
 
 
-@pytest.mark.parametrize("drawing", ["circle", "arrows"])
+@pytest.mark.parametrize("drawing", ["circle", "arrows", "number line", "crossed circle"])
 def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
-    # A worked example whose box also holds a drawing: a circle with a radius labelled r (after
-    # two formulas drawn as outlines), or three force arrows (stroked shafts, filled heads: the
-    # heads alone look like outlined glyphs) and no formula. The box was text with the formulas
-    # as figures, or three unlabelled head-sized figures, and the circle and the shafts were
-    # dropped with no figure, no kept page and no notice.
+    # A worked example whose box also holds a drawing: a circle with a radius labelled r, a
+    # number line (a stroked line, separate ticks, labels) or a crossed circle drawn as an
+    # outline in a sentence (each after two formulas drawn as outlines), or three force arrows
+    # (stroked shafts, filled heads: the heads alone look like outlined glyphs) and no formula.
+    # The box was text with the formulas as figures, or three unlabelled head-sized figures,
+    # and the circle, the shafts, the number line (its labels left as stray text) or the
+    # crossed circle (its sentence read without it) were dropped with no figure, no kept page
+    # and no notice.
     doc = pymupdf.open()
     page = _page(doc)
     top = _running_text(page, 72, 1) + 20
@@ -709,7 +712,7 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
     _label(page, (80, top + 34), "The total mass of the gas is found from its density.", 10)
     drawn: list[tuple[float, float, float, float]] = []
-    if drawing == "circle":
+    if drawing != "arrows":
         for y in (top + 52, top + 80):
             for glyph in range(8):
                 x = 100 + 13 * glyph + (4 if glyph >= 4 else 0)
@@ -717,6 +720,7 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
                 shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
                 shape.finish(color=None, fill=BLACK)
                 shape.commit()
+    if drawing == "circle":
         shape = page.new_shape()
         shape.draw_circle((430, top + 130), 30)
         shape.finish(color=BLACK, width=1.2)
@@ -724,6 +728,24 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
         _path(page, [[(430, top + 130), (460, top + 130)]])
         _label(page, (440, top + 126), "r", 10)
         drawn.append((400, top + 100, 460, top + 160))
+    elif drawing == "number line":
+        y = top + 140
+        _path(page, [[(380, y), (470, y)]])
+        for i in range(6):
+            _path(page, [[(380 + 18 * i, y - 3), (380 + 18 * i, y + 3)]])
+            _label(page, (378 + 18 * i, y + 14), str(i), 9)
+        drawn.append((380, y - 3, 470, y + 3))
+    elif drawing == "crossed circle":
+        y = top + 150
+        _label(page, (80, y), "The field points into the page   as the figure shows.", 10)
+        shape = page.new_shape()
+        shape.draw_circle((228, y - 3), 4.5)
+        shape.draw_circle((228, y - 3), 3.8)
+        shape.finish(color=None, fill=BLACK, even_odd=True)
+        shape.commit()
+        cross = [[(226, y - 5), (230, y - 1)], [(230, y - 5), (226, y - 1)]]
+        _path(page, cross, colour=None, fill=BLACK, close=True)
+        drawn.append((223, y - 8, 233, y + 2))
     else:
         for x in (150, 250, 350):
             _path(page, [[(x, top + 70), (x, top + 130)]], width=1.6)
@@ -733,7 +755,8 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     _running_text(page, top + 230, 1, start=1)
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
     assert all(_kept(out, box) for box in drawn)
-    assert not any(f.bbox[2] - f.bbox[0] < 12 for f in _figures(out))  # no figure of a head
+    assert not any(f.bbox[2] - f.bbox[0] < 12 for f in _figures(out) if drawing == "arrows")
+    assert "0 1 2 3 4 5" not in _text_of(out)  # a number line's labels are not stray text
 
 
 def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():

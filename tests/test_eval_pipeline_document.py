@@ -141,3 +141,16 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
     for latex in ("E = m c^2", "E = n c^2", "E = m c_2"):
         item = page(gold, [numbered], {"p1-e0": eq_fix("p1-e0", latex)})
         assert not item["pairs"][0]["pairing_miss"], latex
+
+    # The text is the gold and the reading adds tokens (a script, a letter, a digit): the extra
+    # tokens are our own, a wrong reading and no longer span. A reading that is the longer text
+    # is still the pairing miss.
+    for mathml, text, latex, miss in (
+        ("<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>", "v = at", "v = a t^2", False),
+        ("<mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi>", "F = ma", "F = m a_x", False),
+        ("<mi>x</mi><mo>=</mo><mn>2</mn>", "x = 2", "x = 2y", False),
+        ("<mi>x</mi><mo>=</mo><mn>2</mn>", "x = 2y", "x = 2y", True),
+    ):
+        gold = [equation("p-1", 0, f'<math display="block">{mathml}</math>', "block")]
+        item = page(gold, [element(0, text)], {"p1-e0": eq_fix("p1-e0", latex)})
+        assert item["pairs"][0]["pairing_miss"] is miss, (text, latex)
