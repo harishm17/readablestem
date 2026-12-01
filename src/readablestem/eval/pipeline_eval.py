@@ -1575,16 +1575,21 @@ def document_page_item(
 def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
     """The gold equation is a run of whole tokens of what our element states: the gold piece
     (`R_{*,2}`) is shorter than the span our element reads (`(R_{*,2})`), so the pair says
-    nothing about the reading. What the element states is its reading (`read`, MathML) and
-    nothing else: the file's text for the region can hold the gold (an equation number after
-    it) whatever the reading says, and a wrong reading would then leave the reading-quality
-    rate. Only an element that states no reading (`read` is None, it stays text) is judged by
-    its text, where a token is a number or one other character. At least `LONGER_SPAN_MIN`
-    characters, and the run starts and ends between two tokens (`10` is not a run of `100`).
-    The element's own text must also be longer than the gold: when the text is the gold (`v=at`
-    in the file, our reading `v = a t^2`), the extra tokens are the reading's own, a wrong
-    reading and no span the file spans."""
-    if len(text_signature(text).rstrip(".,;")) <= len(gold_sig):
+    nothing about the reading. What the element states is its reading (`read`, MathML); an
+    element that states none (`read` is None, it stays text) is judged by its text, where a
+    token is a number or one other character. At least `LONGER_SPAN_MIN` characters, and the
+    run starts and ends between two tokens (`10` is not a run of `100`).
+
+    The file's text for the region (`text`) says what the element spans, and nothing about
+    the reading. When it has a signature (it is not empty), two things must hold, so that a
+    wrong reading never counts as a longer span: the text is longer than the gold (when it is
+    the gold, `v=at`, the extra tokens of our reading `v = a t^2` are our own), and our reading
+    is a run of whole tokens of the text (our reading spans only what the file prints: the
+    text `v = at (3)`, with an equation number after the gold, does not make `v = a t^2` or
+    `(v = a t)` a longer span). With no text layer (a picture of an equation: `text` gives no
+    signature) nothing is known of the file's text, and the reading alone is tested."""
+    own = text_signature(text).rstrip(".,;")
+    if own and len(own) <= len(gold_sig):
         return False
     if read:
         try:
@@ -1598,18 +1603,33 @@ def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
             ends.add(len(region_sig))
         if region_sig != math_signature(read):
             return False  # a join across tokens changed a character: boundaries unknown
+        trimmed = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
+        if own and not _token_run(trimmed, own, _digit_ends(own)):
+            return False
     else:
         region_sig = text_signature(text)
-        ends = {i for i in range(1, len(region_sig)) if not (region_sig[i - 1 : i + 1].isdigit())}
-    trimmed = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
+        ends = _digit_ends(region_sig)
+        trimmed = region_sig.rstrip(".,;")
     if len(gold_sig) < LONGER_SPAN_MIN or len(gold_sig) >= len(trimmed):
         return False
-    start = trimmed.find(gold_sig)
+    return _token_run(gold_sig, trimmed, ends)
+
+
+def _digit_ends(signature: str) -> set[int]:
+    """The places between two tokens of a signature that is read as plain text: every one but
+    the inside of a number."""
+    return {i for i in range(1, len(signature)) if not signature[i - 1 : i + 1].isdigit()}
+
+
+def _token_run(needle: str, signature: str, ends: set[int]) -> bool:
+    """Is `needle` a run of whole tokens of `signature`: it starts and ends at the edge of
+    `signature` or at one of `ends`, the places between two tokens?"""
+    start = signature.find(needle)
     while start >= 0:
-        end = start + len(gold_sig)
-        if (start == 0 or start in ends) and (end == len(trimmed) or end in ends):
+        end = start + len(needle)
+        if (start == 0 or start in ends) and (end == len(signature) or end in ends):
             return True
-        start = trimmed.find(gold_sig, start + 1)
+        start = signature.find(needle, start + 1)
     return False
 
 

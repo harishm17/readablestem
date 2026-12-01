@@ -143,13 +143,19 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
         assert not item["pairs"][0]["pairing_miss"], latex
 
     # The text is the gold and the reading adds tokens (a script, a letter, a digit): the extra
-    # tokens are our own, a wrong reading and no longer span. A reading that is the longer text
-    # is still the pairing miss.
+    # tokens are our own, a wrong reading and no longer span. So is a reading that spans more
+    # than the file prints when the text is longer than the gold only by an equation number
+    # (`v = at (3)`). A reading that is the longer text is still the pairing miss, and so is
+    # one of an element with no text layer (a picture of an equation), judged by the reading.
+    vat = "<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>"
     for mathml, text, latex, miss in (
-        ("<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>", "v = at", "v = a t^2", False),
+        (vat, "v = at", "v = a t^2", False),
         ("<mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi>", "F = ma", "F = m a_x", False),
         ("<mi>x</mi><mo>=</mo><mn>2</mn>", "x = 2", "x = 2y", False),
         ("<mi>x</mi><mo>=</mo><mn>2</mn>", "x = 2y", "x = 2y", True),
+        (vat, "v = at (3)", "v = a t^2", False),
+        (vat, "v = at, (3.1)", "(v = a t)", False),
+        (star, "", "(R_{*,2})", True),
     ):
         gold = [equation("p-1", 0, f'<math display="block">{mathml}</math>', "block")]
         item = page(gold, [element(0, text)], {"p1-e0": eq_fix("p1-e0", latex)})

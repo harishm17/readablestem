@@ -695,12 +695,19 @@ def _kept(out: layout.Layout, box) -> bool:
     return any(_holds(f, box) for f in _figures(out)) or 0 in out.kept_pages
 
 
-@pytest.mark.parametrize("drawing", ["circle", "arrows", "number line", "crossed circle"])
+@pytest.mark.parametrize(
+    "drawing",
+    ["circle", "arrows", "number line", "crossed circle", "spectrum", "bars", "circled number"],
+)
 def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
     # A worked example whose box also holds a drawing: a circle with a radius labelled r, a
     # number line (a stroked line, separate ticks, labels) or a crossed circle drawn as an
     # outline in a sentence (each after two formulas drawn as outlines), or three force arrows
     # (stroked shafts, filled heads: the heads alone look like outlined glyphs) and no formula.
+    # Also a line spectrum (thin bars that all run one way, side by side, on a dark band), and a
+    # circled number drawn as a ring and an outlined digit at the start of a line: neither is a
+    # blank, a stripe or an icon on the heading row. Bars 2 pt thick (too thick for a rule, too
+    # thin for a bar of a chart) are the same drawing.
     # The box was text with the formulas as figures, or three unlabelled head-sized figures,
     # and the circle, the shafts, the number line (its labels left as stray text) or the
     # crossed circle (its sentence read without it) were dropped with no figure, no kept page
@@ -746,6 +753,38 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
         cross = [[(226, y - 5), (230, y - 1)], [(230, y - 5), (226, y - 1)]]
         _path(page, cross, colour=None, fill=BLACK, close=True)
         drawn.append((223, y - 8, 233, y + 2))
+    elif drawing == "spectrum":
+        x0, y = 300, top + 110
+        _rect(page, (x0, y, x0 + 160, y + 30), colour=None, width=0, fill=(0.1, 0.1, 0.15))
+        for dx in (15, 40, 65, 97):
+            _rect(page, (x0 + dx, y, x0 + dx + 1.2, y + 30), colour=None, width=0, fill=BLUE)
+        _label(page, (x0, y + 42), "Hydrogen", 8)
+        drawn.append((x0, y, x0 + 160, y + 30))
+    elif drawing == "bars":
+        x0, y0 = 380, top + 100
+        for i, (name, length) in enumerate((("Fe", 80), ("Cu", 55), ("Al", 35), ("Zn", 60))):
+            _label(page, (x0 - 20, y0 + 9 * i + 3), name, 7)
+            _rect(
+                page,
+                (x0, y0 + 9 * i - 1, x0 + length, y0 + 9 * i + 1),
+                colour=None,
+                width=0,
+                fill=BLUE,
+            )
+        drawn.append((x0, y0 - 1, x0 + 80, y0 + 28))
+    elif drawing == "circled number":
+        y = top + 150
+        shape = page.new_shape()
+        shape.draw_circle((86, y - 4), 5)
+        shape.draw_circle((86, y - 4), 4.2)
+        shape.finish(color=None, fill=BLACK, even_odd=True)
+        shape.commit()
+        shape = page.new_shape()
+        shape.draw_oval(pymupdf.Rect(84.4, y - 7, 87.6, y - 1))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+        _label(page, (96, y), "Find the mass of the sample from its density.", 10)
+        drawn.append((81, y - 9, 91, y + 1))
     else:
         for x in (150, 250, 350):
             _path(page, [[(x, top + 70), (x, top + 130)]], width=1.6)
@@ -757,6 +796,8 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     assert all(_kept(out, box) for box in drawn)
     assert not any(f.bbox[2] - f.bbox[0] < 12 for f in _figures(out) if drawing == "arrows")
     assert "0 1 2 3 4 5" not in _text_of(out)  # a number line's labels are not stray text
+    assert "Hydrogen" not in _text_of(out)  # nor a spectrum's
+    assert "Fe Cu Al Zn" not in _text_of(out)
 
 
 def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
