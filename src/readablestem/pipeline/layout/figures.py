@@ -56,6 +56,8 @@ DRAWING_CLUSTER_GAP = 6.0  # drawings closer than this belong to the same figure
 FORMULA_GLYPHS = 3  # outlined glyphs with curves that make maths drawn as outlines
 FORMULA_RULE_PT = 100.0  # an outlined bar or root longer than this is no mark of a formula
 FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are one formula
+BOX_BAR_PT = 2.5  # the thickest a bar or rule is that a box of text draws for itself (a blank)
+BOX_BAR_TOUCH = 1.0  # pt: a mark this close to such a bar is part of a drawing with it
 NESTED_MARK = 0.5  # x a shape's area: a filled shape this small inside it is a mark on it
 CLUSTER_BAND_PT = 16.0  # `_cluster` looks up earlier boxes in horizontal bands this tall
 CLUSTER_MAX_BANDS = 32  # a box spanning more bands than this is checked against every box
@@ -715,15 +717,19 @@ def _formulas_in_a_box(
     outlined glyphs (`_outline_glyphs`), short straight strokes (a fraction bar, an overline)
     and tall brackets, clustered FORMULA_GAP apart. A cluster of them is a formula when it has
     two glyphs with curves, or one that stands in a line of the box's text (a letter in a
-    sentence), and the formulas have at least FORMULA_GLYPHS of them. A cluster with no
-    glyph with curves that is long (a blank, a stripe, a rule) is a mark of the box, as is an
-    icon (a shape with a smaller one inside it) and a list bullet: the box round text leaves
-    them out (`_round_text`), as the panel rule does. Any other cluster is a drawing: the
-    cluster is no box of text. So is one with a sentence missing (SENTENCE_WORDS words), and
-    one whose rest, without the formulas and the marks of the box, holds a curve, a stroke,
-    two of its `bars` or a sign of a drawing (`_diagram_signs`), or does not hold every row.
-    A circle, an arrow or a plotted line in the box is then a drawing of its own, as before,
-    and the formulas are never made figures at its cost."""
+    sentence), and the formulas have at least FORMULA_GLYPHS of them. The marks of the box
+    itself are left out, as the panel rule does (`_round_text`): a list bullet, an icon (a
+    shape with a smaller one inside it) that opens its line or stands on none, and a blank,
+    stripe or rule (`_box_bars`: no curve, long, every path one thin bar, all running one
+    way, touching no other mark). Any other cluster is a drawing: the cluster is no box of
+    text, and the box is one figure as it was before outlined formulas were told apart (a
+    number line, a chart's axes and bars, a grid). An icon inside a line of text is a formula
+    (an outlined circled digit or a crossed circle in a sentence). So is a box with a sentence
+    missing (SENTENCE_WORDS words), and one whose rest, without the formulas and the marks of
+    the box, holds a curve, a stroke, two of its `bars` or a sign of a drawing
+    (`_diagram_signs`), or does not hold every row. A circle, an arrow or a plotted line in
+    the box is then a drawing of its own, and the formulas are never made figures at its
+    cost. When in doubt the answer is no formulas: the box stays one figure."""
     # The marks of maths: outlined glyphs and short straight strokes (a fraction bar, an
     # overline, an underline); a list bullet is the box's.
     glyphs = [g for g in _outline_glyphs(members) if not _list_bullet(g, index, inside)]
@@ -758,13 +764,13 @@ def _formulas_in_a_box(
             for a in marks
             for b in marks
         )
-        if icon:
-            continue  # a disc with a mark inside it, the way `_vector_figures` counts bars
         reach = _union(g.bbox for g in marks)
+        if icon and (_opens_its_line(reach, inside) or not _in_a_line(reach, inside)):
+            continue  # a disc with a mark inside it, the way `_vector_figures` counts bars
         if len(curved) >= 2 or (len(curved) == 1 and _in_a_line(reach, inside)):
             formulas.append(marks)
             left_out -= {id(g) for g in marks}
-        elif curved or max(_size(reach)) < 2 * FORMULA_GAP:
+        elif curved or not _box_bars(marks, members, reach):
             return []  # a mark that is no formula and no part of the box: a drawing
     if sum(1 for f in formulas for g in f if g.curved) < FORMULA_GLYPHS:
         return []
@@ -790,6 +796,32 @@ def _formulas_in_a_box(
 
 def _size(box: BBox) -> tuple[float, float]:
     return box[2] - box[0], box[3] - box[1]
+
+
+def _box_bars(marks: Sequence[_Path], members: Sequence[_Path], reach: BBox) -> bool:
+    """Is a cluster of `marks` (no curved glyph among them, `reach` its box) what a box of text
+    draws for itself: long (2 x FORMULA_GAP), each path one bar at most BOX_BAR_PT thick, all
+    running the same way (answer blanks, a stripe, a rule), touching no other mark of the box
+    (`members`, the box's backdrop and frame, which hold it, aside)? Two directions (the axes
+    of a plot, a number line with its ticks), a thick bar or a mark against it are a drawing."""
+    if max(_size(reach)) < 2 * FORMULA_GAP:
+        return False
+    ids = {id(p) for p in marks}
+    if len({width >= height for width, height in map(_size, (p.bbox for p in marks))}) != 1:
+        return False
+    if any(min(_size(p.bbox)) > BOX_BAR_PT for p in marks):
+        return False
+    return not any(
+        id(p) not in ids and _within(p.bbox, reach, BOX_BAR_TOUCH) and not _inside(reach, p.bbox)
+        for p in members
+    )
+
+
+def _opens_its_line(box: BBox, rows: Sequence[_Row]) -> bool:
+    """Does the box open its line: no text of `rows` starts to its left on that line? A mark
+    that does is a list bullet or an icon; one with text before it is a character of the line."""
+    centre = (box[1] + box[3]) / 2
+    return not any(not r.vertical and r.y0 <= centre <= r.y1 and r.x0 < box[0] - 1 for r in rows)
 
 
 def _list_bullet(mark: _Path, index: _RowIndex, rows: Sequence[_Row]) -> bool:

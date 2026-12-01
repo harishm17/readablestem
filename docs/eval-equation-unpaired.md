@@ -81,9 +81,23 @@ rate. `_longer_span` now judges what the element states: the answer's MathML, an
 start and end between two of its tokens. Only an element with no answer (left as text) is judged by
 its text. The synthetic case fails on 9187c59c and passes now (`tests/test_eval_pipeline_document.py`).
 
+Review 58 found the same test too wide the other way: when the element's text is the gold (`v = at`
+in the file, gold `v=at`), a reading with an added token (`v = a t^2`, `v = a t_x`; `F = m a_x`
+for `F=ma`; `x = 2y` for gold `x=2` with the text `x = 2`) still held the gold as a run of tokens,
+and was counted a pairing miss: a wrong reading left the reading-quality rate. `_longer_span` now
+also needs the element's own text signature to be longer than the gold's (the file spans more than
+the gold does), so those four are wrong readings, and `x = 2y` read from the text `x = 2y` against
+gold `x=2` stays a pairing miss. Review 58 also names two readings that stay judged wrong though the file
+spans more (tokens that do not split as the gold's do, `<mi>ab</mi>` against gold `a b`; a
+combining accent, which the signature composes and the token-by-token test does not): the
+conservative side, seen on no real page of the 12 papers (the 37 pairing misses do not change).
+The four synthetic cases are a case of the existing test
+(`tests/test_eval_pipeline_document.py`); each of the first three fails on 39e0bb2c.
+
 Replay of the 12 development papers on the release branch with the fix (`dbg_eq.py
-w12-rel-seed03`, seeded with the answers of the arms above; 1,096 gold equations, every answer
-replayed, $0), against the last arm above (`w12-03-final3`, the scorer before the fix):
+w12-rel-seed03`, seeded with the answers of the arms above; n = 1,096 gold equations in 12
+papers, every answer replayed, $0), against the last arm above (`w12-03-final3`, the scorer before
+the fix). The same replay on the review 58 branch (`w12-r58`) gives the same table, row for row:
 
 | | before the fix | fixed |
 |---|---|---|
@@ -95,16 +109,21 @@ replayed, $0), against the last arm above (`w12-03-final3`, the scorer before th
 | asked and wrong | 15 | 15 |
 | pairing misses | 37 | 37 |
 
-No gold equation changes verdict (`cmp.py`, 0 of 1,096): none of the 12 papers has the numbered
-case, and all 37 pairing misses, among them the 4 longer-span ones above, are kept. Of the 962
-pairs that are not pairing misses, 942 are right: 0.979 (95% interval 0.968 to 0.987, Wilson).
+No gold equation changes verdict (`cmp.py`, 0 of 1,096, 95% interval 0 to 0.35%, Wilson; the same
+0 of 1,096 for the review 58 change): none of the 12 papers has the numbered case or an added
+token, and all 37 pairing misses (3.7% of the 999 pairs, interval 2.7% to 5.1%), among them the 4
+longer-span ones above, are kept. Of the 962 pairs that are not pairing misses, 942 are right:
+0.979 (95% interval 0.968 to 0.987, Wilson). Wrong and accepted: 5 of the 887 accepted pairs,
+0.6% (interval 0.2% to 1.3%). These are 12 papers of one development set: a rate here says how
+the scorer reads these papers, and no claim about other papers.
 A replay seeded only with the older development recording lacks 12 answers to requests of 3
 papers (2401.11209, 2407.20815, 2504.03499) and fails those 11 equations: seed the replay with the
 arms' answers, as here.
 
 The cross-float pass: of the 35 pairs it made on the 12 papers, all 35 have a similarity of
 exactly 1 (the best of our reading and the file's text), none between 0.9 and 1, so none pairs two
-formulas that differ in a character (`x_1` and `x_2`). Nothing is changed in the rule: 0 of 35.
+formulas that differ in a character (`x_1` and `x_2`). Nothing is changed in the rule: 0 of 35
+(95% interval 0 to 9.9%: 35 pairs cannot rule out a rate of one in ten).
 
 Records made before it: a report without `metrics.pairing_version` was made by version 1 and is read
 as it was (the new key is the only addition; every old key keeps its meaning, and the new items
