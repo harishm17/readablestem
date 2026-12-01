@@ -59,6 +59,7 @@ FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are 
 BOX_BAR_PT = 2.5  # the thickest a bar or rule is that a box of text draws for itself (a blank)
 BOX_BAR_TOUCH = 1.0  # pt: a mark this close to such a bar is part of a drawing with it
 BOX_BAR_ROW_PT = 4.0  # pt: a bar of the box lies on a row of its text or this far under one
+BOX_RULE_SHARE = 0.9  # x the box's width: a thin rule this long across it is the box's own
 NESTED_MARK = 0.5  # x a shape's area: a filled shape this small inside it is a mark on it
 CLUSTER_BAND_PT = 16.0  # `_cluster` looks up earlier boxes in horizontal bands this tall
 CLUSTER_MAX_BANDS = 32  # a box spanning more bands than this is checked against every box
@@ -723,12 +724,17 @@ def _formulas_in_a_box(
     own, so that nothing is lost.
 
     The box's own marks, left out of every figure as the panel rule does (`_round_text`), are
-    the only marks it leaves out unseen, and there are two kinds: a list bullet, and one thin
+    the only marks it leaves out unseen, and there are three kinds: a list bullet; one thin
     horizontal bar, or pieces of one end to end on one baseline (a blank, a rule, a leader:
-    `_box_bar`). They are the kinds the real boxes of the development documents show (8 boxes
-    in 5 documents; no icon and no stripe among them). Every other mark is a drawing: parallel
-    bars side by side (a spectrum, a bar chart, a double-bar sign), a vertical bar, a bar with
-    another mark against it, a thick bar, a small outline, a curve, a stroke. The cluster is
+    `_box_bar`); and one thin rule across the box between two of its rows, the line under a
+    heading (`_box_divider`, counted with the box's shading). They are the kinds the real boxes
+    of the 286 development and repository documents show: 11 boxes were text with formulas before
+    this change (the rule as reviewed in review 58), one with 6 bullets, 4 with a thin bar on a
+    row, 3 with a rule under the heading, 2 with no mark of their own and 1 that is a drawing
+    (an infographic: one figure again); no icon, no stripe. Every other mark is a drawing: parallel
+    bars side by side (a spectrum, a bar chart, a double-bar sign), two rules across the box (a
+    ruled table), a vertical bar, a bar with another mark against it, a thick bar, a small
+    outline, a curve, a stroke. The cluster is
     then no box of text, and the box is one figure as it was before outlined formulas were told
     apart. So is a box with a sentence missing (SENTENCE_WORDS words), and one whose rest,
     without the formulas and the marks of the box, holds a curve, a stroke, two of its `bars`
@@ -759,8 +765,8 @@ def _formulas_in_a_box(
     formulas: list[list[_Path]] = []
     left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
     # The box's backdrop and frame: the members that hold the whole box, and what is shading
-    # behind a row or a strip along a side of it. A mark of the box against them is no drawing;
-    # a member that holds only the cluster is part of one.
+    # behind a row or a strip along a side of it, and the one rule under its heading. A mark of
+    # the box against them is no drawing; a member that holds only the cluster is part of one.
     whole = _union(p.bbox for p in members)
     structure = {
         id(p)
@@ -769,6 +775,14 @@ def _formulas_in_a_box(
         or _frame_side(p.bbox, whole)
         or any(_centre_inside(r.bbox, p.bbox) for r in inside)
     }
+    dividers = [
+        p
+        for p in members
+        if id(p) not in structure
+        and _box_divider(p, whole, inside, [q for q in members if id(q) not in structure])
+    ]
+    if len(dividers) == 1:  # one rule under a heading; two or more are the rules of a table
+        structure.add(id(dividers[0]))
     others = [p for p in members if id(p) not in structure]
     for group in _overlapping(_cluster([g.bbox for g in glyphs], FORMULA_GAP), glyphs):
         marks = [glyphs[i] for i in group]
@@ -822,6 +836,25 @@ def _formulas_in_a_box(
 
 def _size(box: BBox) -> tuple[float, float]:
     return box[2] - box[0], box[3] - box[1]
+
+
+def _box_divider(path: _Path, whole: BBox, rows: Sequence[_Row], marks: Sequence[_Path]) -> bool:
+    """A thin horizontal rule across the box (BOX_RULE_SHARE of its width) between two of its
+    rows, with no other mark of the box (`marks`: what is no backdrop, side strip or shading)
+    against it: the line under a heading, drawn as a faint hairline between the shaded
+    bands of a box. It is the box's own like its shading, not a drawing."""
+    x0, y0, x1, y1 = path.bbox
+    middle = (y0 + y1) / 2
+    return (
+        path.kind == "hrule"
+        and not path.curved
+        and y1 - y0 <= BOX_BAR_PT
+        and x1 - x0 >= BOX_RULE_SHARE * (whole[2] - whole[0])
+        and _inside(path.bbox, whole)
+        and any(not r.vertical and r.y1 <= middle + 1 for r in rows)
+        and any(not r.vertical and r.y0 >= middle - 1 for r in rows)
+        and not any(q is not path and _within(q.bbox, path.bbox, BOX_BAR_TOUCH) for q in marks)
+    )
 
 
 def _box_bar(

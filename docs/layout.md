@@ -2452,24 +2452,33 @@ math by the document's evidence; the equation step's own tiers then decide it.
   with curves. So is an icon, a cluster of three marks or fewer with one shape inside another
   (a ringed symbol, a circled digit, a disc with a mark in it), wherever it stands: a figure of
   its own, so that nothing is lost (a decorative icon on a heading strip is then a small figure
-  of the box; the box has no icon in the 8 real boxes below). The marks of the box itself, which
-  the box round text leaves out as the panel rule does, are a list bullet, and one thin
-  horizontal bar, or pieces of one end to end on one baseline, lying on a row of the box's text
-  or at most `BOX_BAR_ROW_PT` (4 pt) under one: a blank, a rule, a leader (`_box_bar`: each path
-  at most `BOX_BAR_PT` (2.5 pt) thick, at least twice `FORMULA_GAP` long, no other mark of the
-  box within `BOX_BAR_TOUCH` of it; the backdrop, a strip along a side and shading behind a row
-  do not count as marks). Those are the only marks left out of every figure unseen, and they are
-  the kinds the 8 boxes of the development documents that take this rule show (6 list bullets in
-  one box, 3 thin lines on a row in 2 boxes; no icon, no stripe, no other mark; 286 documents
-  of `layout-dev-1`, `dev` and `dev2` and the repository's public files). Every other mark is a
+  of the box; the box has no icon in the real boxes below). The marks of the box itself, which
+  the box round text leaves out as the panel rule does, are a list bullet; one thin horizontal
+  bar, or pieces of one end to end on one baseline, lying on a row of the box's text or at most
+  `BOX_BAR_ROW_PT` (4 pt) under one: a blank, a rule, a leader (`_box_bar`: each path at most
+  `BOX_BAR_PT` (2.5 pt) thick, at least twice `FORMULA_GAP` long, no other mark of the box
+  within `BOX_BAR_TOUCH` of it); and one thin rule across the box (`BOX_RULE_SHARE`, 0.9 of its
+  width) between two of its rows with no mark against it, the faint line under a heading
+  (`_box_divider`, counted with the backdrop, a strip along a side and the shading behind a
+  row, none of which is a mark). Those are the only marks left out of every figure unseen, and
+  they are the kinds the real boxes show: of the 286 documents of `layout-dev-1`, `dev` and
+  `dev2` and the repository's public files, 11 boxes were text with formulas under the rule as
+  merged for review 58 (1c4238c1), and their own marks were 6 list bullets (1 box), thin bars on
+  a row (4 boxes, 5 bars of 78, 65, 42, 37 and 37 pt, none thicker than a hairline), a rule
+  under the heading across the box (3 boxes: 468 pt, 1 pt; the shaded "definition" boxes of two
+  OpenStax books), nothing (2 boxes) and, in 1 box, a drawing (an infographic with icons),
+  which is one figure again. No icon, no stripe and no other mark. A lone rule across a box
+  that was meant as a drawing is left out with them: the cost of keeping those 3 boxes as text,
+  and no real box has such a drawing. Every other mark is a
   drawing: two or more bars side by side (a spectrum, a bar chart, a double-bar sign), a vertical
-  bar (a stripe, a divider, an axis), a bar with another mark against it or on no row, a thick
-  bar, a small outline (a checkbox that is no list bullet), and what is left once formulas and
-  marks are taken off: a curve, a stroke, two bars or a sign of a drawing (`_diagram_signs`).
+  bar (a stripe, a divider, an axis), two rules across the box (a ruled table), a bar with
+  another mark against it or on no row, a thick bar, a small outline (a checkbox that is no
+  list bullet), and what is left once formulas and marks are taken off: a curve, a stroke, two
+  bars or a sign of a drawing (`_diagram_signs`).
   Then the cluster is no box of text and is decided as before: a box with a circle and a labeled
   radius, with force arrows, with a number line, with a line spectrum or with a small bar chart
-  stays one figure, and the formulas are not made figures at its cost. Each formula of a box of text is a figure
-  as a formula standing alone on a page is, to be read as an equation (`_equation_pictures`).
+  stays one figure, and the formulas are not made figures at its cost. Each formula of a box
+  of text is a figure as a formula standing alone on a page is, to be read as an equation (`_equation_pictures`).
   `_label_owners` gives such a figure no labels (`_Figure.formula`): the words beside a formula
   are the page's text; nor has any figure with no raster image that is drawn only as outlined
   math (`_formula_art`: every path an outlined mark, at least `FORMULA_GLYPHS` glyphs with

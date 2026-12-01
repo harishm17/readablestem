@@ -662,7 +662,7 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
     _rect(page, (72, top, 540, top + 150), colour=None, width=0, fill=(0.91, 0.92, 0.93))
     _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
     _label(
-        page, (80, top + 34), "The total mass of the gas is found from its density and volume.", 10
+        page, (80, top + 40), "The total mass of the gas is found from its density and volume.", 10
     )
     for line, y in enumerate((top + 52, top + 96)):
         for glyph in range(8):
@@ -677,8 +677,10 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
             "This is enough to make a billion stars of the Sun.",
             10,
         )
-    # An answer blank is a mark of the box (a filled bar, no formula): not a figure.
+    # An answer blank is a mark of the box (a filled bar, no formula): not a figure. So is
+    # the one hairline across the box under its heading (the box of a textbook's definition).
     _rect(page, (400, top + 149, 490, top + 150), colour=None, width=0, fill=BLACK)
+    _rect(page, (72, top + 28, 540, top + 28.7), colour=None, width=0, fill=(0.8, 0.82, 0.84))
     _running_text(page, top + 180, 1, start=1)
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
     formulas = _figures(out)
@@ -695,7 +697,16 @@ def _kept(out: layout.Layout, box) -> bool:
 
 @pytest.mark.parametrize(
     "drawing",
-    ["circle", "arrows", "number line", "crossed circle", "spectrum", "bars", "circled number"],
+    [
+        "circle",
+        "arrows",
+        "number line",
+        "crossed circle",
+        "spectrum",
+        "bars",
+        "circled number",
+        "ruled table",
+    ],
 )
 def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
     # A worked example whose box also holds a drawing: a circle with a radius labelled r, a
@@ -705,7 +716,8 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     # Also a line spectrum (thin bars that all run one way, side by side, on a dark band), and a
     # circled number drawn as a ring and an outlined digit at the start of a line: neither is a
     # blank, a stripe or an icon on the heading row. Bars 2 pt thick (too thick for a rule, too
-    # thin for a bar of a chart) are the same drawing.
+    # thin for a bar of a chart) are the same drawing, and so are two rules across the box (the
+    # rules of a table: one is a heading's hairline, two are a drawing).
     # The box was text with the formulas as figures, or three unlabelled head-sized figures,
     # and the circle, the shafts, the number line (its labels left as stray text) or the
     # crossed circle (its sentence read without it) were dropped with no figure, no kept page
@@ -770,6 +782,10 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
                 fill=BLUE,
             )
         drawn.append((x0, y0 - 1, x0 + 80, y0 + 28))
+    elif drawing == "ruled table":
+        for y in (top + 105, top + 125):
+            _rect(page, (72, y, 540, y + 0.8), colour=None, width=0, fill=BLACK)
+            drawn.append((72, y, 540, y + 0.8))
     elif drawing == "circled number":
         y = top + 150
         shape = page.new_shape()
