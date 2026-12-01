@@ -156,6 +156,7 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
         (vat, "v = at (3)", "v = a t^2", False),
         (vat, "v = at, (3.1)", "(v = a t)", False),
         (star, "", "(R_{*,2})", True),
+        (star, "(R\u2217,2)", "(R_{*,2})", True),  # the file spells the asterisk as an operator
     ):
         gold = [equation("p-1", 0, f'<math display="block">{mathml}</math>', "block")]
         item = page(gold, [element(0, text)], {"p1-e0": eq_fix("p1-e0", latex)})

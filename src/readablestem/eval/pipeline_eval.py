@@ -1586,8 +1586,10 @@ def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
     the gold, `v=at`, the extra tokens of our reading `v = a t^2` are our own), and our reading
     is a run of whole tokens of the text (our reading spans only what the file prints: the
     text `v = at (3)`, with an equation number after the gold, does not make `v = a t^2` or
-    `(v = a t)` a longer span). With no text layer (a picture of an equation: `text` gives no
-    signature) nothing is known of the file's text, and the reading alone is tested."""
+    `(v = a t)` a longer span). The two are compared as the file prints them
+    (`_printed_form`: no accents, root signs or asterisk operators). With no text layer (a
+    picture of an equation: `text` gives no signature) nothing is known of the file's text, and
+    the reading alone is tested."""
     own = text_signature(text).rstrip(".,;")
     if own and len(own) <= len(gold_sig):
         return False
@@ -1604,8 +1606,10 @@ def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
         if region_sig != math_signature(read):
             return False  # a join across tokens changed a character: boundaries unknown
         trimmed = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
-        if own and not _token_run(trimmed, own, _digit_ends(own)):
-            return False
+        if own:
+            printed = _printed_form(own)
+            if not _token_run(_printed_form(trimmed), printed, _digit_ends(printed)):
+                return False
     else:
         region_sig = text_signature(text)
         ends = _digit_ends(region_sig)
@@ -1613,6 +1617,22 @@ def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
     if len(gold_sig) < LONGER_SPAN_MIN or len(gold_sig) >= len(trimmed):
         return False
     return _token_run(gold_sig, trimmed, ends)
+
+
+# The asterisk operator (U+2217) is `*`; the root sign (U+221A) and the arrow of `\vec` (U+2192) go.
+_SPELLED = str.maketrans({0x2217: "*", 0x221A: None, 0x2192: None})
+
+
+def _printed_form(signature: str) -> str:
+    """A signature without what the file's text and the MathML spell differently: accents
+    (combining marks and modifier letters: `\\vec` is a combining arrow before the letter in the
+    text and `→` after it in the MathML), the root sign (the MathML draws a root as a
+    structure) and the asterisk operator, which the MathML writes as `*`."""
+    return "".join(
+        ch
+        for ch in signature.translate(_SPELLED)
+        if unicodedata.category(ch) not in ("Mn", "Me", "Lm")
+    )
 
 
 def _digit_ends(signature: str) -> set[int]:
