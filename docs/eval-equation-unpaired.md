@@ -81,31 +81,26 @@ rate. `_longer_span` now judges what the element states: the answer's MathML, an
 start and end between two of its tokens. Only an element with no answer (left as text) is judged by
 its text. The synthetic case fails on 9187c59c and passes now (`tests/test_eval_pipeline_document.py`).
 
-Replay of the 12 development papers on the release branch (`dbg_eq.py w12-06-base` on 9187c59c,
-`w12-06-eval` on the fix; 1,096 gold equations, every answer replayed, $0):
+Replay of the 12 development papers on the release branch with the fix (`dbg_eq.py
+w12-rel-seed03`, seeded with the answers of the arms above; 1,096 gold equations, every answer
+replayed, $0), against the last arm above (`w12-03-final3`, the scorer before the fix):
 
-| | 9187c59c | fixed |
+| | before the fix | fixed |
 |---|---|---|
 | paired | 999 | 999 |
 | never paired | 97 | 97 |
-| right and accepted | 872 | 872 |
+| right and accepted | 882 | 882 |
 | wrong and accepted | 5 | 5 |
-| asked and right | 59 | 59 |
-| asked and wrong | 26 | 26 |
+| asked and right | 60 | 60 |
+| asked and wrong | 15 | 15 |
 | pairing misses | 37 | 37 |
 
 No gold equation changes verdict (`cmp.py`, 0 of 1,096): none of the 12 papers has the numbered
 case, and all 37 pairing misses, among them the 4 longer-span ones above, are kept. Of the 962
-pairs that are not pairing misses, 931 are right: 0.968 (95% interval 0.955 to 0.977, Wilson).
-
-Against builder 03's last arm (`w12-03-final3`, made on 0.5.25) 11 gold equations change verdict,
-all from the release and none from the scorer (the base arm above gives the same 11): in 3 papers
-(2401.11209 five equations, 2407.20815 three, 2504.03499 three) the release sends the equation to
-`claude-opus-5-5` where 0.5.25 sent `claude-haiku-5-5`, so no recorded answer matches, the replay
-fails the equation (`model_refused`) and the pair reads asked and wrong (10 were accepted and right,
-1 asked and right). The 0.5.25 figures above (882 right and accepted, 15 asked and wrong,
-0.9792) are not the release's; its replay needs answers recorded for these 11 requests, or the
-cause in the release found. Not recorded here: that is a paid run.
+pairs that are not pairing misses, 942 are right: 0.979 (95% interval 0.968 to 0.987, Wilson).
+A replay seeded only with the older development recording lacks 12 answers to requests of 3
+papers (2401.11209, 2407.20815, 2504.03499) and fails those 11 equations: seed the replay with the
+arms' answers, as here.
 
 The cross-float pass: of the 35 pairs it made on the 12 papers, all 35 have a similarity of
 exactly 1 (the best of our reading and the file's text), none between 0.9 and 1, so none pairs two
