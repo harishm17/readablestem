@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased: textbook boxes read as figures, their text lost from the student page (O-499)
+
+- A shaded box of text is text again in three cases that made it a figure with its sentences
+  as labels (`pipeline/layout/figures.py`): an icon's disc and the mark inside it were counted
+  as two bars, so the box never reached the panel rule (`NESTED_MARK`); a box of sentences
+  whose formulas are drawn as outlines had its curves read as a drawing (`_formulas_in_a_box`:
+  the sentences stay text and each formula is a figure of its own); a figure made only of
+  outlined formulas, with an exercise list or a table's words around them, is given no labels
+  (`_formula_art`). A real diagram keeps its labels: the 121 figures with 3 or more stroke
+  paths in the box are the same 121 before and after. One regression test each in
+  `tests/test_layout_drawings.py`.
+- Measured on 286 documents (`layout-dev-1`, `realworld/dev`, `dev2`, the public list): 49
+  figures that held sentences, by cause 10 on 3 documents (icon), 14 on 8 (outlined formulas
+  in a box) and 25 on 11 (figures of outlined formulas); 19 of them are still figures (2, 6
+  and 11), measured and not built: the box holds stroke lines of its own or is mixed with a
+  real diagram.
+- On `layout-dev-1` (answers replayed, $0) by version 7: 213 of 267 pages right (203), 156 with
+  no fault (155); lost blocks 55 of 98 on the page a student is given; 10 pages become right
+  and none is made wrong. Two pages lose their faultless mark (calculus page 2, algebra
+  page 16 in the elements): Definition 2.3's text became paragraphs split by formula figures.
+  Not met: 70 recorded page-order answers are missed in 7 textbooks (the requests list the
+  changed text), so those documents' 77 gold pages are scored apart, as the page order's rules
+  alone. On the corpus: no page changes; `r16_openstax_physics_ch4_end` is newly apart (10
+  answers missed on its pages 6 and 7), which moves its 3 gold pages out of the headline table.
+- Hashes against 47d761c0 (1,075 compared, 55 differ): 17 PDFs of the 286 change their layout
+  (7 textbooks of `layout-dev-1`, 6 development pages, 2 of the smoke bundle and the site
+  example, `r16_openstax_physics_ch4_end`, `r21_infographic_orcid`) and 4 entries of the replayed
+  corpus (r16, r21 and one document kept out of the repository, in two variants). On those 17
+  PDFs 55 figures stop matching and 69 appear (the formulas of boxes are figures of their own;
+  the text of boxes is text). Lost-text probe (gold blocks the elements hold that the student page
+  loses, 10 textbooks): 55 before, 20 after.
+- `PIPELINE_VERSION` is not raised: a bump is owed when this goes live (figures and page text
+  change on the pages above), and the page order answers are to be recorded again then.
+
 ## Pipeline 0.5.25, render 11 (2026-11-29)
 
 - `PIPELINE_VERSION` is 0.5.25 and `RENDER_VERSION` stays 11. On an index page an entry that
