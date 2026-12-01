@@ -53,6 +53,7 @@ FULL_PAGE_FRACTION = 0.85  # images covering this share of the page: background 
 MIN_DRAWING_PT = 24.0  # a vector figure is at least this big on both sides
 FIGURE_PART_REACH = 12.0  # a smaller drawing this close to a vector figure is part of it
 DRAWING_CLUSTER_GAP = 6.0  # drawings closer than this belong to the same figure
+NESTED_MARK = 0.5  # x a shape's area: a filled shape this small inside it is a mark on it
 CLUSTER_BAND_PT = 16.0  # `_cluster` looks up earlier boxes in horizontal bands this tall
 CLUSTER_MAX_BANDS = 32  # a box spanning more bands than this is checked against every box
 PAGE_SIZED_FRACTION = 0.85  # a drawing this wide and tall fills the page (or its frame)
@@ -541,6 +542,19 @@ def _vector_figures(
             and p.bbox[2] - p.bbox[0] <= 0.5 * width
             and not any(_centre_inside(r.bbox, p.bbox) for r in inside)
             and not _frame_side(p.bbox, box)
+        ]
+        # A filled shape that holds a much smaller one is the disc or plate of a mark (an
+        # icon on a heading strip, a shape with a hole in it), not a bar: only the inner
+        # shape stands. A chart's backdrop holding its bars loses its own count, not theirs.
+        bars = [
+            p
+            for p in bars
+            if not any(
+                q is not p
+                and _inside(q.bbox, p.bbox)
+                and _area(q.bbox) <= NESTED_MARK * _area(p.bbox)
+                for q in bars
+            )
         ]
         if fills_page:
             if not page_sized:

@@ -622,6 +622,35 @@ def test_a_worked_example_box_with_a_grid_of_cell_borders_is_still_not_a_figure(
     assert "Student awards" in _text_of(out)
 
 
+def test_a_shaded_exercise_box_with_an_icon_on_its_heading_strip_stays_text():
+    # A textbook's "YOUR TURN" box: a shaded heading strip with a small icon (a disc with a
+    # mark inside it, two filled shapes, one holding the other) over a shaded body of short
+    # sentences. The icon's two shapes were counted as two bars, so the box was one figure
+    # and its sentences its labels: a student heard a picture, not the exercise.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    shade = (0.91, 0.92, 0.93)
+    _rect(page, (72, top, 540, top + 25), colour=None, width=0, fill=shade)
+    _rect(page, (72, top + 25, 540, top + 86), colour=None, width=0, fill=shade)
+    _rect(page, (78, top + 6, 89, top + 18), colour=None, width=0, fill=BLUE)
+    _rect(page, (82, top + 10, 85, top + 14), colour=None, width=0, fill=(0.0, 0.2, 0.3))
+    _label(page, (95, top + 17), "YOUR TURN 9.1", 10, font="hebo")
+    sentences = [
+        "Determine the correct base measurement for each of the following.",
+        "1. weight of a laptop",
+        "2. width of a table",
+        "3. amount of soda in a pitcher",
+    ]
+    for i, sentence in enumerate(sentences):
+        _label(page, (80, top + 42 + 14 * i), sentence, 10)
+    _running_text(page, top + 110, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert _figures(out) == []
+    assert "YOUR TURN 9.1" in _text_of(out)
+    assert "amount of soda in a pitcher" in _text_of(out)
+
+
 # --------------------------------------------------------------------------- formulas, circuits
 
 
