@@ -622,6 +622,92 @@ def test_a_worked_example_box_with_a_grid_of_cell_borders_is_still_not_a_figure(
     assert "Student awards" in _text_of(out)
 
 
+def test_a_shaded_exercise_box_with_an_icon_on_its_heading_strip_stays_text():
+    # A textbook's "YOUR TURN" box: a shaded heading strip with a small icon (a disc with a
+    # mark inside it, two filled shapes, one holding the other) over a shaded body of short
+    # sentences. The icon's two shapes were counted as two bars, so the box was one figure
+    # and its sentences its labels: a student heard a picture, not the exercise.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    shade = (0.91, 0.92, 0.93)
+    _rect(page, (72, top, 540, top + 25), colour=None, width=0, fill=shade)
+    _rect(page, (72, top + 25, 540, top + 86), colour=None, width=0, fill=shade)
+    _rect(page, (78, top + 6, 89, top + 18), colour=None, width=0, fill=BLUE)
+    _rect(page, (82, top + 10, 85, top + 14), colour=None, width=0, fill=(0.0, 0.2, 0.3))
+    _label(page, (95, top + 17), "YOUR TURN 9.1", 10, font="hebo")
+    sentences = [
+        "Determine the correct base measurement for each of the following.",
+        "1. weight of a laptop",
+        "2. width of a table",
+        "3. amount of soda in a pitcher",
+    ]
+    for i, sentence in enumerate(sentences):
+        _label(page, (80, top + 42 + 14 * i), sentence, 10)
+    _running_text(page, top + 110, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert _figures(out) == []
+    assert "YOUR TURN 9.1" in _text_of(out)
+    assert "amount of soda in a pitcher" in _text_of(out)
+
+
+def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentences_as_text():
+    # A worked example: a shaded box of sentences with two formulas drawn as filled
+    # outlines of glyphs (ovals here), a word space apart. The curves made the box a
+    # drawing and its sentences its labels. The box is text; each formula is a figure of
+    # its own, a line wide.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (72, top, 540, top + 150), colour=None, width=0, fill=(0.91, 0.92, 0.93))
+    _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
+    _label(
+        page, (80, top + 34), "The total mass of the gas is found from its density and volume.", 10
+    )
+    for line, y in enumerate((top + 52, top + 96)):
+        for glyph in range(8):
+            x = 200 + 13 * glyph + (4 if glyph >= 4 else 0)
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+        _label(
+            page,
+            (80, y + 52 if line else y + 30),
+            "This is enough to make a billion stars of the Sun.",
+            10,
+        )
+    _running_text(page, top + 180, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    formulas = _figures(out)
+    assert len(formulas) == 2 and all(f.bbox[2] - f.bbox[0] < 150 for f in formulas)
+    assert "EXAMPLE 20.1" in _text_of(out)
+    assert "found from its density and volume" in _text_of(out)
+    assert "enough to make a billion stars" in _text_of(out)
+
+
+def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
+    # Exercises "when" with the formulas drawn as filled outlines of glyphs on both sides of
+    # the word, joined by a bar over them: the curves made one figure of the list and the
+    # words between the formulas its labels. The words are the page's text.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (100, top - 3, 199, top - 2), colour=None, width=0, fill=BLACK)
+    for i in range(4):
+        y = top + 16 * i
+        for x in (*range(100, 135, 11), *range(190, 235, 11)):
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+        _label(page, (143, y + 10), "when", 10)
+    _running_text(page, top + 100, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert all(not f.text for f in _figures(out))
+    assert _text_of(out).count("when") == 4
+
+
 # --------------------------------------------------------------------------- formulas, circuits
 
 

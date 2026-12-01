@@ -851,6 +851,7 @@ class _Figure:
     equation: bool = False  # a picture of an equation (`_equation_pictures`)
     number: str | None = None  # ... and the equation number printed beside it
     fragments: bool = False  # a region of text fragments and short strokes (`_fragment_figures`)
+    formula: bool = False  # a formula drawn as outlines in a box of text (`_formulas_in_a_box`)
     members: list[_Path] = field(default_factory=list)  # the vector paths it is drawn with
     # The filled panel a figure of pictures alone sits on, with its header labels (`_panels`).
     panel: BBox | None = None

@@ -53,6 +53,10 @@ FULL_PAGE_FRACTION = 0.85  # images covering this share of the page: background 
 MIN_DRAWING_PT = 24.0  # a vector figure is at least this big on both sides
 FIGURE_PART_REACH = 12.0  # a smaller drawing this close to a vector figure is part of it
 DRAWING_CLUSTER_GAP = 6.0  # drawings closer than this belong to the same figure
+FORMULA_GLYPHS = 3  # outlined glyphs with curves that make maths drawn as outlines
+FORMULA_RULE_PT = 100.0  # an outlined bar or root longer than this is no mark of a formula
+FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are one formula
+NESTED_MARK = 0.5  # x a shape's area: a filled shape this small inside it is a mark on it
 CLUSTER_BAND_PT = 16.0  # `_cluster` looks up earlier boxes in horizontal bands this tall
 CLUSTER_MAX_BANDS = 32  # a box spanning more bands than this is checked against every box
 PAGE_SIZED_FRACTION = 0.85  # a drawing this wide and tall fills the page (or its frame)
@@ -461,6 +465,7 @@ def _vector_figures(
     apart_out: set[int] | None = None,
     ink: Collection[int] = frozenset(),
     hand: Sequence[BBox] = (),
+    pictures: Sequence[BBox] = (),
     document: _Document,
 ) -> list[_Figure]:
     """Clusters of drawings that look like a picture, not rules, borders or tables.
@@ -492,7 +497,8 @@ def _vector_figures(
     no part of one go to `small_out`: the page decides what they are once its text is
     read (`_leftover_drawings`). `apart_out` gets the ids of the paths of those that lie
     beside a figure and were kept out of it for the sentence between the two
-    (`_sentence_between`): each is a drawing of its own, not lost with the join."""
+    (`_sentence_between`): each is a drawing of its own, not lost with the join. `pictures`
+    are the page's raster images: a box with one in it is not a box of text with formulas."""
     figures = []
     small: list[tuple[BBox, list[_Path]]] = []  # drawings too small to be figures on their own
     index = _RowIndex([r for r in rows if not r.vertical])
@@ -542,6 +548,43 @@ def _vector_figures(
             and not any(_centre_inside(r.bbox, p.bbox) for r in inside)
             and not _frame_side(p.bbox, box)
         ]
+        # A filled shape that holds a much smaller one is the disc or plate of a mark (an
+        # icon on a heading strip, a shape with a hole in it), not a bar: only the inner
+        # shape stands. A chart's backdrop holding its bars loses its own count, not theirs.
+        bars = [
+            p
+            for p in bars
+            if not any(
+                q is not p
+                and _inside(q.bbox, p.bbox)
+                and _area(q.bbox) <= NESTED_MARK * _area(p.bbox)
+                for q in bars
+            )
+        ]
+        if (
+            not fills_page
+            and inside
+            and not any(_within(box, picture, 0.0) for picture in pictures)
+            and _formulas_in_a_box(
+                members, inside, bars, index, ink, hand, width * height, document
+            )
+        ):
+            # A box of text with formulas drawn as outlines (a shaded exercise box, a worked
+            # example, a definition) is no drawing: its rows stay text, and each formula is a
+            # figure of its own, as one standing alone on a page is: a line of its own, or a
+            # character of the line it stands in (`_equation_pictures`).
+            glyphs = _outline_glyphs(members)
+            for group in _overlapping(_cluster([g.bbox for g in glyphs], FORMULA_GAP), glyphs):
+                formula = [glyphs[i] for i in group]
+                figures.append(
+                    _Figure(
+                        _union(p.bbox for p in formula),
+                        paths=len(formula),
+                        members=formula,
+                        formula=True,
+                    )
+                )
+            continue
         if fills_page:
             if not page_sized:
                 if left_out is not None:
@@ -629,6 +672,68 @@ def _vector_figures(
             if apart and apart_out is not None:
                 apart_out.update(id(p) for p in members)
     return figures
+
+
+def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
+    """The paths painted by a fill alone that are the marks of maths drawn as outlines: a
+    glyph too small to be a figure on either side (MIN_DRAWING_PT), or an equals or minus
+    sign, a fraction bar or a root, no longer than FORMULA_RULE_PT."""
+    return [
+        p
+        for p in members
+        if p.fill_only
+        and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1])
+        < (MIN_DRAWING_PT if p.kind == "shape" else FORMULA_RULE_PT)
+    ]
+
+
+def _formula_art(figure: _Figure) -> bool:
+    """A figure drawn only as maths: outlined marks (`_outline_glyphs`) all through, at least
+    FORMULA_GLYPHS of them glyphs with curves, and no raster image. It has no labels: the
+    words beside a formula are the page's text, never part of the picture (an exercise
+    list whose formulas are outlines read as one figure, its words the labels)."""
+    glyphs = _outline_glyphs(figure.members)
+    return (
+        not figure.images
+        and len(glyphs) == len(figure.members)
+        and sum(1 for g in glyphs if g.curved) >= FORMULA_GLYPHS
+    )
+
+
+def _formulas_in_a_box(
+    members: Sequence[_Path],
+    inside: Sequence[_Row],
+    bars: Sequence[_Path],
+    index: _RowIndex,
+    ink: Collection[int],
+    hand: Sequence[BBox],
+    area: float,
+    document: _Document,
+) -> bool:
+    """The cluster is a box or panel round text with maths drawn as outlines in it: a sentence
+    of the page (SENTENCE_WORDS words) and at least FORMULA_GLYPHS outlined glyphs with
+    curves, and what is left without the outlined marks is a box round text (`_round_text`:
+    no curve that matters, fewer than two of the cluster's `bars`, no sign of a drawing in
+    `_diagram_signs`) that holds every row. Each formula is then a drawing of its own that
+    the page keeps, so nothing drawn is lost with the box."""
+    glyphs = _outline_glyphs(members)
+    if sum(1 for g in glyphs if g.curved) < FORMULA_GLYPHS:
+        return False
+    if not any(
+        r.kind == "text"
+        and not r.vertical
+        and _prose_words(r, _CharInfo.of(r, document=document)) >= SENTENCE_WORDS
+        for r in inside
+    ):
+        return False  # no sentence of the page in it: a table of formulas, a labelled drawing
+    outlined = {id(g) for g in glyphs}
+    core = [p for p in members if id(p) not in outlined]
+    curves = [p for p in core if p.curved and not _bullet_mark(p, index)]
+    if len(curves) >= 3 or any(_area(p.bbox) >= 0.05 * area for p in curves):
+        return False
+    if sum(1 for p in bars if id(p) not in outlined) >= 2:
+        return False
+    return _diagram_signs(core, index, ink, hand) is None and _round_text(core, inside)
 
 
 def _sentence_between(
@@ -1459,6 +1564,7 @@ def _label_owners(
     since an axis title stands a line beyond the tick labels; a row two figures could
     claim goes to the nearer, by its distance to their strokes."""
     owner: dict[int, _Figure] = {}
+    figures = [f for f in figures if not (f.formula or _formula_art(f))]
     pending = [r for r in rows if not r.absorbed and not CAPTION.match(r.clean)]
     if not figures or not pending:
         return owner
