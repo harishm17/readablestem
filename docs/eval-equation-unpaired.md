@@ -109,6 +109,25 @@ Three rows are added to the existing longer-span test (`tests/test_eval_pipeline
 the numbered text, the text with a comma and a number, and the empty text; each fails on
 1c4238c1 and passes now.
 
+The first version of this guard compared the reading with the raw signature of the text. Replayed
+on the 12 papers it turned four real longer spans into wrong readings, three of them only because
+the file's text and the MathML spell a mark differently: the asterisk operator for `*` in
+`(R_{*,2})`, the combining arrow of `\vec` written before its letter (the MathML has `→` after
+it), and a root sign the MathML draws as a structure. The two are now compared as the file prints
+them (`_printed_form`: no accents, root signs or asterisk operators), and a row with the asterisk
+operator in the text is added to the same test.
+
+Replay of the 12 papers on the review 59 branch (`dbg_eq.py w12-r59-final`, seeded as above, $0),
+against `w12-rel-seed03`: one gold equation changes verdict, from pairing miss to asked and wrong
+(1 of 1,096, 0.09%, 95% interval 0.02% to 0.52%, Wilson). The element's text layer there lacks
+the first letters of what the answer reads (a damaged text layer: the reading spans more than the
+file prints), so the answer is its own and is counted, as the review asks; it was flagged for
+review, so no wrong answer is accepted on its account. Pairing misses 36 (3.6% of 999 pairs,
+interval 2.6% to 5.0%; 37 before), asked and wrong 16 (15), wrong and accepted 5 of 887 accepted
+(unchanged), right 942 of the 963 pairs that are not pairing misses (0.978, interval 0.967 to
+0.986), never paired 97 (unchanged). A reading that is right but longer than a damaged text layer
+therefore counts as wrong: the conservative side, seen once in the 12 papers.
+
 Replay of the 12 development papers on the release branch with the fix (`dbg_eq.py
 w12-rel-seed03`, seeded with the answers of the arms above; n = 1,096 gold equations in 12
 papers, every answer replayed, $0), against the last arm above (`w12-03-final3`, the scorer before
