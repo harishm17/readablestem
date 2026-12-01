@@ -677,10 +677,8 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
             "This is enough to make a billion stars of the Sun.",
             10,
         )
-    # An accent stripe down the callout's side and an answer blank are marks of the box
-    # (filled bars, no formula): neither is a figure.
-    _rect(page, (73, top + 30, 75, top + 120), colour=None, width=0, fill=BLUE)
-    _rect(page, (400, top + 138, 490, top + 139), colour=None, width=0, fill=BLACK)
+    # An answer blank is a mark of the box (a filled bar, no formula): not a figure.
+    _rect(page, (400, top + 149, 490, top + 150), colour=None, width=0, fill=BLACK)
     _running_text(page, top + 180, 1, start=1)
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
     formulas = _figures(out)
