@@ -27,9 +27,14 @@ met by a count of 0, and the line still prints what that count allows. The relea
 the figure of the held-out run it was registered from, kept in `data/eval/ledger-bars.json`
 with the set it was measured on (`--register-bars` writes the bars that are missing, and no
 bar is ever replaced without being named): a release may not be worse than it, held as
-measured, with no bound. Only a held-out line is held against either. Exit code 0: no held-out
-line is worse than its release bar; 1: one is, or, with `--for-release`, a row that has a
-release bar has no held-out figure of this release on the bar's set; 2: refused.
+measured, with no bound. A row holds one bar for each held-out set it was registered from,
+and a held-out line is judged by the bar of its own set. A reading-order bar is registered
+under the current version of the order scorer (`order.VERSION`) and keeps the version it was
+registered under: the row is read through that version's figures of the record. A figure of
+part of a set (a step stopped early, or uploads set apart) is never registered, and is held
+against no bar. Only a held-out line is held against either. Exit code 0: no held-out line is
+worse than its release bar; 1: one is, or, with `--for-release`, a row has a release bar on a
+set and no held-out figure of this release on that set; 2: refused.
 
 **Refused.** A record that does not say its split, its set's hash, the profile's hash and the
 pipeline version is not read around: the run stops and names it.
@@ -527,11 +532,21 @@ def _goal(row: Row, found: Mapping[str, Any]) -> str:
     return "not shown"
 
 
-def _release(row: Row, found: Mapping[str, Any], bar: Mapping[str, Any] | None) -> str:
-    if bar is None:
+def _bar_of(bars: Sequence[Mapping[str, Any]], set_sha256: str) -> Mapping[str, Any] | None:
+    """The bar of a row on the set whose hash is `set_sha256`, if it has one."""
+    return next((bar for bar in bars if bar["set_sha256"] == set_sha256), None)
+
+
+def _release(
+    row: Row,
+    found: Mapping[str, Any],
+    bars: Sequence[Mapping[str, Any]],
+    bar: Mapping[str, Any] | None,
+) -> str:
+    if not bars:
         return "none yet"
-    if bar["set_sha256"] != found["set_sha256"]:
-        return "not judged: the bar is of another set"
+    if bar is None:
+        return "not judged: the row has no bar on this set"
     if found["stopped_early"] or found["set_apart"]:
         # The figure is of part of the set, so it is held against no bar.
         return "not judged: part of the set was not measured"
@@ -560,13 +575,36 @@ def read_records(folder: Path) -> list[tuple[str, str, dict[str, Any]]]:
     return found
 
 
-def read_bars(path: Path) -> dict[str, dict[str, Any]]:
+def read_bars(path: Path) -> dict[str, list[dict[str, Any]]]:
+    """The release bars of `path`, every row's as a list with one bar for each set. The file
+    gives a row one bar (the first format, written as it stands) or a list of them."""
     if not path.is_file():
         return {}
     try:
-        return dict(json.loads(path.read_text(encoding="utf-8"))["bars"])
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        written = json.loads(path.read_text(encoding="utf-8"))["bars"]
+        bars = {
+            key: [dict(bar) for bar in (kept if isinstance(kept, list) else [kept])]
+            for key, kept in written.items()
+        }
+        for key, kept in bars.items():
+            hashes = [bar["set_sha256"] for bar in kept]
+            if len(set(hashes)) != len(hashes):
+                raise ValueError(f"{key} has two bars on one set")
+        return bars
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refused(f"cannot read the release bars in {path.name}: {exc}") from exc
+
+
+def bars_file(bars: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, Any]:
+    """What `read_bars` reads back: a row with one bar is written as that bar, as it was
+    before a row could hold one for each set, and a row with more as the list of them."""
+    return {
+        "bars": {
+            key: dict(kept[0]) if len(kept) == 1 else [dict(bar) for bar in kept]
+            for key, kept in bars.items()
+            if kept
+        }
+    }
 
 
 def _rule_lines(file: str, record: Mapping[str, Any], label: str) -> list[dict[str, Any]]:
@@ -595,13 +633,16 @@ def _rule_lines(file: str, record: Mapping[str, Any], label: str) -> list[dict[s
 
 def build(
     records: Sequence[tuple[str, str, Mapping[str, Any]]],
-    bars: Mapping[str, Mapping[str, Any]],
+    bars: Mapping[str, Sequence[Mapping[str, Any]]],
     *,
     release: str,
     stamps: Mapping[str, Any],
+    scorer: int | None = None,
 ) -> dict[str, Any]:
     """The ledger of `release`, as plain data: every row with the lines its records give it,
-    and the rule-required decisions by rule. `stamps`: what the ledger says about itself."""
+    and the rule-required decisions by rule. `stamps`: what the ledger says about itself.
+    A reading-order line is read through the scorer version of its set's bar, or, for a
+    bar to be registered, through `scorer`."""
     rows, rules = [], []
     for row in ROWS:
         lines = []
@@ -611,18 +652,25 @@ def build(
             metrics = record["metrics"]
             label = _label(record, release)
             scored: dict[str, Any] = {}
+            row_bars = bars.get(row.key) or []
+            bar = _bar_of(row_bars, record["split"]["set_sha256"])
             if row.eval == "order":
                 # A release bar is held to the version of the order scorer it was registered
                 # under: a record that holds no figures by that version is not read around.
-                wanted = (bars.get(row.key) or {}).get("scorer")
-                if row.key in bars and wanted is None:
+                if any(kept.get("scorer") is None for kept in row_bars):
                     raise Refused(f"the release bar of {row.key} does not say its scorer version")
+                wanted = scorer if scorer is not None else (bar or {}).get("scorer")
                 view = metrics if wanted is None else _scored_by(metrics, wanted)
                 if view is None:
                     if label == HELD_OUT:
+                        for_what = (
+                            "a release bar of {key} is to be registered under"
+                            if scorer is not None
+                            else "the release bar of {key} was registered under"
+                        ).format(key=row.key)
                         raise Refused(
                             f"{file} holds no figures by version {wanted} of the order scorer, "
-                            f"the version the release bar of {row.key} was registered under"
+                            f"the version {for_what}"
                         )
                     continue
                 metrics, scored = view, {"scorer": view.get("scorer")}
@@ -648,7 +696,8 @@ def build(
             )
             judged = label == HELD_OUT
             found["goal_bar"] = _goal(row, found) if judged else ""
-            found["release_bar"] = _release(row, found, bars.get(row.key)) if judged else ""
+            found["release_bar"] = _release(row, found, row_bars, bar) if judged else ""
+            found["bar"] = bar["value"] if bar else None
             lines.append(found)
         lines.sort(key=lambda line: (line["label"] != HELD_OUT, line["label"], line["set"]))
         rows.append(
@@ -659,7 +708,7 @@ def build(
                 "unit": row.unit,
                 "better": row.better,
                 "goal": row.goal,
-                "release_bar": dict(bars[row.key]) if row.key in bars else None,
+                "release_bars": [dict(kept) for kept in bars.get(row.key) or []],
                 "owed": row.owed,
                 "measured": lines,
             }
@@ -679,14 +728,19 @@ def failures(ledger: Mapping[str, Any], *, for_release: bool = False) -> list[st
         worse = [line for line in held if line["release_bar"] == "worse"]
         found += [
             f"{row['name']}: {_shown(row, line['value'])} on {line['set']} is worse than the "
-            f"release bar of {_shown(row, row['release_bar']['value'])}"
+            f"release bar of {_shown(row, line['bar'])}"
             for line in worse
         ]
-        judged = [line for line in held if line["release_bar"] in ("met", "worse")]
-        if for_release and row["release_bar"] is not None and not judged:
-            partial = [line for line in held if line["stopped_early"] or line["set_apart"]]
+        if not for_release:
+            continue
+        for bar in row["release_bars"]:
+            on_set = [line for line in held if line["set_sha256"] == bar["set_sha256"]]
+            if any(line["release_bar"] in ("met", "worse") for line in on_set):
+                continue
+            partial = any(line["stopped_early"] or line["set_apart"] for line in on_set)
             found.append(
-                f"{row['name']}: no held-out figure of this release on its bar's set"
+                f"{row['name']}: no held-out figure of this release on its bar's set "
+                f"{bar['set']}"
                 + (" (a step stopped early or uploads were set apart)" if partial else "")
             )
     return found
@@ -694,27 +748,51 @@ def failures(ledger: Mapping[str, Any], *, for_release: bool = False) -> list[st
 
 def register(
     ledger: Mapping[str, Any],
-    bars: Mapping[str, Mapping[str, Any]],
+    bars: Mapping[str, Sequence[Mapping[str, Any]]],
     *,
     replace: Sequence[str] = (),
-) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    sets: Sequence[str] = (),
+) -> tuple[dict[str, list[dict[str, Any]]], list[str], list[str]]:
     """The release bars with this ledger's held-out figures written in where a row has no
-    bar, or is named in `replace`; and the keys written. A figure from a run in which a step
-    stopped early, or that set uploads apart, is no baseline and is not written."""
-    unknown = sorted(set(replace) - {row["key"] for row in ledger["rows"]})
+    bar on the figure's set, or is named in `replace`; the keys written, as `row` or
+    `row on set` where the row holds bars on more than one; and the figures left out, each
+    with why. `sets` limits it to those sets. A figure of part of a set (a step stopped
+    early, or uploads set apart) is no baseline and is never written; a row named in
+    `replace` that has one is refused. Build the ledger with `scorer=order.VERSION` so that a
+    reading-order bar is written under the current version of the scorer."""
+    known = {row["key"] for row in ledger["rows"]}
+    unknown = sorted(set(replace) - known)
     if unknown:
         raise Refused(f"no such row: {', '.join(unknown)}")
-    kept = {key: dict(bar) for key, bar in bars.items()}
-    written = []
+    held_out = {
+        line["set"]
+        for row in ledger["rows"]
+        for line in row["measured"]
+        if line["label"] == HELD_OUT
+    }
+    absent = sorted(set(sets) - held_out)
+    if absent:
+        raise Refused(f"no held-out figure of this release on set {', '.join(absent)}")
+    kept = {key: [dict(bar) for bar in row_bars] for key, row_bars in bars.items()}
+    written, left_out = [], []
     for row in ledger["rows"]:
-        if row["key"] in kept and row["key"] not in replace:
-            continue
+        key = row["key"]
+        row_bars = kept.setdefault(key, [])
         for line in row["measured"]:
-            if line["label"] != HELD_OUT or line["value"] is None or line["stopped_early"]:
+            if line["label"] != HELD_OUT or line["value"] is None:
                 continue
-            if line.get("set_apart"):
+            if sets and line["set"] not in sets:
                 continue
-            kept[row["key"]] = {
+            have = _bar_of(row_bars, line["set_sha256"])
+            if have is not None and key not in replace:
+                continue
+            if line["stopped_early"] or line.get("set_apart"):
+                why = f"{key} on {line['set']}: part of the set was not measured"
+                if key in replace:
+                    raise Refused(f"{why}, so it can be no release bar")
+                left_out.append(why)
+                continue
+            bar = {
                 "value": line["value"],
                 "set": line["set"],
                 "set_sha256": line["set_sha256"],
@@ -722,9 +800,13 @@ def register(
                 "date": ledger["date"],
                 **({"scorer": line["scorer"]} if line.get("scorer") is not None else {}),
             }
-            written.append(row["key"])
-            break
-    return kept, written
+            at = next((n for n, b in enumerate(row_bars) if b is have), -1)
+            if have is None:
+                row_bars.append(bar)
+            else:
+                row_bars[at] = bar
+            written.append(key if len(row_bars) == 1 else f"{key} on {line['set']}")
+    return {key: row_bars for key, row_bars in kept.items() if row_bars}, written, left_out
 
 
 def stamps(settings_stamp: Mapping[str, Any], commit: str) -> dict[str, Any]:
@@ -773,7 +855,6 @@ def render(ledger: Mapping[str, Any], failed: Sequence[str] = ()) -> str:
     for lane, title in LANES.items():
         cells = []
         for row in (row for row in ledger["rows"] if row["lane"] == lane):
-            bar = row["release_bar"]
             for line in row["measured"]:
                 early = f", {line['stopped_early']} steps stopped early"
                 apart = f", {line.get('set_apart')} uploads set apart (answers owed)"
@@ -788,7 +869,7 @@ def render(ledger: Mapping[str, Any], failed: Sequence[str] = ()) -> str:
                         + (f" ({line['release']})" if line["label"] == EARLIER else "")
                         + (early if line["stopped_early"] else "")
                         + (apart if line.get("set_apart") else ""),
-                        _bar_cell(row, bar["value"] if bar else None, line["release_bar"]),
+                        _bar_cell(row, line["bar"], line["release_bar"]),
                         _bar_cell(row, row["goal"], line["goal_bar"]),
                     )
                 )
