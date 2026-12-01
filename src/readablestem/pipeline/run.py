@@ -462,7 +462,13 @@ log = logging.getLogger(__name__)
 # it goes on from is joined to it. No request changes (every recorded answer replays); the
 # result's schema is the same, so 0.5.24 opens a 0.5.25 result, results from 0.5.10 to 0.5.24
 # load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.25"
+# 0.5.26 (2026-12-01): one raise for wave 12 (CHANGELOG.md has each change). A shaded box of
+# text with an icon on its heading, or with formulas drawn as outlines, is text, not one figure
+# with its sentences as labels; each outlined formula is a figure of its own, read as an
+# equation picture. Requests change on those pages (page order, figure and equation crops); the
+# result's schema is the same, so 0.5.25 opens a 0.5.26 result, results from 0.5.10 to 0.5.25
+# load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.26"
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
 # Live progress by stage, for the job page (content-free; see `ProgressEvent`).
