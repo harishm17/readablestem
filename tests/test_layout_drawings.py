@@ -677,9 +677,10 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
             "This is enough to make a billion stars of the Sun.",
             10,
         )
-    # An answer blank is a mark of the box (a filled bar, no formula): not a figure. So is
-    # the one hairline across the box under its heading (the box of a textbook's definition).
-    _rect(page, (400, top + 149, 490, top + 150), colour=None, width=0, fill=BLACK)
+    # A link's underline is a mark of the box (a filled bar under a few words of a row, no
+    # formula): not a figure. So is the one hairline across the box under its heading (the box
+    # of a textbook's definition).
+    _rect(page, (150, top + 149.4, 230, top + 150), colour=None, width=0, fill=BLACK)
     _rect(page, (72, top + 28, 540, top + 28.7), colour=None, width=0, fill=(0.8, 0.82, 0.84))
     _running_text(page, top + 180, 1, start=1)
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
@@ -706,6 +707,8 @@ def _kept(out: layout.Layout, box) -> bool:
         "bars",
         "circled number",
         "ruled table",
+        "typed fraction",
+        "bar holding its label",
     ],
 )
 def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
@@ -717,7 +720,10 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     # circled number drawn as a ring and an outlined digit at the start of a line: neither is a
     # blank, a stripe or an icon on the heading row. Bars 2 pt thick (too thick for a rule, too
     # thin for a bar of a chart) are the same drawing, and so are two rules across the box (the
-    # rules of a table: one is a heading's hairline, two are a drawing).
+    # rules of a table: one is a heading's hairline, two are a drawing). So are the bar of a
+    # fraction typed as text above and below it (a bar as wide as its numerator is no
+    # underline) and a bar of a chart with its label inside it (shading behind a row only when
+    # a band across the box).
     # The box was text with the formulas as figures, or three unlabelled head-sized figures,
     # and the circle, the shafts, the number line (its labels left as stray text) or the
     # crossed circle (its sentence read without it) were dropped with no figure, no kept page
@@ -786,6 +792,16 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
         for y in (top + 105, top + 125):
             _rect(page, (72, y, 540, y + 0.8), colour=None, width=0, fill=BLACK)
             drawn.append((72, y, 540, y + 0.8))
+    elif drawing == "typed fraction":
+        _label(page, (172, top + 104), "total distance", 10)
+        width = pymupdf.get_text_length("total distance", fontsize=10)
+        _rect(page, (172, top + 107, 172 + width, top + 107.6), colour=None, width=0, fill=BLACK)
+        _label(page, (172 + (width - 22) / 2, top + 119), "time", 10)
+        drawn.append((172, top + 107, 172 + width, top + 107.6))
+    elif drawing == "bar holding its label":
+        _rect(page, (300, top + 100, 460, top + 112), colour=None, width=0, fill=BLUE)
+        _label(page, (303, top + 109), "Fe", 8)
+        drawn.append((300, top + 100, 460, top + 112))
     elif drawing == "circled number":
         y = top + 150
         shape = page.new_shape()
