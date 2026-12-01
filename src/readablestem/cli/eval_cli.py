@@ -882,7 +882,7 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
     release bar; 1: one is, or `--for-release` and a row with a release bar has no held-out
     figure of this release; 2: refused."""
     from readablestem.config import Settings
-    from readablestem.eval import corpus, ledger, run_record
+    from readablestem.eval import corpus, ledger, order, run_record
     from readablestem.ops import profile
 
     folder: Path = args.records or _default(Path("data/eval"))
@@ -900,9 +900,19 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
         bars = ledger.read_bars(bars_path)
         made = ledger.build(ledger.read_records(folder), bars, release=release, stamps=stamps)
         if args.register_bars or args.replace_bar:
-            bars, written = ledger.register(made, bars, replace=args.replace_bar)
+            # A bar is written from the figures of the current version of the order scorer.
+            to_register = ledger.build(
+                ledger.read_records(folder),
+                bars,
+                release=release,
+                stamps=stamps,
+                scorer=order.VERSION,
+            )
+            bars, written, left_out = ledger.register(
+                to_register, bars, replace=args.replace_bar, sets=args.bar_set
+            )
             if written:
-                _write_record(bars_path, {"bars": bars})
+                _write_record(bars_path, ledger.bars_file(bars))
                 made = ledger.build(
                     ledger.read_records(folder), bars, release=release, stamps=stamps
                 )
@@ -910,6 +920,8 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
                 "release bars written: " + (", ".join(written) or "none"),
                 file=sys.stderr,
             )
+            for why in left_out:
+                print(f"release bar not written, {why}", file=sys.stderr)
     except ledger.Refused as exc:
         return _error(f"refused: {exc}")
     failed = ledger.failures(made, for_release=args.for_release)
@@ -2389,14 +2401,24 @@ def register(
     ledger.add_argument(
         "--register-bars",
         action="store_true",
-        help="write this run's held-out figures as the release bars of rows that have none",
+        help="write this run's held-out figures as the release bars of rows that have none "
+        "on that set",
     )
     ledger.add_argument(
         "--replace-bar",
         action="append",
         default=[],
         metavar="ROW",
-        help="replace this row's release bar with this run's held-out figure (repeat)",
+        help="replace this row's release bar with this run's held-out figure (repeat); a "
+        "reading-order bar is then written under the current version of the scorer",
+    )
+    ledger.add_argument(
+        "--bar-set",
+        action="append",
+        default=[],
+        metavar="SET",
+        help="write release bars only from this held-out set (repeat); a row may hold a bar "
+        "for each set",
     )
     ledger.set_defaults(func=_cmd_ledger)
 

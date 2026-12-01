@@ -172,3 +172,95 @@ def test_an_order_bar_is_read_from_the_view_scored_by_the_version_it_was_registe
     # A record with no figures by the bar's version cannot be held to it.
     (tmp_path / "order-made.json").write_text(json.dumps(_record(_order_view(7, 90))))
     assert main(["eval", "ledger", "--records", str(tmp_path), "--out", str(out)]) == 2
+
+
+def _order_record(set_name: str, digit: str, *, v7: int, v6: int, **changed: Any) -> dict[str, Any]:
+    """A kept order record of a held-out set: version 7's figures, and under `bar` version 6's."""
+    split = {"name": "held-out", "seed": set_name, "set_sha256": digit * 64, "documents": 10}
+    now = _order_view(7, right=v7) | {"bar": _order_view(6, right=v6)}
+    return _record(now, set=set_name, split=split, **changed)
+
+
+def _keep(folder: Path, set_name: str, record: dict[str, Any]) -> None:
+    (folder / f"order-{set_name}.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def _bars(folder: Path) -> dict[str, Any]:
+    return json.loads((folder / ledger.BARS_FILE).read_text(encoding="utf-8"))["bars"]
+
+
+def _run(folder: Path, *args: str) -> tuple[int, dict[str, Any]]:
+    out = folder / "ledger.json"
+    out.unlink(missing_ok=True)
+    code = main(["eval", "ledger", "--records", str(folder), "--out", str(out), *args])
+    return code, json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+
+
+def test_a_bar_is_replaced_under_the_current_scorer_and_held_to_its_figures(
+    tmp_path: Path,
+) -> None:
+    _keep(tmp_path, "one", _order_record("one", "a", v7=90, v6=80))
+    old = {"value": 20.0, "set": "one", "set_sha256": "a" * 64, "release": "x", "scorer": 6}
+    (tmp_path / ledger.BARS_FILE).write_text(
+        json.dumps({"bars": {"pages.not_right": old}}), encoding="utf-8"
+    )
+    assert _run(tmp_path)[0] == 0  # held to version 6 as before
+    assert _run(tmp_path, "--replace-bar", "pages.not_right")[0] == 0
+    bar = _bars(tmp_path)["pages.not_right"]  # one bar stays written as one bar
+    assert (bar["scorer"], bar["value"], bar["set"]) == (7, 10.0, "one")
+
+    # Version 6 would still pass this run (20 of 100 against 20); version 7 does not.
+    _keep(tmp_path, "one", _order_record("one", "a", v7=85, v6=80))
+    code, made = _run(tmp_path)
+    assert code == 1 and _line(made, "pages.not_right")["release_bar"] == "worse"
+
+
+def test_a_row_holds_a_bar_for_each_set_and_each_is_judged_on_its_own_record(
+    tmp_path: Path,
+) -> None:
+    _keep(tmp_path, "one", _order_record("one", "a", v7=90, v6=80))
+    old = {"value": 20.0, "set": "one", "set_sha256": "a" * 64, "release": "x", "scorer": 6}
+    (tmp_path / ledger.BARS_FILE).write_text(
+        json.dumps({"bars": {"pages.not_right": old}}), encoding="utf-8"
+    )
+    _keep(tmp_path, "two", _order_record("two", "b", v7=95, v6=90))
+    # The bar of the first set stays as written; the second set's is registered under 7.
+    assert _run(tmp_path, "--register-bars")[0] == 0
+    first, second = _bars(tmp_path)["pages.not_right"]
+    assert (first, second["scorer"], second["value"]) == (old, 7, 5.0)
+    # Both sets' bars are held on the file's own format afterwards.
+    assert ledger.read_bars(tmp_path / ledger.BARS_FILE)["pages.not_right"] == [first, second]
+
+    code, made = _run(tmp_path, "--for-release")
+    assert code == 0
+    row = next(row for row in made["rows"] if row["key"] == "pages.not_right")
+    assert {(line["set"], line["scorer"], line["release_bar"]) for line in row["measured"]} == {
+        ("one", 6, "met"),
+        ("two", 7, "met"),
+    }
+    _keep(tmp_path, "two", _order_record("two", "b", v7=94, v6=90))  # one more page not right
+    assert _run(tmp_path)[0] == 1
+    # A set that is not scored this release fails `--for-release` on that set alone.
+    _keep(tmp_path, "two", _order_record("two", "b", v7=95, v6=90, pipeline_version="0.0.1"))
+    assert _run(tmp_path)[0] == 0
+    code, made = _run(tmp_path, "--for-release")
+    assert code == 1
+
+
+def test_a_record_of_part_of_a_set_registers_no_bar(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / ledger.BARS_FILE).write_text(json.dumps({"bars": {}}), encoding="utf-8")
+    steps = [{"upload": "a", "step": "page_type", "page": 6, "reason": "work_budget"}]
+    uploads = {"uploads": {"measured": 17, "answers_missing": {"b": 42}}}
+    for part in ({"not_finished": steps}, {}):
+        record = _order_record("two", "b", v7=95, v6=90, **part)
+        if not part:
+            record["metrics"] |= uploads
+        _keep(tmp_path, "two", record)
+        assert _run(tmp_path, "--register-bars")[0] == 0
+        assert not _bars(tmp_path)
+        assert "part of the set was not measured" in capsys.readouterr().err
+        # Named by `--replace-bar`, the request cannot be met and is refused.
+        assert _run(tmp_path, "--replace-bar", "pages.not_right")[0] == 2
+        assert "can be no release bar" in capsys.readouterr().err

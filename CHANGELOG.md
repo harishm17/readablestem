@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: release bars under the current scorer, and a bar for each held-out set
+
+- `eval ledger --replace-bar` and `--register-bars` write a reading-order bar from the figures
+  of the current version of the order scorer (`order.VERSION`, 7), and the row is then held to
+  version 7's figures, so the three page bars can take version 7's rule that a lost block fails
+  its page. A bar of version 6 keeps working until it is replaced.
+- A row may hold a release bar for each held-out set it was registered from, and each line is
+  judged by the bar of its own set; `--for-release` fails when a bar's set has no held-out
+  figure of this release. `--bar-set` limits registering to a set. `ledger-bars.json` still
+  reads as written. A figure of part of a set (`not_finished`, or uploads set apart) is never
+  written as a bar: `--replace-bar` naming such a row is refused. No bar in
+  `data/eval/ledger-bars.json` is moved, and no reader, output or `PIPELINE_VERSION` changes.
+
 ## Pipeline 0.5.25, render 11 (2026-11-29)
 
 - `PIPELINE_VERSION` is 0.5.25 and `RENDER_VERSION` stays 11. On an index page an entry that

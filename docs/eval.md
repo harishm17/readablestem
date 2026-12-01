@@ -3139,7 +3139,9 @@ bar by the bar's own version: `data/eval/ledger-bars.json` records the scorer a 
 under (6 for `pages.not_right`, `pages.documents_right` and `pages.furniture`), the row reads the
 record's figures of that version (`metrics` or `metrics.bar`). A held-out record with none is
 refused (exit 2), so a change of scorer alone cannot meet a release bar; any other record with
-none is left out of the row.
+none is left out of the row. `--replace-bar` and `--register-bars` write a bar under `VERSION`,
+and a row holds one bar for each held-out set, so the three bars can be moved to version 7 and
+the second set can carry its own ("The quality ledger").
 
 **Why a page is not right, and heading levels (version 6).** A page's record in the order
 file keeps `found`, `lost`, `moved`, `broken`, `xjoin`, `pairs` and `pairs_ok` (neighboring
@@ -4544,6 +4546,7 @@ the figure, a bound and a label.
 uv run readablestem eval ledger --out data/eval/ledger.json
 uv run readablestem eval ledger --for-release          # the check a release runs
 uv run readablestem eval ledger --register-bars        # after the first held-out run
+uv run readablestem eval ledger --replace-bar pages.not_right --bar-set layout-heldout-1
 ```
 
 **The labels.**
@@ -4573,11 +4576,25 @@ naming its row (`--replace-bar ROW`), and a figure from a run in which a step st
 is no baseline and is not written. A release may not be worse than its release bar, held as
 measured, with no bound. Only a held-out line is held against either bar.
 
+A row holds one release bar for each held-out set it was registered from
+(`ledger-bars.json` gives a row its one bar as that bar, as before, or a list of bars), and a
+held-out line is judged by the bar of its own set; a line of a set the row has no bar on is
+held against none. `--register-bars` writes a bar on each set that has none, and
+`--replace-bar ROW` replaces the row's bar on every set that has a figure; `--bar-set SET`
+(repeat) limits either to those sets. A reading-order bar is always written from the figures
+of the current version of the order scorer (`order.VERSION`, 7), whatever version the bar it
+replaces was written under, and is then held to those figures, so a bar of version 7 fails a
+page that loses a block. A bar of version 6 stays as written and is held to version 6's
+figures until it is replaced. A record that holds no figures of the version to be written is
+refused.
+
 Exit code 0: no held-out line is worse than its release bar. 1: one is, or, with
-`--for-release`, a row that has a release bar has no held-out figure of this release on the
-bar's set. A held-out figure from a run in which a step stopped early, or that set uploads
-apart, is of part of the set: it is held against no bar, so it cannot pass a release. 2:
-refused. A record that does not say its split, its set's hash, the profile's
+`--for-release`, a row has a release bar on a set and no held-out figure of this release on
+that set. A held-out figure from a run in which a step stopped early (`not_finished` in the
+record), or that set uploads apart (`metrics.uploads.answers_missing`), is of part of the
+set: it is held against no bar, it cannot pass a release, and it is never written as a bar:
+`--register-bars` names it on stderr and leaves it out, and `--replace-bar` naming a row
+that has one is refused. 2: refused. A record that does not say its split, its set's hash, the profile's
 hash and the pipeline version is not read around: the run stops and names the file.
 
 **The whole-document record** (`whole-<set>.json`) is what the top rows are made of. Its
@@ -4606,8 +4623,8 @@ right (bar 56), 22 of 49 documents (bar 20), furniture on 13 pages (bar 20). The
 written under version 6 of the scorer, so these lines are version 6's figures of the run; the
 run's version 7 figures are in its record. Each page row also has a line of
 `layout-heldout-2`, of the 17 documents its first run scored (27 set apart for answers owed):
-the ledger holds it against no bar, because the bar is of the first set and the figure is of
-part of the set. The corpus lines leave out the uploads that owe answers: the decisions line
+the ledger holds it against no bar, because the row has no bar on that set and the figure is
+of part of the set, which can register none. The corpus lines leave out the uploads that owe answers: the decisions line
 is of 47 uploads (26 left out), the reading-order lines of the 34 with gold that hold every
 answer (13 left out), and the output lines are a record of 0.5.10 (10 left out). The
 bars are the figures of the second run for 0.5.20 (`data/eval/ledger-bars.json`,
@@ -5576,7 +5593,7 @@ books or course handouts. No page of either held-out set was looked at.
 | `src/readablestem/eval/order.py`, `eval/order_report.py` | the reading-order scorer, and `eval order`: its figures on the measured replay or on a layout gold set, and the bar that no right page is made wrong |
 | `data/eval/order-corpus.json`, `data/eval/order-layout-dev-1.json` | the last reading-order records of the corpus and of the layout development set |
 | `src/readablestem/eval/ledger.py` | the quality ledger and `eval ledger`: every row from the kept records, with counts, a bound, a label and the two bars |
-| `data/eval/ledger.json`, `data/eval/ledger-bars.json` | the last ledger, and the release bars (three page rows, from the 0.5.19 held-out run) |
+| `data/eval/ledger.json`, `data/eval/ledger-bars.json` | the last ledger, and the release bars (three page rows, from the 0.5.20 held-out run; a row may hold a bar for each held-out set) |
 | `src/readablestem/pipeline/page_audit.py`, `models/prompts/page_audit.md`, `eval/page_audit_eval.py` | the page audit, its prompt, and `eval page-audit`: the audit in shadow over the corpus or a layout gold set |
 | `data/eval/cost-corpus.json` | the last cost record of the corpus (development set). The speed record, `data/eval/speed-corpus.json`, names its machine and is not kept yet (see "What a page costs and how long it takes") |
 | `src/readablestem/eval/equations_chem.py` | the chemistry scorer and the chemistry report fields (`chem_right_excl_times`, `silent_harm`) |
