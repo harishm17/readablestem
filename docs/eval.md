@@ -249,6 +249,13 @@ another region, so the pair says nothing about the reading. It is counted in its
 summed, and it is never counted as right. `matched_exact_printed_without_pairing_misses` takes
 them out of the denominator.
 
+Since pairing version 2 a pair is also a pairing miss when the gold is a whole token run of our
+element's longer span: the gold's signature (3 characters or more, not cut inside a number, the
+sentence punctuation at the end of ours left out) is found inside the signature of the file's own
+text for the element or of the answer's MathML, and is shorter than it. The gold piece `R_{*,2}`
+against our `(R_{*,2})` is one; the answer is not what is wrong. A pair that is only wrong by style
+(the same characters set in `\text`) is not one.
+
 `exact_lenient` stays beside the new score for one release, and every report that printed it
 prints both. No gate threshold, target or public figure reads the new score. On the development
 parts: 8,035 matched pairs, `exact_lenient` right on 6,556, `exact_printed` right on 7,182, 284
@@ -427,8 +434,18 @@ the PDF text of its region (best of the two counts), so a detected but mistransc
 equation still counts as detected. Gold signature: token text of the gold MathML after
 lenient normalisation. Signatures are NFKC, case-folded, spaces removed, U+2212 as "-".
 
+Second pass, pairing version 2 (`metrics.pairing_version`; a report without it was made by
+version 1, the pass above alone, and is read as it was). The gold of an arXiv paper lists the
+equations of floats, algorithms and captions where the source has them and ours are in page
+order, so the weighted LCS, which never crosses, left both sides of a float unpaired. What it
+leaves is paired again on the same PDF page (`pdf_page_in_extract` of the gold against the
+element's page), most alike first, only at a similarity of 0.9 or more, ties in reading order so a
+formula repeated on a page pairs in order. Gold with no page (OpenStax) keeps the first pass
+alone. The pairs of the first pass do not change; the second pass's are scored as any pair.
+
 | Metric | Definition |
 |---|---|
+| `pairing_version` | which pairing made the report: 2 has the second pass above and the longer-span pairing misses (below). Absent: version 1. Compare a run before and a run after only by the same version |
 | `detection_precision` | matched / predicted equation elements |
 | `detection_recall` | matched / gold equations |
 | `detection_recall_by_display` | recall for gold block and inline equations separately |

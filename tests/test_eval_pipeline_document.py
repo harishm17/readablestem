@@ -88,3 +88,40 @@ def test_document_metrics_report_the_breakdown_and_precision_without_prose_maths
     assert metrics["split_gold_equations"] == 1
     assert metrics["detection_precision"] == 0.5
     assert metrics["detection_precision_excluding_prose_math"] == 2 / 3
+
+
+def on_pdf_page(record: dict, number: int) -> dict:
+    return {**record, "pdf_page_in_extract": number}
+
+
+def test_equations_on_a_page_pair_across_floats_whose_source_order_differs_from_the_page():
+    """The gold lists a float's equations where the source has them; ours are in page order.
+    The order-preserving alignment cannot cross, so a found equation stayed unpaired."""
+    gold = [
+        on_pdf_page(equation("p-1", 0, DISPLACEMENT, "block"), 1),
+        on_pdf_page(equation("p-1", 1, VELOCITY, "block"), 1),
+    ]
+    in_page_order = [element(0, "v = ΔdΔt = 250m/s"), element(1, "Δd = df − d0")]
+    item = page(gold, in_page_order)
+    assert {(p["gold_id"], p["element_id"]) for p in item["pairs"]} == {
+        (gold[0]["id"], "p1-e1"),
+        (gold[1]["id"], "p1-e0"),
+    }
+    assert item["missed_gold_ids"] == []
+    without_pages = page([equation("p-1", 0, DISPLACEMENT, "block"),
+                          equation("p-1", 1, VELOCITY, "block")], in_page_order)  # fmt: skip
+    assert without_pages["matched"] == 1  # gold with no page keeps the order-preserving alignment
+
+
+def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_wrong_reading():
+    """Our element reads `(R_{*,2})` where the gold is `R_{*,2}`: the pair says nothing about
+    the reading. A run cut inside a number, or a different formula, is still wrong."""
+
+    def pair_for(mathml: str, text: str) -> dict:
+        gold = [equation("p-1", 0, f'<math display="inline">{mathml}</math>', "inline")]
+        return page(gold, [element(0, text, "inline", "p1-e9")])["pairs"][0]
+
+    star = "<msub><mi>R</mi><mrow><mo>*</mo><mo>,</mo><mn>2</mn></mrow></msub>"
+    assert pair_for(star, "(R*,2)")["pairing_miss"]
+    assert not pair_for("<mn>10</mn><mi>x</mi><mi>y</mi>", "100xy")["pairing_miss"]
+    assert not pair_for(star.replace("2", "3"), "(R*,2)")["pairing_miss"]

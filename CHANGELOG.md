@@ -12,6 +12,21 @@
   reads as written. A figure of part of a set (`not_finished`, or uploads set apart) is never
   written as a bar: `--replace-bar` naming such a row is refused. No bar in
   `data/eval/ledger-bars.json` is moved, and no reader, output or `PIPELINE_VERSION` changes.
+## Unreleased: the equation scorer pairs across floats (pairing version 2)
+
+- The document task's pairing of predicted to gold equations has a second pass for arXiv gold:
+  what the order-preserving alignment left unpaired is paired on the same PDF page, most alike
+  first, at a similarity of 0.9 or more. The gold lists the equations of floats, algorithms and
+  captions where the source has them and ours are in page order, so the first pass, which never
+  crosses, left found equations unpaired. A pair whose gold is a whole token run of our longer
+  span is now counted as a pairing miss, not as a wrong reading. `metrics.pairing_version` is 2; a
+  report without it was made by version 1 and is read as it was. OpenStax gold has no page and
+  keeps the first pass. No reader change, no request change.
+- On the 12 development papers (replay, $0): paired 964 to 999 of 1,096 gold equations, never paired
+  132 to 97, right and accepted 849 to 882, wrong and accepted 7 to 5, asked and right 60 to 60,
+  asked and wrong 16 to 15 (a centered dot whose reading is empty is newly in the count), pairing
+  misses 32 to 37. Each of the 39 equations that changed was read. Two other causes of the unpaired
+  equations were measured and not built (docs/eval-equation-unpaired.md).
 
 ## Pipeline 0.5.25, render 11 (2026-11-29)
 

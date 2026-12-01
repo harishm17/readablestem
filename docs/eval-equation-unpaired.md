@@ -1,5 +1,83 @@
 # Equations the scorer does not pair: what the 164 are, at 0.5.24 (2026-11-29)
 
+## After wave 12 (pipeline 0.5.25, pairing version 2, 2026-11-30)
+
+Two causes below are built, in the document task's pairing (docs/eval.md, "document"):
+`pipeline_eval._pair_across_floats` pairs what the order-preserving alignment left on the same PDF
+page, at a similarity of 0.9 or more; and a pair whose gold is a whole token run of our longer span
+is counted as a pairing miss (`_longer_span`). Replay of the 12 development papers (`--part dev`,
+every answer replayed, nothing sent, $0: `dbg_eq.py w12-03-base` before, `w12-03-final3` after,
+production profile, second check off). The reading of every equation is the same; only the scorer
+differs.
+
+| Over the 1,096 gold equations | Before | After |
+|---|---|---|
+| paired | 964 | 999 |
+| never paired | 132 | 97 |
+| right and accepted | 849 | 882 |
+| wrong and accepted | 7 | 5 |
+| asked and right | 60 | 60 |
+| asked and wrong | 16 | 15 |
+| paired and a pairing miss (counted apart) | 32 | 37 |
+| predicted equations with no gold partner | 104 | 69 |
+| `detection_recall` | 0.880 | 0.911 |
+| `detection_precision` | 0.903 | 0.935 |
+| `matched_exact_printed_without_pairing_misses` | 0.9753 | 0.9792 |
+
+"Asked" is a pair the reader marked required or did not accept (the rules of
+`dbg-out/analyse_eq.py`); "wrong" is `exact_printed` false and not a pairing miss. 39 gold
+equations change verdict, each read (the gold's LaTeX against our element's text and LaTeX):
+
+- 33 were never paired and are now paired to the same formula, read right and accepted, on 6 papers
+  (2305.06353: 6, 2401.11209: 1, 2407.20815: 2, 2410.12036: 1, 2504.03499: 12, 2504.04210: 11).
+  By the cause of the table below: 23 of the 24 "order crossing", 3 of the 13 repeats that had a
+  free element of ours, 1 of the 24 "one equation, two gold pieces" (`\bm x_t`), and 6 that table
+  placed in "not found" or "not in the text layer" (a matrix, a table cell `U(1)^{(0)}_m`, three
+  with a tilde and one with a prime): the old step that looked for the gold in the page's
+  characters missed them, our element was there and the scorer had not paired it.
+- 1 was never paired and is paired to the same formula (a centered dot, 2504.04210) and our reading
+  of it is empty: asked and wrong. The scorer had hidden a real fault; it is in the count now.
+- 1 was never paired and is a pairing miss: the gold `T` and our `t` (the signature is case-folded,
+  so they are alike), counted apart.
+- 4 were paired and wrong and are now pairing misses, 4 papers: the gold is a run of our longer
+  span (2401.11209 `F_m = q(\vec v \times \vec B` for our `F_m = q(\vec v \times \vec B)`;
+  2407.09859 `R_{*,2}` for `(R_{*,2})`; 2407.20815 `_5 \times S^5` for `\text{AdS}_5 \times S^5`;
+  2504.03499 `\mathcal O(\sqrt T` for `\mathcal O(\sqrt T)`). Two were accepted and wrong, two asked
+  and wrong.
+
+No new wrong-and-accepted pair, and none that pairs two different formulas. The first try of the
+second pass, at 0.8, paired `R_\alpha` with our `dR_\alpha` (2503.02792): not the same formula, so
+the threshold is 0.9. The first try of the longer span read the text layer alone and found 2 of the
+4; reading the answer's MathML too found all 4 and one more, `= F$2 * E$2 + B$2` (2505.03099),
+whose only extra is a final comma the gold's signature does not keep and whose reading is wrong by
+style (`\text`); sentence punctuation at the end is left out of the test for that reason.
+
+Rows of the table below, now:
+
+- *Order crossing* (24, 5 papers): **built.** 24 paired (23 right, 1 the empty dot).
+- *Our element reads a longer span than the gold piece* (23, 5 papers): **built, narrowly.** These
+  were already counted apart as pairing misses (the answer is what the file says). The new rule
+  catches the 4 the flag missed, where the gold and the file differ in a glyph or the gold is cut short.
+- *Our one equation is two gold pieces* (24, 8 papers): **measured, not built.** After the second
+  pass 2 of the 24 are paired. Of the 22 left, 20 are a bare script, digit, sign or unit the gold
+  typed alone (`^{-1}`, `7`, `(1)`, `\theta`, `< t <`, `\mu m`), 10 of them in one paper
+  (2505.03099); 2 are formulas whose second piece has no element of ours (2504.03499, in a float).
+  A rule that lets one element pair with the gold pieces it holds whole was tried (the joined
+  signatures of 2 to 4 consecutive gold equations alike to the element's at 0.9): it paired `1`,
+  `-`, `>` and `x =` with a long formula that merely contains the character, which is not the same
+  formula, and a piece cannot be told from the same letter in the text beside it. Not built; the
+  pieces stay "never paired".
+- *The gold text repeats on the page, one element of ours* (13, 7 papers): the repeats that have a
+  second element of ours are now paired (3); the other 10 have one element for two or more gold
+  equations, so our pipeline found it once. They stay unpaired.
+- *No element resembles the gold* (11, 5 papers): not a pairing question; unchanged.
+
+Records made before it: a report without `metrics.pairing_version` was made by version 1 and is read
+as it was (the new key is the only addition; every old key keeps its meaning, and the new items
+carry the same fields). The recorded document reports in `data/eval/` are not made again, so a
+figure of `pairing_misses`, `detection_recall` or `matched` compares only to a report of the same
+version.
+
 Development part only (`--part dev`, 12 papers, 1,096 gold equations), plus `dev2` for detection. Every model
 answer replayed, nothing sent, $0. Built to answer one question: of the gold equations the document task does
 not pair with an equation of ours, how many does the pipeline not find, and by what step? Nothing was built
@@ -71,7 +149,7 @@ same causes: 94 found by the pipeline and not paired by the scorer, 59 not found
 ## Result
 
 - **Built: nothing.** The cause of the largest group is the scorer, not the product, and changing the
-  aligner would move every recorded score; it is left as it is, with this page as the account. Of the 58 not found, the largest
+  aligner would move every recorded score; the causes built for are listed under "After wave 12" above. Of the 58 not found, the largest
   cause on the most papers is "a table cell" (4 papers) and it is three causes of the table step, not one;
   no cause that belongs to equation detection or spans reaches 3 papers (the percent numbers are the
   gold's convention, measured and refused in docs/eval-equation-round5.md, "Detection").
