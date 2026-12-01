@@ -2443,17 +2443,28 @@ math by the document's evidence; the equation step's own tiers then decide it.
   (`_vector_figures`). (2) A shaded example box holding formulas drawn as filled outlines (at
   least `FORMULA_GLYPHS` glyphs with curves) and a sentence of the page (`SENTENCE_WORDS`
   words): the curves made the cluster a drawing, and every row in it a label.
-  `_formulas_in_a_box` finds it when what is left without the glyphs is a box round text and no
-  drawing; the box is then no figure, its rows stay text, and the glyphs, clustered
-  `FORMULA_GAP` apart (a word space), are a figure each, as a formula standing alone on a page
-  is, to be read as an equation (`_equation_pictures`) like it. `_label_owners` gives such a
-  figure no labels (`_Figure.formula`): the words beside a formula are the page's text; nor
-  has any figure with no raster image that is drawn only as outlined math (`_formula_art`:
-  every path an outlined mark, at least `FORMULA_GLYPHS` glyphs with curves; an exercise list whose
-  formulas are outlines, a table of properties). A box with
-  a raster image in it (`pictures`) is no box of text. A box
-  of formulas with no sentence in it (a table of identities, a labeled drawing) is decided as
-  before.
+  `_formulas_in_a_box` finds it only when nothing drawn in the box is left out unseen. The
+  marks of math are the outlined glyphs, short straight strokes (a fraction bar, an overline)
+  and tall brackets, clustered `FORMULA_GAP` apart (a word space). A cluster is a formula when
+  it has two glyphs with curves, or one that stands in a line of the box's text (a letter in a
+  sentence); the formulas have at least `FORMULA_GLYPHS` glyphs with curves. A cluster with no
+  curved glyph that is long (a blank line, an accent stripe, a rule), an icon (a shape with a
+  smaller one inside it) and a list bullet are marks of the box, which the box round text
+  leaves out as the panel rule does. Any other cluster is a drawing, and so is whatever is
+  left once formulas and marks are taken off: a curve, a stroke, two bars or a sign of a
+  drawing (`_diagram_signs`). Then the cluster is no box of text and is decided as before:
+  a box with a circle and a labeled radius, or with force arrows, stays one figure, and the
+  formulas are not made figures at its cost. Each formula of a box of text is a figure
+  as a formula standing alone on a page is, to be read as an equation (`_equation_pictures`).
+  `_label_owners` gives such a figure no labels (`_Figure.formula`): the words beside a formula
+  are the page's text; nor has any figure with no raster image that is drawn only as outlined
+  math (`_formula_art`: every path an outlined mark, at least `FORMULA_GLYPHS` glyphs with
+  curves; an exercise list whose formulas are outlines, a table of properties). A box with a
+  raster image in it (`pictures`, also inside a bordered page-filling drawing) is no box of
+  text. A box of formulas with no sentence in it (a table of identities, a labeled drawing)
+  is decided as before. Measured limit: an outlined formula whose glyphs are colored (the
+  teal definition boxes of one textbook) is no equation to `equation_images` (`MAX_COLOUR`),
+  so it stays a figure beside its sentence instead of joining it.
   **Drawings that fill the page** (85 % both ways: a full-page plot, a slide's chart):
   a plotted line or bars on axes with evidence of a plot, or on a ruler, is a figure
   whatever text is inside its axes (a title, a note, a legend: running text stays in

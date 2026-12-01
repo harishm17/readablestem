@@ -562,7 +562,7 @@ def _vector_figures(
             )
         ]
         formulas = (
-            _formulas_in_a_box(members, inside, bars, index, ink, hand, width * height, document)
+            _formulas_in_a_box(members, inside, bars, index, ink, hand, document)
             if not fills_page
             and inside
             and not any(_within(box, picture, 0.0) for picture in pictures)
@@ -706,22 +706,24 @@ def _formulas_in_a_box(
     index: _RowIndex,
     ink: Collection[int],
     hand: Sequence[BBox],
-    area: float,
     document: _Document,
 ) -> list[list[_Path]]:
     """The formulas of a cluster that is a box or panel round text with maths drawn as
-    outlines in it, each as the outlined glyphs it is drawn with; empty when it is not one.
+    outlines in it, each as the paths it is drawn with; empty when the cluster is no such box.
 
-    It is one when the page has a sentence in it (SENTENCE_WORDS words) and at least
-    FORMULA_GLYPHS glyphs with curves make formulas, and every mark drawn in it is accounted
-    for: a glyph group (`_outline_glyphs` clustered FORMULA_GAP apart) is a formula (two glyphs
-    with curves, or one standing in a line of the box's text), a mark of the box that the page
-    leaves out as a box round text does (a list bullet, an answer blank, a stripe, an icon of
-    shapes inside shapes), or it is neither and the cluster is no box of text. What is left
-    without the outlined marks is a box round text (`_round_text`: no curve that matters,
-    no stroke, fewer than two of the cluster's `bars`, no sign of a drawing in
-    `_diagram_signs`) that holds every row. Each formula is then a drawing of its own that
-    the page keeps, and nothing else drawn is left out with the box."""
+    It is one only when nothing drawn in it is left out unseen. The marks of maths are the
+    outlined glyphs (`_outline_glyphs`), short straight strokes (a fraction bar, an overline)
+    and tall brackets, clustered FORMULA_GAP apart. A cluster of them is a formula when it has
+    two glyphs with curves, or one that stands in a line of the box's text (a letter in a
+    sentence), and the formulas have at least FORMULA_GLYPHS of them. A cluster with no
+    glyph with curves that is long (a blank, a stripe, a rule) is a mark of the box, as is an
+    icon (a shape with a smaller one inside it) and a list bullet: the box round text leaves
+    them out (`_round_text`), as the panel rule does. Any other cluster is a drawing: the
+    cluster is no box of text. So is one with a sentence missing (SENTENCE_WORDS words), and
+    one whose rest, without the formulas and the marks of the box, holds a curve, a stroke,
+    two of its `bars` or a sign of a drawing (`_diagram_signs`), or does not hold every row.
+    A circle, an arrow or a plotted line in the box is then a drawing of its own, as before,
+    and the formulas are never made figures at its cost."""
     # The marks of maths: outlined glyphs and short straight strokes (a fraction bar, an
     # overline, an underline); a list bullet is the box's.
     glyphs = [g for g in _outline_glyphs(members) if not _list_bullet(g, index, inside)]
