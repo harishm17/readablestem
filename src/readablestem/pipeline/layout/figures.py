@@ -793,7 +793,7 @@ def _formulas_in_a_box(
     # points thick, a small outline, a mark too long to be a glyph) is the box's own only as a
     # bar of the kinds `_box_bar` lists; any other mark is a drawing.
     marked = {id(g) for g in glyphs}
-    strays = [p for p in others if id(p) not in marked and not _bullet_mark(p, index)]
+    strays = [p for p in others if id(p) not in marked and not _list_bullet(p, index, inside)]
     for group in _overlapping(_cluster([p.bbox for p in strays], FORMULA_GAP), strays):
         rest = [strays[i] for i in group]
         if any(p.curved for p in rest) or not _box_bar(

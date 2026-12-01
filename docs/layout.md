@@ -2443,24 +2443,32 @@ math by the document's evidence; the equation step's own tiers then decide it.
   (`_vector_figures`). (2) A shaded example box holding formulas drawn as filled outlines (at
   least `FORMULA_GLYPHS` glyphs with curves) and a sentence of the page (`SENTENCE_WORDS`
   words): the curves made the cluster a drawing, and every row in it a label.
-  `_formulas_in_a_box` finds it only when every mark drawn in the box is a formula or provably
-  the box's own; anything else sends the box back to one figure, as before wave 12 (when in
-  doubt: no formulas). The marks of math are the outlined glyphs, short straight strokes (a
-  fraction bar, an overline) and tall brackets, clustered `FORMULA_GAP` apart (a word space).
-  A cluster is a formula when it has two glyphs with curves, or one that stands in a line of
-  the box's text (a letter in a sentence); the formulas have at least `FORMULA_GLYPHS` glyphs
-  with curves. The marks of the box itself, which the box round text leaves out as the panel
-  rule does, are a list bullet; an icon (a shape with a smaller one inside it) that opens its
-  line (no text of the box to its left on it) or stands on no line of text, where one inside
-  a line (a crossed circle or a circled digit in a sentence) is a formula; and a long cluster
-  with no curved glyph only when it is a blank, a stripe or a rule: every path one bar at most
-  `BOX_BAR_PT` (2.5 pt) thick, all running one way, touching no other mark (`_box_bars`). Two
-  directions (the axes of a plot, a number line with its ticks, a grid), a bar thicker than
-  that or a mark against it is a drawing, and so is whatever is left once formulas and marks are
-  taken off: a curve, a stroke, two bars or a sign of a drawing (`_diagram_signs`). Then the
-  cluster is no box of text and is decided as before: a box with a circle and a labeled radius,
-  with force arrows, with a number line or with a small bar chart stays one figure, and the
-  formulas are not made figures at its cost. Each formula of a box of text is a figure
+  `_formulas_in_a_box` finds it only when every mark drawn in the box is a formula or one of
+  two kinds of the box's own; anything else sends the box back to one figure, as before wave 12
+  (when in doubt: no formulas). The marks of math are the outlined glyphs, short straight
+  strokes (a fraction bar, an overline) and tall brackets, clustered `FORMULA_GAP` apart (a word
+  space). A cluster is a formula when it has two glyphs with curves, or one that stands in a line
+  of the box's text (a letter in a sentence); the formulas have at least `FORMULA_GLYPHS` glyphs
+  with curves. So is an icon, a cluster of three marks or fewer with one shape inside another
+  (a ringed symbol, a circled digit, a disc with a mark in it), wherever it stands: a figure of
+  its own, so that nothing is lost (a decorative icon on a heading strip is then a small figure
+  of the box; the box has no icon in the 8 real boxes below). The marks of the box itself, which
+  the box round text leaves out as the panel rule does, are a list bullet, and one thin
+  horizontal bar, or pieces of one end to end on one baseline, lying on a row of the box's text
+  or at most `BOX_BAR_ROW_PT` (4 pt) under one: a blank, a rule, a leader (`_box_bar`: each path
+  at most `BOX_BAR_PT` (2.5 pt) thick, at least twice `FORMULA_GAP` long, no other mark of the
+  box within `BOX_BAR_TOUCH` of it; the backdrop, a strip along a side and shading behind a row
+  do not count as marks). Those are the only marks left out of every figure unseen, and they are
+  the kinds the 8 boxes of the development documents that take this rule show (6 list bullets in
+  one box, 3 thin lines on a row in 2 boxes; no icon, no stripe, no other mark; 286 documents
+  of `layout-dev-1`, `dev` and `dev2` and the repository's public files). Every other mark is a
+  drawing: two or more bars side by side (a spectrum, a bar chart, a double-bar sign), a vertical
+  bar (a stripe, a divider, an axis), a bar with another mark against it or on no row, a thick
+  bar, a small outline (a checkbox that is no list bullet), and what is left once formulas and
+  marks are taken off: a curve, a stroke, two bars or a sign of a drawing (`_diagram_signs`).
+  Then the cluster is no box of text and is decided as before: a box with a circle and a labeled
+  radius, with force arrows, with a number line, with a line spectrum or with a small bar chart
+  stays one figure, and the formulas are not made figures at its cost. Each formula of a box of text is a figure
   as a formula standing alone on a page is, to be read as an equation (`_equation_pictures`).
   `_label_owners` gives such a figure no labels (`_Figure.formula`): the words beside a formula
   are the page's text; nor has any figure with no raster image that is drawn only as outlined
