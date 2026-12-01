@@ -72,6 +72,45 @@ Rows of the table below, now:
   equations, so our pipeline found it once. They stay unpaired.
 - *No element resembles the gold* (11, 5 papers): not a pairing question; unchanged.
 
+### After review 57 (release 0.5.26, 2026-12-01)
+
+The review found that the longer-span test also looked in the file's own text for the element, so
+a wrong reading of an element whose text holds the gold (an equation number after it: gold `E=mc^2`,
+text `E = mc2 (1)`, reading `E = n c^2`) was counted a pairing miss and left the reading-quality
+rate. `_longer_span` now judges what the element states: the answer's MathML, and the run must
+start and end between two of its tokens. Only an element with no answer (left as text) is judged by
+its text. The synthetic case fails on 9187c59c and passes now (`tests/test_eval_pipeline_document.py`).
+
+Replay of the 12 development papers on the release branch (`dbg_eq.py w12-06-base` on 9187c59c,
+`w12-06-eval` on the fix; 1,096 gold equations, every answer replayed, $0):
+
+| | 9187c59c | fixed |
+|---|---|---|
+| paired | 999 | 999 |
+| never paired | 97 | 97 |
+| right and accepted | 872 | 872 |
+| wrong and accepted | 5 | 5 |
+| asked and right | 59 | 59 |
+| asked and wrong | 26 | 26 |
+| pairing misses | 37 | 37 |
+
+No gold equation changes verdict (`cmp.py`, 0 of 1,096): none of the 12 papers has the numbered
+case, and all 37 pairing misses, among them the 4 longer-span ones above, are kept. Of the 962
+pairs that are not pairing misses, 931 are right: 0.968 (95% interval 0.955 to 0.977, Wilson).
+
+Against builder 03's last arm (`w12-03-final3`, made on 0.5.25) 11 gold equations change verdict,
+all from the release and none from the scorer (the base arm above gives the same 11): in 3 papers
+(2401.11209 five equations, 2407.20815 three, 2504.03499 three) the release sends the equation to
+`claude-opus-5-5` where 0.5.25 sent `claude-haiku-5-5`, so no recorded answer matches, the replay
+fails the equation (`model_refused`) and the pair reads asked and wrong (10 were accepted and right,
+1 asked and right). The 0.5.25 figures above (882 right and accepted, 15 asked and wrong,
+0.9792) are not the release's; its replay needs answers recorded for these 11 requests, or the
+cause in the release found. Not recorded here: that is a paid run.
+
+The cross-float pass: of the 35 pairs it made on the 12 papers, all 35 have a similarity of
+exactly 1 (the best of our reading and the file's text), none between 0.9 and 1, so none pairs two
+formulas that differ in a character (`x_1` and `x_2`). Nothing is changed in the rule: 0 of 35.
+
 Records made before it: a report without `metrics.pairing_version` was made by version 1 and is read
 as it was (the new key is the only addition; every old key keeps its meaning, and the new items
 carry the same fields). The recorded document reports in `data/eval/` are not made again, so a

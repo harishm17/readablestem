@@ -250,11 +250,16 @@ summed, and it is never counted as right. `matched_exact_printed_without_pairing
 them out of the denominator.
 
 Since pairing version 2 a pair is also a pairing miss when the gold is a whole token run of our
-element's longer span: the gold's signature (3 characters or more, not cut inside a number, the
-sentence punctuation at the end of ours left out) is found inside the signature of the file's own
-text for the element or of the answer's MathML, and is shorter than it. The gold piece `R_{*,2}`
-against our `(R_{*,2})` is one; the answer is not what is wrong. A pair that is only wrong by style
-(the same characters set in `\text`) is not one.
+element's longer span: the gold's signature (3 characters or more, the sentence punctuation at the
+end of ours left out) is found inside the signature of what the element states, and is shorter
+than it, and the run starts and ends between two tokens (`10` is not a run of `100`). What an
+element states is the answer's MathML, one token for each text node of it; only an element with no
+answer, left as text, is read by the file's own text (a token there is a number or one other
+character). The file's text is not tried against an element that has an answer: it can hold the
+gold (an equation number after it) whatever the answer says, and a wrong answer would then leave
+`matched_exact_printed_without_pairing_misses`. The gold piece `R_{*,2}` against our `(R_{*,2})`
+is one; the answer is not what is wrong. A pair that is only wrong by style (the same characters
+set in `\text`) is not one.
 
 `exact_lenient` stays beside the new score for one release, and every report that printed it
 prints both. No gate threshold, target or public figure reads the new score. On the development
@@ -4597,7 +4602,10 @@ A row holds one release bar for each held-out set it was registered from
 (`ledger-bars.json` gives a row its one bar as that bar, as before, or a list of bars), and a
 held-out line is judged by the bar of its own set; a line of a set the row has no bar on is
 held against none. `--register-bars` writes a bar on each set that has none, and
-`--replace-bar ROW` replaces the row's bar on every set that has a figure; `--bar-set SET`
+`--replace-bar ROW` replaces the row's bar on every set that has a figure, one bar for each set:
+when a set is kept in two records, the record of part of it is left out (named on stderr) and the
+record of the whole set gives the bar, and two records of the whole set are refused, naming both,
+because the bar would be whichever came last; `--bar-set SET`
 (repeat) limits either to those sets. A reading-order bar is always written from the figures
 of the current version of the order scorer (`order.VERSION`, 7), whatever version the bar it
 replaces was written under, and is then held to those figures, so a bar of version 7 fails a

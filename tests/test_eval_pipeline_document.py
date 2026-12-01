@@ -132,9 +132,10 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
         equation(
             "p-1",
             0,
-            '<math display="block"><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></math>',
+            '<math display="block"><mi>E</mi><mo>=</mo><mi>m</mi>'
+            "<msup><mi>c</mi><mn>2</mn></msup></math>",
             "block",
-        )  # fmt: skip
+        )
     ]
     numbered = element(0, "E = mc2 (1)")
     for latex in ("E = m c^2", "E = n c^2", "E = m c_2"):
