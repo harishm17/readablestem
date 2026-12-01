@@ -2447,7 +2447,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   drawing; the box is then no figure, its rows stay text, and the glyphs, clustered
   `FORMULA_GAP` apart (a word space), are a figure each, as a formula standing alone on a page
   is, to be read as an equation (`_equation_pictures`) like it. `_label_owners` gives such a
-  figure no labels (`_Figure.formula`): the words beside a formula are the page's text. A box with
+  figure no labels (`_Figure.formula`): the words beside a formula are the page's text; nor
+  has any figure with no raster image that is drawn only as outlined math (`_formula_art`:
+  every path an outlined mark, at least `FORMULA_GLYPHS` glyphs with curves; an exercise list whose
+  formulas are outlines, a table of properties). A box with
   a raster image in it (`pictures`) is no box of text. A box
   of formulas with no sentence in it (a table of identities, a labeled drawing) is decided as
   before.

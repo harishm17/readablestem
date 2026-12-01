@@ -687,6 +687,19 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     ]
 
 
+def _formula_art(figure: _Figure) -> bool:
+    """A figure drawn only as maths: outlined marks (`_outline_glyphs`) all through, at least
+    FORMULA_GLYPHS of them glyphs with curves, and no raster image. It has no labels: the
+    words beside a formula are the page's text, never part of the picture (an exercise
+    list whose formulas are outlines read as one figure, its words the labels)."""
+    glyphs = _outline_glyphs(figure.members)
+    return (
+        not figure.images
+        and len(glyphs) == len(figure.members)
+        and sum(1 for g in glyphs if g.curved) >= FORMULA_GLYPHS
+    )
+
+
 def _formulas_in_a_box(
     members: Sequence[_Path],
     inside: Sequence[_Row],
@@ -1551,7 +1564,7 @@ def _label_owners(
     since an axis title stands a line beyond the tick labels; a row two figures could
     claim goes to the nearer, by its distance to their strokes."""
     owner: dict[int, _Figure] = {}
-    figures = [f for f in figures if not f.formula]  # the words beside a formula are text
+    figures = [f for f in figures if not (f.formula or _formula_art(f))]
     pending = [r for r in rows if not r.absorbed and not CAPTION.match(r.clean)]
     if not figures or not pending:
         return owner

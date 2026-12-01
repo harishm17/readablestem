@@ -686,6 +686,28 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
     assert "enough to make a billion stars" in _text_of(out)
 
 
+def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
+    # Exercises "when" with the formulas drawn as filled outlines of glyphs on both sides of
+    # the word, joined by a bar over them: the curves made one figure of the list and the
+    # words between the formulas its labels. The words are the page's text.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (100, top - 3, 199, top - 2), colour=None, width=0, fill=BLACK)
+    for i in range(4):
+        y = top + 16 * i
+        for x in (*range(100, 135, 11), *range(190, 235, 11)):
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+        _label(page, (143, y + 10), "when", 10)
+    _running_text(page, top + 100, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert all(not f.text for f in _figures(out))
+    assert _text_of(out).count("when") == 4
+
+
 # --------------------------------------------------------------------------- formulas, circuits
 
 
