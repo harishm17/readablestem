@@ -109,6 +109,15 @@ TASKS = ("equations", "headings", "figures", "document")
 THRESHOLDS = tuple(round(0.5 + 0.05 * i, 2) for i in range(10))
 HEADING_MATCH_RATIO = 0.85
 EQUATION_ALIGN_MIN = 0.5
+# The second pass of the pairing (`_pair_across_floats`, arXiv gold with its page): how alike
+# the signatures must be when there is no order to confirm the pair.
+CROSS_ALIGN_MIN = 0.9
+# A gold equation shorter than this is not taken for a run of a longer span of ours.
+LONGER_SPAN_MIN = 3
+# The pairing of predicted to gold equations. 2: the second pass across floats and the pairs
+# whose gold is a run of our longer span counted as pairing misses; a record without
+# `metrics.pairing_version` was made by version 1 (the order-preserving pass alone).
+PAIRING_VERSION = 2
 # A predicted equation is a piece of a gold one when this share of its signature appears,
 # in order, in the gold signature (and it is at least two symbols long).
 PIECE_CONTAINMENT = 0.8
@@ -1429,6 +1438,7 @@ def document_page_item(
         return max(similarity(gold_sig, pred[0]), similarity(gold_sig, pred[1]))
 
     pairs = align(gold_sigs, pred_sigs, score, min_similarity=EQUATION_ALIGN_MIN)
+    pairs = _pair_across_floats(gold, predicted, pairs, score, gold_sigs, pred_sigs)
     matched = []
     for gi, pi, sim in pairs:
         element = predicted[pi]
@@ -1472,7 +1482,13 @@ def document_page_item(
                 # characters say and the gold is another region's), which is never right.
                 "exact_printed": printed,
                 "pairing_miss": not printed
-                and is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"]),
+                and (
+                    is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
+                    or any(
+                        _longer_span(gold_sigs[gi], sig)
+                        for sig in (text_signature((element.text or "")[:300]), pred_sigs[pi][0])
+                    )
+                ),
                 "teds": result.teds,
                 "exact_stream_v2": stream.exact,
                 "stream_similarity": stream.similarity,
@@ -1557,6 +1573,71 @@ def document_page_item(
         "axe_violations": _failed_codes(axe) if axe_status(axe) == "ran" else [],
         "axe_status": axe_status(axe),
     }
+
+
+def _longer_span(gold_sig: str, region_sig: str) -> bool:
+    """The gold equation is a whole token run of our element's signature (the file's own text
+    for it, or the answer's MathML): the gold piece (`R_{*,2}`) is shorter than the span our
+    element reads (`(R_{*,2})`), so the pair says nothing about the reading. At least
+    `LONGER_SPAN_MIN` characters, and not cut inside a number (`10` is not a run of `100`)."""
+    region_sig = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
+    if len(gold_sig) < LONGER_SPAN_MIN or len(gold_sig) >= len(region_sig):
+        return False
+    start = region_sig.find(gold_sig)
+    while start >= 0:
+        end = start + len(gold_sig)
+        cut_before = start > 0 and region_sig[start - 1].isdigit() and gold_sig[0].isdigit()
+        cut_after = end < len(region_sig) and region_sig[end].isdigit() and gold_sig[-1].isdigit()
+        if not (cut_before or cut_after):
+            return True
+        start = region_sig.find(gold_sig, start + 1)
+    return False
+
+
+def _gold_page(record: dict) -> int | None:
+    """The 0-based PDF page a gold record sits on (arXiv gold, whose pages are printed from the
+    paper itself); None for gold with no page, which keeps the order-preserving alignment."""
+    number = record.get("pdf_page_in_extract")
+    return number - 1 if isinstance(number, int) else None
+
+
+def _pair_across_floats(
+    gold: Sequence[dict],
+    predicted: Sequence[Element],
+    pairs: Sequence[tuple[int, int, float]],
+    score: Callable[[Any, Any], float],
+    gold_sigs: Sequence[str],
+    pred_sigs: Sequence[tuple[str, str]],
+) -> list[tuple[int, int, float]]:
+    """The order-preserving pairs, plus the pairs it could not make across floats.
+
+    The gold lists floats, algorithms and captions where the source has them; our equations
+    are in page order, so a float's equations sit on the other side of the text around it and
+    the alignment, which never crosses, leaves them both unpaired. A second pass pairs what is
+    left on the same PDF page, most alike first (ties in reading order, so repeats pair in
+    order), when the signatures are alike to `CROSS_ALIGN_MIN`: stricter than the first pass,
+    because there is no order to confirm the pair. Gold with no page is left as it is."""
+    taken_gold = {gi for gi, _, _ in pairs}
+    taken_pred = {pi for _, pi, _ in pairs}
+    candidates = []
+    for gi, record in enumerate(gold):
+        page = _gold_page(record)
+        if gi in taken_gold or page is None:
+            continue
+        for pi, element in enumerate(predicted):
+            if pi in taken_pred or element.page != page:
+                continue
+            alike = score(gold_sigs[gi], pred_sigs[pi])
+            if alike >= CROSS_ALIGN_MIN:
+                candidates.append((-alike, gi, pi))
+    extra = []
+    for negative, gi, pi in sorted(candidates):
+        if gi in taken_gold or pi in taken_pred:
+            continue
+        taken_gold.add(gi)
+        taken_pred.add(pi)
+        extra.append((gi, pi, -negative))
+    return sorted([*pairs, *extra])
 
 
 def read_mathml(element: Element, fix: Fix | None) -> str | None:
@@ -1827,6 +1908,7 @@ def document_metrics(items: Sequence[dict]) -> dict:
     cells = [i["table_maths"] for i in items if "table_maths" in i]
     chemistry = chem_score.document_metrics(items)
     return {
+        "pairing_version": PAIRING_VERSION,
         **({"prose_classes": classes} if classes else {}),
         **({"chemistry": chemistry} if chemistry else {}),
         **({"table_cell_maths": table_maths.summarize(cells)} if cells else {}),
@@ -1860,7 +1942,7 @@ def document_metrics(items: Sequence[dict]) -> dict:
             gold,
             label=sym.LABEL,
             exact_key="exact_symbols",
-            similarity_key="symbols_similarity",
+            alikekey="symbols_similarity",
             credit_key="symbols_credited",
         ),
         "static_violations": sum(static_codes.values()),
@@ -1923,7 +2005,7 @@ def stream_document_metrics(
     *,
     label: str = v2.LABEL,
     exact_key: str = "exact_stream_v2",
-    similarity_key: str = "stream_similarity",
+    alikekey: str = "stream_similarity",
     credit_key: str = "stream_credited",
 ) -> dict:
     """A labelled secondary scorer on the document task (stream v2 by default,
@@ -1938,7 +2020,7 @@ def stream_document_metrics(
     return {
         "label": label,
         "matched_exact": rate(p[exact_key] for p in pairs if exact_key in p),
-        "matched_mean_similarity": mean(p[similarity_key] for p in pairs if similarity_key in p),
+        "matched_mean_similarity": mean(p[alikekey] for p in pairs if alikekey in p),
         "end_to_end_exact": _safe_div(len(exact_ids), gold),
         "end_to_end_exact_with_credit": _safe_div(len(credited), gold),
         "credited_split": len(split - exact_ids),
