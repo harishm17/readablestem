@@ -125,3 +125,18 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
     assert pair_for(star, "(R*,2)")["pairing_miss"]
     assert not pair_for("<mn>10</mn><mi>x</mi><mi>y</mi>", "100xy")["pairing_miss"]
     assert not pair_for(star.replace("2", "3"), "(R*,2)")["pairing_miss"]
+
+    # The file's text for the region holds the gold and an equation number; our reading is what
+    # is judged, so a wrong reading stays in the reading-quality rate.
+    gold = [
+        equation(
+            "p-1",
+            0,
+            '<math display="block"><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></math>',
+            "block",
+        )  # fmt: skip
+    ]
+    numbered = element(0, "E = mc2 (1)")
+    for latex in ("E = m c^2", "E = n c^2", "E = m c_2"):
+        item = page(gold, [numbered], {"p1-e0": eq_fix("p1-e0", latex)})
+        assert not item["pairs"][0]["pairing_miss"], latex

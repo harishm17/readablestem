@@ -1484,10 +1484,7 @@ def document_page_item(
                 "pairing_miss": not printed
                 and (
                     is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
-                    or any(
-                        _longer_span(gold_sigs[gi], sig)
-                        for sig in (text_signature((element.text or "")[:300]), pred_sigs[pi][0])
-                    )
+                    or _longer_span(gold_sigs[gi], read, (element.text or "")[:300])
                 ),
                 "teds": result.teds,
                 "exact_stream_v2": stream.exact,
@@ -1575,22 +1572,39 @@ def document_page_item(
     }
 
 
-def _longer_span(gold_sig: str, region_sig: str) -> bool:
-    """The gold equation is a whole token run of our element's signature (the file's own text
-    for it, or the answer's MathML): the gold piece (`R_{*,2}`) is shorter than the span our
-    element reads (`(R_{*,2})`), so the pair says nothing about the reading. At least
-    `LONGER_SPAN_MIN` characters, and not cut inside a number (`10` is not a run of `100`)."""
-    region_sig = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
-    if len(gold_sig) < LONGER_SPAN_MIN or len(gold_sig) >= len(region_sig):
+def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
+    """The gold equation is a run of whole tokens of what our element states: the gold piece
+    (`R_{*,2}`) is shorter than the span our element reads (`(R_{*,2})`), so the pair says
+    nothing about the reading. What the element states is its reading (`read`, MathML) and
+    nothing else: the file's text for the region can hold the gold (an equation number after
+    it) whatever the reading says, and a wrong reading would then leave the reading-quality
+    rate. Only an element that states no reading (`read` is None, it stays text) is judged by
+    its text, where a token is a number or one other character. At least `LONGER_SPAN_MIN`
+    characters, and the run starts and ends between two tokens (`10` is not a run of `100`)."""
+    if read:
+        try:
+            root = normalize(read, lenient=True)
+        except MathMLError:
+            return False
+        ends: set[int] = set()
+        region_sig = ""
+        for token in root.itertext():
+            region_sig += text_signature(token)
+            ends.add(len(region_sig))
+        if region_sig != math_signature(read):
+            return False  # a join across tokens changed a character: boundaries unknown
+    else:
+        region_sig = text_signature(text)
+        ends = {i for i in range(1, len(region_sig)) if not (region_sig[i - 1 : i + 1].isdigit())}
+    trimmed = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
+    if len(gold_sig) < LONGER_SPAN_MIN or len(gold_sig) >= len(trimmed):
         return False
-    start = region_sig.find(gold_sig)
+    start = trimmed.find(gold_sig)
     while start >= 0:
         end = start + len(gold_sig)
-        cut_before = start > 0 and region_sig[start - 1].isdigit() and gold_sig[0].isdigit()
-        cut_after = end < len(region_sig) and region_sig[end].isdigit() and gold_sig[-1].isdigit()
-        if not (cut_before or cut_after):
+        if (start == 0 or start in ends) and (end == len(trimmed) or end in ends):
             return True
-        start = region_sig.find(gold_sig, start + 1)
+        start = trimmed.find(gold_sig, start + 1)
     return False
 
 
@@ -1942,7 +1956,7 @@ def document_metrics(items: Sequence[dict]) -> dict:
             gold,
             label=sym.LABEL,
             exact_key="exact_symbols",
-            alikekey="symbols_similarity",
+            similarity_key="symbols_similarity",
             credit_key="symbols_credited",
         ),
         "static_violations": sum(static_codes.values()),
@@ -2005,7 +2019,7 @@ def stream_document_metrics(
     *,
     label: str = v2.LABEL,
     exact_key: str = "exact_stream_v2",
-    alikekey: str = "stream_similarity",
+    similarity_key: str = "stream_similarity",
     credit_key: str = "stream_credited",
 ) -> dict:
     """A labelled secondary scorer on the document task (stream v2 by default,
@@ -2020,7 +2034,7 @@ def stream_document_metrics(
     return {
         "label": label,
         "matched_exact": rate(p[exact_key] for p in pairs if exact_key in p),
-        "matched_mean_similarity": mean(p[alikekey] for p in pairs if alikekey in p),
+        "matched_mean_similarity": mean(p[similarity_key] for p in pairs if similarity_key in p),
         "end_to_end_exact": _safe_div(len(exact_ids), gold),
         "end_to_end_exact_with_credit": _safe_div(len(credited), gold),
         "credited_split": len(split - exact_ids),

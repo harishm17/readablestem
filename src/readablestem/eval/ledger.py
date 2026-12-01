@@ -746,6 +746,35 @@ def failures(ledger: Mapping[str, Any], *, for_release: bool = False) -> list[st
     return found
 
 
+def _one_line_a_set(
+    key: str, lines: Sequence[dict[str, Any]], left_out: list[str]
+) -> list[dict[str, Any]]:
+    """The held-out lines a replaced row writes a bar from: one a set. A line of part of a set
+    is dropped (and said) when a line of the whole set is there; two lines of the whole set are
+    refused, naming both records, because the bar of the set would be whichever came last."""
+    chosen: list[dict[str, Any]] = []
+    for sha in dict.fromkeys(line["set_sha256"] for line in lines):
+        on_set = [line for line in lines if line["set_sha256"] == sha]
+        whole = [line for line in on_set if not (line["stopped_early"] or line.get("set_apart"))]
+        if len(whole) > 1:
+            names = " and ".join(str(line["record"]) for line in whole)
+            raise Refused(
+                f"{key} on {whole[0]['set']}: two held-out records of the whole set ({names}); "
+                "keep one"
+            )
+        if not whole:
+            chosen += on_set[:1]  # all partial: the first is refused or left out as before
+            continue
+        left_out += [
+            f"{key} on {line['set']}: {line['record']} is part of the set and a whole record "
+            "is there"
+            for line in on_set
+            if line not in whole
+        ]
+        chosen += whole
+    return chosen
+
+
 def register(
     ledger: Mapping[str, Any],
     bars: Mapping[str, Sequence[Mapping[str, Any]]],
@@ -778,11 +807,16 @@ def register(
     for row in ledger["rows"]:
         key = row["key"]
         row_bars = kept.setdefault(key, [])
-        for line in row["measured"]:
-            if line["label"] != HELD_OUT or line["value"] is None:
-                continue
-            if sets and line["set"] not in sets:
-                continue
+        lines = [
+            line
+            for line in row["measured"]
+            if line["label"] == HELD_OUT
+            and line["value"] is not None
+            and (not sets or line["set"] in sets)
+        ]
+        if key in replace:
+            lines = _one_line_a_set(key, lines, left_out)
+        for line in lines:
             have = _bar_of(row_bars, line["set_sha256"])
             if have is not None and key not in replace:
                 continue
