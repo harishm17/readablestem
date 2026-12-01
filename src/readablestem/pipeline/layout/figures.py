@@ -561,29 +561,27 @@ def _vector_figures(
                 for q in bars
             )
         ]
-        if (
-            not fills_page
+        formulas = (
+            _formulas_in_a_box(members, inside, bars, index, ink, hand, width * height, document)
+            if not fills_page
             and inside
             and not any(_within(box, picture, 0.0) for picture in pictures)
-            and _formulas_in_a_box(
-                members, inside, bars, index, ink, hand, width * height, document
-            )
-        ):
+            else []
+        )
+        if formulas:
             # A box of text with formulas drawn as outlines (a shaded exercise box, a worked
             # example, a definition) is no drawing: its rows stay text, and each formula is a
             # figure of its own, as one standing alone on a page is: a line of its own, or a
             # character of the line it stands in (`_equation_pictures`).
-            glyphs = _outline_glyphs(members)
-            for group in _overlapping(_cluster([g.bbox for g in glyphs], FORMULA_GAP), glyphs):
-                formula = [glyphs[i] for i in group]
-                figures.append(
-                    _Figure(
-                        _union(p.bbox for p in formula),
-                        paths=len(formula),
-                        members=formula,
-                        formula=True,
-                    )
+            figures += [
+                _Figure(
+                    _union(p.bbox for p in formula),
+                    paths=len(formula),
+                    members=formula,
+                    formula=True,
                 )
+                for formula in formulas
+            ]
             continue
         if fills_page:
             if not page_sized:
@@ -614,6 +612,7 @@ def _vector_figures(
                     apart_out=apart_out,
                     ink=ink,
                     hand=hand,
+                    pictures=pictures,
                     document=document,
                 )
                 _take_border_marks(found, [p for p in members if p not in inner])
@@ -709,31 +708,95 @@ def _formulas_in_a_box(
     hand: Sequence[BBox],
     area: float,
     document: _Document,
-) -> bool:
-    """The cluster is a box or panel round text with maths drawn as outlines in it: a sentence
-    of the page (SENTENCE_WORDS words) and at least FORMULA_GLYPHS outlined glyphs with
-    curves, and what is left without the outlined marks is a box round text (`_round_text`:
-    no curve that matters, fewer than two of the cluster's `bars`, no sign of a drawing in
+) -> list[list[_Path]]:
+    """The formulas of a cluster that is a box or panel round text with maths drawn as
+    outlines in it, each as the outlined glyphs it is drawn with; empty when it is not one.
+
+    It is one when the page has a sentence in it (SENTENCE_WORDS words) and at least
+    FORMULA_GLYPHS glyphs with curves make formulas, and every mark drawn in it is accounted
+    for: a glyph group (`_outline_glyphs` clustered FORMULA_GAP apart) is a formula (two glyphs
+    with curves, or one standing in a line of the box's text), a mark of the box that the page
+    leaves out as a box round text does (a list bullet, an answer blank, a stripe, an icon of
+    shapes inside shapes), or it is neither and the cluster is no box of text. What is left
+    without the outlined marks is a box round text (`_round_text`: no curve that matters,
+    no stroke, fewer than two of the cluster's `bars`, no sign of a drawing in
     `_diagram_signs`) that holds every row. Each formula is then a drawing of its own that
-    the page keeps, so nothing drawn is lost with the box."""
-    glyphs = _outline_glyphs(members)
-    if sum(1 for g in glyphs if g.curved) < FORMULA_GLYPHS:
-        return False
+    the page keeps, and nothing else drawn is left out with the box."""
+    # The marks of maths: outlined glyphs and short straight strokes (a fraction bar, an
+    # overline, an underline); a list bullet is the box's.
+    glyphs = [g for g in _outline_glyphs(members) if not _bullet_mark(g, index)]
+    glyphs += [
+        p
+        for p in members
+        if (
+            p.open_stroke
+            and p.kind in ("hrule", "vrule")
+            and not p.rules
+            and not p.frame
+            and max(_size(p.bbox)) <= FORMULA_RULE_PT
+        )
+        or (  # a bracket, brace or parenthesis grown to the height of the formula it holds
+            p.fill_only
+            and p.curved
+            and p.kind == "shape"
+            and min(_size(p.bbox)) < MIN_DRAWING_PT <= max(_size(p.bbox)) <= FORMULA_RULE_PT
+            and id(p) not in {id(g) for g in glyphs}
+        )
+    ]
+    formulas: list[list[_Path]] = []
+    left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
+    for group in _overlapping(_cluster([g.bbox for g in glyphs], FORMULA_GAP), glyphs):
+        marks = [glyphs[i] for i in group]
+        curved = [g for g in marks if g.curved]
+        icon = len(marks) <= 3 and any(
+            a is not b
+            and b.kind == "shape"
+            and _inside(a.bbox, b.bbox)
+            and _area(a.bbox) <= NESTED_MARK * _area(b.bbox)
+            for a in marks
+            for b in marks
+        )
+        if icon:
+            continue  # a disc with a mark inside it, the way `_vector_figures` counts bars
+        reach = _union(g.bbox for g in marks)
+        if len(curved) >= 2 or (len(curved) == 1 and _in_a_line(reach, inside)):
+            formulas.append(marks)
+            left_out -= {id(g) for g in marks}
+        elif curved or max(_size(reach)) < 2 * FORMULA_GAP:
+            return []  # a mark that is no formula and no part of the box: a drawing
+    if sum(1 for f in formulas for g in f if g.curved) < FORMULA_GLYPHS:
+        return []
     if not any(
         r.kind == "text"
         and not r.vertical
         and _prose_words(r, _CharInfo.of(r, document=document)) >= SENTENCE_WORDS
         for r in inside
     ):
-        return False  # no sentence of the page in it: a table of formulas, a labelled drawing
-    outlined = {id(g) for g in glyphs}
-    core = [p for p in members if id(p) not in outlined]
-    curves = [p for p in core if p.curved and not _bullet_mark(p, index)]
-    if len(curves) >= 3 or any(_area(p.bbox) >= 0.05 * area for p in curves):
-        return False
-    if sum(1 for p in bars if id(p) not in outlined) >= 2:
-        return False
-    return _diagram_signs(core, index, ink, hand) is None and _round_text(core, inside)
+        return []  # no sentence of the page in it: a table of formulas, a labelled drawing
+    taken = {id(g) for f in formulas for g in f}
+    core = [p for p in members if id(p) not in taken]
+    plain = [p for p in core if id(p) not in left_out]  # what the box itself is drawn with
+    if any(p.open_stroke for p in plain):
+        return []
+    curves = [p for p in plain if p.curved and not _bullet_mark(p, index)]
+    if curves or sum(1 for p in bars if id(p) not in taken | left_out) >= 2:
+        return []
+    if _diagram_signs(plain, index, ink, hand) is not None or not _round_text(plain, inside):
+        return []
+    return formulas
+
+
+def _size(box: BBox) -> tuple[float, float]:
+    return box[2] - box[0], box[3] - box[1]
+
+
+def _in_a_line(box: BBox, rows: Sequence[_Row]) -> bool:
+    """Does the box stand in a line of text of `rows`: its middle within the line, and no
+    larger than two of its characters (an outlined letter or digit in a sentence)?"""
+    centre = (box[1] + box[3]) / 2
+    return any(
+        not r.vertical and r.y0 <= centre <= r.y1 and max(_size(box)) <= 2 * r.size for r in rows
+    )
 
 
 def _sentence_between(

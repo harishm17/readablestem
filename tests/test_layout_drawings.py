@@ -677,6 +677,10 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
             "This is enough to make a billion stars of the Sun.",
             10,
         )
+    # An accent stripe down the callout's side and an answer blank are marks of the box
+    # (filled bars, no formula): neither is a figure.
+    _rect(page, (73, top + 30, 75, top + 120), colour=None, width=0, fill=BLUE)
+    _rect(page, (400, top + 138, 490, top + 139), colour=None, width=0, fill=BLACK)
     _running_text(page, top + 180, 1, start=1)
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
     formulas = _figures(out)
@@ -684,6 +688,52 @@ def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentence
     assert "EXAMPLE 20.1" in _text_of(out)
     assert "found from its density and volume" in _text_of(out)
     assert "enough to make a billion stars" in _text_of(out)
+
+
+def _kept(out: layout.Layout, box) -> bool:
+    """Nothing drawn in `box` is lost: a figure holds it, or the page image is kept."""
+    return any(_holds(f, box) for f in _figures(out)) or 0 in out.kept_pages
+
+
+@pytest.mark.parametrize("drawing", ["circle", "arrows"])
+def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
+    # A worked example whose box also holds a drawing: a circle with a radius labelled r (after
+    # two formulas drawn as outlines), or three force arrows (stroked shafts, filled heads: the
+    # heads alone look like outlined glyphs) and no formula. The box was text with the formulas
+    # as figures, or three unlabelled head-sized figures, and the circle and the shafts were
+    # dropped with no figure, no kept page and no notice.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (72, top, 540, top + 200), colour=None, width=0, fill=(0.91, 0.92, 0.93))
+    _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
+    _label(page, (80, top + 34), "The total mass of the gas is found from its density.", 10)
+    drawn: list[tuple[float, float, float, float]] = []
+    if drawing == "circle":
+        for y in (top + 52, top + 80):
+            for glyph in range(8):
+                x = 100 + 13 * glyph + (4 if glyph >= 4 else 0)
+                shape = page.new_shape()
+                shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+                shape.finish(color=None, fill=BLACK)
+                shape.commit()
+        shape = page.new_shape()
+        shape.draw_circle((430, top + 130), 30)
+        shape.finish(color=BLACK, width=1.2)
+        shape.commit()
+        _path(page, [[(430, top + 130), (460, top + 130)]])
+        _label(page, (440, top + 126), "r", 10)
+        drawn.append((400, top + 100, 460, top + 160))
+    else:
+        for x in (150, 250, 350):
+            _path(page, [[(x, top + 70), (x, top + 130)]], width=1.6)
+            head = [(x - 4, top + 130), (x + 4, top + 130), (x, top + 140)]
+            _path(page, [head], colour=None, fill=BLACK, close=True)
+            drawn.append((x - 1, top + 70, x + 1, top + 130))
+    _running_text(page, top + 230, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert all(_kept(out, box) for box in drawn)
+    assert not any(f.bbox[2] - f.bbox[0] < 12 for f in _figures(out))  # no figure of a head
 
 
 def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
