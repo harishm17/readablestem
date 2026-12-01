@@ -264,3 +264,19 @@ def test_a_record_of_part_of_a_set_registers_no_bar(
         # Named by `--replace-bar`, the request cannot be met and is refused.
         assert _run(tmp_path, "--replace-bar", "pages.not_right")[0] == 2
         assert "can be no release bar" in capsys.readouterr().err
+
+    # A set kept twice: the whole record gives the bar, written once, and the partial one is
+    # left out; two whole records of one set are refused by name.
+    _keep(tmp_path, "two", _order_record("two", "b", v7=95, v6=90))
+    part = _order_record("two", "b", v7=80, v6=70, not_finished=steps)
+    (tmp_path / "order-two-part.json").write_text(json.dumps(part), encoding="utf-8")
+    assert _run(tmp_path, "--replace-bar", "pages.not_right")[0] == 0
+    written = capsys.readouterr().err.splitlines()[0].removeprefix("release bars written: ")
+    assert written.split(", ").count("pages.not_right") == 1
+    assert _bars(tmp_path)["pages.not_right"]["value"] == 5.0
+    again = _order_record("two", "b", v7=96, v6=90)
+    (tmp_path / "order-two-again.json").write_text(json.dumps(again), encoding="utf-8")
+    assert _run(tmp_path, "--replace-bar", "pages.not_right")[0] == 2
+    err = capsys.readouterr().err
+    assert "order-two.json" in err and "order-two-again.json" in err
+    assert _bars(tmp_path)["pages.not_right"]["value"] == 5.0
