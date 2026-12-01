@@ -132,6 +132,20 @@ circumflex in the file, `\hat` against U+02C6, `\tilde` against a combining tild
 as U+02D9 against a letter with its dot composed; each is a pairing miss and fails on
 750c2884 (all four are counted wrong readings there) and passes now.
 
+Review 61 found that dropping every `^`, `~`, mark and modifier also dropped what is no accent: the
+slash through `≠` (NFD gives `=` and the combining long solidus, class 1) and the `~` of "not" (`~p`).
+A reading `a = 0` for the file's `a ≠ 0` was therefore a longer span, a wrong reading left the
+reading-quality rate. `_printed_form` is still NFD first and drops the marks of category Mn, Me, Lm
+and Sk, but keeps a combining mark of class 1 (an overlay: the slash of `≠`, `∉`, `∄`) and a `^` or
+`~` that does not follow a letter or digit (an accent stands after its base; a negation or an
+operator stands on its own). Three rows are added to the existing longer-span test
+(`tests/test_eval_pipeline_document.py`): `≠` read as `\neq` is a pairing miss, `≠` read as `=` is a
+wrong reading, and `~p` read as `p` is a wrong reading; the last two fail on 516a0aee and pass now.
+One reading stays judged wrong though the file spans more, and is accepted: `\hat p` read against
+the file's plain `p` outside the gold piece. The test compares what is printed, and the file prints
+the letter alone there; the miss is on the conservative side of the scorer's own split (a wrong
+reading counted wrong, never a wrong reading counted right).
+
 Replay of the 12 papers on the review 59 branch (`dbg_eq.py w12-r59-final`, seeded as above, $0),
 against `w12-rel-seed03`: one gold equation changes verdict, from pairing miss to asked and wrong
 (1 of 1,096, 0.09%, 95% interval 0.02% to 0.52%, Wilson). The element's text layer there lacks
