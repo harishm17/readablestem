@@ -1624,14 +1624,17 @@ _SPELLED = str.maketrans({0x2217: "*", 0x221A: None, 0x2192: None})
 
 
 def _printed_form(signature: str) -> str:
-    """A signature without what the file's text and the MathML spell differently: accents
-    (combining marks and modifier letters: `\\vec` is a combining arrow before the letter in the
-    text and `→` after it in the MathML), the root sign (the MathML draws a root as a
-    structure) and the asterisk operator, which the MathML writes as `*`."""
+    """A signature without what the file's text and the MathML spell differently, the same on
+    both sides: accents (decomposed first, so a letter with a dot above is the letter and a
+    combining dot; then the combining marks, enclosing marks, modifier letters and modifier
+    symbols go, and so do the `^` and `~` that the MathML spells `\\hat` and `\\tilde` with:
+    `\\vec` is a combining arrow before the letter in the text and `→` after it in the MathML),
+    the root sign (the MathML draws a root as a structure) and the asterisk operator, which
+    the MathML writes as `*`."""
     return "".join(
         ch
-        for ch in signature.translate(_SPELLED)
-        if unicodedata.category(ch) not in ("Mn", "Me", "Lm")
+        for ch in unicodedata.normalize("NFD", signature).translate(_SPELLED)
+        if unicodedata.category(ch) not in ("Mn", "Me", "Lm", "Sk") and ch not in "^~"
     )
 
 

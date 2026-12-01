@@ -148,6 +148,7 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
     # (`v = at (3)`). A reading that is the longer text is still the pairing miss, and so is
     # one of an element with no text layer (a picture of an equation), judged by the reading.
     vat = "<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>"
+    hat = "<mover><mi>p</mi><mo>^</mo></mover><mo>=</mo><mn>3</mn>"
     for mathml, text, latex, miss in (
         (vat, "v = at", "v = a t^2", False),
         ("<mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi>", "F = ma", "F = m a_x", False),
@@ -157,6 +158,12 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
         (vat, "v = at, (3.1)", "(v = a t)", False),
         (star, "", "(R_{*,2})", True),
         (star, "(R\u2217,2)", "(R_{*,2})", True),  # the file spells the asterisk as an operator
+        # the accents of the reading (`^`, `~`, a dot above) and of the file (combining marks,
+        # spacing marks, a letter composed with its dot) are spelled alike on both sides
+        (hat, "(p\u0302 = 3)", r"(\hat{p} = 3)", True),
+        (hat, "(p\u02c6 = 3)", r"(\hat{p} = 3)", True),
+        (hat.replace("^", "~"), "(p\u0303 = 3)", r"(\tilde{p} = 3)", True),
+        (hat.replace("^", "\u02d9").replace("p", "x"), "(\u1e8b = 3)", r"(\dot{x} = 3)", True),
     ):
         gold = [equation("p-1", 0, f'<math display="block">{mathml}</math>', "block")]
         item = page(gold, [element(0, text)], {"p1-e0": eq_fix("p1-e0", latex)})
