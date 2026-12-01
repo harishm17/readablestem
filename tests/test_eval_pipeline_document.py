@@ -149,6 +149,7 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
     # one of an element with no text layer (a picture of an equation), judged by the reading.
     vat = "<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>"
     hat = "<mover><mi>p</mi><mo>^</mo></mover><mo>=</mo><mn>3</mn>"
+    x3 = "<mi>x</mi><mo>=</mo><mn>3</mn><mo>+</mo><mi>y</mi>"
     for mathml, text, latex, miss in (
         (vat, "v = at", "v = a t^2", False),
         ("<mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi>", "F = ma", "F = m a_x", False),
@@ -164,6 +165,11 @@ def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_w
         (hat, "(p\u02c6 = 3)", r"(\hat{p} = 3)", True),
         (hat.replace("^", "~"), "(p\u0303 = 3)", r"(\tilde{p} = 3)", True),
         (hat.replace("^", "\u02d9").replace("p", "x"), "(\u1e8b = 3)", r"(\dot{x} = 3)", True),
+        # a negation is no accent: a reading that drops the slash of the file's `\u2260` or the
+        # `~` of its "not" is a wrong reading, not a longer span
+        (x3, "(a \u2260 0, x = 3 + y) for all b", r"(a \neq 0, x = 3 + y)", True),
+        (x3, "(a \u2260 0, x = 3 + y) for all b", r"(a = 0, x = 3 + y)", False),
+        (x3, "(~p, x = 3 + y) for all b", r"(p, x = 3 + y)", False),
     ):
         gold = [equation("p-1", 0, f'<math display="block">{mathml}</math>', "block")]
         item = page(gold, [element(0, text)], {"p1-e0": eq_fix("p1-e0", latex)})
