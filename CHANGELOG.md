@@ -1,5 +1,41 @@
 # Changelog
 
+## Pipeline 0.5.26, render 11 (2026-12-01)
+
+- `PIPELINE_VERSION` is 0.5.26 and `RENDER_VERSION` stays 11. A shaded textbook box of
+  sentences is text again where it was one figure with its sentences as labels (O-499, the
+  entry below, narrowed by reviews 57 to 62): its formulas drawn as outlines are figures of their
+  own, an icon is a small figure, and the box leaves out only a list bullet, an underline that
+  `baseline_rules` names and a rule under its heading. Figures and page text change on 17 PDFs of
+  286, so the page-order requests of the changed pages change, and their answers were recorded
+  again ($0.09 for 125 pages of 7 textbooks on `layout-dev-1`, $0.11 for 627 corpus answers); no
+  profile row changes. The equation scorer pairs across floats (pairing version 2), and a release
+  bar is written under version 7 of the reading-order scorer, a bar for each held-out set (the
+  entries below).
+- On held-out pages (`layout-heldout-1`, answers replayed, $0), in the page a student is given:
+  every figure as at 0.5.25. By version 7, 187 of 247 pages right (75.7%, 95% interval 70.0 to
+  80.6), 138 with no fault (55.9%, 49.6 to 61.9), 16 of 49 documents with every gold page right;
+  by version 6, 199 and 146. `eval ledger --for-release` passed against the 0.5.20 bars, and the
+  three bars were then written again from this run under version 7 (at most 60 of 247 pages not
+  right, at least 16 of 49 documents, at most 13 of 247 with furniture).
+- `layout-heldout-2` was scored whole for the first time (live, at most $0.91 at list price for
+  903 page orders, cap $3.50): 44 of its 45 documents (1 is longer than a job may be), none set
+  apart. By version 7, 130 of 174 pages right (74.7%, 67.8 to 80.6), 85 with no fault (48.9%,
+  41.5 to 56.2), 20 of 44 documents; by version 6, 131 and 93. It has no release bar yet: on one
+  document the page-type step stopped twice on its work budget, and the ledger writes no bar
+  from a record with a step stopped early. Its record says the tree was not clean: the only
+  uncommitted change was the first set's record, written by the run before it.
+- On `layout-dev-1` (answers recorded at 0.5.26, every gold page scored): 213 of 267 pages right
+  by version 7 (203 at 0.5.25), 159 with no fault (155); 10 pages made right and none made wrong;
+  blocks lost in the page a student is given 55 (98). By version 6, 202 and 150. On the corpus: 57
+  of 68 pages right by version 7 and 63 by version 6, r17 and r18 measured for the first time;
+  no page changes. Decisions on the corpus: 93 on 124 pages of 49 uploads; the 47 uploads of
+  0.5.25 ask for the same 72. Equations on the 12 development papers (replay, $0): 882 of 999
+  paired right and accepted, 5 wrong and accepted, 36 pairing misses. The headings and local
+  tables reports and olmOCR-Bench (model order replayed; 1 answer of 558 missed, on a page whose
+  request changed) are unchanged. [docs/eval.md](docs/eval.md) "The release of 2026-12-01
+  (pipeline 0.5.26)".
+
 ## Unreleased: release bars under the current scorer, and a bar for each held-out set
 
 - `eval ledger --replace-bar` and `--register-bars` write a reading-order bar from the figures
@@ -43,14 +79,12 @@
   in a box) and 25 on 11 (figures of outlined formulas); 19 of them are still figures (2, 6
   and 11), measured and not built: the box holds stroke lines of its own or is mixed with a
   real diagram.
-- On `layout-dev-1` (answers replayed, $0) by version 7: 213 of 267 pages right (203), 156 with
-  no fault (155); lost blocks 55 of 98 on the page a student is given; 10 pages become right
-  and none is made wrong. Two pages lose their faultless mark (calculus page 2, algebra
-  page 16 in the elements): Definition 2.3's text became paragraphs split by formula figures.
-  Not met: 70 recorded page-order answers are missed in 7 textbooks (the requests list the
-  changed text), so those documents' 77 gold pages are scored apart, as the page order's rules
-  alone. On the corpus: no page changes; `r16_openstax_physics_ch4_end` is newly apart (10
-  answers missed on its pages 6 and 7), which moves its 3 gold pages out of the headline table.
+- On `layout-dev-1` by version 7, with the answers of the changed pages recorded again at
+  0.5.26: 213 of 267 pages right (203), 159 with no fault (155); lost blocks 55 of 98 on the page
+  a student is given; 10 pages become right and none is made wrong. In the elements one page
+  loses its faultless mark (algebra page 16): Definition 2.3's text became paragraphs split by
+  formula figures. On the corpus no page changes. (Before the answers were recorded again, 70
+  answers were missed in 7 textbooks and r16 was set apart; the release above records them.)
 - Hashes against 47d761c0 (1,075 compared, 55 differ): 17 PDFs of the 286 change their layout
   (7 textbooks of `layout-dev-1`, 6 development pages, 2 of the smoke bundle and the site
   example, `r16_openstax_physics_ch4_end`, `r21_infographic_orcid`) and 4 entries of the replayed
@@ -58,8 +92,8 @@
   PDFs 55 figures stop matching and 69 appear (the formulas of boxes are figures of their own;
   the text of boxes is text). Lost-text probe (gold blocks the elements hold that the student page
   loses, 10 textbooks): 55 before, 20 after.
-- `PIPELINE_VERSION` is not raised: a bump is owed when this goes live (figures and page text
-  change on the pages above), and the page order answers are to be recorded again then.
+- Released in pipeline 0.5.26 (above), with the page-order answers of the changed pages
+  recorded again.
 
 ## Pipeline 0.5.25, render 11 (2026-11-29)
 

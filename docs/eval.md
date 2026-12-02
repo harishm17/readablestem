@@ -43,7 +43,7 @@ The committed development-set reports (checked against the files by `tests/test_
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-11-29 | 0.5.25 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-01 | 0.5.26 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
 | `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
 
@@ -5557,6 +5557,95 @@ not count lost blocks, so this is not new, and it is the largest gap version 7 s
 recorded answers as 0.5.24's, so what moved is the code alone; three pages more read right is
 no measured gain against that sample. The second set's figure is of 17 papers, and none of its
 books or course handouts. No page of either held-out set was looked at.
+
+## The release of 2026-12-01 (pipeline 0.5.26)
+
+Pipeline 0.5.26 changes what a shaded textbook box of sentences becomes (O-499,
+[layout.md](layout.md), "A box of text with an icon or with formulas drawn as outlines"). Such a
+box was one figure, its sentences the figure's labels, so the student page lost them; it is now
+text, its formulas drawn as outlines are figures of their own, and it leaves out only a list
+bullet, an underline that `baseline_rules` names, and a rule under its heading. Reviews 57 to 62
+narrowed those three marks to what the 11 real boxes of 286 documents show; 10 of the 11 stay
+text and the infographic stays one figure. Figures and page text change on 17 PDFs of the 286, so
+the page-order requests of the changed pages change and their answers were recorded again before
+the records were made (`layout-dev-1`: 125 pages of 7 textbooks in 167 calls, $0.09 of a $0.60
+cap; the corpus: 627 answers of r16, r17, r18 and r21, none dropped, $0.11 of $0.50).
+No profile row changes. The equation scorer pairs across floats (pairing version 2,
+[eval-equation-unpaired.md](eval-equation-unpaired.md)), and `eval ledger` writes a release bar
+under the current reading-order scorer and a bar for each held-out set. Measured on the release
+branch, every record on a clean tree:
+
+- **Reading order, development.** `data/eval/order-layout-dev-1.json`, every gold page scored: by
+  version 7, 213 of 267 pages right (79.8%, 95% interval 74.6 to 84.2; 203 at 0.5.25, 76.0%
+  [70.6, 80.8]) and 159 faultless (155); by version 6, 202 and 150. 10 pages are made right, 4
+  more are faultless, and none is made wrong. Blocks lost in the page a student is given: 55
+  (98 at 0.5.25), against 32 in the elements (32). In the elements one page loses its faultless
+  mark (algebra page 16: a definition's text is now paragraphs split by its formula figures).
+- **Reading order, corpus.** `data/eval/order-corpus.json`: 57 of 68 pages right by version 7
+  and 63 by version 6; `r17` and `r18` are measured for the first time (6 pages), and 11 uploads
+  still lack answers, as at 0.5.25. No page changes.
+- **Decisions.** `data/eval/burden-corpus.json`: 93 required decisions on 124 pages of 49
+  uploads. The 47 uploads of 0.5.25 ask for the same 72 (r16's element numbers move with its
+  boxes, and one of its decisions from band 4 to band 2); `r17` and `r18` add 14 and 7. The
+  command does not judge the bar when the uploads differ (47 then, 49 now); checked by hand on the
+  47, it is met.
+- **Equations.** On the 12 development papers (replay, $0, n = 1,096 gold equations, 999
+  paired): 882 right and accepted, 5 wrong and accepted, 60 asked and right, 16 asked and wrong,
+  36 pairing misses (3.6%, interval 2.6 to 5.0), 97 never paired.
+- **Lost text.** Gold blocks the elements hold that the student page loses, on the 10
+  textbooks of `layout-dev-1`: 55 at 0.5.25, 20 now.
+- **Headings, local tables and olmOCR-Bench.** Re-made at 0.5.26 with every score as before
+  (`latest-headings.json`, `latest-tables-local.json`; olmOCR-Bench with the model's page order
+  replayed from its recording, $0, 557 answers applied and 1 missed on a page whose request
+  changed: multi-column 77.5, headers and footers 84.0, tiny text 65.1, tables 70.6, baseline
+  100.0).
+- **The held-out run, `layout-heldout-1`.** Once (`eval order --set layout-heldout-1
+  --for-release --model-order --live --max-usd 1.6` on the clean release branch at `eceeac92`).
+  Every one of the 1,013 page orders was in the recording, so it paid $0; 26 answers failed the
+  check and kept the rules. Every figure is as at 0.5.25:
+
+  | | 0.5.26, version 7 | 0.5.26, version 6 | 0.5.25, version 6 |
+  |---|---|---|---|
+  | pages right, of 247 | 187 | 199 | 199 |
+  | pages with no fault | 138 | 146 | 146 |
+  | documents with every gold page right, of 49 | 16 | 22 | 22 |
+  | pages with furniture read aloud | 13 | 13 | 13 |
+  | pages with a paragraph cut | 37 | 36 | 36 |
+  | pages with paragraphs run together | 28 | 28 | 28 |
+
+  By version 7: pages right 75.7% [70.0, 80.6], faultless 55.9% [49.6, 61.9]. `eval ledger
+  --for-release` passed against the 0.5.20 bars (version 6). The three bars were then written again
+  from this run under version 7 (`eval ledger --replace-bar ... --bar-set layout-heldout-1`): at
+  most 24.3 of 100 pages not right (60 of 247), at least 32.7% of documents (16 of 49), at most
+  5.3 of 100 pages with furniture (13 of 247), each held as measured, so one page worse fails the
+  next release.
+- **The first whole scoring of `layout-heldout-2`.** Once (`eval order --set layout-heldout-2
+  --for-release --model-order --live --max-usd 3.5` at `eceeac92`). It asked 903 page orders,
+  at most $0.91 at list price; 26 answers failed the check. 44 of the 45 documents were scored (1
+  is longer than a job may be, as 2 of the first set) and none was set apart. By version 7: 130
+  of 174 pages right (74.7% [67.8, 80.6]), 85 faultless (48.9% [41.5, 56.2]), 20 of 44 documents,
+  furniture on 4 pages, a paragraph cut on 31, paragraphs run together on 31; by version 6, 131
+  and 93 (75.3% [68.4, 81.1], 53.4% [46.0, 60.7]), 19 of 44 documents. Its record says the tree
+  was not clean: the only uncommitted change when it started was the first set's record and run
+  list, written by the run before it and committed just after (`9100d94d`); no source had changed.
+  The ledger wrote no bar from it: on one document the page-type step stopped twice on its work
+  budget, and a record with a step stopped early is a figure of part of the set, which is never
+  written as a bar.
+
+**Open after this release.** `layout-heldout-2` owes its first bars, from a run with no step
+stopped early (or a decision that a page-type stop on its budget, which production makes too,
+measures the set whole). The key-terms edge test (O-496) is still owed. 20 gold blocks on the
+textbook pages are still lost in the student page that the elements hold (O-499). Reviews 57 to
+62 left a small drawing in a line of text read as a figure of its own (O-503), three right
+readings with an accent that the equation scorer counts wrong (O-504), the teal formula color
+(O-505) and the drawing in a box that is not a box of text (O-506).
+
+**What these numbers do not show.** The first set's run is the same 247 pages with the same
+recorded answers as 0.5.25's, and no figure moved. The second set's first whole figure is one
+sample of 174 pages; its intervals are wide, and it has no earlier whole figure to be held
+against. The box rule was shaped on 11 real boxes; a made-up box can still lose a mark a person
+reads, each the way ordinary paragraphs lose it ([layout.md](layout.md)). No page of either
+held-out set was looked at.
 
 ## What the numbers do not show
 
