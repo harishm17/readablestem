@@ -2724,7 +2724,9 @@ From top to bottom:
    line: its hidden text that was not used is said on it, and only the first page of a
    group has "Decide it"; the others say "It is decided together with page 2."
    A paragraph or list item flagged `rtl_text` or `option_labels` has a decision of its own
-   (`notices.text_decisions`, reason `text.rtl_order` or `text.option_labels`): its notice is
+   (`notices.text_decisions`, reason `text.rtl_order` or `text.option_labels`; a paragraph or
+   list item whose words the finished page lacks has `text.not_on_page` the same way,
+   `notices.not_on_page_decisions`): its notice is
    derived from that decision while it waits and is gone once it is made, so the job is
    "Needs your decisions" and then "Ready to post" like any other. Its review card shows the
    words as the PDF gives them (`dir="auto"`, the element's `lang`) and "Looks right"; a

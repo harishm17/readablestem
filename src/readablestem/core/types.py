@@ -983,6 +983,7 @@ NOTICE_CODES = frozenset(
         "attachments_not_converted",  # files attached to the PDF, not converted
         "option_labels",  # answer options (A, B, C) that run together in one paragraph or item
         "rtl_text",  # right-to-left words, in the order the PDF gives them
+        "text_not_on_page",  # a paragraph or list item whose words the finished page lacks
         # Hidden text and page types (pipeline.page_type, docs/layout.md "Hidden text
         # and page types"). The first four have a decision: the page's (or region's)
         # FAILED figure fix with the same reason, grouped by reason.

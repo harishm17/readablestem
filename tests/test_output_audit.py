@@ -19,6 +19,8 @@ from readablestem.core.types import (
 from readablestem.eval import outputs
 from readablestem.eval.measure import Converted
 from readablestem.pipeline import export_docx, output_audit
+from readablestem.pipeline.assemble import render_html
+from readablestem.pipeline.notices import not_on_page_decisions
 from readablestem.pipeline.output_audit import CODES, Facts
 
 # A 1 x 1 picture.
@@ -287,3 +289,39 @@ def test_the_pictures_report_counts_what_was_not_converted_and_reads_the_truth_l
     truth_counts = metrics["truth"]
     assert (truth_counts["pen"], truth_counts["not_pen"], truth_counts["unlabeled"]) == (1, 1, 0)
     assert "as something else 1" in capsys.readouterr().out
+
+
+def test_words_of_a_paragraph_that_its_place_lacks_are_one_count_and_then_one_decision():
+    # The page has the paragraph's place and not its sentence: the id alone is not enough.
+    box = (0, 0, 10, 10)
+    elements = [
+        Element(id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=box, order=0, text=text)
+        for text in ("Every cart on the slope reaches the bottom with the same speed.",)
+    ] + [
+        Element(id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=box, order=1, text="Second one."),
+    ]
+
+    def page(first: str) -> str:
+        return render_html(
+            title="Slope",
+            lang="en",
+            elements=[elements[0].model_copy(update={"text": first}), elements[1]],
+            fixes=[],
+            crops={},
+        )
+
+    held = output_audit.held_words(elements, [])
+    cut = output_audit.read_html(page("Every cart."))
+
+    assert output_audit.text_off_page(cut, held) == ["p1-e0"]
+    assert (
+        output_audit.text_off_page(output_audit.read_html(page(elements[0].text or "")), held) == []
+    )
+
+    # One review decision, on the paragraph, accounts for it: the check does not ask again.
+    (fix,) = not_on_page_decisions(["p1-e0"], elements, {})
+    assert (fix.element_id, fix.review, fix.pending) == ("p1-e0", "required", True)
+    asked = render_html(title="Slope", lang="en", elements=elements, fixes=[fix], crops={})
+    built = output_audit.read_html(asked)
+    assert output_audit.text_off_page(built, output_audit.held_words(elements, [fix])) == []
+    assert "same speed" in built.text
