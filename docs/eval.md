@@ -5603,7 +5603,13 @@ release head:
   report is the review 61 replay's to the last figure (0 of 146 differ).
 - **Lost text.** Gold blocks the elements hold that the student page loses, on the 10
   textbooks of `layout-dev-1` (`lost_probe.py`, answers replayed, on the release head): 55 at
-  0.5.25, 20 now.
+  0.5.25, 20 now. A later look (2026-12-02) found none of the 20 lost between the elements and
+  the page. Of the 23 blocks scorer version 7 counts as lost only in the student page across the
+  60 documents, 13 are labels of a figure that the rules made the text part of, shown with no
+  description because the replay refuses the figure step; about 10 are words the page holds
+  that the scorer reads apart (it joins text nodes with spaces, so a subscript splits a word,
+  and a definition list's term and description are separate blocks). So the probe counts
+  figure absorption and a scorer split, not a drop at output.
 - **Headings, local tables and olmOCR-Bench.** Re-made at 0.5.26 with every score as before
   (`latest-headings.json`, `latest-tables-local.json`; olmOCR-Bench with the model's page order
   replayed from its recording, $0, 557 answers applied and 1 missed on a page whose request
