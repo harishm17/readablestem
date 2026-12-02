@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.25",
- "commit": "6eb79469ef420afa28e30dba056798e7f7dcad12",
+ "pipeline_version": "0.5.26",
+ "commit": "9fabfa95bece9391aeeaafd38769ace4d011fb15",
  "provenance": {
-  "commit": "6eb79469ef420afa28e30dba056798e7f7dcad12",
+  "commit": "9fabfa95bece9391aeeaafd38769ace4d011fb15",
   "clean": true,
-  "pipeline_version": "0.5.25",
+  "pipeline_version": "0.5.26",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -36,7 +36,7 @@
  "not_finished": [],
  "metrics": {
   "uploads": {
-   "measured": 47,
+   "measured": 49,
    "answers_missing": {
     "r01_syllabus_16851": 14,
     "r02_syllabus_21l704": 4,
@@ -52,10 +52,8 @@
     "r12_exam_900sc": 12,
     "r13_exam_3044": 8,
     "r14_exam_513": 4,
-    "r17_arxiv_ligo": 16,
-    "r18_arxiv_opt": 12,
-    "w_exam_5111": 18,
-    "w_exam_5111+exam": 18,
+    "w_exam_5111": 20,
+    "w_exam_5111+exam": 20,
     "w_lecture_5111": 16,
     "w_lecture_560": 10,
     "w_mixed_slides+image_pages": 10,
@@ -67,44 +65,44 @@
    },
    "not_measured": []
   },
-  "pages": 110,
-  "decisions": 72,
-  "per_page": 0.6545,
+  "pages": 124,
+  "decisions": 93,
+  "per_page": 0.75,
   "document": {
    "p50": 0.0,
    "p95": 4.5,
-   "mean": 0.7238,
+   "mean": 0.7537,
    "max": 8.0
   },
   "page": {
    "p50": 0,
    "p95": 4,
-   "mean": 0.6545,
+   "mean": 0.75,
    "max": 9,
-   "none": 0.7182
+   "none": 0.6694
   },
   "kinds": {
    "dense_math": {
-    "pages": 2,
-    "documents": 2,
-    "decisions": 10,
-    "per_page": 5.0,
+    "pages": 5,
+    "documents": 4,
+    "decisions": 18,
+    "per_page": 3.6,
     "page": {
-     "p50": 1,
+     "p50": 3,
      "p95": 9,
-     "mean": 5.0,
+     "mean": 3.6,
      "max": 9
     }
    },
    "figure": {
-    "pages": 20,
-    "documents": 7,
-    "decisions": 20,
-    "per_page": 1.0,
+    "pages": 26,
+    "documents": 9,
+    "decisions": 27,
+    "per_page": 1.0385,
     "page": {
      "p50": 1,
      "p95": 3,
-     "mean": 1.0,
+     "mean": 1.0385,
      "max": 3
     }
    },
@@ -133,153 +131,186 @@
     }
    },
    "table": {
-    "pages": 20,
-    "documents": 16,
-    "decisions": 8,
-    "per_page": 0.4,
+    "pages": 21,
+    "documents": 17,
+    "decisions": 9,
+    "per_page": 0.4286,
     "page": {
      "p50": 0,
      "p95": 2,
-     "mean": 0.4,
+     "mean": 0.4286,
      "max": 4
     }
    },
    "typical": {
-    "pages": 49,
-    "documents": 29,
-    "decisions": 14,
-    "per_page": 0.2857,
+    "pages": 53,
+    "documents": 31,
+    "decisions": 19,
+    "per_page": 0.3585,
     "page": {
      "p50": 0,
      "p95": 2,
-     "mean": 0.2857,
+     "mean": 0.3585,
      "max": 5
     }
    }
   },
   "items": {
+   "equation": 39,
    "figure": 29,
-   "equation": 19,
    "paragraph": 12,
    "heading": 6,
-   "list_item": 3,
-   "table": 3
+   "table": 4,
+   "list_item": 3
   },
   "reasons": {
    "below_accept": {
-    "decisions": 14,
-    "per_100_pages": 12.73
+    "decisions": 16,
+    "per_100_pages": 12.9
+   },
+   "sign_mismatch": {
+    "decisions": 8,
+    "per_100_pages": 6.45
    },
    "text.rtl_order": {
     "decisions": 8,
-    "per_100_pages": 7.27
+    "per_100_pages": 6.45
    },
    "decoration_unproven": {
     "decisions": 6,
-    "per_100_pages": 5.45
+    "per_100_pages": 4.84
    },
    "heading.weak_evidence": {
     "decisions": 6,
-    "per_100_pages": 5.45
+    "per_100_pages": 4.84
    },
    "low_confidence": {
     "decisions": 6,
-    "per_100_pages": 5.45
+    "per_100_pages": 4.84
    },
    "glyph_style_mismatch": {
     "decisions": 5,
-    "per_100_pages": 4.55
+    "per_100_pages": 4.03
+   },
+   "not_equation": {
+    "decisions": 5,
+    "per_100_pages": 4.03
+   },
+   "symbol_mismatch": {
+    "decisions": 5,
+    "per_100_pages": 4.03
    },
    "heading.sentence_like": {
     "decisions": 4,
-    "per_100_pages": 3.64
+    "per_100_pages": 3.23
    },
    "image_page": {
     "decisions": 4,
-    "per_100_pages": 3.64
+    "per_100_pages": 3.23
    },
    "long_description_unsure": {
     "decisions": 4,
-    "per_100_pages": 3.64
+    "per_100_pages": 3.23
    },
    "maths_checked": {
     "decisions": 4,
-    "per_100_pages": 3.64
-   },
-   "symbol_mismatch": {
-    "decisions": 4,
-    "per_100_pages": 3.64
+    "per_100_pages": 3.23
    },
    "unread_page": {
     "decisions": 4,
-    "per_100_pages": 3.64
+    "per_100_pages": 3.23
    },
    "numbers_not_a_table": {
     "decisions": 3,
-    "per_100_pages": 2.73
+    "per_100_pages": 2.42
    },
    "text.option_labels": {
     "decisions": 3,
-    "per_100_pages": 2.73
+    "per_100_pages": 2.42
+   },
+   "half_fraction": {
+    "decisions": 2,
+    "per_100_pages": 1.61
+   },
+   "handwriting_on_page": {
+    "decisions": 2,
+    "per_100_pages": 1.61
    },
    "heading.level_repaired": {
     "decisions": 2,
-    "per_100_pages": 1.82
+    "per_100_pages": 1.61
    },
    "heading.repeated_label": {
     "decisions": 2,
-    "per_100_pages": 1.82
+    "per_100_pages": 1.61
    },
    "no_headers": {
     "decisions": 2,
-    "per_100_pages": 1.82
+    "per_100_pages": 1.61
+   },
+   "text_layer_mismatch": {
+    "decisions": 2,
+    "per_100_pages": 1.61
    },
    "too_long": {
     "decisions": 2,
-    "per_100_pages": 1.82
+    "per_100_pages": 1.61
+   },
+   "accent_mismatch": {
+    "decisions": 1,
+    "per_100_pages": 0.81
+   },
+   "box_ends": {
+    "decisions": 1,
+    "per_100_pages": 0.81
    },
    "empty": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
    },
    "flag_policy": {
     "decisions": 1,
-    "per_100_pages": 0.91
-   },
-   "handwriting_on_page": {
-    "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
    },
    "invalid_latex": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
    },
-   "not_equation": {
+   "no_text_layer": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
+   },
+   "number_mismatch": {
+    "decisions": 1,
+    "per_100_pages": 0.81
    },
    "omitted_region": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
    },
-   "sign_mismatch": {
+   "row_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
+   },
+   "spans_differ": {
+    "decisions": 1,
+    "per_100_pages": 0.81
    },
    "style_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
    },
    "unknown_command": {
     "decisions": 1,
-    "per_100_pages": 0.91
+    "per_100_pages": 0.81
    }
   },
   "not_compared": {
-   "equations": 93,
-   "tables_with_math": 1,
+   "equations": 161,
+   "tables_with_math": 4,
    "causes": {
-    "equation.not_compared:no_usable_characters": 2
+    "equation.not_compared:no_characters": 1,
+    "equation.not_compared:no_usable_characters": 3
    }
   },
   "documents": [
@@ -502,6 +533,87 @@
     "optional": []
    },
    {
+    "upload": "r17_arxiv_ligo",
+    "pages": 8,
+    "decisions": 14,
+    "per_page": 1.75,
+    "asked": [
+     [
+      "p1-e0",
+      1
+     ],
+     [
+      "p1-e13",
+      1
+     ],
+     [
+      "p3-e2",
+      2
+     ],
+     [
+      "p3-e9",
+      2
+     ],
+     [
+      "p3-e10",
+      2
+     ],
+     [
+      "p4-e3",
+      4
+     ],
+     [
+      "p4-e5",
+      4
+     ],
+     [
+      "p5-e1",
+      2
+     ],
+     [
+      "p6-e3",
+      2
+     ],
+     [
+      "p7-e10",
+      2
+     ],
+     [
+      "p7-e12",
+      2
+     ],
+     [
+      "p7-e28",
+      2
+     ],
+     [
+      "p8-e1",
+      2
+     ],
+     [
+      "p8-e6",
+      2
+     ]
+    ],
+    "optional": [
+     "p1-e10",
+     "p2-e0",
+     "p2-e2",
+     "p3-e6",
+     "p3-e8",
+     "p4-e0",
+     "p5-e3",
+     "p5-e7",
+     "p6-e14",
+     "p6-e4",
+     "p7-e11",
+     "p7-e13",
+     "p7-e24",
+     "p8-e11",
+     "p8-e9"
+    ]
+   },
+   {
     "upload": "w_handwritten_6006+image_pages",
     "pages": 4,
     "decisions": 5,
@@ -566,12 +678,12 @@
       4
      ],
      [
-      "p6-e13",
+      "p6-e14",
       2
      ],
      [
-      "p7-e2",
-      4
+      "p7-e3",
+      2
      ],
      [
       "p8-e1",
@@ -597,10 +709,64 @@
      "p4-e12",
      "p5-e4",
      "p6-e11",
-     "p7-e10",
-     "p7-e12",
+     "p7-e11",
+     "p7-e13",
      "p8-e0",
      "p9-e2"
+    ]
+   },
+   {
+    "upload": "r18_arxiv_opt",
+    "pages": 6,
+    "decisions": 7,
+    "per_page": 1.1667,
+    "asked": [
+     [
+      "p1-e15",
+      1
+     ],
+     [
+      "p1-e17",
+      1
+     ],
+     [
+      "p2-e1",
+      4
+     ],
+     [
+      "p2-e17",
+      2
+     ],
+     [
+      "p2-e24",
+      1
+     ],
+     [
+      "p2-e26",
+      2
+     ],
+     [
+      "p6-e0",
+      2
+     ]
+    ],
+    "optional": [
+     "p1-e4",
+     "p1-e7",
+     "p1-e9",
+     "p2-e10",
+     "p2-e11",
+     "p2-e16",
+     "p2-e30",
+     "p2-e6",
+     "p2-e7",
+     "p3-e12",
+     "p3-e7",
+     "p3-e8",
+     "p4-e0",
+     "p4-e7",
+     "p4-e9",
+     "p5-e5"
     ]
    },
    {

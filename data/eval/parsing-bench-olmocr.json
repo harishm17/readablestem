@@ -17,12 +17,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.25",
- "commit": "fed9269ba8d7a15d4c412dd81ac50e973e4f8a4d",
+ "pipeline_version": "0.5.26",
+ "commit": "d8f3becdda2b4a3159615ce529fd07eee6da20b8",
  "provenance": {
-  "commit": "fed9269ba8d7a15d4c412dd81ac50e973e4f8a4d",
+  "commit": "d8f3becdda2b4a3159615ce529fd07eee6da20b8",
   "clean": true,
-  "pipeline_version": "0.5.25",
+  "pipeline_version": "0.5.26",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -50,10 +50,10 @@
    "on": true,
    "documents": 747,
    "pages_asked": 589,
-   "answered": 558,
-   "missed": 0,
+   "answered": 557,
+   "missed": 1,
    "failed": 31,
-   "applied_pages": 558,
+   "applied_pages": 557,
    "answered_live": 0,
    "usd": 0.0
   },
@@ -79,12 +79,12 @@
   "pages_that_asked_a_model": 598,
   "requests_refused_by_step": {
    "equation": 2814,
-   "figure": 1144,
+   "figure": 1142,
    "image_page": 264,
    "table": 530
   },
   "stopped_early": 0,
-  "seconds_median": 5.51
+  "seconds_median": 5.52
  },
  "metrics": {
   "multi_column": {

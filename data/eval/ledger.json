@@ -1,6 +1,6 @@
 {
- "date": "2026-11-29",
- "pipeline_version": "0.5.25",
+ "date": "2026-12-01",
+ "pipeline_version": "0.5.26",
  "profile": {
   "name": "production",
   "sha256": "4e6db211ccc1c3326f5a00ecdd25283f9c15cf9ea0948b970bff2b5729308de4",
@@ -11,11 +11,11 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "commit": "7db656533311afff17d0965306585cd7bb208866",
+ "commit": "ab51653a267356bdbe7c9c9f7c36231a29c3003f",
  "provenance": {
-  "commit": "7db656533311afff17d0965306585cd7bb208866",
+  "commit": "ab51653a267356bdbe7c9c9f7c36231a29c3003f",
   "clean": true,
-  "pipeline_version": "0.5.25",
+  "pipeline_version": "0.5.26",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -24,7 +24,7 @@
    "fonts": "fonts-liberation=1:2.1.5-3build1 fonts-noto-core=20201225-2build1"
   }
  },
- "release": "0.5.25+4e6db211ccc1",
+ "release": "0.5.26+4e6db211ccc1",
  "level": 0.95,
  "rows": [
   {
@@ -34,7 +34,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": 1,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "the page audit over held-out whole documents, with a hand-read sample of the pages it passed",
    "measured": []
   },
@@ -45,7 +45,7 @@
    "unit": "%",
    "better": "higher",
    "goal": 90,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "the same run as the row above",
    "measured": []
   },
@@ -56,23 +56,24 @@
    "unit": "median",
    "better": "lower",
    "goal": 1,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval burden` on a replay of held-out whole documents",
    "measured": [
     {
      "value": 0.0,
-     "bound": 0.0,
-     "n": 47,
-     "counts": "47 documents",
+     "bound": 0.1667,
+     "n": 49,
+     "counts": "49 documents",
      "set": "corpus",
      "set_sha256": "84a76a99c535293f452328bd3c7d17745a8be1859e24005be724f23157141bc0",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "burden-corpus.json",
      "stopped_early": 0,
-     "set_apart": 26,
+     "set_apart": 24,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -83,7 +84,7 @@
    "unit": "ratio",
    "better": "lower",
    "goal": 2,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "every doubt flag on held-out whole documents judged true or false",
    "measured": []
   },
@@ -94,7 +95,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a seeded sample of at least 40 passed pages, read against the page",
    "measured": []
   },
@@ -105,83 +106,89 @@
    "unit": "per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": {
-    "value": 22.672064777327936,
-    "set": "layout-heldout-1",
-    "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
-    "release": "0.5.20+ae2c92fb65cf",
-    "date": "2026-11-25",
-    "scorer": 6
-   },
+   "release_bars": [
+    {
+     "value": 24.291497975708502,
+     "set": "layout-heldout-1",
+     "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
+     "release": "0.5.26+4e6db211ccc1",
+     "date": "2026-12-01",
+     "scorer": 7
+    }
+   ],
    "owed": "`eval order --for-release` on the held-out layout set, once, when the reader is ported",
    "measured": [
     {
-     "value": 19.4331983805668,
-     "bound": 24.044048127006945,
-     "k": 48,
+     "value": 24.291497975708502,
+     "bound": 29.20087964440956,
+     "k": 60,
      "n": 247,
-     "counts": "48 of 247 pages",
-     "scorer": 6,
+     "counts": "60 of 247 pages",
+     "scorer": 7,
      "set": "layout-heldout-1",
      "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
      "label": "held-out",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-heldout-1.json",
      "stopped_early": 0,
      "set_apart": 0,
      "goal_bar": "",
-     "release_bar": "met"
+     "release_bar": "met",
+     "bar": 24.291497975708502
     },
     {
-     "value": 25.31645569620253,
-     "bound": 34.62378233018193,
-     "k": 20,
-     "n": 79,
-     "counts": "20 of 79 pages",
-     "scorer": 6,
+     "value": 25.28735632183908,
+     "bound": 31.28903636145558,
+     "k": 44,
+     "n": 174,
+     "counts": "44 of 174 pages",
+     "scorer": 7,
      "set": "layout-heldout-2",
      "set_sha256": "44df5c5673b4f1daaa9fd0b5a909077199510b20739657f808a8a3e472e0b0c6",
      "label": "held-out",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-heldout-2.json",
      "stopped_early": 2,
-     "set_apart": 27,
+     "set_apart": 0,
      "goal_bar": "",
-     "release_bar": "not judged: the bar is of another set"
+     "release_bar": "not judged: the row has no bar on this set",
+     "bar": null
     },
     {
-     "value": 6.451612903225806,
-     "bound": 14.158343732784218,
-     "k": 4,
-     "n": 62,
-     "counts": "4 of 62 pages",
-     "scorer": 6,
+     "value": 16.176470588235293,
+     "bound": 25.352527199056507,
+     "k": 11,
+     "n": 68,
+     "counts": "11 of 68 pages",
+     "scorer": 7,
      "set": "corpus",
      "set_sha256": "be00b35e6e4645a7bd115711ae909fc51dd0b7b14e8760cf3cf8566d31479bb0",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-corpus.json",
      "stopped_early": 0,
-     "set_apart": 13,
+     "set_apart": 11,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     },
     {
-     "value": 26.96629213483146,
-     "bound": 31.799396113550227,
-     "k": 72,
+     "value": 20.224719101123597,
+     "bound": 24.695199262805357,
+     "k": 54,
      "n": 267,
-     "counts": "72 of 267 pages",
-     "scorer": 6,
+     "counts": "54 of 267 pages",
+     "scorer": 7,
      "set": "layout-dev-1",
      "set_sha256": "e7e1ed5c7c1079813743b13a15dab8b558564f0ce24f8e6e6f73f5268af4ad31",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-dev-1.json",
      "stopped_early": 2,
      "set_apart": 0,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -192,83 +199,89 @@
    "unit": "%",
    "better": "higher",
    "goal": null,
-   "release_bar": {
-    "value": 40.816326530612244,
-    "set": "layout-heldout-1",
-    "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
-    "release": "0.5.20+ae2c92fb65cf",
-    "date": "2026-11-25",
-    "scorer": 6
-   },
+   "release_bars": [
+    {
+     "value": 32.6530612244898,
+     "set": "layout-heldout-1",
+     "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
+     "release": "0.5.26+4e6db211ccc1",
+     "date": "2026-12-01",
+     "scorer": 7
+    }
+   ],
    "owed": "the same run as the row above",
    "measured": [
     {
-     "value": 44.89795918367347,
-     "bound": 32.69179367239199,
-     "k": 22,
+     "value": 32.6530612244898,
+     "bound": 21.6706733639416,
+     "k": 16,
      "n": 49,
-     "counts": "22 of 49 documents",
-     "scorer": 6,
+     "counts": "16 of 49 documents",
+     "scorer": 7,
      "set": "layout-heldout-1",
      "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
      "label": "held-out",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-heldout-1.json",
      "stopped_early": 0,
      "set_apart": 0,
      "goal_bar": "",
-     "release_bar": "met"
+     "release_bar": "met",
+     "bar": 32.6530612244898
     },
     {
-     "value": 5.882352941176471,
-     "bound": 0.30127052790058506,
-     "k": 1,
-     "n": 17,
-     "counts": "1 of 17 documents",
-     "scorer": 6,
+     "value": 45.45454545454545,
+     "bound": 32.52028361995486,
+     "k": 20,
+     "n": 44,
+     "counts": "20 of 44 documents",
+     "scorer": 7,
      "set": "layout-heldout-2",
      "set_sha256": "44df5c5673b4f1daaa9fd0b5a909077199510b20739657f808a8a3e472e0b0c6",
      "label": "held-out",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-heldout-2.json",
      "stopped_early": 2,
-     "set_apart": 27,
+     "set_apart": 0,
      "goal_bar": "",
-     "release_bar": "not judged: the bar is of another set"
+     "release_bar": "not judged: the row has no bar on this set",
+     "bar": null
     },
     {
-     "value": 88.23529411764706,
-     "bound": 75.06951440196488,
-     "k": 30,
-     "n": 34,
-     "counts": "30 of 34 documents",
-     "scorer": 6,
+     "value": 72.22222222222223,
+     "bound": 57.453967041426026,
+     "k": 26,
+     "n": 36,
+     "counts": "26 of 36 documents",
+     "scorer": 7,
      "set": "corpus",
      "set_sha256": "be00b35e6e4645a7bd115711ae909fc51dd0b7b14e8760cf3cf8566d31479bb0",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-corpus.json",
      "stopped_early": 0,
-     "set_apart": 13,
+     "set_apart": 11,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     },
     {
-     "value": 36.666666666666664,
-     "bound": 26.29224761668716,
-     "k": 22,
+     "value": 55.0,
+     "bound": 43.60096539661449,
+     "k": 33,
      "n": 60,
-     "counts": "22 of 60 documents",
-     "scorer": 6,
+     "counts": "33 of 60 documents",
+     "scorer": 7,
      "set": "layout-dev-1",
      "set_sha256": "e7e1ed5c7c1079813743b13a15dab8b558564f0ce24f8e6e6f73f5268af4ad31",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-dev-1.json",
      "stopped_early": 2,
      "set_apart": 0,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -279,14 +292,16 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 2,
-   "release_bar": {
-    "value": 8.097165991902834,
-    "set": "layout-heldout-1",
-    "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
-    "release": "0.5.20+ae2c92fb65cf",
-    "date": "2026-11-25",
-    "scorer": 6
-   },
+   "release_bars": [
+    {
+     "value": 5.2631578947368425,
+     "set": "layout-heldout-1",
+     "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
+     "release": "0.5.26+4e6db211ccc1",
+     "date": "2026-12-01",
+     "scorer": 7
+    }
+   ],
    "owed": "the same run as the two rows above",
    "measured": [
     {
@@ -295,50 +310,53 @@
      "k": 13,
      "n": 247,
      "counts": "13 of 247 pages",
-     "scorer": 6,
+     "scorer": 7,
      "set": "layout-heldout-1",
      "set_sha256": "dcefd08318f0e10bedcc52f53f758808db0fe19151964ff3e8e1bda8987624cf",
      "label": "held-out",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-heldout-1.json",
      "stopped_early": 0,
      "set_apart": 0,
      "goal_bar": "not met",
-     "release_bar": "met"
+     "release_bar": "met",
+     "bar": 5.2631578947368425
     },
     {
-     "value": 2.5316455696202533,
-     "bound": 7.755422716977129,
-     "k": 2,
-     "n": 79,
-     "counts": "2 of 79 pages",
-     "scorer": 6,
+     "value": 2.2988505747126435,
+     "bound": 5.183114708743563,
+     "k": 4,
+     "n": 174,
+     "counts": "4 of 174 pages",
+     "scorer": 7,
      "set": "layout-heldout-2",
      "set_sha256": "44df5c5673b4f1daaa9fd0b5a909077199510b20739657f808a8a3e472e0b0c6",
      "label": "held-out",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-heldout-2.json",
      "stopped_early": 2,
-     "set_apart": 27,
+     "set_apart": 0,
      "goal_bar": "not met",
-     "release_bar": "not judged: the bar is of another set"
+     "release_bar": "not judged: the row has no bar on this set",
+     "bar": null
     },
     {
-     "value": 4.838709677419355,
-     "bound": 12.03361796075356,
+     "value": 4.411764705882353,
+     "bound": 11.009306879525202,
      "k": 3,
-     "n": 62,
-     "counts": "3 of 62 pages",
-     "scorer": 6,
+     "n": 68,
+     "counts": "3 of 68 pages",
+     "scorer": 7,
      "set": "corpus",
      "set_sha256": "be00b35e6e4645a7bd115711ae909fc51dd0b7b14e8760cf3cf8566d31479bb0",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-corpus.json",
      "stopped_early": 0,
-     "set_apart": 13,
+     "set_apart": 11,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     },
     {
      "value": 6.367041198501872,
@@ -346,16 +364,17 @@
      "k": 17,
      "n": 267,
      "counts": "17 of 267 pages",
-     "scorer": 6,
+     "scorer": 7,
      "set": "layout-dev-1",
      "set_sha256": "e7e1ed5c7c1079813743b13a15dab8b558564f0ce24f8e6e6f73f5268af4ad31",
      "label": "development score",
-     "release": "0.5.25+4e6db211ccc1",
+     "release": "0.5.26+4e6db211ccc1",
      "record": "order-layout-dev-1.json",
      "stopped_early": 2,
      "set_apart": 0,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -366,7 +385,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "the page check's shadow recording, run twice on one input",
    "measured": []
   },
@@ -377,7 +396,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 0.2,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a held-out run under the production profile scored with meaning labels, on 1,500 or more judged formulas",
    "measured": []
   },
@@ -388,7 +407,7 @@
    "unit": "%",
    "better": "higher",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "the box rules' eval on held-out papers, one figure a document",
    "measured": []
   },
@@ -399,7 +418,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a held-out run under the production profile that reads the formulas of table cells",
    "measured": []
   },
@@ -410,7 +429,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": 0,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a held-out run under the production profile of the text check",
    "measured": []
   },
@@ -421,7 +440,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 1,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a new held-out half labeled by hand",
    "measured": []
   },
@@ -432,7 +451,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 1,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a new held-out half of scanned pages",
    "measured": []
   },
@@ -443,7 +462,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 0,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a held-out sample of 150 found tables, every shown table read by eye",
    "measured": []
   },
@@ -454,7 +473,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 0,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a held-out run under the production profile of the figure step; raster and course figures measured first",
    "measured": []
   },
@@ -465,7 +484,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 0,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "a held-out set that includes hand-drawn structures",
    "measured": []
   },
@@ -476,7 +495,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -493,7 +512,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -504,7 +524,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -521,7 +541,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -532,7 +553,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -549,7 +570,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -560,7 +582,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -577,7 +599,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -588,7 +611,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -605,7 +628,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -616,7 +640,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -633,7 +657,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -644,7 +669,7 @@
    "unit": "events per 100",
    "better": "lower",
    "goal": null,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "`eval outputs` on a replay of held-out whole documents",
    "measured": [
     {
@@ -661,7 +686,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   },
@@ -672,7 +698,7 @@
    "unit": "per 100",
    "better": "lower",
    "goal": 0,
-   "release_bar": null,
+   "release_bars": [],
    "owed": "the same run as the rows above",
    "measured": [
     {
@@ -689,7 +715,8 @@
      "stopped_early": 0,
      "set_apart": 10,
      "goal_bar": "",
-     "release_bar": ""
+     "release_bar": "",
+     "bar": null
     }
    ]
   }

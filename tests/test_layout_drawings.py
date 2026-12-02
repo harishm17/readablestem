@@ -622,6 +622,292 @@ def test_a_worked_example_box_with_a_grid_of_cell_borders_is_still_not_a_figure(
     assert "Student awards" in _text_of(out)
 
 
+def test_a_shaded_exercise_box_with_an_icon_on_its_heading_strip_stays_text():
+    # A textbook's "YOUR TURN" box: a shaded heading strip with a small icon (a disc with a
+    # mark inside it, two filled shapes, one holding the other) over a shaded body of short
+    # sentences. The icon's two shapes were counted as two bars, so the box was one figure
+    # and its sentences its labels: a student heard a picture, not the exercise.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    shade = (0.91, 0.92, 0.93)
+    _rect(page, (72, top, 540, top + 25), colour=None, width=0, fill=shade)
+    _rect(page, (72, top + 25, 540, top + 86), colour=None, width=0, fill=shade)
+    _rect(page, (78, top + 6, 89, top + 18), colour=None, width=0, fill=BLUE)
+    _rect(page, (82, top + 10, 85, top + 14), colour=None, width=0, fill=(0.0, 0.2, 0.3))
+    _label(page, (95, top + 17), "YOUR TURN 9.1", 10, font="hebo")
+    sentences = [
+        "Determine the correct base measurement for each of the following.",
+        "1. weight of a laptop",
+        "2. width of a table",
+        "3. amount of soda in a pitcher",
+    ]
+    for i, sentence in enumerate(sentences):
+        _label(page, (80, top + 42 + 14 * i), sentence, 10)
+    _running_text(page, top + 110, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert _figures(out) == []
+    assert "YOUR TURN 9.1" in _text_of(out)
+    assert "amount of soda in a pitcher" in _text_of(out)
+
+
+def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentences_as_text():
+    # A worked example: a shaded box of sentences with two formulas drawn as filled
+    # outlines of glyphs (ovals here), a word space apart. The curves made the box a
+    # drawing and its sentences its labels. The box is text; each formula is a figure of
+    # its own, a line wide.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (72, top, 540, top + 150), colour=None, width=0, fill=(0.91, 0.92, 0.93))
+    _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
+    _label(
+        page, (80, top + 40), "The total mass of the gas is found from its density and volume.", 10
+    )
+    for line, y in enumerate((top + 52, top + 96)):
+        for glyph in range(8):
+            x = 200 + 13 * glyph + (4 if glyph >= 4 else 0)
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+        _label(
+            page,
+            (80, y + 52 if line else y + 30),
+            "This is enough to make a billion stars of the Sun.",
+            10,
+        )
+    # A link's underline is a mark of the box (a filled bar under a few words of a row, no
+    # formula): not a figure. So is the one hairline across the box under its heading (the box
+    # of a textbook's definition).
+    _rect(page, (150, top + 149.4, 230, top + 150), colour=None, width=0, fill=BLACK)
+    _rect(page, (72, top + 28, 540, top + 28.7), colour=None, width=0, fill=(0.8, 0.82, 0.84))
+    _running_text(page, top + 180, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    formulas = _figures(out)
+    assert len(formulas) == 2 and all(f.bbox[2] - f.bbox[0] < 150 for f in formulas)
+    assert "EXAMPLE 20.1" in _text_of(out)
+    assert "found from its density and volume" in _text_of(out)
+    assert "enough to make a billion stars" in _text_of(out)
+
+
+def _kept(out: layout.Layout, box) -> bool:
+    """Nothing drawn in `box` is lost: a figure holds it, or the page image is kept."""
+    return any(_holds(f, box) for f in _figures(out)) or 0 in out.kept_pages
+
+
+@pytest.mark.parametrize(
+    "drawing",
+    [
+        "circle",
+        "arrows",
+        "number line",
+        "crossed circle",
+        "spectrum",
+        "bars",
+        "circled number",
+        "ruled table",
+        "typed fraction",
+        "bar holding its label",
+        "sum line under the second row",
+        "overline of the next line",
+        "fraction heading the box",
+        "bars nearly as wide as the box",
+        "minus opening a line",
+    ],
+)
+def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(drawing):
+    # A worked example whose box also holds a drawing: a circle with a radius labelled r, a
+    # number line (a stroked line, separate ticks, labels) or a crossed circle drawn as an
+    # outline in a sentence (each after two formulas drawn as outlines), or three force arrows
+    # (stroked shafts, filled heads: the heads alone look like outlined glyphs) and no formula.
+    # Also a line spectrum (thin bars that all run one way, side by side, on a dark band), and a
+    # circled number drawn as a ring and an outlined digit at the start of a line: neither is a
+    # blank, a stripe or an icon on the heading row. Bars 2 pt thick (too thick for a rule, too
+    # thin for a bar of a chart) are the same drawing, and so are two rules across the box (the
+    # rules of a table: one is a heading's hairline, two are a drawing). So are the bar of a
+    # fraction typed as text above and below it (a bar as wide as its numerator is no
+    # underline) and a bar of a chart with its label inside it (shading behind a row only when
+    # a band across the box). Also a sum line under the box's second row (a rule is a heading's
+    # only under the first), the bar over the next line's repeating digits (an overline lies above
+    # its own row, a line's gap under the row above, so it is no underline of that row), a box that
+    # opens with a fraction typed as text (a numerator over a full-width bar: the first row is no
+    # heading), bars of a chart almost as wide as the box (shading of one row is no band across
+    # the box), and a minus sign drawn as an outline that opens a line, with the outlined letter
+    # after it (a bullet is followed by words, not by a glyph of a formula).
+    # The box was text with the formulas as figures, or three unlabelled head-sized figures,
+    # and the circle, the shafts, the number line (its labels left as stray text) or the
+    # crossed circle (its sentence read without it) were dropped with no figure, no kept page
+    # and no notice.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (72, top, 540, top + 200), colour=None, width=0, fill=(0.91, 0.92, 0.93))
+    fraction = drawing == "fraction heading the box"
+    if fraction:
+        _label(page, (80, top + 16), "mass of solute in grams", 10)
+        _label(page, (80, top + 34), "volume of solution in litres", 10)
+        _rect(page, (72, top + 24.8, 540, top + 25.5), colour=None, width=0, fill=BLACK)
+    else:
+        _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
+        _label(page, (80, top + 34), "The total mass of the gas is found from its density.", 10)
+    drawn: list[tuple[float, float, float, float]] = []
+    if drawing != "arrows":
+        for y in (top + 52, top + 80):
+            for glyph in range(8):
+                x = 100 + 13 * glyph + (4 if glyph >= 4 else 0)
+                shape = page.new_shape()
+                shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+                shape.finish(color=None, fill=BLACK)
+                shape.commit()
+    if drawing == "circle":
+        shape = page.new_shape()
+        shape.draw_circle((430, top + 130), 30)
+        shape.finish(color=BLACK, width=1.2)
+        shape.commit()
+        _path(page, [[(430, top + 130), (460, top + 130)]])
+        _label(page, (440, top + 126), "r", 10)
+        drawn.append((400, top + 100, 460, top + 160))
+    elif drawing == "number line":
+        y = top + 140
+        _path(page, [[(380, y), (470, y)]])
+        for i in range(6):
+            _path(page, [[(380 + 18 * i, y - 3), (380 + 18 * i, y + 3)]])
+            _label(page, (378 + 18 * i, y + 14), str(i), 9)
+        drawn.append((380, y - 3, 470, y + 3))
+    elif drawing == "crossed circle":
+        y = top + 150
+        _label(page, (80, y), "The field points into the page   as the figure shows.", 10)
+        shape = page.new_shape()
+        shape.draw_circle((228, y - 3), 4.5)
+        shape.draw_circle((228, y - 3), 3.8)
+        shape.finish(color=None, fill=BLACK, even_odd=True)
+        shape.commit()
+        cross = [[(226, y - 5), (230, y - 1)], [(230, y - 5), (226, y - 1)]]
+        _path(page, cross, colour=None, fill=BLACK, close=True)
+        drawn.append((223, y - 8, 233, y + 2))
+    elif drawing == "spectrum":
+        x0, y = 300, top + 110
+        _rect(page, (x0, y, x0 + 160, y + 30), colour=None, width=0, fill=(0.1, 0.1, 0.15))
+        for dx in (15, 40, 65, 97):
+            _rect(page, (x0 + dx, y, x0 + dx + 1.2, y + 30), colour=None, width=0, fill=BLUE)
+        _label(page, (x0, y + 42), "Hydrogen", 8)
+        drawn.append((x0, y, x0 + 160, y + 30))
+    elif drawing == "bars":
+        x0, y0 = 380, top + 100
+        for i, (name, length) in enumerate((("Fe", 80), ("Cu", 55), ("Al", 35), ("Zn", 60))):
+            _label(page, (x0 - 20, y0 + 9 * i + 3), name, 7)
+            _rect(
+                page,
+                (x0, y0 + 9 * i - 1, x0 + length, y0 + 9 * i + 1),
+                colour=None,
+                width=0,
+                fill=BLUE,
+            )
+        drawn.append((x0, y0 - 1, x0 + 80, y0 + 28))
+    elif drawing == "ruled table":
+        for y in (top + 105, top + 125):
+            _rect(page, (72, y, 540, y + 0.8), colour=None, width=0, fill=BLACK)
+            drawn.append((72, y, 540, y + 0.8))
+    elif drawing == "typed fraction":
+        _label(page, (172, top + 104), "total distance", 10)
+        width = pymupdf.get_text_length("total distance", fontsize=10)
+        _rect(page, (172, top + 107, 172 + width, top + 107.6), colour=None, width=0, fill=BLACK)
+        _label(page, (172 + (width - 22) / 2, top + 119), "time", 10)
+        drawn.append((172, top + 107, 172 + width, top + 107.6))
+    elif drawing == "bar holding its label":
+        _rect(page, (300, top + 100, 460, top + 112), colour=None, width=0, fill=BLUE)
+        _label(page, (303, top + 109), "Fe", 8)
+        drawn.append((300, top + 100, 460, top + 112))
+    elif fraction:
+        _label(
+            page,
+            (80, top + 130),
+            "This is the mass concentration of the solution, in g per litre.",
+            10,
+        )
+        drawn.append((72, top + 24.8, 540, top + 25.5))
+    elif drawing == "sum line under the second row":
+        _label(page, (80, top + 112), "Add the two masses of the sample.", 10)
+        _rect(page, (72, top + 38.2, 540, top + 38.9), colour=None, width=0, fill=BLACK)
+        drawn.append((72, top + 38.2, 540, top + 38.9))
+    elif drawing == "overline of the next line":
+        _label(
+            page, (80, top + 130), "The block of digits that repeats in one seventh is long.", 10
+        )
+        _label(page, (80, top + 142), "So 1/7 = 0.142857 and the digits go on without end.", 10)
+        start = 80 + pymupdf.get_text_length("So 1/7 = 0.", fontsize=10)
+        width = pymupdf.get_text_length("142857", fontsize=10)
+        _rect(
+            page, (start, top + 133.4, start + width, top + 134.0), colour=None, width=0, fill=BLACK
+        )
+        drawn.append((start, top + 133.4, start + width, top + 134.0))
+    elif drawing == "bars nearly as wide as the box":
+        for i, share in enumerate((0.98, 0.94, 0.91)):
+            y = top + 100 + 28 * i
+            bar = (76, y, 76 + share * 464, y + 20)
+            _rect(page, bar, colour=None, width=0, fill=BLUE)
+            _label(page, (80, y + 13), f"Series {i + 1}", 8)
+            drawn.append(bar)
+    elif drawing == "minus opening a line":
+        y = top + 150
+        _rect(page, (86, y - 3.7, 90.6, y - 2.9), colour=None, width=0, fill=BLACK)
+        shape = page.new_shape()
+        shape.draw_oval(pymupdf.Rect(91.6, y - 5, 96, y + 2))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+        _label(page, (101, y), "is the charge of the sample in coulombs.", 10)
+        drawn.append((86, y - 3.7, 90.6, y - 2.9))
+    elif drawing == "circled number":
+        y = top + 150
+        shape = page.new_shape()
+        shape.draw_circle((86, y - 4), 5)
+        shape.draw_circle((86, y - 4), 4.2)
+        shape.finish(color=None, fill=BLACK, even_odd=True)
+        shape.commit()
+        shape = page.new_shape()
+        shape.draw_oval(pymupdf.Rect(84.4, y - 7, 87.6, y - 1))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+        _label(page, (96, y), "Find the mass of the sample from its density.", 10)
+        drawn.append((81, y - 9, 91, y + 1))
+    else:
+        for x in (150, 250, 350):
+            _path(page, [[(x, top + 70), (x, top + 130)]], width=1.6)
+            head = [(x - 4, top + 130), (x + 4, top + 130), (x, top + 140)]
+            _path(page, [head], colour=None, fill=BLACK, close=True)
+            drawn.append((x - 1, top + 70, x + 1, top + 130))
+    _running_text(page, top + 230, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert all(_kept(out, box) for box in drawn)
+    assert not any(f.bbox[2] - f.bbox[0] < 12 for f in _figures(out) if drawing == "arrows")
+    assert "0 1 2 3 4 5" not in _text_of(out)  # a number line's labels are not stray text
+    assert "Hydrogen" not in _text_of(out)  # nor a spectrum's
+    assert "Fe Cu Al Zn" not in _text_of(out)
+
+
+def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
+    # Exercises "when" with the formulas drawn as filled outlines of glyphs on both sides of
+    # the word, joined by a bar over them: the curves made one figure of the list and the
+    # words between the formulas its labels. The words are the page's text.
+    doc = pymupdf.open()
+    page = _page(doc)
+    top = _running_text(page, 72, 1) + 20
+    _rect(page, (100, top - 3, 199, top - 2), colour=None, width=0, fill=BLACK)
+    for i in range(4):
+        y = top + 16 * i
+        for x in (*range(100, 135, 11), *range(190, 235, 11)):
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+        _label(page, (143, y + 10), "when", 10)
+    _running_text(page, top + 100, 1, start=1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert all(not f.text for f in _figures(out))
+    assert _text_of(out).count("when") == 4
+
+
 # --------------------------------------------------------------------------- formulas, circuits
 
 

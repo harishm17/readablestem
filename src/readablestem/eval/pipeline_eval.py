@@ -109,6 +109,15 @@ TASKS = ("equations", "headings", "figures", "document")
 THRESHOLDS = tuple(round(0.5 + 0.05 * i, 2) for i in range(10))
 HEADING_MATCH_RATIO = 0.85
 EQUATION_ALIGN_MIN = 0.5
+# The second pass of the pairing (`_pair_across_floats`, arXiv gold with its page): how alike
+# the signatures must be when there is no order to confirm the pair.
+CROSS_ALIGN_MIN = 0.9
+# A gold equation shorter than this is not taken for a run of a longer span of ours.
+LONGER_SPAN_MIN = 3
+# The pairing of predicted to gold equations. 2: the second pass across floats and the pairs
+# whose gold is a run of our longer span counted as pairing misses; a record without
+# `metrics.pairing_version` was made by version 1 (the order-preserving pass alone).
+PAIRING_VERSION = 2
 # A predicted equation is a piece of a gold one when this share of its signature appears,
 # in order, in the gold signature (and it is at least two symbols long).
 PIECE_CONTAINMENT = 0.8
@@ -1429,6 +1438,7 @@ def document_page_item(
         return max(similarity(gold_sig, pred[0]), similarity(gold_sig, pred[1]))
 
     pairs = align(gold_sigs, pred_sigs, score, min_similarity=EQUATION_ALIGN_MIN)
+    pairs = _pair_across_floats(gold, predicted, pairs, score, gold_sigs, pred_sigs)
     matched = []
     for gi, pi, sim in pairs:
         element = predicted[pi]
@@ -1472,7 +1482,10 @@ def document_page_item(
                 # characters say and the gold is another region's), which is never right.
                 "exact_printed": printed,
                 "pairing_miss": not printed
-                and is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"]),
+                and (
+                    is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
+                    or _longer_span(gold_sigs[gi], read, (element.text or "")[:300])
+                ),
                 "teds": result.teds,
                 "exact_stream_v2": stream.exact,
                 "stream_similarity": stream.similarity,
@@ -1557,6 +1570,146 @@ def document_page_item(
         "axe_violations": _failed_codes(axe) if axe_status(axe) == "ran" else [],
         "axe_status": axe_status(axe),
     }
+
+
+def _longer_span(gold_sig: str, read: str | None, text: str) -> bool:
+    """The gold equation is a run of whole tokens of what our element states: the gold piece
+    (`R_{*,2}`) is shorter than the span our element reads (`(R_{*,2})`), so the pair says
+    nothing about the reading. What the element states is its reading (`read`, MathML); an
+    element that states none (`read` is None, it stays text) is judged by its text, where a
+    token is a number or one other character. At least `LONGER_SPAN_MIN` characters, and the
+    run starts and ends between two tokens (`10` is not a run of `100`).
+
+    The file's text for the region (`text`) says what the element spans, and nothing about
+    the reading. When it has a signature (it is not empty), two things must hold, so that a
+    wrong reading never counts as a longer span: the text is longer than the gold (when it is
+    the gold, `v=at`, the extra tokens of our reading `v = a t^2` are our own), and our reading
+    is a run of whole tokens of the text (our reading spans only what the file prints: the
+    text `v = at (3)`, with an equation number after the gold, does not make `v = a t^2` or
+    `(v = a t)` a longer span). The two are compared as the file prints them
+    (`_printed_form`: no accents, root signs or asterisk operators). With no text layer (a
+    picture of an equation: `text` gives no signature) nothing is known of the file's text, and
+    the reading alone is tested."""
+    own = text_signature(text).rstrip(".,;")
+    if own and len(own) <= len(gold_sig):
+        return False
+    if read:
+        try:
+            root = normalize(read, lenient=True)
+        except MathMLError:
+            return False
+        ends: set[int] = set()
+        region_sig = ""
+        for token in root.itertext():
+            region_sig += text_signature(token)
+            ends.add(len(region_sig))
+        if region_sig != math_signature(read):
+            return False  # a join across tokens changed a character: boundaries unknown
+        trimmed = region_sig.rstrip(".,;")  # the gold's signature has no sentence punctuation
+        if own:
+            printed = _printed_form(own)
+            if not _token_run(_printed_form(trimmed), printed, _digit_ends(printed)):
+                return False
+    else:
+        region_sig = text_signature(text)
+        ends = _digit_ends(region_sig)
+        trimmed = region_sig.rstrip(".,;")
+    if len(gold_sig) < LONGER_SPAN_MIN or len(gold_sig) >= len(trimmed):
+        return False
+    return _token_run(gold_sig, trimmed, ends)
+
+
+# The asterisk operator (U+2217) is `*`; the root sign (U+221A) and the arrow of `\vec` (U+2192) go.
+_SPELLED = str.maketrans({0x2217: "*", 0x221A: None, 0x2192: None})
+
+
+def _printed_form(signature: str) -> str:
+    """A signature without what the file's text and the MathML spell differently, the same on
+    both sides: accents (decomposed first, so a letter with a dot above is the letter and a
+    combining dot; then the combining marks, enclosing marks, modifier letters and modifier
+    symbols go, and so do the `^` and `~` straight after a letter or a digit, which the MathML
+    spells `\\hat` and `\\tilde` with: `\\vec` is a combining arrow before the letter in the text
+    and `→` after it in the MathML), the root sign (the MathML draws a root as a structure) and
+    the asterisk operator, which the MathML writes as `*`.
+
+    What negates stays: an overlay (the slash of `≠`, `∉` and `≮`, U+0334 to U+0338 and U+20D2
+    to U+20D6, combining class 1) is no accent, and a `~` or `^` that does not follow a letter or
+    a digit (the logic sign for not, an exponent mark) is no accent either."""
+    kept: list[str] = []
+    for ch in unicodedata.normalize("NFD", signature).translate(_SPELLED):
+        if ch in "^~":
+            if kept and kept[-1].isalnum():
+                continue
+        elif (
+            unicodedata.category(ch) in ("Mn", "Me", "Lm", "Sk") and unicodedata.combining(ch) != 1
+        ):
+            continue
+        kept.append(ch)
+    return "".join(kept)
+
+
+def _digit_ends(signature: str) -> set[int]:
+    """The places between two tokens of a signature that is read as plain text: every one but
+    the inside of a number."""
+    return {i for i in range(1, len(signature)) if not signature[i - 1 : i + 1].isdigit()}
+
+
+def _token_run(needle: str, signature: str, ends: set[int]) -> bool:
+    """Is `needle` a run of whole tokens of `signature`: it starts and ends at the edge of
+    `signature` or at one of `ends`, the places between two tokens?"""
+    start = signature.find(needle)
+    while start >= 0:
+        end = start + len(needle)
+        if (start == 0 or start in ends) and (end == len(signature) or end in ends):
+            return True
+        start = signature.find(needle, start + 1)
+    return False
+
+
+def _gold_page(record: dict) -> int | None:
+    """The 0-based PDF page a gold record sits on (arXiv gold, whose pages are printed from the
+    paper itself); None for gold with no page, which keeps the order-preserving alignment."""
+    number = record.get("pdf_page_in_extract")
+    return number - 1 if isinstance(number, int) else None
+
+
+def _pair_across_floats(
+    gold: Sequence[dict],
+    predicted: Sequence[Element],
+    pairs: Sequence[tuple[int, int, float]],
+    score: Callable[[Any, Any], float],
+    gold_sigs: Sequence[str],
+    pred_sigs: Sequence[tuple[str, str]],
+) -> list[tuple[int, int, float]]:
+    """The order-preserving pairs, plus the pairs it could not make across floats.
+
+    The gold lists floats, algorithms and captions where the source has them; our equations
+    are in page order, so a float's equations sit on the other side of the text around it and
+    the alignment, which never crosses, leaves them both unpaired. A second pass pairs what is
+    left on the same PDF page, most alike first (ties in reading order, so repeats pair in
+    order), when the signatures are alike to `CROSS_ALIGN_MIN`: stricter than the first pass,
+    because there is no order to confirm the pair. Gold with no page is left as it is."""
+    taken_gold = {gi for gi, _, _ in pairs}
+    taken_pred = {pi for _, pi, _ in pairs}
+    candidates = []
+    for gi, record in enumerate(gold):
+        page = _gold_page(record)
+        if gi in taken_gold or page is None:
+            continue
+        for pi, element in enumerate(predicted):
+            if pi in taken_pred or element.page != page:
+                continue
+            alike = score(gold_sigs[gi], pred_sigs[pi])
+            if alike >= CROSS_ALIGN_MIN:
+                candidates.append((-alike, gi, pi))
+    extra = []
+    for negative, gi, pi in sorted(candidates):
+        if gi in taken_gold or pi in taken_pred:
+            continue
+        taken_gold.add(gi)
+        taken_pred.add(pi)
+        extra.append((gi, pi, -negative))
+    return sorted([*pairs, *extra])
 
 
 def read_mathml(element: Element, fix: Fix | None) -> str | None:
@@ -1827,6 +1980,7 @@ def document_metrics(items: Sequence[dict]) -> dict:
     cells = [i["table_maths"] for i in items if "table_maths" in i]
     chemistry = chem_score.document_metrics(items)
     return {
+        "pairing_version": PAIRING_VERSION,
         **({"prose_classes": classes} if classes else {}),
         **({"chemistry": chemistry} if chemistry else {}),
         **({"table_cell_maths": table_maths.summarize(cells)} if cells else {}),

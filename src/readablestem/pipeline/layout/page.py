@@ -457,6 +457,8 @@ def _page_blocks(
     left_out: list[BBox] = []
     small: list[tuple[BBox, list[_Path]]] = []
     apart: set[int] = set()  # paths of small drawings kept out of the figure beside them
+    small_pictures: list[_Figure] = []
+    rasters = _raster_figures(page, page_rect, small_pictures)
     vector = _vector_figures(
         loose,
         rows,
@@ -468,10 +470,10 @@ def _page_blocks(
         apart_out=apart,
         ink=ink_sources,
         hand=ink,
+        pictures=[f.bbox for f in rasters],
         document=document,
     )
-    small_pictures: list[_Figure] = []
-    figures = _merge_figures(_raster_figures(page, page_rect, small_pictures) + vector)
+    figures = _merge_figures(rasters + vector)
     # A logo repeated in the header or footer band is decoration, like a running header.
     figures = [f for f in figures if not margins.drops_figure(f.bbox, page_rect.height)]
     # A chart's tick labels in the footer band, or its axis title repeated on every slide,

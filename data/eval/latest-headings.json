@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "task": "headings",
-  "date": "2026-11-29",
-  "pipeline_version": "0.5.25",
+  "date": "2026-12-01",
+  "pipeline_version": "0.5.26",
   "profile": {
     "name": "development settings",
     "sha256": "4e6db211ccc1c3326f5a00ecdd25283f9c15cf9ea0948b970bff2b5729308de4",
@@ -262,9 +262,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "feed0437b944283946266eeff259ddfe62fdf8c9",
+    "commit": "d8f3becdda2b4a3159615ce529fd07eee6da20b8",
     "clean": true,
-    "pipeline_version": "0.5.25",
+    "pipeline_version": "0.5.26",
     "render_version": 11,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",

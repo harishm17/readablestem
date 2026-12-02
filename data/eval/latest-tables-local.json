@@ -2,8 +2,8 @@
   "schema_version": 1,
   "task": "tables",
   "mode": "local",
-  "date": "2026-11-29",
-  "pipeline_version": "0.5.25",
+  "date": "2026-12-01",
+  "pipeline_version": "0.5.26",
   "profile": {
     "name": "development settings",
     "sha256": "4e6db211ccc1c3326f5a00ecdd25283f9c15cf9ea0948b970bff2b5729308de4",
@@ -263,9 +263,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "6eb79469ef420afa28e30dba056798e7f7dcad12",
+    "commit": "d8f3becdda2b4a3159615ce529fd07eee6da20b8",
     "clean": true,
-    "pipeline_version": "0.5.25",
+    "pipeline_version": "0.5.26",
     "render_version": 11,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -510,8 +510,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4218.0,
-    "p95": 12678.199999999979,
+    "p50": 4067.0,
+    "p95": 10318.999999999984,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }

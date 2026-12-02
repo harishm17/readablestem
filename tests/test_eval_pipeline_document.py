@@ -88,3 +88,89 @@ def test_document_metrics_report_the_breakdown_and_precision_without_prose_maths
     assert metrics["split_gold_equations"] == 1
     assert metrics["detection_precision"] == 0.5
     assert metrics["detection_precision_excluding_prose_math"] == 2 / 3
+
+
+def on_pdf_page(record: dict, number: int) -> dict:
+    return {**record, "pdf_page_in_extract": number}
+
+
+def test_equations_on_a_page_pair_across_floats_whose_source_order_differs_from_the_page():
+    """The gold lists a float's equations where the source has them; ours are in page order.
+    The order-preserving alignment cannot cross, so a found equation stayed unpaired."""
+    gold = [
+        on_pdf_page(equation("p-1", 0, DISPLACEMENT, "block"), 1),
+        on_pdf_page(equation("p-1", 1, VELOCITY, "block"), 1),
+    ]
+    in_page_order = [element(0, "v = ΔdΔt = 250m/s"), element(1, "Δd = df − d0")]
+    item = page(gold, in_page_order)
+    assert {(p["gold_id"], p["element_id"]) for p in item["pairs"]} == {
+        (gold[0]["id"], "p1-e1"),
+        (gold[1]["id"], "p1-e0"),
+    }
+    assert item["missed_gold_ids"] == []
+    without_pages = page([equation("p-1", 0, DISPLACEMENT, "block"),
+                          equation("p-1", 1, VELOCITY, "block")], in_page_order)  # fmt: skip
+    assert without_pages["matched"] == 1  # gold with no page keeps the order-preserving alignment
+
+
+def test_a_gold_piece_that_is_a_run_of_our_longer_span_is_a_pairing_miss_not_a_wrong_reading():
+    """Our element reads `(R_{*,2})` where the gold is `R_{*,2}`: the pair says nothing about
+    the reading. A run cut inside a number, or a different formula, is still wrong."""
+
+    def pair_for(mathml: str, text: str) -> dict:
+        gold = [equation("p-1", 0, f'<math display="inline">{mathml}</math>', "inline")]
+        return page(gold, [element(0, text, "inline", "p1-e9")])["pairs"][0]
+
+    star = "<msub><mi>R</mi><mrow><mo>*</mo><mo>,</mo><mn>2</mn></mrow></msub>"
+    assert pair_for(star, "(R*,2)")["pairing_miss"]
+    assert not pair_for("<mn>10</mn><mi>x</mi><mi>y</mi>", "100xy")["pairing_miss"]
+    assert not pair_for(star.replace("2", "3"), "(R*,2)")["pairing_miss"]
+
+    # The file's text for the region holds the gold and an equation number; our reading is what
+    # is judged, so a wrong reading stays in the reading-quality rate.
+    gold = [
+        equation(
+            "p-1",
+            0,
+            '<math display="block"><mi>E</mi><mo>=</mo><mi>m</mi>'
+            "<msup><mi>c</mi><mn>2</mn></msup></math>",
+            "block",
+        )
+    ]
+    numbered = element(0, "E = mc2 (1)")
+    for latex in ("E = m c^2", "E = n c^2", "E = m c_2"):
+        item = page(gold, [numbered], {"p1-e0": eq_fix("p1-e0", latex)})
+        assert not item["pairs"][0]["pairing_miss"], latex
+
+    # The text is the gold and the reading adds tokens (a script, a letter, a digit): the extra
+    # tokens are our own, a wrong reading and no longer span. So is a reading that spans more
+    # than the file prints when the text is longer than the gold only by an equation number
+    # (`v = at (3)`). A reading that is the longer text is still the pairing miss, and so is
+    # one of an element with no text layer (a picture of an equation), judged by the reading.
+    vat = "<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>"
+    hat = "<mover><mi>p</mi><mo>^</mo></mover><mo>=</mo><mn>3</mn>"
+    x3 = "<mi>x</mi><mo>=</mo><mn>3</mn><mo>+</mo><mi>y</mi>"
+    for mathml, text, latex, miss in (
+        (vat, "v = at", "v = a t^2", False),
+        ("<mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi>", "F = ma", "F = m a_x", False),
+        ("<mi>x</mi><mo>=</mo><mn>2</mn>", "x = 2", "x = 2y", False),
+        ("<mi>x</mi><mo>=</mo><mn>2</mn>", "x = 2y", "x = 2y", True),
+        (vat, "v = at (3)", "v = a t^2", False),
+        (vat, "v = at, (3.1)", "(v = a t)", False),
+        (star, "", "(R_{*,2})", True),
+        (star, "(R\u2217,2)", "(R_{*,2})", True),  # the file spells the asterisk as an operator
+        # the accents of the reading (`^`, `~`, a dot above) and of the file (combining marks,
+        # spacing marks, a letter composed with its dot) are spelled alike on both sides
+        (hat, "(p\u0302 = 3)", r"(\hat{p} = 3)", True),
+        (hat, "(p\u02c6 = 3)", r"(\hat{p} = 3)", True),
+        (hat.replace("^", "~"), "(p\u0303 = 3)", r"(\tilde{p} = 3)", True),
+        (hat.replace("^", "\u02d9").replace("p", "x"), "(\u1e8b = 3)", r"(\dot{x} = 3)", True),
+        # a negation is no accent: a reading that drops the slash of the file's `\u2260` or the
+        # `~` of its "not" is a wrong reading, not a longer span
+        (x3, "(a \u2260 0, x = 3 + y) for all b", r"(a \neq 0, x = 3 + y)", True),
+        (x3, "(a \u2260 0, x = 3 + y) for all b", r"(a = 0, x = 3 + y)", False),
+        (x3, "(~p, x = 3 + y) for all b", r"(p, x = 3 + y)", False),
+    ):
+        gold = [equation("p-1", 0, f'<math display="block">{mathml}</math>', "block")]
+        item = page(gold, [element(0, text)], {"p1-e0": eq_fix("p1-e0", latex)})
+        assert item["pairs"][0]["pairing_miss"] is miss, (text, latex)
