@@ -2126,6 +2126,21 @@ Not built: the page record, the document card, and the per-source switch. The re
 for a block that is still whole is "Split it" in the page tools (docs/web.md, "The page
 tools"); the notice's words say so.
 
+A third doubt is found after the page is drawn, not by layout: the conservation check
+(`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`) reads the
+page it built and compares the words of every paragraph, list item, heading and table with the
+words at its place (`wanted_words`, the same folding as the say-once measure). Words that are
+missing, 3 or more and a quarter or more of the element's, with no fix that already says what
+happens to the element (a decision waiting, or the original kept as a picture or as it was),
+are counted as `out_text_lost` by the output audit, and a paragraph or list item among them becomes
+one decision, `text.not_on_page` (`notices.not_on_page_decisions`, the notice `text_not_on_page`,
+required), and the page is drawn again with it (a heading or a table has its own fix). The check
+reads the page and the stored elements only and makes no model request. It does not replace the say-once shadow check (`say_once.NOTICE_CODE`): that one
+compares the PDF's words with the elements, a stage earlier, and finds text that never became an
+element; this one finds an element that never reached the page. It does not look at the
+words of a figure's picture: labels the rules made part of a figure (and that the figure's
+description does not say) are a layout decision, left to the model-led layout work.
+
 - **Option labels** (`option_labels`, `_later_labels`, `_split_options`): a block that
   starts with a label ("(A)", "a.", "1)") and holds the next one of the same form later in
   its text, set off by a gap wider than half an em, is a grid of options that reading order

@@ -24,7 +24,7 @@ number and an element id. Each wrong place is counted once.
 | Code | A place where |
 |---|---|
 | `out_char` | a character is not text |
-| `out_text_lost` | text of the page is in no place of the output, outside the written list |
+| `out_text_lost` | text of the page is not at its place in the output, outside the written list |
 | `out_text_twice` | text that is once on the page is twice in the output |
 | `out_order` | a block is in another order than on the page |
 | `out_math_fallback` | an equation is not an equation in the output, or has no spoken form |
@@ -70,8 +70,8 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree as ET
 
-from readablestem.core.types import DocumentResult, Status
-from readablestem.pipeline import output_chars
+from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
+from readablestem.pipeline import output_chars, say_once
 from readablestem.pipeline.export_canvas import _Node, _parse
 from readablestem.pipeline.html_checks import has_hole
 
@@ -794,6 +794,10 @@ class Facts:
     # An element written inside another (an equation that is a table's cell) has no place
     # of its own: its id, and the id of the element whose place it is at.
     inside: Mapping[str, str] = field(default_factory=dict)
+    # The words each element with a place of its own must have there (`wanted_words`), for
+    # the elements nothing else accounts for. They are the document's words: held in memory
+    # to be compared, never stored, logged or compared as equal.
+    words: Mapping[str, Counter[str]] = field(default_factory=dict, compare=False, repr=False)
 
 
 def facts_of(result: DocumentResult) -> Facts:
@@ -813,7 +817,23 @@ def facts_of(result: DocumentResult) -> Facts:
         open=frozenset(f.element_id for f in result.fixes if f.pending),
         kept=frozenset(f.element_id for f in result.fixes if f.status in kept_statuses),
         inside=inside,
+        words=held_words(result.elements, result.fixes),
     )
+
+
+def held_words(elements: Iterable[Element], fixes: Iterable[Fix]) -> dict[str, Counter[str]]:
+    """The words (`wanted_words`) each element must show at its place, for the elements
+    nothing else accounts for: one with a decision waiting or kept as it was (or as its
+    picture) already has its own line."""
+    kept = (Status.FAILED, Status.ABSTAINED, Status.REJECTED)
+    accounted = {f.element_id for f in fixes if f.pending or f.status in kept}
+    held = {}
+    for element in elements:
+        if element.id not in accounted:
+            words = wanted_words(element)
+            if words:
+                held[element.id] = words
+    return held
 
 
 def _worded(picture: Picture) -> bool:
@@ -921,11 +941,67 @@ def _own_counts(inventory: Inventory, lang: str) -> Iterator[Count]:
             yield Count("out_hole", out, block.page, block.id)
 
 
+# An element's words are lost from its place when at least this many are not there and they
+# are at least this share of its words. A single word that is not there is a footnote mark
+# or a hyphen join the page writes in its own way (measured on the 60 development documents:
+# no alarm over 13,804 elements at this line).
+MIN_LOST_WORDS = 3
+LOST_SHARE = 0.25
+
+
+def wanted_words(element: Element) -> Counter[str]:
+    """The folded words the page must show at `element`'s place: its text (a table's cells
+    and caption), its caption. The words of a figure's picture, an equation and the words
+    inside an inline math marker are not asked for: another check counts them."""
+    if element.kind == Kind.EQUATION:
+        return Counter()
+    parts = [element.caption or ""]
+    if element.kind == Kind.TABLE:
+        if element.table is not None:
+            parts += [cell.text for cell in element.table.cells]
+            parts.append(element.table.caption or "")
+    elif element.kind != Kind.FIGURE:
+        parts.append(element.text or "")
+    return Counter(say_once.fold(INLINE_MARKER_RE.sub(" ", " ".join(parts))))
+
+
+def _shown_words(page: Inventory) -> dict[str, Counter[str]]:
+    """The words the page shows at each element's place: the blocks from the one that carries
+    the element's id up to the next one that carries an id."""
+    shown: dict[str, Counter[str]] = {}
+    place = ""
+    for block in page.blocks:
+        place = block.id or place
+        if place and not block.part:
+            shown.setdefault(place, Counter()).update(say_once.fold(block.text.replace(THING, " ")))
+    return shown
+
+
+def text_off_page(page: Inventory, words: Mapping[str, Counter[str]]) -> list[str]:
+    """The ids of the elements whose words (`Facts.words`) the page does not show at their
+    place: the place is not there, or `MIN_LOST_WORDS` or more of the words are missing and
+    they are `LOST_SHARE` or more of them. An element with a mark at its place (a flag, a
+    note) is a decision of its own and is not asked."""
+    shown = _shown_words(page)
+    lost = []
+    for element_id, want in words.items():
+        if element_id in page.marked:
+            continue
+        if element_id not in shown:
+            lost.append(element_id)
+            continue
+        missing = sum((want - shown[element_id]).values())
+        if missing >= MIN_LOST_WORDS and missing >= LOST_SHARE * sum(want.values()):
+            lost.append(element_id)
+    return lost
+
+
 def _against_result(page: Inventory, facts: Facts) -> Iterator[Count]:
     """The student page against the stored result."""
     seen = Counter(page.ids)
+    partial = set(text_off_page(page, facts.words)) if facts.words else set()
     for element_id in facts.order:
-        if not seen[element_id]:
+        if not seen[element_id] or element_id in partial:
             yield Count("out_text_lost", HTML, _page_of(element_id), element_id)
         elif seen[element_id] > 1:
             yield Count("out_text_twice", HTML, _page_of(element_id), element_id)

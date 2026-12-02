@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased: the conservation check, text the pipeline holds and the page lacks
+
+- A $0 check runs in production after the page is drawn (`output_audit.text_off_page`, called
+  in `run` straight after `assemble.render_html`). It compares the words of every paragraph,
+  list item, heading and table in the elements with the words at its place on the page (folded
+  as the say-once measure folds them, inline math markers left out), and counts an element as lost
+  when 3 or more of its words and a quarter or more are missing, or its place is not there. An
+  element that already has a decision waiting, or whose original or picture is kept, is not asked
+  again. A paragraph or list item that is lost becomes one required decision on its page
+  (`text.not_on_page`, notice `text_not_on_page`) and the page is drawn again; the output audit's
+  `out_text_lost` counts the same elements, partial loss included, for the eval. No model request
+  is made or changed. The say-once shadow check stays: it compares the PDF's words with the
+  elements, an earlier stage. Cost: 0.1 to 0.3 s on the largest dev pages (20 MB of HTML).
+- Measured on the 60 `layout-dev-1` documents (952 pages) at e501d738: the check raised 0
+  decisions, so 0 false alarms per 20 pages (bar: under 1) over 13,804 elements checked, and a
+  loss simulated on every 20th checked element was found in 690 of 690. It also found no real
+  loss: of the 23 blocks that scorer 7 counts lost in the student HTML and not in the elements
+  (55 against 32 blocks; the 10 OpenStax textbooks 20 against 0), 13 are labels of a figure that
+  has no description (the rules made them part of the figure, left for the model-led layout
+  work), about 10 are words the page holds that the scorer reads as split (`<sub>`, `<sup>`,
+  `<dt>`/`<dd>`), and none was dropped between the elements and the page. Before and after under
+  scorer 7, `eval order --set layout-dev-1 --model-order` replayed (60 documents, 267 gold pages):
+  213 pages right, 159 faultless, 42 cut, 31 merged, 55 lost in the page and 32 in the elements,
+  both times; the replay answered every request it was asked (0 missed) and the two reports are
+  identical.
+
 ## Pipeline 0.5.26, render 11 (2026-12-01)
 
 - `PIPELINE_VERSION` is 0.5.26 and `RENDER_VERSION` stays 11. A shaded textbook box of

@@ -133,6 +133,7 @@ ROWS: tuple[CheckLine, ...] = (
     ),
     _page("option_labels", "required", "answer options run together in one block"),
     _page("rtl_text", "required", "right-to-left words in the order the PDF gives them"),
+    _page("text_not_on_page", "required", "a paragraph or list item whose words the page lacks"),
     # --- the text pass
     _page("colour_reference", "optional", "text that refers to a color near a colored run"),
     _document(

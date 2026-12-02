@@ -78,14 +78,23 @@ TABLE_HEADER_CARRIED = "table_header_carried"
 # text layer does not give reliably. Both are "required": not handled in this file.
 OPTION_LABELS = "option_labels"
 RTL_TEXT = "rtl_text"
-TEXT_CODES = (OPTION_LABELS, RTL_TEXT)
+# Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: a
+# paragraph or list item whose words are not in the page the student is given and that the
+# page does not mark. Its decision shows the words as the PDF gave them.
+TEXT_NOT_ON_PAGE = "text_not_on_page"
+TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen
 # when a block has both: words in the wrong order change what is read more than run-together
 # options do. The decision is the fix of the element itself, the shape a scanned page's
 # paragraph has, so the review card, the counts and carry-over need no second one.
 RTL_ORDER_REASON = "text.rtl_order"
 OPTION_LABELS_REASON = "text.option_labels"
-TEXT_REASONS = {RTL_TEXT: RTL_ORDER_REASON, OPTION_LABELS: OPTION_LABELS_REASON}
+NOT_ON_PAGE_REASON = "text.not_on_page"
+TEXT_REASONS = {
+    RTL_TEXT: RTL_ORDER_REASON,
+    OPTION_LABELS: OPTION_LABELS_REASON,
+    TEXT_NOT_ON_PAGE: NOT_ON_PAGE_REASON,
+}
 TEXT_NOTICE_OF = {reason: code for code, reason in TEXT_REASONS.items()}
 TEXT_DECISION_KINDS = (Kind.PARAGRAPH, Kind.LIST_ITEM)
 # The reasons of figures kept as images before any model work; each is its own notice
@@ -324,3 +333,26 @@ def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> lis
                 )
             )
     return out
+
+
+def not_on_page_decisions(
+    element_ids: Iterable[str], elements: Iterable[Element], fixes: Mapping[str, Fix]
+) -> list[Fix]:
+    """The decision on each paragraph or list item whose words the finished page lacks
+    (`output_audit.text_off_page`) and that has no fix yet: the shape of `text_decisions`,
+    with the reason `text.not_on_page`. Its proposal is the element's own text, so the person
+    reads the words the page lost and puts them back with the page tools, or says they are not
+    needed. An element with a fix already has a decision or a note of its own."""
+    wanted = set(element_ids)
+    return [
+        Fix(
+            element_id=element.id,
+            kind=element.kind,
+            status=Status.NEEDS_REVIEW,
+            review="required",
+            sources=["text"],
+            reason=NOT_ON_PAGE_REASON,
+        )
+        for element in elements
+        if element.id in wanted and element.kind in TEXT_DECISION_KINDS and element.id not in fixes
+    ]

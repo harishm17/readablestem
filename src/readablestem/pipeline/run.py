@@ -156,6 +156,7 @@ from readablestem.pipeline import (
     image_page_reconcile,
     image_page_vector,
     layout,
+    output_audit,
     page_labels,
     page_math,
     page_math_reconcile,
@@ -2671,20 +2672,38 @@ def _convert(
         cut_off = notice_rules.cut_off_pages(repaired)
         with _span(tracer, "assemble", elements=len(elements), fixes=len(ordered)):
             _send(stage_progress, "assemble")
-            html = assemble.render_html(
-                title=doc.title,
-                lang=text.lang,
-                elements=elements,
-                fixes=ordered,
-                crops=run.crops,
-                source_note=source_note,
-                notice=notice,
-                math_alttext=settings.mathml_alttext,
-                page_labels=labels,
-                footnote_ids=footnotes,
-                cut_off_pages=cut_off,
-                pipeline_version=PIPELINE_VERSION,
+
+            def render() -> str:
+                return assemble.render_html(
+                    title=doc.title,
+                    lang=text.lang,
+                    elements=elements,
+                    fixes=ordered,
+                    crops=run.crops,
+                    source_note=source_note,
+                    notice=notice,
+                    math_alttext=settings.mathml_alttext,
+                    page_labels=labels,
+                    footnote_ids=footnotes,
+                    cut_off_pages=cut_off,
+                    pipeline_version=PIPELINE_VERSION,
+                )
+
+            html = render()
+            # The conservation check: text the pipeline holds that the student's page does not
+            # show at its place, and that no recorded fix accounts for, is one decision on its
+            # page. The page is built again with it, so the text is there and marked.
+            absent = output_audit.text_off_page(
+                output_audit.read_html(html), output_audit.held_words(elements, ordered)
             )
+            asked = notice_rules.not_on_page_decisions(absent, elements, run.fixes)
+            if asked:
+                for fix in asked:
+                    run.fixes[fix.element_id] = fix
+                    measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
+                triage.stamp(run.fixes.values())
+                ordered = _ordered_fixes(elements, run.fixes)
+                html = render()
             _send(stage_progress, "checks")
             watch.stage("checks")
             checks = html_checks.static_checks(html)
