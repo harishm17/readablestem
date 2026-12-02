@@ -10,5 +10,11 @@
     "source": "1c91492f",
     "date": "2026-11-29",
     "note": "the repeat; it reached its $2 cap with 1,068 page orders not asked, so 27 of the 44 measured documents were set apart and 17 (79 gold pages) were scored: a figure of part of the set, held against no bar; the answers it asked are recorded and replay"
+  },
+  {
+    "pipeline_version": "0.5.26",
+    "source": "eceeac92",
+    "date": "2026-12-01",
+    "changed": true
   }
 ]
