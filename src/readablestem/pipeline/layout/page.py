@@ -823,10 +823,15 @@ def _runs_by_answer(
                 continue
             last: _Row | None = None
             for piece in _column_pieces(group):
-                for k, part in enumerate(_item_pieces(piece)):
+                parts = _item_pieces(piece)
+                for k, part in enumerate(parts):
                     if last is not None and k == 0:  # the paragraph goes on in the next column
                         continues[id(part[0])] = id(last)
-                    made.append((_run_of_rows(part, parents), position))
+                    made_run = _run_of_rows(part, parents)
+                    # The kind is the model's for a block it gave whole: where an item starts
+                    # inside it the pieces are the rules' to name (`_item_pieces`).
+                    made_run.said = block.get("kind") if len(parts) == 1 else None
+                    made.append((made_run, position))
                     last = part[-1]
             group = []
             if name in run_of:

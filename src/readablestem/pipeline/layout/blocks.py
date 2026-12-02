@@ -2596,7 +2596,7 @@ def _split_options(runs: list[_Run], *, document: _Document) -> list[_Run]:
             tokens = _tokens(piece)
             text = "".join(c.c for c in piece.chars[slice(*tokens[0])])
             piece.marker = _Marker(text, True, tokens[1][0], piece.chars[tokens[1][0]].x0)
-        out += [_Run([p], "text", block_start=True) for p in pieces]
+        out += [_Run([p], "text", block_start=True, said=run.said) for p in pieces]
     return out
 
 
@@ -2853,6 +2853,11 @@ def _equation_block(
     )
 
 
+# The kinds of the model's page order that name what a block of text is (`page_order.Kind`); the
+# others (an equation, a figure's text, a table, "other") leave the block to the rules.
+_SAID_TEXT = frozenset({"heading", "paragraph", "list_item", "caption", "footnote"})
+
+
 def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     rows = run.rows
     box = _union(r.bbox for r in rows)
@@ -2950,6 +2955,22 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
         heading = [REASON_NUMBERED_LINE, *evidence]
     elif upright and len(rows) <= MAX_BOLD_HEADING_ROWS and _lettered_title(rows[0]):
         heading = [REASON_LETTERED]
+    said = run.said if run.said in _SAID_TEXT else None
+    if said == "heading":
+        # The model's page order names it a heading: one short upright block of the file's lines,
+        # with the rules' evidence when they found any and none when they did not.
+        if (
+            heading is None
+            and upright
+            and len(rows) <= MAX_HEADING_ROWS
+            and len(text) <= MAX_HEADING_CHARS
+            and (letters >= 2 or number)
+        ):
+            heading = []
+    elif said is not None:
+        heading = None
+        if said == "caption":
+            return _Block("caption", box, rows, text=readable_math_letters(text), font_size=size)
     if heading is not None and _mostly_maths(rows, document=document):
         # A formula set large or bold on a slide is not a title: it goes to the equation
         # step like any display equation, and the page keeps its real headings.
@@ -2970,7 +2991,7 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
             reasons=heading,
             marked=marked if script_marks.has_marks(marked) else None,
         )
-    if rows[0].marker is not None:
+    if said == "list_item" or (said is None and rows[0].marker is not None):
         return _Block(Kind.LIST_ITEM, box, rows, font_size=size, bold=bold, marker=rows[0].marker)
     return _Block(Kind.PARAGRAPH, box, rows, font_size=size, bold=bold)
 

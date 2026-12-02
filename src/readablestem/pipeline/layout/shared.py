@@ -908,6 +908,9 @@ class _Run:
     algo: bool = False  # the steps of an algorithm under its caption (`_algorithm_groups`)
     contents: bool = False  # a line of a table of contents: a list item of its own
     note: bool = False  # a footnote the file names, from its first line on (`_mark_notes`)
+    # The kind the model's page order gave this block (`page_order.Kind`), None when the rules
+    # made the run or the block was cut where the model did not (`_runs_by_answer`).
+    said: str | None = None
     box: BBox = (0.0, 0.0, 0.0, 0.0)  # union of the rows' boxes
     margin: float = 0.0  # left edge of the rows after the first (the first's when alone)
 
