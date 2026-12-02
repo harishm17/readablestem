@@ -17,12 +17,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.25",
- "commit": "52d74e98197faa4b86f95544c8fc965069b32b16",
+ "pipeline_version": "0.5.26",
+ "commit": "eceeac928250daaa7437980d6a6929afeb1721ff",
  "provenance": {
-  "commit": "52d74e98197faa4b86f95544c8fc965069b32b16",
+  "commit": "eceeac928250daaa7437980d6a6929afeb1721ff",
   "clean": true,
-  "pipeline_version": "0.5.25",
+  "pipeline_version": "0.5.26",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -957,7 +957,7 @@
    "pages": 1013,
    "failed": 26,
    "calls": 1013,
-   "cost_usd": 0.8895470300000001,
+   "cost_usd": 0.8895108100000001,
    "unknown_number": 2,
    "repeated_number": 24,
    "no_numbers": 0,
@@ -965,15 +965,15 @@
    "unoffered_items": 0,
    "applied_pages": 987,
    "stale_pages": 0,
-   "runs": 15126,
+   "runs": 15127,
    "furniture": 452,
    "left_out": 6,
    "bad_join": 124,
    "documents": 49,
    "other_steps_refused": {
-    "equation": 37100,
+    "equation": 37106,
     "table": 258,
-    "figure": 938
+    "figure": 932
    }
   },
   "uploads": {
