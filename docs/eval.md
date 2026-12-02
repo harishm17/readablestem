@@ -4642,46 +4642,43 @@ theirs (`web/events.py`, `LANES`) and its `release` is spelled as a `decision_ou
 event's, so the admin page can set production's numbers of the same release (false flags
 per true flag, edits of things nobody flagged, decisions a page) beside a lane's.
 
-**Today** (`data/eval/ledger.json`, release `0.5.25+4e6db211ccc1`, made 2026-11-29 on a
-clean tree at `7db65653`). The three page rows have a held-out line, from the run of
-`layout-heldout-1` for 0.5.25 (the model's page order on, answers replayed; "The release of
-2026-11-29 (pipeline 0.5.25)"), and each meets its release bar with slack: 48 of 247 pages not
-right (bar 56), 22 of 49 documents (bar 20), furniture on 13 pages (bar 20). The bars were
-written under version 6 of the scorer, so these lines are version 6's figures of the run; the
-run's version 7 figures are in its record. Each page row also has a line of
-`layout-heldout-2`, of the 17 documents its first run scored (27 set apart for answers owed):
-the ledger holds it against no bar, because the row has no bar on that set and the figure is
-of part of the set, which can register none. The corpus lines leave out the uploads that owe answers: the decisions line
-is of 47 uploads (26 left out), the reading-order lines of the 34 with gold that hold every
-answer (13 left out), and the output lines are a record of 0.5.10 (10 left out). The
-bars are the figures of the second run for 0.5.20 (`data/eval/ledger-bars.json`,
-registered again 2026-11-25 with `--replace-bar`): a later release may not read fewer of
-these pages right, give fewer documents with every gold page right, or read furniture
-aloud on more pages. That run of 0.5.20 first passed the bars of 0.5.19 (72 of
-247 pages not right, 11 of 49 documents, 36 of 247 pages with furniture; the ledger of that
-pass is commit `3743f347`). The bars were replaced because the stamp rule left 16
-pages of slack on each of the two page rows, enough to hide a later loss. The held-out lines
-are not a first run's: the set has been scored ten times, and `eval order`, "The held-out
-runs for 0.5.20", "The held-out run for 0.5.21", "The held-out run for 0.5.22", "The switch
-release of 2026-11-27", "The release of 2026-11-27 (pipeline 0.5.24)" and "The release of
-2026-11-29 (pipeline 0.5.25)" say what they are worth. Every other line is a development score, or a record of an earlier
-release.
+**Today** (`data/eval/ledger.json`, release `0.5.26+4e6db211ccc1`, made 2026-12-01 on a
+clean tree at `ab51653a`). The three page rows have a held-out line from the run of
+`layout-heldout-1` for 0.5.26 (the model's page order on, answers replayed; "The release of
+2026-12-01 (pipeline 0.5.26)"), and each meets its release bar with no slack, because the bars
+were written from that run: 60 of 247 pages not right, 16 of 49 documents, furniture on 13
+pages. The bars are now under version 7 of the scorer, which fails a page that loses a block,
+so these lines are version 7's figures; under version 6 the same run had 48 not right and 22
+documents, and it met the 0.5.20 bars it was held to first (56, 20 and 20; "The release of
+2026-12-01"). A later release may not read fewer of these pages right, give fewer documents
+with every gold page right, or read furniture aloud on more pages. Each page row also has a line
+of `layout-heldout-2`, its first whole scoring: the ledger holds it against no bar, because the
+row has no bar on that set, and none could be registered from this run (one document's
+page-type step stopped twice on its work budget). The corpus lines leave out the uploads that
+owe answers: the decisions line is of 49 uploads (24 left out), the reading-order lines of the
+36 with gold that hold every answer (11 left out), and the output lines are a record of 0.5.10
+(10 left out). The held-out lines of the first set are not a first run's: the set has been
+scored eleven times, and `eval order`, "The held-out runs for 0.5.20", "The held-out run for
+0.5.21", "The held-out run for 0.5.22", "The switch release of 2026-11-27", "The release of
+2026-11-27 (pipeline 0.5.24)", "The release of 2026-11-29 (pipeline 0.5.25)" and "The release
+of 2026-12-01 (pipeline 0.5.26)" say what they are worth. Every other line is a development
+score, or a record of an earlier release.
 
 | Row | Set | Figure | Counts | 95% bound | Label | Release bar | Goal bar |
 |---|---|---|---|---|---|---|---|
-| Required decisions a page, the median document | corpus | 0.00 | 47 documents | 0.00 | development score, 26 uploads set apart (answers owed) | - | at most 1.00 |
-| Pages not read right in the student page, by the scorer | layout-heldout-1 | 19.4 per 100 | 48 of 247 pages | 24.0 per 100 | held-out | at most 22.7 per 100: met | - |
-| Pages not read right in the student page, by the scorer | layout-heldout-2 | 25.3 per 100 | 20 of 79 pages | 34.6 per 100 | held-out, 2 steps stopped early, 27 uploads set apart (answers owed) | at most 22.7 per 100: not judged: the bar is of another set | - |
-| Pages not read right in the student page, by the scorer | corpus | 6.5 per 100 | 4 of 62 pages | 14.2 per 100 | development score, 13 uploads set apart (answers owed) | at most 22.7 per 100 | - |
-| Pages not read right in the student page, by the scorer | layout-dev-1 | 27.0 per 100 | 72 of 267 pages | 31.8 per 100 | development score, 2 steps stopped early | at most 22.7 per 100 | - |
-| Documents with every gold page right | layout-heldout-1 | 44.9% | 22 of 49 documents | 32.7% | held-out | at least 40.8%: met | - |
-| Documents with every gold page right | layout-heldout-2 | 5.9% | 1 of 17 documents | 0.3% | held-out, 2 steps stopped early, 27 uploads set apart (answers owed) | at least 40.8%: not judged: the bar is of another set | - |
-| Documents with every gold page right | corpus | 88.2% | 30 of 34 documents | 75.1% | development score, 13 uploads set apart (answers owed) | at least 40.8% | - |
-| Documents with every gold page right | layout-dev-1 | 36.7% | 22 of 60 documents | 26.3% | development score, 2 steps stopped early | at least 40.8% | - |
-| Pages that read a running head, a page number or a stamp aloud | layout-heldout-1 | 5.3 per 100 | 13 of 247 pages | 8.2 per 100 | held-out | at most 8.1 per 100: met | at most 2.0 per 100: not met |
-| Pages that read a running head, a page number or a stamp aloud | layout-heldout-2 | 2.5 per 100 | 2 of 79 pages | 7.8 per 100 | held-out, 2 steps stopped early, 27 uploads set apart (answers owed) | at most 8.1 per 100: not judged: the bar is of another set | at most 2.0 per 100: not met |
-| Pages that read a running head, a page number or a stamp aloud | corpus | 4.8 per 100 | 3 of 62 pages | 12.0 per 100 | development score, 13 uploads set apart (answers owed) | at most 8.1 per 100 | at most 2.0 per 100 |
-| Pages that read a running head, a page number or a stamp aloud | layout-dev-1 | 6.4 per 100 | 17 of 267 pages | 9.4 per 100 | development score, 2 steps stopped early | at most 8.1 per 100 | at most 2.0 per 100 |
+| Required decisions a page, the median document | corpus | 0.00 | 49 documents | 0.17 | development score, 24 uploads set apart (answers owed) | - | at most 1.00 |
+| Pages not read right in the student page, by the scorer | layout-heldout-1 | 24.3 per 100 | 60 of 247 pages | 29.2 per 100 | held-out | at most 24.3 per 100: met | - |
+| Pages not read right in the student page, by the scorer | layout-heldout-2 | 25.3 per 100 | 44 of 174 pages | 31.3 per 100 | held-out, 2 steps stopped early | not judged: the row has no bar on this set | - |
+| Pages not read right in the student page, by the scorer | corpus | 16.2 per 100 | 11 of 68 pages | 25.4 per 100 | development score, 11 uploads set apart (answers owed) | - | - |
+| Pages not read right in the student page, by the scorer | layout-dev-1 | 20.2 per 100 | 54 of 267 pages | 24.7 per 100 | development score, 2 steps stopped early | - | - |
+| Documents with every gold page right | layout-heldout-1 | 32.7% | 16 of 49 documents | 21.7% | held-out | at least 32.7%: met | - |
+| Documents with every gold page right | layout-heldout-2 | 45.5% | 20 of 44 documents | 32.5% | held-out, 2 steps stopped early | not judged: the row has no bar on this set | - |
+| Documents with every gold page right | corpus | 72.2% | 26 of 36 documents | 57.5% | development score, 11 uploads set apart (answers owed) | - | - |
+| Documents with every gold page right | layout-dev-1 | 55.0% | 33 of 60 documents | 43.6% | development score, 2 steps stopped early | - | - |
+| Pages that read a running head, a page number or a stamp aloud | layout-heldout-1 | 5.3 per 100 | 13 of 247 pages | 8.2 per 100 | held-out | at most 5.3 per 100: met | at most 2.0 per 100: not met |
+| Pages that read a running head, a page number or a stamp aloud | layout-heldout-2 | 2.3 per 100 | 4 of 174 pages | 5.2 per 100 | held-out, 2 steps stopped early | not judged: the row has no bar on this set | at most 2.0 per 100: not met |
+| Pages that read a running head, a page number or a stamp aloud | corpus | 4.4 per 100 | 3 of 68 pages | 11.0 per 100 | development score, 11 uploads set apart (answers owed) | - | at most 2.0 per 100 |
+| Pages that read a running head, a page number or a stamp aloud | layout-dev-1 | 6.4 per 100 | 17 of 267 pages | 9.4 per 100 | development score, 2 steps stopped early | - | at most 2.0 per 100 |
 | Wrong places in the html file | corpus | 182.9 per 100 | 576 in 315 pages | 195.9 per 100 | earlier release (0.5.10+62b4f1678d36), 10 uploads set apart (answers owed) | - | - |
 | Wrong places in the docx file | corpus | 44.4 per 100 | 140 in 315 pages | 51.1 per 100 | earlier release (0.5.10+62b4f1678d36), 10 uploads set apart (answers owed) | - | - |
 | Wrong places in the epub file | corpus | 17.8 per 100 | 56 in 315 pages | 22.2 per 100 | earlier release (0.5.10+62b4f1678d36), 10 uploads set apart (answers owed) | - | - |
@@ -4694,25 +4691,26 @@ release.
 Read with care:
 
 - "Required decisions a page" is the median over documents of a document's decisions a
-  page, as production counts it. Its record was made again at 0.5.25 with 47 uploads (72
-  decisions on 110 pages, as at 0.5.24; 71 at 0.5.23): the 26 uploads that owe answers, among them every equation-heavy
-  one, are left out, so the 0.00 is not comparable with the 0.25 of 0.5.22 over 73 and says
-  nothing of those documents ("The switch release of 2026-11-27", below). Its bound is an
-  order statistic of 47 documents of a set chosen to cover kinds of document, not sampled
-  from what people upload.
-- The held-out lines count 247 gold pages of 49 documents; two more documents are too long
-  for a job and are not measured. A release bar is held as measured, with no bound: 56 of
-  247 pages not right allows up to 27.5 in 100 at 95%.
+  page, as production counts it. Its record was made again at 0.5.26 with 49 uploads (93
+  decisions on 124 pages; the 47 uploads of 0.5.25 ask for the same 72): the 24 uploads that
+  owe answers, among them every equation-heavy one, are left out, so the 0.00 is not comparable
+  with the 0.25 of 0.5.22 over 73 and says nothing of those documents ("The switch release of
+  2026-11-27", below). Its bound is an order statistic of 49 documents of a set chosen to cover
+  kinds of document, not sampled from what people upload.
+- The held-out lines of the first set count 247 gold pages of 49 documents; two more documents
+  are too long for a job and are not measured (one of the second set's 45). A release bar is
+  held as measured, with no bound: 60 of 247 pages not right allows up to 29.2 in 100 at 95%.
 - The furniture row meets its release bar and not its goal: 13 of 247 held-out pages read a
   running head, a page number or a stamp aloud, and the goal is 2 in 100. The fall from 36
   to 20 (0.5.19 to 0.5.20) fits arXiv's stamp alone (24 stamps no longer read in the text);
   the fall from 20 to 13 came with the model's page order (0.5.23), which names running heads
   as furniture. Running heads and page numbers are not counted apart.
 - `layout-dev-1` has two documents in which a step stopped early (a limit on work, the same
-  on every machine); its lines say so.
-- Every gold page is right in 30 of 34 corpus documents (the 13 that owe answers are set
-  apart), 21 of 60 documents of `layout-dev-1` and 22 of 49 held-out documents. A document's
-  gold pages are the ones labeled, which in a layout set is a sample of its pages.
+  on every machine), and `layout-heldout-2` one; their lines say so.
+- Every gold page is right in 26 of 36 corpus documents (the 11 that owe answers are set
+  apart), 33 of 60 documents of `layout-dev-1`, 16 of 49 documents of the first held-out set
+  and 20 of 44 of the second, all by version 7. A document's gold pages are the ones labeled,
+  which in a layout set is a sample of its pages.
 - The output rows are the 0.5.10 record (`eval outputs` has not been run again since). They
   count places, and one fault can be many places: most of the HTML file's are proposals
   still open that the page does not mark (`eval outputs`, above).
