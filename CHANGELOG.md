@@ -36,6 +36,28 @@
   request changed) are unchanged. [docs/eval.md](docs/eval.md) "The release of 2026-12-01
   (pipeline 0.5.26)".
 
+## Unreleased: a dead attempt's cleanup releases only its own spend holds
+
+- A spend hold records the attempt that made it (`spend_holds.attempt`, the claim's attempt
+  number that already fences the result write), and every release by job names the attempt:
+  `DbSpendGuard.release_holds(attempts={job id: attempt})`. Before, an attempt that overran its
+  lease was requeued and a new attempt claimed the job; the old attempt's late cleanup (and the
+  requeue's own release, when a claim followed fast) then deleted the new attempt's holds by job
+  id, so the day's held total fell while those calls were still in flight and the daily cap could
+  be over-committed for a while. A hold made by a re-read has no attempt and is released by age
+  only. One additive migration (`b7f3d9a2e418`, nullable column); holds that exist when it runs
+  have no attempt and are released by age, as before. No pipeline output changes.
+
+## Unreleased: a page the page-order step did not reach says so on the job page
+
+- When the budget runs out during the model's page order, the pages it had not answered keep
+  the rules' order, as before, but the result now says which: the notice `page_order_stopped`
+  (one for each such page, "Worth a look", never a decision) links each page to its review, and
+  `DocumentResult.page_order.stopped_pages` lists them. Before, nothing on the job page showed it
+  and the document exported as ready: the job's outcome reads the element pass's stop, not this
+  step's. A document where the step ran to the end is unchanged. No request and no prompt
+  changes; a document whose page-order step was stopped gains notices.
+
 ## Unreleased: release bars under the current scorer, and a bar for each held-out set
 
 - `eval ledger --replace-bar` and `--register-bars` write a reading-order bar from the figures

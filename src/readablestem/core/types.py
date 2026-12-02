@@ -1020,6 +1020,9 @@ NOTICE_CODES = frozenset(
         # no reading for some equations: `count` of them, one notice for the document.
         "second_reader_unavailable",
         "second_reader_budget",
+        # A page the model's page order did not reach because the document's budget ran out:
+        # the rules' order stands for it (`page_order.notices`).
+        "page_order_stopped",
         # LaTeX source: text LaTeXML could not read (an unknown command), kept as written.
         "source_error",
         # LaTeX source: LaTeX errors the reader could not tie to a place in the result, and
@@ -1267,6 +1270,9 @@ class PageOrderSummary(BaseModel):
     left_out: int = 0
     bad_join: int = 0  # blocks that mixed an equation, figure or table with other items
     stopped_by: str | None = None  # a spend cap that ended the pass early
+    # The pages (0-based) the cap stopped the step before it answered: the rules read them
+    # (the notice `page_order_stopped`). Left out of the JSON when none.
+    stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class ImagePageRecord(BaseModel):

@@ -603,6 +603,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "compare the page with the original, which is kept with it.",
     "second_reader_unavailable": "A second reader could not read some handwritten equations, "
     "so they have only the first reading, and each one is still a decision for you.",
+    "page_order_stopped": "The budget for this document ran out before the model could "
+    "check the reading order of this page, so the page keeps the order this tool's rules "
+    "found. Check that its columns, notes and headers are read in the right order.",
     "second_reader_budget": "The second reader's share of this document's budget ran out before "
     "some handwritten equations, so they have only the first reading, and each one is still a "
     "decision for you.",

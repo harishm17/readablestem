@@ -37,7 +37,8 @@ from pydantic import BaseModel, ConfigDict
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ModelCall
+from readablestem.core.page_checks import make
+from readablestem.core.types import ModelCall, Notice
 from readablestem.models import router
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
@@ -262,6 +263,7 @@ def run_page(
 class PassResult:
     plan: OrderPlan
     stopped: BudgetExceeded | None = None
+    stopped_pages: list[int] = field(default_factory=list)  # asked about, not answered: stopped
     calls: list[ModelCall] = field(default_factory=list)
 
 
@@ -308,12 +310,19 @@ def run(
             raise error
         if isinstance(error, BudgetExceeded):
             result.stopped = error
+            result.stopped_pages.append(number)
             made.extend(router.calls_made(error))  # a refused retry leaves the first call paid
             continue
         if page_plan is not None:
             plan.pages[number] = page_plan
     result.calls = plan.calls + made
     return result
+
+
+def notices(stopped_pages: Sequence[int]) -> list[Notice]:
+    """One optional notice for each page the budget stopped the step before: the rules read it.
+    Not a decision: the page is as it was before the step existed. Content-free."""
+    return [make("page_order_stopped", page=page) for page in sorted(set(stopped_pages))]
 
 
 # ------------------------------------------------------------------------------ hook

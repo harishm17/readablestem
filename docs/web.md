@@ -2313,11 +2313,14 @@ owner was erased while the call ran, the person's row cannot be made (its foreig
 counts in `spend_days` only. Spend settled before this existed has no person.
 
 **Holds do not outlive their process** (`spend_holds`). Every hold is also a row (id, day, amount,
-pool flag, job id, user id, time) written in the same transaction as the hold, and the settlement deletes it
+pool flag, job id, attempt, user id, time) written in the same transaction as the hold, and the settlement deletes it
 first; whichever statement deletes a row is the one that releases its amount, so a hold is given
 back once however many settle or release it, and a late settlement of a released hold counts its
-spend and releases nothing. `DbSpendGuard.release_holds` gives back holds by job (the worker calls it
-when a lease runs out and requeues or fails the job, and when an attempt ends) and by age (at
+spend and releases nothing. `DbSpendGuard.release_holds` gives back holds by job attempt (the worker calls it
+when a lease runs out and requeues or fails the job, and when an attempt ends; only the named
+attempt's holds go, so the cleanup of an attempt that overran its lease cannot release the holds of
+the attempt that took the job over; a hold with no attempt, made before the column or by a re-read,
+goes by age) and by age (at
 start-up and in the hourly backstop: older than the longest job may run plus two leases). A released
 hold counts no spend: if the dead call was billed, the provider's own monthly limit is the cover. The
 job row's own `cost_usd` keeps counting what the dead attempt held, as before, so job caps stay
@@ -4390,6 +4393,8 @@ test fails when a table with a user id is added without it.
   and a count note) and `erasure_ledger`, `quota_days.spent_usd` (server default 0),
   `spend_holds.user_id` and `signup_days.cap_warned` (server default false). Additive; the downgrade
   drops them. `a6c2e9f4b713` above is no longer the head.
+- `b7f3d9a2e418` (spend holds, after `a6e2c8d4f013`): `spend_holds.attempt`, nullable. Additive; the
+  downgrade drops it.
 - `c4e7a2b9d150` (image pages, after `a6c2e9f4b713`): `jobs.image_pages` and `pending_uploads.image_pages`
   (ADR 0007). Additive; the downgrade drops them.
 - `ecb0b22515e0`: `login_links.email`, the address an emailed sign-in link was sent to
