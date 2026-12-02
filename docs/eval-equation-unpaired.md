@@ -166,7 +166,7 @@ against `w12-rel-seed03`: one gold equation changes verdict, from pairing miss t
 the first letters of what the answer reads (a damaged text layer: the reading spans more than the
 file prints), so the answer is its own and is counted, as the review asks; it was flagged for
 review, so no wrong answer is accepted on its account. Pairing misses 36 (3.6% of 999 pairs,
-interval 2.6% to 5.0%; 37 before), asked and wrong 16 (15), wrong and accepted 5 of 887 accepted
+interval 2.6% to 4.9%; 37 before), asked and wrong 16 (15), wrong and accepted 5 of 887 accepted
 (unchanged), right 942 of the 963 pairs that are not pairing misses (0.978, interval 0.967 to
 0.986), never paired 97 (unchanged). A reading that is right but longer than a damaged text layer
 therefore counts as wrong: the conservative side, seen once in the 12 papers.

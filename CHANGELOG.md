@@ -8,8 +8,8 @@
   own, an icon is a small figure, and the box leaves out only a list bullet, an underline that
   `baseline_rules` names and a rule under its heading. Figures and page text change on 17 PDFs of
   286, so the page-order requests of the changed pages change, and their answers were recorded
-  again ($0.09 for 125 pages of 7 textbooks on `layout-dev-1`, $0.11 for 627 corpus answers); no
-  profile row changes. The equation scorer pairs across floats (pairing version 2), and a release
+  again ($0.09 for 125 pages of 7 textbooks on `layout-dev-1`; $0.11 for 28 corpus answers, 16
+  of them page orders); no profile row changes. The equation scorer pairs across floats (pairing version 2), and a release
   bar is written under version 7 of the reading-order scorer, a bar for each held-out set (the
   entries below).
 - On held-out pages (`layout-heldout-1`, answers replayed, $0), in the page a student is given:
@@ -46,8 +46,9 @@
   judged by the bar of its own set; `--for-release` fails when a bar's set has no held-out
   figure of this release. `--bar-set` limits registering to a set. `ledger-bars.json` still
   reads as written. A figure of part of a set (`not_finished`, or uploads set apart) is never
-  written as a bar: `--replace-bar` naming such a row is refused. No bar in
-  `data/eval/ledger-bars.json` is moved, and no reader, output or `PIPELINE_VERSION` changes.
+  written as a bar: `--replace-bar` naming such a row is refused. This change moves no bar in
+  `data/eval/ledger-bars.json` (the release above does), and no reader, output or
+  `PIPELINE_VERSION` changes.
 ## Unreleased: the equation scorer pairs across floats (pairing version 2)
 
 - The document task's pairing of predicted to gold equations has a second pass for arXiv gold:
@@ -62,7 +63,9 @@
   132 to 97, right and accepted 849 to 882, wrong and accepted 7 to 5, asked and right 60 to 60,
   asked and wrong 16 to 15 (a centered dot whose reading is empty is newly in the count), pairing
   misses 32 to 37. Each of the 39 equations that changed was read. Two other causes of the unpaired
-  equations were measured and not built (docs/eval-equation-unpaired.md).
+  equations were measured and not built (docs/eval-equation-unpaired.md). Review 59 then counted
+  one more pair as asked and wrong, not as a pairing miss (a reading longer than a damaged text
+  layer), so as released: asked and wrong 16, pairing misses 36.
 ## Unreleased: textbook boxes read as figures, their text lost from the student page (O-499)
 
 - A shaded box of text is text again in three cases that made it a figure with its sentences

@@ -3158,12 +3158,14 @@ be compared and exits 2. No flag is needed; each document is scored twice from o
 conversion (`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the second
 scoring once no registered bar is at version 6. The quality ledger holds an order row to its
 bar by the bar's own version: `data/eval/ledger-bars.json` records the scorer a bar was registered
-under (6 for `pages.not_right`, `pages.documents_right` and `pages.furniture`), the row reads the
+under (7 for `pages.not_right`, `pages.documents_right` and `pages.furniture` since 0.5.26, 6
+before), the row reads the
 record's figures of that version (`metrics` or `metrics.bar`). A held-out record with none is
 refused (exit 2), so a change of scorer alone cannot meet a release bar; any other record with
 none is left out of the row. `--replace-bar` and `--register-bars` write a bar under `VERSION`,
-and a row holds one bar for each held-out set, so the three bars can be moved to version 7 and
-the second set can carry its own ("The quality ledger").
+and a row holds one bar for each held-out set: the three bars of `layout-heldout-1` were moved
+to version 7 at 0.5.26, and the second set can carry its own ("The quality ledger"). No
+registered bar is at version 6 now, so the second scoring is owed its removal.
 
 **Why a page is not right, and heading levels (version 6).** A page's record in the order
 file keeps `found`, `lost`, `moved`, `broken`, `xjoin`, `pairs` and `pairs_ok` (neighboring
@@ -5569,13 +5571,20 @@ narrowed those three marks to what the 11 real boxes of 286 documents show; 10 o
 text and the infographic stays one figure. Figures and page text change on 17 PDFs of the 286, so
 the page-order requests of the changed pages change and their answers were recorded again before
 the records were made (`layout-dev-1`: 125 pages of 7 textbooks in 167 calls, $0.09 of a $0.60
-cap; the corpus: 627 answers of r16, r17, r18 and r21, none dropped, $0.11 of $0.50).
+cap; the corpus: 28 answers added for r16, r17, r18 and r21, 16 page orders, 11 equations and 1
+figure, $0.11 of a $0.50 cap, so the corpus recording holds 627 answers, none dropped). The dev
+answers live in the dev set's recording outside the repository, so this paragraph is their
+record.
 No profile row changes. The equation scorer pairs across floats (pairing version 2,
 [eval-equation-unpaired.md](eval-equation-unpaired.md)), and `eval ledger` writes a release bar
 under the current reading-order scorer and a bar for each held-out set. Measured on the release
-branch, every record on a clean tree:
+branch; each committed record was made on a clean tree but the second held-out set's (below),
+and the equation replay and the lost-text probe, which have no committed record, were run on the
+release head:
 
-- **Reading order, development.** `data/eval/order-layout-dev-1.json`, every gold page scored: by
+- **Reading order, development.** `data/eval/order-layout-dev-1.json`, every gold page scored
+  (the page-type step stopped on its work budget on 2 pages, as at 0.5.25; such a record could
+  register no bar, were it held out): by
   version 7, 213 of 267 pages right (79.8%, 95% interval 74.6 to 84.2; 203 at 0.5.25, 76.0%
   [70.6, 80.8]) and 159 faultless (155); by version 6, 202 and 150. 10 pages are made right, 4
   more are faultless, and none is made wrong. Blocks lost in the page a student is given: 55
@@ -5589,11 +5598,14 @@ branch, every record on a clean tree:
   boxes, and one of its decisions from band 4 to band 2); `r17` and `r18` add 14 and 7. The
   command does not judge the bar when the uploads differ (47 then, 49 now); checked by hand on the
   47, it is met.
-- **Equations.** On the 12 development papers (replay, $0, n = 1,096 gold equations, 999
-  paired): 882 right and accepted, 5 wrong and accepted, 60 asked and right, 16 asked and wrong,
-  36 pairing misses (3.6%, interval 2.6 to 5.0), 97 never paired.
+- **Equations.** On the 12 development papers (`dbg_eq.py w12-rel0526 --offline` on the release
+  head at 87167b37, seeded as in [eval-equation-unpaired.md](eval-equation-unpaired.md), $0; n =
+  1,096 gold equations, 999 paired): 882 right and accepted, 5 wrong and accepted, 60 asked and
+  right, 16 asked and wrong, 36 pairing misses (3.6%, interval 2.6 to 4.9), 97 never paired. The
+  report is the review 61 replay's to the last figure (0 of 146 differ).
 - **Lost text.** Gold blocks the elements hold that the student page loses, on the 10
-  textbooks of `layout-dev-1`: 55 at 0.5.25, 20 now.
+  textbooks of `layout-dev-1` (`lost_probe.py`, answers replayed, on the release head): 55 at
+  0.5.25, 20 now.
 - **Headings, local tables and olmOCR-Bench.** Re-made at 0.5.26 with every score as before
   (`latest-headings.json`, `latest-tables-local.json`; olmOCR-Bench with the model's page order
   replayed from its recording, $0, 557 answers applied and 1 missed on a page whose request
@@ -5634,7 +5646,9 @@ branch, every record on a clean tree:
 
 **Open after this release.** `layout-heldout-2` owes its first bars, from a run with no step
 stopped early (or a decision that a page-type stop on its budget, which production makes too,
-measures the set whole). The key-terms edge test (O-496) is still owed. 20 gold blocks on the
+measures the set whole; the development record has the same 2 stops, so the question is not the
+held-out set's alone). No bar is at version 6 now, so the second scoring by version 6
+(`BAR_VERSION`) can be dropped. The key-terms edge test (O-496) is still owed. 20 gold blocks on the
 textbook pages are still lost in the student page that the elements hold (O-499). Reviews 57 to
 62 left a small drawing in a line of text read as a figure of its own (O-503), three right
 readings with an accent that the equation scorer counts wrong (O-504), the teal formula color
@@ -5707,7 +5721,7 @@ held-out set was looked at.
 | `src/readablestem/eval/order.py`, `eval/order_report.py` | the reading-order scorer, and `eval order`: its figures on the measured replay or on a layout gold set, and the bar that no right page is made wrong |
 | `data/eval/order-corpus.json`, `data/eval/order-layout-dev-1.json` | the last reading-order records of the corpus and of the layout development set |
 | `src/readablestem/eval/ledger.py` | the quality ledger and `eval ledger`: every row from the kept records, with counts, a bound, a label and the two bars |
-| `data/eval/ledger.json`, `data/eval/ledger-bars.json` | the last ledger, and the release bars (three page rows, from the 0.5.20 held-out run; a row may hold a bar for each held-out set) |
+| `data/eval/ledger.json`, `data/eval/ledger-bars.json` | the last ledger, and the release bars (three page rows, from the 0.5.26 run of `layout-heldout-1`, under scorer version 7; a row may hold a bar for each held-out set) |
 | `src/readablestem/pipeline/page_audit.py`, `models/prompts/page_audit.md`, `eval/page_audit_eval.py` | the page audit, its prompt, and `eval page-audit`: the audit in shadow over the corpus or a layout gold set |
 | `data/eval/cost-corpus.json` | the last cost record of the corpus (development set). The speed record, `data/eval/speed-corpus.json`, names its machine and is not kept yet (see "What a page costs and how long it takes") |
 | `src/readablestem/eval/equations_chem.py` | the chemistry scorer and the chemistry report fields (`chem_right_excl_times`, `silent_harm`) |
