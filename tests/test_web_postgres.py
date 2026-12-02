@@ -497,7 +497,7 @@ def test_the_reread_allowance_does_not_overshoot_with_20_threads(factory):
 
 def test_settlements_and_releases_racing_for_the_same_holds_release_each_once(factory):
     guard = DbSpendGuard(factory, 100.0, open_cap_usd=100.0)
-    reservations = [guard.scoped("open", "a" * 32).reserve(0.1) for _ in range(40)]
+    reservations = [guard.scoped("open", "a" * 32, attempt=1).reserve(0.1) for _ in range(40)]
     turn = iter(range(8))
     lock = threading.Lock()
 
@@ -508,7 +508,7 @@ def test_settlements_and_releases_racing_for_the_same_holds_release_each_once(fa
             for reservation in reservations:
                 guard.settle(reservation, 0.05)
         for _ in range(20):  # ... while every thread keeps releasing the job's holds
-            guard.release_holds(job_ids=["a" * 32])
+            guard.release_holds(attempts={"a" * 32: 1})
 
     run_threads(8, settle_or_release)
     snapshot = guard.snapshot()
@@ -517,6 +517,17 @@ def test_settlements_and_releases_racing_for_the_same_holds_release_each_once(fa
     assert snapshot.spent_usd == pytest.approx(0.05 * 40)
     with db.session_scope(factory) as session:
         assert session.scalar(select(func.count()).select_from(db.SpendHold)) == 0
+
+
+def test_releasing_a_dead_attempts_holds_leaves_the_next_attempts_on_postgres(factory):
+    guard = DbSpendGuard(factory, 100.0, open_cap_usd=100.0)
+    guard.scoped("open", "a" * 32, attempt=1).reserve(0.1)
+    later = guard.scoped("open", "a" * 32, attempt=2).reserve(0.3)
+    assert guard.release_holds(attempts={"a" * 32: 1}) == (1, pytest.approx(0.1))
+    snapshot = guard.snapshot()
+    assert snapshot.held_usd == pytest.approx(0.3) and snapshot.open_held_usd == pytest.approx(0.3)
+    with db.session_scope(factory) as session:
+        assert session.scalars(select(db.SpendHold.id)).all() == [later.id]
 
 
 def test_the_class_link_purge_and_cascade_on_postgres(factory):

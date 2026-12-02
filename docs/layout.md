@@ -4712,7 +4712,10 @@ A page Haiku refuses costs about 40 times that on Opus. In a Haiku outage a 100-
 hold up to eight Opus calls at once (about $4.9 of the $6.00 job cap) and, at roughly $0.035 a
 page, stop on the cap after about 30 pages. The pass fails open, so those pages keep the
 rules' order; the holds are released, and the job's later steps have the rest of the cap
-(a dense 100-page document spends about $1.50). The daily cap still bounds the day.
+(a dense 100-page document spends about $1.50). The daily cap still bounds the day. Each page
+the cap stopped before it was answered gets the notice `page_order_stopped` ("Worth a look", no
+decision, a link to the page's review) and is listed in `page_order.stopped_pages`; the job's
+outcome still reads only the element pass's stop.
 
 **The answer and its check.** The model answers with blocks (a kind and item numbers, in
 reading order) and the numbers of the lines that are furniture. `verify` accepts an answer

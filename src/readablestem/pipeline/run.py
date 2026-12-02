@@ -2145,6 +2145,7 @@ def _page_order_pass(
             left_out=hook.left_out,
             bad_join=hook.bad_join,
             stopped_by=result.stopped.scope if result.stopped is not None else None,
+            stopped_pages=sorted(result.stopped_pages),
         )
         _annotate(
             span,
@@ -2801,6 +2802,7 @@ def _convert(
         *repaired,
         *image_page.notices(image_built),
         *reading_notices,
+        *(page_order.notices(order_summary.stopped_pages) if order_summary is not None else []),
     ]
     derived = [
         *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),

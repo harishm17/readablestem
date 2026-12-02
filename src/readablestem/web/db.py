@@ -473,9 +473,9 @@ class SpendHold(Base):
     the day's cap (and the open pool) until it settles. Written in the same transaction as the
     hold on `spend_days`, deleted by the settlement that releases it. It exists so that a hold
     cannot outlive the process that made it: a worker that died leaves rows behind, and the
-    worker that comes next releases them (`DbSpendGuard.release_holds`, by job when a lease
-    runs out, by age at start-up). `job_id` is a job id but not a foreign key, so deleting a job
-    never touches the guard's books. Numbers only."""
+    worker that comes next releases them (`DbSpendGuard.release_holds`, by job attempt when a
+    lease runs out, by age at start-up). `job_id` is a job id but not a foreign key, so
+    deleting a job never touches the guard's books. Numbers only."""
 
     __tablename__ = "spend_holds"
 
@@ -484,6 +484,11 @@ class SpendHold(Base):
     amount_usd: Mapped[float] = mapped_column(Float)
     in_pool: Mapped[bool] = mapped_column(Boolean, default=False)
     job_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    # Which attempt of the job made the hold (the claim's attempt number, the one that fences
+    # the result write). A release by job gives back only that attempt's holds, so a dead
+    # attempt's cleanup never reaches the holds of the attempt that took the job over. Null:
+    # a hold made before this column, or outside an attempt (a re-read); released by age.
+    attempt: Mapped[int | None] = mapped_column(Integer)
     # The owner of the job, so the settlement can add the cost to their `quota_days` row. Not a
     # foreign key: a hold must outlive nothing and block nothing, least of all an erasure.
     user_id: Mapped[str | None] = mapped_column(String(32))

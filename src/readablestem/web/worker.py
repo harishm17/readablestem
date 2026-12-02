@@ -510,7 +510,12 @@ class Worker:
         now = now or self.clock()
         expired = (Job.status == JobStatus.RUNNING, Job.lease_until < now)
         with session_scope(self.factory) as session:
-            gone = list(session.scalars(select(Job.id).where(*expired)))
+            # The dead attempt is the one the job's counter is at: a claim adds one, and the
+            # new attempt does not exist until the requeue below commits.
+            gone = {
+                row.id: int(row.attempts)
+                for row in session.execute(select(Job.id, Job.attempts).where(*expired))
+            }
             failed = rowcount(
                 session.execute(
                     update(Job)
@@ -538,7 +543,7 @@ class Worker:
             log_event(logger, "leases_expired", logging.WARNING, requeued=requeued, failed=failed)
             # The attempt that held these is dead or overran its lease: its holds go back
             # (a late settlement of one counts its spend and releases nothing more).
-            self.release_holds(job_ids=gone)
+            self.release_holds(attempts=gone)
         return requeued, failed
 
     def pending(self, now: datetime | None = None) -> tuple[bool, bool]:
@@ -724,26 +729,30 @@ class Worker:
     # ------------------------------------------------------------------ one attempt
 
     def _guard_for(
-        self, pool: str | None, job_id: str | None = None, user_id: str | None = None
+        self,
+        pool: str | None,
+        job_id: str | None = None,
+        user_id: str | None = None,
+        attempt: int | None = None,
     ) -> SpendGuard:
-        """The spend guard as the job `job_id` of `pool` sees it (`DbSpendGuard.scoped`:
-        its holds are in the pool and recorded against the job and its owner `user_id`, whose
-        day's spend the settlements add to); a guard with no pools (tests, CLI) is the same
-        for everyone."""
+        """The spend guard as attempt `attempt` of job `job_id` of `pool` sees it
+        (`DbSpendGuard.scoped`: its holds are in the pool and recorded against the job, the
+        attempt and the job's owner `user_id`, whose day's spend the settlements add to); a
+        guard with no pools (tests, CLI) is the same for everyone."""
         scoped = getattr(self.guard, "scoped", None)
-        return scoped(pool, job_id, user_id) if callable(scoped) else self.guard
+        return scoped(pool, job_id, user_id, attempt) if callable(scoped) else self.guard
 
     def release_holds(
-        self, *, job_ids: list[str] | None = None, older_than_s: float | None = None
+        self, *, attempts: dict[str, int] | None = None, older_than_s: float | None = None
     ) -> int:
         """Give back spend holds nobody will settle (`DbSpendGuard.release_holds`): those of
-        jobs whose lease ran out, and any older than a job can run. Never raises; returns
-        how many were released."""
+        the job attempts whose lease ran out (job id -> attempt; a later attempt's holds stay),
+        and any older than a job can run. Never raises; returns how many were released."""
         release = getattr(self.guard, "release_holds", None)
         if not callable(release):  # a guard with no record of holds (tests, CLI)
             return 0
         try:
-            released, dollars = release(job_ids=job_ids, older_than_s=older_than_s)
+            released, dollars = release(attempts=attempts, older_than_s=older_than_s)
         except Exception as exc:  # the holds stay: they err on the side of spending less
             log_exception(logger, "hold_release_failed", exc)
             return 0
@@ -784,7 +793,7 @@ class Worker:
             pool=pool,
         )
         attempt.budget = _AttemptBudget(
-            guard=self._guard_for(pool, claim.job_id, user_id),
+            guard=self._guard_for(pool, claim.job_id, user_id, claim.attempt),
             max_usd=max(0.0, max_usd - prior_usd),
             max_calls=max(0, max_calls - prior_calls),
             hold_on_job=lambda amount, calls: self._hold_on_job(attempt, amount, calls),
@@ -1068,8 +1077,9 @@ class Worker:
         finally:
             self._current = None
             # Whatever this attempt still holds is over with it (an abandoned conversion
-            # thread settles late and its spend still counts).
-            self.release_holds(job_ids=[claim.job_id])
+            # thread settles late and its spend still counts). Only this attempt's: when its
+            # lease ran out and the job was requeued, a new attempt may already hold its own.
+            self.release_holds(attempts={claim.job_id: claim.attempt})
 
     def _convert_and_store(
         self, attempt: _Attempt, pdf: bytes, page_count: int, started: float
