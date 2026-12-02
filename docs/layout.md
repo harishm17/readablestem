@@ -4754,6 +4754,24 @@ the middle of the page; a source's notes come last. A block named a footnote tha
 small and low keeps the place the model gave it. Neither the rules nor the model's order did
 this before; on `layout-dev-1` four pages had a note read mid-page.
 
+**The kinds.** A block the model gave whole (not cut by `_item_pieces`) carries its kind to
+`_classify_run` (`_Run.said`), which takes the five kinds that name text: a `heading` is a
+heading (when it is one upright block of at most three lines and 200 characters of the file's
+own lines, the rules' own test of length); a `paragraph`, `list_item`, `caption` or `footnote`
+is never a heading; a `list_item` is an item with or without a printed marker, a `paragraph`
+is not one; a `caption` goes to the caption step (`_attach_captions`), which takes it for the
+figure it stands against and otherwise leaves it a paragraph. The model's other kinds
+(`equation`, `figure`, `table`, `figure_text`, `other`) leave the block to the rules, and so
+does a page with no verified answer: nothing the rules decide there changed. The levels of the
+headings are still the rules' (font size, numbering, outline). A footnote keeps its size and
+position gate: on `layout-dev-1`, 17 of 17 footnote blocks that were gold footnotes pass it
+(the document's most common size standing for its body size), and it stops 3 of the 6 blocks
+named footnotes that were body text. Measured on the 267
+development pages (answers replayed, `eval order --set layout-dev-1 --model-order`, version 7
+of the scorer, 0.5.26 before): in the page a student is given 217 pages right against 213, 166
+with no fault against 159, heading levels right 255 of 338 against 251, blocks lost 49 against
+55, a block cut on 35 pages against 42, blocks run together on 31 pages in both.
+
 **With page math.** Both on is three layout passes: the page math pass makes its second run
 on the page the first collected, the order items are collected again on that page, and the
 order pass applies last, laying the math plan over layout again. A page whose items differ

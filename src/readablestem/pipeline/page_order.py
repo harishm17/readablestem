@@ -7,12 +7,14 @@ order the rules would read them. The model sees the page picture and those items
 list, and answers with blocks (each a list of item numbers and a kind) in reading order and the
 numbers of the lines that are furniture. `verify` checks the answer; the second pass hands the
 verified answer back to layout, which builds its runs and its order from it
-(`layout.page._runs_by_answer`) and runs every later step of the rules on them, so kinds,
-markers and checks are still layout's own.
+(`layout.page._runs_by_answer`) and runs every later step of the rules on them, so markers,
+checks and heading levels are still layout's own. The kind of a block names a heading, a list
+item, a caption, a footnote or a paragraph (`layout.blocks._classify_run`); a page with no
+verified answer keeps the rules' own decision of each.
 
 Nothing the model says becomes output text: it chooses which of layout's lines go together,
-in what order, and which are left out as furniture. The text of every line is still the PDF's,
-and an equation, figure or table is still the item layout found.
+in what order, which are left out as furniture, and what each block is. The text of every line
+is still the PDF's, and an equation, figure or table is still the item layout found.
 
 The answer is used only when it holds: every number is an item of the page's list, none is named
 twice, and at least one is named. An answer that does not parse, or does not hold, is no answer:

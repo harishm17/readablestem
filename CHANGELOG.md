@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- The model's page order now decides what a block is. Its kind, which layout threw away, names a
+  heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a
+  heading when it is one upright block of at most three lines, and a block the model calls
+  anything else is not one; a list item is an item with or without a printed marker; a caption
+  goes to the caption step; heading levels stay the rules' (font size, numbering, outline). A
+  page with no verified answer, and a run with the switch off, read as before. The size and
+  position gate on footnotes stays: on `layout-dev-1` it passes 17 of 17 gold footnotes and stops
+  3 of 6 body blocks named footnotes. No request changes: the same 933 pages asked, 1593 calls,
+  662 pages with no recorded answer and 271 answers laid over, before and after. On the 267
+  development pages of `layout-dev-1` (60 documents, answers replayed, scorer version 7), in
+  the page a student is given: 217 pages right (213 before), 166 with no fault (159), heading
+  levels right 255 of 338 (251), blocks lost 49 (55), pages with a block cut 35 (42), pages
+  with blocks run together 31 (31), furniture on 17 pages (17). In the 60 documents the model
+  named 587 headings (3 failed the length check), 454 list items with a printed marker and
+  1,786 without one, and 23 captions the rules had not taken (11 attached to a figure, 12 left
+  as paragraphs). Rules left in place: every one of them still reads the pages with no answer.
+
 ## Pipeline 0.5.26, render 11 (2026-12-01)
 
 - `PIPELINE_VERSION` is 0.5.26 and `RENDER_VERSION` stays 11. A shaded textbook box of
