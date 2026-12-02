@@ -266,7 +266,13 @@ class PassResult:
     plan: OrderPlan
     stopped: BudgetExceeded | None = None
     stopped_pages: list[int] = field(default_factory=list)  # asked about, not answered: stopped
+    errored_pages: list[int] = field(default_factory=list)  # asked about, the call failed
     calls: list[ModelCall] = field(default_factory=list)
+
+    def unchecked_pages(self) -> list[int]:
+        """Pages asked about whose answer failed its check or whose call failed."""
+        failed = {n for n, p in self.plan.pages.items() if p.failed is not None}
+        return sorted(failed | set(self.errored_pages))
 
 
 def run(
@@ -317,14 +323,21 @@ def run(
             continue
         if page_plan is not None:
             plan.pages[number] = page_plan
+        else:
+            result.errored_pages.append(number)
     result.calls = plan.calls + made
     return result
 
 
-def notices(stopped_pages: Sequence[int]) -> list[Notice]:
-    """One optional notice for each page the budget stopped the step before: the rules read it.
-    Not a decision: the page is as it was before the step existed. Content-free."""
-    return [make("page_order_stopped", page=page) for page in sorted(set(stopped_pages))]
+def notices(stopped_pages: Sequence[int], unchecked_pages: Sequence[int] = ()) -> list[Notice]:
+    """One optional notice for each page the budget stopped the step before, and for each page
+    whose answer failed its check or whose call failed: the rules read it. Not a decision: the
+    page is as it was before the step existed. Content-free."""
+    stopped = sorted(set(stopped_pages))
+    return [make("page_order_stopped", page=page) for page in stopped] + [
+        make("page_order_unchecked", page=page)
+        for page in sorted(set(unchecked_pages) - set(stopped))
+    ]
 
 
 # ------------------------------------------------------------------------------ hook

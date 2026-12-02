@@ -1024,6 +1024,8 @@ NOTICE_CODES = frozenset(
         # A page the model's page order did not reach because the document's budget ran out:
         # the rules' order stands for it (`page_order.notices`).
         "page_order_stopped",
+        # ... or whose answer failed its check, or whose call failed: the rules' order stands.
+        "page_order_unchecked",
         # LaTeX source: text LaTeXML could not read (an unknown command), kept as written.
         "source_error",
         # LaTeX source: LaTeX errors the reader could not tie to a place in the result, and
@@ -1274,6 +1276,9 @@ class PageOrderSummary(BaseModel):
     # The pages (0-based) the cap stopped the step before it answered: the rules read them
     # (the notice `page_order_stopped`). Left out of the JSON when none.
     stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # The pages (0-based) whose answer failed its check or whose call failed: the rules read
+    # them too (the notice `page_order_unchecked`). Left out of the JSON when none.
+    unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class ImagePageRecord(BaseModel):

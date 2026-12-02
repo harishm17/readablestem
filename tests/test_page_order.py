@@ -3,6 +3,7 @@ a conversion with the switch on."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -278,25 +279,35 @@ def test_the_kinds_the_model_gives_decide_headings_and_list_items() -> None:
     assert kinds["Chlorophyl"] == kinds["Roots take"] == "list_item"
 
 
-def test_a_page_the_budget_stopped_keeps_the_rules_and_the_job_page_says_so() -> None:
-    """The step is out of budget before it reaches the page: the rules read it, the document
-    is still ready, and the job page lists the page, linked to its review, as worth a look."""
+def _refuse(request: object) -> dict:
+    raise BudgetExceeded("job_usd", "document spend cap reached")
 
-    def refuse(request: object) -> dict:
-        raise BudgetExceeded("job_usd", "document spend cap reached")
 
+def _unknown_item(request: object) -> dict:
+    return {"blocks": [{"kind": "paragraph", "items": [9999]}], "furniture": []}
+
+
+@pytest.mark.parametrize(
+    ("reply", "code"),
+    [(_refuse, "page_order_stopped"), (_unknown_item, "page_order_unchecked")],
+)
+def test_a_page_the_model_order_did_not_reach_keeps_the_rules_and_the_job_page_says_so(
+    reply: Callable[[object], dict], code: str
+) -> None:
+    """The step is out of budget before it reaches the page, or its answer fails the check: the
+    rules read the page, the document is still ready, and the job page lists the page, linked
+    to its review, as worth a look."""
     settings = Settings(_env_file=None, env="test", feature_layout_model_order=True)  # type: ignore[call-arg]
     result = convert_pdf(
         TWO_COLUMNS.read_bytes(),
         settings=settings,
-        client=FakeVisionClient(responders={"page_order": refuse}),
+        client=FakeVisionClient(responders={"page_order": reply}),
         options=ConversionOptions.from_settings(settings),
         concurrency=1,
     ).result
 
-    assert result.page_order is not None and result.page_order.stopped_by == "job_usd"
-    assert result.page_order.applied_pages == 0
+    assert result.page_order is not None and result.page_order.applied_pages == 0
     lines = notice_lists(result).worth_checking
-    stopped = [line for line in lines if line.code == "page_order_stopped"]
-    assert [(line.where, line.place.startswith("page=1")) for line in stopped] == [("Page 1", True)]
+    shown = [line for line in lines if line.code == code]
+    assert [(line.where, line.place.startswith("page=1")) for line in shown] == [("Page 1", True)]
     assert notice_lists(result).not_handled == []  # not a decision

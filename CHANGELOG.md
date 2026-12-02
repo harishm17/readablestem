@@ -101,6 +101,12 @@
   and the document exported as ready: the job's outcome reads the element pass's stop, not this
   step's. A document where the step ran to the end is unchanged. No request and no prompt
   changes; a document whose page-order step was stopped gains notices.
+- A page whose answer failed its check (an item number the page does not have, a number named
+  twice, none named, too much text as furniture) or whose call failed also keeps the rules'
+  order, as before, and now gets the notice `page_order_unchecked` the same way
+  (`page_order.unchecked_pages`). On the first held-out layout set 26 of 1,013 pages asked
+  failed the check at the 0.5.23 switch (docs/layout.md, "the second pass"), so about 1 page in
+  40 gains this notice.
 
 ## Unreleased: release bars under the current scorer, and a bar for each held-out set
 

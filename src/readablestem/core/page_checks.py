@@ -167,6 +167,12 @@ ROWS: tuple[CheckLine, ...] = (
         "a page the model's page order did not reach: the budget ran out, the rules' order stands",
         not_checked=True,
     ),
+    _page(
+        "page_order_unchecked",
+        "optional",
+        "a page whose page-order answer failed its check or never came: the rules' order stands",
+        not_checked=True,
+    ),
     # --- the file as opened, and the reviewer's edits
     _page("file_cut_off", "required", "the last pages of a repaired PDF are empty"),
     _document("file_repaired", "optional", "a PDF that had to be repaired when opened"),

@@ -4730,7 +4730,9 @@ rules' order; the holds are released, and the job's later steps have the rest of
 (a dense 100-page document spends about $1.50). The daily cap still bounds the day. Each page
 the cap stopped before it was answered gets the notice `page_order_stopped` ("Worth a look", no
 decision, a link to the page's review) and is listed in `page_order.stopped_pages`; the job's
-outcome still reads only the element pass's stop.
+outcome still reads only the element pass's stop. A page whose answer failed its check, or
+whose call failed, keeps the rules' order the same way and gets the notice
+`page_order_unchecked` (`page_order.unchecked_pages`).
 
 **The answer and its check.** The model answers with blocks (a kind and item numbers, in
 reading order) and the numbers of the lines that are furniture. `verify` accepts an answer
