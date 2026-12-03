@@ -3278,6 +3278,67 @@ def _gap_after(chars: list[_Char], start: int, end: int) -> bool:
     return nxt.c not in _NO_SPACE_BEFORE and nxt.x0 - right >= SPACE_AFTER_SCRIPT * nxt.size
 
 
+def _prose_letters(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
+    """The characters of `row[start:end]` that are letters of a word of the page's text: a run
+    of two letters or more that is not set in a maths font (all italic) or in a script, and is
+    not a function name written as one (lower case, `sin`, `lim`). "Max's weight" is a word:
+    the function is `max`."""
+    found: set[int] = set()
+    i = start
+    while i < end:
+        if info.classes[i] != "L" or info.script[i]:
+            i += 1
+            continue
+        j = i
+        while j < end and info.classes[j] == "L" and not info.script[j]:
+            j += 1
+        letters = row.chars[i:j]
+        word = "".join(c.c for c in letters)
+        named = info.maths_words[i] and word == word.lower()
+        if len(letters) >= 2 and not all(c.italic for c in letters) and not named:
+            found.update(range(i, j))
+        i = j
+    return found
+
+
+def _with_stretches(
+    row: _Row, info: _CharInfo, runs: Sequence[tuple[int, int, list[str]]]
+) -> list[tuple[int, int, list[str]]]:
+    """The maths runs of a row with its pictures in them: a stretch of a line made of pictures
+    (outlines or images) and the row's own maths characters is one inline equation, whose
+    reason is the picture's. A stretch stops at a word of the page's text (`_prose_letters`):
+    a run that took one in ("= Max" before "'s weight") is cut there, and what it held that
+    is no picture stays a run of its own. A picture that no run holds is a stretch of its own."""
+    pictured = [i for i, c in enumerate(row.chars) if c.c == PICTURE_CHAR]
+    if not pictured:
+        return sorted(runs)
+    holding = [run for run in runs if any(run[0] <= i < run[1] for i in pictured)]
+    taken = {i for a, b, _ in holding for i in range(a, b)}
+    cut: list[tuple[int, int, list[str]]] = []
+    for a, b, reasons in holding:
+        words = _prose_letters(row, info, a, b)
+        start = a
+        for end in [*sorted(words), b]:
+            span = row.chars[start:end]
+            while span and span[0].blank:
+                start, span = start + 1, span[1:]
+            while span and span[-1].blank:
+                span = span[:-1]
+            if span:
+                picture = any(c.c == PICTURE_CHAR for c in span)
+                cut.append(
+                    (start, start + len(span), [EQUATION_IMAGE_REASON] if picture else reasons)
+                )
+            start = end + 1
+    return sorted(
+        [
+            *(run for run in runs if run not in holding),
+            *cut,
+            *((i, i + 1, [EQUATION_IMAGE_REASON]) for i in pictured if i not in taken),
+        ]
+    )
+
+
 def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inline]:
     """Paragraph (or list item) text with inline equations cut out, hyphenation repaired
     between rows. A list item's text starts after its marker."""
@@ -3312,20 +3373,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         if row.page_checked:
             runs, page_latex = _with_page_spans(row, runs)
         found = _bold_letter_runs(row, runs, letters, document=document)
-        found = sorted(
-            [
-                *(
-                    run
-                    for run in found
-                    if not any(row.chars[i].c == PICTURE_CHAR for i in range(run[0], run[1]))
-                ),
-                *(
-                    (i, i + 1, [EQUATION_IMAGE_REASON])
-                    for i, c in enumerate(row.chars)
-                    if c.c == PICTURE_CHAR
-                ),
-            ]
-        )
+        found = _with_stretches(row, info, found)
         if _loose_scripts(row, info, raw, kinds, found):
             block.flat_scripts = True  # raised or lowered text that is written flat
         for start, end, reasons in found:
@@ -3333,11 +3381,9 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
             if _gap_before(row.chars, start):
                 row_pieces.append(" ")
             chars = row.chars[start:end]
-            text = (
-                ""
-                if reasons == [EQUATION_IMAGE_REASON]
-                else _clean("".join(c.styled for c in chars))
-            )
+            # What a picture stands for is not in the text layer: the characters of the
+            # stretch that are, are the file's account of it.
+            text = _clean("".join(c.styled for c in chars if c.c != PICTURE_CHAR))
             ink = [c for c in chars if not c.blank]
             fonts = sorted({c.font for c in ink})
             score, _ = equation_score(text, fonts, any(c.flags & _SUPERSCRIPT_FLAG for c in ink))

@@ -52,7 +52,7 @@ from readablestem.pipeline.layout.blocks import (
 )
 from readablestem.pipeline.layout.bold import _glossary_entries, _lead_entries, _settle_bold_letters
 from readablestem.pipeline.layout.context import Layout, LayoutError, _Document, _PageGuard, log
-from readablestem.pipeline.layout.drawings import _page_paths
+from readablestem.pipeline.layout.drawings import _page_paths, _text_colours
 from readablestem.pipeline.layout.elements import _contents_links, _footnote_links, _to_elements
 from readablestem.pipeline.layout.figures import (
     _answer_fields,
@@ -448,7 +448,8 @@ def _read_page(
     )  # fmt: skip
     kind.turn = turn
     rows = _page_rows(page, raw, kind.text.covered)
-    return rows + _field_rows(fields, rows), _page_paths(page, drawings, seen), kind
+    paths = _page_paths(page, drawings, seen, _text_colours(rows))
+    return rows + _field_rows(fields, rows), paths, kind
 
 
 def _analyze_document(

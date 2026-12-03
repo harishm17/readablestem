@@ -339,12 +339,13 @@ class _Heard(html.parser.HTMLParser):
         self.term: tuple[int, int] | None = None
         self.page = 1
         self.pages: Pages = defaultdict(list)
-        self.open: list[list] = []  # block elements not yet closed: [tag, texts]
+        self.open: list[list] = []  # block elements not yet closed: [tag, texts, maths]
         self.in_main = False
         self.skipping = 0
         self.tables = 0
         self.math: list[str] | None = None  # the tokens of the formula being read
         self.tag = ""  # the tag just opened
+        self.flagged = False  # a flagged inline equation was opened: its picture is not another
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
         given = dict(attrs)
@@ -367,15 +368,22 @@ class _Heard(html.parser.HTMLParser):
             return
         self._break(tag)
         self.tag = tag
+        if "flagged-inline" in (given.get("class") or "").split():
+            self._maths("flagged")
+            self.flagged = True
         if tag == "img":
             said = _own_text(given.get("alt") or "")
             if said and (self.open or self.tables):
                 self._say(f" {said} ")
+                if not self.flagged:
+                    self._maths("picture")
+                self.flagged = False
             elif said:
                 self.pages[self.page].append({"kind": "math", "text": said})
             return
         if tag == "math" and self.math is None:
             self.math = []
+            self._maths("mathml")
         if tag == "table":
             self.tables += 1
             if self.tables == 1:
@@ -387,14 +395,25 @@ class _Heard(html.parser.HTMLParser):
         elif tag == "figure":
             self.pages[self.page].append({"kind": "figure", "text": ""})
 
+    def _maths(self, kind: str) -> None:
+        """An inline formula (`kind`: inline MathML, a flagged inline equation, a picture that
+        says an equation) in the block being read, counted on its element."""
+        if self.open:
+            self.open[-1][2][kind] += 1
+
     def _start(self, tag: str) -> None:
         # A block opened inside another (a nested list in a list item): the parent's text so
         # far is heard first.
         if self.open and self.join.join(self.open[-1][1]).strip():
             text = self.join.join(self.open[-1][1]).strip()
-            self.pages[self.page].append({"kind": self.open[-1][0], "text": text})
+            self.pages[self.page].append(self._element(self.open[-1][0], text, self.open[-1][2]))
             self.open[-1][1] = []
-        self.open.append([tag, []])
+            self.open[-1][2] = Counter()
+        self.open.append([tag, [], Counter()])
+
+    @staticmethod
+    def _element(kind: str, text: str, maths: Counter[str]) -> dict[str, Any]:
+        return {"kind": kind, "text": text, **({"maths": dict(maths)} if maths else {})}
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "main":
@@ -420,7 +439,7 @@ class _Heard(html.parser.HTMLParser):
     def _end(self, tag: str) -> None:
         for at in range(len(self.open) - 1, -1, -1):
             if self.open[at][0] == tag:
-                kind, texts = self.open.pop(at)
+                kind, texts, maths = self.open.pop(at)
                 text = self.join.join(texts).strip()
                 heard = self.pages[self.page]
                 if (
@@ -431,8 +450,10 @@ class _Heard(html.parser.HTMLParser):
                 ):
                     # A description is heard with its term, as one entry, and so is the gold's.
                     heard[-1]["text"] += " " + text
+                    if maths:
+                        heard[-1]["maths"] = dict(Counter(heard[-1].get("maths", {})) + maths)
                 elif text:
-                    heard.append({"kind": kind, "text": text})
+                    heard.append(self._element(kind, text, maths))
                     self.term = (self.page, len(heard)) if kind == "dt" else None
                 return
 

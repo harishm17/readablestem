@@ -31,25 +31,64 @@
   `table` was added (docs/layout.md, "The model's page order"). `eval order --levels` asks with
   the second prompt, for the measurement.
 
-- Formulas that OpenStax PDFs draw as filled outlines inside a sentence are no longer dropped
-  with no trace ("Solve ." with the formula gone and no flag). Small drawings of outlined math
-  glyphs with a curve, within 12 pt of each other and with no typed character between them,
-  go through the inline equation-picture path: the line gets one picture character, the
-  equation step crops and reads it, and a page no model reads says "equation not converted".
-  Math that no row reads (a typed `∞` in the middle, a formula on a line of its own, a row with
-  a list marker) becomes an equation block to check instead of being dropped: a check with no
-  cost, on in production. Underlines, boxes, bullets and strike lines are unchanged (tested).
-  On the 60 documents of `layout-dev-1` (954 pages, rules' blocks, $0): clusters dropped from a
-  line 474 to 198 (55 to 39 pages), glyphs dropped 1,705 to 498; inline equations in the
-  student page of the 10 textbooks 246 to 699; the check fires 20 times on 14 pages (1 per 68
-  pages). The page-order requests change on 82 of 954 pages (the line now holds the picture
-  character): 144 recorded answers no longer match in 8 documents (before 0), so those pages
-  fall back to the rules' order until recorded again; nothing was recorded here. Order scorer 8
-  on the 267 gold pages, answers replayed: no page changes where the listing is unchanged (216
-  pages); rules' order only, 210 to 209 pages right (1 page), faultless 106 to 106. The layout
-  gold cannot see these formulas (docs/eval.md). Against the base commit, the replayed result of
-  the 73 corpus entries differs in 4 and layout alone (3 variants of 334 PDFs, 1,002 entries) in
-  30 entries, which are 10 PDFs (8 of `layout-dev-1`, 2 of the public test corpus).
+- Formulas that OpenStax PDFs draw as filled outlines are read as one thing: a stretch of a row made
+  of outline ink, small raster pictures of equations and the row's own maths characters, with no
+  prose in it, is one inline equation. Before, a sentence like "Solve ." lost its formula with no
+  trace (task 7 kept the formulas that stood alone between words) and a formula with a typed
+  `∞`, `=` or a bracket in the middle, or with a list marker in its row, was split or dropped.
+  Now the stretch is one crop, the text layer's characters inside it go to the equation step as
+  the file's account of the formula, and they leave the prose, so nothing is said twice. The
+  equation step reads the crop, or says "equation not converted" when no model does. A formula
+  alone on a line (two glyphs or more, and no prose row close beside it) is a display equation
+  with the same crop; one lone glyph is a mark and stays with the leftover sweep. A mark that is
+  not text-coloured ink (a heading's round "?" icon, a coloured badge) is no glyph of a formula,
+  and a row of maths characters inside a picture's box, or touching it on its line, goes into the
+  picture's stretch while a row that only overlaps it stays its own line. The cause of most leftovers was a bullet test:
+  formula glyphs packed together on a line were taken for list bullets (172 false list items such
+  as "• is a zero of multiplicity" are gone). A fill-only mark with a neighbour within 12 pt on
+  its row is `crowded` and is no bullet as far as maths is concerned (`_drawn_bullet`); the
+  geometric `_bullet_mark` keeps counting a figure's parts, which stand beside each other as
+  glyphs do. A stretch stops at a prose word ("= Max weight": 1 of 633 stretches took one, 0 of
+  643 now; a run of two letters or more that is not a lower-case maths word ends it).
+  Underlines, boxes round a word, bullets, strike lines, list markers, chemical formulas and
+  equation numbers are unchanged (counted below, and tested). `_unread_formula` stays as a net
+  for what no stretch holds: it fires once on the 60 documents (18 paths, a tall formula at the
+  end of a paragraph). On the 60 documents of `layout-dev-1` (947 pages, layout alone, $0), task
+  7 to this change: figure blocks 834 to 621; picture equations 574 to 743 (inline 469 to 547,
+  display 105 to 196); list items 1,530 to 1,365 (the fragments "where", "and" that were items
+  on their own are paragraph text); equation numbers 904 to 906; headings 1,415 to 1,416;
+  blanks 199 to 199; struck runs 0 to 0; chemical formulas 131 to 131; tables 112 to 112. The
+  listing changes on 94 of 947 pages in 14 documents, and equation requests grow by 169 (574 to
+  743): calculus +52, algebra +45, physics 2 +26, contemporary mathematics +20, data science
+  +19, statistics +5, organic chemistry +2; nothing was recorded. The display equations this
+  adds are 114 (the first count was 176, of which 36 were headings' round icons read as
+  formulas, in 5 OpenStax books): judged by eye, 101 are a formula alone on its line, 13 are
+  something else, none is an icon. The two calculus blocks that held "math chars 100%" were
+  the infinity signs that end the lines of a formula, not a sentence split in two; they now sit
+  inside inline equations. The one page this kept
+  as an image is a heading's "?" icon on a page whose ink the type check had rejected
+  (`os_introductory_statistics_2e`, page 5): the icon is no formula any more, nothing reads it,
+  and such a page keeps its picture; before, the icon was a ghost object character in the
+  heading. In the gold (`eval order`, textbooks' 53 pages with a formula, 512 formulas in 240
+  blocks), blocks whose formulas are all in the student block: 44 (before task 7), 190 (task 7),
+  214; some: 14, 16, 7; none: 182, 34, 19; pages with a formula missing from the student page:
+  47, 22, 12 of 53; `out_hole` in the 267 pages (answers replayed): 179, 106, 91. With the
+  rules' order only the same blocks count 38, 190, 214 and `out_hole` 121, 86, 72; pages right
+  210, 209, 210 and faultless 106, 106, 110 (HTML; 211, 210, 211 and 109, 109, 113 by elements).
+  On the replayed run the gold pages with a recorded answer that still matches fall from 187 to
+  182 (the listing changed on the others), so the replayed order figures are over fewer pages;
+  the rules' run is the like-for-like one.
+- `eval order` counts what gold can see through masks: per gold block, the formulas and maths
+  elements of the matched student block; per page and set, formulas in gold, blocks with all,
+  some and none of their formulas present, and `out_hole` (an element of the student page with no
+  gold block). Used for the figures above.
+- The ink ledger of `say_once` (in shadow, nothing is gated): content ink is a second source of
+  the page. Each exit of `_vector_figures` and `_leftover_drawings` records why ink was set aside
+  (a bullet, furniture, in text, a frame, too small, rules alone, dots, a cover), a mark nobody
+  holds and no text character covers is `ink_no_owner`, and a figure word that is not among the
+  labels the figure step was given is `in_picture`. On the 60 documents: 44 marks in 20 clusters
+  lost, on 16 pages (12 pages with 2 or more, 2 with 5 or more, none with 10); words in a
+  picture 2,636 of 429,153 (0.61%). Proposed line (not on): a page with 5 or more lost marks.
 - The model's page order now decides what a block is. Its kind, which layout threw away, names a
   heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a
   heading when it is one upright block of at most three lines, and a block the model calls

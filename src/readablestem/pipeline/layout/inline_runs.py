@@ -19,6 +19,7 @@ from readablestem.pipeline.layout.glyphs import (
     _ACCENTS,
     _SIGNS,
     NOTE_MARK_FLAG,
+    PICTURE_CHAR,
     _Char,
     _font_traits,
 )
@@ -55,7 +56,11 @@ SCRIPT_BASE_GAP = 0.35
 # A picture of an equation sits in a line of text when prose is this close beside it (x the
 # prose row's size) and level with it; its place in the row is this character.
 PICTURE_REACH = 3.0
-PICTURE_CHAR = "\ufffc"
+# Words are beside a drawing, not a column or a table cell away, when the gap is at most this x
+# the height of their line (an icon stands 5 to 9 pt before its heading).
+BESIDE_RATIO = 1.0
+# A row of maths characters only joins a picture it touches: its gap is at most this x its size.
+TOUCH_RATIO = 0.5
 _OPENING = frozenset("([{")
 # A glyph of a Computer Modern or Latin Modern face ("CMR8", "ABCDEF+LMMathItalic8"): TeX set it,
 # whatever the producer field of the file says (a file re-written by a viewer or a converter).
@@ -212,25 +217,41 @@ def _picture_host(
 
 
 def _picture_neighbours(
-    figure: _Figure, rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+    figure: _Figure,
+    rows: Sequence[_Row],
+    has_prose: Callable[[_Row], bool],
+    only_maths: Callable[[_Row], bool],
 ) -> tuple[_Row | None, _Row | None]:
-    """The prose rows level with a picture and just left and right of it (None: none)."""
+    """The prose rows level with a picture and just left and right of it (None: none), and the
+    rows of maths characters only that touch it (the last glyph of a formula the text layer
+    holds apart: the infinity of "= ±∞" after the outlines of the rest)."""
     x0, y0, x1, y1 = figure.bbox
     left = right = None
     for row in rows:
-        if row.vertical or row.absorbed or row.marker is not None:
+        if row.vertical or row.absorbed:
             continue
         overlap = min(row.y1, y1) - max(row.y0, y0)
         if overlap < 0.3 * min(row.height, y1 - y0):
             continue
-        # Prose, or the punctuation that ends the sentence the picture stands in.
+        # Prose, or the punctuation that ends the sentence the picture stands in, or a glyph
+        # of its own formula touching it.
         ends = 0 < len(row.clean) <= 2 and all(c in ",.;:!?)" for c in row.clean)
-        if not ends and (row.kind != "text" or not has_prose(row)):
+        touching = (
+            max(row.x0 - x1, x0 - row.x1) <= TOUCH_RATIO * row.size
+            and row.marker is None
+            and only_maths(row)
+        )
+        if not ends and not touching and (row.kind != "text" or not has_prose(row)):
             continue
         reach = PICTURE_REACH * row.size
         if row.x1 <= x0 + 2 and x0 - row.x1 <= reach and (left is None or row.x1 > left.x1):
-            left = row
-        elif row.x0 >= x1 - 2 and row.x0 - x1 <= reach and (right is None or row.x0 < right.x0):
+            left = row  # (a row with a list marker goes on to the picture: it is its item)
+        elif (
+            row.x0 >= x1 - 2
+            and row.x0 - x1 <= reach
+            and (right is None or row.x0 < right.x0)
+            and row.marker is None  # the next item of a list does not go on from the picture
+        ):
             right = row
     return left, right
 
@@ -273,26 +294,57 @@ def _equation_pictures(
             prose[id(row)] = (row, _prose_words(row, _CharInfo.of(row, document=document)) >= 1)
         return prose[id(row)][1]
 
+    def only_maths(row: _Row) -> bool:
+        info = _CharInfo.of(row, document=document)
+        marks = [i for i, c in enumerate(row.chars) if not c.blank and c.font != "image"]
+        return bool(marks) and all(info.mathy(i) for i in marks)
+
+    def swallow(figure: _Figure) -> None:
+        """A row of maths characters inside the picture's box, or touching it from outside on a
+        line of the picture's own (the infinity the text layer keeps in the middle of a formula
+        the outlines draw, or after its second line) is part of its picture. A row that only
+        overlaps it is another line's."""
+        x0, y0, x1, y1 = figure.bbox
+        for row in rows:
+            inside = row.x0 >= x0 - 1 and row.x1 <= x1 + 1
+            outside = max(row.x0 - x1, x0 - row.x1) <= max(1.0, TOUCH_RATIO * row.size) and (
+                row.x0 >= x1 - 1 or row.x1 <= x0 + 1
+            )
+            if (
+                not row.absorbed
+                and not row.vertical
+                and (inside or outside)
+                and row.y0 >= y0 - 1
+                and row.y1 <= y1 + 1
+                and row.marker is None
+                and only_maths(row)
+            ):
+                row.absorbed = True
+
     for figure in [*figures, *small]:
         is_small = figure in small
         x0, y0, x1, y1 = figure.bbox
+        # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
+        # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
+        # whole of its picture, which `looks_like_equation` takes for a frame. A caption
+        # beside it is no sign that it is part of a figure: it stands in a line of text.
+        outlined = is_small and bool(figure.members)
         if (
             figure.labels
             or figure.caption
             or not equation_images.size_fits(x1 - x0, y1 - y0, ctx.body)
-            or any(
-                min(c.x1, x1) - max(c.x0, x0) >= 0.3 * min(c.x1 - c.x0, x1 - x0)
-                and (0 <= c.y0 - y1 <= CAPTION_MAX_GAP or 0 <= y0 - c.y1 <= CAPTION_MAX_GAP)
-                for c in captions
+            or (
+                not outlined
+                and any(
+                    min(c.x1, x1) - max(c.x0, x0) >= 0.3 * min(c.x1 - c.x0, x1 - x0)
+                    and (0 <= c.y0 - y1 <= CAPTION_MAX_GAP or 0 <= y0 - c.y1 <= CAPTION_MAX_GAP)
+                    for c in captions
+                )
             )
         ):
             if not is_small:
                 kept.append(figure)
             continue
-        # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
-        # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
-        # whole of its picture, which `looks_like_equation` takes for a frame.
-        outlined = is_small and bool(figure.members)
         profile = None if outlined else equation_images.profile_of(page, figure.bbox)
         if not outlined and (profile is None or not equation_images.looks_like_equation(profile)):
             if not is_small:
@@ -307,18 +359,42 @@ def _equation_pictures(
             joined.kind, joined.marker = "text", host.marker
             joined.exercise_number = host.exercise_number
             rows[rows.index(host)] = joined
+            if outlined:
+                swallow(figure)
             if placed is not None and is_small:
                 placed.append(figure)
             continue
-        left, right = _picture_neighbours(figure, rows, has_prose)
+        left, right = _picture_neighbours(figure, rows, has_prose, only_maths)
         if left is None and right is None:
-            if is_small:
+            if is_small and not outlined:
                 continue  # alone, this small: decoration, as before
-            assert profile is not None
-            if profile.components < equation_images.MIN_DISPLAY_COMPONENTS:
-                kept.append(figure)  # a right triangle with two letters: a drawing
+            if outlined and len(figure.members) < 2:
+                continue  # one glyph alone on a line is a mark, not a formula: the sweep names it
+            if outlined and any(
+                not r.vertical
+                and not r.absorbed
+                and min(r.y1, y1) - max(r.y0, y0) >= 0.3 * min(r.height, y1 - y0)
+                and max(r.x0 - x1, x0 - r.x1) <= BESIDE_RATIO * max(r.size, r.height)
+                and has_prose(r)
+                for r in rows
+            ):
+                # Not alone: words stand beside it on its line, though not joined to it (a
+                # heading's icon before the heading, a list item's mark). Words a column or a
+                # table cell away are another line's (a formula before its name in a list of
+                # functions). A formula has no words close beside it but its own; the sweep
+                # names the drawing.
                 continue
+            if not outlined:
+                assert profile is not None
+                if profile.components < equation_images.MIN_DISPLAY_COMPONENTS:
+                    kept.append(figure)  # a right triangle with two letters: a drawing
+                    continue
+            # A formula alone on its line is a display equation, as a picture of one is.
             figure.equation = True
+            if outlined:
+                swallow(figure)
+            if placed is not None and outlined:
+                placed.append(figure)
             number = next(
                 (
                     r
@@ -345,10 +421,14 @@ def _equation_pictures(
             joined = _join_rows(joined, right)
         joined.kind = "text"
         joined.region = None
+        if left is not None:  # the line goes on being the list item it was
+            joined.marker, joined.exercise_number = left.marker, left.exercise_number
         for source in (left, right):
             if source is not None:
                 rows.remove(source)
         rows.append(joined)
+        if outlined:
+            swallow(figure)
         if placed is not None and is_small:
             placed.append(figure)
     return kept, rows

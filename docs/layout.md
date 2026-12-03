@@ -732,7 +732,8 @@ changed nothing in production.
     tail, with its first line indented), or when both open with a section number or a bold
     term. Entries at a column break stay apart (`page._merge_column_continuations`, which joins a
     paragraph cut by a column break when the first part does not end a sentence and the next
-    block starts higher in lower case): on an index page the first part ends its entry when its
+    block starts higher in lower case, at least a line above the last row of the first part:
+    a block 2 pt higher on the same line band is the same column's next block): on an index page the first part ends its entry when its
     last line ends in a page number (`entries.ends_entry`), and two blocks that each start with
     a bold term are two entries (`entries.are_entries`). On `layout-dev-1` (pipeline 0.5.24,
     answers replayed) the first guard removes 13 joins on 9 index pages of 9 documents (6 of
@@ -2570,33 +2571,93 @@ math by the document's evidence; the equation step's own tiers then decide it.
 - A drawing too small to be a figure within 12 pt of a vector figure is part of it
   (axis titles and tick labels drawn as outlines, a legend's markers a little apart):
   left out, the figure's crop missed them.
-- **Math drawn as outlines inside a line of text** (`_inline_formulas`, wave 13): OpenStax
-  PDFs, printed from MathJax, draw inline math as filled paths, so a sentence has its words
-  in the text layer and nothing between them ("Solve ."). Before, a small drawing whose
-  middle lay in a text element was taken for an underline or a box round a word and dropped
-  with no trace. Small drawings whose every path is an outlined mark of math
+- **Math drawn as outlines: one definition of an inline formula** (`_inline_formulas`,
+  `_equation_pictures`, `_with_stretches`, wave 13): OpenStax PDFs, printed from MathJax, draw
+  inline math as filled paths, so a sentence has its words in the text layer and nothing
+  between them ("Solve ."). Before, a small drawing whose middle lay in a text element was
+  taken for an underline or a box round a word and dropped with no trace. An inline formula
+  is a stretch of a row made of outline ink, raster equation pictures, the row's own maths
+  characters and nothing prose. Small drawings whose every path is an outlined mark of math
   (`_outline_glyphs`, one of them with a curve), within 12 pt of each other and with no
-  character of the page's text between them, are now pictures that `_equation_pictures`
-  places like a small raster picture of an equation: in a line with prose on either side or
-  beside it they join the row as one character, an inline equation with no text layer that
-  the equation step reads, and says so when no model reads it. A lone letter is grown to
-  5 pt across (the least a picture of an equation may be) and is not asked for the picture
-  profile, which takes a single glyph for a frame. A line of its own, with no prose beside
-  it, is not placed this way (a figure or a display equation as before). Underlines,
-  strike lines and boxes have no curved glyph in them, bullets are found by `_bullet_mark`,
-  and dots alone are skipped: they stay what they were.
+  character of the page's text between them, are pictures that `_equation_pictures` places
+  like a small raster picture of an equation: in a line with prose on either side or beside it
+  they join the row as one character (`PICTURE_CHAR`, classed as maths), and
+  `_with_stretches` makes the picture and the maths characters touching it one inline
+  equation: one crop, the text layer's characters inside it handed to the equation step as the
+  file's account of the formula (`GlyphContext`; the step does not read them when the crop is
+  all it has, `equation_images.REASON`), and left out of the prose, so nothing is said twice.
+  The equation step reads the crop, or says "equation not converted" when no model does. A
+  lone letter is grown to 5 pt across (the least a picture of an equation may be) and is not
+  asked for the picture profile, which takes a single glyph for a frame. **A formula alone on
+  its line**, with no prose in the row, is a display equation (`_Figure.equation`) with the
+  same crop and keeps its equation number as a label; one lone glyph (fewer than two members) is
+  a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
+  no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
+  bullets are found by `_bullet_mark`, which since this change is false for a small fill-only
+  mark with a neighbour within `FORMULA_GAP` on its row (`_Path.crowded`,
+  `_mark_crowded`): glyphs of a formula packed on a line were taken for bullets and made
+  list items out of a sentence's middle (172 on the 60 documents of `layout-dev-1`), and
+  `_DrawnBullets` skips them too. Counts on the 60 documents, task 7 to now: formula pictures
+  with no row 228 to 0 (algebra, calculus), list items 1,530 to 1,363 with no printed marker
+  lost, equation numbers 904 to 906, blanks, struck runs, chemical formulas and tables unchanged.
+  Four definitions that the first count missed, found by looking at the new block equations:
+  (1) **What counts as alone on a line.** A formula is alone when no prose row stands close
+  beside it on its line: close is a gap of at most `BESIDE_RATIO` (1.0) times the height of
+  that line, which holds for an icon 5 to 9 pt before its heading and not for a name a table
+  cell or a column away (a list of functions). Joinable neighbours only was too narrow: an
+  icon whose words were not joined to it was a display equation. (2) **What counts as glyph
+  ink.** The mark's fill is the colour of the page's text (`_text_colours`, `_text_ink`,
+  tolerance `INK_COLOUR_TOLERANCE`): a coloured icon, checkbox or arrow is no formula glyph.
+  A mark a raised script's height above its neighbour still counts as crowded
+  (`CROWDED_RISE`), so the exponent of a formula is not a bullet. (3) **Touching symbols.** A
+  row of maths characters only that touches a picture (gap at most `TOUCH_RATIO` times its
+  size) joins it, so the infinity after the outlines of "= ±∞" is part of its formula; rows of
+  maths the picture stands over, or touches on a line of its own, are part of the picture
+  (`swallow`: the infinity the text layer keeps inside it). (4) **A stretch stops at a prose
+  word** (`blocks._prose_letters`): a run of two letters or more that is not italic and not a
+  function name written in lower case (the maths words) ends the stretch, so "Max" in "= Max's
+  weight" is a name and not `max`. The icon fix needed no icon rule; heading icons, feature-box
+  icons, arrows and checkboxes are figures again.
+  (5) **An item number opens a row** (`rows._starts_item`, `ITEM_GAP`): `_merge_baselines`
+  joins fragments on a baseline up to 4 x the size apart, so the end of the left column's
+  sentence and "212. Using the graph" in the right one, 15 pt apart, were one row (and a
+  picture beside them joined it to the left column's "If"). A fragment that opens with an item
+  number after a gap of 1.5 x the size or more, behind words or punctuation, starts a new row;
+  the 2 of "√2." after a formula does not. The rules' reading order still reads a three-line
+  left column and the right column beside it line by line when the region tree has no
+  channel to cut: `os_calculus_volume_1` page 10 is still wrong in the rules' run for that
+  reason (the gold block "212. Using the graph, find each limit ..." has the left column's
+  "then f is undefined at the" inside it).
+  Also: `_bullet_mark` is geometric again and `_drawn_bullet` (not crowded, and a bullet mark)
+  is what the figure sweep and the list test ask: the crowded test had changed how many marks
+  a figure holds and let a figure grow over a box and its headings.
+  Known consequence: a heading's round "?" icon (`os_introductory_statistics_2e`, page 5) was
+  read as a formula and left a ghost object character in the heading; it is no formula now, and on
+  a page whose ink the type check rejected (`INK_REASONS`, `page_sized` off) a drawing that no
+  element holds keeps the page image. That page is kept as `unread_page` (8 kept pages in the 60
+  documents, 7 before; the ledger skips it: 946 pages, 947 before). On pages with confirmed
+  ink the same icon is a small figure, as before.
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
-  check of the same sweep. A small drawing in a text block that the inline path did not place
-  (a formula with a typed `∞` in the middle, a formula on a line of its own, a letter in a
-  row with a list marker, a gap over 12 pt) used to be dropped as an underline. When every
-  path of it is an outlined mark of math with a curve, it is not all bullets or dots, its
-  block has rows, and no character of those rows has its middle in its box, it is kept as an
-  equation block with no text (`EQUATION_IMAGE_REASON`); the equation step reads it, or says
-  "equation not converted" when no model does, so the page has a review decision with its
-  box. It runs in production and costs nothing. On the 954 pages of `layout-dev-1` it fires 20
-  times on 14 pages (1 per 68 pages, the limit being 1 per 20); the ones looked at are formulas
-  that really are missing from the text, not false alarms. Underlines, boxes and strike lines
-  have no curved glyph and never reach it.
+  net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
+  tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.
+  When every path of it is an outlined mark of math with a curve, it is not all bullets or
+  dots, its block has rows, and no character of those rows has its middle in its box, it is kept
+  as an equation block with no text (`EQUATION_IMAGE_REASON`). It runs in production and
+  costs nothing. On the 947 pages of `layout-dev-1` it fires once (18 paths, in
+  `os_university_physics_volume_2`), against 20 times on 14 pages before the stretch
+  definition; it stays as a net until a second set shows it at zero.
+- **The ink ledger** (`say_once`, `PageSource.set_aside`, in shadow, wave 13): the page's
+  content ink is a second source beside its words. Each exit of `_vector_figures`
+  (rules, page ink, a page drawing, a box round text) and of `_leftover_drawings` (bullet,
+  furniture, in text, frame, small, rules alone, dots, cover) records why ink was set aside
+  (`ink_aside` by reason: clusters and marks). A mark of math in a set-aside cluster that no
+  element holds and no character of the text layer stands under is `ink_no_owner`; a word of
+  the page that is inside a figure and not among the labels the figure step is given is
+  `in_picture`. Measured with the say-once report (`eval.say_once_report`, key `ink`): on the 60 documents,
+  45 marks in 21 clusters lost on 17 of 947 pages (13 with 2 or more, 2 with 5 or more, none
+  with 10), and 2,734 of 429,366 words (0.64%) in a picture, which is meant on figure pages
+  (11 pages above a quarter), so the proposed line is on lost marks alone: a page with 5 or
+  more. It is not on; `say_once.LINE` is the model for turning it on.
 - **Small drawings on a typed page** (`_leftover_drawings`, 2026-10-12): the other
   drawings too small to be figures were dropped with nothing to say so (the silent-loss
   sweep: a warning icon, a benzene ring, a number line, math drawn as glyph outlines, a
@@ -2852,7 +2913,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   F-364): a page-type pen stroke inside a typed line (within its height, a tenth of it
   over at most, with typed glyphs on both sides) whose drawing is a fill with no stroke
   that lies in the line too is outline math (an italic variable, the digits of a
-  quantity), not handwriting: it becomes a small figure for the figure step.
+  quantity), not handwriting: since wave 13 it is part of an inline equation (the stretch
+  of "Math drawn as outlines" above: the outlines and the row's own maths characters, one
+  crop for the equation step), or a display equation on a line of its own; one lone glyph is
+  a mark that the leftover sweep names.
 - **Glyphs drawn as lines** (`pipeline/glyph_strokes.py`, 2026-11-17, WS6.11, F-550): LaTeX's
   picture environment sets a slanted line, an arrowhead or an arc as glyphs of a drawing font,
   and xy-pic does the same with its own: `line10` and `linew10`, `lcircle10` and `lcirclew10`,
@@ -3696,7 +3760,7 @@ the design review's changes (`CLASSIFIER_VERSION` "page-type-v5.5"):
 |---|---|---|
 | `born_digital` | visible text that covers the page's content, nothing hidden | reads it as before |
 | `mixed_hidden_text` | visible text plus invisible or covered words | reads the visible text; notice `hidden_text_ignored` (optional) with the count, or `hidden_text_check` (required) from `page_type.HIDDEN_BLOCK` (400) characters on |
-| `mixed_ink` | visible text plus handwriting | reads the text; the ink is kept out of the figures and each region of it (strokes within 24 pt, at most 6 regions) becomes a FIGURE kept as an image (`handwriting_on_page`). On a typed page with lighter ink (fewer than 12 strokes, so `born_digital`), any pen stroke, clean or not (two pen widths in one note fail the clean test), that no figure holds is cut out the same way, from one stroke up (`layout.LOOSE_INK_STROKES`: a short note, a signature, a word circled and checked by hand over the typed text, which stays read); an equation or a table does not hold it (a transcription or a rebuilt table would leave the note out). Marks too simple or too long for the stroke test (a tick of three points, a cross of two lines, a one-stroke signature) are handwriting when the stroke itself is a pen's (since 2026-11-11: "Small drawings on a typed page"), or when drawn over typed text ("Pen marks over typed text"); straight lines that meet at their ends or run parallel (a skeletal structure's bonds) and a printed seal's even arcs are figures for the figure step; a pen stroke that is a glyph outline in a typed line is a figure too ("Glyphs drawn as outlines in a line of text"); a region that a typed label of the page names is a figure, not a handwriting region ("Pen figures") |
+| `mixed_ink` | visible text plus handwriting | reads the text; the ink is kept out of the figures and each region of it (strokes within 24 pt, at most 6 regions) becomes a FIGURE kept as an image (`handwriting_on_page`). On a typed page with lighter ink (fewer than 12 strokes, so `born_digital`), any pen stroke, clean or not (two pen widths in one note fail the clean test), that no figure holds is cut out the same way, from one stroke up (`layout.LOOSE_INK_STROKES`: a short note, a signature, a word circled and checked by hand over the typed text, which stays read); an equation or a table does not hold it (a transcription or a rebuilt table would leave the note out). Marks too simple or too long for the stroke test (a tick of three points, a cross of two lines, a one-stroke signature) are handwriting when the stroke itself is a pen's (since 2026-11-11: "Small drawings on a typed page"), or when drawn over typed text ("Pen marks over typed text"); straight lines that meet at their ends or run parallel (a skeletal structure's bonds) and a printed seal's even arcs are figures for the figure step; a pen stroke that is a glyph outline in a typed line is part of an equation, not a figure ("Glyphs drawn as outlines in a line of text"); a region that a typed label of the page names is a figure, not a handwriting region ("Pen figures") |
 | `handwritten`, `handwritten_ocr` | vector ink, no or only a hidden text layer | the page is kept as its image (`handwritten_page`): no elements |
 | `scan_no_text`, `scan_ocr` | a picture of a page, no or only a hidden text layer | the page is kept as its image (`scanned_page`): no elements. With a little visible typed text and nothing hidden (a typed header on a scan, a title slide on a photo, a watermark or page number over a photographed page) it is not called a scan: its visible text is read, and the page is also kept as its image (`unread_page`). If the text does not cover the picture (reason `text_not_covering_content`, below) the image page pass reads it as a scan (`page_type.reads_image`) |
 | `vector_no_text` | drawings, little or no text | read as before (figures); kept as an image (`unread_page`) when it has less than a line (40 characters) of visible text and its ink could not be analyzed in time; its visible text is read, its drawings are not sent to the figure model |

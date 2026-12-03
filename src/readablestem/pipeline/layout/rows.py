@@ -820,6 +820,24 @@ def _one_token(glyphs: list[tuple[_Row, int, _Char]]) -> bool:
     return all(b.x0 - a.x1 < 0.3 * a.size for a, b in pairwise(chars))
 
 
+ITEM_GAP = 1.5  # x glyph size: a number that starts a fragment this far from the one before it
+_ITEM_NUMBER = re.compile(r"^\d{1,4}\s?[.)]\s")  # opens an item, in the next column or cell
+
+
+def _starts_item(current: _Row, frag: _Row, gap: float) -> bool:
+    """Does `frag` open with an item number ("212 . Using the graph") after a gap wider than a
+    word space? On a baseline shared by two columns it is the next column's item, not the
+    end of `current`'s line (a gutter narrower than 4 x the size is no gutter to
+    `_merge_baselines`, which has none for a page it reads whole). Only after words or
+    punctuation: the 2 of "√2." that ends a formula is no item number."""
+    tail = current.clean[-1:]
+    return (
+        gap >= ITEM_GAP * max(current.size, frag.size)
+        and (tail.isalnum() or tail in ",.;:!?)")
+        and _ITEM_NUMBER.match(frag.clean) is not None
+    )
+
+
 def _merge_baselines(
     frags: list[_Row], gutter: tuple[float, float] | None, rules: Sequence[_Path] = ()
 ) -> list[_Row]:
@@ -857,7 +875,11 @@ def _merge_baselines(
                 frag = rest
                 gap = frag.x0 - current.x1
             if (
-                (-0.5 * current.size <= gap <= 4 * max(current.size, frag.size) and not crosses)
+                (
+                    -0.5 * current.size <= gap <= 4 * max(current.size, frag.size)
+                    and not crosses
+                    and not _starts_item(current, frag, gap)
+                )
                 or (gap < 0 and not crosses and _label_over_arrow(current, frag))
                 or (not crosses and gap >= 0 and _half_reaction_label(current, frag))
             ):
