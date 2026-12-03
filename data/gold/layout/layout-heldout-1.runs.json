@@ -55,5 +55,10 @@
     "pipeline_version": "0.5.26",
     "source": "eceeac92",
     "date": "2026-12-01"
+  },
+  {
+    "pipeline_version": "0.5.27",
+    "source": "fe761046",
+    "date": "2026-12-03"
   }
 ]
