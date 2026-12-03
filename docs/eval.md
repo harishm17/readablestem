@@ -5738,6 +5738,61 @@ against. The box rule was shaped on 11 real boxes; a made-up box can still lose 
 reads, each the way ordinary paragraphs lose it ([layout.md](layout.md)). No page of either
 held-out set was looked at.
 
+## Open parsers on layout-dev-1 (2026-12-02)
+
+A $0 measurement, not a release figure: three open layout systems that run on this box, read
+the same pages as the pipeline, and were scored by `eval.order` (scorer 7) with the same gold.
+The question was whether one of them could serve as a free second opinion on our layout
+decisions. Pipeline commit 9e501bca, page order answers replayed from the recording.
+
+What ran, and where. Docling 2.156.0 (MIT; layout and table models, no OCR, CPU), MinerU 3.1.0
+(AGPL-3.0; `pipeline` backend, GPU; version 4 of the package is a different, server-first
+product with no pipeline backend, and its license is not AGPL), Marker 2.2.1 (`marker-pdf`;
+package metadata Apache-2.0, its weights carry their own terms; GPU). Each ran on the gold
+pages and the page before and after each (441 pages of 60 documents); our pipeline ran on the
+whole files. Every run was local; nothing was sent to a hosted service. Each parser's roles
+were mapped to ours: headings (with the parser's level), paragraphs, list items, captions,
+footnotes, equations, figures, tables; running heads, footers and page numbers were dropped
+(the parser's own labels), LaTeX in text was reduced to its letters. The converter is not in
+the repository. A Marker list or reference list is one block in its output, so its "merged"
+count is the granularity of the tool.
+
+On the 267 gold pages (4,460 gold blocks; 60 documents; intervals by resampling documents):
+
+| System | Right | Faultless | Lost blocks | Cut blocks (pages) | Merged blocks (pages) | Neighbors out of order | Headings read as a heading | Headings at the right level |
+|---|---|---|---|---|---|---|---|---|
+| Pipeline (student page) | 81.3% (217; 76-86) | 62.2% (166; 55-70) | 1.1% (49; 0.3-2.3) | 128 (35) | 63 (31) | 1.0% (38/3,983) | 90.8% (307/338) | 75.4% (255/338; 68-84) |
+| Docling | 66.7% (178; 60-74) | 53.2% (142; 45-61) | 1.5% (68; 0.9-2.3) | 75 (42) | 41 (19) | 1.6% (64/3,970) | 94.4% (319/338) | 57.7% (195/338; 53-63) |
+| MinerU | 58.8% (157; 50-69) | 45.7% (122; 37-54) | 7.0% (310; 2.4-12.0) | 46 (31) | 81 (35) | 1.1% (42/3,734) | 89.3% (302/338) | 60.4% (204/338; 55-66) |
+| Marker | 49.1% (131; 40-58) | 28.5% (76; 21-36) | 1.8% (81; 0.6-3.3) | 62 (36) | 447 (85) | 1.7% (69/4,008) | 90.2% (305/338) | 56.5% (191/338; 50-63) |
+
+The pipeline is ahead of each parser on pages right (by 15, 23 and 32 points; the intervals of
+the paired differences exclude zero) and faultless. MinerU's lost blocks are mostly a few dense
+textbook pages it reads as a handful of elements. Docling reads headings as headings slightly
+more often (19 headings missed against 31; within noise) but puts them at the right level
+less often than the pipeline. Where a parser is faultless and the pipeline is not (20 pages for Docling, 13
+for MinerU, 10 for Marker), the pipeline's fault is mostly a neighbor merged into one element
+(Docling 13 pages against 1 the other way), a running head or margin text read, or a block
+cut; where the pipeline is faultless and a parser is not (44, 57, 104 pages), the parser's
+fault is lost text, a broken or cut block, text of two columns joined, or reading order.
+
+The referee test used no gold: two parsers agree with each other (4-gram overlap of the
+page's words at least 0.8) and both differ from the pipeline (overlap under 0.7). That flags
+20 pages, and the pipeline is wrong on 8 (40%; 22-61%) where it is wrong on 37.8% of all
+pages: no better than chance. At overlap under 0.5 it flags 9 pages with the pipeline wrong on
+8 (89%; 56-98%) and catches 8 of the 101 pages where the pipeline is not faultless. The parsers fail where the
+pipeline fails: of the 101 pages the pipeline gets wrong, 81 (Docling), 88 (MinerU) and 89
+(Marker) are wrong in the parser too, and on the 99 pages where no parser is faultless the
+pipeline is wrong on 73. Verdict: not useful as a standing referee. What the measurement does
+show is that block cutting and merging (the pipeline cuts 2.9% of gold blocks, MinerU 1.0%,
+Docling 1.7%) is where open models read better than our rules, and that heading depth is where
+they do not help.
+
+Cost per page on this box (441 pages; the pipeline's 954 pages of whole files, replayed
+answers, so no model time): Docling 2.3 s (CPU, 6 threads, a loaded box; 3.4 GB peak), MinerU
+2.0 s (GPU, 4 GB card; about 3.2 GB peak in one cold run), Marker 0.9 s (GPU; 1.3 GB peak),
+pipeline 1.9 s (0.9 GB peak).
+
 ## What the numbers do not show
 
 - **Small samples.** 30 equations: one equation is 3.3 points, and at 0.80 the 95%
