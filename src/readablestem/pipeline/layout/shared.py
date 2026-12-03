@@ -777,6 +777,8 @@ class _Path:
     # An outlined mark with another one just left of it on its row (`_mark_crowded`): a glyph
     # of a formula, never a list bullet.
     crowded: bool = False
+    # The fill of a mark painted by a fill alone (sRGB), for the test that it is the colour of text.
+    ink: tuple[float, float, float] | None = None
     # The straight lines (and the chords of the curves) of the path in display space, when
     # it is drawn by lines alone and has few (MAX_EDGES): its strokes, which a label's
     # distance is measured to (`_stroke_gap`). Empty: the path's box stands for it.

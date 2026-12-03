@@ -985,6 +985,39 @@ def test_outlines_and_the_rows_own_maths_characters_are_one_inline_equation():
     assert not _figures(out)
 
 
+def test_an_icon_beside_a_heading_is_no_formula_and_a_stretch_stops_at_a_word():
+    # Two outlines (an icon) just left of "Solution" have words close beside them on their line:
+    # no equation. Three outlines with their name a table cell away are a formula alone on its
+    # line (a list of functions, or a column apart: not the same line). "⟨glyph⟩ = Max weight":
+    # the stretch takes the sign and stops at "Max", which is a name, not the function `max`.
+    doc = pymupdf.open()
+    page = _page(doc)
+
+    def glyphs(x0: float, y: float, n: int) -> None:
+        for k in range(n):
+            x = x0 + 8 * k
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y - 5, x + 5, y))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+
+    glyphs(72, 120, 2)
+    _label(page, (92, 120), "Solution", 14)
+    glyphs(72, 160, 3)
+    _label(page, (260, 160), "Quadratic function", 11)
+    _label(page, (72, 200), "Let", 11)
+    glyphs(100, 200, 1)
+    _label(page, (112, 200), "= Max weight and so on.", 11)
+    _running_text(page, 240, 1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    equations = sorted(
+        (e for e in out.elements if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1]
+    )
+    assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [("block", 15), ("inline", 19)]
+    text = _text_of(out)
+    assert "Solution" in text and "Max weight and so on" in text and "=" not in text
+
+
 # --------------------------------------------------------------------------- formulas, circuits
 
 

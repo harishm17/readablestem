@@ -29,6 +29,8 @@ from readablestem.pipeline.layout.drawings import (
     MIN_DRAWING_PT,
     MIN_IMAGE_PT,
     _dots,
+    _text_colours,
+    _text_ink,
 )
 from readablestem.pipeline.layout.glyphs import _union
 from readablestem.pipeline.layout.shared import (
@@ -718,13 +720,15 @@ def _inline_formulas(
     character of the page's own text stands in the group (a word between two formulas stays
     text): then each is on its own. Which of them stand in a line of prose is for
     `_equation_pictures` to say; one that does not is no figure, as before."""
+    colours = _text_colours(index.rows)
     marks = [
         (box, members)
         for box, members in small
         if len(_outline_glyphs(members)) == len(members)
         and any(p.curved for p in members)
-        and not all(_bullet_mark(p, index) for p in members)
+        and not all(_drawn_bullet(p, index) for p in members)
         and not _dots(members)  # dots alone: a Lewis structure's electrons, a leader
+        and all(_text_ink(p, colours) for p in members)  # not an icon: glyphs are text-coloured
     ]
     if not marks:
         return []
@@ -1644,10 +1648,16 @@ def _round_page(box: BBox, page_rect: pymupdf.Rect) -> bool:
     )
 
 
+def _drawn_bullet(path: _Path, index: _RowIndex) -> bool:
+    """A drawn list bullet, as far as the maths on the page is concerned: a small mark just left
+    of a text row (`_bullet_mark`) that is no glyph of a formula going on to its right
+    (`_Path.crowded`). The parts of a figure's counting (a panel's curves) keep `_bullet_mark`
+    alone: a pictogram's parts stand beside each other as glyphs do and are no formula."""
+    return not path.crowded and _bullet_mark(path, index)
+
+
 def _bullet_mark(path: _Path, index: _RowIndex) -> bool:
     """A small mark just left of a text row, at its height: a drawn list bullet."""
-    if path.crowded:  # a glyph of a formula that goes on to its right, not a bullet
-        return False
     x0, y0, x1, y1 = path.bbox
     centre = (y0 + y1) / 2
     for row in index.near(centre, centre):

@@ -732,7 +732,8 @@ changed nothing in production.
     tail, with its first line indented), or when both open with a section number or a bold
     term. Entries at a column break stay apart (`page._merge_column_continuations`, which joins a
     paragraph cut by a column break when the first part does not end a sentence and the next
-    block starts higher in lower case): on an index page the first part ends its entry when its
+    block starts higher in lower case, at least a line above the last row of the first part:
+    a block 2 pt higher on the same line band is the same column's next block): on an index page the first part ends its entry when its
     last line ends in a page number (`entries.ends_entry`), and two blocks that each start with
     a bold term are two entries (`entries.are_entries`). On `layout-dev-1` (pipeline 0.5.24,
     answers replayed) the first guard removes 13 joins on 9 index pages of 9 documents (6 of
@@ -2599,6 +2600,43 @@ math by the document's evidence; the equation step's own tiers then decide it.
   `_DrawnBullets` skips them too. Counts on the 60 documents, task 7 to now: formula pictures
   with no row 228 to 0 (algebra, calculus), list items 1,530 to 1,363 with no printed marker
   lost, equation numbers 904 to 906, blanks, struck runs, chemical formulas and tables unchanged.
+  Four definitions that the first count missed, found by looking at the new block equations:
+  (1) **What counts as alone on a line.** A formula is alone when no prose row stands close
+  beside it on its line: close is a gap of at most `BESIDE_RATIO` (1.0) times the height of
+  that line, which holds for an icon 5 to 9 pt before its heading and not for a name a table
+  cell or a column away (a list of functions). Joinable neighbours only was too narrow: an
+  icon whose words were not joined to it was a display equation. (2) **What counts as glyph
+  ink.** The mark's fill is the colour of the page's text (`_text_colours`, `_text_ink`,
+  tolerance `INK_COLOUR_TOLERANCE`): a coloured icon, checkbox or arrow is no formula glyph.
+  A mark a raised script's height above its neighbour still counts as crowded
+  (`CROWDED_RISE`), so the exponent of a formula is not a bullet. (3) **Touching symbols.** A
+  row of maths characters only that touches a picture (gap at most `TOUCH_RATIO` times its
+  size) joins it, so the infinity after the outlines of "= ±∞" is part of its formula; rows of
+  maths the picture stands over, or touches on a line of its own, are part of the picture
+  (`swallow`: the infinity the text layer keeps inside it). (4) **A stretch stops at a prose
+  word** (`blocks._prose_letters`): a run of two letters or more that is not italic and not a
+  function name written in lower case (the maths words) ends the stretch, so "Max" in "= Max's
+  weight" is a name and not `max`. The icon fix needed no icon rule; heading icons, feature-box
+  icons, arrows and checkboxes are figures again.
+  (5) **An item number opens a row** (`rows._starts_item`, `ITEM_GAP`): `_merge_baselines`
+  joins fragments on a baseline up to 4 x the size apart, so the end of the left column's
+  sentence and "212. Using the graph" in the right one, 15 pt apart, were one row (and a
+  picture beside them joined it to the left column's "If"). A fragment that opens with an item
+  number after a gap of 1.5 x the size or more, behind words or punctuation, starts a new row;
+  the 2 of "√2." after a formula does not. The rules' reading order still reads a three-line
+  left column and the right column beside it line by line when the region tree has no
+  channel to cut: `os_calculus_volume_1` page 10 is still wrong in the rules' run for that
+  reason (the gold block "212. Using the graph, find each limit ..." has the left column's
+  "then f is undefined at the" inside it).
+  Also: `_bullet_mark` is geometric again and `_drawn_bullet` (not crowded, and a bullet mark)
+  is what the figure sweep and the list test ask: the crowded test had changed how many marks
+  a figure holds and let a figure grow over a box and its headings.
+  Known consequence: a heading's round "?" icon (`os_introductory_statistics_2e`, page 5) was
+  read as a formula and left a ghost object character in the heading; it is no formula now, and on
+  a page whose ink the type check rejected (`INK_REASONS`, `page_sized` off) a drawing that no
+  element holds keeps the page image. That page is kept as `unread_page` (8 kept pages in the 60
+  documents, 7 before; the ledger skips it: 946 pages, 947 before). On pages with confirmed
+  ink the same icon is a small figure, as before.
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
   net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
   tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.

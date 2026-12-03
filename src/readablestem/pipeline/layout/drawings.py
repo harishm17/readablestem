@@ -8,7 +8,7 @@ import bisect
 import math
 import re
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from itertools import pairwise
 from typing import Any
 
@@ -43,10 +43,39 @@ EQUATION_NUMBER = re.compile(
 BARE_EQUATION_NUMBER = re.compile(r"^\d{1,3}(?:\.\d{1,3}){1,2}[a-z]?$")
 
 
+Colour = tuple[float, float, float]
+# A glyph drawn as an outline is painted in the colour of the text it stands for: its fill is
+# one that a character of the page has (sRGB, 0..1). An icon or a pictogram is painted in a
+# colour of its own, which no character of the page shares.
+INK_COLOUR_TOLERANCE = 0.02
+# A mark is the next glyph of a formula's row when it is level with the one before it or a
+# script's rise off it: the gap between their heights at most this x the smaller one.
+CROWDED_RISE = 0.5
+
+
+def _text_colours(rows: Iterable[_Row]) -> frozenset[Colour]:
+    """The colours the page's characters are painted in (sRGB, 0..1)."""
+    return frozenset(
+        (((c.colour >> 16) & 255) / 255, ((c.colour >> 8) & 255) / 255, (c.colour & 255) / 255)
+        for r in rows
+        for c in r.chars
+        if not c.blank and c.font != "image"
+    )
+
+
+def _text_ink(path: _Path, colours: Collection[Colour]) -> bool:
+    """Is the outlined mark painted in a colour that some character of the page has?"""
+    return path.ink is not None and any(
+        max(abs(a - b) for a, b in zip(path.ink, text, strict=True)) <= INK_COLOUR_TOLERANCE
+        for text in colours
+    )
+
+
 def _page_paths(
     page: pymupdf.Page,
     drawings: list[dict] | None = None,
     seen: Sequence[tuple[bool, bool]] | None = None,
+    text_colours: Collection[Colour] | None = None,
 ) -> list[_Path]:
     """Visible vector paths, classified. `get_cdrawings` (plain tuples) is several times
     faster than `get_drawings` on plots with thousands of markers; the same list is
@@ -107,6 +136,8 @@ def _page_paths(
         fill = filled and kind == "shape"
         path = _Path(box, kind, curved, fill, source, border, rules, open_stroke)
         path.fill_only = filled and not stroked
+        if path.fill_only:
+            path.ink = _rgb(drawing.get("fill"))
         strokes = [*segments, *chords]
         if strokes and len(strokes) <= MAX_EDGES and all(i[0] in ("l", "c") for i in items):
             path.edges = tuple(strokes)
@@ -131,7 +162,7 @@ def _page_paths(
         paths.append(path)
         lines.append(_straight_lines(path, segments))
     _mark_axes(paths, lines)
-    _mark_crowded(paths)
+    _mark_crowded(paths, text_colours)
     return paths
 
 
@@ -142,15 +173,19 @@ def _dots(members: Sequence[_Path]) -> bool:
     )
 
 
-def _mark_crowded(paths: Sequence[_Path]) -> None:
+def _mark_crowded(paths: Sequence[_Path], text_colours: Collection[Colour] | None = None) -> None:
     """Set `crowded` on the outlined marks (a fill with no stroke, smaller than a figure) that
     have another one just left of them on their row, within FORMULA_GAP: a glyph of a formula
-    that goes on to the right, and no list bullet, which stands alone at the start of its line."""
+    that goes on to the right, and no list bullet, which stands alone at the start of its line.
+    Both are painted in the colour of the page's text (`_text_ink`; with no text colours given
+    the colour is not asked): the parts of an icon, crowded just as much, are not glyphs."""
     marks = sorted(
         (
             p
             for p in paths
-            if p.fill_only and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < MIN_DRAWING_PT
+            if p.fill_only
+            and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < MIN_DRAWING_PT
+            and (text_colours is None or _text_ink(p, text_colours))
         ),
         key=lambda p: p.bbox[2],
     )
@@ -163,7 +198,7 @@ def _mark_crowded(paths: Sequence[_Path]) -> None:
             other is not path
             and other.bbox[0] <= x0
             and min(other.bbox[3], y1) - max(other.bbox[1], y0)
-            > 0.3 * min(other.bbox[3] - other.bbox[1], y1 - y0)
+            > -CROWDED_RISE * min(other.bbox[3] - other.bbox[1], y1 - y0)
             for other in marks[lo:hi]
         )
 

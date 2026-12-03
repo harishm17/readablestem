@@ -64,6 +64,7 @@ from readablestem.pipeline.layout.figures import (
     _claim_labels,
     _cluster,
     _connected,
+    _drawn_bullet,
     _formula_picture_box,
     _fragment_figures,
     _inline_formulas,
@@ -1228,7 +1229,7 @@ def _leftover_drawings(
     unread: list[tuple[BBox, list[_Path]]] = []  # outlined maths no row reads (`_unread_formula`)
     hand: set[int] = set()  # hand marks over typed text (`_pen_mark_over_text`)
     for _, cluster in clusters:
-        members = [p for p in cluster if not _bullet_mark(p, index)]
+        members = [p for p in cluster if not _drawn_bullet(p, index)]
         if note is not None and len(members) < len(cluster):
             note(("bullet", [p for p in cluster if p not in members]))
         if not members:
@@ -1337,7 +1338,7 @@ def _unread_formula(
     if (
         len(glyphs) != len(members)
         or not any(p.curved for p in members)
-        or all(_bullet_mark(p, index) for p in members)
+        or all(_drawn_bullet(p, index) for p in members)
         or _dots(members)
         or not all(b.rows for b in holders)
     ):
@@ -1617,7 +1618,10 @@ def _merge_column_continuations(blocks: list[_Block]) -> list[_Block]:
 
     The next block in reading order must be a paragraph that starts higher on the page
     (the top of the next column) with a lowercase letter, and the first part must not end
-    a sentence. The merged bbox covers both parts; inline equations keep their own boxes.
+    a sentence. Higher than where the first part ended by a line at least: a block that
+    starts level with the last line of the first (the words beside it, in the next column of a
+    page's top band) is on that line's page row, not above it. The merged bbox covers both
+    parts; inline equations keep their own boxes.
     """
     out: list[_Block] = []
     for block in blocks:
@@ -1630,6 +1634,7 @@ def _merge_column_continuations(blocks: list[_Block]) -> list[_Block]:
             and not block.code
             and not any(row.note for row in prev.rows)  # a footnote the file names ends there
             and block.bbox[1] < prev.bbox[1]
+            and block.bbox[1] <= prev.rows[-1].y0 - prev.rows[-1].height
             and prev.rows[-1].clean[-1:] not in tuple(".?!:")
             and not entries.ends_entry(prev.rows[-1])  # an index entry ends in its page number
             and not entries.are_entries(prev.rows[0], block.rows[0])  # two key terms
