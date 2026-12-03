@@ -1037,9 +1037,10 @@ class TitlePlan:
     """How `render_html` writes the document's one `<h1>` (SW6c). `text` is the H1's text and
     the page's `<title>`. `heading_id` is the heading written as the H1, or None when the
     title is added above the headings. Every other heading is written `shift` levels below
-    the outline repair's level (`Outline`), except the ones in `unshifted`: the H1 heading
-    and the headings of its own section, which already sit under it. Stored levels never
-    change; this is only what is written."""
+    the outline repair's level (`Outline`), except the ones in `unshifted`: the H1 heading,
+    the headings of its own section, which already sit under it, and the headings before it,
+    which are under no top-level heading (a file that starts inside a chapter). Stored levels
+    never change; this is only what is written."""
 
     text: str
     heading_id: str | None
@@ -1069,7 +1070,10 @@ def title_plan(
     (`same_title`) as the first top-level heading, that
     heading is the H1 and nothing is added. When it is not and the outline has exactly one
     top-level heading, that heading is the H1, unless the instructor chose the title: a
-    chosen title is never replaced. Otherwise (no top-level heading, several, or a chosen
+    chosen title is never replaced. The other top-level headings then move one level down,
+    with what is under them; the headings before the H1 are under none of them and keep
+    their level, as the H1's own section does, so a section is written at one depth in every
+    chapter of the file. Otherwise (no top-level heading, several, or a chosen
     title) the title is added as the H1 and the headings move down under it, so the
     shallowest one is an `<h2>`."""
     first: dict[str, Fix] = {}
@@ -1090,8 +1094,9 @@ def title_plan(
     )
     if tops and (same_title(chosen.text, tops[0][2]) or (len(tops) == 1 and not title_set)):
         h1 = tops[0]
-        section = {h1[0]}
-        for element_id, level, _ in written[written.index(h1) + 1 :]:
+        at = written.index(h1)
+        section = {element_id for element_id, _, _ in written[: at + 1]}
+        for element_id, level, _ in written[at + 1 :]:
             if level == 1:
                 break
             section.add(element_id)

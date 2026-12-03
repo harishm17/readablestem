@@ -149,6 +149,30 @@ def test_the_title_is_one_h1_said_once_in_every_output(title, headings, h1):
     assert title_of(html) == h1  # the page title is the H1's text
 
 
+def test_a_file_that_starts_inside_a_chapter_writes_its_sections_at_one_depth():
+    """Pages of one chapter, then the next chapter's opening and an index: the chapter title
+    is the H1, and the sections before it are written at the depth of the sections under it."""
+    html = render(
+        "Metric Measurement",
+        headings=(
+            ("5.2 Linear Equations", 2),
+            ("Example 5.12", 3),
+            ("9 Metric Measurement", 1),
+            ("9.1 The Metric System", 2),
+            ("Example 9.1", 3),
+            ("Index", 1),
+        ),
+    )
+    assert headings_of(html) == [
+        (2, "5.2 Linear Equations"),
+        (3, "Example 5.12"),
+        (1, "9 Metric Measurement"),
+        (2, "9.1 The Metric System"),
+        (3, "Example 9.1"),
+        (2, "Index"),
+    ]
+
+
 def test_a_chosen_title_is_escaped():
     html = render('Forces <script>x</script> & "more"', title_set=True)
     assert "<script>x" not in html

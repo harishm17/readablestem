@@ -17,14 +17,26 @@
 
 ## Unreleased
 
+- A file that starts inside a chapter writes its sections at one depth. When the outline has
+  several top-level headings and the first is the H1 (the document's title), the other
+  top-level headings move one level down with what is under them, and so, before, did the
+  headings that come before the H1, though they are under none of them: in a file of pages
+  from chapter 5, then chapter 9's opening and an index, chapter 5's sections were `h3` and
+  chapter 9's `h2`. They keep their level now, as they already did when the H1 is the only
+  top-level heading. The page order showed it: with its answers on every page of
+  `layout-dev-1` (below), "9" and "METRIC MEASUREMENT" are one heading, and heading levels
+  right fell from 258 to 244 of 338 (three OpenStax files); with this change they are 258
+  again, and every gold page reads as it did (227 of 267 right, 177 faultless).
+
 - An answers file no longer keeps a refusal that no provider gave (no tokens, no cost), and a
   row of one already in a file is not replayed: a live run asks that request again. The
   `layout-dev-1` page-order recording held 1,346 such rows (673 pages, the cheap model and its
   fallback), written by an earlier run whose writer is not known. Replayed as refusals, they
-  left the page order unapplied on most of the set: the 0.5.26 dev record shows 271 of 933
-  pages applied and 662 failed, so dev measures of the model's page order up to 0.5.26 are
-  mostly measures of the rules. The held-out records were made live and are not affected
-  (987 of 1,013 and 877 of 903 pages applied).
+  left the page order unapplied on most of the set's pages (the 0.5.26 dev record: 271 of 933
+  pages applied, 662 failed), but almost all of them were pages around the gold pages, not
+  the gold pages: recorded again live at 0.5.27 (929 of 940 applied, $0.92), the gold pages
+  read the same (227 of 267 right, 177 faultless). The held-out records were made live and
+  are not affected (987 of 1,013 and 877 of 903 pages applied).
 
 - The page order's second prompt (`PAGE_ORDER_LEVELS`, which asked for each heading's outline
   level) is removed: measured live on `layout-dev-1` (all 933 pages, 2026-12-03) it lost to
