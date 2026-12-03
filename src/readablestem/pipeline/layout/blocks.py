@@ -99,6 +99,9 @@ REASON_LETTER = "letter heading"
 # "A. Reinforcement Learning" set in bold or italic on a line of its own (IEEE's subsections):
 # one level under the section it is in, like a letter of an index.
 REASON_LETTERED = "lettered title"
+# The level the model's page order gave a heading it named (`page_order_levels`), "page order
+# level h2": `document.heading_levels` uses it where the file has no word of its own.
+REASON_MODEL_LEVEL = "page order level h"
 REASON_LIST_NUMBER = "list-style number"
 
 # "2.3 Speed", "Chapter 2: Motion", "IV. Results", "A) Units". Letters and roman numerals
@@ -2596,7 +2599,10 @@ def _split_options(runs: list[_Run], *, document: _Document) -> list[_Run]:
             tokens = _tokens(piece)
             text = "".join(c.c for c in piece.chars[slice(*tokens[0])])
             piece.marker = _Marker(text, True, tokens[1][0], piece.chars[tokens[1][0]].x0)
-        out += [_Run([p], "text", block_start=True, said=run.said) for p in pieces]
+        out += [
+            _Run([p], "text", block_start=True, said=run.said, said_level=run.said_level)
+            for p in pieces
+        ]
     return out
 
 
@@ -2980,6 +2986,8 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     if heading is not None:
         if bold:
             heading.append("bold")
+        if said == "heading" and run.said_level:
+            heading.append(f"{REASON_MODEL_LEVEL}{run.said_level}")
         marked = readable_math_letters(_join_text(rows, marked=True, document=document))
         return _Block(
             Kind.HEADING,
