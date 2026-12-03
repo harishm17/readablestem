@@ -5,6 +5,7 @@ run to what is math.
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Callable, Iterable, Sequence
 
@@ -14,7 +15,12 @@ from readablestem.core.mathchars import base_char
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
 from readablestem.pipeline.layout.context import _PLAIN, _Document
 from readablestem.pipeline.layout.drawings import BARE_EQUATION_NUMBER, EQUATION_NUMBER
-from readablestem.pipeline.layout.figures import CAPTION, _prose_spans, _prose_words
+from readablestem.pipeline.layout.figures import (
+    CAPTION,
+    _formula_picture_box,
+    _prose_spans,
+    _prose_words,
+)
 from readablestem.pipeline.layout.glyphs import (
     _ACCENTS,
     _SIGNS,
@@ -22,6 +28,7 @@ from readablestem.pipeline.layout.glyphs import (
     PICTURE_CHAR,
     _Char,
     _font_traits,
+    _union,
 )
 from readablestem.pipeline.layout.rows import _DEGREE_SIGNS, _join_rows, _text_char
 from readablestem.pipeline.layout.shared import (
@@ -35,6 +42,7 @@ from readablestem.pipeline.layout.shared import (
     _CharInfo,
     _Context,
     _Figure,
+    _Path,
     _Row,
     _RowIndex,
 )
@@ -61,6 +69,10 @@ PICTURE_REACH = 3.0
 BESIDE_RATIO = 1.0
 # A row of maths characters only joins a picture it touches: its gap is at most this x its size.
 TOUCH_RATIO = 0.5
+# A line of text is one the picture stands on when the picture covers this share of its height
+# (`_row_lanes`); rows whose baselines are within this x their size are one line.
+LANE_COVER = 0.6
+SAME_BASELINE = 0.5
 _OPENING = frozenset("([{")
 # A glyph of a Computer Modern or Latin Modern face ("CMR8", "ABCDEF+LMMathItalic8"): TeX set it,
 # whatever the producer field of the file says (a file re-written by a viewer or a converter).
@@ -256,6 +268,103 @@ def _picture_neighbours(
     return left, right
 
 
+def _row_lanes(
+    figure: _Figure, rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+) -> list[list[_Row]]:
+    """The lines of text a picture reaches, one list of rows to a baseline, top to bottom: the
+    rows of words (or the punctuation that ends their sentence) that the picture covers by
+    LANE_COVER of their height or more and that stand within a row size of it sideways, and the
+    rows of typed maths that go on past its sides (a short row inside its box is a formula's own
+    typed signs). An equation number printed beside a display is no line of its own."""
+    x0, y0, x1, y1 = figure.bbox
+    found = [
+        r
+        for r in rows
+        if not r.vertical
+        and not r.absorbed
+        and min(r.y1, y1) - max(r.y0, y0) >= LANE_COVER * r.height
+        and max(r.x0 - x1, x0 - r.x1) <= r.size
+        and not _is_equation_number(r.clean)
+        and (
+            has_prose(r)
+            or (0 < len(r.clean) <= 2 and all(c in ",.;:!?)" for c in r.clean))
+            or r.x0 < x0 - r.size
+            or r.x1 > x1 + r.size
+        )
+    ]
+    lanes: list[list[_Row]] = []
+    for row in sorted(found, key=lambda r: r.baseline):
+        if lanes and row.baseline - lanes[-1][-1].baseline <= SAME_BASELINE * row.size:
+            lanes[-1].append(row)
+        else:
+            lanes.append([row])
+    return lanes
+
+
+def _row_pieces(
+    figure: _Figure, rows: Sequence[_Row], has_prose: Callable[[_Row], bool], *, grow: bool
+) -> list[_Figure] | None:
+    """A picture of equations that stands on more than one line of text, cut into one picture
+    to a line (None: it is on one line, or it cannot be cut). An inline formula belongs to one
+    line: the clustering of drawings joins ink across the gap between lines (6 pt, FORMULA_GAP
+    12 pt), and the three lines of "(x1, x2, x3, x4) = (1, 0, 0, 1)" were one crop that the
+    reading kept one line of. The cut between two lines goes through the clear gap in the ink
+    nearest the middle of the gap between the rows' text, the middle itself when the ink has
+    none (a raster image, lines that touch); a vector mark belongs to the line its middle is
+    on, so the numerator and denominator of a stacked fraction (the lines of text around it
+    stand a line apart, not half a line) stay together."""
+    lanes = _row_lanes(figure, rows, has_prose)
+    if len(lanes) < 2 or not any(has_prose(r) for lane in lanes for r in lane):
+        return None  # no words beside it: lines of a display stay together
+    x0, y0, x1, y1 = figure.bbox
+    members = figure.members
+    if members and not figure.images:
+        merged: list[list[float]] = []
+        for lo, hi in sorted((p.bbox[1], p.bbox[3]) for p in members):
+            if merged and lo <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], hi)
+            else:
+                merged.append([lo, hi])
+        clear = [(a[1], b[0]) for a, b in itertools.pairwise(merged)]
+    elif figure.images == 1 and not members:
+        clear = []
+    else:
+        return None
+    cuts: list[float] = []
+    for above, below in itertools.pairwise(lanes):
+        base = (above[0].baseline, below[0].baseline)
+        top, bottom = max(r.y1 for r in above), min(r.y0 for r in below)
+        middle = (top + bottom) / 2 if top < bottom else (base[0] + base[1]) / 2
+        gaps = [g for g in clear if base[0] <= (g[0] + g[1]) / 2 <= base[1]]
+        best = min(gaps, key=lambda g: abs((g[0] + g[1]) / 2 - middle), default=None)
+        cuts.append((best[0] + best[1]) / 2 if best is not None else middle)
+    pieces: list[_Figure] = []
+    if members:
+        groups: dict[int, list[_Path]] = {}
+        for p in members:
+            centre = (p.bbox[1] + p.bbox[3]) / 2
+            groups.setdefault(sum(1 for c in cuts if c < centre), []).append(p)
+        if len(groups) < 2:
+            return None
+        for _, group in sorted(groups.items()):
+            box = _union(p.bbox for p in group)
+            pieces.append(
+                _Figure(
+                    _formula_picture_box(box) if grow else box,
+                    paths=len(group),
+                    members=group,
+                    formula=figure.formula,
+                )
+            )
+        return pieces
+    edges = [y0, *cuts, y1]
+    for lo, hi in itertools.pairwise(edges):
+        if hi - lo < equation_images.MIN_SIDE_PT:
+            return None
+        pieces.append(_Figure((x0, lo, x1, hi), images=1, xref=figure.xref))
+    return pieces
+
+
 def _picture_row(figure: _Figure, anchor: _Row) -> _Row:
     """A row of one character standing for the picture, on the baseline of `anchor`."""
     x0, y0, x1, y1 = figure.bbox
@@ -321,14 +430,18 @@ def _equation_pictures(
             ):
                 row.absorbed = True
 
-    for figure in [*figures, *small]:
-        is_small = figure in small
+    smalls = {id(f) for f in small}
+    cut: set[int] = set()  # the pieces of a drawing cut into one picture to a line
+    queue = [*figures, *small]
+    while queue:
+        figure = queue.pop(0)
+        is_small = id(figure) in smalls
         x0, y0, x1, y1 = figure.bbox
         # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
         # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
         # whole of its picture, which `looks_like_equation` takes for a frame. A caption
         # beside it is no sign that it is part of a figure: it stands in a line of text.
-        outlined = is_small and bool(figure.members)
+        outlined = (is_small or id(figure) in cut) and bool(figure.members)
         if (
             figure.labels
             or figure.caption
@@ -349,6 +462,24 @@ def _equation_pictures(
         if not outlined and (profile is None or not equation_images.looks_like_equation(profile)):
             if not is_small:
                 kept.append(figure)
+            continue
+        pieces = _row_pieces(figure, rows, has_prose, grow=bool(figure.members))
+        if pieces is not None and all(
+            equation_images.size_fits(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1], ctx.body)
+            and (
+                p.members  # a part of a drawing that looked like maths as a whole
+                or (
+                    (piece_profile := equation_images.profile_of(page, p.bbox)) is not None
+                    and equation_images.looks_like_equation(piece_profile)
+                )
+            )
+            for p in pieces
+        ):
+            # An inline formula belongs to one line of text: one picture to a line.
+            if is_small:
+                smalls.update(id(p) for p in pieces)
+            cut.update(id(p) for p in pieces if p.members)
+            queue[:0] = pieces
             continue
         host = _picture_host(figure, rows, has_prose)
         if host is not None:  # in the middle of a line: between its characters

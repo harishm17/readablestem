@@ -48,6 +48,7 @@ PRODUCTION_LAYOUT = {
     "region_tree": True,
     "join_panels": True,
 }  # the four switches that are on in production
+DEJAVU = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 NOTE = "The speed levels off at the terminal speed, when drag balances the weight of the ball."
 
 
@@ -1008,7 +1009,13 @@ def test_an_icon_beside_a_heading_is_no_formula_and_a_stretch_stops_at_a_word():
     _label(page, (72, 200), "Let", 11)
     glyphs(100, 200, 1)
     _label(page, (112, 200), "= Max weight and so on.", 11)
-    _running_text(page, 240, 1)
+    # A mark inside a box, alone on its line: an icon, the box and the mark two paths.
+    for draw, rect in (("draw_rect", (72, 213, 84, 225)), ("draw_oval", (75, 216, 81, 222))):
+        shape = page.new_shape()
+        getattr(shape, draw)(pymupdf.Rect(rect))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+    _running_text(page, 250, 1)
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
     equations = sorted(
         (e for e in out.elements if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1]
@@ -1016,6 +1023,61 @@ def test_an_icon_beside_a_heading_is_no_formula_and_a_stretch_stops_at_a_word():
     assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [("block", 15), ("inline", 19)]
     text = _text_of(out)
     assert "Solution" in text and "Max weight and so on" in text and "=" not in text
+
+
+def _outlined_glyphs(page, x0: float, y: float, n: int) -> None:
+    for k in range(n):
+        x = x0 + 8 * k
+        shape = page.new_shape()
+        shape.draw_oval(pymupdf.Rect(x, y - 5, x + 5, y))
+        shape.finish(color=None, fill=BLACK)
+        shape.commit()
+
+
+def test_a_formula_on_each_of_two_lines_is_two_inline_equations_not_one_crop():
+    # Two formulas drawn as outlines on neighbouring lines, 9 pt apart: the clustering of drawings
+    # joins them, but an inline formula belongs to one line, so each is its own picture.
+    doc = pymupdf.open()
+    page = _page(doc)
+    _label(page, (72, 120), "Let", 11)
+    _outlined_glyphs(page, 100, 120, 3)
+    _label(page, (130, 120), "be a real number, and check it.", 11)
+    _label(page, (72, 134), "Then", 11)
+    _outlined_glyphs(page, 104, 134, 3)
+    _label(page, (134, 134), "is an integer when it divides evenly.", 11)
+    _running_text(page, 200, 1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    equations = sorted(
+        (e for e in out.elements if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1]
+    )
+    assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [
+        ("inline", 11),
+        ("inline", 12),
+    ]
+    assert all(e.bbox[3] - e.bbox[1] < 12 for e in equations)
+    assert not _figures(out)
+
+
+def test_a_stretch_takes_the_typed_formula_beside_its_picture_and_leaves_a_reference_number():
+    # "Find P(X < x) = (x EN DASH a) <glyphs> 151 for details": the typed part of the formula goes
+    # into the stretch (the en dash is no maths character on its own, so the line's runs
+    # stopped before it and "P(X < x) = (x" was said twice), and the blue "151" a word space
+    # after it is the page's own reference.
+    doc = pymupdf.open()
+    page = _page(doc)
+    _label(page, (72, 120), "Find", 11)
+    page.insert_font(fontname="dv", fontfile=str(DEJAVU))  # a face that has the en dash
+    page.insert_text((104, 120), "P(X < x) = (x \N{EN DASH} a)", fontsize=11, fontname="dv")
+    _outlined_glyphs(page, 220, 120, 2)
+    page.insert_text((246, 120), "151", fontsize=11, fontname="helv", color=(0.0, 0.3, 0.8))
+    _label(page, (270, 120), "for details of the method.", 11)
+    _running_text(page, 200, 1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    (equation,) = (e for e in out.elements if e.kind is Kind.EQUATION)
+    assert equation.display == "inline"
+    assert equation.bbox[0] < 108 and 225 < equation.bbox[2] < 244  # from the "P" to the glyphs
+    text = _text_of(out)
+    assert "151" in text and "for details" in text and "P(X" not in text
 
 
 # --------------------------------------------------------------------------- formulas, circuits

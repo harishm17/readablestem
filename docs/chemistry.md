@@ -141,7 +141,7 @@ and nothing is saved. The proof's arms (`proof/systems.py`) and the gold side of
 | gas and precipitate marks | `CO2 ^`, `AgCl v` (after a species, set apart by a space; written `\uparrow`, `\downarrow`) |
 | coefficients | `2`, `0.5`, `1/2` |
 | arrows | `->`, `-->`, `<-`, `<--`, `<->`, `<=>`, with a label `->[\Delta]`, `->[heat]`, or two (`->[above][below]`; text, numbers, `\text{...}`, `^\circ`) |
-| bonds | `-` (between atoms), `=`, `#` |
+| bonds | `-` (between atoms, or opening a group: `-C#N`), `=`, `#` |
 | nuclides | `^{14}_{6}C`, `^{0}_{-1}e`, `_{6}^{14}C` |
 | particles | `e-`, `n`, `p` |
 

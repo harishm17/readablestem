@@ -3301,24 +3301,140 @@ def _prose_letters(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]
     return found
 
 
+NUMBER_GAP = 0.3  # a typed number this far (x its size) after an operand is a word of its own
+_MATHS_DASHES = frozenset("\N{EN DASH}\N{MINUS SIGN}-")
+
+
+def _row_colour(row: _Row) -> int:
+    """The colour most of a row's typed characters are set in: the colour of the page's text
+    (black on all but a handful of pages), lowest when two colours tie."""
+    counts = Counter(c.colour for c in row.chars if not c.blank and c.font != "image")
+    top = max(counts.values(), default=0)
+    return min((colour for colour, n in counts.items() if n == top), default=0)
+
+
+def _set_apart(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
+    """The characters of `row[start:end]` that are no part of a formula in the row's pictures:
+    the letters of a word of the page's text (`_prose_letters`); a word of one colour that is not
+    the colour of the row's text, which is a link or a reference ("151" in blue); and a number
+    standing a word space after an operand ("a 151": the page's own reference), where a number in
+    a formula follows an operator or touches what it multiplies."""
+    found = _prose_letters(row, info, start, end)
+    text = _row_colour(row)
+    i = start
+    while i < end:
+        if row.chars[i].blank or row.chars[i].c == PICTURE_CHAR:
+            i += 1
+            continue
+        j = i  # a word: up to a blank or a picture
+        while j < end and not row.chars[j].blank and row.chars[j].c != PICTURE_CHAR:
+            j += 1
+        word = row.chars[i:j]
+        if all(c.colour != text for c in word):
+            found.update(range(i, j))
+        before = next((k for k in range(i - 1, -1, -1) if not row.chars[k].blank), None)
+        number = all(info.classes[k] == "D" and not info.script[k] for k in range(i, j))
+        if (
+            number
+            and before is not None
+            and (info.classes[before] in "LDM" or row.chars[before].c in ")]}")
+            and row.chars[i].x0 - row.chars[before].x1 >= NUMBER_GAP * row.chars[i].size
+        ):
+            found.update(range(i, j))
+        i = j
+    return found
+
+
+def _reach(
+    row: _Row, info: _CharInfo, taken: Set[int], start: int, end: int, floor: int
+) -> tuple[int, int]:
+    """The stretch `row[start:end]` of a picture, grown over the typed maths characters beside
+    it that the runs left to the prose: an operator or a dash between two maths characters (an
+    en dash is no maths character on its own), and the operands, brackets and operators on from
+    it, an operand that touches what it grows from or follows an operator. It stops at a
+    character in `taken` (a word of the page's text, a reference, another stretch) and at
+    `floor` (a list item's number). A bracket left without its partner in what it added is
+    cut off again."""
+    chars = row.chars
+    added = {-1: start, 1: end}
+    for step in (-1, 1):
+        last = start if step < 0 else end - 1  # the nearest character taken
+        after_operator = info.classes[last] == "O" or chars[last].c in _MATHS_DASHES
+        k = last + step
+        while floor <= k < len(chars):
+            skipped = False
+            while floor <= k < len(chars) and chars[k].blank:
+                k, skipped = k + step, True
+            if not floor <= k < len(chars) or k in taken:
+                break
+            gap = chars[k].x0 - chars[last].x1 if step > 0 else chars[last].x0 - chars[k].x1
+            skipped = skipped or gap >= NUMBER_GAP * chars[k].size  # a word space, blank or not
+            c, kind, operator = chars[k], info.classes[k], False
+            beyond = k + step
+            while floor <= beyond < len(chars) and chars[beyond].blank:
+                beyond += step
+            beyond_mathy = (
+                floor <= beyond < len(chars) and beyond not in taken and info.mathy(beyond)
+            )
+            if c.c in _MATHS_DASHES:
+                ok = beyond_mathy
+                operator = True
+            elif kind == "O":
+                ok, operator = True, True
+            elif kind in "DB" or (kind == "L" and info.mathy(k)):
+                ok, operator = not skipped or after_operator, False
+            else:
+                ok = False
+            if not ok:
+                break
+            added[step] = k if step < 0 else k + 1
+            after_operator = operator
+            last = k
+            k += step
+    lo, hi = added[-1], added[1]
+    stack: list[int] = []
+    loose: list[int] = []
+    for k in range(lo, hi):
+        if chars[k].c in "([{":
+            stack.append(k)
+        elif chars[k].c in ")]}":
+            if stack:
+                stack.pop()
+            else:
+                loose.append(k)
+    loose += stack
+    if any(k < start for k in loose):
+        lo = max(k for k in loose if k < start) + 1
+    if any(k >= end for k in loose):
+        hi = min(k for k in loose if k >= end)
+    while lo < start and chars[lo].blank:
+        lo += 1
+    while hi > end and chars[hi - 1].blank:
+        hi -= 1
+    return lo, hi
+
+
 def _with_stretches(
     row: _Row, info: _CharInfo, runs: Sequence[tuple[int, int, list[str]]]
 ) -> list[tuple[int, int, list[str]]]:
     """The maths runs of a row with its pictures in them: a stretch of a line made of pictures
     (outlines or images) and the row's own maths characters is one inline equation, whose
-    reason is the picture's. A stretch stops at a word of the page's text (`_prose_letters`):
-    a run that took one in ("= Max" before "'s weight") is cut there, and what it held that
-    is no picture stays a run of its own. A picture that no run holds is a stretch of its own."""
+    reason is the picture's. A stretch stops at what is no part of a formula (`_set_apart`: a
+    word of the page's text, a link, a reference number): a run that took one in ("= Max" before
+    "'s weight") is cut there, and what it held that is no picture stays a run of its own. It
+    takes the typed maths characters on both sides of its pictures (`_reach`), so no part of
+    the formula is left in the prose to be heard twice. A picture that no run holds is a stretch
+    of its own."""
     pictured = [i for i, c in enumerate(row.chars) if c.c == PICTURE_CHAR]
     if not pictured:
         return sorted(runs)
     holding = [run for run in runs if any(run[0] <= i < run[1] for i in pictured)]
     taken = {i for a, b, _ in holding for i in range(a, b)}
+    apart = _set_apart(row, info, 0, len(row.chars))
     cut: list[tuple[int, int, list[str]]] = []
     for a, b, reasons in holding:
-        words = _prose_letters(row, info, a, b)
         start = a
-        for end in [*sorted(words), b]:
+        for end in [*sorted(i for i in apart if a <= i < b), b]:
             span = row.chars[start:end]
             while span and span[0].blank:
                 start, span = start + 1, span[1:]
@@ -3330,11 +3446,29 @@ def _with_stretches(
                     (start, start + len(span), [EQUATION_IMAGE_REASON] if picture else reasons)
                 )
             start = end + 1
+    stretches = [
+        *(s for s in cut if EQUATION_IMAGE_REASON in s[2]),
+        *((i, i + 1, [EQUATION_IMAGE_REASON]) for i in pictured if i not in taken),
+    ]
+    others = [run for run in runs if run not in holding]
+    plain = [s for s in cut if EQUATION_IMAGE_REASON not in s[2]]
+    # What a stretch grows over cannot be taken by another: a character of another stretch, a
+    # word set apart, the number that opens a list item.
+    floor = row.marker.end if row.marker is not None else 0
+    spans: list[list[int]] = []
+    for a, b, _ in sorted(stretches):
+        blocked = apart | {i for x, y, _ in stretches if (x, y) != (a, b) for i in range(x, y)}
+        lo, hi = _reach(row, info, blocked, a, b, floor)
+        if spans and lo <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], hi)
+        else:
+            spans.append([lo, hi])
+    grown = [(lo, hi, [EQUATION_IMAGE_REASON]) for lo, hi in spans]
+    covered = {i for lo, hi, _ in grown for i in range(lo, hi)}
     return sorted(
         [
-            *(run for run in runs if run not in holding),
-            *cut,
-            *((i, i + 1, [EQUATION_IMAGE_REASON]) for i in pictured if i not in taken),
+            *(run for run in [*others, *plain] if not covered.intersection(range(run[0], run[1]))),
+            *grown,
         ]
     )
 

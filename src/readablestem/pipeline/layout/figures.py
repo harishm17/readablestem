@@ -60,6 +60,7 @@ MIN_IMAGE_PX = 24  # raster images with a side smaller than this (pixels) are de
 FULL_PAGE_FRACTION = 0.85  # images covering this share of the page: background or scan
 FIGURE_PART_REACH = 12.0  # a smaller drawing this close to a vector figure is part of it
 DRAWING_CLUSTER_GAP = 6.0  # drawings closer than this belong to the same figure
+ICON_REACH = 3.0  # text this many of its sizes from a mark says what colour the mark's line is
 FORMULA_GLYPHS = 3  # outlined glyphs with curves that make maths drawn as outlines
 FORMULA_RULE_PT = 100.0  # an outlined bar or root longer than this is no mark of a formula
 BOX_BAR_PT = 2.5  # the thickest a bar or rule is that a box of text draws for itself (a blank)
@@ -708,6 +709,21 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     ]
 
 
+def _framed(members: Sequence[_Path]) -> bool:
+    """Does a mark of the drawing enclose another (a chevron in a square)? A root encloses what
+    is under it, and is no frame."""
+    return any(
+        p.kind != "radical"
+        and q is not p
+        and p.bbox[0] <= q.bbox[0] + 0.5
+        and p.bbox[1] <= q.bbox[1] + 0.5
+        and p.bbox[2] >= q.bbox[2] - 0.5
+        and p.bbox[3] >= q.bbox[3] - 0.5
+        for p in members
+        for q in members
+    )
+
+
 def _inline_formulas(
     small: Sequence[tuple[BBox, list[_Path]]], index: _RowIndex, document: _Document
 ) -> list[_Figure]:
@@ -720,7 +736,23 @@ def _inline_formulas(
     character of the page's own text stands in the group (a word between two formulas stays
     text): then each is on its own. Which of them stand in a line of prose is for
     `_equation_pictures` to say; one that does not is no figure, as before."""
-    colours = _text_colours(index.rows)
+    page_colours = _text_colours(index.rows)
+
+    def text_coloured(box: BBox, members: Sequence[_Path]) -> bool:
+        """A formula's glyphs are painted in the colour of the typed text on their line; an
+        icon's are not (a chevron in a box, in a colour the page's headings have). Only text
+        close beside the mark says: an equation number in red at the margin is not the colour
+        of the formula it numbers."""
+        near = [
+            r
+            for r in index.near(box[1], box[3])
+            if r.y0 < box[3]
+            and r.y1 > box[1]
+            and max(r.x0 - box[2], box[0] - r.x1) < ICON_REACH * r.size
+        ]
+        colours = _text_colours(near) or page_colours
+        return all(_text_ink(p, colours) for p in members)
+
     marks = [
         (box, members)
         for box, members in small
@@ -728,7 +760,8 @@ def _inline_formulas(
         and any(p.curved for p in members)
         and not all(_drawn_bullet(p, index) for p in members)
         and not _dots(members)  # dots alone: a Lewis structure's electrons, a leader
-        and all(_text_ink(p, colours) for p in members)  # not an icon: glyphs are text-coloured
+        and not _framed(members)  # a mark inside a box: an icon, not a formula
+        and text_coloured(box, members)
     ]
     if not marks:
         return []

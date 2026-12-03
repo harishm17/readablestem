@@ -3349,7 +3349,7 @@ formula was printed as outlines is "right" with "Solve ." as its gold text. The 
 where each block stands, and the PDF holds the marks, so the formulas of a gold block are the
 groups of outlined marks that stand on the rows of its lines where its own text leaves a gap
 (`eval/formula_presence.py`, nothing of the layout step in it); the student page's block is the
-elements that hold a quarter of the block's words, and its formulas are the maths they hold
+elements that hold a quarter of the block's words, and its formulas are the math they hold
 in the line (MathML, an equation not converted, any inline picture that says an equation). Per
 page and set (`formulas` in the metrics): formulas in gold, gold blocks with formulas, and of
 those blocks how many have all, some and none of their formulas in the student block

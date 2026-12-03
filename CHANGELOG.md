@@ -78,6 +78,24 @@
   On the replayed run the gold pages with a recorded answer that still matches fall from 187 to
   182 (the listing changed on the others), so the replayed order figures are over fewer pages;
   the rules' run is the like-for-like one.
+- Five faults in the crops of 100 inline formulas drawn at random from the OpenStax dev documents
+  (93 read right; the faults were in the crops). A picture belongs to one row: a stretch, an inline
+  picture or an outlined cluster that covers two typed lanes with prose in one is cut between the
+  rows, and a block's lines go the display route (crops spanning more than one row: 21 of 546 to 0
+  of 583; one display formula whose number stood beside it, 6.5 in `os_university_physics_volume_2`,
+  is now a block equation with its label instead of an inline picture three lines tall). A link or
+  a reference number that is a separate word is prose (stretches holding a differently coloured
+  character 6 to 0, a number after a gap 7 to 0). A stretch grows over the typed maths on both
+  sides, so "P(X < x) = (x –" is no longer typed prose beside the picture (typed maths touching a
+  stretch on the left 12 to 10, on the right 9 to 5). A bond that opens a group (`-C#N`) is a
+  valid `\ce{}` species, so outlined nitrile chemistry no longer fails `unsupported_ce`
+  (`invalid_latex`); the 5 outlined clusters of the organic chemistry book are inline equations,
+  and its 21 typed formulas keep the text route. An icon (a chevron in a box) is judged by the
+  text beside it and by its frame. Of the same 100 boxes, 7 change (the four crops over two or three
+  rows, the link number, the stretch that began mid-formula and the icon), 93 stay. Gold figures, rules' run: pages right 210 to 211, faultless 110 to
+  110, blocks with all their formulas 214 to 223, none 19 to 11, `out_hole` 72 to 67; no page goes
+  from right or faultless to wrong; the replayed run is unchanged in pages right (162) and moves
+  `out_hole` 91 to 86. The ink ledger is unchanged (946 pages, 0.082% of words missing).
 - `eval order` counts what gold can see through masks: per gold block, the formulas and maths
   elements of the matched student block; per page and set, formulas in gold, blocks with all,
   some and none of their formulas present, and `out_hole` (an element of the student page with no

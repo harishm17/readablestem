@@ -589,9 +589,11 @@ def _species_latex(s: str, i: int) -> tuple[str, int]:
                 break
             put("^" + _group((str(count) if count > 1 else "") + _sign(c)))
             i += count
-        elif c in "-=#":  # a bond: it joins two atoms, so something comes before it
-            if not base:
-                raise CeError("bond with nothing before it")
+        elif c in "-=#":
+            # A bond joins two atoms. One that opens the species is a group's free bond
+            # (the "-C#N" of a nitrile as the page draws it), and the group's atoms follow it.
+            if body and not base:
+                raise CeError("a bond after a bond")
             put({"-": "\\text{-}", "=": "=", "#": "\\equiv "}[c])
             i += 1
             base = False

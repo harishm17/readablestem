@@ -88,6 +88,7 @@ NS = "{http://www.w3.org/1998/Math/MathML}"
         # bonds
         ("H2C=CH2", r"\text{H}_2\text{C}=\text{CH}_2"),
         ("HC#CH", r"\text{HC}\equiv \text{CH}"),
+        ("-C#N", r"\text{-}\text{C}\equiv \text{N}"),  # a group's free bond, as a nitrile is drawn
         ("CH3-CH3", r"\text{CH}_3\text{-}\text{CH}_3"),
         # nuclides
         ("^{14}_{6}C", r"{}^{14}_6\text{C}"),
@@ -139,7 +140,7 @@ def test_ce_subset(ce, latex):
         "Xx2",  # not an element
         "H2O \\text{liquid}",  # LaTeX commands inside
         "^+H",  # a charge with nothing before it
-        "-H",  # a sign with nothing before it
+        "=-C",  # a bond after a bond
         "2^{x y}Fe",
         "{H2O",
         # the C4 additions stay an allowlist: marks, conditions and stars only where read
