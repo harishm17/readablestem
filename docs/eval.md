@@ -3343,13 +3343,38 @@ and `layout_gold.py` rebuilds all of it value for value from the kept sources. H
 was scored once as a sealed half and its failing pages were then used as cases, so all of it
 is development now.
 
-The layout gold cannot see a formula that is missing from the text layer. Its blocks are made
-from the same text the layout reads, so a sentence whose formula was printed as outlines is
-"right" with "Solve ." as its gold text. On the 60 documents of `layout-dev-1`, before wave 13,
-474 clusters of outlined glyphs (1,705 glyphs) in 55 pages were dropped from a line of text with
-no trace; no gold page showed it. After, 198 clusters on 39 pages are not in a row (498 glyphs,
-counted before the equation step), and the check that reports the rest is measured by its own
-count, not by the order scorer.
+The layout gold cannot see a formula that is missing from the text layer, but the PDF can, and
+`eval order` now counts with both. The gold's text is the text layer, so a sentence whose
+formula was printed as outlines is "right" with "Solve ." as its gold text. The gold does hold
+where each block stands, and the PDF holds the marks, so the formulas of a gold block are the
+groups of outlined marks that stand on the rows of its lines where its own text leaves a gap
+(`eval/formula_presence.py`, nothing of the layout step in it); the student page's block is the
+elements that hold a quarter of the block's words, and its formulas are the maths they hold
+in the line (MathML, an equation not converted, any inline picture that says an equation). Per
+page and set (`formulas` in the metrics): formulas in gold, gold blocks with formulas, and of
+those blocks how many have all, some and none of their formulas in the student block
+(`fblocks_all`, `fblocks_some`, `fblocks_none`), pages with a formula missing, the masks of the
+block's text (`masked`, reported, not judged) and `out_hole` per page (an element of the student
+page that matches no gold block, where a formula placed outside its block shows up). It is a
+count of presence: it does not say the formula was read right. Only the 10 textbooks of
+`layout-dev-1` have formulas drawn this way (53 pages, 512 formulas in 240 blocks); the papers
+and the self-made files have none. Answers replayed or rules' order only, at $0, on the 267
+pages:
+
+| Textbooks of `layout-dev-1` | Blocks with all | some | none | Pages with a formula missing (of 53) | `out_hole`, replay / rules |
+|---|---|---|---|---|---|
+| Before wave 13 task 7 (`96811212`) | 44 | 14 | 182 | 47 | 179 / 121 |
+| After task 7 (`d013436b`) | 190 | 16 | 34 | 22 | 106 / 86 |
+| After the stretch definition | 214 | 8 | 18 | 13 | 82 / 74 |
+
+With the rules' order the three commits have 38, 190 and 214 blocks with all their formulas. Pages
+right with the rules' order stay at 210, 209 and 209 and faultless go 106, 106, 109. With answers
+replayed, the pages with a recorded answer that still matches fall from 187 to 165 after the
+stretch change (its page listing differs on 99 of the 947 pages of the 60 documents), so the
+rules' run is the like-for-like one; no answer was recorded. Before wave 13, 474 clusters of
+outlined glyphs (1,705 glyphs) in 55 pages were dropped from a line of text with no trace and no
+gold page showed it. What no gold covers (a diagram's labels, a mark in a figure) is measured by
+the ink ledger of the say-once report (docs/layout.md, "The ink ledger"), not by the order scorer.
 
 `layout-heldout-1` was drawn on November 11, 2026 from documents that are in no other set,
 by three commands that fetch, build and choose with no model and no person in the loop:
