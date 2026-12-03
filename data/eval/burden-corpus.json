@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.26",
- "commit": "9fabfa95bece9391aeeaafd38769ace4d011fb15",
+ "pipeline_version": "0.5.27",
+ "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
  "provenance": {
-  "commit": "9fabfa95bece9391aeeaafd38769ace4d011fb15",
+  "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
   "clean": true,
-  "pipeline_version": "0.5.26",
+  "pipeline_version": "0.5.27",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -52,69 +52,69 @@
     "r12_exam_900sc": 12,
     "r13_exam_3044": 8,
     "r14_exam_513": 4,
-    "w_exam_5111": 20,
-    "w_exam_5111+exam": 20,
-    "w_lecture_5111": 16,
+    "w_exam_5111": 32,
+    "w_exam_5111+exam": 32,
+    "w_lecture_5111": 20,
     "w_lecture_560": 10,
     "w_mixed_slides+image_pages": 10,
     "w_notes_6042_ch2": 28,
     "w_pset_801": 16,
-    "w_slides_60001_lec1": 68,
+    "w_slides_60001_lec1": 70,
     "w_slides_60001_lec10": 80,
-    "w_solutions_1802": 28
+    "w_solutions_1802": 38
    },
    "not_measured": []
   },
   "pages": 124,
-  "decisions": 93,
-  "per_page": 0.75,
+  "decisions": 152,
+  "per_page": 1.2258,
   "document": {
    "p50": 0.0,
-   "p95": 4.5,
-   "mean": 0.7537,
+   "p95": 5.0,
+   "mean": 0.8742,
    "max": 8.0
   },
   "page": {
    "p50": 0,
-   "p95": 4,
-   "mean": 0.75,
-   "max": 9,
-   "none": 0.6694
+   "p95": 7,
+   "mean": 1.2258,
+   "max": 17,
+   "none": 0.6532
   },
   "kinds": {
    "dense_math": {
-    "pages": 5,
-    "documents": 4,
-    "decisions": 18,
-    "per_page": 3.6,
+    "pages": 8,
+    "documents": 5,
+    "decisions": 56,
+    "per_page": 7.0,
     "page": {
-     "p50": 3,
-     "p95": 9,
-     "mean": 3.6,
-     "max": 9
+     "p50": 4,
+     "p95": 17,
+     "mean": 7.0,
+     "max": 17
     }
    },
    "figure": {
-    "pages": 26,
+    "pages": 25,
     "documents": 9,
-    "decisions": 27,
-    "per_page": 1.0385,
+    "decisions": 49,
+    "per_page": 1.96,
     "page": {
      "p50": 1,
-     "p95": 3,
-     "mean": 1.0385,
-     "max": 3
+     "p95": 7,
+     "mean": 1.96,
+     "max": 10
     }
    },
    "scan": {
-    "pages": 13,
-    "documents": 5,
-    "decisions": 17,
-    "per_page": 1.3077,
+    "pages": 12,
+    "documents": 4,
+    "decisions": 16,
+    "per_page": 1.3333,
     "page": {
      "p50": 0,
      "p95": 8,
-     "mean": 1.3077,
+     "mean": 1.3333,
      "max": 8
     }
    },
@@ -143,30 +143,34 @@
     }
    },
    "typical": {
-    "pages": 53,
+    "pages": 52,
     "documents": 31,
     "decisions": 19,
-    "per_page": 0.3585,
+    "per_page": 0.3654,
     "page": {
      "p50": 0,
      "p95": 2,
-     "mean": 0.3585,
+     "mean": 0.3654,
      "max": 5
     }
    }
   },
   "items": {
-   "equation": 39,
-   "figure": 29,
-   "paragraph": 12,
-   "heading": 6,
-   "table": 4,
-   "list_item": 3
+   "equation": 104,
+   "figure": 24,
+   "paragraph": 9,
+   "list_item": 6,
+   "heading": 5,
+   "table": 4
   },
   "reasons": {
+   "no_text_layer": {
+    "decisions": 66,
+    "per_100_pages": 53.23
+   },
    "below_accept": {
-    "decisions": 16,
-    "per_100_pages": 12.9
+    "decisions": 14,
+    "per_100_pages": 11.29
    },
    "sign_mismatch": {
     "decisions": 8,
@@ -176,19 +180,23 @@
     "decisions": 8,
     "per_100_pages": 6.45
    },
+   "single_reading": {
+    "decisions": 7,
+    "per_100_pages": 5.65
+   },
    "decoration_unproven": {
     "decisions": 6,
     "per_100_pages": 4.84
    },
+   "glyph_style_mismatch": {
+    "decisions": 5,
+    "per_100_pages": 4.03
+   },
    "heading.weak_evidence": {
-    "decisions": 6,
-    "per_100_pages": 4.84
+    "decisions": 5,
+    "per_100_pages": 4.03
    },
    "low_confidence": {
-    "decisions": 6,
-    "per_100_pages": 4.84
-   },
-   "glyph_style_mismatch": {
     "decisions": 5,
     "per_100_pages": 4.03
    },
@@ -199,10 +207,6 @@
    "symbol_mismatch": {
     "decisions": 5,
     "per_100_pages": 4.03
-   },
-   "heading.sentence_like": {
-    "decisions": 4,
-    "per_100_pages": 3.23
    },
    "image_page": {
     "decisions": 4,
@@ -216,15 +220,19 @@
     "decisions": 4,
     "per_100_pages": 3.23
    },
-   "unread_page": {
-    "decisions": 4,
-    "per_100_pages": 3.23
+   "heading.sentence_like": {
+    "decisions": 3,
+    "per_100_pages": 2.42
    },
    "numbers_not_a_table": {
     "decisions": 3,
     "per_100_pages": 2.42
    },
    "text.option_labels": {
+    "decisions": 3,
+    "per_100_pages": 2.42
+   },
+   "unread_page": {
     "decisions": 3,
     "per_100_pages": 2.42
    },
@@ -252,10 +260,6 @@
     "decisions": 2,
     "per_100_pages": 1.61
    },
-   "too_long": {
-    "decisions": 2,
-    "per_100_pages": 1.61
-   },
    "accent_mismatch": {
     "decisions": 1,
     "per_100_pages": 0.81
@@ -273,10 +277,6 @@
     "per_100_pages": 0.81
    },
    "invalid_latex": {
-    "decisions": 1,
-    "per_100_pages": 0.81
-   },
-   "no_text_layer": {
     "decisions": 1,
     "per_100_pages": 0.81
    },
@@ -300,16 +300,20 @@
     "decisions": 1,
     "per_100_pages": 0.81
    },
+   "too_long": {
+    "decisions": 1,
+    "per_100_pages": 0.81
+   },
    "unknown_command": {
     "decisions": 1,
     "per_100_pages": 0.81
    }
   },
   "not_compared": {
-   "equations": 161,
+   "equations": 226,
    "tables_with_math": 4,
    "causes": {
-    "equation.not_compared:no_characters": 1,
+    "equation.not_compared:no_characters": 66,
     "equation.not_compared:no_usable_characters": 3
    }
   },
@@ -380,6 +384,308 @@
      "p1-e57",
      "p1-e67",
      "p1-e9"
+    ]
+   },
+   {
+    "upload": "r16_openstax_physics_ch4_end",
+    "pages": 10,
+    "decisions": 71,
+    "per_page": 7.1,
+    "asked": [
+     [
+      "p1-e17",
+      2
+     ],
+     [
+      "p1-e18",
+      2
+     ],
+     [
+      "p1-e19",
+      2
+     ],
+     [
+      "p1-e20",
+      2
+     ],
+     [
+      "p1-e27",
+      2
+     ],
+     [
+      "p1-e28",
+      2
+     ],
+     [
+      "p1-e29",
+      2
+     ],
+     [
+      "p1-e30",
+      2
+     ],
+     [
+      "p1-e42",
+      2
+     ],
+     [
+      "p2-e2",
+      2
+     ],
+     [
+      "p2-e4",
+      2
+     ],
+     [
+      "p2-e6",
+      2
+     ],
+     [
+      "p2-e7",
+      2
+     ],
+     [
+      "p2-e8",
+      2
+     ],
+     [
+      "p2-e9",
+      2
+     ],
+     [
+      "p2-e18",
+      2
+     ],
+     [
+      "p2-e20",
+      2
+     ],
+     [
+      "p2-e21",
+      2
+     ],
+     [
+      "p2-e22",
+      2
+     ],
+     [
+      "p2-e23",
+      2
+     ],
+     [
+      "p2-e25",
+      2
+     ],
+     [
+      "p2-e32",
+      2
+     ],
+     [
+      "p2-e33",
+      2
+     ],
+     [
+      "p2-e34",
+      2
+     ],
+     [
+      "p2-e39",
+      2
+     ],
+     [
+      "p2-e40",
+      2
+     ],
+     [
+      "p4-e6",
+      2
+     ],
+     [
+      "p4-e16",
+      2
+     ],
+     [
+      "p4-e20",
+      2
+     ],
+     [
+      "p4-e22",
+      2
+     ],
+     [
+      "p4-e23",
+      2
+     ],
+     [
+      "p5-e1",
+      2
+     ],
+     [
+      "p5-e4",
+      2
+     ],
+     [
+      "p5-e13",
+      2
+     ],
+     [
+      "p5-e15",
+      2
+     ],
+     [
+      "p5-e18",
+      2
+     ],
+     [
+      "p5-e23",
+      2
+     ],
+     [
+      "p5-e25",
+      2
+     ],
+     [
+      "p6-e3",
+      2
+     ],
+     [
+      "p6-e5",
+      2
+     ],
+     [
+      "p6-e6",
+      2
+     ],
+     [
+      "p6-e8",
+      2
+     ],
+     [
+      "p6-e9",
+      4
+     ],
+     [
+      "p6-e11",
+      1
+     ],
+     [
+      "p6-e13",
+      2
+     ],
+     [
+      "p6-e14",
+      2
+     ],
+     [
+      "p6-e18",
+      4
+     ],
+     [
+      "p6-e20",
+      2
+     ],
+     [
+      "p7-e1",
+      1
+     ],
+     [
+      "p7-e3",
+      2
+     ],
+     [
+      "p7-e4",
+      2
+     ],
+     [
+      "p7-e7",
+      2
+     ],
+     [
+      "p7-e8",
+      2
+     ],
+     [
+      "p7-e10",
+      2
+     ],
+     [
+      "p7-e12",
+      2
+     ],
+     [
+      "p7-e13",
+      2
+     ],
+     [
+      "p7-e14",
+      2
+     ],
+     [
+      "p7-e15",
+      2
+     ],
+     [
+      "p7-e18",
+      2
+     ],
+     [
+      "p7-e19",
+      2
+     ],
+     [
+      "p8-e1",
+      2
+     ],
+     [
+      "p8-e5",
+      2
+     ],
+     [
+      "p8-e13",
+      2
+     ],
+     [
+      "p8-e14",
+      2
+     ],
+     [
+      "p8-e15",
+      2
+     ],
+     [
+      "p9-e3",
+      2
+     ],
+     [
+      "p9-e4",
+      1
+     ],
+     [
+      "p9-e12",
+      2
+     ],
+     [
+      "p9-e14",
+      2
+     ],
+     [
+      "p9-e15",
+      2
+     ],
+     [
+      "p9-e17",
+      2
+     ]
+    ],
+    "optional": [
+     "p1-e0",
+     "p1-e31",
+     "p3-e3",
+     "p4-e12",
+     "p7-e20",
+     "p7-e22",
+     "p8-e0",
+     "p9-e2"
     ]
    },
    {
@@ -604,12 +910,15 @@
      "p4-e0",
      "p5-e3",
      "p5-e7",
+     "p6-e0",
      "p6-e14",
      "p6-e4",
+     "p7-e1",
      "p7-e11",
      "p7-e13",
      "p7-e24",
      "p8-e11",
+     "p8-e13",
      "p8-e9"
     ]
    },
@@ -648,74 +957,6 @@
     ]
    },
    {
-    "upload": "r16_openstax_physics_ch4_end",
-    "pages": 10,
-    "decisions": 12,
-    "per_page": 1.2,
-    "asked": [
-     [
-      "p2-e33",
-      1
-     ],
-     [
-      "p4-e6",
-      4
-     ],
-     [
-      "p4-e14",
-      5
-     ],
-     [
-      "p4-e16",
-      1
-     ],
-     [
-      "p6-e4",
-      4
-     ],
-     [
-      "p6-e6",
-      4
-     ],
-     [
-      "p6-e14",
-      2
-     ],
-     [
-      "p7-e3",
-      2
-     ],
-     [
-      "p8-e1",
-      4
-     ],
-     [
-      "p8-e6",
-      1
-     ],
-     [
-      "p9-e4",
-      1
-     ],
-     [
-      "p9-e5",
-      1
-     ]
-    ],
-    "optional": [
-     "p1-e0",
-     "p1-e23",
-     "p3-e3",
-     "p4-e12",
-     "p5-e4",
-     "p6-e11",
-     "p7-e11",
-     "p7-e13",
-     "p8-e0",
-     "p9-e2"
-    ]
-   },
-   {
     "upload": "r18_arxiv_opt",
     "pages": 6,
     "decisions": 7,
@@ -751,7 +992,6 @@
      ]
     ],
     "optional": [
-     "p1-e4",
      "p1-e7",
      "p1-e9",
      "p2-e10",
@@ -780,7 +1020,9 @@
       4
      ]
     ],
-    "optional": []
+    "optional": [
+     "p1-e28"
+    ]
    },
    {
     "upload": "s16_calendar_grid",
@@ -861,10 +1103,6 @@
     ],
     "optional": [
      "p1-e2",
-     "p1-e3",
-     "p1-e4",
-     "p1-e5",
-     "p1-e6",
      "p2-e7",
      "p3-e13",
      "p4-e10",
@@ -904,7 +1142,7 @@
      "p4-e2",
      "p5-e0",
      "p6-e0",
-     "p6-e5"
+     "p6-e4"
     ]
    },
    {
@@ -1249,7 +1487,9 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": []
+    "optional": [
+     "p1-e0"
+    ]
    },
    {
     "upload": "s12b_handout_untagged",
@@ -1257,7 +1497,9 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": []
+    "optional": [
+     "p1-e0"
+    ]
    },
    {
     "upload": "s13_textbook_margin",
