@@ -17,6 +17,15 @@
 
 ## Unreleased
 
+- An answers file no longer keeps a refusal that no provider gave (no tokens, no cost), and a
+  row of one already in a file is not replayed: a live run asks that request again. The
+  `layout-dev-1` page-order recording held 1,346 such rows (673 pages, the cheap model and its
+  fallback), written by an earlier run whose writer is not known. Replayed as refusals, they
+  left the page order unapplied on most of the set: the 0.5.26 dev record shows 271 of 933
+  pages applied and 662 failed, so dev measures of the model's page order up to 0.5.26 are
+  mostly measures of the rules. The held-out records were made live and are not affected
+  (987 of 1,013 and 877 of 903 pages applied).
+
 - The page order's second prompt (`PAGE_ORDER_LEVELS`, which asked for each heading's outline
   level) is removed: measured live on `layout-dev-1` (all 933 pages, 2026-12-03) it lost to
   the first prompt asked fresh: heading levels right 225 against 258 of 338 (textbooks 86

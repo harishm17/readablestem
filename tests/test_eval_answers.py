@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -156,3 +157,21 @@ def test_an_answer_lost_to_an_outage_is_not_kept(tmp_path: Path) -> None:
     lost = CachedClient(inner, path, settings())
     lost.run(request(), EquationOutput)
     assert load_rows(path) == [] and lost.unanswered == 1
+
+
+def test_a_refusal_no_provider_gave_is_not_kept_or_replayed(tmp_path: Path) -> None:
+    path = tmp_path / "a.jsonl"
+    unpaid = FakeVisionClient(defaults={}, input_tokens=0, output_tokens=0)
+    CachedClient(unpaid, path, settings()).run(request(), EquationOutput)
+    assert load_rows(path) == []
+
+    # A row of one already in a file (an older writer) does not stop a live run asking.
+    key = answer_key(settings(), request(), EquationOutput)
+    call = {"step": "equation", "model": "claude-opus-5-5", "outcome": "refused"}
+    path.write_text(
+        json.dumps({"t": "model", "k": key, "step": "equation", "payload": None, "call": call})
+        + "\n"
+    )
+    inner = FakeVisionClient(defaults={"equation": ANSWER})
+    parsed, _ = CachedClient(inner, path, settings()).run(request(), EquationOutput)
+    assert parsed is not None and len(inner.requests) == 1
