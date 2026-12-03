@@ -52,6 +52,7 @@ from readablestem.pipeline.layout.drawings import MIN_IMAGE_PT, _resolve_fragmen
 from readablestem.pipeline.layout.figures import (
     DRAWING_CLUSTER_GAP,
     FIGURE_PART_REACH,
+    FORMULA_GAP,
     HAND_MEET,
     LABEL_SHORT,
     LEFTOVER_REACH,
@@ -63,11 +64,14 @@ from readablestem.pipeline.layout.figures import (
     _claim_labels,
     _cluster,
     _connected,
+    _formula_picture_box,
     _fragment_figures,
+    _inline_formulas,
     _join_panels,
     _label_owners,
     _line_chain,
     _merge_figures,
+    _outline_glyphs,
     _pad,
     _page_furniture,
     _panels,
@@ -491,7 +495,22 @@ def _page_blocks(
         figures, ink = _pen_figures(
             figures, ink, pen_paths, loose, rows, page_rect, ctx, document=document
         )
-    figures, rows = _equation_pictures(page, figures, rows, ctx, small_pictures, document=document)
+    # Formulas drawn as outlines in a line of text are small drawings; the ones placed in a
+    # line are equations there, and no small drawing any more.
+    formulas = _inline_formulas(small, _RowIndex([r for r in rows if not r.vertical]))
+    placed_formulas: list[_Figure] = []
+    figures, rows = _equation_pictures(
+        page,
+        figures,
+        rows,
+        ctx,
+        [*small_pictures, *formulas],
+        document=document,
+        placed=placed_formulas,
+    )
+    if placed_formulas:
+        taken = {id(p) for f in placed_formulas for p in f.members}
+        small[:] = [(box, m) for box, m in small if not any(id(p) in taken for p in m)]
     figures += _fragment_figures(
         rows,
         loose,
@@ -1198,6 +1217,7 @@ def _leftover_drawings(
     pad = UNREAD_PAD
     grown = [(b.bbox[0] - pad, b.bbox[1] - pad, b.bbox[2] + pad, b.bbox[3] + pad) for b in blocks]
     keep: list[tuple[BBox, list[_Path]]] = []
+    unread: list[tuple[BBox, list[_Path]]] = []  # outlined maths no row reads (`_unread_formula`)
     hand: set[int] = set()  # hand marks over typed text (`_pen_mark_over_text`)
     for _, cluster in clusters:
         members = [p for p in cluster if not _bullet_mark(p, index)]
@@ -1215,6 +1235,9 @@ def _leftover_drawings(
         ]
         if holders and _pen_mark_over_text(members, box, holders):
             hand.update(id(p) for p in members)
+        elif holders and _unread_formula(members, box, holders, index):
+            unread.append((box, members))
+            continue
         elif (
             holders
             and not _dots(members)  # decided once grouped (`_dots_out_of_line`)
@@ -1268,7 +1291,39 @@ def _leftover_drawings(
         else:
             reasons = [f"vector drawing ({len(members)} paths)"]
             figures.append(_Block(Kind.FIGURE, box, reasons=reasons))
+    # Maths drawn as outlines in a line of text that was not read in it: an equation for the
+    # equation step, which says so when no model reads it, so that a "Solve ." is never
+    # all there is. Formulas within FORMULA_GAP of each other are one.
+    for group in _cluster([box for box, _ in unread], FORMULA_GAP):
+        paths = sum(len(unread[i][1]) for i in group)
+        reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({paths} paths)"]
+        box = _formula_picture_box(_union(unread[i][0] for i in group))
+        figures.append(_Block(Kind.EQUATION, box, text=None, reasons=reasons))
     return figures, marks
+
+
+def _unread_formula(
+    members: Sequence[_Path], box: BBox, holders: Sequence[_Block], index: _RowIndex
+) -> bool:
+    """Maths drawn as outlines (`_outline_glyphs`: every path, and one of them with a curve)
+    that stands in a text element (`holders`) and that no character of its rows covers:
+    nothing reads it, and `_inline_formulas` did not place it in its line (a line with no
+    words, text among the outlines). Not a list bullet or dots alone."""
+    glyphs = _outline_glyphs(members)
+    if (
+        len(glyphs) != len(members)
+        or not any(p.curved for p in members)
+        or all(_bullet_mark(p, index) for p in members)
+        or _dots(members)
+        or not all(b.rows for b in holders)
+    ):
+        return False
+    return not any(
+        not c.blank and _centre_inside((c.x0, c.y0, c.x1, c.y1), box)
+        for b in holders
+        for r in b.rows
+        for c in r.chars
+    )
 
 
 def _hand_strokes(members: Sequence[_Path]) -> set[int]:

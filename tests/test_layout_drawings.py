@@ -23,7 +23,7 @@ from readablestem.config import Settings
 from readablestem.core.types import Kind
 from readablestem.models import OFFLINE_DEFAULTS
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import layout, page_type
+from readablestem.pipeline import equation_images, layout, page_type
 from readablestem.pipeline.run import convert_pdf
 
 LETTER = (612.0, 792.0)
@@ -906,6 +906,44 @@ def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
     out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
     assert all(not f.text for f in _figures(out))
     assert _text_of(out).count("when") == 4
+
+
+def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_are_not():
+    # "Solve ⟨six glyphs⟩. Then ... where ⟨one small glyph⟩ is ...": a textbook PDF prints
+    # inline maths as filled outlines, so the text layer has the words and nothing between
+    # them. Each formula is an inline equation with no text layer (never "Solve ."), a lone
+    # letter 4.5 pt wide too. An underline, a box round a word and a bullet before the line
+    # are drawn beside them and stay as they are: no equation, no figure.
+    doc = pymupdf.open()
+    page = _page(doc)
+
+    def glyphs(x0: float, y: float, n: int, size: float = 5.0) -> None:
+        for k in range(n):
+            x = x0 + 8 * k
+            shape = page.new_shape()
+            shape.draw_oval(pymupdf.Rect(x, y - size, x + size, y))
+            shape.finish(color=None, fill=BLACK)
+            shape.commit()
+
+    _label(page, (72, 120), "Solve", 11)
+    glyphs(112, 120, 6)
+    _label(page, (162, 120), ". Then check it in the original equation, where", 11)
+    glyphs(415, 120, 1, 4.5)
+    _label(page, (425, 120), "is a number.", 11)
+    _label(page, (72, 150), "A word with a line under it and a box round another word.", 11)
+    _rect(page, (72, 152, 120, 152.6), colour=None, width=0, fill=BLACK)
+    _rect(page, (260, 139, 300, 153), width=0.8)
+    shape = page.new_shape()
+    shape.draw_circle((66, 177), 2.0)
+    shape.finish(color=None, fill=BLACK)
+    shape.commit()
+    _label(page, (72, 180), "A list item with a bullet drawn before it.", 11)
+    _running_text(page, 220, 1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    equations = [e for e in out.elements if e.kind is Kind.EQUATION]
+    assert len(equations) == 2 and all(equation_images.REASON in e.reasons for e in equations)
+    assert all(e.bbox[1] < 125 for e in equations)  # both are the ones in the first line
+    assert not _figures(out)
 
 
 # --------------------------------------------------------------------------- formulas, circuits

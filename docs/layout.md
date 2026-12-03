@@ -2570,6 +2570,21 @@ math by the document's evidence; the equation step's own tiers then decide it.
 - A drawing too small to be a figure within 12 pt of a vector figure is part of it
   (axis titles and tick labels drawn as outlines, a legend's markers a little apart):
   left out, the figure's crop missed them.
+- **Math drawn as outlines inside a line of text** (`_inline_formulas`, wave 13): OpenStax
+  PDFs, printed from MathJax, draw inline math as filled paths, so a sentence has its words
+  in the text layer and nothing between them ("Solve ."). Before, a small drawing whose
+  middle lay in a text element was taken for an underline or a box round a word and dropped
+  with no trace. Small drawings whose every path is an outlined mark of math
+  (`_outline_glyphs`, one of them with a curve), within 12 pt of each other and with no
+  character of the page's text between them, are now pictures that `_equation_pictures`
+  places like a small raster picture of an equation: in a line with prose on either side or
+  beside it they join the row as one character, an inline equation with no text layer that
+  the equation step reads, and says so when no model reads it. A lone letter is grown to
+  5 pt across (the least a picture of an equation may be) and is not asked for the picture
+  profile, which takes a single glyph for a frame. A line of its own, with no prose beside
+  it, is not placed this way (a figure or a display equation as before). Underlines,
+  strike lines and boxes have no curved glyph in them, bullets are found by `_bullet_mark`,
+  and dots alone are skipped: they stay what they were.
 - **Small drawings on a typed page** (`_leftover_drawings`, 2026-10-12): the other
   drawings too small to be figures were dropped with nothing to say so (the silent-loss
   sweep: a warning icon, a benzene ring, a number line, math drawn as glyph outlines, a
@@ -2606,8 +2621,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   box, a black box over a line) unless they are a ruler (a timeline), bonds or boxes
   joined by lines (below), dots alone (4 pt or less: dot leaders, bullets the bullet
   test missed) unless they are round a letter (below), anything whose middle lies in an
-  element (an underline, a box round a word, math drawn inside a line of text) unless
-  it is a pen mark over the text, bonds, dots or an icon round a glyph (below), the
+  element (an underline, a box round a word) unless it is a pen mark over the text,
+  outlined math that nothing read (below), bonds, dots or an icon round a glyph (below), the
   ornaments of a page frame (marks at its edges, or a group that runs round the page)
   and a shape painted over hidden text. A page with less than a line of text keeps its
   image instead (the safety net). Since 2026-10-13 (the drawings sweep) these count too:

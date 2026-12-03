@@ -690,6 +690,60 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     ]
 
 
+def _inline_formulas(small: Sequence[tuple[BBox, list[_Path]]], index: _RowIndex) -> list[_Figure]:
+    """The formulas drawn as outlines among a page's small drawings (`_vector_figures`'
+    `small_out`), each as a picture of the kind `_equation_pictures` places in a line of
+    text. A small drawing counts when every path in it is an outlined mark of maths
+    (`_outline_glyphs`) and one of them has a curve: a letter, a digit, a bracket. Not a
+    list bullet (`_bullet_mark`), nor an underline, a strike line or a box, which have no
+    glyph in them. Drawings within FORMULA_GAP of each other are one formula, unless a
+    character of the page's own text stands in the group (a word between two formulas stays
+    text): then each is on its own. Which of them stand in a line of prose is for
+    `_equation_pictures` to say; one that does not is no figure, as before."""
+    marks = [
+        (box, members)
+        for box, members in small
+        if len(_outline_glyphs(members)) == len(members)
+        and any(p.curved for p in members)
+        and not all(_bullet_mark(p, index) for p in members)
+    ]
+    if not marks:
+        return []
+
+    def has_text(box: BBox) -> bool:
+        return any(
+            not c.blank
+            and c.font != "image"
+            and box[0] <= (c.x0 + c.x1) / 2 <= box[2]
+            and box[1] <= (c.y0 + c.y1) / 2 <= box[3]
+            for r in index.near(box[1], box[3])
+            for c in r.chars
+        )
+
+    figures = []
+    for group in _cluster([box for box, _ in marks], FORMULA_GAP):
+        parts = [marks[i] for i in group]
+        if len(parts) > 1 and has_text(_union(box for box, _ in parts)):
+            pieces = [[part] for part in parts]  # a word between: each drawing on its own
+        else:
+            pieces = [parts]
+        for piece in pieces:
+            box = _union(b for b, _ in piece)
+            if has_text(box):
+                continue  # text and outlines mixed: left as before, for the ink check
+            members = [p for _, m in piece for p in m]
+            figures.append(_Figure(_formula_picture_box(box), paths=len(members), members=members))
+    return figures
+
+
+def _formula_picture_box(box: BBox) -> BBox:
+    """`box` grown about its centre to the least a picture of an equation may be across
+    (`equation_images.MIN_SIDE_PT`): a lone letter of 10 pt text is under it."""
+    grow = equation_images.MIN_SIDE_PT
+    dx, dy = max(0.0, grow - (box[2] - box[0])) / 2, max(0.0, grow - (box[3] - box[1])) / 2
+    return (box[0] - dx, box[1] - dy, box[2] + dx, box[3] + dy)
+
+
 def _formula_art(figure: _Figure) -> bool:
     """A figure drawn only as maths: outlined marks (`_outline_glyphs`) all through, at least
     FORMULA_GLYPHS of them glyphs with curves, and no raster image. It has no labels: the
