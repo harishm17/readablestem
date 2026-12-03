@@ -2585,6 +2585,18 @@ math by the document's evidence; the equation step's own tiers then decide it.
   it, is not placed this way (a figure or a display equation as before). Underlines,
   strike lines and boxes have no curved glyph in them, bullets are found by `_bullet_mark`,
   and dots alone are skipped: they stay what they were.
+- **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
+  check of the same sweep. A small drawing in a text block that the inline path did not place
+  (a formula with a typed `∞` in the middle, a formula on a line of its own, a letter in a
+  row with a list marker, a gap over 12 pt) used to be dropped as an underline. When every
+  path of it is an outlined mark of math with a curve, it is not all bullets or dots, its
+  block has rows, and no character of those rows has its middle in its box, it is kept as an
+  equation block with no text (`EQUATION_IMAGE_REASON`); the equation step reads it, or says
+  "equation not converted" when no model does, so the page has a review decision with its
+  box. It runs in production and costs nothing. On the 954 pages of `layout-dev-1` it fires 20
+  times on 14 pages (1 per 68 pages, the limit being 1 per 20); the ones looked at are formulas
+  that really are missing from the text, not false alarms. Underlines, boxes and strike lines
+  have no curved glyph and never reach it.
 - **Small drawings on a typed page** (`_leftover_drawings`, 2026-10-12): the other
   drawings too small to be figures were dropped with nothing to say so (the silent-loss
   sweep: a warning icon, a benzene ring, a number line, math drawn as glyph outlines, a
