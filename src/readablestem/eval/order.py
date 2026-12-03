@@ -266,8 +266,39 @@ _BLOCK_TAGS = frozenset(
 # Tags inside a line of text: the browser puts their text beside what comes before and after,
 # with no space (`LiR<sub>2</sub>Cu` is one word). Any other tag stands between two words.
 _INLINE = frozenset(
-    "a abbr b bdi bdo big cite code data del dfn em font i ins kbd label mark math q s samp "
-    "small span strong sub sup time tt u var".split()
+    [
+        "a",
+        "abbr",
+        "b",
+        "bdi",
+        "bdo",
+        "big",
+        "cite",
+        "code",
+        "data",
+        "del",
+        "dfn",
+        "em",
+        "font",
+        "i",
+        "ins",
+        "kbd",
+        "label",
+        "mark",
+        "math",
+        "q",
+        "s",
+        "samp",
+        "small",
+        "span",
+        "strong",
+        "sub",
+        "sup",
+        "time",
+        "tt",
+        "u",
+        "var",
+    ]
 )
 _VOID = ("br", "img", "hr", "input", "meta", "link")
 _UNHEARD = ("script", "style", "annotation", "annotation-xml", "button", "details")
