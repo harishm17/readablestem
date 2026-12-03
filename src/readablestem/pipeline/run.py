@@ -469,7 +469,17 @@ log = logging.getLogger(__name__)
 # equation picture. Requests change on those pages (page order, figure and equation crops); the
 # result's schema is the same, so 0.5.25 opens a 0.5.26 result, results from 0.5.10 to 0.5.25
 # load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.26"
+# 0.5.27 (2026-12-03): one raise for wave 13 (CHANGELOG.md has each change). The model's page
+# order also decides what a block is (heading, list item, caption, footnote). A formula that an
+# OpenStax PDF draws as outlines, with the maths characters typed beside it, is one inline
+# equation picture, cut to its own row; it goes to the equation step instead of being lost.
+# A paragraph whose words the finished page lacks is named (`text_not_on_page`), and a page the
+# page order did not reach says so. Requests change on those pages (page order listing, equation
+# crops). The result gains optional fields and notice codes only; 0.5.26 ignores them and opens a
+# 0.5.27 result, results from 0.5.10 to 0.5.26 load unchanged (`assemble.RENDER_VERSION` stays
+# 11). The migration adds one nullable column (`spend_holds.attempt`) that 0.5.26 never reads,
+# so the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.27"
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
 # Live progress by stage, for the job page (content-free; see `ProgressEvent`).
