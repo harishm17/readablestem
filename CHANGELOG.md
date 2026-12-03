@@ -33,7 +33,9 @@
   fall back to the rules' order until recorded again; nothing was recorded here. Order scorer 8
   on the 267 gold pages, answers replayed: no page changes where the listing is unchanged (216
   pages); rules' order only, 210 to 209 pages right (1 page), faultless 106 to 106. The layout
-  gold cannot see these formulas (docs/eval.md).
+  gold cannot see these formulas (docs/eval.md). Against the base commit, the replayed result of
+  the 73 corpus entries differs in 4 and layout alone (3 variants of 334 PDFs, 1,002 entries) in
+  30 entries, which are 10 PDFs (8 of `layout-dev-1`, 2 of the public test corpus).
 - The model's page order now decides what a block is. Its kind, which layout threw away, names a
   heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a
   heading when it is one upright block of at most three lines, and a block the model calls
