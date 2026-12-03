@@ -99,6 +99,25 @@
   labels the figure step was given is `in_picture`. On the 60 documents: 44 marks in 20 clusters
   lost, on 16 pages (12 pages with 2 or more, 2 with 5 or more, none with 10); words in a
   picture 2,636 of 429,153 (0.61%). Proposed line (not on): a page with 5 or more lost marks.
+- Review 69 on the inline formulas, fixed at their cause. (1) A row that holds a formula's
+  picture (`_Row.pictured`) is read as the paragraph or list item that can hold the formula,
+  never as a heading, and a caption or an equation block drops the picture character: before,
+  an 18 pt line "Solving <formula> by factoring" was a heading whose text kept U+FFFC and whose
+  formula was lost. The output audit counts a stray U+FFFC in a page's words, or in a Word run,
+  as `out_char`. On the 60 `layout-dev-1` documents (layout alone, $0, before and after), elements
+  whose text holds U+FFFC: 16 in 6 documents (calculus 7, algebra and trigonometry 3, university
+  physics 2 3, astrophysics 1, contemporary mathematics 1, organic chemistry 1) to 0; picture equations
+  10,370 to 10,376 (6 formulas that no element held now reach the equation step: 12 requests,
+  two for each, in 4 documents). (2) `_inline_formulas` and the leftover net `_unread_formula`
+  asked different questions of the same drawings, so a coloured icon or a boxed mark that the
+  first turned away could be an equation by the second. One test (`figures._outlined_maths`:
+  outlined glyphs, a curve, no bullet, no dots, no box, the colour of the typed text beside it)
+  now answers for both. On the 60 documents no equation is made from a coloured or framed mark,
+  before or after (0 and 0): the fault is closed, not measured as fixed. `eval order --set
+  layout-dev-1 --model-order` replayed from one copy of the recorded answers, before and after:
+  162 of 182 gold pages right and 128 faultless, both times, no page changes its verdict; the
+  page order's 940 pages asked and 1,665 calls are the same, and the 170 answers missing from
+  the recording are the same (0 requests of the page order changed, 12 equation requests added).
 - The model's page order now decides what a block is. Its kind, which layout threw away, names a
   heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a
   heading when it is one upright block of at most three lines, and a block the model calls
@@ -117,8 +136,9 @@
   as paragraphs). Rules left in place: every one of them still reads the pages with no answer.
 ## Unreleased: the conservation check, text the pipeline holds and the page lacks
 
-- A $0 check runs in production after the page is drawn (`output_audit.text_off_page`, called
-  in `run` straight after `assemble.render_html`). It compares the words of every paragraph,
+- A $0 check runs in production after the page is drawn, on PDF conversions
+  (`output_audit.text_off_page`, called in `run` straight after `assemble.render_html`; a LaTeX,
+  DOCX or combined file is drawn without it, and nothing has been measured there). It compares the words of every paragraph,
   list item, heading and table in the elements with the words at its place on the page (folded
   as the say-once measure folds them, inline math markers left out), and counts an element as lost
   when 3 or more of its words and a quarter or more are missing, or its place is not there. An
@@ -128,6 +148,16 @@
   `out_text_lost` counts the same elements, partial loss included, for the eval. No model request
   is made or changed. The say-once shadow check stays: it compares the PDF's words with the
   elements, an earlier stage. Cost: 0.1 to 0.3 s on the largest dev pages (20 MB of HTML).
+- Review 69 on the check. A paragraph or list item whose fix was accepted is held to its words
+  too: its fix becomes the `text.not_on_page` decision and keeps what it held (checks, calls and
+  their cost, confidence), so the words are not lost without a word to the person; before, an
+  accepted fix silenced the check. The check is optional: an unexpected error in it is logged by
+  type, the check is skipped, the job finishes, and the skip is one `failed` fact of the step
+  `conservation_check` among the run's shadow facts. A `convert_pdf` test covers the wiring (a
+  paragraph the first drawing leaves out becomes the decision, the page is drawn again with its
+  words, the notice `text_not_on_page` is on the result) and the guard. A page whose image could
+  not be made for the page order is listed as `page_order_unchecked`, like a page whose call
+  failed.
 - Measured on the 60 `layout-dev-1` documents (952 pages) at e501d738: the check raised 0
   decisions, so 0 false alarms per 20 pages (bar: under 1) over 13,804 elements checked, and a
   loss simulated on every 20th checked element was found in 690 of 690. It also found no real
