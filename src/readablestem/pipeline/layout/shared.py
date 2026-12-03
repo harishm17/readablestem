@@ -911,6 +911,9 @@ class _Run:
     # The kind the model's page order gave this block (`page_order.Kind`), None when the rules
     # made the run or the block was cut where the model did not (`_runs_by_answer`).
     said: str | None = None
+    # The level the page order's second prompt gave a block it called a heading
+    # (`page_order.LeveledOrderBlock`), None when it gave none or the switch is off.
+    said_level: int | None = None
     box: BBox = (0.0, 0.0, 0.0, 0.0)  # union of the rows' boxes
     margin: float = 0.0  # left edge of the rows after the first (the first's when alone)
 

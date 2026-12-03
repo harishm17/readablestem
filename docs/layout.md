@@ -4839,6 +4839,31 @@ the recording does not hold is counted as a miss and the rules read that page. `
 document at a time, up to `N` dollars for the whole run (the cap bounds reservations, not
 spend: set it several times the expected cost).
 
+**`PAGE_ORDER_LEVELS` (off in code and in the production profile, built and not measured).**
+With it on, the step asks with a second prompt (`prompts/page_order_levels.md`: the first, and
+one more instruction) and an answer in which each block also has a `level`, 1 to 6 for a block
+called a heading and null for any other. `verify` refuses an answer with a level on another kind
+or outside 1 to 6 (`level_on_non_heading`, `level_out_of_range`; the page keeps the rules, with
+the notice `page_order_unchecked`). A level that passes goes on the heading as the reason
+`page order level h<n>`, and `heading_levels` uses it where the file gave none (tags and
+bookmarks first, then the weak bookmark promotion) and only when it is no deeper than the
+deepest level the rules gave a heading of the document; outline repair and the one-`<h1>` rule
+then run as before. Off: the request, the answer's schema and the page are the ones above.
+Measured only on what the recorded answers can show, at $0 (`layout-dev-1`, 60 documents, 267
+pages, answers replayed, scorer 7): of the 322 gold headings that carry a level (the scorer
+counts 338; the count here merged headings of one document with the same words and level),
+47 stand at a wrong level in the student page (39 of 161 in the textbooks, 8 of 161 in the
+papers; 30 too deep, 17 too shallow) against the document's usual offset, 7 are lost and 20
+read as a paragraph or a list item. Gold marks no display equation, and the 6 gold tables
+(`sm_tablecap_a`, `sm_tablecap_b`) all reach the page as tables, so a block of kind `equation`
+or `table` made of lines the rules missed is not built: of the 12,514 lines offered on those
+pages, 38 are set mostly in math fonts, and of the four looked at one is the numerators of a
+display the rules cut, the others are sentences with formulas in them. Rules a win would make
+unnecessary are listed with the switch's measurement, not deleted. `eval order --set NAME
+--model-order --levels` asks with the second prompt (it needs `--live`, or a recording made with
+`--levels`: the default recording holds no answer to it). The paid measurement was prepared and
+not run.
+
 ## Errors
 
 `LayoutError.code` is a category, safe to log; messages never contain document text.

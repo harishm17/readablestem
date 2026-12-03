@@ -108,12 +108,13 @@ def set_stamp(registry: Mapping[str, Any], names: Iterable[str]) -> dict[str, An
     return {"set": registry["set"], "split": chosen.stamp(registry["side"])}
 
 
-def set_settings(*, model_order: bool = False, live: bool = False) -> Any:
+def set_settings(*, model_order: bool = False, live: bool = False, levels: bool = False) -> Any:
     """Production's behavior settings for a conversion that asks no model, with a job's
     own limits: a document longer than a job may be is not measured, and is named.
 
     `model_order` turns the model's page order on (`pipeline.page_order`, off in production);
-    `live` starts from the environment's settings, which hold the key a live run asks with."""
+    `live` starts from the environment's settings, which hold the key a live run asks with;
+    `levels` asks with the page order's second prompt (`PAGE_ORDER_LEVELS`, off in production)."""
     from readablestem.config import Settings, get_settings
     from readablestem.ops import profile
 
@@ -121,6 +122,8 @@ def set_settings(*, model_order: bool = False, live: bool = False) -> Any:
     settings = profile.load().apply(base)
     if model_order:
         settings = settings.model_copy(update={"feature_layout_model_order": True})
+    if levels:
+        settings = settings.model_copy(update={"page_order_levels": True})
     return settings
 
 
@@ -134,6 +137,7 @@ class OrderAnswers:
 
     path: str
     max_usd: float | None = None
+    levels: bool = False  # ask with the second prompt (`PAGE_ORDER_LEVELS`)
 
     @property
     def live(self) -> bool:
@@ -229,7 +233,7 @@ def _set_document(
     if answers is None:
         output = convert_document(pdf)
     else:
-        settings = set_settings(model_order=True, live=answers.live)
+        settings = set_settings(model_order=True, live=answers.live, levels=answers.levels)
         client = PageOrderOnly(settings, answers)
         output = _convert(pdf, settings, client)
     if isinstance(output, str):

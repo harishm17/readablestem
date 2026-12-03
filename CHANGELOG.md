@@ -17,6 +17,20 @@
 
 ## Unreleased
 
+- `PAGE_ORDER_LEVELS` (off in code and in the production profile; nothing measured with it on).
+  The page order step then asks with a second prompt and an answer in which each heading block
+  carries the level it has in the document's outline (1 to 6; null for any other kind). A level
+  on a block that is not a heading, or outside 1 to 6, fails the answer's check and the page
+  keeps the rules (`page_order_unchecked`). A level that passes sets the heading's level in
+  `heading_levels` where the file gave none and inside the levels the rules gave the
+  document; outline repair and the one-`<h1>` rule run after it as before. It changes every
+  page order request, so turning it on needs a re-recording and a `PIPELINE_VERSION` bump. With
+  it off nothing changes: the same request and the same pages. Counted at $0 on `layout-dev-1`
+  before building: 47 of 322 gold headings with a level stand at a wrong level in the student
+  page; no gold table and no gold display equation is missed, so no block of kind `equation` or
+  `table` was added (docs/layout.md, "The model's page order"). `eval order --levels` asks with
+  the second prompt, for the measurement.
+
 - The model's page order now decides what a block is. Its kind, which layout threw away, names a
   heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a
   heading when it is one upright block of at most three lines, and a block the model calls

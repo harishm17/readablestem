@@ -1180,8 +1180,8 @@ def _order_answers(args: argparse.Namespace) -> Any:
     from readablestem.eval import order_report
 
     if not args.model_order:
-        if args.live or args.order_answers is not None or args.max_usd is not None:
-            return "--live, --order-answers and --max-usd are for --model-order"
+        if args.live or args.order_answers is not None or args.max_usd is not None or args.levels:
+            return "--live, --order-answers, --levels and --max-usd are for --model-order"
         return None
     if args.set is None:
         return "--model-order is for a layout gold set (--set NAME)"
@@ -1195,7 +1195,9 @@ def _order_answers(args: argparse.Namespace) -> Any:
         return f"no recording at {path}: replay needs one (--order-answers FILE)"
     if args.live and (problem := _live_order_problem(args.max_usd)):
         return problem
-    return order_report.OrderAnswers(str(path), args.max_usd if args.live else None)
+    return order_report.OrderAnswers(
+        str(path), args.max_usd if args.live else None, levels=args.levels
+    )
 
 
 def _live_order_problem(max_usd: float) -> str | None:
@@ -2450,6 +2452,13 @@ def register(
         type=Path,
         metavar="FILE",
         help="the page order's recording (default: <cache>/layout-gold/<set>-order-answers.jsonl)",
+    )
+    order.add_argument(
+        "--levels",
+        action="store_true",
+        help="with --model-order: ask with the second prompt, whose answer gives each heading "
+        "its outline level (PAGE_ORDER_LEVELS, off in production); the default recording holds "
+        "no answer to it, so use --order-answers with a recording made with --levels, or --live",
     )
     order.add_argument(
         "--live",
