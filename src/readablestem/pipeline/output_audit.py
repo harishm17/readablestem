@@ -902,6 +902,14 @@ def _gap(block: Block) -> bool:
     return block.part in ("", "about") and has_hole(text)
 
 
+def holes_by_page(html: str) -> Counter[int]:
+    """The places of a student page with a gap in a sentence (`out_hole`), by page number (the
+    one the page's break marker gives, from 1)."""
+    return Counter(
+        block.page + 1 for block in read_html(html).blocks if block.page is not None and _gap(block)
+    )
+
+
 def _own_counts(inventory: Inventory, lang: str) -> Iterator[Count]:
     """What is wrong in an output by itself, whatever it was made from."""
     out = inventory.output

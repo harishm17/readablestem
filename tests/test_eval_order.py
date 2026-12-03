@@ -728,3 +728,57 @@ def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a
     assert eval_order("held-out", "--for-release")[0] == 2
     # A registry with any other word for its side is refused, for a release too.
     assert eval_order("held-out", "--for-release", written="heldout") == (2, {})
+
+
+def test_formulas_the_pdf_draws_in_a_gold_block_are_counted_against_the_page_a_student_gets() -> (
+    None
+):
+    # "Solve ⟨four outlined glyphs⟩ now.": the text layer has the words, so the gold block has
+    # no mask where the formula stands. The marks are in the PDF; a check mark before the
+    # line is no formula. The page holds the formula as an inline equation, or has lost it.
+    import pymupdf
+
+    from readablestem.eval import formula_presence
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 120), "Solve", fontsize=11)
+    page.insert_text((165, 120), "now.", fontsize=11)
+    for rect in [
+        *(pymupdf.Rect(110 + 8 * k, 113, 115 + 8 * k, 120) for k in range(4)),
+        pymupdf.Rect(60, 113, 66, 119),
+    ]:  # the last: a marker before the line
+        shape = page.new_shape()
+        shape.draw_oval(rect)
+        shape.finish(color=None, fill=(0, 0, 0))
+        shape.commit()
+    gold = {
+        "id": "d",
+        "pages": [
+            {
+                "page": 1,
+                "blocks": [
+                    {
+                        "role": "body",
+                        "text": "Solve now.",
+                        "mtext": "Solve now.",
+                        "boxes": [[72, 110, 100, 122], [165, 110, 190, 122]],
+                    }
+                ],
+            }
+        ],
+    }
+    having = (
+        '<main><hr role="doc-pagebreak" id="p1"><p>Solve <span class="flagged-inline">'
+        "(equation not converted)</span> now.</p></main>"
+    )
+    lost = '<main><hr role="doc-pagebreak" id="p1"><p>Solve now.</p></main>'
+    rows = {}
+    for name, document in (("having", having), ("lost", lost)):
+        pages = order.elements_from_html(document)
+        rows[name] = formula_presence.score_document(
+            gold, doc.tobytes(), pages, document, scorer=order.VERSION
+        )[1]
+    assert rows["having"]["formulas"] == rows["lost"]["formulas"] == 1
+    assert (rows["having"]["maths_found"], rows["having"]["fblocks_all"]) == (1, 1)
+    assert (rows["lost"]["maths_found"], rows["lost"]["fblocks_none"]) == (0, 1)
