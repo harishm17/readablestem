@@ -512,7 +512,14 @@ def _page_blocks(
     )
     if placed_formulas:
         taken = {id(p) for f in placed_formulas for p in f.members}
-        small[:] = [(box, m) for box, m in small if not any(id(p) in taken for p in m)]
+        # A cluster cut into one picture to a line (`_row_pieces`) keeps the marks of the lines
+        # no picture took.
+        rest = [(m, [p for p in m if id(p) not in taken]) for _, m in small]
+        small[:] = [
+            (box if len(left) == len(m) else _union(p.bbox for p in left), left)
+            for (box, _), (m, left) in zip(small, rest, strict=True)
+            if left
+        ]
     figures += _fragment_figures(
         rows,
         loose,

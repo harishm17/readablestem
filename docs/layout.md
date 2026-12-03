@@ -2576,13 +2576,13 @@ math by the document's evidence; the equation step's own tiers then decide it.
   inline math as filled paths, so a sentence has its words in the text layer and nothing
   between them ("Solve ."). Before, a small drawing whose middle lay in a text element was
   taken for an underline or a box round a word and dropped with no trace. An inline formula
-  is a stretch of a row made of outline ink, raster equation pictures, the row's own maths
+  is a stretch of a row made of outline ink, raster equation pictures, the row's own math
   characters and nothing prose. Small drawings whose every path is an outlined mark of math
   (`_outline_glyphs`, one of them with a curve), within 12 pt of each other and with no
   character of the page's text between them, are pictures that `_equation_pictures` places
   like a small raster picture of an equation: in a line with prose on either side or beside it
-  they join the row as one character (`PICTURE_CHAR`, classed as maths), and
-  `_with_stretches` makes the picture and the maths characters touching it one inline
+  they join the row as one character (`PICTURE_CHAR`, classed as math), and
+  `_with_stretches` makes the picture and the math characters touching it one inline
   equation: one crop, the text layer's characters inside it handed to the equation step as the
   file's account of the formula (`GlyphContext`; the step does not read them when the crop is
   all it has, `equation_images.REASON`), and left out of the prose, so nothing is said twice.
@@ -2594,7 +2594,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
   no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
   bullets are found by `_bullet_mark`, which since this change is false for a small fill-only
-  mark with a neighbour within `FORMULA_GAP` on its row (`_Path.crowded`,
+  mark with a neighbor within `FORMULA_GAP` on its row (`_Path.crowded`,
   `_mark_crowded`): glyphs of a formula packed on a line were taken for bullets and made
   list items out of a sentence's middle (172 on the 60 documents of `layout-dev-1`), and
   `_DrawnBullets` skips them too. Counts on the 60 documents, task 7 to now: formula pictures
@@ -2604,18 +2604,18 @@ math by the document's evidence; the equation step's own tiers then decide it.
   (1) **What counts as alone on a line.** A formula is alone when no prose row stands close
   beside it on its line: close is a gap of at most `BESIDE_RATIO` (1.0) times the height of
   that line, which holds for an icon 5 to 9 pt before its heading and not for a name a table
-  cell or a column away (a list of functions). Joinable neighbours only was too narrow: an
+  cell or a column away (a list of functions). Joinable neighbors only was too narrow: an
   icon whose words were not joined to it was a display equation. (2) **What counts as glyph
-  ink.** The mark's fill is the colour of the page's text (`_text_colours`, `_text_ink`,
-  tolerance `INK_COLOUR_TOLERANCE`): a coloured icon, checkbox or arrow is no formula glyph.
-  A mark a raised script's height above its neighbour still counts as crowded
+  ink.** The mark's fill is the color of the page's text (`_text_colours`, `_text_ink`,
+  tolerance `INK_COLOUR_TOLERANCE`): a colored icon, checkbox or arrow is no formula glyph.
+  A mark a raised script's height above its neighbor still counts as crowded
   (`CROWDED_RISE`), so the exponent of a formula is not a bullet. (3) **Touching symbols.** A
-  row of maths characters only that touches a picture (gap at most `TOUCH_RATIO` times its
+  row of math characters only that touches a picture (gap at most `TOUCH_RATIO` times its
   size) joins it, so the infinity after the outlines of "= ±∞" is part of its formula; rows of
-  maths the picture stands over, or touches on a line of its own, are part of the picture
+  math the picture stands over, or touches on a line of its own, are part of the picture
   (`swallow`: the infinity the text layer keeps inside it). (4) **A stretch stops at a prose
   word** (`blocks._prose_letters`): a run of two letters or more that is not italic and not a
-  function name written in lower case (the maths words) ends the stretch, so "Max" in "= Max's
+  function name written in lower case (the math words) ends the stretch, so "Max" in "= Max's
   weight" is a name and not `max`. The icon fix needed no icon rule; heading icons, feature-box
   icons, arrows and checkboxes are figures again.
   (5) **An item number opens a row** (`rows._starts_item`, `ITEM_GAP`): `_merge_baselines`
@@ -2637,6 +2637,44 @@ math by the document's evidence; the equation step's own tiers then decide it.
   element holds keeps the page image. That page is kept as `unread_page` (8 kept pages in the 60
   documents, 7 before; the ledger skips it: 946 pages, 947 before). On pages with confirmed
   ink the same icon is a small figure, as before.
+- **Math drawn as outlines, second round** (`inline_runs._row_pieces`, `blocks._set_apart`,
+  `blocks._reach`, `figures._framed`, wave 13): five faults found in the crops of 100 inline
+  formulas drawn at random (93 read right; the faults were in the crops, not the readings).
+  (1) **A picture belongs to one row.** A stretch, an inline picture or an outlined cluster is
+  bounded by the typed rows it covers: `_row_lanes` takes the typed prose, punctuation and
+  math rows (math rows only when they go past the picture's sides) that the box covers by
+  `LANE_COVER` (0.6) of their height, groups them by baseline (`SAME_BASELINE` 0.5 of the
+  size), and a picture that covers two lanes or more with prose in one of them is cut by
+  `_row_pieces` at the ink-free gap nearest the middle between the rows. Each piece is grown
+  with the usual formula box, a raster is sliced, and a piece goes to `_equation_pictures`
+  again, so a piece may be an inline picture in a row of its own or a display equation (a
+  block's lines each go the display route). A stacked fraction is one lane and stays whole.
+  Crops of the 546 inline picture equations of the pool that span more than one row: 21 to 0
+  (of 583 after: the cuts make more crops). The three glossary lines that were one crop are
+  three crops in three paragraphs. (2) **A link or a reference number is prose**
+  (`_set_apart`): a stretch cannot hold a word whose characters are all in another color than
+  the row's own text (`_row_colour`), or a number that is a separate word after a gap of
+  `NUMBER_GAP` (0.3) of the size behind an operand, a letter or a bracket ("a 151", the
+  blue "151" of a cross reference). Stretches holding a differently colored character: 6 to 0,
+  holding such a number: 7 to 0. (3) **A stretch takes the math it stands in** (`_reach`):
+  after a picture is found, the stretch grows over typed math characters on both sides (an
+  operator, a dash only when a math character is beyond it, operands and brackets that touch
+  or follow an operator), stops at a prose word, at another stretch and at the marker of an
+  item, and cuts brackets that stay open at its ends: "P(X < x) = (x –" is part of the picture's
+  formula and not typed prose heard twice. Stretches whose typed left neighbor is a math
+  character: 12 to 10, right: 9 to 5 (what is left are single letters that are English words,
+  as the "a" of "contains a", and names such as "(base)(height)"). (4) **Chemistry drawn as
+  outlines goes to the equation step**, which now accepts a bond that opens a group:
+  `chem._species_latex` refused "-C#N" ("a bond after a bond"), the `\ce{...}` stayed unexpanded
+  and `check_latex` refused it as `unsupported_ce` (`latex.allowed_commands`), so the step said
+  `invalid_latex`. The text-layer chemistry route (`chem.formulas`, `chem.reactions`) only
+  finds typed text and has nothing to do with outlines. The organic chemistry book has 5
+  outlined clusters, all inline, so all go to the equation step; 21 typed formulas take the text
+  route. (5) **An icon is not text-colored**: the page-wide color test let a chevron in a box
+  through because the page's links have its color. A mark is now judged by the typed text
+  close beside it on its line (`ICON_REACH`: within 3 sizes sideways; an equation number in red
+  at the margin says nothing about a formula in black), and a mark that has a frame round
+  another mark (`figures._framed`, a radical is no frame) is no formula glyph.
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
   net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
   tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.
@@ -2914,7 +2952,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   over at most, with typed glyphs on both sides) whose drawing is a fill with no stroke
   that lies in the line too is outline math (an italic variable, the digits of a
   quantity), not handwriting: since wave 13 it is part of an inline equation (the stretch
-  of "Math drawn as outlines" above: the outlines and the row's own maths characters, one
+  of "Math drawn as outlines" above: the outlines and the row's own math characters, one
   crop for the equation step), or a display equation on a line of its own; one lone glyph is
   a mark that the leftover sweep names.
 - **Glyphs drawn as lines** (`pipeline/glyph_strokes.py`, 2026-11-17, WS6.11, F-550): LaTeX's
