@@ -13,7 +13,8 @@
   it off nothing changes: the same request and the same pages. Counted at $0 on `layout-dev-1`
   before building: 47 of 322 gold headings with a level stand at a wrong level in the student
   page; no gold table and no gold display equation is missed, so no block of kind `equation` or
-  `table` was added (docs/layout.md, "The model's page order").
+  `table` was added (docs/layout.md, "The model's page order"). `eval order --levels` asks with
+  the second prompt, for the measurement.
 
 - The model's page order now decides what a block is. Its kind, which layout threw away, names a
   heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a

@@ -4859,8 +4859,10 @@ read as a paragraph or a list item. Gold marks no display equation, and the 6 go
 or `table` made of lines the rules missed is not built: of the 12,514 lines offered on those
 pages, 38 are set mostly in math fonts, and of the four looked at one is the numerators of a
 display the rules cut, the others are sentences with formulas in them. Rules a win would make
-unnecessary are listed with the switch's measurement, not deleted. Its paid measurement
-(`/tmp/claude-1000/w13-order2/measure.py`) was written and not run.
+unnecessary are listed with the switch's measurement, not deleted. `eval order --set NAME
+--model-order --levels` asks with the second prompt (it needs `--live`, or a recording made with
+`--levels`: the default recording holds no answer to it). The paid measurement was prepared and
+not run.
 
 ## Errors
 
