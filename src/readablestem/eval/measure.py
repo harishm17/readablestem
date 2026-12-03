@@ -435,9 +435,10 @@ def order_of(
             for page in gold["pages"]
         ]
     gold = gold | {"pages": pages}
+    scorer = order.BAR_VERSION if bar else order.VERSION
     heard = {
         "elements": order.elements_from_result(result.elements),
-        "html": order.elements_from_html(result.html),
+        "html": order.elements_from_html(result.html, scorer),
     }
     return {
         source: [
@@ -446,7 +447,7 @@ def order_of(
                 gold,
                 pages,
                 levels=source == "html",
-                scorer=order.BAR_VERSION if bar else order.VERSION,
+                scorer=scorer,
             )
         ]
         for source, pages in heard.items()

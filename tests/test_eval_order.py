@@ -131,7 +131,7 @@ def test_a_value_the_output_sets_in_bold_digits_is_the_value() -> None:
     gold = {"id": "bold", "pages": [{"page": 1, "blocks": [{"role": "body", "text": "value 395"}]}]}
     heard = {1: [{"kind": "p", "text": "the value \U0001d7d1\U0001d7d7\U0001d7d3 volts"}]}
     assert order.score_document(gold, heard)[0]["found"] == 1
-    assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["lost"] == 1
+    assert order.score_document(gold, heard, scorer=6)[0]["lost"] == 1
 
 
 def test_a_sidebar_joined_to_a_far_paragraph_is_a_cross_join() -> None:
@@ -410,7 +410,7 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
     }
     _, here = order.score_document(both, heard)
     assert (here["found"], here["moved"], here["lost"]) == (2, 0, 0)
-    _, old = order.score_document(both, heard, scorer=order.BAR_VERSION)
+    _, old = order.score_document(both, heard, scorer=6)
     assert (old["found"], old["moved"]) == (1, 1)
 
 
@@ -455,7 +455,7 @@ def test_a_moved_block_takes_no_part_in_the_order_of_the_page_it_is_not_on() -> 
     row = order.score_document(gold, heard)[1]
     assert (row["moved"], row["lost"], row["right"], row["why"]) == (1, 0, 1, [])
     # Scored as before the scorer left moved blocks out of the stream tests, it fails.
-    old = order.score_document(gold, heard, scorer=order.BAR_VERSION)[1]
+    old = order.score_document(gold, heard, scorer=6)[1]
     assert old["right"] == 0 and old["why"] == ["order"]
 
 
@@ -503,7 +503,7 @@ def test_a_block_the_page_does_not_hold_fails_the_page_as_lost(name: str) -> Non
     row = order.score_document(gold, heard)[0]
     assert (row["lost"], row["right"], row["why"]) == (1, 0, ["lost"]), name
     if name == "reversed":
-        assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["right"] == 1
+        assert order.score_document(gold, heard, scorer=6)[0]["right"] == 1
 
 
 def test_headings_are_counted_at_the_level_the_document_keeps() -> None:
@@ -550,6 +550,8 @@ def test_student_html_is_heard_by_page_without_hidden_text() -> None:
       <p>Water is <math><mi>H</mi><msub><mi></mi><mn>2</mn></msub><mi>O</mi></math> and
         <img src="b.png" alt="E = mc2{assemble.EQUATION_TEXT_ALT_SUFFIX}"> holds.</p>
       <p class="flag-note readablestem" role="note">This equation is shown as an image.</p>
+      <p>The alloy LiR<sub>2</sub>Cu is <em>very</em>stable<br>and the<span>se</span> hold.</p>
+      <dl><dt>Ion</dt><dd>an atom with a charge</dd></dl>
       <ul><li>Organelles<ul><li>Nucleus</li></ul></li></ul>
       <hr role="doc-pagebreak" id="page-2" aria-label="Page 2">
       <table><caption>Sizes</caption><tr><th>Part</th><td>5 nm</td></tr></table>
@@ -566,6 +568,10 @@ def test_student_html_is_heard_by_page_without_hidden_text() -> None:
         # A formula's letters stand side by side, and an equation left as a picture is
         # heard as the PDF's own text of it.
         ("p", "Water is H2O and E = mc2 holds."),
+        # A subscript or an italic run inside a word does not split it; a line break does.
+        ("p", "The alloy LiR2Cu is verystable and these hold."),
+        # A term and its description are one entry, as the gold holds a glossary's.
+        ("dt", "Ion an atom with a charge"),
         ("li", "Organelles"),
         ("li", "Nucleus"),
     ]
