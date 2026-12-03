@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: order scorer 8, the student page heard as a browser shows it
+
+- The reading-order scorer joined the text nodes of a block with a space, so inline markup split
+  a word (`LiR<sub>2</sub>Cu` was heard "LiR 2 Cu" and no longer matched its gold block), and
+  heard a definition list's term and description as two elements where the gold holds them as one
+  block (81 of the 85 terms of the glossaries of `layout-dev-1`). Version 8 joins the nodes as
+  the browser shows them and hears a description with its term; the padding the formula and
+  picture paths add stays. Version 7 stays reachable (`scorer=7`, `BAR_VERSION`), so the 0.5.26
+  bars still hold. On `layout-dev-1` (60 documents, 267 gold pages, answers replayed, 0 missed,
+  $0), in the page a student is given, version 7 to version 8: 217 to 226 pages right, 166 to 173
+  faultless, 49 to 41 blocks lost (8 of them were scorer artifacts: 6 split by markup, 2
+  glossary entries; the remaining 41 are not on the page), 128 to 51 cut places (35 to 29 pages),
+  21 to 17 broken blocks; no page is made wrong, and the elements and the 31 pages with blocks
+  run together are unchanged. The earlier probe's "about 10" artifacts were 8.
+
 ## Unreleased
 
 - The model's page order now decides what a block is. Its kind, which layout threw away, names a

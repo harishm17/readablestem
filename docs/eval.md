@@ -1,3 +1,15 @@
+- **Lost text.** Gold blocks the elements hold that the student page loses, on the 10
+  textbooks of `layout-dev-1` (`lost_probe.py`, answers replayed, on the release head): 55 at
+  0.5.25, 20 now. A later look (2026-12-02) found none of the 20 lost between the elements and
+  the page. Of the 23 blocks scorer version 7 counts as lost only in the student page across the
+  60 documents, 13 are labels of a figure that the rules made the text part of, shown with no
+  description because the replay refuses the figure step; the others are words the page holds
+  that the scorer read apart. Version 8 of the scorer (wave 13) counts them: 8 blocks, all in
+  those textbooks (6 words a subscript, a superscript or a span around them split, as
+  `LiR<sub>2</sub>Cu` was heard "LiR 2 Cu", and 2 glossary entries heard as a term and a
+  description). In the page a student is given, 49 blocks are lost by version 7 and 41 by
+  version 8, against 28 in the elements both times; in the 10 textbooks 18 and 10 against 0. So
+  the probe counts figure absorption and a scorer split, not a drop at output.
 # Evaluation
 
 How ReadableSTEM measures its own output, on what data, and what the numbers leave out.
@@ -3147,25 +3159,53 @@ when the paragraph its next page keeps was read at the end of it (the next page'
 `moved`), in the element that holds this page's last block, which ends a sentence, with none
 of this page's own text after it. It changes no page of `layout-dev-1` or the corpus.
 
-**Version 6 stays computable for one release.** The 0.5.25 held-out run is held to bars that
-were registered under version 6. A record of `eval order` holds both: its `scorer` and
-figures are version 7's, and under `bar` (`order.BAR_VERSION`, 6) are the same run's figures
-scored by version 6, in the same shape (sources, groups, pages; a held-out set keeps totals
-and no page, for both). `render` prints version 6's totals beside version 7's, and the bar
-(`--against`) compares the figures of the version the earlier record was scored by: against
-a version 6 record it reads this record's `bar`. A record scored by any other version cannot
-be compared and exits 2. No flag is needed; each document is scored twice from one
-conversion (`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the second
-scoring once no registered bar is at version 6. The quality ledger holds an order row to its
-bar by the bar's own version: `data/eval/ledger-bars.json` records the scorer a bar was registered
-under (7 for `pages.not_right`, `pages.documents_right` and `pages.furniture` since 0.5.26, 6
-before), the row reads the
-record's figures of that version (`metrics` or `metrics.bar`). A held-out record with none is
-refused (exit 2), so a change of scorer alone cannot meet a release bar; any other record with
-none is left out of the row. `--replace-bar` and `--register-bars` write a bar under `VERSION`,
-and a row holds one bar for each held-out set: the three bars of `layout-heldout-1` were moved
-to version 7 at 0.5.26, and the second set can carry its own ("The quality ledger"). No
-registered bar is at version 6 now, so the second scoring is owed its removal.
+**Version 7 stays computable for one release.** The 0.5.26 release bars were registered under
+version 7 (`layout-heldout-1`). A record of `eval order` holds both: its `scorer` and figures
+are version 8's, and under `bar` (`order.BAR_VERSION`, 7) are the same run's figures scored by
+version 7, in the same shape (sources, groups, pages; a held-out set keeps totals and no page,
+for both). `render` prints version 7's totals beside version 8's, and the bar (`--against`)
+compares the figures of the version the earlier record was scored by: against a version 7
+record it reads this record's `bar`. A record scored by any other version cannot be compared
+and exits 2. No flag is needed; each document is scored twice from one conversion
+(`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the second scoring once no
+registered bar is at version 7. The quality ledger holds an order row to its bar by the bar's
+own version: `data/eval/ledger-bars.json` records the scorer a bar was registered under (7 for
+`pages.not_right`, `pages.documents_right` and `pages.furniture` since 0.5.26, 6 before), the
+row reads the record's figures of that version (`metrics` or `metrics.bar`). A held-out record
+with none is refused (exit 2), so a change of scorer alone cannot meet a release bar; any other
+record with none is left out of the row. `--replace-bar` and `--register-bars` write a bar under
+`VERSION`, and a row holds one bar for each held-out set: the three bars of `layout-heldout-1`
+are at version 7 and stay there until they are written again from a held-out run under version 8
+at the next release ("The quality ledger"). The committed records (`data/eval/order-*.json`) are
+version 7's, with version 6 under `bar`; the next release makes them again. Version 6 is still
+reachable with `scorer=6` and is no longer written beside the current one.
+
+**Version 8 (wave 13) hears the student page as a browser shows it.** The scorer joined the
+text nodes of a block with a space, so inline markup split a word (`LiR<sub>2</sub>Cu` was
+heard "LiR 2 Cu" and did not match its gold block), and heard a definition list's term and its
+description as two elements, where the gold holds them as one block. Version 8 joins the nodes
+with no space (a line break, a cell, a block or any tag outside a line of text stands between two
+words, and the padding the formula and picture paths add on purpose stays), and hears a
+`<dd>` with the `<dt>` before it. Nothing else of the scoring changes. The elements are
+unchanged. On `layout-dev-1` (60 documents, 267 gold pages, 4,460 gold blocks; 933 page orders
+replayed from the recording, 0 missed, $0), in the page a student is given:
+
+| | version 7 | version 8 |
+|---|---|---|
+| pages right | 217 | 226 |
+| faultless | 166 | 173 |
+| documents with every gold page right | 35 of 60 | 36 |
+| blocks lost | 49 | 41 |
+| blocks cut (places; pages) | 128; 35 | 51; 29 |
+| `broken` blocks | 21 | 17 |
+| blocks run together (pages) | 31 | 31 |
+
+Nine pages become right, seven more are faultless, none is made wrong. Of the 49 blocks lost by
+version 7, 8 are heard whole by version 8 (5 split by a `<sub>` or `<sup>`, 1 by a `<span>` that
+stacks them, 2 glossary entries heard as a term and a description) and 41 are not on the page
+(the labels of figures and the index entries of `sm_index_b` among them). In the glossaries,
+81 of 85 terms have the term and the description in one gold block, none in two. The cut places
+fall by 77 because a glossary entry is no longer heard as two elements.
 
 **Why a page is not right, and heading levels (version 6).** A page's record in the order
 file keeps `found`, `lost`, `moved`, `broken`, `xjoin`, `pairs` and `pairs_ok` (neighboring
