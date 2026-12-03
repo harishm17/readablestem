@@ -48,7 +48,13 @@ from readablestem.pipeline.layout.display import (
     _split_exercise_numbers,
     _split_labels,
 )
-from readablestem.pipeline.layout.drawings import MIN_IMAGE_PT, _dots, _resolve_fragments
+from readablestem.pipeline.layout.drawings import (
+    MIN_IMAGE_PT,
+    Colour,
+    _dots,
+    _resolve_fragments,
+    _text_colours,
+)
 from readablestem.pipeline.layout.figures import (
     DRAWING_CLUSTER_GAP,
     FIGURE_PART_REACH,
@@ -73,6 +79,7 @@ from readablestem.pipeline.layout.figures import (
     _line_chain,
     _merge_figures,
     _outline_glyphs,
+    _outlined_maths,
     _pad,
     _page_furniture,
     _panels,
@@ -1229,6 +1236,7 @@ def _leftover_drawings(
     join. `aside` gets each cluster of them that no block and no figure takes, with the reason
     (the ink ledger of `say_once`, in shadow)."""
     pad = UNREAD_PAD
+    page_colours = _text_colours(index.rows)
     note = aside.append if aside is not None else None
     grown = [(b.bbox[0] - pad, b.bbox[1] - pad, b.bbox[2] + pad, b.bbox[3] + pad) for b in blocks]
     keep: list[tuple[BBox, list[_Path]]] = []
@@ -1254,7 +1262,7 @@ def _leftover_drawings(
         ]
         if holders and _pen_mark_over_text(members, box, holders):
             hand.update(id(p) for p in members)
-        elif holders and _unread_formula(members, box, holders, index):
+        elif holders and _unread_formula(members, box, holders, index, page_colours):
             unread.append((box, members))
             continue
         elif (
@@ -1334,20 +1342,17 @@ def _leftover_drawings(
 
 
 def _unread_formula(
-    members: Sequence[_Path], box: BBox, holders: Sequence[_Block], index: _RowIndex
+    members: Sequence[_Path],
+    box: BBox,
+    holders: Sequence[_Block],
+    index: _RowIndex,
+    page_colours: Collection[Colour] | None = None,
 ) -> bool:
-    """Maths drawn as outlines (`_outline_glyphs`: every path, and one of them with a curve)
-    that stands in a text element (`holders`) and that no character of its rows covers:
-    nothing reads it, and `_inline_formulas` did not place it in its line (a line with no
-    words, text among the outlines). Not a list bullet or dots alone."""
-    glyphs = _outline_glyphs(members)
-    if (
-        len(glyphs) != len(members)
-        or not any(p.curved for p in members)
-        or all(_drawn_bullet(p, index) for p in members)
-        or _dots(members)
-        or not all(b.rows for b in holders)
-    ):
+    """Maths drawn as outlines (`_outlined_maths`, the test `_inline_formulas` applies: a
+    coloured icon or a framed mark is none) that stands in a text element (`holders`) and
+    that no character of its rows covers: nothing reads it, and `_inline_formulas` did not
+    place it in its line (a line with no words, text among the outlines)."""
+    if not all(b.rows for b in holders) or not _outlined_maths(members, box, index, page_colours):
         return False
     return not any(
         not c.blank and _centre_inside((c.x0, c.y0, c.x1, c.y1), box)

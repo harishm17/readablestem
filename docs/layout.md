@@ -2128,19 +2128,27 @@ for a block that is still whole is "Split it" in the page tools (docs/web.md, "T
 tools"); the notice's words say so.
 
 A third doubt is found after the page is drawn, not by layout: the conservation check
-(`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`) reads the
-page it built and compares the words of every paragraph, list item, heading and table with the
-words at its place (`wanted_words`, the same folding as the say-once measure). Words that are
-missing, 3 or more and a quarter or more of the element's, with no fix that already says what
-happens to the element (a decision waiting, or the original kept as a picture or as it was),
-are counted as `out_text_lost` by the output audit, and a paragraph or list item among them becomes
-one decision, `text.not_on_page` (`notices.not_on_page_decisions`, the notice `text_not_on_page`,
-required), and the page is drawn again with it (a heading or a table has its own fix). The check
-reads the page and the stored elements only and makes no model request. It does not replace the say-once shadow check (`say_once.NOTICE_CODE`): that one
-compares the PDF's words with the elements, a stage earlier, and finds text that never became an
-element; this one finds an element that never reached the page. It does not look at the
-words of a figure's picture: labels the rules made part of a figure (and that the figure's
-description does not say) are a layout decision, left to the model-led layout work.
+(`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
+conversions: a LaTeX, DOCX or combined file is drawn without it, and nothing has been measured
+there) reads the page it built and compares the words of every paragraph, list item, heading
+and table with the words at its place (`wanted_words`, the same folding as the say-once
+measure). Words that are missing, 3 or more and a quarter or more of the element's, with no
+fix that already says what happens to the element (a decision waiting, or the original kept as
+a picture or as it was), are counted as `out_text_lost` by the output audit, and a paragraph
+or list item among them becomes one decision, `text.not_on_page`
+(`notices.not_on_page_decisions`, the notice `text_not_on_page`, required), and the page is
+drawn again with it (a heading or a table has its own fix). An element whose fix was accepted
+is held to its words as well: its fix becomes the decision and keeps what it held (checks,
+calls and their cost, confidence), so the words are never lost without a word to the person.
+The check reads the page and the stored elements only and makes no model request. It is
+optional: an unexpected error in it is logged by type only, the check is skipped, the job
+finishes, and the skip is one `failed` fact of the step `conservation_check` among the run's
+shadow facts (`Shadow.failed`). It does not replace the say-once shadow check
+(`say_once.NOTICE_CODE`): that one compares the PDF's words with the elements, a stage
+earlier, and finds text that never became an element; this one finds an element that never
+reached the page. It does not look at the words of a figure's picture: labels the rules made
+part of a figure (and that the figure's description does not say) are a layout decision, left
+to the model-led layout work.
 
 - **Option labels** (`option_labels`, `_later_labels`, `_split_options`): a block that
   starts with a label ("(A)", "a.", "1)") and holds the next one of the same form later in
@@ -2608,6 +2616,12 @@ math by the document's evidence; the equation step's own tiers then decide it.
   icon whose words were not joined to it was a display equation. (2) **What counts as glyph
   ink.** The mark's fill is the color of the page's text (`_text_colours`, `_text_ink`,
   tolerance `INK_COLOUR_TOLERANCE`): a colored icon, checkbox or arrow is no formula glyph.
+  One test says it for both paths (`figures._outlined_maths`): the stretch's
+  `_inline_formulas` and the leftover net `_unread_formula` ask it of the same cluster, so a
+  coloured or framed mark that the first turns away is never made an equation by the second.
+  A line that holds such a picture is never a heading (a heading keeps no inline equation):
+  the row's `pictured` flag reads it as the paragraph or list item that can hold the formula,
+  and no element's text keeps the picture character (U+FFFC) the formula stood in for.
   A mark a raised script's height above its neighbor still counts as crowded
   (`CROWDED_RISE`), so the exponent of a formula is not a bullet. (3) **Touching symbols.** A
   row of math characters only that touches a picture (gap at most `TOUCH_RATIO` times its
@@ -4859,9 +4873,9 @@ rules' order; the holds are released, and the job's later steps have the rest of
 (a dense 100-page document spends about $1.50). The daily cap still bounds the day. Each page
 the cap stopped before it was answered gets the notice `page_order_stopped` ("Worth a look", no
 decision, a link to the page's review) and is listed in `page_order.stopped_pages`; the job's
-outcome still reads only the element pass's stop. A page whose answer failed its check, or
-whose call failed, keeps the rules' order the same way and gets the notice
-`page_order_unchecked` (`page_order.unchecked_pages`).
+outcome still reads only the element pass's stop. A page whose answer failed its check, whose
+call failed, or whose image could not be made, keeps the rules' order the same way and gets the
+notice `page_order_unchecked` (`page_order.unchecked_pages`).
 
 **The answer and its check.** The model answers with blocks (a kind and item numbers, in
 reading order) and the numbers of the lines that are furniture. `verify` accepts an answer

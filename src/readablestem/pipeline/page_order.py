@@ -266,11 +266,13 @@ class PassResult:
     plan: OrderPlan
     stopped: BudgetExceeded | None = None
     stopped_pages: list[int] = field(default_factory=list)  # asked about, not answered: stopped
-    errored_pages: list[int] = field(default_factory=list)  # asked about, the call failed
+    # asked about, not answered: the page image could not be made, or the call failed
+    errored_pages: list[int] = field(default_factory=list)
     calls: list[ModelCall] = field(default_factory=list)
 
     def unchecked_pages(self) -> list[int]:
-        """Pages asked about whose answer failed its check or whose call failed."""
+        """Pages asked about whose answer failed its check, whose call failed or whose image
+        could not be made."""
         failed = {n for n, p in self.plan.pages.items() if p.failed is not None}
         return sorted(failed | set(self.errored_pages))
 
@@ -284,8 +286,10 @@ def run(
 ) -> PassResult:
     """The step for the pages given: `{page: (items, size, render)}` where `size` is the page's
     width and height in the frame of the items' boxes and `render()` makes the page's PNG
-    (called on this thread: PyMuPDF is not thread-safe). A page with no item or whose render
-    fails is skipped. A budget refusal stops the pass; the pages answered before it stay."""
+    (called on this thread: PyMuPDF is not thread-safe). A page with no item is skipped: there
+    is nothing to order. A page whose render fails keeps the rules' order and is named in
+    `errored_pages`, as a page whose call failed is (`unchecked_pages`). A budget refusal stops
+    the pass; the pages answered before it stay."""
     plan = OrderPlan()
     result = PassResult(plan)
     work: dict[int, tuple[Sequence[Mapping[str, Any]], Size, bytes]] = {}
@@ -296,9 +300,12 @@ def run(
             png = render()
         except Exception as exc:  # a page image is never worth failing the conversion for
             log.warning("page image failed: %s", type(exc).__name__)
+            result.errored_pages.append(number)
             continue
         if png:
             work[number] = (items, size, png)
+        else:  # no image: the model cannot be asked, and the page keeps the rules' order
+            result.errored_pages.append(number)
 
     def one(number: int) -> tuple[int, PagePlan | None, Exception | None]:
         items, size, png = work[number]
@@ -331,8 +338,9 @@ def run(
 
 def notices(stopped_pages: Sequence[int], unchecked_pages: Sequence[int] = ()) -> list[Notice]:
     """One optional notice for each page the budget stopped the step before, and for each page
-    whose answer failed its check or whose call failed: the rules read it. Not a decision: the
-    page is as it was before the step existed. Content-free."""
+    whose answer failed its check, whose call failed or whose image could not be made: the
+    rules read it. Not a decision: the page is as it was before the step existed.
+    Content-free."""
     stopped = sorted(set(stopped_pages))
     return [make("page_order_stopped", page=page) for page in stopped] + [
         make("page_order_unchecked", page=page)

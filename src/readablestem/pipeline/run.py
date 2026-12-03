@@ -480,6 +480,7 @@ log = logging.getLogger(__name__)
 # 11). The migration adds one nullable column (`spend_holds.attempt`) that 0.5.26 never reads,
 # so the roll-back limit stays at 0.5.12.
 PIPELINE_VERSION = "0.5.27"
+CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
 # Live progress by stage, for the job page (content-free; see `ProgressEvent`).
@@ -2702,12 +2703,20 @@ def _convert(
                 )
 
             html = render()
-            # The conservation check: text the pipeline holds that the student's page does not
-            # show at its place, and that no recorded fix accounts for, is one decision on its
-            # page. The page is built again with it, so the text is there and marked.
-            absent = output_audit.text_off_page(
-                output_audit.read_html(html), output_audit.held_words(elements, ordered)
-            )
+            # The conservation check, on PDF conversions: text the pipeline holds that the
+            # student's page does not show at its place, and that no pending or kept fix
+            # accounts for, is one decision on its page (an accepted fix becomes it). The page
+            # is built again with it, so the text is there and marked. The check is optional:
+            # an error in it is logged (its type only) and counted, the check is skipped and the
+            # job finishes.
+            absent: list[str] = []
+            try:
+                absent = output_audit.text_off_page(
+                    output_audit.read_html(html), output_audit.held_words(elements, ordered)
+                )
+            except Exception as exc:  # the page stands as drawn; the skip is counted below
+                log.warning("conservation check skipped: %s", type(exc).__name__)
+                shadowed.failed(CONSERVATION_CHECK, exc)
             asked = notice_rules.not_on_page_decisions(absent, elements, run.fixes)
             if asked:
                 for fix in asked:

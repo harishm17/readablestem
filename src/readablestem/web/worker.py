@@ -746,8 +746,9 @@ class Worker:
         self, *, attempts: dict[str, int] | None = None, older_than_s: float | None = None
     ) -> int:
         """Give back spend holds nobody will settle (`DbSpendGuard.release_holds`): those of
-        the job attempts whose lease ran out (job id -> attempt; a later attempt's holds stay),
-        and any older than a job can run. Never raises; returns how many were released."""
+        the job attempts whose lease ran out (job id -> attempt; a later attempt's holds stay;
+        a hold with no attempt is not among them), and any older than a job can run. Never
+        raises; returns how many were released."""
         release = getattr(self.guard, "release_holds", None)
         if not callable(release):  # a guard with no record of holds (tests, CLI)
             return 0
@@ -1584,7 +1585,9 @@ class Worker:
         self._thread.start()
         log_event(logger, "worker_started")
         # Holds left by a process that died (a restart, a crash) are given back now, not at
-        # midnight. Those of a job still marked running are released when its lease runs out.
+        # midnight. Those of a job still marked running are released when its lease runs out,
+        # by attempt (`release_holds(attempts=...)`), so a hold that has no attempt (made by a
+        # 0.5.26 attempt, or by a re-read) is not matched then and waits for its age.
         self.release_holds(older_than_s=self.stale_hold_s())
         # A conversion child that cannot start (a missing library, an unreadable model
         # file) would fail every job as "conversion_unavailable": say so once, now.

@@ -68,6 +68,14 @@ class Shadow:
         with self._lock:
             self._facts.append(fact)
 
+    def failed(self, step: str, exc: BaseException) -> None:
+        """Note that a check the conversion runs itself (not in shadow) raised `exc` and was
+        skipped: one "failed" for the document, by the exception's type, so the skip is counted
+        with the steps' other facts and the job goes on."""
+        fact = ShadowFact(step=step, outcome="failed", error=type(exc).__name__)
+        with self._lock:
+            self._facts.append(fact)
+
     def over_line(self, step: str, tried: Callable[[], Mapping[int, tuple[float, bool]]]) -> None:
         """Run a step that measures each page of the document (`tried` gives `{page: (share,
         over the line)}`) and note, for each page, "differs" with its share when it is over

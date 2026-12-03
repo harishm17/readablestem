@@ -28,6 +28,7 @@ from readablestem.pipeline.layout.drawings import (
     JOIN_PT,
     MIN_DRAWING_PT,
     MIN_IMAGE_PT,
+    Colour,
     _dots,
     _text_colours,
     _text_ink,
@@ -724,6 +725,44 @@ def _framed(members: Sequence[_Path]) -> bool:
     )
 
 
+def _outlined_maths(
+    members: Sequence[_Path],
+    box: BBox,
+    index: _RowIndex,
+    page_colours: Collection[Colour] | None = None,
+) -> bool:
+    """Is the drawing `members` (one cluster of small drawings, in `box`) a formula drawn as
+    outlines? The one test of `_inline_formulas` (which places it in its line) and of
+    `_unread_formula` (which names what no row reads), so that what the first turns away is
+    never an equation by the second.
+
+    Every path is an outlined mark of maths (`_outline_glyphs`) and one has a curve (a letter,
+    a digit, a bracket). Not a list bullet (`_drawn_bullet`), dots alone (a Lewis structure's
+    electrons, a leader), a mark inside a box (`_framed`: an icon, not a formula), and every
+    mark painted in the colour of the typed text on its line: an icon's are not (a chevron
+    in a box, in a colour the page's headings have). Only text close beside the mark says: an
+    equation number in red at the margin is not the colour of the formula it numbers.
+    `page_colours`: the colours of all the page's text, given when many drawings are asked
+    (`_text_colours` of the index's rows otherwise)."""
+    if (
+        len(_outline_glyphs(members)) != len(members)
+        or not any(p.curved for p in members)
+        or all(_drawn_bullet(p, index) for p in members)
+        or _dots(members)
+        or _framed(members)
+    ):
+        return False
+    near = [
+        r
+        for r in index.near(box[1], box[3])
+        if r.y0 < box[3]
+        and r.y1 > box[1]
+        and max(r.x0 - box[2], box[0] - r.x1) < ICON_REACH * r.size
+    ]
+    colours = _text_colours(near) or page_colours or _text_colours(index.rows)
+    return all(_text_ink(p, colours) for p in members)
+
+
 def _inline_formulas(
     small: Sequence[tuple[BBox, list[_Path]]], index: _RowIndex, document: _Document
 ) -> list[_Figure]:
@@ -737,31 +776,10 @@ def _inline_formulas(
     text): then each is on its own. Which of them stand in a line of prose is for
     `_equation_pictures` to say; one that does not is no figure, as before."""
     page_colours = _text_colours(index.rows)
-
-    def text_coloured(box: BBox, members: Sequence[_Path]) -> bool:
-        """A formula's glyphs are painted in the colour of the typed text on their line; an
-        icon's are not (a chevron in a box, in a colour the page's headings have). Only text
-        close beside the mark says: an equation number in red at the margin is not the colour
-        of the formula it numbers."""
-        near = [
-            r
-            for r in index.near(box[1], box[3])
-            if r.y0 < box[3]
-            and r.y1 > box[1]
-            and max(r.x0 - box[2], box[0] - r.x1) < ICON_REACH * r.size
-        ]
-        colours = _text_colours(near) or page_colours
-        return all(_text_ink(p, colours) for p in members)
-
     marks = [
         (box, members)
         for box, members in small
-        if len(_outline_glyphs(members)) == len(members)
-        and any(p.curved for p in members)
-        and not all(_drawn_bullet(p, index) for p in members)
-        and not _dots(members)  # dots alone: a Lewis structure's electrons, a leader
-        and not _framed(members)  # a mark inside a box: an icon, not a formula
-        and text_coloured(box, members)
+        if _outlined_maths(members, box, index, page_colours)
     ]
     if not marks:
         return []
