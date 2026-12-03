@@ -250,6 +250,7 @@ def _equation_pictures(
     small: Sequence[_Figure] = (),
     *,
     document: _Document,
+    placed: list[_Figure] | None = None,
 ) -> tuple[list[_Figure], list[_Row]]:
     """Pictures of equations (module `equation_images`) leave the figures.
 
@@ -258,7 +259,9 @@ def _equation_pictures(
     equation with no text layer. One on a line of its own stays a figure-sized block but is
     an equation (`_Figure.equation`), and the equation number printed to its right, if any,
     is its label. A figure with labels or a caption ("Figure 2.1" close by) is never one.
-    `small` pictures (under MIN_IMAGE_PT on a side) count only in a line of text.
+    `small` pictures (under MIN_IMAGE_PT on a side) count only in a line of text; so do the
+    formulas drawn as outlines (`_inline_formulas`), which are no picture but are read like
+    one. The small ones put in a line of text are added to `placed`.
     """
     kept: list[_Figure] = []
     rows = list(rows)
@@ -286,8 +289,12 @@ def _equation_pictures(
             if not is_small:
                 kept.append(figure)
             continue
-        profile = equation_images.profile_of(page, figure.bbox)
-        if profile is None or not equation_images.looks_like_equation(profile):
+        # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
+        # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
+        # whole of its picture, which `looks_like_equation` takes for a frame.
+        outlined = is_small and bool(figure.members)
+        profile = None if outlined else equation_images.profile_of(page, figure.bbox)
+        if not outlined and (profile is None or not equation_images.looks_like_equation(profile)):
             if not is_small:
                 kept.append(figure)
             continue
@@ -300,11 +307,14 @@ def _equation_pictures(
             joined.kind, joined.marker = "text", host.marker
             joined.exercise_number = host.exercise_number
             rows[rows.index(host)] = joined
+            if placed is not None and is_small:
+                placed.append(figure)
             continue
         left, right = _picture_neighbours(figure, rows, has_prose)
         if left is None and right is None:
             if is_small:
                 continue  # alone, this small: decoration, as before
+            assert profile is not None
             if profile.components < equation_images.MIN_DISPLAY_COMPONENTS:
                 kept.append(figure)  # a right triangle with two letters: a drawing
                 continue
@@ -339,6 +349,8 @@ def _equation_pictures(
             if source is not None:
                 rows.remove(source)
         rows.append(joined)
+        if placed is not None and is_small:
+            placed.append(figure)
     return kept, rows
 
 

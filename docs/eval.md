@@ -3343,6 +3343,14 @@ and `layout_gold.py` rebuilds all of it value for value from the kept sources. H
 was scored once as a sealed half and its failing pages were then used as cases, so all of it
 is development now.
 
+The layout gold cannot see a formula that is missing from the text layer. Its blocks are made
+from the same text the layout reads, so a sentence whose formula was printed as outlines is
+"right" with "Solve ." as its gold text. On the 60 documents of `layout-dev-1`, before wave 13,
+474 clusters of outlined glyphs (1,705 glyphs) in 55 pages were dropped from a line of text with
+no trace; no gold page showed it. After, 198 clusters on 39 pages are not in a row (498 glyphs,
+counted before the equation step), and the check that reports the rest is measured by its own
+count, not by the order scorer.
+
 `layout-heldout-1` was drawn on November 11, 2026 from documents that are in no other set,
 by three commands that fetch, build and choose with no model and no person in the loop:
 
