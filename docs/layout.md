@@ -2618,7 +2618,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   tolerance `INK_COLOUR_TOLERANCE`): a colored icon, checkbox or arrow is no formula glyph.
   One test says it for both paths (`figures._outlined_maths`): the stretch's
   `_inline_formulas` and the leftover net `_unread_formula` ask it of the same cluster, so a
-  coloured or framed mark that the first turns away is never made an equation by the second.
+  colored or framed mark that the first turns away is never made an equation by the second.
   A line that holds such a picture is never a heading (a heading keeps no inline equation):
   the row's `pictured` flag reads it as the paragraph or list item that can hold the formula,
   and no element's text keeps the picture character (U+FFFC) the formula stood in for.
