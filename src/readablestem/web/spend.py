@@ -17,8 +17,11 @@ row of `spend_holds`, written in the transaction that makes the hold and deleted
 settlement that releases it (so a hold is released once, however many settle or release it).
 `release_holds` gives back the holds of job attempts whose lease ran out or whose process is
 gone, and of any hold older than a job can run; the worker calls it when a lease expires and at
-start-up. A released hold counts no spend (the call that made it may have been billed; the
-provider's own monthly limit is what covers that).
+start-up. A hold with no attempt (made by a 0.5.26 attempt before the column existed, or by a
+re-read, which has no job attempt) is matched by no attempt and is given back by its age only:
+after a deploy that kills such an attempt it holds the day's cap until the longest a job can
+run, two leases and a grace have passed. A released hold counts no spend (the call that made
+it may have been billed; the provider's own monthly limit is what covers that).
 
 **The open pool.** Jobs of open-tier accounts (`web.access`) also draw on a pool of their
 own, `open_cap_usd` (`OPEN_TIER_DAILY_SPEND_CAP_USD`), kept in two more columns of the same
@@ -336,7 +339,8 @@ class DbSpendGuard:
         """Give back holds nobody will settle: those of the attempts in `attempts` (job id ->
         attempt number; that attempt died or overran its lease) and/or older than
         `older_than_s` seconds (a job cannot run that long). Only the named attempt's holds go:
-        a later attempt of the same job, already running, keeps its own. Returns (holds
+        a later attempt of the same job, already running, keeps its own, and a hold with no
+        attempt is released by `older_than_s` alone. Returns (holds
         released, dollars). No spend is counted. Safe against a live settlement of the same
         hold: whoever deletes the record releases it."""
         conditions = []
@@ -352,7 +356,7 @@ class DbSpendGuard:
                 SpendHold.created_at < self._clock() - timedelta(seconds=older_than_s)
             )
         if not conditions:
-            raise ValueError("release_holds needs job_ids or older_than_s")
+            raise ValueError("release_holds needs attempts or older_than_s")
         released, dollars = 0, 0.0
         with session_scope(self.factory) as session:
             rows = session.execute(

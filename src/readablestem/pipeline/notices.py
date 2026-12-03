@@ -50,6 +50,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
+from readablestem.core import triage
 from readablestem.core.page_checks import NOT_HANDLED_CODES, TABLE, Section, make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
@@ -339,20 +340,35 @@ def not_on_page_decisions(
     element_ids: Iterable[str], elements: Iterable[Element], fixes: Mapping[str, Fix]
 ) -> list[Fix]:
     """The decision on each paragraph or list item whose words the finished page lacks
-    (`output_audit.text_off_page`) and that has no fix yet: the shape of `text_decisions`,
-    with the reason `text.not_on_page`. Its proposal is the element's own text, so the person
-    reads the words the page lost and puts them back with the page tools, or says they are not
-    needed. An element with a fix already has a decision or a note of its own."""
+    (`output_audit.text_off_page`): the shape of `text_decisions`, with the reason
+    `text.not_on_page`. Its proposal is the element's own text, so the person reads the words
+    the page lost and puts them back with the page tools, or says they are not needed.
+
+    An element with a decision waiting or a fix kept as it was (failed, abstained, rejected) is
+    not asked: it has a decision or a note of its own (`output_audit.held_words`). One whose fix
+    was accepted has none, and its words are as lost as any other's, so its fix becomes the
+    decision, keeping what it holds (its checks, its calls and their cost, its confidence): an
+    element has one fix, and there is no second place to look for the decision."""
     wanted = set(element_ids)
-    return [
-        Fix(
-            element_id=element.id,
-            kind=element.kind,
-            status=Status.NEEDS_REVIEW,
-            review="required",
-            sources=["text"],
-            reason=NOT_ON_PAGE_REASON,
-        )
-        for element in elements
-        if element.id in wanted and element.kind in TEXT_DECISION_KINDS and element.id not in fixes
-    ]
+    asked: list[Fix] = []
+    for element in elements:
+        if element.id not in wanted or element.kind not in TEXT_DECISION_KINDS:
+            continue
+        own = fixes.get(element.id)
+        if own is None:
+            asked.append(
+                Fix(
+                    element_id=element.id,
+                    kind=element.kind,
+                    status=Status.NEEDS_REVIEW,
+                    review="required",
+                    sources=["text"],
+                    reason=NOT_ON_PAGE_REASON,
+                )
+            )
+        elif own.status is Status.ACCEPTED:
+            decision = own.model_copy(update={"reason": NOT_ON_PAGE_REASON})
+            triage.add_source(decision, "text")  # (before the status: it opens the decision)
+            decision.status = Status.NEEDS_REVIEW
+            asked.append(decision)
+    return asked

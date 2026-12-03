@@ -13,6 +13,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ConversionOptions
 from readablestem.models.fake import FakeVisionClient
+from readablestem.pipeline import layout
 from readablestem.pipeline.page_order import PageOrderOutput, verify
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.job_page import notice_lists
@@ -238,8 +239,8 @@ def test_a_footnote_the_model_names_is_read_at_the_end_of_the_page() -> None:
 
 def test_the_kinds_the_model_gives_decide_headings_and_list_items() -> None:
     """A line the model calls a heading is one, though it is set in body type; a line set large
-    that the model calls a paragraph is not; lines it calls list items are items, though no
-    marker is printed."""
+    that the model calls a paragraph, a caption or a footnote is not; lines it calls list items
+    are items, though no marker is printed."""
     import pymupdf
 
     document = pymupdf.open()
@@ -252,8 +253,16 @@ def test_the_kinds_the_model_gives_decide_headings_and_list_items() -> None:
     page.insert_text((72, 230), "A Large Line Of Type", fontsize=20)
     for k, item in enumerate(["Chlorophyll absorbs light", "Roots take up water"]):
         page.insert_text((72, 280 + 30 * k), item, fontsize=11)
+    page.insert_text((72, 380), "Figure 2 Seedlings bend", fontsize=20)
+    page.insert_text((72, 430), "7 Measured on the windowsill", fontsize=20)
     pdf = document.tobytes()
-    said = {"Light and growth": "heading", "A Large Line": "paragraph", "Chlorophyll": "list_item"}
+    said = {
+        "Light and growth": "heading",
+        "A Large Line": "paragraph",
+        "Chlorophyll": "list_item",
+        "Figure 2": "caption",
+        "7 Measured": "footnote",
+    }
 
     def reply(request: object) -> dict:
         lines = request.context_text.split("\n")  # type: ignore[attr-defined]
@@ -277,6 +286,7 @@ def test_the_kinds_the_model_gives_decide_headings_and_list_items() -> None:
     assert kinds["Light and "] == "heading"
     assert kinds["A Large Li"] == "paragraph"
     assert kinds["Chlorophyl"] == kinds["Roots take"] == "list_item"
+    assert kinds["Figure 2 S"] == kinds["7 Measured"] == "paragraph"  # large type, not headings
 
 
 def _refuse(request: object) -> dict:
@@ -287,16 +297,29 @@ def _unknown_item(request: object) -> dict:
     return {"blocks": [{"kind": "paragraph", "items": [9999]}], "furniture": []}
 
 
+def _no_image(*args: object, **kwargs: object) -> bytes:
+    raise RuntimeError("the page could not be drawn")
+
+
 @pytest.mark.parametrize(
-    ("reply", "code"),
-    [(_refuse, "page_order_stopped"), (_unknown_item, "page_order_unchecked")],
+    ("reply", "code", "image"),
+    [
+        (_refuse, "page_order_stopped", None),
+        (_unknown_item, "page_order_unchecked", None),
+        (_refuse, "page_order_unchecked", _no_image),  # never asked: the image failed first
+    ],
 )
 def test_a_page_the_model_order_did_not_reach_keeps_the_rules_and_the_job_page_says_so(
-    reply: Callable[[object], dict], code: str
+    reply: Callable[[object], dict],
+    code: str,
+    image: Callable[..., bytes] | None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The step is out of budget before it reaches the page, or its answer fails the check: the
-    rules read the page, the document is still ready, and the job page lists the page, linked
-    to its review, as worth a look."""
+    """The step is out of budget before it reaches the page, its answer fails the check or its
+    image cannot be made: the rules read the page, the document is still ready, and the job
+    page lists the page, linked to its review, as worth a look."""
+    if image is not None:
+        monkeypatch.setattr(layout, "render_page", image)
     settings = Settings(_env_file=None, env="test", feature_layout_model_order=True)  # type: ignore[call-arg]
     result = convert_pdf(
         TWO_COLUMNS.read_bytes(),

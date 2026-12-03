@@ -311,7 +311,6 @@ def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
     depth = {e.id: _section_depth(e) for e in headings if REASON_LARGER_FONT not in e.reasons}
     shallowest = min((d for d in depth.values() if d), default=1)
     levels: dict[str, int] = {}
-    raws: dict[str, int] = {}
     for e in headings:
         group = group_of[e.id]
         if slides.DECK_TITLE_REASON in e.reasons:
@@ -324,10 +323,6 @@ def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
             raw = min(2, below[group])  # one level under the title, when there is one
         else:
             raw = below[group] + max(0, (depth[e.id] or shallowest) - shallowest)
-        raws[e.id] = raw
-    for e in headings:
-        group = group_of[e.id]
-        raw = raws[e.id]
         level = tagged_level(e)
         if (
             level

@@ -2824,7 +2824,9 @@ def _equation_block(
     left = min((r.x0 for r in others), default=0.0)
     first = [r for r in braces if r.x1 <= left + 0.5]
     ordered = [*first, *(r for r in rows if r not in first)]
-    text = _clean(" ".join((r.text if plain else r.styled_text) for r in ordered))
+    text = _without_pictures(
+        _clean(" ".join((r.text if plain else r.styled_text) for r in ordered))
+    )
     script = any(
         c.flags & _SUPERSCRIPT_FLAG or (c.size < SCRIPT_RATIO * size and not c.small_cap)
         for c in ink
@@ -2887,7 +2889,7 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
         return _Block(
             Kind.PARAGRAPH, box, rows, text=_code_text(rows), font_size=size, bold=False, code=True
         )
-    if rows[0].letter and run.kind == "text" and len(rows) == 1:
+    if rows[0].letter and run.kind == "text" and len(rows) == 1 and not rows[0].pictured:
         return _Block(
             Kind.HEADING,
             box,
@@ -2927,7 +2929,13 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     ):
         heading = [REASON_LARGER_FONT, f"font {ratio:.2f}x body", *evidence]
     elif CAPTION.match(text):
-        return _Block("caption", box, rows, text=readable_math_letters(text), font_size=size)
+        return _Block(
+            "caption",
+            box,
+            rows,
+            text=readable_math_letters(_without_pictures(text)),
+            font_size=size,
+        )
     elif (
         upright
         and bold
@@ -2970,7 +2978,18 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     elif said is not None:
         heading = None
         if said == "caption":
-            return _Block("caption", box, rows, text=readable_math_letters(text), font_size=size)
+            return _Block(
+                "caption",
+                box,
+                rows,
+                text=readable_math_letters(_without_pictures(text)),
+                font_size=size,
+            )
+    if any(r.pictured for r in rows):
+        # A heading's text keeps no inline equation, and the picture of a formula is out of the
+        # page's drawings once it stands in a row: a line with one is read as the paragraph or
+        # list item that can hold the formula, not as a heading that would lose it.
+        heading = None
     if heading is not None and _mostly_maths(rows, document=document):
         # A formula set large or bold on a slide is not a title: it goes to the equation
         # step like any display equation, and the page keeps its real headings.
@@ -3022,6 +3041,15 @@ def readable_math_letters(text: str) -> str:
         else c
         for c in text
     )
+
+
+def _without_pictures(text: str) -> str:
+    """`text` without the placeholder of a picture of a formula (`PICTURE_CHAR`): for the plain
+    text of a block whose formulas are kept apart from its words (a caption's flat text, an
+    equation's text layer)."""
+    if PICTURE_CHAR not in text:
+        return text
+    return " ".join(text.replace(PICTURE_CHAR, " ").split())
 
 
 def _join_text(rows: Sequence[_Row], *, marked: bool = False, document: _Document) -> str:

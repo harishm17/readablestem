@@ -231,12 +231,22 @@ class _Row:
         return bool(letters) and all(c.bold for c in letters)
 
     @cached_property
+    def pictured(self) -> bool:
+        """Does the row hold a picture of a formula (`PICTURE_CHAR`, placed by
+        `_equation_pictures`)? Only text read with inline equations (a paragraph, a list item,
+        a figure's caption: `_paragraph_pieces`) can keep one; any other text built from the
+        row would lose the formula and hold the placeholder."""
+        return any(c.c == PICTURE_CHAR for c in self.chars)
+
+    @cached_property
     def code(self) -> bool:
         """A line of program code: monospaced throughout (`CODE_MONO_SHARE` of its glyphs),
-        upright text. Whether a run of such lines is a code block is `_code_run`'s call."""
+        upright text, with no picture of a formula in it (code keeps no inline maths). Whether
+        a run of such lines is a code block is `_code_run`'s call."""
         ink = [c for c in self.ink if not c.blank]
         return (
             bool(ink)
+            and not self.pictured
             and not self.vertical
             and not self.diagonal
             and sum(c.mono for c in ink) >= CODE_MONO_SHARE * len(ink)
@@ -866,6 +876,11 @@ class _Figure:
     fragments: bool = False  # a region of text fragments and short strokes (`_fragment_figures`)
     formula: bool = False  # a formula drawn as outlines in a box of text (`_formulas_in_a_box`)
     members: list[_Path] = field(default_factory=list)  # the vector paths it is drawn with
+    # Set by `_equation_pictures` on the pictures it is given as `small` (and the pieces it cuts
+    # of one): they count only in a line of text. `cut`: a piece of a drawing cut into one
+    # picture to a line.
+    small: bool = False
+    cut: bool = False
     # The filled panel a figure of pictures alone sits on, with its header labels (`_panels`).
     panel: BBox | None = None
     # The box of what is drawn (the box before any label is added to it).

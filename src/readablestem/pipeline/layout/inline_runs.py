@@ -430,18 +430,18 @@ def _equation_pictures(
             ):
                 row.absorbed = True
 
-    smalls = {id(f) for f in small}
-    cut: set[int] = set()  # the pieces of a drawing cut into one picture to a line
+    for figure in small:
+        figure.small = True
     queue = [*figures, *small]
     while queue:
         figure = queue.pop(0)
-        is_small = id(figure) in smalls
+        is_small = figure.small
         x0, y0, x1, y1 = figure.bbox
         # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
         # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
         # whole of its picture, which `looks_like_equation` takes for a frame. A caption
         # beside it is no sign that it is part of a figure: it stands in a line of text.
-        outlined = (is_small or id(figure) in cut) and bool(figure.members)
+        outlined = (is_small or figure.cut) and bool(figure.members)
         if (
             figure.labels
             or figure.caption
@@ -476,9 +476,9 @@ def _equation_pictures(
             for p in pieces
         ):
             # An inline formula belongs to one line of text: one picture to a line.
-            if is_small:
-                smalls.update(id(p) for p in pieces)
-            cut.update(id(p) for p in pieces if p.members)
+            for p in pieces:
+                p.small = is_small
+                p.cut = bool(p.members)
             queue[:0] = pieces
             continue
         host = _picture_host(figure, rows, has_prose)

@@ -612,9 +612,10 @@ NOTICE_MESSAGES: dict[str, str] = {
     "page_order_stopped": "The budget for this document ran out before the model could "
     "check the reading order of this page, so the page keeps the order this tool's rules "
     "found. Check that its columns, notes and headers are read in the right order.",
-    "page_order_unchecked": "The model's reading order for this page did not pass this tool's "
-    "check, so the page keeps the order this tool's rules found. Check that its columns, "
-    "notes and headers are read in the right order.",
+    "page_order_unchecked": "The model's reading order for this page could not be used (its "
+    "answer did not pass this tool's check, or the page could not be sent to it), so the page "
+    "keeps the order this tool's rules found. Check that its columns, notes and headers are "
+    "read in the right order.",
     "second_reader_budget": "The second reader's share of this document's budget ran out before "
     "some handwritten equations, so they have only the first reading, and each one is still a "
     "decision for you.",

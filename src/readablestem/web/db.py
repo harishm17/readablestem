@@ -474,7 +474,8 @@ class SpendHold(Base):
     hold on `spend_days`, deleted by the settlement that releases it. It exists so that a hold
     cannot outlive the process that made it: a worker that died leaves rows behind, and the
     worker that comes next releases them (`DbSpendGuard.release_holds`, by job attempt when a
-    lease runs out, by age at start-up). `job_id` is a job id but not a foreign key, so
+    lease runs out, by age at start-up; a hold with no attempt, one made by a re-read or before
+    the column, by age only). `job_id` is a job id but not a foreign key, so
     deleting a job never touches the guard's books. Numbers only."""
 
     __tablename__ = "spend_holds"

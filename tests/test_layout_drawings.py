@@ -1025,12 +1025,12 @@ def test_an_icon_beside_a_heading_is_no_formula_and_a_stretch_stops_at_a_word():
     assert "Solution" in text and "Max weight and so on" in text and "=" not in text
 
 
-def _outlined_glyphs(page, x0: float, y: float, n: int) -> None:
+def _outlined_glyphs(page, x0: float, y: float, n: int, colour=BLACK) -> None:
     for k in range(n):
         x = x0 + 8 * k
         shape = page.new_shape()
         shape.draw_oval(pymupdf.Rect(x, y - 5, x + 5, y))
-        shape.finish(color=None, fill=BLACK)
+        shape.finish(color=None, fill=colour)
         shape.commit()
 
 
@@ -1056,6 +1056,36 @@ def test_a_formula_on_each_of_two_lines_is_two_inline_equations_not_one_crop():
     ]
     assert all(e.bbox[3] - e.bbox[1] < 12 for e in equations)
     assert not _figures(out)
+
+
+def test_a_formula_in_a_line_set_in_large_type_is_an_equation_and_no_text_holds_its_place():
+    # "Solving ⟨glyphs⟩ by factoring" in 18 pt would be a heading, which cannot hold an inline
+    # equation: the line is read as the paragraph that can, and no element's text keeps the
+    # picture character the formula stood in for.
+    doc = pymupdf.open()
+    page = _page(doc)
+    _label(page, (72, 120), "Solving", 18)
+    _outlined_glyphs(page, 150, 120, 3)
+    _label(page, (180, 120), "by factoring", 18)
+    _running_text(page, 200, 1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    equations = [e for e in out.elements if e.kind is Kind.EQUATION]
+    assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [("inline", 11)]
+    assert not [e for e in out.elements if "\ufffc" in (e.text or "")]
+    assert "Solving" in _text_of(out) and "by factoring" in _text_of(out)
+
+
+def test_a_coloured_mark_in_a_sentence_is_an_icon_not_an_equation():
+    # The same three outlines in the blue of a link or a key icon, in a sentence set in black.
+    doc = pymupdf.open()
+    page = _page(doc)
+    _label(page, (72, 120), "Press the", 11)
+    _outlined_glyphs(page, 130, 120, 3, colour=(0.1, 0.3, 0.8))
+    _label(page, (160, 120), "key to see the next slide and then carry on reading.", 11)
+    _running_text(page, 200, 1)
+    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
+    assert not [e for e in out.elements if e.kind is Kind.EQUATION]
+    assert not [e for e in out.elements if "\ufffc" in (e.text or "")]
 
 
 def test_a_stretch_takes_the_typed_formula_beside_its_picture_and_leaves_a_reference_number():

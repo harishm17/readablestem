@@ -101,7 +101,10 @@ CODES = (
 )
 
 # Stands for maths or a picture inside a block's text: the words on either side of it are
-# compared, the thing itself is counted as an equation or a picture.
+# compared, the thing itself is counted as an equation or a picture. The reader puts it there
+# itself; a U+FFFC in a document's own words is the placeholder of a picture the tool left in
+# a sentence (it never stands for a formula in an output), and is counted as a character that
+# is not text (`out_char`) before the words are read.
 THING = "\ufffc"
 # Text shorter than this is not looked for twice and not used to find the order: "1", "(a)"
 # and "Solution" are on a page many times by right.
@@ -423,6 +426,10 @@ class _HtmlReader:
     def line(self, node: _Node, state: _State, run: _Run) -> None:
         for child in node.children:
             if isinstance(child, str):
+                if THING in child:  # the document's own: a stray placeholder, not maths
+                    element_id, page = self.at(state)
+                    self.inventory.not_text.append((page, element_id))
+                    child = child.replace(THING, " ")
                 run.words.append(child)
             elif child.tag in _UNREAD:
                 continue
@@ -528,6 +535,11 @@ _DC = "{http://purl.org/dc/elements/1.1/}"
 _WORD_HEADING = re.compile(r"Heading([1-9])")
 
 
+def _stray_thing(node: ET.Element) -> bool:
+    """Does a run of text in `node` hold a U+FFFC of its own (a placeholder left in a sentence)?"""
+    return any(THING in (t.text or "") for t in node.iter(f"{_W}t"))
+
+
 def _word_text(node: ET.Element) -> str:
     """A paragraph's words in order: runs of text, a tab or break as a space, Office Math
     and a drawing as `THING`."""
@@ -536,7 +548,7 @@ def _word_text(node: ET.Element) -> str:
     def walk(inner: ET.Element) -> None:
         for child in inner:
             if child.tag == f"{_W}t":
-                parts.append(child.text or "")
+                parts.append((child.text or "").replace(THING, " "))  # a stray one is not maths
             elif child.tag in (f"{_W}tab", f"{_W}br", f"{_W}cr"):
                 parts.append(" ")
             elif child.tag in (
@@ -574,6 +586,8 @@ def read_docx(data: bytes) -> Inventory:
                 if text := _word_text(note):
                     inventory.notes.append(text)
                     _note_chars(inventory, text, None, "")
+                    if _stray_thing(note):
+                        inventory.not_text.append((None, ""))
                 else:
                     empty_notes += 1
     body = document.find(f"{_W}body")
@@ -605,6 +619,8 @@ def read_docx(data: bytes) -> Inventory:
             inventory.blocks.append(Block(role, text, 0, place, page, follows=alone))
         alone = bool(text) and not worded
         _note_chars(inventory, text, page, place)
+        if _stray_thing(node):
+            inventory.not_text.append((page, place))
         for link in node.iter(f"{_W}hyperlink"):
             anchor = link.get(f"{_W}anchor")
             inventory.links.append(Link(f"#{anchor}" if anchor else "out", True, page))
@@ -824,7 +840,9 @@ def facts_of(result: DocumentResult) -> Facts:
 def held_words(elements: Iterable[Element], fixes: Iterable[Fix]) -> dict[str, Counter[str]]:
     """The words (`wanted_words`) each element must show at its place, for the elements
     nothing else accounts for: one with a decision waiting or kept as it was (or as its
-    picture) already has its own line."""
+    picture) already has its own line. One whose fix was accepted has none, so it is held to
+    its words too: if the page lacks them, its fix becomes the decision
+    (`notices.not_on_page_decisions`)."""
     kept = (Status.FAILED, Status.ABSTAINED, Status.REJECTED)
     accounted = {f.element_id for f in fixes if f.pending or f.status in kept}
     held = {}

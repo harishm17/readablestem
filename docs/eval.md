@@ -4338,7 +4338,7 @@ the document's words. Each place is counted once.
 
 | Kind | A place where |
 |---|---|
-| `out_char` | a character is not text (private use, a replacement character, a control) |
+| `out_char` | a character is not text (private use, a replacement character, a control, or the placeholder of a picture left in words: U+FFFC in text, in a paragraph's or a Word run's words) |
 | `out_text_lost` | words of the page are in no place of the output, or an element's own words are not at its place (3 or more of them and a quarter or more; `Facts.words`) |
 | `out_text_twice` | words that are once on the page are twice in the output |
 | `out_order` | a block is in another order than on the page |
