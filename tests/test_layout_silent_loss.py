@@ -242,8 +242,9 @@ def test_marks_on_a_typed_page_are_kept_and_named_handwriting_only_with_pen_evid
     # them that still bends as a pen does (the signature), and short straight strokes
     # that neither meet another at its ends nor run beside it (a tick, a cross, loose
     # strokes). A filled outline set inside a line of typed text is a glyph drawn as a
-    # path, and a printed seal (filled outlines, rings that turn evenly) is a drawing:
-    # both go to the figure step (WS6.10: F-364's outline maths, F-400's bond lines).
+    # path: a formula, an inline equation (it went to the figure step in WS6.10, F-364); a
+    # printed seal (filled outlines, rings that turn evenly) is a drawing for the figure
+    # step (F-400's bond lines).
     doc = pymupdf.open()
     page = _page(doc)
     _title(page, "Quiz 1, question 2")
@@ -301,8 +302,11 @@ def test_marks_on_a_typed_page_are_kept_and_named_handwriting_only_with_pen_evid
     assert out.page_types[0].kind == "born_digital"
     assert out.kept_pages == {}
     assert bool(_regions(out)) == pen
+    # (the glyphs in a line of text are an inline equation with the row's own maths characters
+    # beside them, a picture for the equation step: `layout._equation_pictures`)
+    kinds = (Kind.EQUATION,) if marks == "glyph outline in a line of text" else (Kind.FIGURE,)
     for box in boxes:
-        assert _held(out, 0, box, kinds=(Kind.FIGURE,))
+        assert _held(out, 0, box, kinds=kinds)
     assert "It has a direction" in _text(out)  # the typed text is read whole
 
 
@@ -598,6 +602,34 @@ def test_a_page_with_a_block_left_out_is_noted_in_shadow_and_a_clean_page_is_not
     (lost,) = _noted(pdf, monkeypatch, lose=1)
     assert (lost.page, lost.outcome) == (0, "differs")
     assert lost.share is not None and 0.2 < lost.share < 0.5  # one of three paragraphs
+
+
+def test_the_ink_ledger_counts_set_aside_marks_nobody_holds_and_words_under_a_picture():
+    # The ledger (in shadow) is a second source beside the words: marks of maths that layout set
+    # aside. One that an element's box holds, one a typed character stands under, a bullet and
+    # a page frame are no loss; a mark set aside in a line of text with nothing at it is. The
+    # words under a figure that its labels (`Element.text`) do not say are counted apart.
+    doc = pymupdf.open()
+    page = _page(doc)
+    _paragraphs(page, n=2)
+    page.insert_text((100, 300), "axis", fontsize=9)
+    out = layout.analyze(doc.tobytes())
+    source = out.sources[0]
+    equation = out.elements[0].model_copy(
+        update={"id": "p1-e9", "kind": Kind.EQUATION, "bbox": (400.0, 600.0, 440.0, 620.0)}
+    )
+    figure = out.elements[0].model_copy(
+        update={"id": "p1-e8", "kind": Kind.FIGURE, "bbox": (90.0, 285.0, 140.0, 305.0), "text": ""}
+    )
+    source.set_aside("in_text", (410.0, 605.0, 420.0, 615.0), 3)  # held by the equation
+    source.set_aside("in_text", (200.0, 650.0, 210.0, 660.0), 4, covered=True)  # a typed character
+    source.set_aside("bullet", (60.0, 700.0, 64.0, 704.0), 1)
+    source.set_aside("frame", (10.0, 10.0, 20.0, 20.0), 2)
+    source.set_aside("in_text", (300.0, 650.0, 310.0, 660.0), 5)  # lost
+    made = say_once.measure(out.sources, [*out.elements, equation, figure])[0]
+    assert made.by_code["ink_no_owner"] == (1, 5)
+    assert made.ink_aside["in_text"] == (3, 12)
+    assert made.by_code["in_picture"][0] == 1  # "axis" is under the figure and not a label
 
 
 def test_a_phrase_said_by_two_elements_is_counted_and_a_running_footer_is_not(monkeypatch):

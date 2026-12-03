@@ -58,6 +58,28 @@ from readablestem.core.types import INLINE_MARKER_RE, BBox, Element, Kind
 
 CODES = ("no_owner", "two_places", "place_and_text", "said_twice")
 INFO_CODES = ("not_on_page",)
+# The ink ledger (in shadow: counted and reported, no notice and no gate is made of it).
+# `ink_no_owner`: marks of maths drawn as outlines that layout set aside for a reason that loses
+# content, with no element holding them. `in_picture`: words under a figure's box that are not
+# among the labels the figure step is given (`Element.text`).
+INK_CODES = ("ink_no_owner", "in_picture")
+# Why layout sets content ink aside (`PageSource.set_aside`), and whether the reason loses it:
+# a list bullet, a page frame, a mark in the running head, a shape over hidden text and a
+# hand's mark are not content; maths set aside in a line of text, a drawing too small to be a
+# figure, dots, rules and a box round text are, when no element holds the mark.
+INK_LOSSES = frozenset(
+    {
+        "in_text",
+        "small",
+        "dots",
+        "rules_alone",
+        "box_round_text",
+        "page_ink",
+        "page_drawing",
+        "rules",
+    }
+)
+INK_KEPT = frozenset({"bullet", "furniture", "frame", "cover", "hand"})
 # Elements that stand in place of the glyphs under them.
 PLACE_KINDS = frozenset({Kind.EQUATION, Kind.TABLE, Kind.FIGURE})
 # Elements that say words.
@@ -83,14 +105,32 @@ class Word:
     start: bool = False  # the first word of its row
 
 
+@dataclass(frozen=True, slots=True)
+class Ink:
+    """A cluster of outlined marks (the glyphs of maths drawn as filled paths) that layout set
+    aside for `reason` (`INK_LOSSES`, `INK_KEPT`), with how many marks it has and whether a
+    character of the page's text layer stands under it (`covered`: the text says it)."""
+
+    box: BBox
+    marks: int
+    reason: str
+    covered: bool = False
+
+
 @dataclass
 class PageSource:
     """What layout read of one page that has to be said: its words, and the glyphs it left out
     by rule, by reason (`furniture`: running heads, feet, page numbers, watermarks; `hidden`:
-    text nobody can see)."""
+    text nobody can see), and the ink it set aside (`ink`: the second source of the ledger)."""
 
     words: list[Word] = field(default_factory=list)
     left_out: dict[str, int] = field(default_factory=dict)
+    ink: list[Ink] = field(default_factory=list)
+
+    def set_aside(self, reason: str, box: BBox, marks: int, *, covered: bool = False) -> None:
+        """Note a cluster of `marks` outlined marks that layout set aside for `reason`."""
+        if marks:
+            self.ink.append(Ink(box, marks, reason, covered))
 
     def add_row(self, chars: Iterable[Any]) -> None:
         """Set down the words of one row of layout's characters (`_Char`: `c` and its box)."""
@@ -122,6 +162,8 @@ class PageMeasure:
     glyphs: int
     by_code: Mapping[str, tuple[int, int]]  # code -> (words, glyphs)
     left_out: Mapping[str, int]  # reason -> glyphs
+    # reason -> (clusters, marks)
+    ink_aside: Mapping[str, tuple[int, int]] = field(default_factory=dict)
 
     def count(self, code: str) -> int:
         return self.by_code.get(code, (0, 0))[0]
@@ -143,6 +185,7 @@ class PageMeasure:
             "glyphs": self.glyphs,
             "codes": {code: list(counts) for code, counts in sorted(self.by_code.items())},
             "left_out": dict(sorted(self.left_out.items())),
+            "ink_aside": {reason: list(n) for reason, n in sorted(self.ink_aside.items())},
         }
 
 
@@ -245,11 +288,16 @@ def _bag(element: Element) -> Counter[str]:
     return Counter(said)
 
 
-def _owners(box: BBox, places: Sequence[Element]) -> int:
-    """How many places hold a word: a child inside its parent is the parent's."""
+def _holders(box: BBox, places: Sequence[Element]) -> list[Element]:
+    """The places that hold a word or a mark: a child inside its parent is the parent's."""
     held = [p for p in places if _inside(box, p.bbox)]
     parents = {p.parent_id for p in held if p.parent_id}
-    return sum(1 for p in held if p.id not in parents)
+    return [p for p in held if p.id not in parents]
+
+
+def _owners(box: BBox, places: Sequence[Element]) -> int:
+    """How many places hold a word."""
+    return len(_holders(box, places))
 
 
 def _take(word: str, *bags: Counter[str]) -> bool:
@@ -332,13 +380,51 @@ def _page(
         if n >= 1 and _take(w.text, *bags):
             counts["place_and_text"][0] += 1
             counts["place_and_text"][1] += w.glyphs
+    by_code = {code: (c[0], c[1]) for code, c in counts.items()}
+    by_code["in_picture"] = _in_picture(source.words, places)
+    ink_aside, ink_lost = _ink(source.ink, places)
+    by_code["ink_no_owner"] = ink_lost
     return PageMeasure(
         number,
         len(source.words),
         sum(w.glyphs for w in source.words),
-        {code: (c[0], c[1]) for code, c in counts.items()},
+        by_code,
         dict(source.left_out),
+        ink_aside,
     )
+
+
+def _in_picture(words: Sequence[Word], places: Sequence[Element]) -> tuple[int, int]:
+    """The words under a figure's box (and under no other place) that are not among the labels
+    the figure step is given: (words, glyphs). A word the page has under a picture and the
+    figure step is not told, whether a paragraph says it or not."""
+    labels = {p.id: Counter(fold(p.text or "")) for p in places if p.kind is Kind.FIGURE and p.text}
+    count = glyphs = 0
+    for w in words:
+        held = _holders(w.box, places)
+        if len(held) != 1 or held[0].kind is not Kind.FIGURE:
+            continue
+        if not _take(w.text, labels.get(held[0].id, Counter())):
+            count += 1
+            glyphs += w.glyphs
+    return count, glyphs
+
+
+def _ink(
+    ink: Sequence[Ink], places: Sequence[Element]
+) -> tuple[dict[str, tuple[int, int]], tuple[int, int]]:
+    """The ink set aside by reason, as (clusters, marks), and the part of it that loses content:
+    set aside for a reason in `INK_LOSSES`, under no text character and in no place."""
+    aside: dict[str, list[int]] = {}
+    lost = [0, 0]
+    for item in ink:
+        counts = aside.setdefault(item.reason, [0, 0])
+        counts[0] += 1
+        counts[1] += item.marks
+        if item.reason in INK_LOSSES and not item.covered and not _holders(item.box, places):
+            lost[0] += 1
+            lost[1] += item.marks
+    return {reason: (c[0], c[1]) for reason, c in aside.items()}, (lost[0], lost[1])
 
 
 def _with_excess(made: PageMeasure, source: PageSource, excess: Counter[str]) -> PageMeasure:
@@ -356,7 +442,7 @@ def _with_excess(made: PageMeasure, source: PageSource, excess: Counter[str]) ->
         target[1] += n * len(word)
     by_code["said_twice"] = (twice[0], twice[1])
     by_code["not_on_page"] = (absent[0], absent[1])
-    return PageMeasure(made.page, made.words, made.glyphs, by_code, made.left_out)
+    return PageMeasure(made.page, made.words, made.glyphs, by_code, made.left_out, made.ink_aside)
 
 
 def over_line(made: Mapping[int, PageMeasure]) -> dict[int, tuple[float, bool]]:

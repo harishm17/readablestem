@@ -18,7 +18,14 @@ import pymupdf
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
 from readablestem.pipeline.layout.context import _PLAIN, PageStatus, _Document
-from readablestem.pipeline.layout.glyphs import _Char, _char_class, _clean, _font_family, _union
+from readablestem.pipeline.layout.glyphs import (
+    PICTURE_CHAR,
+    _Char,
+    _char_class,
+    _clean,
+    _font_family,
+    _union,
+)
 
 SCRIPT_RATIO = 0.85  # characters smaller than this x the row size are sub/superscripts
 
@@ -650,7 +657,8 @@ class _CharInfo:
 
     @classmethod
     def of(cls, row: _Row, *, document: _Document = _PLAIN) -> _CharInfo:
-        classes = ["M" if c.stacked else _char_class(c) for c in row.chars]
+        # A picture in the row (an equation drawn as outlines or pasted as an image) is maths.
+        classes = ["M" if c.stacked or c.c == PICTURE_CHAR else _char_class(c) for c in row.chars]
         _code_beside_maths(row.chars, classes, among_code=row.code_run)
         first = next((i for i, c in enumerate(row.chars) if not c.blank), None)
         if (
@@ -766,6 +774,9 @@ class _Path:
     # Painted as a fill with no stroke: how a glyph drawn as an outline is painted
     # (`_glyph_outlines`).
     fill_only: bool = False
+    # An outlined mark with another one just left of it on its row (`_mark_crowded`): a glyph
+    # of a formula, never a list bullet.
+    crowded: bool = False
     # The straight lines (and the chords of the curves) of the path in display space, when
     # it is drawn by lines alone and has few (MAX_EDGES): its strokes, which a label's
     # distance is measured to (`_stroke_gap`). Empty: the path's box stands for it.

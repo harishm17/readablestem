@@ -4,6 +4,7 @@ axes, and which drawn marks belong to math next to them.
 
 from __future__ import annotations
 
+import bisect
 import math
 import re
 from collections import deque
@@ -18,6 +19,9 @@ from readablestem.pipeline import page_type
 from readablestem.pipeline.layout.shared import _area, _Display, _Path, _Row, _RowIndex, _Straight
 
 MIN_IMAGE_PT = 12.0  # ... and so are images drawn smaller than this on the page
+MIN_DRAWING_PT = 24.0  # a vector figure is at least this big on both sides
+FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are one formula
+DOT_PT = 4.0  # a filled mark this small on its longer side is a dot
 FRAME_LINE_BAND = 0.05  # every point of a frame lies this share of its smaller side (at
 RULE_THICKNESS = 1.6  # a fraction bar or table rule is at most this thick
 MIN_BARS = 2  # a filled drawing of this many rectangles keeps them (`_Path.rects`) ...
@@ -127,7 +131,41 @@ def _page_paths(
         paths.append(path)
         lines.append(_straight_lines(path, segments))
     _mark_axes(paths, lines)
+    _mark_crowded(paths)
     return paths
+
+
+def _dots(members: Sequence[_Path]) -> bool:
+    """Every path is a filled mark no bigger than DOT_PT."""
+    return all(
+        p.filled and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) <= DOT_PT for p in members
+    )
+
+
+def _mark_crowded(paths: Sequence[_Path]) -> None:
+    """Set `crowded` on the outlined marks (a fill with no stroke, smaller than a figure) that
+    have another one just left of them on their row, within FORMULA_GAP: a glyph of a formula
+    that goes on to the right, and no list bullet, which stands alone at the start of its line."""
+    marks = sorted(
+        (
+            p
+            for p in paths
+            if p.fill_only and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]) < MIN_DRAWING_PT
+        ),
+        key=lambda p: p.bbox[2],
+    )
+    rights = [p.bbox[2] for p in marks]
+    for path in marks:
+        x0, y0, x1, y1 = path.bbox
+        lo = bisect.bisect_left(rights, x0 - FORMULA_GAP)
+        hi = bisect.bisect_right(rights, x1)
+        path.crowded = any(
+            other is not path
+            and other.bbox[0] <= x0
+            and min(other.bbox[3], y1) - max(other.bbox[1], y0)
+            > 0.3 * min(other.bbox[3] - other.bbox[1], y1 - y0)
+            for other in marks[lo:hi]
+        )
 
 
 def _thin_box(box: BBox) -> bool:

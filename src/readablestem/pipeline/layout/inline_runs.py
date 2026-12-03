@@ -19,6 +19,7 @@ from readablestem.pipeline.layout.glyphs import (
     _ACCENTS,
     _SIGNS,
     NOTE_MARK_FLAG,
+    PICTURE_CHAR,
     _Char,
     _font_traits,
 )
@@ -55,7 +56,6 @@ SCRIPT_BASE_GAP = 0.35
 # A picture of an equation sits in a line of text when prose is this close beside it (x the
 # prose row's size) and level with it; its place in the row is this character.
 PICTURE_REACH = 3.0
-PICTURE_CHAR = "\ufffc"
 _OPENING = frozenset("([{")
 # A glyph of a Computer Modern or Latin Modern face ("CMR8", "ABCDEF+LMMathItalic8"): TeX set it,
 # whatever the producer field of the file says (a file re-written by a viewer or a converter).
@@ -218,7 +218,7 @@ def _picture_neighbours(
     x0, y0, x1, y1 = figure.bbox
     left = right = None
     for row in rows:
-        if row.vertical or row.absorbed or row.marker is not None:
+        if row.vertical or row.absorbed:
             continue
         overlap = min(row.y1, y1) - max(row.y0, y0)
         if overlap < 0.3 * min(row.height, y1 - y0):
@@ -229,8 +229,13 @@ def _picture_neighbours(
             continue
         reach = PICTURE_REACH * row.size
         if row.x1 <= x0 + 2 and x0 - row.x1 <= reach and (left is None or row.x1 > left.x1):
-            left = row
-        elif row.x0 >= x1 - 2 and row.x0 - x1 <= reach and (right is None or row.x0 < right.x0):
+            left = row  # (a row with a list marker goes on to the picture: it is its item)
+        elif (
+            row.x0 >= x1 - 2
+            and row.x0 - x1 <= reach
+            and (right is None or row.x0 < right.x0)
+            and row.marker is None  # the next item of a list does not go on from the picture
+        ):
             right = row
     return left, right
 
@@ -276,23 +281,27 @@ def _equation_pictures(
     for figure in [*figures, *small]:
         is_small = figure in small
         x0, y0, x1, y1 = figure.bbox
+        # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
+        # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
+        # whole of its picture, which `looks_like_equation` takes for a frame. A caption
+        # beside it is no sign that it is part of a figure: it stands in a line of text.
+        outlined = is_small and bool(figure.members)
         if (
             figure.labels
             or figure.caption
             or not equation_images.size_fits(x1 - x0, y1 - y0, ctx.body)
-            or any(
-                min(c.x1, x1) - max(c.x0, x0) >= 0.3 * min(c.x1 - c.x0, x1 - x0)
-                and (0 <= c.y0 - y1 <= CAPTION_MAX_GAP or 0 <= y0 - c.y1 <= CAPTION_MAX_GAP)
-                for c in captions
+            or (
+                not outlined
+                and any(
+                    min(c.x1, x1) - max(c.x0, x0) >= 0.3 * min(c.x1 - c.x0, x1 - x0)
+                    and (0 <= c.y0 - y1 <= CAPTION_MAX_GAP or 0 <= y0 - c.y1 <= CAPTION_MAX_GAP)
+                    for c in captions
+                )
             )
         ):
             if not is_small:
                 kept.append(figure)
             continue
-        # What the page draws is known for a formula drawn as outlines (`_inline_formulas`): the
-        # marks of maths, with no photograph or frame to rule out, and a lone letter fills the
-        # whole of its picture, which `looks_like_equation` takes for a frame.
-        outlined = is_small and bool(figure.members)
         profile = None if outlined else equation_images.profile_of(page, figure.bbox)
         if not outlined and (profile is None or not equation_images.looks_like_equation(profile)):
             if not is_small:
@@ -312,13 +321,19 @@ def _equation_pictures(
             continue
         left, right = _picture_neighbours(figure, rows, has_prose)
         if left is None and right is None:
-            if is_small:
+            if is_small and not outlined:
                 continue  # alone, this small: decoration, as before
-            assert profile is not None
-            if profile.components < equation_images.MIN_DISPLAY_COMPONENTS:
-                kept.append(figure)  # a right triangle with two letters: a drawing
-                continue
+            if outlined and len(figure.members) < 2:
+                continue  # one glyph alone on a line is a mark, not a formula: the sweep names it
+            if not outlined:
+                assert profile is not None
+                if profile.components < equation_images.MIN_DISPLAY_COMPONENTS:
+                    kept.append(figure)  # a right triangle with two letters: a drawing
+                    continue
+            # A formula alone on its line is a display equation, as a picture of one is.
             figure.equation = True
+            if placed is not None and outlined:
+                placed.append(figure)
             number = next(
                 (
                     r
@@ -345,6 +360,8 @@ def _equation_pictures(
             joined = _join_rows(joined, right)
         joined.kind = "text"
         joined.region = None
+        if left is not None:  # the line goes on being the list item it was
+            joined.marker, joined.exercise_number = left.marker, left.exercise_number
         for source in (left, right):
             if source is not None:
                 rows.remove(source)
