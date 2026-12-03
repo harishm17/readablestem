@@ -862,7 +862,6 @@ def _runs_by_answer(
                     # The kind is the model's for a block it gave whole: where an item starts
                     # inside it the pieces are the rules' to name (`_item_pieces`).
                     made_run.said = block.get("kind") if len(parts) == 1 else None
-                    made_run.said_level = block.get("level") if len(parts) == 1 else None
                     made.append((made_run, position))
                     last = part[-1]
             group = []

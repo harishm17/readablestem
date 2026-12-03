@@ -503,7 +503,6 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     },
     "readablestem.pipeline.page_order": {
         "DEFAULT_CONCURRENCY": "how many pages are in flight, not what is asked or accepted",
-        "MAX_LEVEL": "the deepest heading HTML has (h6), not a tuned limit",
     },
     "readablestem.pipeline.page_witness": {
         "CONTEXT_CHARS": _AS_ITS_SETTING,

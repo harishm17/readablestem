@@ -187,14 +187,6 @@ class Settings(BaseSettings):
     # None: the cheap model.
     feature_layout_model_order: bool = False
     page_order_model: str | None = None
-    # With the page order on, the second prompt (`prompts/page_order_levels.md`) is sent instead
-    # of the first and its answer carries the outline level of each heading it names, which
-    # `layout.heading_levels` uses inside the levels the document's rules gave (docs/layout.md
-    # "The model's page order"). Off: the request, the answer and the page are byte-identical to
-    # before. It changes every page order request (prompt and answer schema), so the recorded
-    # answers stop matching: turning it on comes with a measurement, a re-recording and a
-    # `PIPELINE_VERSION` bump.
-    page_order_levels: bool = False
     # Output limit of one page's call, thinking included: 16,000 is what the development
     # measurement ran with (a page of a hundred lines answers with about as many numbers).
     page_order_max_output_tokens: int = Field(default=16000, ge=1024, le=32000)

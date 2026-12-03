@@ -17,19 +17,11 @@
 
 ## Unreleased
 
-- `PAGE_ORDER_LEVELS` (off in code and in the production profile; nothing measured with it on).
-  The page order step then asks with a second prompt and an answer in which each heading block
-  carries the level it has in the document's outline (1 to 6; null for any other kind). A level
-  on a block that is not a heading, or outside 1 to 6, fails the answer's check and the page
-  keeps the rules (`page_order_unchecked`). A level that passes sets the heading's level in
-  `heading_levels` where the file gave none and inside the levels the rules gave the
-  document; outline repair and the one-`<h1>` rule run after it as before. It changes every
-  page order request, so turning it on needs a re-recording and a `PIPELINE_VERSION` bump. With
-  it off nothing changes: the same request and the same pages. Counted at $0 on `layout-dev-1`
-  before building: 47 of 322 gold headings with a level stand at a wrong level in the student
-  page; no gold table and no gold display equation is missed, so no block of kind `equation` or
-  `table` was added (docs/layout.md, "The model's page order"). `eval order --levels` asks with
-  the second prompt, for the measurement.
+- The page order's second prompt (`PAGE_ORDER_LEVELS`, which asked for each heading's outline
+  level) is removed: measured live on `layout-dev-1` (all 933 pages, 2026-12-03) it lost to
+  the first prompt asked fresh: heading levels right 225 against 258 of 338 (textbooks 86
+  against 120 of 176), pages right 222 against 227 of 267. A heading's level belongs to the
+  whole document's outline and the call sees one page. `eval order --levels` goes with it.
 
 - Formulas that OpenStax PDFs draw as filled outlines are read as one thing: a stretch of a row made
   of outline ink, small raster pictures of equations and the row's own maths characters, with no

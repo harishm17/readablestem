@@ -13,7 +13,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ConversionOptions
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline.page_order import LeveledPageOrderOutput, PageOrderOutput, verify
+from readablestem.pipeline.page_order import PageOrderOutput, verify
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.job_page import notice_lists
 
@@ -277,90 +277,6 @@ def test_the_kinds_the_model_gives_decide_headings_and_list_items() -> None:
     assert kinds["Light and "] == "heading"
     assert kinds["A Large Li"] == "paragraph"
     assert kinds["Chlorophyl"] == kinds["Roots take"] == "list_item"
-
-
-def test_the_levels_the_model_gives_are_used_with_the_second_prompt_and_inside_the_document() -> (
-    None
-):
-    """With `PAGE_ORDER_LEVELS` on, a heading level the model names sets the heading's level
-    where the rules' sizes would give another; a level deeper than any the document uses, or one
-    on a block that is not a heading, is no answer. With it off nothing about levels is asked."""
-    import re
-
-    import pymupdf
-
-    document = pymupdf.open()
-    page = document.new_page(width=612, height=792)
-    page.insert_text((72, 50), "Plants And Light", fontsize=24)
-    page.insert_text((72, 90), "Growth Toward Light", fontsize=18)
-    page.insert_text((72, 125), "Bending Of Stems", fontsize=14)
-    for k in range(4):
-        page.insert_text((72, 150 + 14 * k), f"Plants grow toward the light row {k}.", fontsize=11)
-    page.insert_text((72, 230), "Roots And Water", fontsize=14)
-    for k in range(4):
-        page.insert_text((72, 260 + 14 * k), f"Roots take up water row {k} of text.", fontsize=11)
-    pdf = document.tobytes()
-    asked: list[str] = []
-    HEADINGS = ("Plants And", "Growth Toward", "Bending Of", "Roots And")
-
-    def conversion(level_of_roots: int | None, *, on: bool) -> tuple[list[int], list[str]]:
-        def reply(request: object) -> dict:
-            asked.append(request.prompt_version)  # type: ignore[attr-defined]
-            lines = request.context_text.split("\n")  # type: ignore[attr-defined]
-            blocks = []
-            for n, line in enumerate(lines):
-                heading = any(t in line for t in HEADINGS)
-                block: dict = {"kind": "heading" if heading else "paragraph", "items": [n]}
-                if on:
-                    level = dict(zip(HEADINGS, (1, 2, 3, level_of_roots), strict=True))
-                    block["level"] = next((v for k, v in level.items() if k in line), None)
-                blocks.append(block)
-            return {"blocks": blocks, "furniture": []}
-
-        settings = Settings(
-            _env_file=None,
-            env="test",
-            feature_layout_model_order=True,
-            page_order_levels=on,  # type: ignore[call-arg]
-        )
-        output = convert_pdf(
-            pdf,
-            settings=settings,
-            client=FakeVisionClient(responders={"page_order": reply}),
-            options=ConversionOptions.from_settings(settings),
-            concurrency=1,
-        )
-        levels = [int(m) for m in re.findall(r"<h([1-6])[ >]", output.result.html)]
-        return levels, [n.code for n in output.result.notices]
-
-    off, _ = conversion(None, on=False)
-    same, _ = conversion(3, on=True)  # the model agrees with the sizes
-    named, _ = conversion(2, on=True)  # the model puts the last heading beside the second
-    too_deep, notices = conversion(5, on=True)  # deeper than the document goes: not used
-    assert off == same == [1, 2, 3, 3]
-    assert named == [1, 2, 3, 2]
-    assert too_deep == off
-    assert "page_order_unchecked" not in notices
-    assert asked[0].startswith("page_order-") and asked[1].startswith("page_order_levels-")
-
-
-@pytest.mark.parametrize(
-    ("block", "reason"),
-    [
-        ({"kind": "heading", "items": [1], "level": 2}, None),
-        ({"kind": "paragraph", "items": [1], "level": 2}, "level_on_non_heading"),
-        ({"kind": "heading", "items": [1], "level": 7}, "level_out_of_range"),
-        ({"kind": "heading", "items": [1], "level": 0}, "level_out_of_range"),
-    ],
-)
-def test_a_level_the_page_cannot_show_or_on_a_block_that_is_no_heading_is_no_answer(
-    block: dict, reason: str | None
-) -> None:
-    answer, failed = verify(
-        LeveledPageOrderOutput.model_validate({"blocks": [block], "furniture": []}), ITEMS
-    )
-    assert failed == reason
-    assert (answer is None) == (reason is not None)
 
 
 def _refuse(request: object) -> dict:

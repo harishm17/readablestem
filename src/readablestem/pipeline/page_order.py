@@ -50,9 +50,6 @@ log = logging.getLogger(__name__)
 
 PROMPT_NAME = "page_order"
 PROMPT_VERSION = load_prompt(PROMPT_NAME).version
-# The second prompt, sent instead with `PAGE_ORDER_LEVELS`: the same, and a heading block also
-# carries the level it has in the document's outline.
-LEVELS_PROMPT_NAME = "page_order_levels"
 
 # Characters of item list sent for one page (the fence keeps as many as a request asks for).
 # The longest list of the 267 development pages is about 10,600; items past this many are not
@@ -108,29 +105,6 @@ class PageOrderOutput(BaseModel):
 
     blocks: list[OrderBlock]
     furniture: list[int]
-
-
-class LeveledOrderBlock(BaseModel):
-    """A block of the second prompt (`PAGE_ORDER_LEVELS`): `level` is the outline level (1 to 6)
-    of a heading and null for any other kind."""
-
-    model_config = ConfigDict(strict=True, extra="forbid")
-
-    kind: Kind
-    items: list[int]
-    level: int | None
-
-
-class LeveledPageOrderOutput(BaseModel):
-    """Structured output of the second prompt: the blocks carry a `level`."""
-
-    model_config = ConfigDict(strict=True, extra="forbid")
-
-    blocks: list[LeveledOrderBlock]
-    furniture: list[int]
-
-
-MAX_LEVEL = 6  # the deepest heading level the page can show (`h1` to `h6`)
 
 
 # ------------------------------------------------------------------------------ items
@@ -211,24 +185,17 @@ class OrderPlan:
 
 
 def verify(
-    output: PageOrderOutput | LeveledPageOrderOutput, items: Sequence[Mapping[str, Any]]
+    output: PageOrderOutput, items: Sequence[Mapping[str, Any]]
 ) -> tuple[dict[str, Any] | None, str | None]:
     """The model's answer in the items' own ids, or why it is no answer: a number that is no
     item of the list shown (`unknown_number`), one named twice (`repeated_number`), none
-    named (`no_numbers`), a level on a block that is no heading (`level_on_non_heading`) or
-    outside 1 to 6 (`level_out_of_range`), or furniture that holds more of the page's line
+    named (`no_numbers`), or furniture that holds more of the page's line
     text than running heads, page numbers and stamps do (`too_much_furniture`, see
     `FURNITURE_SHARE`). `items` are the items the model was shown, in the order shown."""
     ids = [str(item["id"]) for item in items]
     named = [number for block in output.blocks for number in block.items] + output.furniture
     if not named:
         return None, "no_numbers"
-    for block in output.blocks:
-        level = block.level if isinstance(block, LeveledOrderBlock) else None
-        if level is not None and block.kind != "heading":
-            return None, "level_on_non_heading"
-        if level is not None and not 1 <= level <= MAX_LEVEL:
-            return None, "level_out_of_range"
     if any(not 0 <= number < len(ids) for number in named):
         return None, "unknown_number"
     if len(set(named)) != len(named):
@@ -242,11 +209,6 @@ def verify(
     return {
         "blocks": [
             {"kind": block.kind, "items": [ids[number] for number in block.items]}
-            | (
-                {"level": block.level}
-                if isinstance(block, LeveledOrderBlock) and block.level
-                else {}
-            )
             for block in output.blocks
         ],
         "furniture": [ids[number] for number in output.furniture],
@@ -256,19 +218,9 @@ def verify(
 # ------------------------------------------------------------------------- the call
 
 
-def prompt_name(settings: Settings) -> str:
-    """The prompt a page is asked with: the second one with `PAGE_ORDER_LEVELS` on."""
-    return LEVELS_PROMPT_NAME if settings.page_order_levels else PROMPT_NAME
-
-
-def prompt_version(settings: Settings) -> str:
-    """The version of the prompt the step asks with."""
-    return load_prompt(prompt_name(settings)).version
-
-
 def build_request(settings: Settings, text: str, png: bytes) -> VisionRequest:
     """The request for one page: its picture and its numbered list of items."""
-    prompt = load_prompt(prompt_name(settings))
+    prompt = load_prompt(PROMPT_NAME)
     return VisionRequest(
         step="page_order",
         model=settings.page_order_model or settings.cheap_model,
@@ -298,9 +250,8 @@ def run_page(
     request = build_request(settings, text, png)
     # A refusal or a service error is asked once more of the other model (`models.router`);
     # a second failure is the page's `failed` reason and nothing more is sent for it.
-    schema = LeveledPageOrderOutput if settings.page_order_levels else PageOrderOutput
     parsed, calls = router.call_with_fallback(
-        client, request, schema, settings=settings, retry_on=router.PAGE_RETRYABLE
+        client, request, PageOrderOutput, settings=settings, retry_on=router.PAGE_RETRYABLE
     )
     plan.calls = calls
     if parsed is None:

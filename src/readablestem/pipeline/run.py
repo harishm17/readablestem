@@ -2862,7 +2862,7 @@ def _convert(
     if page_math_summary is not None:
         result.prompt_versions["page_math"] = page_math.PROMPT_VERSION
     if order_summary is not None:
-        result.prompt_versions["page_order"] = page_order.prompt_version(settings)
+        result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
     if witness_summary is not None:
         result.prompt_versions["page_witness"] = page_witness.PROMPT_VERSION
     if image_summary is not None:

@@ -46,7 +46,6 @@ from readablestem.pipeline.layout.blocks import (
     REASON_LARGER_FONT,
     REASON_LETTER,
     REASON_LETTERED,
-    REASON_MODEL_LEVEL,
     _letter_rows,
     section_number,
 )
@@ -258,14 +257,6 @@ def tagged_level(element: Element) -> int | None:
     return None
 
 
-def model_level(element: Element) -> int | None:
-    """The level the model's page order gave this heading (`REASON_MODEL_LEVEL`), or None."""
-    for reason in element.reasons:
-        if reason.startswith(REASON_MODEL_LEVEL) and reason[len(REASON_MODEL_LEVEL) :].isdigit():
-            return int(reason[len(REASON_MODEL_LEVEL) :])
-    return None
-
-
 def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
     """Raw outline level (1-6) per heading element id, before outline repair.
 
@@ -334,9 +325,6 @@ def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
         else:
             raw = below[group] + max(0, (depth[e.id] or shallowest) - shallowest)
         raws[e.id] = raw
-    # The levels the rules gave the document's headings are the levels it uses: a level the
-    # model's page order named (`REASON_MODEL_LEVEL`) counts only inside them.
-    deepest = max(raws.values(), default=1)
     for e in headings:
         group = group_of[e.id]
         raw = raws[e.id]
@@ -349,9 +337,7 @@ def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
             # The page reader numbers a slide's headings from its own title (1); under the
             # deck's title that title is a slide title, as a typed slide's is.
             level += 1
-        said = model_level(e)
-        said = said if said is not None and 1 <= said <= deepest else None
-        levels[e.id] = max(1, min(6, level or outline.weak_level(e) or said or raw))
+        levels[e.id] = max(1, min(6, level or outline.weak_level(e) or raw))
     section = None  # the level of the last heading that is not a letter of an index
     for e in sorted(headings, key=lambda e: e.order):
         if REASON_LETTER not in e.reasons and REASON_LETTERED not in e.reasons:
