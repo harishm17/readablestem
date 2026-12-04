@@ -280,10 +280,11 @@ def test_marks_on_a_typed_page_are_kept_and_named_handwriting_only_with_pen_evid
         boxes = _hand(page, 200, 118, 2, seed=2)
     elif marks == "glyph outline in a line of text":
         # Two letters drawn as filled outlines at x-height between the typed words of one
-        # line: the page type takes them for pen strokes.
+        # line: the page type takes them for pen strokes. They are painted in the colour of
+        # the typed text, as a formula drawn as outlines is (a pen's near-black is not).
         y = end + 24
         page.insert_text((72, y), "The force on the cart is F = m", fontsize=11)
-        writer = Writer(page, 4, "ribbon", INK_BLACK, width=1.0)
+        writer = Writer(page, 4, "ribbon", (0.0, 0.0, 0.0), width=1.0)
         after = writer.word("an", 219, y, 7.0, 0.15)
         writer.commit()
         page.insert_text((after + 3, y), "for the whole run.", fontsize=11)
