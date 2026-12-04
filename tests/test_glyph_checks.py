@@ -532,3 +532,39 @@ def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
         assert outcome in codes
         assert fix.review == "required"
         assert (outcome == "no_text_layer") == ("no_text_layer" in codes)
+
+
+# A two-line display: (char, style, x) on a baseline, with a fraction's tall brackets and rule.
+STRAY_DISPLAY = [
+    (207.7, [("S", IT, 236.8), ("=", UP, 268.2), ("(", UP, 279.9), ("1", UP, 283.6),
+             ("2", UP, 287.7), ("−", UP, 294.6), ("3", UP, 303.5), (")", UP, 308.4),
+             ("=", UP, 347.4), ("0", UP, 358.8), (".", UP, 364.1), ("4", UP, 366.1),
+             ("0", UP, 370.9)]),
+    (201.2, [("1", UP, 325.3)]),
+    (214.3, [("3", UP, 322.1), ("0", UP, 326.8)]),
+    (230.8, [("(", UP, 226.2), ("1", UP, 230.0), ("2", UP, 234.0), ("−", UP, 240.9),
+             ("3", UP, 249.8), (")", UP, 254.8), ("=", UP, 263.2), ("1", UP, 275.4),
+             ("1", UP, 280.2), ("=", UP, 289.4), ("w", IT, 300.7), ("i", IT, 307.0),
+             ("d", IT, 310.0), ("t", IT, 316.0), ("h", IT, 319.5)]),
+]  # fmt: skip
+
+
+def test_a_drawn_formula_whose_box_holds_ink_no_picture_has_is_no_complete_decode():
+    # Layout keeps some of this display's marks out of its picture (they become figures of their
+    # own), yet they are inside its box, so the crop shows them: the decode lacks them.
+    doc = pymupdf.open()
+    page = doc.new_page(width=PAGE_W, height=PAGE_H)
+    for y in (150, 164, 270, 284):
+        page.insert_text((72, y), "A paragraph of words around the display formula goes here.")
+    for base, marks in STRAY_DISPLAY:
+        for char, style, x in marks:
+            draw_glyph(page, char, style, x, base, 9.6)
+    draw_glyph(page, "(", UP, 314.7, 214.0, 26.0)
+    draw_glyph(page, ")", UP, 333.9, 214.0, 26.0)
+    draw_rule(page, 321.6, 332.0, 204.1)
+    layout.release()
+    (display,) = [e for e in layout.analyze(doc.tobytes()).elements if e.kind is Kind.EQUATION]
+    layout.release()
+    assert display.outline is not None
+    assert not display.outline.complete
+    assert "stray" in display.outline.causes

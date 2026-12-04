@@ -891,6 +891,9 @@ class _Figure:
     # picture to a line.
     small: bool = False
     cut: bool = False
+    # The outlined marks inside the box of the picture equation this is part of that no picture
+    # equation of the page has among its members (`outlines.resolve`): its decode is incomplete.
+    stray: int = 0
     # The filled panel a figure of pictures alone sits on, with its header labels (`_panels`).
     panel: BBox | None = None
     # The box of what is drawn (the box before any label is added to it).

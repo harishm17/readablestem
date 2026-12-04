@@ -62,6 +62,10 @@
   folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of a formula (the `x-` of "x-axis") is prose, not one of its characters. Messages say "the characters
   drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
   matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
+- A decode is not complete when a mark inside the formula's box belongs to no picture equation
+  (cause `stray`): the crop shows it, the decode never saw it. On the seven excerpts two
+  elements were called complete with marks missing (two digits of a display, a small mark of an
+  inline formula); they are now incomplete and keep their decision.
 - Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation
   decisions 1121 to 487, on outlined elements 727 to 94 (`no_text_layer` 746 to 43, 21 of them
   outlined); first equation requests with no recorded answer 0; 30 second readings have none

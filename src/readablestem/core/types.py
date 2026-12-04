@@ -768,7 +768,7 @@ class OutlineMark(BaseModel):
     box: BBox
 
 
-OutlineCause = Literal["refused", "raster", "stroke", "unmatched"]
+OutlineCause = Literal["refused", "raster", "stroke", "unmatched", "stray"]
 
 
 class OutlineDecode(BaseModel):
@@ -780,7 +780,9 @@ class OutlineDecode(BaseModel):
     `complete`: at least one decoded character, and every paint item is a decoded character or
     a thin rule. `causes`, when it is not: "refused" (a refused mark, or a private-use code
     point), "raster" (a picture of pixels in it), "stroke" (a stroked path that is not a rule),
-    "unmatched" (a filled contour that matches no glyph and is no thin rule). Written only on
+    "unmatched" (a filled contour that matches no glyph and is no thin rule), "stray" (a mark
+    inside the picture's box that layout gave to no picture: its ink is in the crop, not in the
+    decode). Written only on
     an element whose paint holds a mark that matched the table, and read by nobody yet."""
 
     marks: list[OutlineMark]

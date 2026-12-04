@@ -282,12 +282,35 @@ def resolve(paths: Iterable[_Path], pictures: Sequence[Sequence[_Figure]]) -> No
     """Decide every hit of the page's `paths`. `pictures` holds, for each picture equation of
     the page, the pictures it is made from: the marks of their members are its own (a mark in
     two of them is the first's). Rounds: the anchors of a round are the distinctive glyphs
-    decoded in the rounds before it, and the rounds go on until one decides nothing."""
+    decoded in the rounds before it, and the rounds go on until one decides nothing.
+
+    A path with a mark that is no thin rule, inside the box of a picture equation (of its pictures)
+    that no picture equation has among its members is counted on its pictures (`_Figure.stray`):
+    layout grouped it with none (a short run between two wide gaps, the `11` of `(15−4) = 11 =`),
+    so the crop shows it and the decode never saw it, and the decode is not complete."""
+    paths = list(paths)
     owner: dict[int, int] = {}
     for n, element in enumerate(pictures):
         for figure in element:
             for p in figure.members:
                 owner.setdefault(id(p), n)
+    # A loose rule is no character (a complete decode may have rules): only glyph-like ink counts.
+    loose = [
+        p for p in paths if id(p) not in owner and any(not isinstance(m, Rule) for m in p.marks)
+    ]
+    for element in pictures:
+        if not element:
+            continue
+        x0 = min(f.bbox[0] for f in element)
+        y0 = min(f.bbox[1] for f in element)
+        x1 = max(f.bbox[2] for f in element)
+        y1 = max(f.bbox[3] for f in element)
+        stray = 0
+        for p in loose:
+            cx, cy = (p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2
+            stray += x0 <= cx <= x1 and y0 <= cy <= y1
+        for figure in element:
+            figure.stray = stray
     hits: list[Hit] = []
     for p in paths:
         for m in p.marks:
@@ -489,8 +512,9 @@ def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
     """What the decode made of the drawings of a picture equation (the pictures it is made
     from), or None when none of its marks matched the table: the element is then as it was
     before the decode existed. Every paint item is a decoded glyph, a refused mark, a thin
-    rule, or a cause of incompleteness: a raster image, a stroked path that is no rule, a
-    filled contour that matches nothing. Never a replacement character."""
+    rule, or a cause of incompleteness: a raster image, a stroked path that is no rule, a mark in
+    its box that layout grouped with no picture (`_Figure.stray`), a filled contour that matches
+    nothing. Never a replacement character."""
     table = table_of.load()
     decoded: list[Hit] = []
     rules = refused = 0
@@ -500,6 +524,8 @@ def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
     for figure in pictures:
         if figure.images:
             causes.add("raster")
+        if figure.stray:
+            causes.add("stray")
         for p in figure.members:
             if id(p) in seen:
                 continue
@@ -536,7 +562,7 @@ def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
         )
         for h in decoded
     ]
-    order: list[OutlineCause] = ["raster", "stroke", "unmatched", "refused"]
+    order: list[OutlineCause] = ["raster", "stroke", "unmatched", "stray", "refused"]
     return OutlineDecode(
         marks=marks,
         rules=rules,

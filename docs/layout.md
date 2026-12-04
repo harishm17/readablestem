@@ -2119,7 +2119,11 @@ generic mark, a bar or a dot, also needs an anchor on its line); one no rule dec
 `Element.outline` (`OutlineDecode`), set on a picture equation: the marks in content-stream order, the thin
 rules that are no character (a fraction bar, the bar of a root), and `complete` when there is a decoded mark
 and every paint item is a decoded mark or a thin rule. The causes of an incomplete decode are `refused`,
-`raster`, `stroke` and `unmatched`.
+`raster`, `stroke`, `unmatched` and `stray`. `stray`: a mark that is no thin rule lies inside the box of the
+picture equation (its pictures together) and no picture equation of the page has it among its members
+(`outlines.resolve` counts them on `_Figure.stray`). Layout grouped it with nothing, or made it a figure of
+its own (on `layout-dev-1`, the `11` between two wide gaps of a two-line display, a small mark of an inline
+formula); the crop shows it and the decode never saw it, so the characters are not all there.
 
 `line_glyphs` stays the one reader of an element's glyphs. For a complete decode its span holds the typed
 characters in the box and the decoded marks together, in the order of the page's content stream: a typed
