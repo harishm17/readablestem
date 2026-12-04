@@ -83,6 +83,7 @@ class EditCheck:
     notes: list[str] = field(default_factory=list)  # ... small things, saved anyway
     unchanged: bool = False  # the LaTeX the fix already has
     has_text_layer: bool = False  # the PDF has text for this equation to compare with
+    decoded: bool = False  # that text is the characters the PDF draws as outlines
 
     @property
     def empty(self) -> bool:
@@ -104,9 +105,10 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
     latex = equation_step.read_latex(typed)
     if display == "inline":
         latex = equation_step.strip_trailing_punctuation(latex)
-    text = element.text if element is not None else None
+    text = equation_step.evidence(element).text if element is not None else None
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display=display)
     out.has_text_layer = bool(text and any(ch.isalnum() for ch in text))
+    out.decoded = element is not None and equation_step.is_decoded(element)
     if not latex:
         return out
     out.unchanged = fix.equation is not None and _same(latex, fix.equation.latex)
@@ -215,11 +217,12 @@ def evaluate(
         else equation_step.TextLayer(None)
     )
     text = layer.text
+    checked = layer.reading(mathml)  # the reading as the checks of characters compare it
     regular = element.regular_letters if element is not None else None
     mismatch = False
-    differ = equation_step.text_layer_symbols_differ(text, mathml)
+    differ = equation_step.text_layer_symbols_differ(text, checked)
     if differ is not None:
-        similarity = equation_step.text_layer_similarity(text, mathml)
+        similarity = equation_step.text_layer_similarity(text, checked)
         mismatch = similarity is not None and similarity < equation_step.TEXT_LAYER_MISMATCH_BELOW
         symbols = "text_layer_mismatch" if mismatch else ("symbol_mismatch" if differ else None)
         checks.append(
@@ -230,9 +233,9 @@ def evaluate(
     else:
         checks.append(equation_step.not_compared(text))
     if differ is False:
-        checks.extend(equation_step.text_layer_number_case_checks(text, mathml))
+        checks.extend(equation_step.text_layer_number_case_checks(text, checked))
     style = equation_step.text_layer_style(
-        text, mathml, regular_letters=regular, course_bold=course_bold
+        text, checked, regular_letters=regular, course_bold=course_bold
     )
     if style is not None:
         code = (
@@ -249,7 +252,7 @@ def evaluate(
         glyph_style = equation_step.glyph_style_check(layer, latex)
         if glyph_style is not None:
             checks.append(glyph_style)
-    compared = signs.compare_signs(text, mathml) if differ is not None and not mismatch else None
+    compared = signs.compare_signs(text, checked) if differ is not None and not mismatch else None
     if compared is not None:
         checks.append(
             Check(
@@ -274,6 +277,7 @@ def evaluate(
     )
     if accent is not None:
         checks.append(accent)
+    equation_step.mark_drawn(checks, layer)
     return mathml, speech, checks
 
 

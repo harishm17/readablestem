@@ -246,6 +246,28 @@ def symbol_bag(text: str) -> Counter[str]:
     return Counter(symbol_seq(text))
 
 
+def fold_reading(mathml: str, fold: Sequence[tuple[str, str]]) -> str:
+    """`mathml` with each character of `fold` (a member of a decoded mark's class, and the class's
+    canonical character the decode wrote in the PDF's evidence) turned into the canonical one,
+    so the checks that compare characters see a drawn vertical bar and a reading's divides
+    sign as one. Only the reading is changed, so a typed character of the evidence is never
+    folded (the caller leaves out a class that has a typed member). Unchanged when `fold` is
+    empty or the MathML does not parse (the checks say so themselves)."""
+    if not fold:
+        return mathml
+    table = {ord(member): canon for member, canon in fold}
+    try:
+        root = DET.fromstring(mathml, forbid_dtd=True)
+    except DET.ParseError:
+        return mathml
+    for node in root.iter():
+        if node.text:
+            node.text = node.text.translate(table)
+        if node.tail:
+            node.tail = node.tail.translate(table)
+    return DET.tostring(root, encoding="unicode")
+
+
 def mathml_seq(mathml: str) -> str:
     """`symbol_seq` of a MathML's text, in document order."""
     root = DET.fromstring(mathml, forbid_dtd=True)

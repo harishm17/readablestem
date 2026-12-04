@@ -776,10 +776,19 @@ class Explained:
     known: bool  # False when the code has no message of its own (neutral fallback)
 
 
+def _drawn_wording(text: str) -> str:
+    """`text` for a formula the PDF draws as outlines: its characters are drawn, not stored."""
+    return text.replace("the text stored in the PDF", "the characters drawn in the PDF").replace(
+        "the PDF stores at", "the PDF draws at"
+    )
+
+
 def explain_check(check: Check) -> Explained:
     code = f"{check.name}: {check.code}" if check.code else check.name
     text = CHECK_MESSAGES.get((check.name, check.code or ""))
     if text is not None:
+        if check.drawn:
+            text = _drawn_wording(text)
         return Explained(text, code, known=True)
     if check.name.startswith(AXE_RULE_PREFIX) and check.code:
         return Explained(AXE_RULE_MESSAGE.format(rule=check.code), code, known=True)

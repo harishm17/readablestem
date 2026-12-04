@@ -88,7 +88,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 import defusedxml.ElementTree as DET
@@ -102,7 +102,16 @@ from readablestem.core.mathchars import (
     base_char,
     char_variant,
 )
-from readablestem.core.types import Check, Element, EquationFix, Fix, Kind, ModelCall, Status
+from readablestem.core.types import (
+    DRAWN_TYPED,
+    Check,
+    Element,
+    EquationFix,
+    Fix,
+    Kind,
+    ModelCall,
+    Status,
+)
 from readablestem.models import router
 from readablestem.models.base import FENCE_LIMIT, T, VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
@@ -118,6 +127,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
+from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.text_layer_compare import (
@@ -125,6 +135,7 @@ from readablestem.pipeline.text_layer_compare import (
     compare_case,
     compare_letter_styles,
     extend_text_layer,
+    fold_reading,
     mathml_bag,
     numbers_differ,
     trim_text_layer,
@@ -1049,26 +1060,110 @@ class TextLayer:
     text: str | None
     glyphs: tuple[Glyph, ...] = ()
     extended: bool = False
+    # An outline decode's layer (`GlyphContext.drawn`): the text is the characters the formula
+    # is drawn with, typed and decoded, and `fold` pairs a member of each decoded class with the
+    # class's character, for the reading (`reading`).
+    decoded: bool = False
+    fold: tuple[tuple[str, str], ...] = ()
+
+    def reading(self, mathml: str) -> str:
+        """The reading as the checks of characters compare it with this layer: each character of
+        a decoded class that the PDF draws turned into the class's own, so a drawn bar and a
+        reading's divides sign are one. A layer of typed characters leaves the reading as it is."""
+        return fold_reading(mathml, self.fold)
 
 
-def reading_layer(element: Element, mathml: str) -> TextLayer:
-    """The text layer to compare `mathml` with: the element's own text, except that an inline
-    reading that goes on past the span, as a reading of the line does (`equation_line.md`:
-    `T = 2\\pi` boxed, `\\sqrt{m/k}` after it), is compared with the glyphs it covers
-    (`extend_text_layer`). Every text-layer check of one reading goes through this, the
-    step's, a reviewer's edit (`web.edit_check`) and the review screen's table (`web.compare`),
-    so they never disagree about what the PDF says."""
+_ARROW_HEADS = "→⇒↦←⇐"
+# The horizontal line extension (U+23AF) is what MathJax draws a minus from when the minus is
+# long (the bar of x̄ and a lone minus drawn as one): alone it compares as a minus. In a run that
+# touches an arrow head it is the arrow's shaft, which `signs` reads as one with the head.
+_LONE_BAR = re.compile(rf"(?<![{_ARROW_HEADS}⎯])⎯+(?![{_ARROW_HEADS}⎯])")
+
+
+def _bars_as_minus(text: str) -> str:
+    return _LONE_BAR.sub(lambda m: "\N{MINUS SIGN}" * len(m.group()), text)
+
+
+def is_decoded(element: Element) -> bool:
+    """The element's characters are drawn: its picture is outlines and the decode of them is
+    complete (`Element.outline`), and its glyph read (`Element.glyphs`) has them in its span."""
+    return (
+        element.outline is not None
+        and element.outline.complete
+        and element.glyphs is not None
+        and bool(element.glyphs.drawn)
+    )
+
+
+def evidence(element: Element) -> TextLayer:
+    """The characters the PDF gives for this formula, before any reading reaches past them: the
+    one source of that evidence. For an element without a complete outline decode it is
+    `Element.text` with the span's glyphs, exactly as ever. For one with it, the text is the
+    span's characters, typed and decoded, in the order of the page's content stream (`drawn`
+    says which are which), and `fold` has the members of each decoded class for the reading
+    (a class the PDF also types a member of is left out)."""
     context = element.glyphs
     if context is None:
         return TextLayer(element.text)
     span = context.span_glyphs
+    if not is_decoded(element):
+        return TextLayer(element.text, span)
+    text = _bars_as_minus("".join(c for c, _ in span))
+    typed = {c for (c, _), code in zip(span, context.drawn, strict=False) if code == DRAWN_TYPED}
+    fold = outline_table.class_fold(set(context.drawn_classes), typed)
+    return TextLayer(text, span, decoded=True, fold=fold)
+
+
+def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:
+    """The text layer to compare `mathml` with: the evidence (`evidence`; `base`, when the caller
+    has it already, as the step has after taking an equation number off it), except that an
+    inline reading that goes on past the span, as a reading of the line does
+    (`equation_line.md`: `T = 2\\pi` boxed, `\\sqrt{m/k}` after it), is compared with the glyphs
+    it covers (`extend_text_layer`). Every text-layer check of one reading goes through this,
+    the step's, a reviewer's edit (`web.edit_check`) and the review screen's table
+    (`web.compare`), so they never disagree about what the PDF says."""
+    base = evidence(element) if base is None else base
+    context = element.glyphs
+    if context is None:
+        return base
     if context.before or context.after:
         extent = extend_text_layer(
-            element.text, mathml, span, context.before_glyphs, context.after_glyphs
+            base.text,
+            base.reading(mathml),
+            base.glyphs,
+            context.before_glyphs,
+            context.after_glyphs,
         )
         if extent is not None:
-            return TextLayer(extent.text, extent.glyphs, True)
-    return TextLayer(element.text, span)
+            fold = base.fold
+            if base.decoded:  # the glyphs it took in are typed
+                typed = {c for c, _ in extent.glyphs[: extent.before]}
+                typed |= {c for c, _ in extent.glyphs[len(extent.glyphs) - extent.after :]}
+                fold = tuple((m, c) for m, c in fold if m not in typed and c not in typed)
+            return TextLayer(extent.text, extent.glyphs, True, base.decoded, fold)
+    return base
+
+
+# The checks whose sentence names the PDF's text (`web.messages`): said as drawn characters
+# when the layer is a decoded outline.
+DRAWN_WORDED = frozenset(
+    {
+        "equation.text_layer",
+        "equation.box_ends",
+        "equation.text_layer_numbers",
+        "equation.text_layer_case",
+    }
+)
+
+
+def mark_drawn(checks: list[Check], layer: TextLayer) -> None:
+    """Mark the failed checks of `DRAWN_WORDED` as made against drawn characters when the
+    layer they compared with is a decoded outline."""
+    if layer.decoded:
+        checks[:] = [
+            c.model_copy(update={"drawn": True}) if c.name in DRAWN_WORDED and not c.passed else c
+            for c in checks
+        ]
 
 
 def glyph_style_check(layer: TextLayer, latex: str) -> Check | None:
@@ -1100,8 +1195,9 @@ def _evaluate(
     if not output.is_equation:
         return candidate
     span = element.glyphs.span_glyphs if element.glyphs is not None else ()
+    base = evidence(element)  # the characters the PDF gives; an equation number leaves it below
     read = read_latex(output.latex)
-    candidate.latex = restyle_bold_italic(read, element.text, span)
+    candidate.latex = restyle_bold_italic(read, base.text, span)
     if candidate.latex != read:
         candidate.restyled.append("bold_italic")
     if reconcile and element.glyphs is not None:
@@ -1113,30 +1209,30 @@ def _evaluate(
         candidate.file_difference = output.difference.strip() or "differs"
     if display == "inline":
         candidate.latex = strip_trailing_punctuation(candidate.latex)
-        candidate.latex = drop_neighbour_brackets(candidate.latex, element.text)
-        candidate.latex = drop_neighbour_marks(candidate.latex, element.text)
+        candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
+        candidate.latex = drop_neighbour_marks(candidate.latex, base.text)
     candidate.mathml, candidate.checks = _convert(candidate.latex, display)
     if candidate.mathml is None:
         return candidate
     if reconcile:
-        _reconcile(candidate, element, display)
+        _reconcile(candidate, element, display, base)
         if candidate.label:  # the number is no part of the formula the glyphs are checked against
-            element = element.model_copy(
-                update={"text": glyph_reconcile.without_label(element.text, candidate.label)}
-            )
+            base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
     candidate.speech, speech_check = _speech(candidate.mathml, spoken)
     candidate.checks.append(speech_check)
     meaning = False  # a meaning-level difference from the text layer
     mismatch = False  # the strong symbol mismatch: the text layer is no use for signs
     # A crop that holds a picture (outlined maths, an image) holds ink the text layer does not:
     # the characters it has are part of the formula, so they cannot be compared with the whole.
+    # Unless the outline decode names every mark of the picture: its characters are then drawn.
     layer = (
         TextLayer(None)
-        if equation_images.REASON in element.reasons
-        else reading_layer(element, candidate.mathml)
+        if equation_images.REASON in element.reasons and not base.decoded
+        else reading_layer(element, candidate.mathml, base)
     )
+    mathml = layer.reading(candidate.mathml)  # what the checks of characters compare
     trim = (
-        trim_text_layer(layer.text, candidate.mathml, layer.glyphs)
+        trim_text_layer(layer.text, mathml, layer.glyphs)
         if first is not None and not layer.extended and _read_the_same_symbols(first, candidate)
         else None
     )
@@ -1145,9 +1241,9 @@ def _evaluate(
         candidate.checks.append(
             Check(name=BOX_ENDS_CHECK, passed=False, severity="warning", code=BOX_ENDS_CODE)
         )
-    differ = text_layer_symbols_differ(layer.text, candidate.mathml)
+    differ = text_layer_symbols_differ(layer.text, mathml)
     if differ is not None:
-        similarity = text_layer_similarity(layer.text, candidate.mathml)
+        similarity = text_layer_similarity(layer.text, mathml)
         mismatch = similarity is not None and similarity < TEXT_LAYER_MISMATCH_BELOW
         # A strong mismatch (likely a hallucination) also lowers the confidence; any
         # other difference in the symbols (a wrong digit, a misread Greek letter) keeps
@@ -1169,12 +1265,12 @@ def _evaluate(
     if differ is False:
         # The letters and digits agree as multisets: are the numbers the same numbers,
         # and the capitals the same capitals?
-        extra = text_layer_number_case_checks(layer.text, candidate.mathml)
+        extra = text_layer_number_case_checks(layer.text, mathml)
         candidate.checks.extend(extra)
         meaning = any(not c.passed for c in extra)
     style = text_layer_style(
         layer.text,
-        candidate.mathml,
+        mathml,
         regular_letters=element.regular_letters,
         course_bold=course_bold,
     )
@@ -1204,9 +1300,7 @@ def _evaluate(
     # Signs and relations: only against a text layer whose letters and digits mostly
     # agree with the transcription (it has some, and no strong mismatch), so a garbled
     # layer or a different equation never adds a sign flag on top.
-    signs = (
-        compare_signs(layer.text, candidate.mathml) if differ is not None and not mismatch else None
-    )
+    signs = compare_signs(layer.text, mathml) if differ is not None and not mismatch else None
     if signs is not None:
         candidate.checks.append(
             Check(
@@ -1236,10 +1330,11 @@ def _evaluate(
     candidate.checks.extend(
         glyph_reconcile.NOTES[code].model_copy() for code in dict.fromkeys(candidate.corrections)
     )
+    mark_drawn(candidate.checks, base)
     return candidate
 
 
-def _reconcile(candidate: _Candidate, element: Element, display: Display) -> None:
+def _reconcile(candidate: _Candidate, element: Element, display: Display, base: TextLayer) -> None:
     """Correct a valid reading from the glyphs where they are plain (`glyph_reconcile`, behind
     `Settings.equation_glyph_reconcile`). Each rule that fires re-converts the reading and is kept
     only if the result converts; the checks that follow then compare the corrected reading with
@@ -1266,7 +1361,7 @@ def _reconcile(candidate: _Candidate, element: Element, display: Display) -> Non
             glyph_reconcile.drop_unit_past_box(
                 candidate.latex,
                 candidate.mathml,
-                element.text,
+                base.text,
                 context.span_glyphs,
                 context.after_glyphs,
             ),
@@ -1275,7 +1370,7 @@ def _reconcile(candidate: _Candidate, element: Element, display: Display) -> Non
         take(
             glyph_reconcile.keep_slash(
                 candidate.latex,
-                element.text,
+                base.text,
                 fraction_bar="fraction bar" in element.reasons,
             ),
             glyph_reconcile.SLASH_CODE,
@@ -1285,7 +1380,7 @@ def _reconcile(candidate: _Candidate, element: Element, display: Display) -> Non
         if numbered is not None:
             take(numbered[0], glyph_reconcile.NUMBER_CODE, numbered[1])
     if candidate.mathml is not None:
-        layer = reading_layer(element, candidate.mathml)
+        layer = reading_layer(element, candidate.mathml, base)
         take(
             glyph_reconcile.reconcile_symbol(
                 candidate.latex, candidate.mathml, layer.text or "", context.tex
@@ -1503,7 +1598,7 @@ def _settle_witness(
         reconcile=reconcile,
     )
     winner = (
-        witness_reconcile.adjudicate(element.text, candidate.mathml, rival.mathml)
+        witness_reconcile.adjudicate(evidence(element).text, candidate.mathml, rival.mathml)
         if rival.usable and rival.mathml is not None
         else "crop"
     )
@@ -1724,6 +1819,7 @@ def transcribe(
         )
     if (
         equation_images.REASON in element.reasons
+        and not is_decoded(element)  # every mark of the picture is a character the PDF draws
         and candidate.output is not None
         and candidate.output.is_equation
     ):
@@ -1788,7 +1884,7 @@ def transcribe(
     if outcome is not None:
         fix = fix.model_copy(update={"escalation": outcome})
     if settings.flag_policy:
-        fix = flag_policy.apply(fix, text=element.text)
+        fix = flag_policy.apply(fix, text=evidence(element).text)
     if other is not None and fix.equation is not None:
         fix = fix.model_copy(
             update={

@@ -674,6 +674,8 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
     (`style_mismatch`) that the PDF's text layer does not show in that style."""
     if fix.kind is not Kind.EQUATION or fix.equation is None or edit is None:
         return []
+    from readablestem.pipeline.equation_step import evidence
+
     after = _bold_and_styled(fix.equation.mathml)
     if edit.action == "edit" and fix.status is Status.EDITED:
         before_eq = (edit.before or {}).get("equation") or {}
@@ -683,7 +685,7 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
         asked = any(not c.passed and c.code == "style_mismatch" for c in fix.checks)
         if not asked:
             return []
-        layer = element.text if element is not None else ""
+        layer = evidence(element).text if element is not None else ""
         shown = {
             canonical_from_parts(base_char(ch), char_variant(ch))
             for ch in layer or ""
@@ -736,9 +738,10 @@ def card_notation(
         _course_bold_unseen,
         _layer_letters,
         _mathml_letters,
+        evidence,
     )
 
-    text = (element.text if element is not None else None) or ""
+    text = (evidence(element).text if element is not None else None) or ""
     try:
         proposal = _mathml_letters(fix.equation.mathml) if fix.equation else {}
     except Exception:  # a stored proposal that no longer parses

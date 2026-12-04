@@ -40,6 +40,7 @@ from readablestem.pipeline.equation_step import (
     _mathml_letters,
     _symbol_bag,
     accent_differences,
+    evidence,
     reading_layer,
 )
 from readablestem.pipeline.text_layer_compare import (
@@ -180,10 +181,11 @@ def compare_equation(
     text = layer.text or ""
     if not any(ch.isalnum() for ch in text):
         return out
+    shown = layer.reading(fix.equation.mathml)  # a decoded class's member read as the class
     try:
-        root = SafeET.fromstring(fix.equation.mathml, forbid_dtd=True)
+        root = SafeET.fromstring(shown, forbid_dtd=True)
         mathml_text = " ".join(root.itertext())
-        got = _mathml_letters(fix.equation.mathml)
+        got = _mathml_letters(shown)
     except Exception:  # unparsable MathML: the checks say so; nothing to compare
         return out
     pdf = _layer_letters(text, element.regular_letters or "")
@@ -254,7 +256,7 @@ def compare_equation(
     if not missing and not extra:
         # The letters and digits agree as multisets: the step then asks whether the
         # numbers are the same numbers and the capitals the same capitals.
-        _numbers_and_case(out, sentences, text, fix.equation.mathml, other)
+        _numbers_and_case(out, sentences, text, shown, other)
         _glyph_styles(out, sentences, layer, fix.equation.latex, other)
     _species(out, sentences, text, fix.equation.mathml, other)
     _accents(out, sentences, accent_differences(element, fix.equation.mathml), other)
@@ -544,7 +546,9 @@ def _candidate(element: Element, fix: Fix, row: DiffRow) -> tuple[str, str] | No
     if row.pdf == "bold" and row.proposal == "plain":
         # Upright bold for a Latin letter the PDF has upright (\mathbf{v}); otherwise, and
         # always for Greek (which \mathbf leaves plain in LaTeX), \boldsymbol.
-        variants = {char_variant(ch) for ch in element.text or "" if base_char(ch) == letter}
+        variants = {
+            char_variant(ch) for ch in evidence(element).text or "" if base_char(ch) == letter
+        }
         upright = letter.isascii() and variants == {"bold"}
         wrapped = _wrap_letters(latex, letter, "mathbf" if upright else "boldsymbol")
         return ("bold", wrapped) if wrapped else None

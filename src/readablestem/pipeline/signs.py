@@ -215,7 +215,8 @@ _ASCII_DIGRAPHS = (
 # \longleftarrow "←−"). A real minus can touch the same head ("OB −−→ OA" is a minus and
 # an arrow over OA, "x ←−1" is x \gets -1), so a glued run is one uncertain minus (or
 # equals) and the head counts as an arrow. Two heads joined by a shaft are one arrow.
-_SHAFT = re.escape("\N{MINUS SIGN}" + "".join(sorted(_ANY_DASH)))
+# The outline decode names a drawn extensible shaft `⎯` (U+23AF, a horizontal line extension).
+_SHAFT = re.escape("\N{MINUS SIGN}\N{HORIZONTAL LINE EXTENSION}" + "".join(sorted(_ANY_DASH)))
 _RIGHT_HEADS = "→⇒↦"
 _LEFT_HEADS = "←⇐"
 _GLUED = re.compile(

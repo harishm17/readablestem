@@ -1872,6 +1872,8 @@ def live_status(check: EditCheck) -> str:
     if check.notes:
         notes = "1 small note" if len(check.notes) == 1 else f"{len(check.notes)} small notes"
         return f"Your LaTeX can be saved, with {notes} below."
+    if check.decoded:
+        return "Your LaTeX can be saved: it matches the characters the PDF draws."
     if check.has_text_layer:
         return "Your LaTeX can be saved: it matches the PDF's own text."
     return "Your LaTeX can be saved. The PDF has no text here to compare it with."
