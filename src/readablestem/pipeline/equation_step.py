@@ -1090,17 +1090,38 @@ def evidence(element: Element) -> TextLayer:
     `Element.text` with the span's glyphs, exactly as ever. For one with it, the text is the
     span's characters, typed and decoded, in the order of the page's content stream (`drawn`
     says which are which), and `fold` has the members of each decoded class for the reading
-    (a class the PDF also types a member of is left out)."""
+    (a class the PDF also types a member of is left out). A hyphen the decode names at either
+    edge is left out (`_DRAWN_HYPHENS`)."""
     context = element.glyphs
     if context is None:
         return TextLayer(element.text)
     span = context.span_glyphs
     if not is_decoded(element):
         return TextLayer(element.text, span)
-    text = bars_as_minus("".join(c for c, _ in span))
-    typed = {c for (c, _), code in zip(span, context.drawn, strict=False) if code == DRAWN_TYPED}
+    pairs = list(zip(span, context.drawn, strict=False))
+    typed = {c for (c, _), code in pairs if code == DRAWN_TYPED}
     fold = outline_table.class_fold(set(context.drawn_classes), typed)
-    return TextLayer(text, span, decoded=True, fold=fold)
+    start, end = 0, len(pairs)
+    while start < end and _drawn_hyphen(pairs[start]):
+        start += 1
+    while end > start and _drawn_hyphen(pairs[end - 1]):
+        end -= 1
+    kept = tuple(glyph for glyph, _ in pairs[start:end]) if start < end else span
+    text = bars_as_minus("".join(c for c, _ in kept))
+    return TextLayer(text, kept, decoded=True, fold=fold)
+
+
+# The hyphens the outline decode names (the canonical characters of the glyph table's hyphen
+# classes). It tells a hyphen from a minus by its shape, and MathJax draws every maths minus as
+# U+2212 and a hyphen only in text: one at an edge of a formula is the word hyphen of "x-axis"
+# (`x\text{-}`, the word typed after it), prose that layout's box took in with the formula, so
+# it is no character of the formula. A typed hyphen is evidence as ever.
+_DRAWN_HYPHENS = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}")
+
+
+def _drawn_hyphen(pair: tuple[Glyph, str]) -> bool:
+    (char, _style), code = pair
+    return code != DRAWN_TYPED and char in _DRAWN_HYPHENS
 
 
 def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:

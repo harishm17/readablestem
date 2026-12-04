@@ -59,7 +59,7 @@
   and records keep `Element.text`. The text-layer, sign, number and case checks treat a decoded
   character as equal to any member of its class, except the Latin and Greek or Cyrillic
   look-alikes (rule 2 classes), where only the Latin member is equal; typed characters are never
-  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow. Messages say "the characters
+  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of a formula (the `x-` of "x-axis") is prose, not one of its characters. Messages say "the characters
   drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
   matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
 - Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation

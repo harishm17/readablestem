@@ -630,6 +630,7 @@ evidence, and every check above runs on them as it does on a text layer:
   the PDF also types a member of is not folded, because a typed character is compared exactly. No class has a
   member that `signs` counts, so the fold changes the letter, number and case checks, not the sign check.
 - **`⎯`.** `signs.bars_as_minus` decides what a drawn `⎯` is, by the rule `signs` reads arrows with: a shaft before a head that points right or after one that points left (`⎯→`, `←⎯`, so `←⎯→` is one arrow), a minus anywhere else (`x → ⎯∞` is an arrow and a minus).
+- **A hyphen at an edge.** The decode tells a hyphen from a minus by its shape, and MathJax draws every maths minus as `−` and a hyphen only in text. So a hyphen it names at either edge of a formula is the word hyphen of "x-axis" (`x\text{-}`, the word typed after it), prose that the box took in, and the evidence leaves it out: every check, and the review screen's table, see `x`. A typed hyphen is evidence as ever.
 - **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
   `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
 

@@ -424,7 +424,7 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
         [("so ", "helv")],
         [("T", IT), ("−", UP), ("frac", [("x", IT)], [("2", UP)]), ("x", IT), ("sup", "2", UP)],
     ),
-    "overline": ([("so ", "helv")], [("over", "x", IT)]),
+    "overline": ([("so ", "helv")], [("over", "x", IT), ("-", UP)]),  # and a word hyphen
     "refused": ([("so ", "helv")], [("x", IT), ("raised", "−", UP, 3.5), ("2", UP)]),
     "unmatched": ([("so ", "helv")], [("x", IT), ("junk",), ("2", UP)]),
     "ring": ([("so ", "helv")], [("x", IT), ("∘", UP), ("x", IT)]),
@@ -492,7 +492,7 @@ OUTLINED_READINGS = [
     ("minus", r"T-\frac{x}{2}x^{2}", "passes"),  # a minus, a bar, a script, a look-alike letter
     ("minus", r"T+\frac{x}{2}x^{2}", "sign_mismatch"),  # a flipped sign
     ("minus", r"Τ-\frac{x}{2}x^{2}", "symbol_mismatch"),  # a Greek capital for the drawn Latin T
-    ("overline", r"\bar{x}", "passes"),  # x and a rule over it: the rule is no character
+    ("overline", r"\bar{x}", "passes"),  # the rule over x is no character; the edge hyphen is prose
     ("refused", r"x-2", "no_text_layer"),  # the minus cannot be named: no check, a decision
     ("unmatched", r"x+2", "no_text_layer"),  # a contour no glyph has: the same
     ("ring", r"x\circ x", "passes"),
