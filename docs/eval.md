@@ -43,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.25 as of 2026-11-29; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.27 as of 2026-12-03; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -55,14 +55,14 @@ The committed development-set reports (checked against the files by `tests/test_
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-01 | 0.5.26 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-03 | 0.5.27 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
 | `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
 --require-current` refuses `pipeline X (code: Y)`). Headings and tables-local cost nothing,
-so CI's `eval-gate` job gates those two, re-made at 0.5.24. Equations, figures and document
+so CI's `eval-gate` job gates those two, re-made at 0.5.27. Equations, figures and document
 need a paid run: their latest and baseline reports are historical records of the 0.5.0
 system and no PR gate reads them. A recording could not stand in for a paid run: a replay of
 the recorded answers held none of the requests those three tasks make (0 of 60, 26 and 114
@@ -863,8 +863,11 @@ dropped. The live pass asked about 589 pages: 558 answers held, 31 did not pass 
 it paid $0.68. That pass's recording is kept in the cache, not in a run folder
 (`<cache>/bench/page-order-answers.jsonl`), so a replay names it: `--model-order --order-answers
 <cache>/bench/page-order-answers.jsonl` with a new `--run-dir`. Replayed so at 0.5.24 and 0.5.25
-(0 missed, $0), every score is the same as at 0.5.23. The record is
-`data/eval/parsing-bench-olmocr.json` (made at 0.5.25).
+(0 missed, $0), every score is the same as at 0.5.23, and at 0.5.26 too (1 missed). At 0.5.27
+10 page-order requests had no recorded answer (the page listing changed), and were asked live ($0.017):
+multi-column 77.4 (548 of 708 checks against 549) and headers and footers 83.9 (530 of 632
+against 531), the rest the same. The record is `data/eval/parsing-bench-olmocr.json` (made at
+0.5.27).
 
 | olmOCR-Bench, 0.5.23 | Multi-column | Headers, footers | Tiny text | Tables | Baseline |
 |---|---|---|---|---|---|
@@ -5792,6 +5795,86 @@ Cost per page on this box (441 pages; the pipeline's 954 pages of whole files, r
 answers, so no model time): Docling 2.3 s (CPU, 6 threads, a loaded box; 3.4 GB peak), MinerU
 2.0 s (GPU, 4 GB card; about 3.2 GB peak in one cold run), Marker 0.9 s (GPU; 1.3 GB peak),
 pipeline 1.9 s (0.9 GB peak).
+
+## The release of 2026-12-03 (pipeline 0.5.27)
+
+Pipeline 0.5.27 reads a formula that an OpenStax PDF draws as filled outlines as one inline or
+display equation (its glyphs were list bullets, figures or nothing), lets the model's page order
+name a block's kind, writes the sections of a file that starts inside a chapter at one depth,
+makes a paragraph the student page lost into a decision (`text_not_on_page`), and scores reading
+order by version 8 of the scorer (CHANGELOG, 0.5.27). The production profile is unchanged
+(`4e6db211ccc1`). Two things about the recordings came first. The `layout-dev-1` page-order
+recording held 1,346 refusals that no provider gave (no tokens, no cost), replayed as refusals,
+so the 0.5.26 dev record laid the model's order over 271 of 933 pages; an answers file now
+neither keeps nor replays such a row, and the set was recorded again live (929 of 940 pages
+applied, $0.92 of a $4.00 cap). The gold pages had their answers all along: they read the same
+before and after (227 of 267 right by version 8). So the pipeline row of the open-parser comparison above, made from the
+same recording, stands. Every committed record was made on a clean
+tree at `fe761046`, the source that ships; the later commits are records and docs.
+
+- **Reading order, development.** `data/eval/order-layout-dev-1.json`, every gold page scored
+  (2 page-type stops on the work budget, as at 0.5.26). By version 7: 218 of 267 pages right
+  (81.6% [76.6, 85.8]; 0.5.26: 213) and 170 faultless (63.7% [57.7, 69.2]; 159); heading levels
+  right 258 of 338 (251); blocks lost in the page a student is given 47 (55). By version 8: 227
+  (85.0% [80.2, 88.8]) and 177 (66.3% [60.4, 71.7]), 39 lost, 36 of 60 documents with every gold
+  page right.
+- **Reading order, corpus.** `data/eval/order-corpus.json`: 56 of 68 pages right by version 7
+  (57), 38 faultless (38). r16 page 2 is no longer right; on 0.5.26's code with the corpus
+  recording as it is now (727 answers; 627 at 0.5.26) it reads the same, so the code did not
+  make it wrong: the model's order cuts a block there.
+- **Decisions.** `data/eval/burden-corpus.json`: 152 required decisions on 124 pages of 49
+  uploads (93 at 0.5.26), 1.23 a page (0.75). All of the change is r16, 12 to 71; each of the
+  other 48 uploads asks for what it did. r16 is an OpenStax chapter end whose formulas are drawn
+  as outlines: they were lost before and are picture equations now, and a picture equation is
+  always a decision (`equation.no_text_layer`: 66 of the 152, 1 at 0.5.26). This is the price of keeping them
+  until a check can trust a reading of a picture (below).
+- **Equations.** On the 12 development papers (`dbg_eq.py`, seeded as at 0.5.26, $0 but for 3
+  inline formulas of one paper whose crops changed, asked again for $0.0009 and read the same):
+  every figure as at 0.5.26, 882 of 999 paired right and accepted, 5 wrong and accepted, 36
+  pairing misses.
+- **Lost text.** Gold blocks the elements hold and the student page loses, on the 10 textbooks
+  of `layout-dev-1` (`lost_probe.py`, answers replayed): 20 at 0.5.26, 12 now.
+- **Headings, local tables and olmOCR-Bench.** Headings and local tables: every score as at
+  0.5.26. olmOCR-Bench: 10 page-order requests had no recorded answer and were asked ($0.017);
+  multi-column 77.4 (77.5), headers and footers 83.9 (84.0), the rest the same.
+- **The held-out runs.** Once each, on `fe761046` (`eval order --set layout-heldout-N
+  --for-release --model-order --live`, caps $1.60 and $3.50). On each set 26 page orders had no
+  usable answer and kept the rules' order. The logs give $0.89 and $0.91 at recorded prices for
+  the page orders and do not split what this run paid from what it replayed, so at most $1.80.
+
+  | In the page a student is given, version 7 | `layout-heldout-1` 0.5.27 | 0.5.26 | `layout-heldout-2` 0.5.27 | 0.5.26 |
+  |---|---|---|---|---|
+  | pages right | 191 of 247 | 187 | 134 of 174 | 130 |
+  | pages with no fault | 143 | 138 | 88 | 85 |
+  | documents with every gold page right | 19 of 49 | 16 | 21 of 44 | 20 |
+  | pages with furniture read aloud | 13 | 13 | 4 | 4 |
+  | pages with a block cut | 32 | 37 | 31 | 31 |
+  | pages with blocks run together | 29 | 28 | 30 | 31 |
+  | blocks lost | 162 | 170 | 32 | 65 |
+  | heading levels right | | | 190 of 282 | 174 |
+
+  `layout-heldout-1`: pages right 77.3% [71.7, 82.1], faultless 57.9% [51.7, 63.9], documents
+  38.8% [26.4, 52.8]. `layout-heldout-2`: pages right 77.0% [70.2, 82.6], faultless 50.6%
+  [43.2, 57.9], documents 47.7% [33.8, 62.1], heading levels 67.4% [61.7, 72.6] (61.7% [55.9,
+  67.2] at 0.5.26). By version 8: 192 and 146 of 247, 134 and 90 of 174. `eval ledger
+  --for-release` passed: every figure of the first set meets its bar (at most 60 pages not
+  right: 56; at least 16 documents: 19; at most 13 pages with furniture: 13, no slack). The
+  bars are not moved. The second set again has no bar: on one document two steps stopped on
+  their work budget (none on a time limit), as at 0.5.26.
+
+**Open after this release.** Decisions grow where formulas are pictures with no text layer:
+the next step is a check that draws the model's reading and compares it with the picture, so
+that a reading that matches need not be a decision. Block cutting and merging is where open
+layout models read better than our rules (the open-parser comparison above; r16 page 2), and is
+the next layout step to give a model with a check. `layout-heldout-2` still owes its first bars
+(the page-type stop on a work budget, as at 0.5.26).
+
+**What these numbers do not show.** Both held-out sets moved by four pages right, inside the
+intervals of one sample: 0.5.27 reads no fewer of them right, which is what the bars ask; it
+is no measured gain. The development figures are of the pages the rules and prompts were
+shaped on. The decision count rose for a reason that is a gain for a reader (formulas that
+were lost are there) and a cost for the person checking. No page of either held-out set was
+looked at.
 
 ## What the numbers do not show
 

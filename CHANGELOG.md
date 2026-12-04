@@ -1,5 +1,53 @@
 # Changelog
 
+## Pipeline 0.5.27, render 11 (2026-12-03)
+
+- `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is
+  unchanged (`4e6db211ccc1`). In this release (the entries below): a formula that an OpenStax
+  PDF draws as filled outlines is read as one inline or display equation, where its glyphs were
+  list bullets, figures or nothing; the model's page order names a block's kind (heading, list
+  item, caption, footnote, paragraph); a file that starts inside a chapter writes its sections
+  at one depth; a paragraph that the student page lost becomes a decision
+  (`text_not_on_page`); a page the page-order step did not reach, or whose answer failed its
+  check, says so; a dead attempt's cleanup releases only its own spend holds (migration
+  `b7f3d9a2e418`); the page order's second prompt is removed; an answers file no longer replays
+  a refusal no provider gave; the reading-order scorer is version 8.
+- Held-out, scored once on the release source (`fe761046`, model page order live, caps $1.60
+  and $3.50), in the page a student is given, by version 7 of the scorer (the bars'):
+  `layout-heldout-1` 191 of 247 pages right (77.3%, 95% interval 71.7 to 82.1; 0.5.26: 187),
+  143 with no fault (57.9%, 51.7 to 63.9; 138), 19 of 49 documents with every gold page right
+  (16), furniture read on 13 pages (13), a block cut on 32 pages (37), blocks run together on 29
+  (28), blocks lost 162 (170); `layout-heldout-2` 134 of 174 (77.0%, 70.2 to 82.6; 130), 88 with
+  no fault (50.6%, 43.2 to 57.9; 85), 21 of 44 documents (20), heading levels right 190 of 282
+  (174), blocks lost 32 (65), furniture on 4 pages (4). By version 8: 192 and 146, 134 and 90.
+  `eval ledger --for-release` passed: every figure of the first set meets its bar (at most 60
+  pages not right: 56; at least 16 documents: 19; at most 13 pages with furniture: 13, no
+  slack). The bars are not moved. The second set still has no bar: on one document two steps
+  stopped on their work budget (none on a time limit), as at 0.5.26. On each set 26 page orders
+  had no usable answer and kept the rules' order. The logs give $0.89 and $0.91 at recorded
+  prices for the two sets' page orders; how much of it was paid in this run they do not split,
+  so at most $1.80.
+- Development, answers replayed: `layout-dev-1` (60 documents, 267 gold pages) by version 7 218
+  pages right (81.6%, 76.6 to 85.8; 0.5.26: 213) and 170 faultless (63.7%, 57.7 to 69.2; 159),
+  heading levels right 258 of 338 (251); by version 8 227 (85.0%, 80.2 to 88.8) and 177 (66.3%,
+  60.4 to 71.7). The model's page order is on 929 of 940 pages (271 of 933 at 0.5.26, see the
+  answers-file entry; the dev recording was made again live, $0.92). Corpus: 56 of 68 pages
+  right by version 7 (57); r16 page 2 is no longer right, and it reads the same on 0.5.26's code
+  with today's recorded answers (the corpus recording holds 727 answers, 627 at 0.5.26): the
+  model's order cuts a block there. Decisions on the corpus: 152 on 124 pages of 49 uploads
+  (93); r16 goes from 12 to 71 and the other 48 uploads ask for the same 81. r16's formulas
+  drawn as outlines were lost before; each is now a picture equation, and a picture equation is
+  always a decision (`equation.no_text_layer`), so the count is the price of keeping them.
+  Equations on the 12 development papers (replay; 3 inline formulas of one paper whose crops
+  changed were asked again, $0.0009, and read the same): every figure as at 0.5.26 (882 of 999
+  paired right and accepted, 5 wrong and accepted, 36 pairing misses).
+  Lost text on the 10 textbooks of `layout-dev-1` (gold blocks the elements hold and the student
+  page loses, `lost_probe.py`): 20 at 0.5.26, 12 now. Headings and local tables: every score as
+  at 0.5.26. olmOCR-Bench (model order; the 10 pages with no recorded answer asked, $0.017):
+  multi-column 77.4 (77.5; 548 of 708 checks against 549), headers and footers 83.9 (84.0), tiny
+  text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
+  release of 2026-12-03 (pipeline 0.5.27)".
+
 ## Unreleased: order scorer 8, the student page heard as a browser shows it
 
 - The reading-order scorer joined the text nodes of a block with a space, so inline markup split
@@ -15,7 +63,7 @@
   21 to 17 broken blocks; no page is made wrong, and the elements and the 31 pages with blocks
   run together are unchanged. The earlier probe's "about 10" artifacts were 8.
 
-## Unreleased
+## Unreleased: formulas drawn as outlines read as one, the model's page order names a block's kind
 
 - A file that starts inside a chapter writes its sections at one depth. When the outline has
   several top-level headings and the first is the H1 (the document's title), the other
@@ -155,6 +203,7 @@
   named 587 headings (3 failed the length check), 454 list items with a printed marker and
   1,786 without one, and 23 captions the rules had not taken (11 attached to a figure, 12 left
   as paragraphs). Rules left in place: every one of them still reads the pages with no answer.
+
 ## Unreleased: the conservation check, text the pipeline holds and the page lacks
 
 - A $0 check runs in production after the page is drawn, on PDF conversions
@@ -192,6 +241,35 @@
   both times; the replay answered every request it was asked (0 missed) and the two reports are
   identical.
 
+## Unreleased: a dead attempt's cleanup releases only its own spend holds
+
+- A spend hold records the attempt that made it (`spend_holds.attempt`, the claim's attempt
+  number that already fences the result write), and every release by job names the attempt:
+  `DbSpendGuard.release_holds(attempts={job id: attempt})`. Before, an attempt that overran its
+  lease was requeued and a new attempt claimed the job; the old attempt's late cleanup (and the
+  requeue's own release, when a claim followed fast) then deleted the new attempt's holds by job
+  id, so the day's held total fell while those calls were still in flight and the daily cap could
+  be over-committed for a while. A hold made by a re-read has no attempt and is released by age
+  only. One additive migration (`b7f3d9a2e418`, nullable column); holds that exist when it runs
+  have no attempt and are released by age, as before. No pipeline output changes.
+
+## Unreleased: a page the page-order step did not reach says so on the job page
+
+- When the budget runs out during the model's page order, the pages it had not answered keep
+  the rules' order, as before, but the result now says which: the notice `page_order_stopped`
+  (one for each such page, "Worth a look", never a decision) links each page to its review, and
+  `DocumentResult.page_order.stopped_pages` lists them. Before, nothing on the job page showed it
+  and the document exported as ready: the job's outcome reads the element pass's stop, not this
+  step's. A document where the step ran to the end is unchanged. No request and no prompt
+  changes; a document whose page-order step was stopped gains notices.
+- A page whose answer failed its check (an item number the page does not have, a number named
+  twice, none named, too much text as furniture), whose call failed, or whose image could not
+  be made also keeps the rules' order, as before, and now gets the notice
+  `page_order_unchecked` the same way
+  (`page_order.unchecked_pages`). On the first held-out layout set 26 of 1,013 pages asked
+  failed the check at the 0.5.23 switch (docs/layout.md, "the second pass"), so about 1 page in
+  40 gains this notice.
+
 ## Pipeline 0.5.26, render 11 (2026-12-01)
 
 - `PIPELINE_VERSION` is 0.5.26 and `RENDER_VERSION` stays 11. A shaded textbook box of
@@ -227,35 +305,6 @@
   tables reports and olmOCR-Bench (model order replayed; 1 answer of 558 missed, on a page whose
   request changed) are unchanged. [docs/eval.md](docs/eval.md) "The release of 2026-12-01
   (pipeline 0.5.26)".
-
-## Unreleased: a dead attempt's cleanup releases only its own spend holds
-
-- A spend hold records the attempt that made it (`spend_holds.attempt`, the claim's attempt
-  number that already fences the result write), and every release by job names the attempt:
-  `DbSpendGuard.release_holds(attempts={job id: attempt})`. Before, an attempt that overran its
-  lease was requeued and a new attempt claimed the job; the old attempt's late cleanup (and the
-  requeue's own release, when a claim followed fast) then deleted the new attempt's holds by job
-  id, so the day's held total fell while those calls were still in flight and the daily cap could
-  be over-committed for a while. A hold made by a re-read has no attempt and is released by age
-  only. One additive migration (`b7f3d9a2e418`, nullable column); holds that exist when it runs
-  have no attempt and are released by age, as before. No pipeline output changes.
-
-## Unreleased: a page the page-order step did not reach says so on the job page
-
-- When the budget runs out during the model's page order, the pages it had not answered keep
-  the rules' order, as before, but the result now says which: the notice `page_order_stopped`
-  (one for each such page, "Worth a look", never a decision) links each page to its review, and
-  `DocumentResult.page_order.stopped_pages` lists them. Before, nothing on the job page showed it
-  and the document exported as ready: the job's outcome reads the element pass's stop, not this
-  step's. A document where the step ran to the end is unchanged. No request and no prompt
-  changes; a document whose page-order step was stopped gains notices.
-- A page whose answer failed its check (an item number the page does not have, a number named
-  twice, none named, too much text as furniture), whose call failed, or whose image could not
-  be made also keeps the rules' order, as before, and now gets the notice
-  `page_order_unchecked` the same way
-  (`page_order.unchecked_pages`). On the first held-out layout set 26 of 1,013 pages asked
-  failed the check at the 0.5.23 switch (docs/layout.md, "the second pass"), so about 1 page in
-  40 gains this notice.
 
 ## Unreleased: release bars under the current scorer, and a bar for each held-out set
 
