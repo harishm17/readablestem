@@ -67,12 +67,15 @@
   elements were called complete with marks missing (two digits of a display, a small mark of an
   inline formula); they are now incomplete and keep their decision.
 - Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation
-  decisions 1121 to 487, on outlined elements 727 to 94 (`no_text_layer` 746 to 43, 21 of them
-  outlined); first equation requests with no recorded answer 0; 30 second readings have none
-  (listed, none made). Typed-only elements' glyphs and keys are unchanged on all of
-  `layout-dev-1` (11,427 elements). Mutations of accepted readings (7,173): changed digit or
-  letter 100%, Latin to Greek or look-alike letter 100% (no look-alike swap passes), flipped sign
-  98.8%, dropped sign 99.2%, dropped superscript 93.8%.
+  decisions 1121 to 477, on outlined elements 727 to 84 (`no_text_layer` 746 to 45, 23 of them
+  outlined; sign mismatches 5); first equation requests with no recorded answer 0; 28 second
+  readings have none (listed, none made), and where one is missing the first reading's failed
+  checks stand. Of 100 readings marked by eye (seed 1303), the one wrong reading is caught; 10
+  of the 99 right readings need review (95% interval 6% to 18%: 5 incomplete decodes, a typed label the box took in, a bold italic
+  letter the reading sets bold, 3 with no recorded second reading). Typed-only elements' glyphs
+  and keys are unchanged on all of `layout-dev-1` (11,427 elements). Mutations of accepted
+  readings (7,178): changed digit or letter 100%, Latin to Greek or look-alike letter 100% (no
+  look-alike swap passes), flipped sign 98.8%, dropped sign 99.2%, dropped superscript 93.8%.
 
 ## Unreleased: order scorer 8, the student page heard as a browser shows it
 
