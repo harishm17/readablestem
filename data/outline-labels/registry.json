@@ -1,0 +1,193 @@
+{
+ "format": "outline-label-registry-1",
+ "purpose": "private label set for the outline decode (wave 14); only this file is in git",
+ "seed": "wave14-labels|1404",
+ "rule": {
+  "chapters": "ranked by SHA-256 of 'wave14-labels|1404|<book>|<chapter>'; one that is a development set's, used by an earlier set, possibly sealed, or whose word 8-grams overlap used sections by more than 20% is skipped",
+  "labels": "40 per book, by SHA-256 of 'wave14-labels|1404|<book>|<section>|<formula index>', among formulas with at least 2 drawn characters that the PDF's text layer does not hold at their place"
+ },
+ "licence_note": "OpenStax books, CC BY-NC-SA 4.0 (the live licence read in the archive and the CMS). The set is private: a measurement, never published or committed.",
+ "books": {
+  "introductory-statistics-2e": {
+   "title": "Introductory Statistics 2e",
+   "licence": "Creative Commons Attribution-NonCommercial-ShareAlike License",
+   "licence_url": "http://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "archive_version": "20260604.144757",
+   "book_version": "1f6a358",
+   "chapters": [
+    11
+   ],
+   "chapters_wanted": 2,
+   "chapters_in_book": 13,
+   "chapters_skipped_before": {
+    "used": 9,
+    "development_set": 2,
+    "overlap": 1
+   },
+   "web_pages": 17,
+   "pdf": {
+    "url": "https://assets.openstax.org/oscms-prodcms/media/documents/introductory-statistics-2e_-_WEB.pdf",
+    "last_modified": "Tue, 21 Apr 2026 16:50:52 GMT",
+    "etag": "\"29e7ea6a8a9ab5ce84071d2344613474-3\"",
+    "bytes": 23503369,
+    "sha256": "a79a953b75e570030c74ea6f700b8bd70f41dc8c01bf4e9618e6a0adba3a382a"
+   },
+   "pdf_pages_cut": 46,
+   "formulas": {
+    "judged": 35,
+    "candidates": 33,
+    "typed": 2,
+    "formulas_in_sections": 41
+   },
+   "labels": {
+    "total": 33,
+    "inline": 24,
+    "display": 9
+   }
+  },
+  "university-physics-volume-2": {
+   "title": "University Physics Volume 2",
+   "licence": "Creative Commons Attribution-NonCommercial-ShareAlike License",
+   "licence_url": "http://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "archive_version": "20260604.144757",
+   "book_version": "d0ed34a",
+   "chapters": [
+    7,
+    5
+   ],
+   "chapters_wanted": 2,
+   "chapters_in_book": 16,
+   "chapters_skipped_before": {},
+   "web_pages": 28,
+   "pdf": {
+    "url": "https://assets.openstax.org/oscms-prodcms/media/documents/university-physics-volume-2_-_WEB.pdf",
+    "last_modified": "Mon, 27 Apr 2026 20:50:59 GMT",
+    "etag": "\"3cfd6930856fae2e46ad06cc38e14098-8\"",
+    "bytes": 63815745,
+    "sha256": "3f5d8d0e38ba663c84a036b54cf6087bc2836adca553cb7849f2c0e85e97a445"
+   },
+   "pdf_pages_cut": 104,
+   "formulas": {
+    "judged": 933,
+    "candidates": 894,
+    "too_short": 33,
+    "typed": 6,
+    "formulas_in_sections": 938
+   },
+   "labels": {
+    "total": 40,
+    "inline": 33,
+    "display": 7
+   }
+  },
+  "principles-data-science": {
+   "title": "Principles of Data Science",
+   "licence": "Creative Commons Attribution-NonCommercial-ShareAlike License",
+   "licence_url": "http://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "archive_version": "20260604.144757",
+   "book_version": "6551843",
+   "chapters": [
+    8,
+    3
+   ],
+   "chapters_wanted": 2,
+   "chapters_in_book": 10,
+   "chapters_skipped_before": {
+    "development_set": 1
+   },
+   "web_pages": 18,
+   "pdf": {
+    "url": "https://assets.openstax.org/oscms-prodcms/media/documents/Principles-of-Data-Science-WEB.pdf",
+    "last_modified": "Tue, 21 Apr 2026 19:57:54 GMT",
+    "etag": "\"2a9fad2866f20f0cb699c4b831946d50-5\"",
+    "bytes": 37337845,
+    "sha256": "6b47205459a2f4e25a2b2a86369e674a26a5ae566a4cc428dd31047670692398"
+   },
+   "pdf_pages_cut": 73,
+   "formulas": {
+    "judged": 314,
+    "candidates": 164,
+    "too_short": 149,
+    "typed": 1,
+    "formulas_in_sections": 315
+   },
+   "labels": {
+    "total": 40,
+    "inline": 23,
+    "display": 17
+   }
+  },
+  "calculus-volume-2": {
+   "title": "Calculus Volume 2",
+   "licence": "Creative Commons Attribution-NonCommercial-ShareAlike License",
+   "licence_url": "http://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "archive_version": "20260604.144757",
+   "book_version": "8dbc2ce",
+   "chapters": [
+    4
+   ],
+   "chapters_wanted": 1,
+   "chapters_in_book": 7,
+   "chapters_skipped_before": {},
+   "web_pages": 10,
+   "pdf": {
+    "url": "https://assets.openstax.org/oscms-prodcms/media/documents/calculus-volume-2_-_WEB.pdf",
+    "last_modified": "Tue, 21 Apr 2026 17:02:51 GMT",
+    "etag": "\"92afd1e2d71020c9932f487227ed268e-6\"",
+    "bytes": 47350759,
+    "sha256": "f6ac06038088711766e5b664a8114c8fcb0b7b88cfb38e92bbaf56ba2df43f4a"
+   },
+   "pdf_pages_cut": 62,
+   "formulas": {
+    "judged": 1665,
+    "candidates": 1414,
+    "too_short": 231,
+    "typed": 20,
+    "formulas_in_sections": 1689
+   },
+   "labels": {
+    "total": 40,
+    "inline": 38,
+    "display": 2
+   }
+  },
+  "college-physics-2e": {
+   "title": "College Physics 2e",
+   "licence": "Creative Commons Attribution-NonCommercial-ShareAlike License",
+   "licence_url": "http://creativecommons.org/licenses/by-nc-sa/4.0/",
+   "archive_version": "20260604.144757",
+   "book_version": "fd1b25d",
+   "chapters": [
+    1
+   ],
+   "chapters_wanted": 1,
+   "chapters_in_book": 34,
+   "chapters_skipped_before": {
+    "used": 1
+   },
+   "web_pages": 9,
+   "pdf": {
+    "url": "https://assets.openstax.org/oscms-prodcms/media/documents/college-physics-2e_-_WEB.pdf",
+    "last_modified": "Wed, 22 Apr 2026 00:29:56 GMT",
+    "etag": "\"4674977c2d52eae2be33a06cc684c7b4-32\"",
+    "bytes": 263463256,
+    "sha256": "a052d9fae2a90e135a74d70c001a78bb49b83280be58191e108d5de577699bb6"
+   },
+   "pdf_pages_cut": 31,
+   "formulas": {
+    "judged": 205,
+    "candidates": 193,
+    "typed": 2,
+    "too_short": 10,
+    "formulas_in_sections": 209
+   },
+   "labels": {
+    "total": 40,
+    "inline": 18,
+    "display": 22
+   }
+  }
+ },
+ "labels_sha256": "996ede1da227379367ad456604518c8a5bdfad74e735785f06a26b4c9fb0416d",
+ "labels_total": 193
+}

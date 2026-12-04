@@ -59,6 +59,12 @@ SECTION_MIN_SHARE = 0.5
 # Matched prose of a page more than this many words from the rest of its matches is a repeated
 # phrase elsewhere in the section, not the page.
 PAGE_GAP = 200
+# A page the sections cover (this share of its prose 3-grams occur in them, the coverage
+# `build_openstax.py` asks of a kept page) has a web formula for every formula it draws.
+COVERED_SHARE = 0.8
+# Prose words around a page's span still read as its words when the test of "outlined" looks for a
+# formula's place.
+WINDOW_PAD = 5
 
 
 def _local(tag: object) -> str:
@@ -675,3 +681,67 @@ def symbol_difference(formulas: Sequence[Formula], elements: Sequence[ElementCha
     label = "".join(c for f in formulas for c, _s, _k in f.chars())
     decoded = "".join(d.c for e in elements for d in e.chars if d.c is not None)
     return symbol_bag(label) != symbol_bag(decoded)
+
+
+# ------------------------------------------------------- which formulas the PDF draws as outlines
+
+TYPED_SHARE = 0.7  # of a formula's letters and digits the text layer must hold, at its place
+
+
+def _alnum(formula: Formula) -> Counter[str]:
+    return Counter(c.lower() for c, _style, _kind in formula.chars() if c.isalnum())
+
+
+def drawn_as_outlines(
+    page_words: Sequence[Sequence[str]],
+    spans: dict[int, list[PageSpan]],
+    stream: dict[str, Sequence[str]],
+    positions: dict[str, Sequence[int]],
+    formulas: dict[str, Sequence[Formula]],
+) -> dict[tuple[str, int], tuple[int, bool]]:
+    """The test of "drawn as outlines" that needs no decode, only the PDF's text layer and the web
+    edition: a formula the PDF types has its letters and digits in the text layer, between the two
+    prose words it stands between; one the PDF draws as outlines leaves a gap there.
+
+    For each page and each section it holds, the page's words are matched to the section's prose
+    words (`difflib`); a formula's place is the run of page words between the matched prose words
+    on each side of it (`positions`), and the formulas that share a run take its characters in
+    document order. A formula is typed when at least `TYPED_SHARE` of its letters and digits are
+    found in what remains of the run. A formula with no letter or digit (a bare sign) is not
+    judged. Returns `{(section, index): (page, typed)}`; a formula on two pages gets the first."""
+    import difflib
+
+    out: dict[tuple[str, int], tuple[int, bool]] = {}
+    for page, found in sorted(spans.items()):
+        if found[0].coverage < COVERED_SHARE:
+            continue
+        for span in found:
+            words = stream[span.section]
+            lo = max(span.first_word - WINDOW_PAD, 0)
+            hi = min(span.last_word + WINDOW_PAD, len(words))
+            matcher = difflib.SequenceMatcher(None, words[lo:hi], page_words[page], autojunk=False)
+            at = {a + t: b + t for a, b, n in matcher.get_matching_blocks() for t in range(n)}
+            matched = sorted(at)
+            runs: dict[tuple[int, int], list[int]] = {}
+            for index, position in enumerate(positions[span.section]):
+                if not lo <= position <= hi:
+                    continue
+                here = position - lo
+                before = max((k for k in matched if k < here), default=None)
+                after = min((k for k in matched if k >= here), default=None)
+                start = at[before] if before is not None else -1
+                end = at[after] if after is not None else len(page_words[page])
+                runs.setdefault((start, end), []).append(index)
+            for (start, end), indices in runs.items():
+                free = Counter("".join(page_words[page][start + 1 : end]))
+                for index in indices:
+                    need = _alnum(formulas[span.section][index])
+                    total = sum(need.values())
+                    if not total:
+                        continue
+                    held = {c: min(n, free[c]) for c, n in need.items()}
+                    typed = sum(held.values()) >= TYPED_SHARE * total
+                    if typed:
+                        free.subtract(held)
+                    out.setdefault((span.section, index), (page, typed))
+    return out
