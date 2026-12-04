@@ -232,7 +232,8 @@ class ElementChars:
     JSON, per document: a list of `{"page", "id", "order", "display", "complete", "chars"}` with
     `page` counted from 0, `order` the reading-order index within the document, `display` "inline"
     or "display" ("block" is read as "display"), and `chars` a list of `{"c", "cls", "members",
-    "style", "typed"}` (`c` null for a refused mark)."""
+    "style", "typed"}` (`c` null for a refused mark); optionally `place`, the top edge of the box
+    as a share of the page's height (from 0 at the top), which breaks ties in the alignment."""
 
     document: str
     page: int
@@ -241,6 +242,7 @@ class ElementChars:
     display: str
     complete: bool
     chars: tuple[DecodedChar, ...]
+    place: float | None = None  # the box's top edge as a share of the page's height, if known
 
 
 def load_elements(path: Path) -> dict[str, list[ElementChars]]:
@@ -258,6 +260,7 @@ def load_elements(path: Path) -> dict[str, list[ElementChars]]:
                 order=int(row["order"]),
                 display="inline" if row["display"] == "inline" else "display",
                 complete=bool(row.get("complete", True)),
+                place=row.get("place"),
                 chars=tuple(
                     DecodedChar(
                         c=ch.get("c"),
@@ -292,38 +295,43 @@ def _key(ch: str, accent: bool = False) -> str:
     return _SAME_GLYPH.get(folded, folded)
 
 
-def _label_bag(formulas: Iterable[Formula]) -> Counter[str]:
-    return Counter(_key(c, k == "accent") for f in formulas for c, _s, k in f.chars())
+def _label_seq(formulas: Iterable[Formula]) -> list[str]:
+    """The label's characters in document order, each as the comparison reads it (`_key`)."""
+    return [_key(c, k == "accent") for f in formulas for c, _s, k in f.chars()]
 
 
-def _element_bag(elements: Iterable[ElementChars]) -> tuple[Counter[str], int]:
-    bag: Counter[str] = Counter()
-    refused = 0
-    for e in elements:
-        for d in e.chars:
-            if d.c is None:
-                refused += 1
+def _element_seq(elements: Iterable[ElementChars]) -> list[str | None]:
+    """The decode's characters in the order the elements give them, a refused mark as None."""
+    return [None if d.c is None else d.c for e in elements for d in e.chars]
+
+
+def _same(label: str, decoded: str | None) -> bool:
+    """One label character against one decoded one: equal as the comparison reads them, a vector's
+    arrow (drawn over its letter) the label's accent, a refused mark any character."""
+    return decoded is None or label == _key(decoded) or label == _key(decoded, True)
+
+
+def ordered_overlap(label: Sequence[str], decoded: Sequence[str | None]) -> tuple[int, int]:
+    """(characters the two sequences share in order, characters they do not): the longest common
+    subsequence of the label's characters and the decode's, a refused mark standing for any one
+    character the label has, so `y = 1/3 x + 2` is nearer `y = 1/3 x + 2` than `y = 1/2 x - 3`,
+    which the multiset of characters cannot say."""
+    previous = [0] * (len(decoded) + 1)
+    for ch in label:
+        current = [0]
+        for j, d in enumerate(decoded):
+            if _same(ch, d):
+                current.append(previous[j] + 1)
             else:
-                bag[_key(d.c)] += 1
-    return bag, refused
+                current.append(max(previous[j + 1], current[j]))
+        previous = current
+    common = previous[-1]
+    return common, len(label) + len(decoded) - 2 * common
 
 
-def overlap(label: Counter[str], decoded: Counter[str], refused: int = 0) -> tuple[int, int]:
-    """(characters the two share, characters they do not) of two multisets. A refused mark stands
-    for any one character the other side has and this side lacks."""
-    common = sum((label & decoded).values())
-    # A vector's arrow, drawn over its letter, is read as the arrow: it is the label's accent.
-    left_label, left_decoded = label - decoded, decoded - label
-    for ch in list(left_decoded):
-        accent = _key(ch, True)
-        if accent != ch and accent in left_label:
-            n = min(left_label[accent], left_decoded[ch])
-            left_label[accent] -= n
-            common += n
-    spare = sum(left_label.values())
-    common += min(refused, spare)
-    total = sum(label.values()) + sum(decoded.values()) + refused
-    return common, total - 2 * common
+# Weight of the page-position tie-break against a character of reward (rewards are multiples of
+# a half, so it only decides between pairings whose rewards are equal).
+POSITION_WEIGHT = 0.01
 
 
 # ------------------------------------------------------------------------------- alignment
@@ -355,17 +363,31 @@ def align(
     A pair is one formula and one element, one formula and up to `MAX_MERGE` consecutive elements,
     or one element and up to `MAX_MERGE` consecutive formulas, made only at `MIN_SIMILARITY`. The
     set of non-crossing pairs with the highest total reward is found by dynamic programming; a
-    pair's reward is the characters its two sides share less half of those they do not, so a merge
-    that only adds characters of one side is worse than leaving that side unpaired."""
+    pair's reward is the characters its two sides share, in order (`ordered_overlap`), less half of
+    those they do not, so a merge that only adds characters of one side is worse than leaving that
+    side unpaired. Between pairings of equal reward the one whose pairs lie nearest each other on
+    the page wins: an element's place in its page's window (`ElementChars.place` down the window of
+    formula indices) against the formula's index, `POSITION_WEIGHT` of a character at most."""
     n, m = len(formulas), len(elements)
-    fbags = [_label_bag([f]) for f in formulas]
-    ebags = [_element_bag([e]) for e in elements]
+    fseqs = [_label_seq([f]) for f in formulas]
+    eseqs = [_element_seq([e]) for e in elements]
 
     def eligible(i: int, j: int) -> bool:
         if windows is None:
             return True
         lo, hi = windows[j]
         return lo - WINDOW_SLACK <= i <= hi + WINDOW_SLACK
+
+    def apart_from(i: int, j: int) -> float:
+        """How far formula i is from where element j stands in its page's window, as a share of
+        the window (0 when the element has no place or the window is empty)."""
+        place = elements[j].place
+        if windows is None or place is None:
+            return 0.0
+        lo, hi = windows[j]
+        if hi < lo:
+            return 0.0
+        return min(1.0, abs(i - (lo + place * (hi - lo))) / (hi - lo + 1))
 
     cache: dict[tuple[tuple[int, ...], tuple[int, ...]], tuple[float, float]] = {}
 
@@ -376,17 +398,15 @@ def align(
             if not all(eligible(i, j) for i in fs for j in es):
                 got = (0.0, 0.0)
             else:
-                label: Counter[str] = Counter()
-                for i in fs:
-                    label += fbags[i]
-                decoded: Counter[str] = Counter()
-                refused = 0
-                for j in es:
-                    decoded += ebags[j][0]
-                    refused += ebags[j][1]
-                common, apart = overlap(label, decoded, refused)
+                label = [c for i in fs for c in fseqs[i]]
+                decoded = [c for j in es for c in eseqs[j]]
+                common, apart = ordered_overlap(label, decoded)
                 total = 2 * common + apart
-                got = (2 * common / total if total else 0.0, common - 0.5 * apart)
+                gap = sum(apart_from(i, j) for i in fs for j in es) / (len(fs) * len(es))
+                got = (
+                    2 * common / total if total else 0.0,
+                    common - 0.5 * apart - POSITION_WEIGHT * gap,
+                )
             cache[(fs, es)] = got
         return got
 

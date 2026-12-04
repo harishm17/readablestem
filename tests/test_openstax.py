@@ -8,7 +8,14 @@ from pathlib import Path
 import pytest
 
 from readablestem.eval.equations import canonical
-from readablestem.eval.outline_labels import extract_formulas
+from readablestem.eval.outline_labels import (
+    DecodedChar,
+    ElementChars,
+    Formula,
+    Token,
+    align,
+    extract_formulas,
+)
 from readablestem.gold import openstax
 from readablestem.gold.openstax import (
     LicenseError,
@@ -155,6 +162,20 @@ def test_outline_label_extraction_normalises_the_web_mathml():
         ("r", "mi"),
         ("N", "mtext"),
     ]
+
+
+def test_outline_label_alignment_pairs_the_formula_in_the_elements_order():
+    """Two formulas with the same characters in another order are not the same: the element
+    `2+1` pairs with the formula `2+1`, not with `1+2` that comes first."""
+
+    def formula(index: int, text: str) -> Formula:
+        return Formula(index, "inline", tuple(Token("mn", c, None) for c in text), ())
+
+    element = ElementChars(
+        "doc", 0, "0:1,1,2,2", 0, "inline", True, tuple(DecodedChar(c) for c in "2+1")
+    )
+    result = align([formula(0, "1+2"), formula(1, "2+1")], [element])
+    assert [(p.formulas, p.elements) for p in result.pairs] == [((1,), (0,))]
 
 
 # ------------------------------------------------------------------- license / pages
