@@ -983,6 +983,7 @@ NOTICE_CODES = frozenset(
         "attachments_not_converted",  # files attached to the PDF, not converted
         "option_labels",  # answer options (A, B, C) that run together in one paragraph or item
         "rtl_text",  # right-to-left words, in the order the PDF gives them
+        "text_not_on_page",  # a paragraph or list item whose words the finished page lacks
         # Hidden text and page types (pipeline.page_type, docs/layout.md "Hidden text
         # and page types"). The first four have a decision: the page's (or region's)
         # FAILED figure fix with the same reason, grouped by reason.
@@ -1020,6 +1021,12 @@ NOTICE_CODES = frozenset(
         # no reading for some equations: `count` of them, one notice for the document.
         "second_reader_unavailable",
         "second_reader_budget",
+        # A page the model's page order did not reach because the document's budget ran out:
+        # the rules' order stands for it (`page_order.notices`).
+        "page_order_stopped",
+        # ... or whose answer failed its check, whose call failed or whose image could not be
+        # made: the rules' order stands.
+        "page_order_unchecked",
         # LaTeX source: text LaTeXML could not read (an unknown command), kept as written.
         "source_error",
         # LaTeX source: LaTeX errors the reader could not tie to a place in the result, and
@@ -1267,6 +1274,13 @@ class PageOrderSummary(BaseModel):
     left_out: int = 0
     bad_join: int = 0  # blocks that mixed an equation, figure or table with other items
     stopped_by: str | None = None  # a spend cap that ended the pass early
+    # The pages (0-based) the cap stopped the step before it answered: the rules read them
+    # (the notice `page_order_stopped`). Left out of the JSON when none.
+    stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # The pages (0-based) whose answer failed its check, whose call failed or whose image could
+    # not be made: the rules read them too (the notice `page_order_unchecked`). Left out of the
+    # JSON when none.
+    unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class ImagePageRecord(BaseModel):

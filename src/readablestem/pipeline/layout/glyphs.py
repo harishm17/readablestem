@@ -185,6 +185,11 @@ def glyph_style(c: _Char) -> str | None:
     return STYLE_UPRIGHT if _REGULAR_FACE.match(face) else None
 
 
+# The character a picture (an inline equation drawn as outlines or pasted as an image) is in the
+# row it stands in: one character with the picture's box (`inline_runs._equation_pictures`).
+PICTURE_CHAR = "\ufffc"
+
+
 @dataclass(frozen=True, slots=True)
 class _Char:
     c: str

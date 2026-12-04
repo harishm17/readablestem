@@ -1,3 +1,15 @@
+- **Lost text.** Gold blocks the elements hold that the student page loses, on the 10
+  textbooks of `layout-dev-1` (`lost_probe.py`, answers replayed, on the release head): 55 at
+  0.5.25, 20 now. A later look (2026-12-02) found none of the 20 lost between the elements and
+  the page. Of the 23 blocks scorer version 7 counts as lost only in the student page across the
+  60 documents, 13 are labels of a figure that the rules made the text part of, shown with no
+  description because the replay refuses the figure step; the others are words the page holds
+  that the scorer read apart. Version 8 of the scorer (wave 13) counts them: 8 blocks, all in
+  those textbooks (6 words a subscript, a superscript or a span around them split, as
+  `LiR<sub>2</sub>Cu` was heard "LiR 2 Cu", and 2 glossary entries heard as a term and a
+  description). In the page a student is given, 49 blocks are lost by version 7 and 41 by
+  version 8, against 28 in the elements both times; in the 10 textbooks 18 and 10 against 0. So
+  the probe counts figure absorption and a scorer split, not a drop at output.
 # Evaluation
 
 How ReadableSTEM measures its own output, on what data, and what the numbers leave out.
@@ -31,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.25 as of 2026-11-29; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.27 as of 2026-12-03; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -43,14 +55,14 @@ The committed development-set reports (checked against the files by `tests/test_
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-01 | 0.5.26 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-03 | 0.5.27 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
 | `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
 --require-current` refuses `pipeline X (code: Y)`). Headings and tables-local cost nothing,
-so CI's `eval-gate` job gates those two, re-made at 0.5.24. Equations, figures and document
+so CI's `eval-gate` job gates those two, re-made at 0.5.27. Equations, figures and document
 need a paid run: their latest and baseline reports are historical records of the 0.5.0
 system and no PR gate reads them. A recording could not stand in for a paid run: a replay of
 the recorded answers held none of the requests those three tasks make (0 of 60, 26 and 114
@@ -851,8 +863,11 @@ dropped. The live pass asked about 589 pages: 558 answers held, 31 did not pass 
 it paid $0.68. That pass's recording is kept in the cache, not in a run folder
 (`<cache>/bench/page-order-answers.jsonl`), so a replay names it: `--model-order --order-answers
 <cache>/bench/page-order-answers.jsonl` with a new `--run-dir`. Replayed so at 0.5.24 and 0.5.25
-(0 missed, $0), every score is the same as at 0.5.23. The record is
-`data/eval/parsing-bench-olmocr.json` (made at 0.5.25).
+(0 missed, $0), every score is the same as at 0.5.23, and at 0.5.26 too (1 missed). At 0.5.27
+10 page-order requests had no recorded answer (the page listing changed), and were asked live ($0.017):
+multi-column 77.4 (548 of 708 checks against 549) and headers and footers 83.9 (530 of 632
+against 531), the rest the same. The record is `data/eval/parsing-bench-olmocr.json` (made at
+0.5.27).
 
 | olmOCR-Bench, 0.5.23 | Multi-column | Headers, footers | Tiny text | Tables | Baseline |
 |---|---|---|---|---|---|
@@ -3147,25 +3162,53 @@ when the paragraph its next page keeps was read at the end of it (the next page'
 `moved`), in the element that holds this page's last block, which ends a sentence, with none
 of this page's own text after it. It changes no page of `layout-dev-1` or the corpus.
 
-**Version 6 stays computable for one release.** The 0.5.25 held-out run is held to bars that
-were registered under version 6. A record of `eval order` holds both: its `scorer` and
-figures are version 7's, and under `bar` (`order.BAR_VERSION`, 6) are the same run's figures
-scored by version 6, in the same shape (sources, groups, pages; a held-out set keeps totals
-and no page, for both). `render` prints version 6's totals beside version 7's, and the bar
-(`--against`) compares the figures of the version the earlier record was scored by: against
-a version 6 record it reads this record's `bar`. A record scored by any other version cannot
-be compared and exits 2. No flag is needed; each document is scored twice from one
-conversion (`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the second
-scoring once no registered bar is at version 6. The quality ledger holds an order row to its
-bar by the bar's own version: `data/eval/ledger-bars.json` records the scorer a bar was registered
-under (7 for `pages.not_right`, `pages.documents_right` and `pages.furniture` since 0.5.26, 6
-before), the row reads the
-record's figures of that version (`metrics` or `metrics.bar`). A held-out record with none is
-refused (exit 2), so a change of scorer alone cannot meet a release bar; any other record with
-none is left out of the row. `--replace-bar` and `--register-bars` write a bar under `VERSION`,
-and a row holds one bar for each held-out set: the three bars of `layout-heldout-1` were moved
-to version 7 at 0.5.26, and the second set can carry its own ("The quality ledger"). No
-registered bar is at version 6 now, so the second scoring is owed its removal.
+**Version 7 stays computable for one release.** The 0.5.26 release bars were registered under
+version 7 (`layout-heldout-1`). A record of `eval order` holds both: its `scorer` and figures
+are version 8's, and under `bar` (`order.BAR_VERSION`, 7) are the same run's figures scored by
+version 7, in the same shape (sources, groups, pages; a held-out set keeps totals and no page,
+for both). `render` prints version 7's totals beside version 8's, and the bar (`--against`)
+compares the figures of the version the earlier record was scored by: against a version 7
+record it reads this record's `bar`. A record scored by any other version cannot be compared
+and exits 2. No flag is needed; each document is scored twice from one conversion
+(`measure.order_of(..., bar=True)`). Raise `BAR_VERSION` and drop the second scoring once no
+registered bar is at version 7. The quality ledger holds an order row to its bar by the bar's
+own version: `data/eval/ledger-bars.json` records the scorer a bar was registered under (7 for
+`pages.not_right`, `pages.documents_right` and `pages.furniture` since 0.5.26, 6 before), the
+row reads the record's figures of that version (`metrics` or `metrics.bar`). A held-out record
+with none is refused (exit 2), so a change of scorer alone cannot meet a release bar; any other
+record with none is left out of the row. `--replace-bar` and `--register-bars` write a bar under
+`VERSION`, and a row holds one bar for each held-out set: the three bars of `layout-heldout-1`
+are at version 7 and stay there until they are written again from a held-out run under version 8
+at the next release ("The quality ledger"). The committed records (`data/eval/order-*.json`) are
+version 7's, with version 6 under `bar`; the next release makes them again. Version 6 is still
+reachable with `scorer=6` and is no longer written beside the current one.
+
+**Version 8 (wave 13) hears the student page as a browser shows it.** The scorer joined the
+text nodes of a block with a space, so inline markup split a word (`LiR<sub>2</sub>Cu` was
+heard "LiR 2 Cu" and did not match its gold block), and heard a definition list's term and its
+description as two elements, where the gold holds them as one block. Version 8 joins the nodes
+with no space (a line break, a cell, a block or any tag outside a line of text stands between two
+words, and the padding the formula and picture paths add on purpose stays), and hears a
+`<dd>` with the `<dt>` before it. Nothing else of the scoring changes. The elements are
+unchanged. On `layout-dev-1` (60 documents, 267 gold pages, 4,460 gold blocks; 933 page orders
+replayed from the recording, 0 missed, $0), in the page a student is given:
+
+| | version 7 | version 8 |
+|---|---|---|
+| pages right | 217 | 226 |
+| faultless | 166 | 173 |
+| documents with every gold page right | 35 of 60 | 36 |
+| blocks lost | 49 | 41 |
+| blocks cut (places; pages) | 128; 35 | 51; 29 |
+| `broken` blocks | 21 | 17 |
+| blocks run together (pages) | 31 | 31 |
+
+Nine pages become right, seven more are faultless, none is made wrong. Of the 49 blocks lost by
+version 7, 8 are heard whole by version 8 (5 split by a `<sub>` or `<sup>`, 1 by a `<span>` that
+stacks them, 2 glossary entries heard as a term and a description) and 41 are not on the page
+(the labels of figures and the index entries of `sm_index_b` among them). In the glossaries,
+81 of 85 terms have the term and the description in one gold block, none in two. The cut places
+fall by 77 because a glossary entry is no longer heard as two elements.
 
 **Why a page is not right, and heading levels (version 6).** A page's record in the order
 file keeps `found`, `lost`, `moved`, `broken`, `xjoin`, `pairs` and `pairs_ok` (neighboring
@@ -3302,6 +3345,39 @@ matcher is fixed.
 and `layout_gold.py` rebuilds all of it value for value from the kept sources. Half of it
 was scored once as a sealed half and its failing pages were then used as cases, so all of it
 is development now.
+
+The layout gold cannot see a formula that is missing from the text layer, but the PDF can, and
+`eval order` now counts with both. The gold's text is the text layer, so a sentence whose
+formula was printed as outlines is "right" with "Solve ." as its gold text. The gold does hold
+where each block stands, and the PDF holds the marks, so the formulas of a gold block are the
+groups of outlined marks that stand on the rows of its lines where its own text leaves a gap
+(`eval/formula_presence.py`, nothing of the layout step in it); the student page's block is the
+elements that hold a quarter of the block's words, and its formulas are the math they hold
+in the line (MathML, an equation not converted, any inline picture that says an equation). Per
+page and set (`formulas` in the metrics): formulas in gold, gold blocks with formulas, and of
+those blocks how many have all, some and none of their formulas in the student block
+(`fblocks_all`, `fblocks_some`, `fblocks_none`), pages with a formula missing, the masks of the
+block's text (`masked`, reported, not judged) and `out_hole` per page (an element of the student
+page that matches no gold block, where a formula placed outside its block shows up). It is a
+count of presence: it does not say the formula was read right. Only the 10 textbooks of
+`layout-dev-1` have formulas drawn this way (53 pages, 512 formulas in 240 blocks); the papers
+and the self-made files have none. Answers replayed or rules' order only, at $0, on the 267
+pages:
+
+| Textbooks of `layout-dev-1` | Blocks with all | some | none | Pages with a formula missing (of 53) | `out_hole`, replay / rules |
+|---|---|---|---|---|---|
+| Before wave 13 task 7 (`96811212`) | 44 | 14 | 182 | 47 | 179 / 121 |
+| After task 7 (`d013436b`) | 190 | 16 | 34 | 22 | 106 / 86 |
+| After the stretch definition | 214 | 8 | 18 | 13 | 82 / 74 |
+
+With the rules' order the three commits have 38, 190 and 214 blocks with all their formulas. Pages
+right with the rules' order stay at 210, 209 and 209 and faultless go 106, 106, 109. With answers
+replayed, the pages with a recorded answer that still matches fall from 187 to 165 after the
+stretch change (its page listing differs on 99 of the 947 pages of the 60 documents), so the
+rules' run is the like-for-like one; no answer was recorded. Before wave 13, 474 clusters of
+outlined glyphs (1,705 glyphs) in 55 pages were dropped from a line of text with no trace and no
+gold page showed it. What no gold covers (a diagram's labels, a mark in a figure) is measured by
+the ink ledger of the say-once report (docs/layout.md, "The ink ledger"), not by the order scorer.
 
 `layout-heldout-1` was drawn on November 11, 2026 from documents that are in no other set,
 by three commands that fetch, build and choose with no model and no person in the loop:
@@ -4265,8 +4341,8 @@ the document's words. Each place is counted once.
 
 | Kind | A place where |
 |---|---|
-| `out_char` | a character is not text (private use, a replacement character, a control) |
-| `out_text_lost` | words of the page are in no place of the output |
+| `out_char` | a character is not text (private use, a replacement character, a control, or the placeholder of a picture left in words: U+FFFC in text, in a paragraph's or a Word run's words) |
+| `out_text_lost` | words of the page are in no place of the output, or an element's own words are not at its place (3 or more of them and a quarter or more; `Facts.words`) |
 | `out_text_twice` | words that are once on the page are twice in the output |
 | `out_order` | a block is in another order than on the page |
 | `out_math_fallback` | an equation is not an equation in the output, or has no spoken form |
@@ -4609,9 +4685,9 @@ when a set is kept in two records, the record of part of it is left out (named o
 record of the whole set gives the bar, and two records of the whole set are refused, naming both,
 because the bar would be whichever came last; `--bar-set SET`
 (repeat) limits either to those sets. A reading-order bar is always written from the figures
-of the current version of the order scorer (`order.VERSION`, 7), whatever version the bar it
-replaces was written under, and is then held to those figures, so a bar of version 7 fails a
-page that loses a block. A bar of version 6 stays as written and is held to version 6's
+of the current version of the order scorer (`order.VERSION`, 8 since 0.5.27), whatever version
+the bar it replaces was written under, and is then held to those figures; a bar of version 7
+or later fails a page that loses a block. A bar of version 6 stays as written and is held to version 6's
 figures until it is replaced. A record that holds no figures of the version to be written is
 refused.
 
@@ -4642,39 +4718,39 @@ theirs (`web/events.py`, `LANES`) and its `release` is spelled as a `decision_ou
 event's, so the admin page can set production's numbers of the same release (false flags
 per true flag, edits of things nobody flagged, decisions a page) beside a lane's.
 
-**Today** (`data/eval/ledger.json`, release `0.5.26+4e6db211ccc1`, made 2026-12-01 on a
-clean tree at `ab51653a`). The three page rows have a held-out line from the run of
-`layout-heldout-1` for 0.5.26 (the model's page order on, answers replayed; "The release of
-2026-12-01 (pipeline 0.5.26)"), and each meets its release bar with no slack, because the bars
-were written from that run: 60 of 247 pages not right, 16 of 49 documents, furniture on 13
-pages. The bars are now under version 7 of the scorer, which fails a page that loses a block,
-so these lines are version 7's figures; under version 6 the same run had 48 not right and 22
-documents, and it met the 0.5.20 bars it was held to first (56, 20 and 20; "The release of
-2026-12-01"). A later release may not read fewer of these pages right, give fewer documents
-with every gold page right, or read furniture aloud on more pages. Each page row also has a line
-of `layout-heldout-2`, its first whole scoring: the ledger holds it against no bar, because the
-row has no bar on that set, and none could be registered from this run (one document's
-page-type step stopped twice on its work budget). The corpus lines leave out the uploads that
-owe answers: the decisions line is of 49 uploads (24 left out), the reading-order lines of the
-36 with gold that hold every answer (11 left out), and the output lines are a record of 0.5.10
-(10 left out). The held-out lines of the first set are not a first run's: the set has been
-scored eleven times, and `eval order`, "The held-out runs for 0.5.20", "The held-out run for
-0.5.21", "The held-out run for 0.5.22", "The switch release of 2026-11-27", "The release of
-2026-11-27 (pipeline 0.5.24)", "The release of 2026-11-29 (pipeline 0.5.25)" and "The release
-of 2026-12-01 (pipeline 0.5.26)" say what they are worth. Every other line is a development
-score, or a record of an earlier release.
+**Today** (`data/eval/ledger.json`, release `0.5.27+4e6db211ccc1`, made 2026-12-03 on a
+clean tree at `77d14dae`). The three page rows have a held-out line from the run of
+`layout-heldout-1` for 0.5.27 (the model's page order on, live; "The release of 2026-12-03
+(pipeline 0.5.27)"), and each meets its release bar: 56 of 247 pages not right (bar 60), 19 of
+49 documents (bar 16), furniture on 13 pages (bar 13, no slack). The bars were written from
+the 0.5.26 run under version 7 of the scorer, which fails a page that loses a block, and were
+not moved, so these lines are version 7's figures (by version 8, 55 not right). A later release
+may not read fewer of these pages right than the bars, give fewer documents with every gold
+page right, or read furniture aloud on more pages. Each page row also has a line of
+`layout-heldout-2`, its second whole scoring: the ledger holds it against no bar, because the row
+has no bar on that set, and none could be registered from this run (one document's steps
+stopped on their work budget, as at 0.5.26). The development lines of `layout-dev-1` are
+version 8's. The corpus lines leave out the uploads that owe answers: the decisions line is of
+49 uploads (24 left out), the reading-order lines of the 36 with gold that hold every answer
+(11 left out), and the output lines are a record of 0.5.10 (10 left out). The held-out lines of
+the first set are not a first run's: the set has been scored twelve times, and `eval order`,
+"The held-out runs for 0.5.20", "The held-out run for 0.5.21", "The held-out run for 0.5.22",
+"The switch release of 2026-11-27", "The release of 2026-11-27 (pipeline 0.5.24)", "The
+release of 2026-11-29 (pipeline 0.5.25)", "The release of 2026-12-01 (pipeline 0.5.26)" and
+"The release of 2026-12-03 (pipeline 0.5.27)" say what they are worth. Every other line is a
+development score, or a record of an earlier release.
 
 | Row | Set | Figure | Counts | 95% bound | Label | Release bar | Goal bar |
 |---|---|---|---|---|---|---|---|
 | Required decisions a page, the median document | corpus | 0.00 | 49 documents | 0.17 | development score, 24 uploads set apart (answers owed) | - | at most 1.00 |
-| Pages not read right in the student page, by the scorer | layout-heldout-1 | 24.3 per 100 | 60 of 247 pages | 29.2 per 100 | held-out | at most 24.3 per 100: met | - |
-| Pages not read right in the student page, by the scorer | layout-heldout-2 | 25.3 per 100 | 44 of 174 pages | 31.3 per 100 | held-out, 2 steps stopped early | not judged: the row has no bar on this set | - |
-| Pages not read right in the student page, by the scorer | corpus | 16.2 per 100 | 11 of 68 pages | 25.4 per 100 | development score, 11 uploads set apart (answers owed) | - | - |
-| Pages not read right in the student page, by the scorer | layout-dev-1 | 20.2 per 100 | 54 of 267 pages | 24.7 per 100 | development score, 2 steps stopped early | - | - |
-| Documents with every gold page right | layout-heldout-1 | 32.7% | 16 of 49 documents | 21.7% | held-out | at least 32.7%: met | - |
-| Documents with every gold page right | layout-heldout-2 | 45.5% | 20 of 44 documents | 32.5% | held-out, 2 steps stopped early | not judged: the row has no bar on this set | - |
-| Documents with every gold page right | corpus | 72.2% | 26 of 36 documents | 57.5% | development score, 11 uploads set apart (answers owed) | - | - |
-| Documents with every gold page right | layout-dev-1 | 55.0% | 33 of 60 documents | 43.6% | development score, 2 steps stopped early | - | - |
+| Pages not read right in the student page, by the scorer | layout-heldout-1 | 22.7 per 100 | 56 of 247 pages | 27.5 per 100 | held-out | at most 24.3 per 100: met | - |
+| Pages not read right in the student page, by the scorer | layout-heldout-2 | 23.0 per 100 | 40 of 174 pages | 28.8 per 100 | held-out, 2 steps stopped early | not judged: the row has no bar on this set | - |
+| Pages not read right in the student page, by the scorer | corpus | 17.6 per 100 | 12 of 68 pages | 27.0 per 100 | development score, 11 uploads set apart (answers owed) | - | - |
+| Pages not read right in the student page, by the scorer | layout-dev-1 | 15.0 per 100 | 40 of 267 pages | 19.1 per 100 | development score, 2 steps stopped early | - | - |
+| Documents with every gold page right | layout-heldout-1 | 38.8% | 19 of 49 documents | 27.1% | held-out | at least 32.7%: met | - |
+| Documents with every gold page right | layout-heldout-2 | 47.7% | 21 of 44 documents | 34.6% | held-out, 2 steps stopped early | not judged: the row has no bar on this set | - |
+| Documents with every gold page right | corpus | 69.4% | 25 of 36 documents | 54.5% | development score, 11 uploads set apart (answers owed) | - | - |
+| Documents with every gold page right | layout-dev-1 | 60.0% | 36 of 60 documents | 48.6% | development score, 2 steps stopped early | - | - |
 | Pages that read a running head, a page number or a stamp aloud | layout-heldout-1 | 5.3 per 100 | 13 of 247 pages | 8.2 per 100 | held-out | at most 5.3 per 100: met | at most 2.0 per 100: not met |
 | Pages that read a running head, a page number or a stamp aloud | layout-heldout-2 | 2.3 per 100 | 4 of 174 pages | 5.2 per 100 | held-out, 2 steps stopped early | not judged: the row has no bar on this set | at most 2.0 per 100: not met |
 | Pages that read a running head, a page number or a stamp aloud | corpus | 4.4 per 100 | 3 of 68 pages | 11.0 per 100 | development score, 11 uploads set apart (answers owed) | - | at most 2.0 per 100 |
@@ -4691,8 +4767,9 @@ score, or a record of an earlier release.
 Read with care:
 
 - "Required decisions a page" is the median over documents of a document's decisions a
-  page, as production counts it. Its record was made again at 0.5.26 with 49 uploads (93
-  decisions on 124 pages; the 47 uploads of 0.5.25 ask for the same 72): the 24 uploads that
+  page, as production counts it. Its record was made again at 0.5.27 with 49 uploads (152
+  decisions on 124 pages; 93 at 0.5.26, and all of the change is r16's formulas drawn as
+  outlines, now kept as picture equations, 12 to 71): the 24 uploads that
   owe answers, among them every equation-heavy one, are left out, so the 0.00 is not comparable
   with the 0.25 of 0.5.22 over 73 and says nothing of those documents ("The switch release of
   2026-11-27", below). Its bound is an order statistic of 49 documents of a set chosen to cover
@@ -4707,9 +4784,9 @@ Read with care:
   as furniture. Running heads and page numbers are not counted apart.
 - `layout-dev-1` has two documents in which a step stopped early (a limit on work, the same
   on every machine), and `layout-heldout-2` one; their lines say so.
-- Every gold page is right in 26 of 36 corpus documents (the 11 that owe answers are set
-  apart), 33 of 60 documents of `layout-dev-1`, 16 of 49 documents of the first held-out set
-  and 20 of 44 of the second, all by version 7. A document's gold pages are the ones labeled,
+- Every gold page is right in 25 of 36 corpus documents (the 11 that owe answers are set
+  apart) and 19 of 49 documents of the first held-out set and 21 of 44 of the second, by
+  version 7, and in 36 of 60 documents of `layout-dev-1` by version 8. A document's gold pages are the ones labeled,
   which in a layout set is a sample of its pages.
 - The output rows are the 0.5.10 record (`eval outputs` has not been run again since). They
   count places, and one fault can be many places: most of the HTML file's are proposals
@@ -5603,7 +5680,13 @@ release head:
   report is the review 61 replay's to the last figure (0 of 146 differ).
 - **Lost text.** Gold blocks the elements hold that the student page loses, on the 10
   textbooks of `layout-dev-1` (`lost_probe.py`, answers replayed, on the release head): 55 at
-  0.5.25, 20 now.
+  0.5.25, 20 now. A later look (2026-12-02) found none of the 20 lost between the elements and
+  the page. Of the 23 blocks scorer version 7 counts as lost only in the student page across the
+  60 documents, 13 are labels of a figure that the rules made the text part of, shown with no
+  description because the replay refuses the figure step; about 10 are words the page holds
+  that the scorer reads apart (it joins text nodes with spaces, so a subscript splits a word,
+  and a definition list's term and description are separate blocks). So the probe counts
+  figure absorption and a scorer split, not a drop at output.
 - **Headings, local tables and olmOCR-Bench.** Re-made at 0.5.26 with every score as before
   (`latest-headings.json`, `latest-tables-local.json`; olmOCR-Bench with the model's page order
   replayed from its recording, $0, 557 answers applied and 1 missed on a page whose request
@@ -5658,6 +5741,148 @@ sample of 174 pages; its intervals are wide, and it has no earlier whole figure 
 against. The box rule was shaped on 11 real boxes; a made-up box can still lose a mark a person
 reads, each the way ordinary paragraphs lose it ([layout.md](layout.md)). No page of either
 held-out set was looked at.
+
+## Open parsers on layout-dev-1 (2026-12-02)
+
+A $0 measurement, not a release figure: three open layout systems that run on this box, read
+the same pages as the pipeline, and were scored by `eval.order` (scorer 7) with the same gold.
+The question was whether one of them could serve as a free second opinion on our layout
+decisions. Pipeline commit 9e501bca, page order answers replayed from the recording.
+
+What ran, and where. Docling 2.156.0 (MIT; layout and table models, no OCR, CPU), MinerU 3.1.0
+(AGPL-3.0; `pipeline` backend, GPU; version 4 of the package is a different, server-first
+product with no pipeline backend, and its license is not AGPL), Marker 2.2.1 (`marker-pdf`;
+package metadata Apache-2.0, its weights carry their own terms; GPU). Each ran on the gold
+pages and the page before and after each (441 pages of 60 documents); our pipeline ran on the
+whole files. Every run was local; nothing was sent to a hosted service. Each parser's roles
+were mapped to ours: headings (with the parser's level), paragraphs, list items, captions,
+footnotes, equations, figures, tables; running heads, footers and page numbers were dropped
+(the parser's own labels), LaTeX in text was reduced to its letters. The converter is not in
+the repository. A Marker list or reference list is one block in its output, so its "merged"
+count is the granularity of the tool.
+
+On the 267 gold pages (4,460 gold blocks; 60 documents; intervals by resampling documents):
+
+| System | Right | Faultless | Lost blocks | Cut blocks (pages) | Merged blocks (pages) | Neighbors out of order | Headings read as a heading | Headings at the right level |
+|---|---|---|---|---|---|---|---|---|
+| Pipeline (student page) | 81.3% (217; 76-86) | 62.2% (166; 55-70) | 1.1% (49; 0.3-2.3) | 128 (35) | 63 (31) | 1.0% (38/3,983) | 90.8% (307/338) | 75.4% (255/338; 68-84) |
+| Docling | 66.7% (178; 60-74) | 53.2% (142; 45-61) | 1.5% (68; 0.9-2.3) | 75 (42) | 41 (19) | 1.6% (64/3,970) | 94.4% (319/338) | 57.7% (195/338; 53-63) |
+| MinerU | 58.8% (157; 50-69) | 45.7% (122; 37-54) | 7.0% (310; 2.4-12.0) | 46 (31) | 81 (35) | 1.1% (42/3,734) | 89.3% (302/338) | 60.4% (204/338; 55-66) |
+| Marker | 49.1% (131; 40-58) | 28.5% (76; 21-36) | 1.8% (81; 0.6-3.3) | 62 (36) | 447 (85) | 1.7% (69/4,008) | 90.2% (305/338) | 56.5% (191/338; 50-63) |
+
+The pipeline is ahead of each parser on pages right (by 15, 23 and 32 points; the intervals of
+the paired differences exclude zero) and faultless. MinerU's lost blocks are mostly a few dense
+textbook pages it reads as a handful of elements. Docling reads headings as headings slightly
+more often (19 headings missed against 31; within noise) but puts them at the right level
+less often than the pipeline. Where a parser is faultless and the pipeline is not (20 pages for Docling, 13
+for MinerU, 10 for Marker), the pipeline's fault is mostly a neighbor merged into one element
+(Docling 13 pages against 1 the other way), a running head or margin text read, or a block
+cut; where the pipeline is faultless and a parser is not (44, 57, 104 pages), the parser's
+fault is lost text, a broken or cut block, text of two columns joined, or reading order.
+
+The referee test used no gold: two parsers agree with each other (4-gram overlap of the
+page's words at least 0.8) and both differ from the pipeline (overlap under 0.7). That flags
+20 pages, and the pipeline is wrong on 8 (40%; 22-61%) where it is wrong on 37.8% of all
+pages: no better than chance. At overlap under 0.5 it flags 9 pages with the pipeline wrong on
+8 (89%; 56-98%) and catches 8 of the 101 pages where the pipeline is not faultless. The parsers fail where the
+pipeline fails: of the 101 pages the pipeline gets wrong, 81 (Docling), 88 (MinerU) and 89
+(Marker) are wrong in the parser too, and on the 99 pages where no parser is faultless the
+pipeline is wrong on 73. Verdict: not useful as a standing referee. What the measurement does
+show is that block cutting and merging (the pipeline cuts 2.9% of gold blocks, MinerU 1.0%,
+Docling 1.7%) is where open models read better than our rules, and that heading depth is where
+they do not help.
+
+Cost per page on this box (441 pages; the pipeline's 954 pages of whole files, replayed
+answers, so no model time): Docling 2.3 s (CPU, 6 threads, a loaded box; 3.4 GB peak), MinerU
+2.0 s (GPU, 4 GB card; about 3.2 GB peak in one cold run), Marker 0.9 s (GPU; 1.3 GB peak),
+pipeline 1.9 s (0.9 GB peak).
+
+## The release of 2026-12-03 (pipeline 0.5.27)
+
+Pipeline 0.5.27 reads a formula that an OpenStax PDF draws as filled outlines as one inline or
+display equation (its glyphs were list bullets, figures or nothing), lets the model's page order
+name a block's kind, writes the sections of a file that starts inside a chapter at one depth,
+makes a paragraph the student page lost into a decision (`text_not_on_page`), and scores reading
+order by version 8 of the scorer (CHANGELOG, 0.5.27). The production profile is unchanged
+(`4e6db211ccc1`). Two things about the recordings came first. The `layout-dev-1` page-order
+recording held 1,346 refusals that no provider gave (no tokens, no cost), replayed as refusals,
+so the 0.5.26 dev record laid the model's order over 271 of 933 pages; an answers file now
+neither keeps nor replays such a row, and the set was recorded again live (929 of 940 pages
+applied, $0.92 of a $4.00 cap). The gold pages had their answers all along: they read the same
+before and after (227 of 267 right by version 8). So the pipeline row of the open-parser comparison above, made from the
+same recording, stands. Every committed record was made from the source at `fe761046`,
+which ships (the later commits are records and docs), and on a clean tree but one: the
+second held-out set's record says not clean (`fe761046+changes`), because the first set's
+record and run list, written by the run just before it, were not yet committed; no source
+file differs (`git diff --name-only fe761046 975c536e` lists only `data/`). The
+olmOCR-Bench record was made at `975c536e`, clean, whose source is `fe761046`'s. The
+equation replay, the lost-text probe, the dev recording's 1,346 unpaid refusals and its
+$4.00 cap have no committed record (the recordings live outside the repository); this
+section is their record.
+
+- **Reading order, development.** `data/eval/order-layout-dev-1.json`, every gold page scored
+  (2 page-type stops on the work budget, as at 0.5.26). By version 7: 218 of 267 pages right
+  (81.6% [76.6, 85.8]; 0.5.26: 213) and 170 faultless (63.7% [57.7, 69.2]; 159); heading levels
+  right 257 of 338 (251); blocks lost in the page a student is given 47 (55). By version 8: 227
+  (85.0% [80.2, 88.8]) and 177 (66.3% [60.4, 71.7]), heading levels 258, 39 lost, 36 of 60
+  documents with every gold page right.
+- **Reading order, corpus.** `data/eval/order-corpus.json`: 56 of 68 pages right by version 7
+  (57), 38 faultless (38). r16 page 2 is no longer right; on 0.5.26's code with the corpus
+  recording as it is now (727 answers; 627 at 0.5.26) it reads the same, so the code did not
+  make it wrong: the model's order cuts a block there.
+- **Decisions.** `data/eval/burden-corpus.json`: 152 required decisions on 124 pages of 49
+  uploads (93 at 0.5.26), 1.23 a page (0.75). All of the change is r16, 12 to 71; each of the
+  other 48 uploads asks for what it did. r16 is an OpenStax chapter end whose formulas are drawn
+  as outlines: they were lost before and are picture equations now, and a picture equation is
+  always a decision (`equation.no_text_layer`: 66 of the 152, 1 at 0.5.26). This is the price of keeping them
+  until a check can trust a reading of a picture (below).
+- **Equations.** On the 12 development papers (`dbg_eq.py`, seeded as at 0.5.26, $0 but for 3
+  inline formulas of one paper whose crops changed, asked again for $0.0009 and read the same):
+  every figure as at 0.5.26, 882 of 999 paired right and accepted, 5 wrong and accepted, 36
+  pairing misses.
+- **Lost text.** Gold blocks the elements hold and the student page loses, on the 10 textbooks
+  of `layout-dev-1` (`lost_probe.py`, answers replayed): 20 at 0.5.26, 12 now.
+- **Headings, local tables and olmOCR-Bench.** Headings and local tables: every score as at
+  0.5.26. olmOCR-Bench: 10 page-order requests had no recorded answer and were asked ($0.017);
+  multi-column 77.4 (77.5), headers and footers 83.9 (84.0), the rest the same.
+- **The held-out runs.** Once each, on `fe761046` (`eval order --set layout-heldout-N
+  --for-release --model-order --live`, caps $1.60 and $3.50). On each set 26 page orders had no
+  usable answer and kept the rules' order. The logs give $0.89 and $0.91 at recorded prices for
+  the page orders and do not split what this run paid from what it replayed, so at most $1.80.
+
+  | In the page a student is given, version 7 | `layout-heldout-1` 0.5.27 | 0.5.26 | `layout-heldout-2` 0.5.27 | 0.5.26 |
+  |---|---|---|---|---|
+  | pages right | 191 of 247 | 187 | 134 of 174 | 130 |
+  | pages with no fault | 143 | 138 | 88 | 85 |
+  | documents with every gold page right | 19 of 49 | 16 | 21 of 44 | 20 |
+  | pages with furniture read aloud | 13 | 13 | 4 | 4 |
+  | pages with a block cut | 32 | 37 | 31 | 31 |
+  | pages with blocks run together | 29 | 28 | 30 | 31 |
+  | blocks lost | 162 | 170 | 32 | 65 |
+  | heading levels right | | | 190 of 282 | 174 |
+
+  `layout-heldout-1`: pages right 77.3% [71.7, 82.1], faultless 57.9% [51.7, 63.9], documents
+  38.8% [26.4, 52.8]. `layout-heldout-2`: pages right 77.0% [70.2, 82.6], faultless 50.6%
+  [43.2, 57.9], documents 47.7% [33.8, 62.1], heading levels 67.4% [61.7, 72.6] (61.7% [55.9,
+  67.2] at 0.5.26). By version 8: 192 and 146 of 247, 134 and 90 of 174. `eval ledger
+  --for-release` passed: every figure of the first set meets its bar (at most 60 pages not
+  right: 56; at least 16 documents: 19; at most 13 pages with furniture: 13, no slack). The
+  bars are not moved. The second set again has no bar: on one document two steps stopped on
+  their work budget (none on a time limit), as at 0.5.26.
+
+**Open after this release.** Decisions grow where formulas are pictures with no text layer:
+the next step is a check that draws the model's reading and compares it with the picture, so
+that a reading that matches need not be a decision. Block cutting and merging is where open
+layout models read better than our rules (the open-parser comparison above; r16 page 2), and is
+the next layout step to give a model with a check. `layout-heldout-2` still owes its first bars
+(the page-type stop on a work budget, as at 0.5.26).
+
+**What these numbers do not show.** Both held-out sets moved by four pages right, inside the
+intervals of one sample: 0.5.27 reads no fewer of them right, which is what the bars ask; it
+is no measured gain. The development figures are of the pages the rules and prompts were
+shaped on. The decision count rose for a reason that is a gain for a reader (formulas that
+were lost are there) and a cost for the person checking. No page of either held-out set was
+looked at.
 
 ## What the numbers do not show
 

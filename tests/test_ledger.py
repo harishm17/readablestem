@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from readablestem.cli.main import main
-from readablestem.eval import ledger
+from readablestem.eval import ledger, order
 from readablestem.ops import profile
 from readablestem.pipeline.run import PIPELINE_VERSION
 
@@ -155,11 +155,17 @@ def _order_view(scorer: int, right: int) -> dict[str, Any]:
 def test_an_order_bar_is_read_from_the_view_scored_by_the_version_it_was_registered_under(
     tmp_path: Path,
 ) -> None:
-    # A record holds version 7's figures and, under `bar`, the same run by version 6.
-    now = _order_view(7, right=90) | {"bar": _order_view(6, right=80)}
+    # A record holds the current version's figures and, under `bar`, the same run by the one before.
+    now = _order_view(order.VERSION, right=90) | {"bar": _order_view(order.BAR_VERSION, right=80)}
     record = _record(now)
     (tmp_path / "order-made.json").write_text(json.dumps(record), encoding="utf-8")
-    bar = {"value": 20.0, "set": "made", "set_sha256": "a" * 64, "release": "x", "scorer": 6}
+    bar = {
+        "value": 20.0,
+        "set": "made",
+        "set_sha256": "a" * 64,
+        "release": "x",
+        "scorer": order.BAR_VERSION,
+    }
     (tmp_path / ledger.BARS_FILE).write_text(
         json.dumps({"bars": {"pages.not_right": bar}}), encoding="utf-8"
     )
@@ -167,17 +173,17 @@ def test_an_order_bar_is_read_from_the_view_scored_by_the_version_it_was_registe
     assert main(["eval", "ledger", "--records", str(tmp_path), "--out", str(out)]) == 0
     line = _line(json.loads(out.read_text(encoding="utf-8")), "pages.not_right")
     # 20 of 100 not right by version 6, not the 10 of version 7: equal to the bar, not better.
-    assert (line["value"], line["scorer"], line["release_bar"]) == (20.0, 6, "met")
+    assert (line["value"], line["scorer"], line["release_bar"]) == (20.0, order.BAR_VERSION, "met")
 
     # A record with no figures by the bar's version cannot be held to it.
-    (tmp_path / "order-made.json").write_text(json.dumps(_record(_order_view(7, 90))))
+    (tmp_path / "order-made.json").write_text(json.dumps(_record(_order_view(order.VERSION, 90))))
     assert main(["eval", "ledger", "--records", str(tmp_path), "--out", str(out)]) == 2
 
 
 def _order_record(set_name: str, digit: str, *, v7: int, v6: int, **changed: Any) -> dict[str, Any]:
-    """A kept order record of a held-out set: version 7's figures, and under `bar` version 6's."""
+    """A kept order record of a held-out set: this scorer's figures, the earlier one's in `bar`."""
     split = {"name": "held-out", "seed": set_name, "set_sha256": digit * 64, "documents": 10}
-    now = _order_view(7, right=v7) | {"bar": _order_view(6, right=v6)}
+    now = _order_view(order.VERSION, right=v7) | {"bar": _order_view(order.BAR_VERSION, right=v6)}
     return _record(now, set=set_name, split=split, **changed)
 
 
@@ -200,14 +206,20 @@ def test_a_bar_is_replaced_under_the_current_scorer_and_held_to_its_figures(
     tmp_path: Path,
 ) -> None:
     _keep(tmp_path, "one", _order_record("one", "a", v7=90, v6=80))
-    old = {"value": 20.0, "set": "one", "set_sha256": "a" * 64, "release": "x", "scorer": 6}
+    old = {
+        "value": 20.0,
+        "set": "one",
+        "set_sha256": "a" * 64,
+        "release": "x",
+        "scorer": order.BAR_VERSION,
+    }
     (tmp_path / ledger.BARS_FILE).write_text(
         json.dumps({"bars": {"pages.not_right": old}}), encoding="utf-8"
     )
     assert _run(tmp_path)[0] == 0  # held to version 6 as before
     assert _run(tmp_path, "--replace-bar", "pages.not_right")[0] == 0
     bar = _bars(tmp_path)["pages.not_right"]  # one bar stays written as one bar
-    assert (bar["scorer"], bar["value"], bar["set"]) == (7, 10.0, "one")
+    assert (bar["scorer"], bar["value"], bar["set"]) == (order.VERSION, 10.0, "one")
 
     # Version 6 would still pass this run (20 of 100 against 20); version 7 does not.
     _keep(tmp_path, "one", _order_record("one", "a", v7=85, v6=80))
@@ -219,7 +231,13 @@ def test_a_row_holds_a_bar_for_each_set_and_each_is_judged_on_its_own_record(
     tmp_path: Path,
 ) -> None:
     _keep(tmp_path, "one", _order_record("one", "a", v7=90, v6=80))
-    old = {"value": 20.0, "set": "one", "set_sha256": "a" * 64, "release": "x", "scorer": 6}
+    old = {
+        "value": 20.0,
+        "set": "one",
+        "set_sha256": "a" * 64,
+        "release": "x",
+        "scorer": order.BAR_VERSION,
+    }
     (tmp_path / ledger.BARS_FILE).write_text(
         json.dumps({"bars": {"pages.not_right": old}}), encoding="utf-8"
     )
@@ -227,7 +245,7 @@ def test_a_row_holds_a_bar_for_each_set_and_each_is_judged_on_its_own_record(
     # The bar of the first set stays as written; the second set's is registered under 7.
     assert _run(tmp_path, "--register-bars")[0] == 0
     first, second = _bars(tmp_path)["pages.not_right"]
-    assert (first, second["scorer"], second["value"]) == (old, 7, 5.0)
+    assert (first, second["scorer"], second["value"]) == (old, order.VERSION, 5.0)
     # Both sets' bars are held on the file's own format afterwards.
     assert ledger.read_bars(tmp_path / ledger.BARS_FILE)["pages.not_right"] == [first, second]
 
@@ -235,8 +253,8 @@ def test_a_row_holds_a_bar_for_each_set_and_each_is_judged_on_its_own_record(
     assert code == 0
     row = next(row for row in made["rows"] if row["key"] == "pages.not_right")
     assert {(line["set"], line["scorer"], line["release_bar"]) for line in row["measured"]} == {
-        ("one", 6, "met"),
-        ("two", 7, "met"),
+        ("one", order.BAR_VERSION, "met"),
+        ("two", order.VERSION, "met"),
     }
     _keep(tmp_path, "two", _order_record("two", "b", v7=94, v6=90))  # one more page not right
     assert _run(tmp_path)[0] == 1

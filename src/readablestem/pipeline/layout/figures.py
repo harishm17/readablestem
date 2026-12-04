@@ -23,7 +23,16 @@ from readablestem.core.types import BBox
 from readablestem.pipeline import baseline_rules, equation_images
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout.context import LayoutError, _Document
-from readablestem.pipeline.layout.drawings import JOIN_PT, MIN_IMAGE_PT
+from readablestem.pipeline.layout.drawings import (
+    FORMULA_GAP,
+    JOIN_PT,
+    MIN_DRAWING_PT,
+    MIN_IMAGE_PT,
+    Colour,
+    _dots,
+    _text_colours,
+    _text_ink,
+)
 from readablestem.pipeline.layout.glyphs import _union
 from readablestem.pipeline.layout.shared import (
     _MATH_WORDS,
@@ -50,12 +59,11 @@ HEADING_SIZE_RATIO = 1.15  # a short run at least this much larger than body tex
 TITLE_MIN_PT = 18.0  # a row of several words this large is a title, never a figure's label
 MIN_IMAGE_PX = 24  # raster images with a side smaller than this (pixels) are decoration
 FULL_PAGE_FRACTION = 0.85  # images covering this share of the page: background or scan
-MIN_DRAWING_PT = 24.0  # a vector figure is at least this big on both sides
 FIGURE_PART_REACH = 12.0  # a smaller drawing this close to a vector figure is part of it
 DRAWING_CLUSTER_GAP = 6.0  # drawings closer than this belong to the same figure
+ICON_REACH = 3.0  # text this many of its sizes from a mark says what colour the mark's line is
 FORMULA_GLYPHS = 3  # outlined glyphs with curves that make maths drawn as outlines
 FORMULA_RULE_PT = 100.0  # an outlined bar or root longer than this is no mark of a formula
-FORMULA_GAP = 12.0  # outlined glyphs closer than this (about a word space) are one formula
 BOX_BAR_PT = 2.5  # the thickest a bar or rule is that a box of text draws for itself (a blank)
 BOX_BAR_TOUCH = 1.0  # pt: a mark this close to such a bar is part of a drawing with it
 BOX_BAR_ROW_PT = 0.5  # pt: a bar of the box (an underline) lies at most this far under its row
@@ -467,6 +475,7 @@ def _vector_figures(
     depth: int = 0,
     small_out: list[tuple[BBox, list[_Path]]] | None = None,
     apart_out: set[int] | None = None,
+    aside: list[tuple[str, Sequence[_Path]]] | None = None,
     ink: Collection[int] = frozenset(),
     hand: Sequence[BBox] = (),
     pictures: Sequence[BBox] = (),
@@ -502,7 +511,9 @@ def _vector_figures(
     read (`_leftover_drawings`). `apart_out` gets the ids of the paths of those that lie
     beside a figure and were kept out of it for the sentence between the two
     (`_sentence_between`): each is a drawing of its own, not lost with the join. `pictures`
-    are the page's raster images: a box with one in it is not a box of text with formulas."""
+    are the page's raster images: a box with one in it is not a box of text with formulas.
+    `aside` gets, for each cluster set aside with no figure made of it, the reason and the
+    paths (the ink ledger of `say_once`, in shadow)."""
     figures = []
     small: list[tuple[BBox, list[_Path]]] = []  # drawings too small to be figures on their own
     index = _RowIndex([r for r in rows if not r.vertical])
@@ -518,6 +529,8 @@ def _vector_figures(
             and not _connected(members)
             and not any(_bond_ends(p, index) for p in members)
         ):
+            if aside is not None:
+                aside.append(("rules", members))
             continue  # separators, underlines, table grids, paper rules
         x0, y0, x1, y1 = _union(p.bbox for p in members)
         box = (max(x0, 0.0), max(y0, 0.0), min(x1, page_rect.width), min(y1, page_rect.height))
@@ -591,6 +604,8 @@ def _vector_figures(
             if not page_sized:
                 if left_out is not None:
                     left_out.append(box)
+                if aside is not None:
+                    aside.append(("page_ink", members))
                 continue
             # A plotted line or bars on axes (or on a ruler: an axis with ticks) with
             # evidence of a plot is a plot, not a decorated border, with one curve and
@@ -614,6 +629,7 @@ def _vector_figures(
                     depth=depth + 1,
                     small_out=small_out,
                     apart_out=apart_out,
+                    aside=aside,
                     ink=ink,
                     hand=hand,
                     pictures=pictures,
@@ -635,6 +651,8 @@ def _vector_figures(
             if not figure:
                 if (curved or len(bars) >= 2) and left_out is not None:
                     left_out.append(box)  # drawings no figure was made of: the page image
+                if aside is not None:
+                    aside.append(("page_drawing", members))
                 continue
         elif not curved and len(bars) < 2 and (len(inside) >= 2 or rule_only):
             # A box, shaded panel or table drawn around text, unless it shows signs of a
@@ -646,6 +664,8 @@ def _vector_figures(
             if signs != "drawing" and (signs is None or running):
                 if not _round_text(members, inside) and left_out is not None:
                     left_out.append(box)
+                if aside is not None:
+                    aside.append(("box_round_text", members))
                 continue
         if rule_only:  # a Fischer projection's bonds: the atom groups at their ends too
             box = _union([box, *(end for p in members for end in _bond_ends(p, index))])
@@ -688,6 +708,126 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
         and max(p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1])
         < (MIN_DRAWING_PT if p.kind == "shape" else FORMULA_RULE_PT)
     ]
+
+
+def _framed(members: Sequence[_Path]) -> bool:
+    """Does a mark of the drawing enclose another (a chevron in a square)? A root encloses what
+    is under it, and is no frame."""
+    return any(
+        p.kind != "radical"
+        and q is not p
+        and p.bbox[0] <= q.bbox[0] + 0.5
+        and p.bbox[1] <= q.bbox[1] + 0.5
+        and p.bbox[2] >= q.bbox[2] - 0.5
+        and p.bbox[3] >= q.bbox[3] - 0.5
+        for p in members
+        for q in members
+    )
+
+
+def _outlined_maths(
+    members: Sequence[_Path],
+    box: BBox,
+    index: _RowIndex,
+    page_colours: Collection[Colour] | None = None,
+) -> bool:
+    """Is the drawing `members` (one cluster of small drawings, in `box`) a formula drawn as
+    outlines? The one test of `_inline_formulas` (which places it in its line) and of
+    `_unread_formula` (which names what no row reads), so that what the first turns away is
+    never an equation by the second.
+
+    Every path is an outlined mark of maths (`_outline_glyphs`) and one has a curve (a letter,
+    a digit, a bracket). Not a list bullet (`_drawn_bullet`), dots alone (a Lewis structure's
+    electrons, a leader), a mark inside a box (`_framed`: an icon, not a formula), and every
+    mark painted in the colour of the typed text on its line: an icon's are not (a chevron
+    in a box, in a colour the page's headings have). Only text close beside the mark says: an
+    equation number in red at the margin is not the colour of the formula it numbers.
+    `page_colours`: the colours of all the page's text, given when many drawings are asked
+    (`_text_colours` of the index's rows otherwise)."""
+    if (
+        len(_outline_glyphs(members)) != len(members)
+        or not any(p.curved for p in members)
+        or all(_drawn_bullet(p, index) for p in members)
+        or _dots(members)
+        or _framed(members)
+    ):
+        return False
+    near = [
+        r
+        for r in index.near(box[1], box[3])
+        if r.y0 < box[3]
+        and r.y1 > box[1]
+        and max(r.x0 - box[2], box[0] - r.x1) < ICON_REACH * r.size
+    ]
+    colours = _text_colours(near) or page_colours or _text_colours(index.rows)
+    return all(_text_ink(p, colours) for p in members)
+
+
+def _inline_formulas(
+    small: Sequence[tuple[BBox, list[_Path]]], index: _RowIndex, document: _Document
+) -> list[_Figure]:
+    """The formulas drawn as outlines among a page's small drawings (`_vector_figures`'
+    `small_out`), each as a picture of the kind `_equation_pictures` places in a line of
+    text. A small drawing counts when every path in it is an outlined mark of maths
+    (`_outline_glyphs`) and one of them has a curve: a letter, a digit, a bracket. Not a
+    list bullet (`_bullet_mark`), nor an underline, a strike line or a box, which have no
+    glyph in them. Drawings within FORMULA_GAP of each other are one formula, unless a
+    character of the page's own text stands in the group (a word between two formulas stays
+    text): then each is on its own. Which of them stand in a line of prose is for
+    `_equation_pictures` to say; one that does not is no figure, as before."""
+    page_colours = _text_colours(index.rows)
+    marks = [
+        (box, members)
+        for box, members in small
+        if _outlined_maths(members, box, index, page_colours)
+    ]
+    if not marks:
+        return []
+
+    infos: dict[int, _CharInfo] = {}
+
+    def has_prose(box: BBox) -> bool:
+        """A character of the page's own text in the box that is not maths: a word between two
+        formulas. The maths characters of the row (an equals sign, a bracket) are part of the
+        formula the outlines make, and `_equation_pictures` takes them in with it."""
+        for r in index.near(box[1], box[3]):
+            info = None
+            for i, c in enumerate(r.chars):
+                if (
+                    c.blank
+                    or c.font == "image"
+                    or not box[0] <= (c.x0 + c.x1) / 2 <= box[2]
+                    or not box[1] <= (c.y0 + c.y1) / 2 <= box[3]
+                ):
+                    continue
+                if info is None:
+                    info = infos.setdefault(id(r), _CharInfo.of(r, document=document))
+                if not info.mathy(i):
+                    return True
+        return False
+
+    figures = []
+    for group in _cluster([box for box, _ in marks], FORMULA_GAP):
+        parts = [marks[i] for i in group]
+        if len(parts) > 1 and has_prose(_union(box for box, _ in parts)):
+            pieces = [[part] for part in parts]  # a word between: each drawing on its own
+        else:
+            pieces = [parts]
+        for piece in pieces:
+            box = _union(b for b, _ in piece)
+            if has_prose(box):
+                continue  # a word among the outlines: left as before, for the ink check
+            members = [p for _, m in piece for p in m]
+            figures.append(_Figure(_formula_picture_box(box), paths=len(members), members=members))
+    return figures
+
+
+def _formula_picture_box(box: BBox) -> BBox:
+    """`box` grown about its centre to the least a picture of an equation may be across
+    (`equation_images.MIN_SIDE_PT`): a lone letter of 10 pt text is under it."""
+    grow = equation_images.MIN_SIDE_PT
+    dx, dy = max(0.0, grow - (box[2] - box[0])) / 2, max(0.0, grow - (box[3] - box[1])) / 2
+    return (box[0] - dx, box[1] - dy, box[2] + dx, box[3] + dy)
 
 
 def _formula_art(figure: _Figure) -> bool:
@@ -1557,6 +1697,14 @@ def _round_page(box: BBox, page_rect: pymupdf.Rect) -> bool:
         and box[1] <= edge * h
         and box[3] >= (1 - edge) * h
     )
+
+
+def _drawn_bullet(path: _Path, index: _RowIndex) -> bool:
+    """A drawn list bullet, as far as the maths on the page is concerned: a small mark just left
+    of a text row (`_bullet_mark`) that is no glyph of a formula going on to its right
+    (`_Path.crowded`). The parts of a figure's counting (a panel's curves) keep `_bullet_mark`
+    alone: a pictogram's parts stand beside each other as glyphs do and are no formula."""
+    return not path.crowded and _bullet_mark(path, index)
 
 
 def _bullet_mark(path: _Path, index: _RowIndex) -> bool:

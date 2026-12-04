@@ -277,7 +277,11 @@ class _DrawnBullets:
         marks = []
         for path in paths:
             x0, y0, x1, y1 = path.bbox
-            if path.kind == "shape" and 0.5 <= max(x1 - x0, y1 - y0) <= 1.2 * body:
+            if (
+                path.kind == "shape"
+                and not path.crowded  # a glyph of a formula, not a bullet
+                and 0.5 <= max(x1 - x0, y1 - y0) <= 1.2 * body
+            ):
                 glyph = ("\u2022" if path.curved else "\u25aa") if path.filled else "\u25e6"
                 marks.append(((y0 + y1) / 2, path.bbox, glyph))
         marks.sort(key=lambda m: m[0])

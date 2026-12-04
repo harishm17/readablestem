@@ -133,6 +133,7 @@ ROWS: tuple[CheckLine, ...] = (
     ),
     _page("option_labels", "required", "answer options run together in one block"),
     _page("rtl_text", "required", "right-to-left words in the order the PDF gives them"),
+    _page("text_not_on_page", "required", "a paragraph or list item whose words the page lacks"),
     # --- the text pass
     _page("colour_reference", "optional", "text that refers to a color near a colored run"),
     _document(
@@ -160,6 +161,18 @@ ROWS: tuple[CheckLine, ...] = (
     ),
     _document("second_reader_unavailable", "optional", "equations the second reader did not read"),
     _document("second_reader_budget", "optional", "equations left out by the second reader's cap"),
+    _page(
+        "page_order_stopped",
+        "optional",
+        "a page the model's page order did not reach: the budget ran out, the rules' order stands",
+        not_checked=True,
+    ),
+    _page(
+        "page_order_unchecked",
+        "optional",
+        "a page whose page-order answer failed its check or never came: the rules' order stands",
+        not_checked=True,
+    ),
     # --- the file as opened, and the reviewer's edits
     _page("file_cut_off", "required", "the last pages of a repaired PDF are empty"),
     _document("file_repaired", "optional", "a PDF that had to be repaired when opened"),

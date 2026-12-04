@@ -1128,7 +1128,13 @@ def _evaluate(
     candidate.checks.append(speech_check)
     meaning = False  # a meaning-level difference from the text layer
     mismatch = False  # the strong symbol mismatch: the text layer is no use for signs
-    layer = reading_layer(element, candidate.mathml)
+    # A crop that holds a picture (outlined maths, an image) holds ink the text layer does not:
+    # the characters it has are part of the formula, so they cannot be compared with the whole.
+    layer = (
+        TextLayer(None)
+        if equation_images.REASON in element.reasons
+        else reading_layer(element, candidate.mathml)
+    )
     trim = (
         trim_text_layer(layer.text, candidate.mathml, layer.glyphs)
         if first is not None and not layer.extended and _read_the_same_symbols(first, candidate)
@@ -1718,7 +1724,6 @@ def transcribe(
         )
     if (
         equation_images.REASON in element.reasons
-        and not element.text
         and candidate.output is not None
         and candidate.output.is_equation
     ):

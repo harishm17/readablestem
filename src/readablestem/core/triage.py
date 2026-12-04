@@ -100,9 +100,10 @@ SOURCE_ROWS = (
         "text",
         DOUBT,
         2,
-        frozenset({"text.rtl_order", "text.option_labels"}),
+        frozenset({"text.rtl_order", "text.option_labels", "text.not_on_page"}),
         "layout doubts a paragraph or list item: right-to-left words, or option labels "
-        "(`pipeline.notices.text_decisions`)",
+        "(`pipeline.notices.text_decisions`); or the finished page lacks its words "
+        "(`pipeline.notices.not_on_page_decisions`)",
     ),
     Source(
         "source_read",

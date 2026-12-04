@@ -156,6 +156,7 @@ from readablestem.pipeline import (
     image_page_reconcile,
     image_page_vector,
     layout,
+    output_audit,
     page_labels,
     page_math,
     page_math_reconcile,
@@ -468,7 +469,18 @@ log = logging.getLogger(__name__)
 # equation picture. Requests change on those pages (page order, figure and equation crops); the
 # result's schema is the same, so 0.5.25 opens a 0.5.26 result, results from 0.5.10 to 0.5.25
 # load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.26"
+# 0.5.27 (2026-12-03): one raise for wave 13 (CHANGELOG.md has each change). The model's page
+# order also decides what a block is (heading, list item, caption, footnote). A formula that an
+# OpenStax PDF draws as outlines, with the maths characters typed beside it, is one inline
+# equation picture, cut to its own row; it goes to the equation step instead of being lost.
+# A paragraph whose words the finished page lacks is named (`text_not_on_page`), and a page the
+# page order did not reach says so. Requests change on those pages (page order listing, equation
+# crops). The result gains optional fields and notice codes only; 0.5.26 ignores them and opens a
+# 0.5.27 result, results from 0.5.10 to 0.5.26 load unchanged (`assemble.RENDER_VERSION` stays
+# 11). The migration adds one nullable column (`spend_holds.attempt`) that 0.5.26 never reads,
+# so the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.27"
+CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
 # Live progress by stage, for the job page (content-free; see `ProgressEvent`).
@@ -2145,6 +2157,8 @@ def _page_order_pass(
             left_out=hook.left_out,
             bad_join=hook.bad_join,
             stopped_by=result.stopped.scope if result.stopped is not None else None,
+            stopped_pages=sorted(result.stopped_pages),
+            unchecked_pages=result.unchecked_pages(),
         )
         _annotate(
             span,
@@ -2671,20 +2685,46 @@ def _convert(
         cut_off = notice_rules.cut_off_pages(repaired)
         with _span(tracer, "assemble", elements=len(elements), fixes=len(ordered)):
             _send(stage_progress, "assemble")
-            html = assemble.render_html(
-                title=doc.title,
-                lang=text.lang,
-                elements=elements,
-                fixes=ordered,
-                crops=run.crops,
-                source_note=source_note,
-                notice=notice,
-                math_alttext=settings.mathml_alttext,
-                page_labels=labels,
-                footnote_ids=footnotes,
-                cut_off_pages=cut_off,
-                pipeline_version=PIPELINE_VERSION,
-            )
+
+            def render() -> str:
+                return assemble.render_html(
+                    title=doc.title,
+                    lang=text.lang,
+                    elements=elements,
+                    fixes=ordered,
+                    crops=run.crops,
+                    source_note=source_note,
+                    notice=notice,
+                    math_alttext=settings.mathml_alttext,
+                    page_labels=labels,
+                    footnote_ids=footnotes,
+                    cut_off_pages=cut_off,
+                    pipeline_version=PIPELINE_VERSION,
+                )
+
+            html = render()
+            # The conservation check, on PDF conversions: text the pipeline holds that the
+            # student's page does not show at its place, and that no pending or kept fix
+            # accounts for, is one decision on its page (an accepted fix becomes it). The page
+            # is built again with it, so the text is there and marked. The check is optional:
+            # an error in it is logged (its type only) and counted, the check is skipped and the
+            # job finishes.
+            absent: list[str] = []
+            try:
+                absent = output_audit.text_off_page(
+                    output_audit.read_html(html), output_audit.held_words(elements, ordered)
+                )
+            except Exception as exc:  # the page stands as drawn; the skip is counted below
+                log.warning("conservation check skipped: %s", type(exc).__name__)
+                shadowed.failed(CONSERVATION_CHECK, exc)
+            asked = notice_rules.not_on_page_decisions(absent, elements, run.fixes)
+            if asked:
+                for fix in asked:
+                    run.fixes[fix.element_id] = fix
+                    measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
+                triage.stamp(run.fixes.values())
+                ordered = _ordered_fixes(elements, run.fixes)
+                html = render()
             _send(stage_progress, "checks")
             watch.stage("checks")
             checks = html_checks.static_checks(html)
@@ -2801,6 +2841,11 @@ def _convert(
         *repaired,
         *image_page.notices(image_built),
         *reading_notices,
+        *(
+            page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages)
+            if order_summary is not None
+            else []
+        ),
     ]
     derived = [
         *notice_rules.from_fixes(elements, ordered, long_descriptions=options.long_descriptions),

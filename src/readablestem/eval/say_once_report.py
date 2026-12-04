@@ -119,6 +119,47 @@ def _count(page: dict[str, Any], codes: Sequence[str]) -> int:
     return sum(page["codes"].get(code, [0, 0])[0] for code in codes)
 
 
+INK_LINES = (1, 2, 5, 10)  # marks of ink lost on a page, for the pages at least this many
+
+
+def _ink_figures(
+    pages: Sequence[tuple[str, dict[str, Any]]], body: Sequence[tuple[str, dict[str, Any]]]
+) -> dict[str, Any]:
+    """The ink ledger of a run (`say_once.INK_CODES`; in shadow, no line is kept): the ink set
+    aside by reason, the clusters and marks that lose content (set aside for a reason in
+    `say_once.INK_LOSSES`, held by no element and under no text character), the pages that
+    have at least INK_LINES marks of it, and the words under a figure that the figure step is
+    not given. No threshold is set: `docs/eval-say-once.md` says where the dev set puts one."""
+    aside: dict[str, list[int]] = {}
+    for _, page in pages:
+        for reason, (clusters, marks) in (page.get("ink_aside") or {}).items():
+            counts = aside.setdefault(reason, [0, 0])
+            counts[0] += clusters
+            counts[1] += marks
+    lost = [page["codes"].get("ink_no_owner", [0, 0]) for _, page in pages]
+    in_picture = [page["codes"].get("in_picture", [0, 0])[0] for _, page in pages]
+    return {
+        "aside": {reason: counts for reason, counts in sorted(aside.items())},
+        "lost_clusters": sum(c for c, _ in lost),
+        "lost_marks": sum(m for _, m in lost),
+        "pages_with_lost_marks_at_least": {
+            str(n): sum(1 for _, m in lost if m >= n) for n in INK_LINES
+        },
+        "in_picture_words": sum(in_picture),
+        "in_picture_share_of_words": round(
+            _share(sum(in_picture), sum(page["words"] for _, page in pages)), 5
+        ),
+        "pages_in_picture_share_at_least": {
+            f"{line:.0%}": sum(
+                1
+                for _, page in body
+                if page["codes"].get("in_picture", [0, 0])[0] / page["words"] >= line
+            )
+            for line in LINES
+        },
+    }
+
+
 def report(run: Sequence[Converted]) -> dict[str, Any]:
     """The figures of a run, as plain data (the `metrics` of the record `measure.record`
     writes). Pages of fewer than `say_once.MIN_WORDS` words are in the totals and in no
@@ -130,6 +171,7 @@ def report(run: Sequence[Converted]) -> dict[str, Any]:
         code: sum(_count(page, [code]) for _, page in pages)
         for code in (*say_once.CODES, *say_once.INFO_CODES)
     }
+    ink = _ink_figures(pages, body)
     left_out: dict[str, int] = {}
     for _, page in pages:
         for reason, glyphs in page["left_out"].items():
@@ -188,6 +230,7 @@ def report(run: Sequence[Converted]) -> dict[str, Any]:
             "page_share_at": {name: at(twice, f) for name, f in PERCENTILES.items()},
         },
         "flagged": flagged,
+        "ink": ink,
         "seconds": {
             "read_and_count_per_file_mean": round(sum(read) / len(read), 3) if read else 0.0,
             "count_per_page_mean": round(

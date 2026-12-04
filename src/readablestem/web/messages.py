@@ -457,6 +457,9 @@ REASON_MESSAGES: dict[str, str] = {
     "list item, so a screen reader reads them as one block. If each option can still be told "
     "from the next, choose Looks right; if not, split it into one part for each option with "
     "“Split this paragraph into separate parts” in the page tools, or change the words.",
+    "text.not_on_page": "The words of this paragraph or list item are not in the page students "
+    "are given. They are shown here as the PDF has them: read them against the original, and "
+    "add them back with the page tools if students need them.",
     # Table step (pipeline.table_step)
     "table_not_rebuilt": "This table is kept as an image of the original, so screen readers "
     "cannot read its cells: keep it as an image or rebuild it as a table yourself.",
@@ -581,6 +584,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "rtl_text": "This text is written right to left (Arabic or Hebrew). The PDF may store its "
     "words in a different order from the one they are read in, so the words may be out of "
     "order: compare it with the original.",
+    "text_not_on_page": "The words of a paragraph or list item are not in the page students are "
+    "given: read them against the original, and add them back with the page tools if students "
+    "need them.",
     "link_scheme_dropped": "A link in the PDF was not kept because it was not a web or "
     "email address.",
     "link_text_unclear": "A link's text does not say where it goes (for example, click "
@@ -603,6 +609,13 @@ NOTICE_MESSAGES: dict[str, str] = {
     "compare the page with the original, which is kept with it.",
     "second_reader_unavailable": "A second reader could not read some handwritten equations, "
     "so they have only the first reading, and each one is still a decision for you.",
+    "page_order_stopped": "The budget for this document ran out before the model could "
+    "check the reading order of this page, so the page keeps the order this tool's rules "
+    "found. Check that its columns, notes and headers are read in the right order.",
+    "page_order_unchecked": "The model's reading order for this page could not be used (its "
+    "answer did not pass this tool's check, or the page could not be sent to it), so the page "
+    "keeps the order this tool's rules found. Check that its columns, notes and headers are "
+    "read in the right order.",
     "second_reader_budget": "The second reader's share of this document's budget ran out before "
     "some handwritten equations, so they have only the first reading, and each one is still a "
     "decision for you.",

@@ -732,7 +732,8 @@ changed nothing in production.
     tail, with its first line indented), or when both open with a section number or a bold
     term. Entries at a column break stay apart (`page._merge_column_continuations`, which joins a
     paragraph cut by a column break when the first part does not end a sentence and the next
-    block starts higher in lower case): on an index page the first part ends its entry when its
+    block starts higher in lower case, at least a line above the last row of the first part:
+    a block 2 pt higher on the same line band is the same column's next block): on an index page the first part ends its entry when its
     last line ends in a page number (`entries.ends_entry`), and two blocks that each start with
     a bold term are two entries (`entries.are_entries`). On `layout-dev-1` (pipeline 0.5.24,
     answers replayed) the first guard removes 13 joins on 9 index pages of 9 documents (6 of
@@ -2126,6 +2127,29 @@ Not built: the page record, the document card, and the per-source switch. The re
 for a block that is still whole is "Split it" in the page tools (docs/web.md, "The page
 tools"); the notice's words say so.
 
+A third doubt is found after the page is drawn, not by layout: the conservation check
+(`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
+conversions: a LaTeX, DOCX or combined file is drawn without it, and nothing has been measured
+there) reads the page it built and compares the words of every paragraph, list item, heading
+and table with the words at its place (`wanted_words`, the same folding as the say-once
+measure). Words that are missing, 3 or more and a quarter or more of the element's, with no
+fix that already says what happens to the element (a decision waiting, or the original kept as
+a picture or as it was), are counted as `out_text_lost` by the output audit, and a paragraph
+or list item among them becomes one decision, `text.not_on_page`
+(`notices.not_on_page_decisions`, the notice `text_not_on_page`, required), and the page is
+drawn again with it (a heading or a table has its own fix). An element whose fix was accepted
+is held to its words as well: its fix becomes the decision and keeps what it held (checks,
+calls and their cost, confidence), so the words are never lost without a word to the person.
+The check reads the page and the stored elements only and makes no model request. It is
+optional: an unexpected error in it is logged by type only, the check is skipped, the job
+finishes, and the skip is one `failed` fact of the step `conservation_check` among the run's
+shadow facts (`Shadow.failed`). It does not replace the say-once shadow check
+(`say_once.NOTICE_CODE`): that one compares the PDF's words with the elements, a stage
+earlier, and finds text that never became an element; this one finds an element that never
+reached the page. It does not look at the words of a figure's picture: labels the rules made
+part of a figure (and that the figure's description does not say) are a layout decision, left
+to the model-led layout work.
+
 - **Option labels** (`option_labels`, `_later_labels`, `_split_options`): a block that
   starts with a label ("(A)", "a.", "1)") and holds the next one of the same form later in
   its text, set off by a gap wider than half an em, is a grid of options that reading order
@@ -2555,6 +2579,137 @@ math by the document's evidence; the equation step's own tiers then decide it.
 - A drawing too small to be a figure within 12 pt of a vector figure is part of it
   (axis titles and tick labels drawn as outlines, a legend's markers a little apart):
   left out, the figure's crop missed them.
+- **Math drawn as outlines: one definition of an inline formula** (`_inline_formulas`,
+  `_equation_pictures`, `_with_stretches`, wave 13): OpenStax PDFs, printed from MathJax, draw
+  inline math as filled paths, so a sentence has its words in the text layer and nothing
+  between them ("Solve ."). Before, a small drawing whose middle lay in a text element was
+  taken for an underline or a box round a word and dropped with no trace. An inline formula
+  is a stretch of a row made of outline ink, raster equation pictures, the row's own math
+  characters and nothing prose. Small drawings whose every path is an outlined mark of math
+  (`_outline_glyphs`, one of them with a curve), within 12 pt of each other and with no
+  character of the page's text between them, are pictures that `_equation_pictures` places
+  like a small raster picture of an equation: in a line with prose on either side or beside it
+  they join the row as one character (`PICTURE_CHAR`, classed as math), and
+  `_with_stretches` makes the picture and the math characters touching it one inline
+  equation: one crop, the text layer's characters inside it handed to the equation step as the
+  file's account of the formula (`GlyphContext`; the step does not read them when the crop is
+  all it has, `equation_images.REASON`), and left out of the prose, so nothing is said twice.
+  The equation step reads the crop, or says "equation not converted" when no model does. A
+  lone letter is grown to 5 pt across (the least a picture of an equation may be) and is not
+  asked for the picture profile, which takes a single glyph for a frame. **A formula alone on
+  its line**, with no prose in the row, is a display equation (`_Figure.equation`) with the
+  same crop and keeps its equation number as a label; one lone glyph (fewer than two members) is
+  a mark, not a formula, and goes to the leftover sweep. Underlines, strike lines and boxes have
+  no curved glyph in them; dots alone are skipped (`_dots`: a Lewis structure's electrons);
+  bullets are found by `_bullet_mark`, which since this change is false for a small fill-only
+  mark with a neighbor within `FORMULA_GAP` on its row (`_Path.crowded`,
+  `_mark_crowded`): glyphs of a formula packed on a line were taken for bullets and made
+  list items out of a sentence's middle (172 on the 60 documents of `layout-dev-1`), and
+  `_DrawnBullets` skips them too. Counts on the 60 documents, task 7 to now: formula pictures
+  with no row 228 to 0 (algebra, calculus), list items 1,530 to 1,363 with no printed marker
+  lost, equation numbers 904 to 906, blanks, struck runs, chemical formulas and tables unchanged.
+  Four definitions that the first count missed, found by looking at the new block equations:
+  (1) **What counts as alone on a line.** A formula is alone when no prose row stands close
+  beside it on its line: close is a gap of at most `BESIDE_RATIO` (1.0) times the height of
+  that line, which holds for an icon 5 to 9 pt before its heading and not for a name a table
+  cell or a column away (a list of functions). Joinable neighbors only was too narrow: an
+  icon whose words were not joined to it was a display equation. (2) **What counts as glyph
+  ink.** The mark's fill is the color of the page's text (`_text_colours`, `_text_ink`,
+  tolerance `INK_COLOUR_TOLERANCE`): a colored icon, checkbox or arrow is no formula glyph.
+  One test says it for both paths (`figures._outlined_maths`): the stretch's
+  `_inline_formulas` and the leftover net `_unread_formula` ask it of the same cluster, so a
+  colored or framed mark that the first turns away is never made an equation by the second.
+  A line that holds such a picture is never a heading (a heading keeps no inline equation):
+  the row's `pictured` flag reads it as the paragraph or list item that can hold the formula,
+  and no element's text keeps the picture character (U+FFFC) the formula stood in for.
+  A mark a raised script's height above its neighbor still counts as crowded
+  (`CROWDED_RISE`), so the exponent of a formula is not a bullet. (3) **Touching symbols.** A
+  row of math characters only that touches a picture (gap at most `TOUCH_RATIO` times its
+  size) joins it, so the infinity after the outlines of "= ±∞" is part of its formula; rows of
+  math the picture stands over, or touches on a line of its own, are part of the picture
+  (`swallow`: the infinity the text layer keeps inside it). (4) **A stretch stops at a prose
+  word** (`blocks._prose_letters`): a run of two letters or more that is not italic and not a
+  function name written in lower case (the math words) ends the stretch, so "Max" in "= Max's
+  weight" is a name and not `max`. The icon fix needed no icon rule; heading icons, feature-box
+  icons, arrows and checkboxes are figures again.
+  (5) **An item number opens a row** (`rows._starts_item`, `ITEM_GAP`): `_merge_baselines`
+  joins fragments on a baseline up to 4 x the size apart, so the end of the left column's
+  sentence and "212. Using the graph" in the right one, 15 pt apart, were one row (and a
+  picture beside them joined it to the left column's "If"). A fragment that opens with an item
+  number after a gap of 1.5 x the size or more, behind words or punctuation, starts a new row;
+  the 2 of "√2." after a formula does not. The rules' reading order still reads a three-line
+  left column and the right column beside it line by line when the region tree has no
+  channel to cut: `os_calculus_volume_1` page 10 is still wrong in the rules' run for that
+  reason (the gold block "212. Using the graph, find each limit ..." has the left column's
+  "then f is undefined at the" inside it).
+  Also: `_bullet_mark` is geometric again and `_drawn_bullet` (not crowded, and a bullet mark)
+  is what the figure sweep and the list test ask: the crowded test had changed how many marks
+  a figure holds and let a figure grow over a box and its headings.
+  Known consequence: a heading's round "?" icon (`os_introductory_statistics_2e`, page 5) was
+  read as a formula and left a ghost object character in the heading; it is no formula now, and on
+  a page whose ink the type check rejected (`INK_REASONS`, `page_sized` off) a drawing that no
+  element holds keeps the page image. That page is kept as `unread_page` (8 kept pages in the 60
+  documents, 7 before; the ledger skips it: 946 pages, 947 before). On pages with confirmed
+  ink the same icon is a small figure, as before.
+- **Math drawn as outlines, second round** (`inline_runs._row_pieces`, `blocks._set_apart`,
+  `blocks._reach`, `figures._framed`, wave 13): five faults found in the crops of 100 inline
+  formulas drawn at random (93 read right; the faults were in the crops, not the readings).
+  (1) **A picture belongs to one row.** A stretch, an inline picture or an outlined cluster is
+  bounded by the typed rows it covers: `_row_lanes` takes the typed prose, punctuation and
+  math rows (math rows only when they go past the picture's sides) that the box covers by
+  `LANE_COVER` (0.6) of their height, groups them by baseline (`SAME_BASELINE` 0.5 of the
+  size), and a picture that covers two lanes or more with prose in one of them is cut by
+  `_row_pieces` at the ink-free gap nearest the middle between the rows. Each piece is grown
+  with the usual formula box, a raster is sliced, and a piece goes to `_equation_pictures`
+  again, so a piece may be an inline picture in a row of its own or a display equation (a
+  block's lines each go the display route). A stacked fraction is one lane and stays whole.
+  Crops of the 546 inline picture equations of the pool that span more than one row: 21 to 0
+  (of 583 after: the cuts make more crops). The three glossary lines that were one crop are
+  three crops in three paragraphs. (2) **A link or a reference number is prose**
+  (`_set_apart`): a stretch cannot hold a word whose characters are all in another color than
+  the row's own text (`_row_colour`), or a number that is a separate word after a gap of
+  `NUMBER_GAP` (0.3) of the size behind an operand, a letter or a bracket ("a 151", the
+  blue "151" of a cross reference). Stretches holding a differently colored character: 6 to 0,
+  holding such a number: 7 to 0. (3) **A stretch takes the math it stands in** (`_reach`):
+  after a picture is found, the stretch grows over typed math characters on both sides (an
+  operator, a dash only when a math character is beyond it, operands and brackets that touch
+  or follow an operator), stops at a prose word, at another stretch and at the marker of an
+  item, and cuts brackets that stay open at its ends: "P(X < x) = (x –" is part of the picture's
+  formula and not typed prose heard twice. Stretches whose typed left neighbor is a math
+  character: 12 to 10, right: 9 to 5 (what is left are single letters that are English words,
+  as the "a" of "contains a", and names such as "(base)(height)"). (4) **Chemistry drawn as
+  outlines goes to the equation step**, which now accepts a bond that opens a group:
+  `chem._species_latex` refused "-C#N" ("a bond after a bond"), the `\ce{...}` stayed unexpanded
+  and `check_latex` refused it as `unsupported_ce` (`latex.allowed_commands`), so the step said
+  `invalid_latex`. The text-layer chemistry route (`chem.formulas`, `chem.reactions`) only
+  finds typed text and has nothing to do with outlines. The organic chemistry book has 5
+  outlined clusters, all inline, so all go to the equation step; 21 typed formulas take the text
+  route. (5) **An icon is not text-colored**: the page-wide color test let a chevron in a box
+  through because the page's links have its color. A mark is now judged by the typed text
+  close beside it on its line (`ICON_REACH`: within 3 sizes sideways; an equation number in red
+  at the margin says nothing about a formula in black), and a mark that has a frame round
+  another mark (`figures._framed`, a radical is no frame) is no formula glyph.
+- **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
+  net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
+  tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.
+  When every path of it is an outlined mark of math with a curve, it is not all bullets or
+  dots, its block has rows, and no character of those rows has its middle in its box, it is kept
+  as an equation block with no text (`EQUATION_IMAGE_REASON`). It runs in production and
+  costs nothing. On the 947 pages of `layout-dev-1` it fires once (18 paths, in
+  `os_university_physics_volume_2`), against 20 times on 14 pages before the stretch
+  definition; it stays as a net until a second set shows it at zero.
+- **The ink ledger** (`say_once`, `PageSource.set_aside`, in shadow, wave 13): the page's
+  content ink is a second source beside its words. Each exit of `_vector_figures`
+  (rules, page ink, a page drawing, a box round text) and of `_leftover_drawings` (bullet,
+  furniture, in text, frame, small, rules alone, dots, cover) records why ink was set aside
+  (`ink_aside` by reason: clusters and marks). A mark of math in a set-aside cluster that no
+  element holds and no character of the text layer stands under is `ink_no_owner`; a word of
+  the page that is inside a figure and not among the labels the figure step is given is
+  `in_picture`. Measured with the say-once report (`eval.say_once_report`, key `ink`): on the 60 documents,
+  45 marks in 21 clusters lost on 17 of 947 pages (13 with 2 or more, 2 with 5 or more, none
+  with 10), and 2,734 of 429,366 words (0.64%) in a picture, which is meant on figure pages
+  (11 pages above a quarter), so the proposed line is on lost marks alone: a page with 5 or
+  more. It is not on; `say_once.LINE` is the model for turning it on.
 - **Small drawings on a typed page** (`_leftover_drawings`, 2026-10-12): the other
   drawings too small to be figures were dropped with nothing to say so (the silent-loss
   sweep: a warning icon, a benzene ring, a number line, math drawn as glyph outlines, a
@@ -2591,8 +2746,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   box, a black box over a line) unless they are a ruler (a timeline), bonds or boxes
   joined by lines (below), dots alone (4 pt or less: dot leaders, bullets the bullet
   test missed) unless they are round a letter (below), anything whose middle lies in an
-  element (an underline, a box round a word, math drawn inside a line of text) unless
-  it is a pen mark over the text, bonds, dots or an icon round a glyph (below), the
+  element (an underline, a box round a word) unless it is a pen mark over the text,
+  outlined math that nothing read (below), bonds, dots or an icon round a glyph (below), the
   ornaments of a page frame (marks at its edges, or a group that runs round the page)
   and a shape painted over hidden text. A page with less than a line of text keeps its
   image instead (the safety net). Since 2026-10-13 (the drawings sweep) these count too:
@@ -2810,7 +2965,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   F-364): a page-type pen stroke inside a typed line (within its height, a tenth of it
   over at most, with typed glyphs on both sides) whose drawing is a fill with no stroke
   that lies in the line too is outline math (an italic variable, the digits of a
-  quantity), not handwriting: it becomes a small figure for the figure step.
+  quantity), not handwriting: since wave 13 it is part of an inline equation (the stretch
+  of "Math drawn as outlines" above: the outlines and the row's own math characters, one
+  crop for the equation step), or a display equation on a line of its own; one lone glyph is
+  a mark that the leftover sweep names.
 - **Glyphs drawn as lines** (`pipeline/glyph_strokes.py`, 2026-11-17, WS6.11, F-550): LaTeX's
   picture environment sets a slanted line, an arrowhead or an arc as glyphs of a drawing font,
   and xy-pic does the same with its own: `line10` and `linew10`, `lcircle10` and `lcirclew10`,
@@ -3654,7 +3812,7 @@ the design review's changes (`CLASSIFIER_VERSION` "page-type-v5.5"):
 |---|---|---|
 | `born_digital` | visible text that covers the page's content, nothing hidden | reads it as before |
 | `mixed_hidden_text` | visible text plus invisible or covered words | reads the visible text; notice `hidden_text_ignored` (optional) with the count, or `hidden_text_check` (required) from `page_type.HIDDEN_BLOCK` (400) characters on |
-| `mixed_ink` | visible text plus handwriting | reads the text; the ink is kept out of the figures and each region of it (strokes within 24 pt, at most 6 regions) becomes a FIGURE kept as an image (`handwriting_on_page`). On a typed page with lighter ink (fewer than 12 strokes, so `born_digital`), any pen stroke, clean or not (two pen widths in one note fail the clean test), that no figure holds is cut out the same way, from one stroke up (`layout.LOOSE_INK_STROKES`: a short note, a signature, a word circled and checked by hand over the typed text, which stays read); an equation or a table does not hold it (a transcription or a rebuilt table would leave the note out). Marks too simple or too long for the stroke test (a tick of three points, a cross of two lines, a one-stroke signature) are handwriting when the stroke itself is a pen's (since 2026-11-11: "Small drawings on a typed page"), or when drawn over typed text ("Pen marks over typed text"); straight lines that meet at their ends or run parallel (a skeletal structure's bonds) and a printed seal's even arcs are figures for the figure step; a pen stroke that is a glyph outline in a typed line is a figure too ("Glyphs drawn as outlines in a line of text"); a region that a typed label of the page names is a figure, not a handwriting region ("Pen figures") |
+| `mixed_ink` | visible text plus handwriting | reads the text; the ink is kept out of the figures and each region of it (strokes within 24 pt, at most 6 regions) becomes a FIGURE kept as an image (`handwriting_on_page`). On a typed page with lighter ink (fewer than 12 strokes, so `born_digital`), any pen stroke, clean or not (two pen widths in one note fail the clean test), that no figure holds is cut out the same way, from one stroke up (`layout.LOOSE_INK_STROKES`: a short note, a signature, a word circled and checked by hand over the typed text, which stays read); an equation or a table does not hold it (a transcription or a rebuilt table would leave the note out). Marks too simple or too long for the stroke test (a tick of three points, a cross of two lines, a one-stroke signature) are handwriting when the stroke itself is a pen's (since 2026-11-11: "Small drawings on a typed page"), or when drawn over typed text ("Pen marks over typed text"); straight lines that meet at their ends or run parallel (a skeletal structure's bonds) and a printed seal's even arcs are figures for the figure step; a pen stroke that is a glyph outline in a typed line is part of an equation, not a figure ("Glyphs drawn as outlines in a line of text"); a region that a typed label of the page names is a figure, not a handwriting region ("Pen figures") |
 | `handwritten`, `handwritten_ocr` | vector ink, no or only a hidden text layer | the page is kept as its image (`handwritten_page`): no elements |
 | `scan_no_text`, `scan_ocr` | a picture of a page, no or only a hidden text layer | the page is kept as its image (`scanned_page`): no elements. With a little visible typed text and nothing hidden (a typed header on a scan, a title slide on a photo, a watermark or page number over a photographed page) it is not called a scan: its visible text is read, and the page is also kept as its image (`unread_page`). If the text does not cover the picture (reason `text_not_covering_content`, below) the image page pass reads it as a scan (`page_type.reads_image`) |
 | `vector_no_text` | drawings, little or no text | read as before (figures); kept as an image (`unread_page`) when it has less than a line (40 characters) of visible text and its ink could not be analyzed in time; its visible text is read, its drawings are not sent to the figure model |
@@ -4712,7 +4870,12 @@ A page Haiku refuses costs about 40 times that on Opus. In a Haiku outage a 100-
 hold up to eight Opus calls at once (about $4.9 of the $6.00 job cap) and, at roughly $0.035 a
 page, stop on the cap after about 30 pages. The pass fails open, so those pages keep the
 rules' order; the holds are released, and the job's later steps have the rest of the cap
-(a dense 100-page document spends about $1.50). The daily cap still bounds the day.
+(a dense 100-page document spends about $1.50). The daily cap still bounds the day. Each page
+the cap stopped before it was answered gets the notice `page_order_stopped` ("Worth a look", no
+decision, a link to the page's review) and is listed in `page_order.stopped_pages`; the job's
+outcome still reads only the element pass's stop. A page whose answer failed its check, whose
+call failed, or whose image could not be made, keeps the rules' order the same way and gets the
+notice `page_order_unchecked` (`page_order.unchecked_pages`).
 
 **The answer and its check.** The model answers with blocks (a kind and item numbers, in
 reading order) and the numbers of the lines that are furniture. `verify` accepts an answer
@@ -4753,6 +4916,24 @@ it is set smaller than the body (`FOOTNOTE_SIZE`) and starts low on the page
 the middle of the page; a source's notes come last. A block named a footnote that is not
 small and low keeps the place the model gave it. Neither the rules nor the model's order did
 this before; on `layout-dev-1` four pages had a note read mid-page.
+
+**The kinds.** A block the model gave whole (not cut by `_item_pieces`) carries its kind to
+`_classify_run` (`_Run.said`), which takes the five kinds that name text: a `heading` is a
+heading (when it is one upright block of at most three lines and 200 characters of the file's
+own lines, the rules' own test of length); a `paragraph`, `list_item`, `caption` or `footnote`
+is never a heading; a `list_item` is an item with or without a printed marker, a `paragraph`
+is not one; a `caption` goes to the caption step (`_attach_captions`), which takes it for the
+figure it stands against and otherwise leaves it a paragraph. The model's other kinds
+(`equation`, `figure`, `table`, `figure_text`, `other`) leave the block to the rules, and so
+does a page with no verified answer: nothing the rules decide there changed. The levels of the
+headings are still the rules' (font size, numbering, outline). A footnote keeps its size and
+position gate: on `layout-dev-1`, 17 of 17 footnote blocks that were gold footnotes pass it
+(the document's most common size standing for its body size), and it stops 3 of the 6 blocks
+named footnotes that were body text. Measured on the 267
+development pages (answers replayed, `eval order --set layout-dev-1 --model-order`, version 7
+of the scorer, 0.5.26 before): in the page a student is given 217 pages right against 213, 166
+with no fault against 159, heading levels right 255 of 338 against 251, blocks lost 49 against
+55, a block cut on 35 pages against 42, blocks run together on 31 pages in both.
 
 **With page math.** Both on is three layout passes: the page math pass makes its second run
 on the page the first collected, the order items are collected again on that page, and the
@@ -4800,6 +4981,16 @@ the recording does not hold is counted as a miss and the rules read that page. `
 --max-usd N` asks the model for the answers the recording lacks and adds them to it, one
 document at a time, up to `N` dollars for the whole run (the cap bounds reservations, not
 spend: set it several times the expected cost).
+
+**Heading levels from the page order: tried and removed.** A second prompt that also asked
+each heading's outline level (`PAGE_ORDER_LEVELS`) was built and measured live on
+`layout-dev-1` (60 documents, 267 gold pages, all 933 pages asked, 2026-12-03) against the
+first prompt asked fresh the same day: heading levels right 225 against 258 of 338 (86 against
+120 of 176 in the textbooks), pages right 222 against 227, faultless 165 against 170. Two
+fresh samples of one prompt differ by about 1 to 3 pages a count, so the loss is real. The
+cause is the design: a level belongs to the document's outline and the call sees one page.
+The switch, its prompt and `eval order --levels` were removed; levels stay the rules'
+(`heading_levels`). A document-level pass over the list of headings is the form to try next.
 
 ## Errors
 

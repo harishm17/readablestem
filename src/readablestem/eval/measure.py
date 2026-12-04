@@ -426,7 +426,7 @@ def order_of(
     scorer a bar written before the current one is held to (`order.BAR_VERSION`)."""
     import pymupdf
 
-    from readablestem.eval import order
+    from readablestem.eval import formula_presence, order
     from readablestem.gold import layout_gold
 
     with pymupdf.open(stream=pdf, filetype="pdf") as opened:
@@ -435,22 +435,30 @@ def order_of(
             for page in gold["pages"]
         ]
     gold = gold | {"pages": pages}
+    scorer = order.BAR_VERSION if bar else order.VERSION
     heard = {
         "elements": order.elements_from_result(result.elements),
-        "html": order.elements_from_html(result.html),
+        "html": order.elements_from_html(result.html, scorer),
     }
-    return {
+    made = {
         source: [
             {key: value for key, value in row.items() if key != "detail"}
             for row in order.score_document(
                 gold,
                 pages,
                 levels=source == "html",
-                scorer=order.BAR_VERSION if bar else order.VERSION,
+                scorer=scorer,
             )
         ]
         for source, pages in heard.items()
     }
+    if not bar:  # what the student page holds of the formulas the gold's pages carry
+        formulas = formula_presence.score_document(
+            gold, pdf, heard["html"], result.html, scorer=scorer
+        )
+        for row in made["html"]:
+            row.update(formulas.get(row["page"], {}))
+    return made
 
 
 def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Converted:

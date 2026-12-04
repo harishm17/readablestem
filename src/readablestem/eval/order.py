@@ -98,6 +98,13 @@ which has a `coverage`, with no `furniture` in place of no `stray`):
   in the gold and are heard with, or nearest to, another picture or table. Judged only when
   the page has as many pictures (or tables) in the output as in the gold, and at least two.
 
+From version 8 the student HTML is heard as the browser shows it: a block's text nodes are
+joined with no space between them, so a subscript or an italic run inside a word no longer
+splits it ("LiR<sub>2</sub>Cu" was heard "LiR 2 Cu" and did not match its gold block), and a
+definition list's term and its description are one element, as the gold holds them (81 of the
+85 terms of `layout-dev-1`'s glossaries). Version 7 put a space between every two nodes and
+heard a term and its description apart. Nothing else of the scoring changes.
+
 What the five do not see: a formula missing from a sentence or from a line of its own (the
 gold masks the tokens that are not source words, but a mask is also a drawing's label or
 another column's word on the same line, so it does not say where a formula stands), a wrong
@@ -115,8 +122,8 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-VERSION = 7
-BAR_VERSION = 6  # the version a release bar written before this one is held to
+VERSION = 8
+BAR_VERSION = 7  # the version a release bar written before this one is held to
 MASK = "zqzq"
 _HEADING_TAG = re.compile(r"h([1-6])")
 COARSE_ROLES = ("table", "figure", "form")
@@ -256,6 +263,43 @@ _BLOCK_TAGS = frozenset(
         "th",
     ]
 )
+# Tags inside a line of text: the browser puts their text beside what comes before and after,
+# with no space (`LiR<sub>2</sub>Cu` is one word). Any other tag stands between two words.
+_INLINE = frozenset(
+    [
+        "a",
+        "abbr",
+        "b",
+        "bdi",
+        "bdo",
+        "big",
+        "cite",
+        "code",
+        "data",
+        "del",
+        "dfn",
+        "em",
+        "font",
+        "i",
+        "ins",
+        "kbd",
+        "label",
+        "mark",
+        "math",
+        "q",
+        "s",
+        "samp",
+        "small",
+        "span",
+        "strong",
+        "sub",
+        "sup",
+        "time",
+        "tt",
+        "u",
+        "var",
+    ]
+)
 _VOID = ("br", "img", "hr", "input", "meta", "link")
 _UNHEARD = ("script", "style", "annotation", "annotation-xml", "button", "details")
 _MATH_WORDS = ("mtext", "ms")  # words inside a formula, which stand apart from its letters
@@ -284,16 +328,24 @@ def _is_writers(tag: str, given: dict) -> bool:
 
 
 class _Heard(html.parser.HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, scorer: int = VERSION) -> None:
         super().__init__(convert_charrefs=True)
+        # Version 8 joins a block's text nodes as the browser shows them; version 7 put a space
+        # between every two nodes, so that a subscript split its word.
+        self.scorer = scorer
+        self.join = "" if scorer >= 8 else " "
+        # Version 8 hears a term and its description as one element: where the next element
+        # of the page would be if nothing came between, when the last one is a term.
+        self.term: tuple[int, int] | None = None
         self.page = 1
         self.pages: Pages = defaultdict(list)
-        self.open: list[list] = []  # block elements not yet closed: [tag, texts]
+        self.open: list[list] = []  # block elements not yet closed: [tag, texts, maths]
         self.in_main = False
         self.skipping = 0
         self.tables = 0
         self.math: list[str] | None = None  # the tokens of the formula being read
         self.tag = ""  # the tag just opened
+        self.flagged = False  # a flagged inline equation was opened: its picture is not another
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
         given = dict(attrs)
@@ -314,16 +366,24 @@ class _Heard(html.parser.HTMLParser):
         ):
             self.skipping += 0 if tag in _VOID else 1
             return
+        self._break(tag)
         self.tag = tag
+        if "flagged-inline" in (given.get("class") or "").split():
+            self._maths("flagged")
+            self.flagged = True
         if tag == "img":
             said = _own_text(given.get("alt") or "")
             if said and (self.open or self.tables):
                 self._say(f" {said} ")
+                if not self.flagged:
+                    self._maths("picture")
+                self.flagged = False
             elif said:
                 self.pages[self.page].append({"kind": "math", "text": said})
             return
         if tag == "math" and self.math is None:
             self.math = []
+            self._maths("mathml")
         if tag == "table":
             self.tables += 1
             if self.tables == 1:
@@ -335,14 +395,25 @@ class _Heard(html.parser.HTMLParser):
         elif tag == "figure":
             self.pages[self.page].append({"kind": "figure", "text": ""})
 
+    def _maths(self, kind: str) -> None:
+        """An inline formula (`kind`: inline MathML, a flagged inline equation, a picture that
+        says an equation) in the block being read, counted on its element."""
+        if self.open:
+            self.open[-1][2][kind] += 1
+
     def _start(self, tag: str) -> None:
         # A block opened inside another (a nested list in a list item): the parent's text so
         # far is heard first.
-        if self.open and " ".join(self.open[-1][1]).strip():
-            text = " ".join(self.open[-1][1]).strip()
-            self.pages[self.page].append({"kind": self.open[-1][0], "text": text})
+        if self.open and self.join.join(self.open[-1][1]).strip():
+            text = self.join.join(self.open[-1][1]).strip()
+            self.pages[self.page].append(self._element(self.open[-1][0], text, self.open[-1][2]))
             self.open[-1][1] = []
-        self.open.append([tag, []])
+            self.open[-1][2] = Counter()
+        self.open.append([tag, [], Counter()])
+
+    @staticmethod
+    def _element(kind: str, text: str, maths: Counter[str]) -> dict[str, Any]:
+        return {"kind": kind, "text": text, **({"maths": dict(maths)} if maths else {})}
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "main":
@@ -353,6 +424,7 @@ class _Heard(html.parser.HTMLParser):
             if tag not in ("br", "img", "hr", "input"):
                 self.skipping -= 1
             return
+        self._break(tag)
         self.tag = ""
         if tag == "math" and self.math is not None:
             said, self.math = "".join(self.math).translate(_UNSEEN), None
@@ -367,10 +439,22 @@ class _Heard(html.parser.HTMLParser):
     def _end(self, tag: str) -> None:
         for at in range(len(self.open) - 1, -1, -1):
             if self.open[at][0] == tag:
-                kind, texts = self.open.pop(at)
-                text = " ".join(texts).strip()
-                if text:
-                    self.pages[self.page].append({"kind": kind, "text": text})
+                kind, texts, maths = self.open.pop(at)
+                text = self.join.join(texts).strip()
+                heard = self.pages[self.page]
+                if (
+                    text
+                    and kind == "dd"
+                    and self.scorer >= 8
+                    and self.term == (self.page, len(heard))
+                ):
+                    # A description is heard with its term, as one entry, and so is the gold's.
+                    heard[-1]["text"] += " " + text
+                    if maths:
+                        heard[-1]["maths"] = dict(Counter(heard[-1].get("maths", {})) + maths)
+                elif text:
+                    heard.append(self._element(kind, text, maths))
+                    self.term = (self.page, len(heard)) if kind == "dt" else None
                 return
 
     def handle_data(self, data: str) -> None:
@@ -382,6 +466,12 @@ class _Heard(html.parser.HTMLParser):
             return
         self._say(data)
 
+    def _break(self, tag: str) -> None:
+        """A tag that is not part of a line of text (a cell, a line break, a block) stands
+        between the words before and after it."""
+        if self.scorer >= 8 and self.math is None and tag not in _INLINE:
+            self._say(" ")
+
     def _say(self, data: str) -> None:
         if self.open:
             self.open[-1][1].append(data)
@@ -389,7 +479,7 @@ class _Heard(html.parser.HTMLParser):
             self.pages[self.page].append({"kind": "text", "text": data.strip()})
 
 
-def elements_from_html(document: str) -> Pages:
+def elements_from_html(document: str, scorer: int = VERSION) -> Pages:
     """Elements by page from the student HTML, with pages cut at the page-break markers.
 
     A display equation is one element of kind `math`, and a `<figure>` is an element of kind
@@ -399,9 +489,12 @@ def elements_from_html(document: str) -> Pages:
     PDF's own text of it, which is its alt text; no other picture's alt text is heard.
     The writer's own words are not heard either (a note that an equation was not converted,
     a label, the title it adds above a document without one): they are a listener's to
-    hear and not a block of any page.
+    hear and not a block of any page. From version 8 the text of a block is joined as the
+    browser shows it: `LiR<sub>2</sub>Cu` is one word, and a space stands only where the page
+    has one, at a line break, a cell or a block, or where a formula or a picture's text is put
+    in on purpose.
     """
-    parser = _Heard()
+    parser = _Heard(scorer)
     parser.feed(document)
     for elements in parser.pages.values():
         for order, element in enumerate(elements):

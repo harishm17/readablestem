@@ -33,16 +33,18 @@ def test_the_kinds_add_up_to_what_the_replayed_file_cost(tmp_path, capsys):
     said = capsys.readouterr().out
 
     (done,) = json.loads(records.read_text())["runs"][0]
-    assert done["missed"] == 0 and done["usd"] > 0.01
+    # The replay pays what each answer cost when it was recorded, prompt cache and all, so
+    # the total is not a fixed figure: only that something was paid.
+    assert done["missed"] == 0 and done["usd"] > 0
     record = json.loads(out.read_text())
     made = record["metrics"]
-    # To the cent: every dollar of the job is on a page, and every page has one kind.
+    # Every dollar of the job is on a page, and every page has one kind.
     assert sum(row["usd"] for row in made["kinds"].values()) == pytest.approx(
-        done["usd"], abs=0.005
+        done["usd"], rel=0.001
     )
     assert sum(row["pages"] for row in made["kinds"].values()) == done["pages"] == 3
     assert sum(row["usd"] for row in made["steps"].values()) == pytest.approx(
-        done["usd"], abs=0.005
+        done["usd"], rel=0.001
     )
     assert {"equation", "figure"} <= set(made["steps"])
     # A step that is not built is listed with nothing spent and its estimate beside it.

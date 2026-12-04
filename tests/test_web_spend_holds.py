@@ -58,20 +58,24 @@ def test_a_refused_hold_leaves_no_record(factory):
 
 def test_after_a_crash_a_new_guard_gives_back_the_holds_of_a_job(factory):
     dead = DbSpendGuard(factory, 1.0, open_cap_usd=0.5)
-    view = dead.scoped(OPEN, "a" * 32)
+    view = dead.scoped(OPEN, "a" * 32, attempt=1)
     for _ in range(3):
         view.reserve(0.1)
-    dead.scoped(None, "b" * 32).reserve(0.2)
-    assert books(factory) == pytest.approx((0.0, 0.5, 0.0, 0.3))
+    dead.scoped(None, "b" * 32, attempt=1).reserve(0.2)
+    dead.scoped(OPEN, "a" * 32, attempt=2).reserve(0.05)  # the next attempt of the same job
+    assert books(factory) == pytest.approx((0.0, 0.55, 0.0, 0.35))
     # The process is gone: a new one starts with nothing in memory.
     fresh = DbSpendGuard(factory, 1.0, open_cap_usd=0.5)
-    assert fresh.release_holds(job_ids=["a" * 32]) == (3, pytest.approx(0.3))
-    assert books(factory) == pytest.approx((0.0, 0.2, 0.0, 0.0))
-    assert [h.job_id for h in holds(factory)] == ["b" * 32]
-    assert fresh.release_holds(job_ids=["a" * 32]) == (0, 0.0)  # once
-    assert fresh.release_holds(job_ids=[]) == (0, 0.0)
+    assert fresh.release_holds(attempts={"a" * 32: 1}) == (3, pytest.approx(0.3))
+    assert books(factory) == pytest.approx((0.0, 0.25, 0.0, 0.05))
+    assert sorted((h.job_id, h.attempt) for h in holds(factory)) == [
+        ("a" * 32, 2),
+        ("b" * 32, 1),
+    ]
+    assert fresh.release_holds(attempts={"a" * 32: 1}) == (0, 0.0)  # once
+    assert fresh.release_holds(attempts={}) == (0, 0.0)
     # The room is really back: the pool takes what the dead attempt had held.
-    for _ in range(5):
+    for _ in range(4):
         fresh.reserve(0.1, pool=OPEN)
     with pytest.raises(BudgetExceeded):
         fresh.reserve(0.1, pool=OPEN)
@@ -92,8 +96,8 @@ def test_holds_older_than_a_job_can_run_are_given_back_at_start_up(factory):
 
 def test_a_holds_late_settlement_counts_its_spend_and_releases_nothing_twice(factory):
     guard = DbSpendGuard(factory, 5.0, open_cap_usd=2.0)
-    first = guard.scoped(OPEN, "a" * 32).reserve(0.3)
-    guard.release_holds(job_ids=["a" * 32])  # the lease ran out; the hold was given back
+    first = guard.scoped(OPEN, "a" * 32, attempt=1).reserve(0.3)
+    guard.release_holds(attempts={"a" * 32: 1})  # the lease ran out; the hold was given back
     second = guard.reserve(0.2)
     guard.settle(first, 0.1)  # the abandoned conversion finishes: the call was paid for
     assert books(factory) == pytest.approx((0.1, 0.2, 0.1, 0.0))  # 0.2 still held, not 0
@@ -105,7 +109,7 @@ def test_a_holds_late_settlement_counts_its_spend_and_releases_nothing_twice(fac
 
 def test_a_settlement_and_a_release_racing_for_the_same_holds_release_each_once(factory):
     guard = DbSpendGuard(factory, 100.0, open_cap_usd=100.0)
-    reservations = [guard.scoped(OPEN, "a" * 32).reserve(0.1) for _ in range(40)]
+    reservations = [guard.scoped(OPEN, "a" * 32, attempt=1).reserve(0.1) for _ in range(40)]
     barrier = threading.Barrier(5)
 
     def settle(chunk) -> None:
@@ -116,7 +120,7 @@ def test_a_settlement_and_a_release_racing_for_the_same_holds_release_each_once(
     def release() -> None:
         barrier.wait()
         for _ in range(20):
-            guard.release_holds(job_ids=["a" * 32])
+            guard.release_holds(attempts={"a" * 32: 1})
 
     threads = [threading.Thread(target=settle, args=(reservations[i::4],)) for i in range(4)]
     threads.append(threading.Thread(target=release))
@@ -173,7 +177,9 @@ def test_a_lease_that_runs_out_gives_back_what_the_attempt_held(env):
     worker = env.worker()
     claim = worker.claim()
     assert claim is not None
-    held = env.ctx.guard.scoped(None, claim.job_id).reserve(0.4)  # the dead attempt's call
+    held = env.ctx.guard.scoped(None, claim.job_id, attempt=claim.attempt).reserve(
+        0.4
+    )  # the dead attempt's call
     elsewhere = env.ctx.guard.scoped(None, other).reserve(0.1)  # another job's, still queued
     with session_scope(env.ctx.factory) as session:
         session.execute(
@@ -188,6 +194,34 @@ def test_a_lease_that_runs_out_gives_back_what_the_attempt_held(env):
     assert job_id != other
 
 
+def test_a_dead_attempts_cleanup_leaves_the_next_attempts_holds_alone(env):
+    """The first attempt overruns its lease; the job is requeued and a second attempt takes it
+    and holds money for a call in flight. When the first attempt then ends, its cleanup gives
+    back its own holds only: the second's stay counted until its call settles."""
+    job_id = queue_job(env)
+    first = env.worker()
+    seen: dict[str, object] = {}
+
+    def convert(pdf, *, settings, client, **kwargs):
+        client.budget.reserve(0.1)  # the first attempt's call, never settled
+        with session_scope(env.ctx.factory) as session:
+            session.execute(
+                update(Job).where(Job.id == job_id).values(lease_until=utcnow() - timedelta(1))
+            )
+        second = env.worker()
+        assert second.requeue_expired() == (1, 0)  # releases the first attempt's hold
+        claim = second.claim()
+        assert claim is not None and claim.job_id == job_id and claim.attempt == 2
+        seen["held"] = env.ctx.guard.scoped(None, job_id, attempt=claim.attempt).reserve(0.3)
+        return env.converter.output.model_copy(deep=True)
+
+    first.converter = convert
+    first.client_factory = lambda settings, budget: FakeVisionClient(budget=budget)
+    first.run_once()  # its result is refused (the job is the second attempt's); its cleanup runs
+    assert [(h.id, h.attempt) for h in holds(env.ctx.factory)] == [(seen["held"].id, 2)]
+    assert books(env.ctx.factory)[1] == pytest.approx(0.3)
+
+
 def test_a_job_that_fails_its_last_attempt_gives_back_its_holds_too(env):
     from readablestem.web.worker import MAX_ATTEMPTS
 
@@ -195,7 +229,8 @@ def test_a_job_that_fails_its_last_attempt_gives_back_its_holds_too(env):
     worker = env.worker()
     claim = worker.claim()
     assert claim is not None
-    env.ctx.guard.scoped(None, claim.job_id).reserve(0.4)
+    # (the job's counter is set to the last attempt: the attempt that held is that one)
+    env.ctx.guard.scoped(None, claim.job_id, attempt=MAX_ATTEMPTS).reserve(0.4)
     with session_scope(env.ctx.factory) as session:
         session.execute(
             update(Job)

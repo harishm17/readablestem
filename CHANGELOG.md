@@ -1,5 +1,275 @@
 # Changelog
 
+## Pipeline 0.5.27, render 11 (2026-12-03)
+
+- `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is
+  unchanged (`4e6db211ccc1`). In this release (the entries below): a formula that an OpenStax
+  PDF draws as filled outlines is read as one inline or display equation, where its glyphs were
+  list bullets, figures or nothing; the model's page order names a block's kind (heading, list
+  item, caption, footnote, paragraph); a file that starts inside a chapter writes its sections
+  at one depth; a paragraph that the student page lost becomes a decision
+  (`text_not_on_page`); a page the page-order step did not reach, or whose answer failed its
+  check, says so; a dead attempt's cleanup releases only its own spend holds (migration
+  `b7f3d9a2e418`); the page order's second prompt is removed; an answers file no longer replays
+  a refusal no provider gave; the reading-order scorer is version 8.
+- Held-out, scored once on the release source (`fe761046`, model page order live, caps $1.60
+  and $3.50), in the page a student is given, by version 7 of the scorer (the bars'):
+  `layout-heldout-1` 191 of 247 pages right (77.3%, 95% interval 71.7 to 82.1; 0.5.26: 187),
+  143 with no fault (57.9%, 51.7 to 63.9; 138), 19 of 49 documents with every gold page right
+  (16), furniture read on 13 pages (13), a block cut on 32 pages (37), blocks run together on 29
+  (28), blocks lost 162 (170); `layout-heldout-2` 134 of 174 (77.0%, 70.2 to 82.6; 130), 88 with
+  no fault (50.6%, 43.2 to 57.9; 85), 21 of 44 documents (20), heading levels right 190 of 282
+  (174), blocks lost 32 (65), furniture on 4 pages (4). By version 8: 192 and 146, 134 and 90.
+  `eval ledger --for-release` passed: every figure of the first set meets its bar (at most 60
+  pages not right: 56; at least 16 documents: 19; at most 13 pages with furniture: 13, no
+  slack). The bars are not moved. The second set still has no bar: on one document two steps
+  stopped on their work budget (none on a time limit), as at 0.5.26. On each set 26 page orders
+  had no usable answer and kept the rules' order. The logs give $0.89 and $0.91 at recorded
+  prices for the two sets' page orders; how much of it was paid in this run they do not split,
+  so at most $1.80.
+- Development, answers replayed: `layout-dev-1` (60 documents, 267 gold pages) by version 7 218
+  pages right (81.6%, 76.6 to 85.8; 0.5.26: 213) and 170 faultless (63.7%, 57.7 to 69.2; 159),
+  heading levels right 257 of 338 (251); by version 8 227 (85.0%, 80.2 to 88.8) and 177 (66.3%,
+  60.4 to 71.7), heading levels 258. The model's page order is on 929 of 940 pages (271 of 933 at 0.5.26, see the
+  answers-file entry; the dev recording was made again live, $0.92). Corpus: 56 of 68 pages
+  right by version 7 (57); r16 page 2 is no longer right, and it reads the same on 0.5.26's code
+  with today's recorded answers (the corpus recording holds 727 answers, 627 at 0.5.26): the
+  model's order cuts a block there. Decisions on the corpus: 152 on 124 pages of 49 uploads
+  (93); r16 goes from 12 to 71 and the other 48 uploads ask for the same 81. r16's formulas
+  drawn as outlines were lost before; each is now a picture equation, and a picture equation is
+  always a decision (`equation.no_text_layer`), so the count is the price of keeping them.
+  Equations on the 12 development papers (replay; 3 inline formulas of one paper whose crops
+  changed were asked again, $0.0009, and read the same): every figure as at 0.5.26 (882 of 999
+  paired right and accepted, 5 wrong and accepted, 36 pairing misses).
+  Lost text on the 10 textbooks of `layout-dev-1` (gold blocks the elements hold and the student
+  page loses, `lost_probe.py`): 20 at 0.5.26, 12 now. Headings and local tables: every score as
+  at 0.5.26. olmOCR-Bench (model order; the 10 pages with no recorded answer asked, $0.017):
+  multi-column 77.4 (77.5; 548 of 708 checks against 549), headers and footers 83.9 (84.0), tiny
+  text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
+  release of 2026-12-03 (pipeline 0.5.27)".
+
+## Unreleased: order scorer 8, the student page heard as a browser shows it
+
+- The reading-order scorer joined the text nodes of a block with a space, so inline markup split
+  a word (`LiR<sub>2</sub>Cu` was heard "LiR 2 Cu" and no longer matched its gold block), and
+  heard a definition list's term and description as two elements where the gold holds them as one
+  block (81 of the 85 terms of the glossaries of `layout-dev-1`). Version 8 joins the nodes as
+  the browser shows them and hears a description with its term; the padding the formula and
+  picture paths add stays. Version 7 stays reachable (`scorer=7`, `BAR_VERSION`), so the 0.5.26
+  bars still hold. On `layout-dev-1` (60 documents, 267 gold pages, answers replayed, 0 missed,
+  $0), in the page a student is given, version 7 to version 8: 217 to 226 pages right, 166 to 173
+  faultless, 49 to 41 blocks lost (8 of them were scorer artifacts: 6 split by markup, 2
+  glossary entries; the remaining 41 are not on the page), 128 to 51 cut places (35 to 29 pages),
+  21 to 17 broken blocks; no page is made wrong, and the elements and the 31 pages with blocks
+  run together are unchanged. The earlier probe's "about 10" artifacts were 8.
+
+## Unreleased: formulas drawn as outlines read as one, the model's page order names a block's kind
+
+- A file that starts inside a chapter writes its sections at one depth. When the outline has
+  several top-level headings and the first is the H1 (the document's title), the other
+  top-level headings move one level down with what is under them, and so, before, did the
+  headings that come before the H1, though they are under none of them: in a file of pages
+  from chapter 5, then chapter 9's opening and an index, chapter 5's sections were `h3` and
+  chapter 9's `h2`. They keep their level now, as they already did when the H1 is the only
+  top-level heading. The page order showed it: with its answers on every page of
+  `layout-dev-1` (below), "9" and "METRIC MEASUREMENT" are one heading, and heading levels
+  right fell from 258 to 244 of 338 (three OpenStax files); with this change they are 258
+  again, and every gold page reads as it did (227 of 267 right, 177 faultless).
+
+- An answers file no longer keeps a refusal that no provider gave (no tokens, no cost), and a
+  row of one already in a file is not replayed: a live run asks that request again. The
+  `layout-dev-1` page-order recording held 1,346 such rows (673 pages, the cheap model and its
+  fallback), written by an earlier run whose writer is not known. Replayed as refusals, they
+  left the page order unapplied on most of the set's pages (the 0.5.26 dev record: 271 of 933
+  pages applied, 662 failed), but almost all of them were pages around the gold pages, not
+  the gold pages: recorded again live at 0.5.27 (929 of 940 applied, $0.92), the gold pages
+  read the same (227 of 267 right, 177 faultless). The held-out records were made live and
+  are not affected (987 of 1,013 and 877 of 903 pages applied).
+
+- The page order's second prompt (`PAGE_ORDER_LEVELS`, which asked for each heading's outline
+  level) is removed: measured live on `layout-dev-1` (all 933 pages, 2026-12-03) it lost to
+  the first prompt asked fresh: heading levels right 225 against 258 of 338 (textbooks 86
+  against 120 of 176), pages right 222 against 227 of 267. A heading's level belongs to the
+  whole document's outline and the call sees one page. `eval order --levels` goes with it.
+
+- Formulas that OpenStax PDFs draw as filled outlines are read as one thing: a stretch of a row made
+  of outline ink, small raster pictures of equations and the row's own maths characters, with no
+  prose in it, is one inline equation. Before, a sentence like "Solve ." lost its formula with no
+  trace (task 7 kept the formulas that stood alone between words) and a formula with a typed
+  `∞`, `=` or a bracket in the middle, or with a list marker in its row, was split or dropped.
+  Now the stretch is one crop, the text layer's characters inside it go to the equation step as
+  the file's account of the formula, and they leave the prose, so nothing is said twice. The
+  equation step reads the crop, or says "equation not converted" when no model does. A formula
+  alone on a line (two glyphs or more, and no prose row close beside it) is a display equation
+  with the same crop; one lone glyph is a mark and stays with the leftover sweep. A mark that is
+  not text-coloured ink (a heading's round "?" icon, a coloured badge) is no glyph of a formula,
+  and a row of maths characters inside a picture's box, or touching it on its line, goes into the
+  picture's stretch while a row that only overlaps it stays its own line. The cause of most leftovers was a bullet test:
+  formula glyphs packed together on a line were taken for list bullets (172 false list items such
+  as "• is a zero of multiplicity" are gone). A fill-only mark with a neighbour within 12 pt on
+  its row is `crowded` and is no bullet as far as maths is concerned (`_drawn_bullet`); the
+  geometric `_bullet_mark` keeps counting a figure's parts, which stand beside each other as
+  glyphs do. A stretch stops at a prose word ("= Max weight": 1 of 633 stretches took one, 0 of
+  643 now; a run of two letters or more that is not a lower-case maths word ends it).
+  Underlines, boxes round a word, bullets, strike lines, list markers, chemical formulas and
+  equation numbers are unchanged (counted below, and tested). `_unread_formula` stays as a net
+  for what no stretch holds: it fires once on the 60 documents (18 paths, a tall formula at the
+  end of a paragraph). On the 60 documents of `layout-dev-1` (947 pages, layout alone, $0), task
+  7 to this change: figure blocks 834 to 621; picture equations 574 to 743 (inline 469 to 547,
+  display 105 to 196); list items 1,530 to 1,365 (the fragments "where", "and" that were items
+  on their own are paragraph text); equation numbers 904 to 906; headings 1,415 to 1,416;
+  blanks 199 to 199; struck runs 0 to 0; chemical formulas 131 to 131; tables 112 to 112. The
+  listing changes on 94 of 947 pages in 14 documents, and equation requests grow by 169 (574 to
+  743): calculus +52, algebra +45, physics 2 +26, contemporary mathematics +20, data science
+  +19, statistics +5, organic chemistry +2; nothing was recorded. The display equations this
+  adds are 114 (the first count was 176, of which 36 were headings' round icons read as
+  formulas, in 5 OpenStax books): judged by eye, 101 are a formula alone on its line, 13 are
+  something else, none is an icon. The two calculus blocks that held "math chars 100%" were
+  the infinity signs that end the lines of a formula, not a sentence split in two; they now sit
+  inside inline equations. The one page this kept
+  as an image is a heading's "?" icon on a page whose ink the type check had rejected
+  (`os_introductory_statistics_2e`, page 5): the icon is no formula any more, nothing reads it,
+  and such a page keeps its picture; before, the icon was a ghost object character in the
+  heading. In the gold (`eval order`, textbooks' 53 pages with a formula, 512 formulas in 240
+  blocks), blocks whose formulas are all in the student block: 44 (before task 7), 190 (task 7),
+  214; some: 14, 16, 7; none: 182, 34, 19; pages with a formula missing from the student page:
+  47, 22, 12 of 53; `out_hole` in the 267 pages (answers replayed): 179, 106, 91. With the
+  rules' order only the same blocks count 38, 190, 214 and `out_hole` 121, 86, 72; pages right
+  210, 209, 210 and faultless 106, 106, 110 (HTML; 211, 210, 211 and 109, 109, 113 by elements).
+  On the replayed run the gold pages with a recorded answer that still matches fall from 187 to
+  182 (the listing changed on the others), so the replayed order figures are over fewer pages;
+  the rules' run is the like-for-like one.
+- Five faults in the crops of 100 inline formulas drawn at random from the OpenStax dev documents
+  (93 read right; the faults were in the crops). A picture belongs to one row: a stretch, an inline
+  picture or an outlined cluster that covers two typed lanes with prose in one is cut between the
+  rows, and a block's lines go the display route (crops spanning more than one row: 21 of 546 to 0
+  of 583; one display formula whose number stood beside it, 6.5 in `os_university_physics_volume_2`,
+  is now a block equation with its label instead of an inline picture three lines tall). A link or
+  a reference number that is a separate word is prose (stretches holding a differently coloured
+  character 6 to 0, a number after a gap 7 to 0). A stretch grows over the typed maths on both
+  sides, so "P(X < x) = (x –" is no longer typed prose beside the picture (typed maths touching a
+  stretch on the left 12 to 10, on the right 9 to 5). A bond that opens a group (`-C#N`) is a
+  valid `\ce{}` species, so outlined nitrile chemistry no longer fails `unsupported_ce`
+  (`invalid_latex`); the 5 outlined clusters of the organic chemistry book are inline equations,
+  and its 21 typed formulas keep the text route. An icon (a chevron in a box) is judged by the
+  text beside it and by its frame. Of the same 100 boxes, 7 change (the four crops over two or three
+  rows, the link number, the stretch that began mid-formula and the icon), 93 stay. Gold figures, rules' run: pages right 210 to 211, faultless 110 to
+  110, blocks with all their formulas 214 to 223, none 19 to 11, `out_hole` 72 to 67; no page goes
+  from right or faultless to wrong; the replayed run is unchanged in pages right (162) and moves
+  `out_hole` 91 to 86. The ink ledger is unchanged (946 pages, 0.082% of words missing).
+- `eval order` counts what gold can see through masks: per gold block, the formulas and maths
+  elements of the matched student block; per page and set, formulas in gold, blocks with all,
+  some and none of their formulas present, and `out_hole` (an element of the student page with no
+  gold block). Used for the figures above.
+- The ink ledger of `say_once` (in shadow, nothing is gated): content ink is a second source of
+  the page. Each exit of `_vector_figures` and `_leftover_drawings` records why ink was set aside
+  (a bullet, furniture, in text, a frame, too small, rules alone, dots, a cover), a mark nobody
+  holds and no text character covers is `ink_no_owner`, and a figure word that is not among the
+  labels the figure step was given is `in_picture`. On the 60 documents: 44 marks in 20 clusters
+  lost, on 16 pages (12 pages with 2 or more, 2 with 5 or more, none with 10); words in a
+  picture 2,636 of 429,153 (0.61%). Proposed line (not on): a page with 5 or more lost marks.
+- Review 69 on the inline formulas, fixed at their cause. (1) A row that holds a formula's
+  picture (`_Row.pictured`) is read as the paragraph or list item that can hold the formula,
+  never as a heading, and a caption or an equation block drops the picture character: before,
+  an 18 pt line "Solving <formula> by factoring" was a heading whose text kept U+FFFC and whose
+  formula was lost. The output audit counts a stray U+FFFC in a page's words, or in a Word run,
+  as `out_char`. On the 60 `layout-dev-1` documents (layout alone, $0, before and after), elements
+  whose text holds U+FFFC: 16 in 6 documents (calculus 7, algebra and trigonometry 3, university
+  physics 2 3, astrophysics 1, contemporary mathematics 1, organic chemistry 1) to 0; picture equations
+  10,370 to 10,376 (6 formulas that no element held now reach the equation step: 12 requests,
+  two for each, in 4 documents). (2) `_inline_formulas` and the leftover net `_unread_formula`
+  asked different questions of the same drawings, so a coloured icon or a boxed mark that the
+  first turned away could be an equation by the second. One test (`figures._outlined_maths`:
+  outlined glyphs, a curve, no bullet, no dots, no box, the colour of the typed text beside it)
+  now answers for both. On the 60 documents no equation is made from a coloured or framed mark,
+  before or after (0 and 0): the fault is closed, not measured as fixed. `eval order --set
+  layout-dev-1 --model-order` replayed from one copy of the recorded answers, before and after:
+  162 of 182 gold pages right and 128 faultless, both times, no page changes its verdict; the
+  page order's 940 pages asked and 1,665 calls are the same, and the 170 answers missing from
+  the recording are the same (0 requests of the page order changed, 12 equation requests added).
+- The model's page order now decides what a block is. Its kind, which layout threw away, names a
+  heading, a list item, a caption, a footnote or a paragraph (`_classify_run`): a heading is a
+  heading when it is one upright block of at most three lines, and a block the model calls
+  anything else is not one; a list item is an item with or without a printed marker; a caption
+  goes to the caption step; heading levels stay the rules' (font size, numbering, outline). A
+  page with no verified answer, and a run with the switch off, read as before. The size and
+  position gate on footnotes stays: on `layout-dev-1` it passes 17 of 17 gold footnotes and stops
+  3 of 6 body blocks named footnotes. No request changes: the same 933 pages asked, 1593 calls,
+  662 pages with no recorded answer and 271 answers laid over, before and after. On the 267
+  development pages of `layout-dev-1` (60 documents, answers replayed, scorer version 7), in
+  the page a student is given: 217 pages right (213 before), 166 with no fault (159), heading
+  levels right 255 of 338 (251), blocks lost 49 (55), pages with a block cut 35 (42), pages
+  with blocks run together 31 (31), furniture on 17 pages (17). In the 60 documents the model
+  named 587 headings (3 failed the length check), 454 list items with a printed marker and
+  1,786 without one, and 23 captions the rules had not taken (11 attached to a figure, 12 left
+  as paragraphs). Rules left in place: every one of them still reads the pages with no answer.
+
+## Unreleased: the conservation check, text the pipeline holds and the page lacks
+
+- A $0 check runs in production after the page is drawn, on PDF conversions
+  (`output_audit.text_off_page`, called in `run` straight after `assemble.render_html`; a LaTeX,
+  DOCX or combined file is drawn without it, and nothing has been measured there). It compares the words of every paragraph,
+  list item, heading and table in the elements with the words at its place on the page (folded
+  as the say-once measure folds them, inline math markers left out), and counts an element as lost
+  when 3 or more of its words and a quarter or more are missing, or its place is not there. An
+  element that already has a decision waiting, or whose original or picture is kept, is not asked
+  again. A paragraph or list item that is lost becomes one required decision on its page
+  (`text.not_on_page`, notice `text_not_on_page`) and the page is drawn again; the output audit's
+  `out_text_lost` counts the same elements, partial loss included, for the eval. No model request
+  is made or changed. The say-once shadow check stays: it compares the PDF's words with the
+  elements, an earlier stage. Cost: 0.1 to 0.3 s on the largest dev pages (20 MB of HTML).
+- Review 69 on the check. A paragraph or list item whose fix was accepted is held to its words
+  too: its fix becomes the `text.not_on_page` decision and keeps what it held (checks, calls and
+  their cost, confidence), so the words are not lost without a word to the person; before, an
+  accepted fix silenced the check. The check is optional: an unexpected error in it is logged by
+  type, the check is skipped, the job finishes, and the skip is one `failed` fact of the step
+  `conservation_check` among the run's shadow facts. A `convert_pdf` test covers the wiring (a
+  paragraph the first drawing leaves out becomes the decision, the page is drawn again with its
+  words, the notice `text_not_on_page` is on the result) and the guard. A page whose image could
+  not be made for the page order is listed as `page_order_unchecked`, like a page whose call
+  failed.
+- Measured on the 60 `layout-dev-1` documents (952 pages) at e501d738: the check raised 0
+  decisions, so 0 false alarms per 20 pages (bar: under 1) over 13,804 elements checked, and a
+  loss simulated on every 20th checked element was found in 690 of 690. It also found no real
+  loss: of the 23 blocks that scorer 7 counts lost in the student HTML and not in the elements
+  (55 against 32 blocks; the 10 OpenStax textbooks 20 against 0), 13 are labels of a figure that
+  has no description (the rules made them part of the figure, left for the model-led layout
+  work), about 10 are words the page holds that the scorer reads as split (`<sub>`, `<sup>`,
+  `<dt>`/`<dd>`), and none was dropped between the elements and the page. Before and after under
+  scorer 7, `eval order --set layout-dev-1 --model-order` replayed (60 documents, 267 gold pages):
+  213 pages right, 159 faultless, 42 cut, 31 merged, 55 lost in the page and 32 in the elements,
+  both times; the replay answered every request it was asked (0 missed) and the two reports are
+  identical.
+
+## Unreleased: a dead attempt's cleanup releases only its own spend holds
+
+- A spend hold records the attempt that made it (`spend_holds.attempt`, the claim's attempt
+  number that already fences the result write), and every release by job names the attempt:
+  `DbSpendGuard.release_holds(attempts={job id: attempt})`. Before, an attempt that overran its
+  lease was requeued and a new attempt claimed the job; the old attempt's late cleanup (and the
+  requeue's own release, when a claim followed fast) then deleted the new attempt's holds by job
+  id, so the day's held total fell while those calls were still in flight and the daily cap could
+  be over-committed for a while. A hold made by a re-read has no attempt and is released by age
+  only. One additive migration (`b7f3d9a2e418`, nullable column); holds that exist when it runs
+  have no attempt and are released by age, as before. No pipeline output changes.
+
+## Unreleased: a page the page-order step did not reach says so on the job page
+
+- When the budget runs out during the model's page order, the pages it had not answered keep
+  the rules' order, as before, but the result now says which: the notice `page_order_stopped`
+  (one for each such page, "Worth a look", never a decision) links each page to its review, and
+  `DocumentResult.page_order.stopped_pages` lists them. Before, nothing on the job page showed it
+  and the document exported as ready: the job's outcome reads the element pass's stop, not this
+  step's. A document where the step ran to the end is unchanged. No request and no prompt
+  changes; a document whose page-order step was stopped gains notices.
+- A page whose answer failed its check (an item number the page does not have, a number named
+  twice, none named, too much text as furniture), whose call failed, or whose image could not
+  be made also keeps the rules' order, as before, and now gets the notice
+  `page_order_unchecked` the same way
+  (`page_order.unchecked_pages`). On the first held-out layout set 26 of 1,013 pages asked
+  failed the check at the 0.5.23 switch (docs/layout.md, "the second pass"), so about 1 page in
+  40 gains this notice.
+
 ## Pipeline 0.5.26, render 11 (2026-12-01)
 
 - `PIPELINE_VERSION` is 0.5.26 and `RENDER_VERSION` stays 11. A shaded textbook box of

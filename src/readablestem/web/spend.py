@@ -15,10 +15,13 @@ A process that dies between reserve and settle must not leave its hold in place 
 UTC day ends: a few crashes would close the day on money nobody spent. Every hold is also a
 row of `spend_holds`, written in the transaction that makes the hold and deleted by the
 settlement that releases it (so a hold is released once, however many settle or release it).
-`release_holds` gives back the holds of jobs whose lease ran out or whose process is gone, and
-of any hold older than a job can run; the worker calls it when a lease expires and at
-start-up. A released hold counts no spend (the call that made it may have been billed; the
-provider's own monthly limit is what covers that).
+`release_holds` gives back the holds of job attempts whose lease ran out or whose process is
+gone, and of any hold older than a job can run; the worker calls it when a lease expires and at
+start-up. A hold with no attempt (made by a 0.5.26 attempt before the column existed, or by a
+re-read, which has no job attempt) is matched by no attempt and is given back by its age only:
+after a deploy that kills such an attempt it holds the day's cap until the longest a job can
+run, two leases and a grace have passed. A released hold counts no spend (the call that made
+it may have been billed; the provider's own monthly limit is what covers that).
 
 **The open pool.** Jobs of open-tier accounts (`web.access`) also draw on a pool of their
 own, `open_cap_usd` (`OPEN_TIER_DAILY_SPEND_CAP_USD`), kept in two more columns of the same
@@ -47,12 +50,12 @@ from __future__ import annotations
 
 import threading
 import uuid
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import case, delete, or_, select, update
+from sqlalchemy import and_, case, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -161,14 +164,19 @@ class DbSpendGuard:
         return self if pool is None else _PooledGuard(self, pool)
 
     def scoped(
-        self, pool: str | None, job_id: str | None, user_id: str | None = None
+        self,
+        pool: str | None,
+        job_id: str | None,
+        user_id: str | None = None,
+        attempt: int | None = None,
     ) -> SpendGuard:
-        """`pooled`, and every hold made through it is recorded against `job_id`, so
-        `release_holds(job_ids=...)` can give back what that job's dead attempt held, and
-        against `user_id`, the job's owner, whose `quota_days.spent_usd` its settlements add to."""
-        if pool is None and job_id is None and user_id is None:
+        """`pooled`, and every hold made through it is recorded against `job_id` and its
+        `attempt`, so `release_holds(attempts=...)` can give back what that attempt held and
+        nothing of a later one's, and against `user_id`, the job's owner, whose
+        `quota_days.spent_usd` its settlements add to."""
+        if pool is None and job_id is None and user_id is None and attempt is None:
             return self
-        return _PooledGuard(self, pool, job_id, user_id)
+        return _PooledGuard(self, pool, job_id, user_id, attempt)
 
     def reserve(
         self,
@@ -177,6 +185,7 @@ class DbSpendGuard:
         pool: str | None = None,
         job_id: str | None = None,
         user_id: str | None = None,
+        attempt: int | None = None,
     ) -> Reservation:
         """One conditional UPDATE. A refusal by the cap and a missing row look the same to
         it, so when it changes nothing the day's row is made if missing (an insert that does
@@ -232,6 +241,7 @@ class DbSpendGuard:
                     amount_usd=amount_usd,
                     in_pool=in_pool,
                     job_id=job_id,
+                    attempt=attempt,
                     user_id=user_id,
                     created_at=self._clock(),
                 )
@@ -321,23 +331,32 @@ class DbSpendGuard:
             return
 
     def release_holds(
-        self, *, job_ids: Collection[str] | None = None, older_than_s: float | None = None
+        self,
+        *,
+        attempts: Mapping[str, int] | None = None,
+        older_than_s: float | None = None,
     ) -> tuple[int, float]:
-        """Give back holds nobody will settle: those recorded against `job_ids` (their
-        attempt died or overran its lease) and/or older than `older_than_s` seconds (a job
-        cannot run that long). Returns (holds released, dollars). No spend is counted. Safe
-        against a live settlement of the same hold: whoever deletes the record releases it."""
+        """Give back holds nobody will settle: those of the attempts in `attempts` (job id ->
+        attempt number; that attempt died or overran its lease) and/or older than
+        `older_than_s` seconds (a job cannot run that long). Only the named attempt's holds go:
+        a later attempt of the same job, already running, keeps its own, and a hold with no
+        attempt is released by `older_than_s` alone. Returns (holds
+        released, dollars). No spend is counted. Safe against a live settlement of the same
+        hold: whoever deletes the record releases it."""
         conditions = []
-        if job_ids is not None:
-            if not job_ids:
+        if attempts is not None:
+            if not attempts:
                 return 0, 0.0
-            conditions.append(SpendHold.job_id.in_(list(job_ids)))
+            conditions.extend(
+                and_(SpendHold.job_id == job_id, SpendHold.attempt == attempt)
+                for job_id, attempt in attempts.items()
+            )
         if older_than_s is not None:
             conditions.append(
                 SpendHold.created_at < self._clock() - timedelta(seconds=older_than_s)
             )
         if not conditions:
-            raise ValueError("release_holds needs job_ids or older_than_s")
+            raise ValueError("release_holds needs attempts or older_than_s")
         released, dollars = 0, 0.0
         with session_scope(self.factory) as session:
             rows = session.execute(
@@ -420,15 +439,21 @@ class _PooledGuard:
         pool: str | None,
         job_id: str | None = None,
         user_id: str | None = None,
+        attempt: int | None = None,
     ) -> None:
         self._guard = guard
         self.pool = pool
         self.job_id = job_id
         self.user_id = user_id
+        self.attempt = attempt
 
     def reserve(self, amount_usd: float) -> Reservation:
         return self._guard.reserve(
-            amount_usd, pool=self.pool, job_id=self.job_id, user_id=self.user_id
+            amount_usd,
+            pool=self.pool,
+            job_id=self.job_id,
+            user_id=self.user_id,
+            attempt=self.attempt,
         )
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:

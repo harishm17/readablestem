@@ -131,7 +131,7 @@ def test_a_value_the_output_sets_in_bold_digits_is_the_value() -> None:
     gold = {"id": "bold", "pages": [{"page": 1, "blocks": [{"role": "body", "text": "value 395"}]}]}
     heard = {1: [{"kind": "p", "text": "the value \U0001d7d1\U0001d7d7\U0001d7d3 volts"}]}
     assert order.score_document(gold, heard)[0]["found"] == 1
-    assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["lost"] == 1
+    assert order.score_document(gold, heard, scorer=6)[0]["lost"] == 1
 
 
 def test_a_sidebar_joined_to_a_far_paragraph_is_a_cross_join() -> None:
@@ -410,7 +410,7 @@ def test_a_paragraph_the_page_before_keeps_is_moved_and_not_lost() -> None:
     }
     _, here = order.score_document(both, heard)
     assert (here["found"], here["moved"], here["lost"]) == (2, 0, 0)
-    _, old = order.score_document(both, heard, scorer=order.BAR_VERSION)
+    _, old = order.score_document(both, heard, scorer=6)
     assert (old["found"], old["moved"]) == (1, 1)
 
 
@@ -455,7 +455,7 @@ def test_a_moved_block_takes_no_part_in_the_order_of_the_page_it_is_not_on() -> 
     row = order.score_document(gold, heard)[1]
     assert (row["moved"], row["lost"], row["right"], row["why"]) == (1, 0, 1, [])
     # Scored as before the scorer left moved blocks out of the stream tests, it fails.
-    old = order.score_document(gold, heard, scorer=order.BAR_VERSION)[1]
+    old = order.score_document(gold, heard, scorer=6)[1]
     assert old["right"] == 0 and old["why"] == ["order"]
 
 
@@ -503,7 +503,7 @@ def test_a_block_the_page_does_not_hold_fails_the_page_as_lost(name: str) -> Non
     row = order.score_document(gold, heard)[0]
     assert (row["lost"], row["right"], row["why"]) == (1, 0, ["lost"]), name
     if name == "reversed":
-        assert order.score_document(gold, heard, scorer=order.BAR_VERSION)[0]["right"] == 1
+        assert order.score_document(gold, heard, scorer=6)[0]["right"] == 1
 
 
 def test_headings_are_counted_at_the_level_the_document_keeps() -> None:
@@ -550,6 +550,8 @@ def test_student_html_is_heard_by_page_without_hidden_text() -> None:
       <p>Water is <math><mi>H</mi><msub><mi></mi><mn>2</mn></msub><mi>O</mi></math> and
         <img src="b.png" alt="E = mc2{assemble.EQUATION_TEXT_ALT_SUFFIX}"> holds.</p>
       <p class="flag-note readablestem" role="note">This equation is shown as an image.</p>
+      <p>The alloy LiR<sub>2</sub>Cu is <em>very</em>stable<br>and the<span>se</span> hold.</p>
+      <dl><dt>Ion</dt><dd>an atom with a charge</dd></dl>
       <ul><li>Organelles<ul><li>Nucleus</li></ul></li></ul>
       <hr role="doc-pagebreak" id="page-2" aria-label="Page 2">
       <table><caption>Sizes</caption><tr><th>Part</th><td>5 nm</td></tr></table>
@@ -566,6 +568,10 @@ def test_student_html_is_heard_by_page_without_hidden_text() -> None:
         # A formula's letters stand side by side, and an equation left as a picture is
         # heard as the PDF's own text of it.
         ("p", "Water is H2O and E = mc2 holds."),
+        # A subscript or an italic run inside a word does not split it; a line break does.
+        ("p", "The alloy LiR2Cu is verystable and these hold."),
+        # A term and its description are one entry, as the gold holds a glossary's.
+        ("dt", "Ion an atom with a charge"),
         ("li", "Organelles"),
         ("li", "Nucleus"),
     ]
@@ -722,3 +728,57 @@ def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a
     assert eval_order("held-out", "--for-release")[0] == 2
     # A registry with any other word for its side is refused, for a release too.
     assert eval_order("held-out", "--for-release", written="heldout") == (2, {})
+
+
+def test_formulas_the_pdf_draws_in_a_gold_block_are_counted_against_the_page_a_student_gets() -> (
+    None
+):
+    # "Solve ⟨four outlined glyphs⟩ now.": the text layer has the words, so the gold block has
+    # no mask where the formula stands. The marks are in the PDF; a check mark before the
+    # line is no formula. The page holds the formula as an inline equation, or has lost it.
+    import pymupdf
+
+    from readablestem.eval import formula_presence
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 120), "Solve", fontsize=11)
+    page.insert_text((165, 120), "now.", fontsize=11)
+    for rect in [
+        *(pymupdf.Rect(110 + 8 * k, 113, 115 + 8 * k, 120) for k in range(4)),
+        pymupdf.Rect(60, 113, 66, 119),
+    ]:  # the last: a marker before the line
+        shape = page.new_shape()
+        shape.draw_oval(rect)
+        shape.finish(color=None, fill=(0, 0, 0))
+        shape.commit()
+    gold = {
+        "id": "d",
+        "pages": [
+            {
+                "page": 1,
+                "blocks": [
+                    {
+                        "role": "body",
+                        "text": "Solve now.",
+                        "mtext": "Solve now.",
+                        "boxes": [[72, 110, 100, 122], [165, 110, 190, 122]],
+                    }
+                ],
+            }
+        ],
+    }
+    having = (
+        '<main><hr role="doc-pagebreak" id="p1"><p>Solve <span class="flagged-inline">'
+        "(equation not converted)</span> now.</p></main>"
+    )
+    lost = '<main><hr role="doc-pagebreak" id="p1"><p>Solve now.</p></main>'
+    rows = {}
+    for name, document in (("having", having), ("lost", lost)):
+        pages = order.elements_from_html(document)
+        rows[name] = formula_presence.score_document(
+            gold, doc.tobytes(), pages, document, scorer=order.VERSION
+        )[1]
+    assert rows["having"]["formulas"] == rows["lost"]["formulas"] == 1
+    assert (rows["having"]["maths_found"], rows["having"]["fblocks_all"]) == (1, 1)
+    assert (rows["lost"]["maths_found"], rows["lost"]["fblocks_none"]) == (0, 1)

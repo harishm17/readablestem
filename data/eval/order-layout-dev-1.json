@@ -17,12 +17,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.26",
- "commit": "9fabfa95bece9391aeeaafd38769ace4d011fb15",
+ "pipeline_version": "0.5.27",
+ "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
  "provenance": {
-  "commit": "9fabfa95bece9391aeeaafd38769ace4d011fb15",
+  "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
   "clean": true,
-  "pipeline_version": "0.5.26",
+  "pipeline_version": "0.5.27",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -50,101 +50,111 @@
   }
  ],
  "metrics": {
-  "scorer": 7,
+  "scorer": 8,
   "listed": true,
   "sources": {
    "html": {
     "all": {
-     "found": 4349,
-     "lost": 55,
-     "moved": 56,
-     "split": 537,
-     "pairs": 4082,
-     "pairs_ok": 3936,
-     "stitched": 160,
+     "found": 4367,
+     "lost": 39,
+     "moved": 54,
+     "split": 529,
+     "pairs": 4100,
+     "pairs_ok": 3956,
+     "stitched": 180,
      "dropped": 0,
      "leaked": 0,
      "blocks": 4460,
-     "elements": 5811,
-     "stray": 780,
-     "cut": 332,
-     "merged": 63,
+     "elements": 5313,
+     "stray": 763,
+     "cut": 31,
+     "merged": 64,
      "heading_merged": 15,
      "caption_judged": 5,
      "caption_wrong": 0,
      "furniture": 17,
-     "tau_tot": 107607,
-     "tau_ok": 102748,
-     "flow_tot": 92962,
-     "flow_ok": 89514,
-     "broken": 21,
-     "opairs": 3974,
-     "opairs_ok": 3936,
+     "tau_tot": 108254,
+     "tau_ok": 103392,
+     "flow_tot": 92961,
+     "flow_ok": 89754,
+     "broken": 16,
+     "opairs": 3995,
+     "opairs_ok": 3957,
      "xjoin": 5,
-     "ejoin": 6,
+     "ejoin": 3,
      "entries": 1831,
-     "clean": 231,
+     "clean": 236,
      "stamp_pages": 32,
      "stamp_read": 1,
      "stamp_in_text": 1,
      "numrun_pages": 2,
      "numrun_bad": 1,
-     "right": 213,
-     "faultless": 159,
+     "right": 227,
+     "faultless": 177,
      "levels": 338,
-     "levels_ok": 251,
+     "levels_ok": 258,
+     "masked": 7163,
+     "out_hole": 86,
+     "formulas": 512,
+     "fblocks": 240,
+     "maths_found": 480,
+     "fblocks_all": 225,
+     "fblocks_some": 6,
+     "fblocks_none": 9,
      "pages": 267,
      "pages_with": {
       "furniture": 17,
-      "stray": 175,
-      "cut": 42,
-      "merged": 31,
+      "stray": 174,
+      "cut": 24,
+      "merged": 32,
       "heading_merged": 12,
       "caption_wrong": 0
      },
      "documents": 60,
-     "documents_right": 33
+     "documents_right": 36
     },
     "groups": {
      "paper": {
-      "found": 1177,
-      "lost": 8,
+      "found": 1181,
+      "lost": 4,
       "moved": 34,
       "split": 164,
-      "pairs": 1058,
-      "pairs_ok": 996,
+      "pairs": 1062,
+      "pairs_ok": 1000,
       "stitched": 64,
       "dropped": 0,
       "leaked": 0,
       "blocks": 1219,
-      "elements": 1827,
-      "stray": 363,
+      "elements": 1829,
+      "stray": 364,
       "cut": 11,
       "merged": 38,
       "heading_merged": 13,
       "caption_judged": 0,
       "caption_wrong": 0,
       "furniture": 7,
-      "tau_tot": 5999,
-      "tau_ok": 5937,
+      "tau_tot": 6037,
+      "tau_ok": 5974,
       "flow_tot": 51531,
-      "flow_ok": 49185,
-      "broken": 2,
-      "opairs": 962,
-      "opairs_ok": 955,
+      "flow_ok": 49216,
+      "broken": 1,
+      "opairs": 966,
+      "opairs_ok": 959,
       "xjoin": 3,
       "ejoin": 0,
       "entries": 0,
-      "clean": 111,
+      "clean": 112,
       "stamp_pages": 30,
       "stamp_read": 1,
       "stamp_in_text": 1,
       "numrun_pages": 0,
       "numrun_bad": 0,
-      "right": 105,
-      "faultless": 79,
+      "right": 108,
+      "faultless": 80,
       "levels": 162,
-      "levels_ok": 134,
+      "levels_ok": 138,
+      "masked": 4558,
+      "out_hole": 9,
       "pages": 119,
       "pages_with": {
        "furniture": 7,
@@ -155,36 +165,36 @@
        "caption_wrong": 0
       },
       "documents": 28,
-      "documents_right": 17
+      "documents_right": 19
      },
      "selfmade": {
-      "found": 749,
+      "found": 750,
       "lost": 27,
-      "moved": 2,
+      "moved": 1,
       "split": 20,
-      "pairs": 709,
-      "pairs_ok": 700,
-      "stitched": 13,
+      "pairs": 710,
+      "pairs_ok": 703,
+      "stitched": 15,
       "dropped": 0,
       "leaked": 0,
       "blocks": 778,
-      "elements": 623,
-      "stray": 49,
-      "cut": 69,
+      "elements": 564,
+      "stray": 48,
+      "cut": 7,
       "merged": 20,
       "heading_merged": 1,
       "caption_judged": 5,
       "caption_wrong": 0,
       "furniture": 1,
-      "tau_tot": 22589,
-      "tau_ok": 18122,
-      "flow_tot": 8903,
-      "flow_ok": 8768,
+      "tau_tot": 22602,
+      "tau_ok": 18135,
+      "flow_tot": 8902,
+      "flow_ok": 8781,
       "broken": 2,
-      "opairs": 704,
-      "opairs_ok": 699,
+      "opairs": 705,
+      "opairs_ok": 700,
       "xjoin": 2,
-      "ejoin": 5,
+      "ejoin": 2,
       "entries": 482,
       "clean": 36,
       "stamp_pages": 2,
@@ -192,65 +202,75 @@
       "stamp_in_text": 0,
       "numrun_pages": 2,
       "numrun_bad": 1,
-      "right": 33,
-      "faultless": 25,
+      "right": 34,
+      "faultless": 29,
+      "masked": 847,
+      "out_hole": 0,
       "pages": 40,
       "pages_with": {
        "furniture": 1,
        "stray": 13,
-       "cut": 6,
+       "cut": 3,
        "merged": 5,
        "heading_merged": 1,
        "caption_wrong": 0
       },
       "documents": 22,
-      "documents_right": 16
+      "documents_right": 17
      },
      "textbook": {
-      "found": 2423,
-      "lost": 20,
-      "moved": 20,
-      "split": 353,
-      "pairs": 2315,
-      "pairs_ok": 2240,
-      "stitched": 83,
+      "found": 2436,
+      "lost": 8,
+      "moved": 19,
+      "split": 345,
+      "pairs": 2328,
+      "pairs_ok": 2253,
+      "stitched": 101,
       "dropped": 0,
       "leaked": 0,
       "blocks": 2463,
-      "elements": 3361,
-      "stray": 368,
-      "cut": 252,
-      "merged": 5,
+      "elements": 2920,
+      "stray": 351,
+      "cut": 13,
+      "merged": 6,
       "heading_merged": 1,
       "caption_judged": 0,
       "caption_wrong": 0,
       "furniture": 9,
-      "tau_tot": 79019,
-      "tau_ok": 78689,
+      "tau_tot": 79615,
+      "tau_ok": 79283,
       "flow_tot": 32528,
-      "flow_ok": 31561,
-      "broken": 17,
-      "opairs": 2308,
-      "opairs_ok": 2282,
+      "flow_ok": 31757,
+      "broken": 13,
+      "opairs": 2324,
+      "opairs_ok": 2298,
       "xjoin": 0,
       "ejoin": 1,
       "entries": 1349,
-      "clean": 84,
+      "clean": 88,
       "stamp_pages": 0,
       "stamp_read": 0,
       "stamp_in_text": 0,
       "numrun_pages": 0,
       "numrun_bad": 0,
-      "right": 75,
-      "faultless": 55,
+      "right": 85,
+      "faultless": 68,
       "levels": 176,
-      "levels_ok": 117,
+      "levels_ok": 120,
+      "masked": 1758,
+      "out_hole": 77,
+      "formulas": 512,
+      "fblocks": 240,
+      "maths_found": 480,
+      "fblocks_all": 225,
+      "fblocks_some": 6,
+      "fblocks_none": 9,
       "pages": 108,
       "pages_with": {
        "furniture": 9,
-       "stray": 77,
-       "cut": 28,
-       "merged": 5,
+       "stray": 76,
+       "cut": 13,
+       "merged": 6,
        "heading_merged": 1,
        "caption_wrong": 0
       },
@@ -287,67 +307,67 @@
    },
    "elements": {
     "all": {
-     "found": 4372,
-     "lost": 32,
-     "moved": 56,
-     "split": 547,
-     "pairs": 4105,
-     "pairs_ok": 3953,
-     "stitched": 177,
+     "found": 4378,
+     "lost": 28,
+     "moved": 54,
+     "split": 540,
+     "pairs": 4111,
+     "pairs_ok": 3963,
+     "stitched": 184,
      "dropped": 0,
      "leaked": 0,
      "blocks": 4460,
-     "elements": 5349,
-     "stray": 566,
-     "cut": 44,
-     "merged": 70,
-     "heading_merged": 17,
+     "elements": 5209,
+     "stray": 549,
+     "cut": 30,
+     "merged": 68,
+     "heading_merged": 16,
      "caption_judged": 5,
      "caption_wrong": 0,
      "furniture": 12,
-     "tau_tot": 108252,
-     "tau_ok": 103400,
-     "flow_tot": 92962,
-     "flow_ok": 89834,
-     "broken": 16,
-     "opairs": 4001,
-     "opairs_ok": 3963,
+     "tau_tot": 108423,
+     "tau_ok": 103571,
+     "flow_tot": 92961,
+     "flow_ok": 89880,
+     "broken": 13,
+     "opairs": 4007,
+     "opairs_ok": 3969,
      "xjoin": 8,
-     "ejoin": 6,
+     "ejoin": 3,
      "entries": 1831,
-     "clean": 235,
+     "clean": 236,
      "stamp_pages": 32,
      "stamp_read": 5,
      "stamp_in_text": 5,
      "numrun_pages": 2,
      "numrun_bad": 1,
-     "right": 226,
-     "faultless": 177,
+     "right": 230,
+     "faultless": 183,
      "pages": 267,
      "pages_with": {
       "furniture": 12,
-      "stray": 159,
-      "cut": 27,
-      "merged": 32,
-      "heading_merged": 14,
+      "stray": 155,
+      "cut": 23,
+      "merged": 33,
+      "heading_merged": 13,
       "caption_wrong": 0
      },
      "documents": 60,
-     "documents_right": 34
+     "documents_right": 36
     },
     "groups": {
      "paper": {
-      "found": 1179,
-      "lost": 6,
+      "found": 1183,
+      "lost": 2,
       "moved": 34,
       "split": 165,
-      "pairs": 1060,
-      "pairs_ok": 997,
+      "pairs": 1064,
+      "pairs_ok": 1001,
       "stitched": 65,
       "dropped": 0,
       "leaked": 0,
       "blocks": 1219,
-      "elements": 1688,
+      "elements": 1685,
       "stray": 198,
       "cut": 11,
       "merged": 38,
@@ -355,13 +375,13 @@
       "caption_judged": 0,
       "caption_wrong": 0,
       "furniture": 3,
-      "tau_tot": 6021,
-      "tau_ok": 5954,
+      "tau_tot": 6059,
+      "tau_ok": 5991,
       "flow_tot": 51531,
       "flow_ok": 49218,
       "broken": 2,
-      "opairs": 964,
-      "opairs_ok": 956,
+      "opairs": 968,
+      "opairs_ok": 960,
       "xjoin": 5,
       "ejoin": 0,
       "entries": 0,
@@ -371,8 +391,8 @@
       "stamp_in_text": 5,
       "numrun_pages": 0,
       "numrun_bad": 0,
-      "right": 104,
-      "faultless": 80,
+      "right": 106,
+      "faultless": 81,
       "pages": 119,
       "pages_with": {
        "furniture": 3,
@@ -383,36 +403,36 @@
        "caption_wrong": 0
       },
       "documents": 28,
-      "documents_right": 17
+      "documents_right": 18
      },
      "selfmade": {
-      "found": 750,
+      "found": 751,
       "lost": 26,
-      "moved": 2,
+      "moved": 1,
       "split": 21,
-      "pairs": 710,
-      "pairs_ok": 702,
+      "pairs": 711,
+      "pairs_ok": 703,
       "stitched": 15,
       "dropped": 0,
       "leaked": 0,
       "blocks": 778,
-      "elements": 536,
+      "elements": 545,
       "stray": 15,
-      "cut": 2,
+      "cut": 7,
       "merged": 19,
       "heading_merged": 1,
       "caption_judged": 5,
       "caption_wrong": 0,
       "furniture": 0,
-      "tau_tot": 22593,
-      "tau_ok": 18126,
-      "flow_tot": 8903,
-      "flow_ok": 8778,
+      "tau_tot": 22606,
+      "tau_ok": 18139,
+      "flow_tot": 8902,
+      "flow_ok": 8791,
       "broken": 2,
-      "opairs": 705,
-      "opairs_ok": 700,
+      "opairs": 706,
+      "opairs_ok": 701,
       "xjoin": 2,
-      "ejoin": 5,
+      "ejoin": 2,
       "entries": 482,
       "clean": 36,
       "stamp_pages": 2,
@@ -420,64 +440,64 @@
       "stamp_in_text": 0,
       "numrun_pages": 2,
       "numrun_bad": 1,
-      "right": 34,
+      "right": 35,
       "faultless": 30,
       "pages": 40,
       "pages_with": {
        "furniture": 0,
        "stray": 10,
-       "cut": 2,
+       "cut": 3,
        "merged": 4,
        "heading_merged": 1,
        "caption_wrong": 0
       },
       "documents": 22,
-      "documents_right": 17
+      "documents_right": 18
      },
      "textbook": {
-      "found": 2443,
+      "found": 2444,
       "lost": 0,
-      "moved": 20,
-      "split": 361,
-      "pairs": 2335,
-      "pairs_ok": 2254,
-      "stitched": 97,
+      "moved": 19,
+      "split": 354,
+      "pairs": 2336,
+      "pairs_ok": 2259,
+      "stitched": 104,
       "dropped": 0,
       "leaked": 0,
       "blocks": 2463,
-      "elements": 3125,
-      "stray": 353,
-      "cut": 31,
-      "merged": 13,
-      "heading_merged": 3,
+      "elements": 2979,
+      "stray": 336,
+      "cut": 12,
+      "merged": 11,
+      "heading_merged": 2,
       "caption_judged": 0,
       "caption_wrong": 0,
       "furniture": 9,
-      "tau_tot": 79638,
-      "tau_ok": 79320,
+      "tau_tot": 79758,
+      "tau_ok": 79441,
       "flow_tot": 32528,
-      "flow_ok": 31838,
-      "broken": 12,
-      "opairs": 2332,
-      "opairs_ok": 2307,
+      "flow_ok": 31871,
+      "broken": 9,
+      "opairs": 2333,
+      "opairs_ok": 2308,
       "xjoin": 1,
       "ejoin": 1,
       "entries": 1349,
-      "clean": 88,
+      "clean": 89,
       "stamp_pages": 0,
       "stamp_read": 0,
       "stamp_in_text": 0,
       "numrun_pages": 0,
       "numrun_bad": 0,
-      "right": 88,
-      "faultless": 67,
+      "right": 89,
+      "faultless": 72,
       "pages": 108,
       "pages_with": {
        "furniture": 9,
-       "stray": 77,
-       "cut": 17,
-       "merged": 7,
-       "heading_merged": 3,
+       "stray": 73,
+       "cut": 12,
+       "merged": 8,
+       "heading_merged": 2,
        "caption_wrong": 0
       },
       "documents": 10,
@@ -512,6 +532,66 @@
     }
    }
   },
+  "formulas": {
+   "all": {
+    "formulas": 512,
+    "fblocks": 240,
+    "fblocks_all": 225,
+    "fblocks_some": 6,
+    "fblocks_none": 9,
+    "fblocks_unplaced": 0,
+    "maths_found": 480,
+    "masked": 7163,
+    "out_hole": 86,
+    "pages": 267,
+    "pages_with": 53,
+    "pages_missing": 10
+   },
+   "groups": {
+    "paper": {
+     "formulas": 0,
+     "fblocks": 0,
+     "fblocks_all": 0,
+     "fblocks_some": 0,
+     "fblocks_none": 0,
+     "fblocks_unplaced": 0,
+     "maths_found": 0,
+     "masked": 4558,
+     "out_hole": 9,
+     "pages": 119,
+     "pages_with": 0,
+     "pages_missing": 0
+    },
+    "selfmade": {
+     "formulas": 0,
+     "fblocks": 0,
+     "fblocks_all": 0,
+     "fblocks_some": 0,
+     "fblocks_none": 0,
+     "fblocks_unplaced": 0,
+     "maths_found": 0,
+     "masked": 847,
+     "out_hole": 0,
+     "pages": 40,
+     "pages_with": 0,
+     "pages_missing": 0
+    },
+    "textbook": {
+     "formulas": 512,
+     "fblocks": 240,
+     "fblocks_all": 225,
+     "fblocks_some": 6,
+     "fblocks_none": 9,
+     "fblocks_unplaced": 0,
+     "maths_found": 480,
+     "masked": 1758,
+     "out_hole": 77,
+     "pages": 108,
+     "pages_with": 53,
+     "pages_missing": 10
+    }
+   }
+  },
   "pages": [
    {
     "upload": "ax_astrophga_240306369",
@@ -519,46 +599,43 @@
     "group": "paper",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 7,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 8,
-     "lost": 1,
+     "found": 9,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 0,
-     "pairs": 5,
-     "pairs_ok": 5,
-     "why": [
-      "lost"
-     ]
+     "masked": 12,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 6,
+     "pairs_ok": 6
     },
     "elements": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 7,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 8,
-     "lost": 1,
+     "found": 9,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
-     "pairs": 5,
-     "pairs_ok": 5,
-     "why": [
-      "lost"
-     ]
+     "pairs": 6,
+     "pairs_ok": 6
     }
    },
    {
@@ -567,7 +644,7 @@
     "group": "paper",
     "apart": false,
     "html": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 0,
      "stray": 0,
@@ -575,21 +652,21 @@
      "merged": 1,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 8,
-     "lost": 1,
+     "found": 9,
+     "lost": 0,
      "moved": 1,
      "broken": 0,
      "xjoin": 0,
      "levels": 2,
-     "levels_ok": 0,
-     "pairs": 6,
-     "pairs_ok": 6,
-     "why": [
-      "lost"
-     ]
+     "levels_ok": 1,
+     "masked": 16,
+     "out_hole": 1,
+     "formula_blocks": [],
+     "pairs": 7,
+     "pairs_ok": 7
     },
     "elements": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 0,
      "stray": 0,
@@ -597,16 +674,13 @@
      "merged": 1,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 8,
-     "lost": 1,
+     "found": 9,
+     "lost": 0,
      "moved": 1,
      "broken": 0,
      "xjoin": 0,
-     "pairs": 6,
-     "pairs_ok": 6,
-     "why": [
-      "lost"
-     ]
+     "pairs": 7,
+     "pairs_ok": 7
     }
    },
    {
@@ -630,6 +704,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 7,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -672,6 +749,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 35,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -714,6 +794,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 92,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -756,6 +839,9 @@
      "xjoin": 0,
      "levels": 5,
      "levels_ok": 5,
+     "masked": 41,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 12,
      "pairs_ok": 12
     },
@@ -798,6 +884,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 48,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -843,6 +932,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 40,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -888,6 +980,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 24,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -930,6 +1025,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 2,
+     "masked": 35,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 9,
      "pairs_ok": 9,
      "why": [
@@ -978,6 +1076,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -1020,6 +1121,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 34,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -1062,6 +1166,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -1104,6 +1211,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 27,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -1145,7 +1255,10 @@
      "broken": 0,
      "xjoin": 0,
      "levels": 1,
-     "levels_ok": 0,
+     "levels_ok": 1,
+     "masked": 20,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -1188,6 +1301,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 27,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -1230,6 +1346,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 54,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -1272,6 +1391,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 26,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -1314,6 +1436,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -1356,6 +1481,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 6,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -1398,6 +1526,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -1425,7 +1556,7 @@
     "group": "paper",
     "apart": false,
     "html": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 0,
      "stray": 4,
@@ -1436,15 +1567,15 @@
      "found": 12,
      "lost": 0,
      "moved": 0,
-     "broken": 1,
+     "broken": 0,
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
-     "pairs_ok": 8,
-     "why": [
-      "broken"
-     ]
+     "pairs_ok": 8
     },
     "elements": {
      "right": 1,
@@ -1485,6 +1616,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 49,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 17,
      "pairs_ok": 17
     },
@@ -1527,6 +1661,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -1569,6 +1706,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -1611,6 +1751,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 4,
+     "masked": 5,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -1653,6 +1796,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -1695,6 +1841,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -1737,6 +1886,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 18,
      "pairs_ok": 18
     },
@@ -1779,6 +1931,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 19,
      "pairs_ok": 19
     },
@@ -1821,6 +1976,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -1863,6 +2021,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -1905,6 +2066,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 3,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -1947,6 +2111,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 15,
      "pairs_ok": 15
     },
@@ -1989,6 +2156,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -2031,6 +2201,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 97,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 12,
      "why": [
@@ -2079,6 +2252,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 166,
+     "out_hole": 1,
+     "formula_blocks": [],
      "pairs": 21,
      "pairs_ok": 21
     },
@@ -2109,7 +2285,7 @@
      "right": 1,
      "faultless": 0,
      "furniture": 0,
-     "stray": 1,
+     "stray": 2,
      "cut": 0,
      "merged": 1,
      "heading_merged": 1,
@@ -2120,7 +2296,10 @@
      "broken": 0,
      "xjoin": 0,
      "levels": 1,
-     "levels_ok": 0,
+     "levels_ok": 1,
+     "masked": 8,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 33,
      "pairs_ok": 33
     },
@@ -2163,6 +2342,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -2205,6 +2387,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 21,
      "pairs_ok": 21
     },
@@ -2240,20 +2425,22 @@
      "merged": 1,
      "heading_merged": 1,
      "caption_wrong": 0,
-     "found": 13,
-     "lost": 2,
+     "found": 15,
+     "lost": 0,
      "moved": 0,
      "broken": 1,
      "xjoin": 2,
      "levels": 4,
      "levels_ok": 2,
-     "pairs": 11,
-     "pairs_ok": 10,
+     "masked": 28,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 13,
+     "pairs_ok": 12,
      "why": [
       "broken",
       "order",
-      "xjoin",
-      "lost"
+      "xjoin"
      ]
     },
     "elements": {
@@ -2265,19 +2452,18 @@
      "merged": 1,
      "heading_merged": 1,
      "caption_wrong": 0,
-     "found": 13,
-     "lost": 2,
+     "found": 15,
+     "lost": 0,
      "moved": 0,
      "broken": 1,
      "xjoin": 2,
-     "pairs": 11,
-     "pairs_ok": 10,
+     "pairs": 13,
+     "pairs_ok": 12,
      "why": [
       "broken",
       "order",
       "xjoin",
-      "stamp_in_text",
-      "lost"
+      "stamp_in_text"
      ]
     }
    },
@@ -2302,6 +2488,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 11,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 15,
      "pairs_ok": 15
     },
@@ -2344,6 +2533,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 1,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -2386,6 +2578,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 12,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -2428,6 +2623,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 47,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -2470,6 +2668,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 39,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 22,
      "pairs_ok": 22
     },
@@ -2512,6 +2713,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 7,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -2554,6 +2758,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -2596,6 +2803,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 7,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -2638,6 +2848,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11,
      "why": [
@@ -2688,6 +2901,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 3,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 14,
      "pairs_ok": 14
     },
@@ -2733,6 +2949,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -2775,6 +2994,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -2817,6 +3039,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 1,
      "pairs_ok": 1
     },
@@ -2859,6 +3084,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 35,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -2901,6 +3129,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 21,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -2943,6 +3174,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 155,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 12,
      "pairs_ok": 12
     },
@@ -2985,6 +3219,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 147,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 17,
      "pairs_ok": 16,
      "why": [
@@ -3033,6 +3270,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 117,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 12,
      "pairs_ok": 12
     },
@@ -3075,6 +3315,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 0,
+     "masked": 97,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 7,
      "why": [
@@ -3123,6 +3366,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -3165,6 +3411,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 1,
+     "masked": 50,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 9,
      "pairs_ok": 9,
      "why": [
@@ -3210,6 +3459,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 144,
+     "out_hole": 1,
+     "formula_blocks": [],
      "pairs": 17,
      "pairs_ok": 17
     },
@@ -3252,6 +3504,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 45,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 15,
      "why": [
@@ -3300,6 +3555,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 2,
+     "masked": 115,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -3342,6 +3600,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 6,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -3384,6 +3645,9 @@
      "xjoin": 1,
      "levels": 11,
      "levels_ok": 1,
+     "masked": 15,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 15,
      "pairs_ok": 14,
      "why": [
@@ -3434,6 +3698,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 63,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 9,
      "pairs_ok": 9
     },
@@ -3476,6 +3743,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 31,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -3518,6 +3788,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -3560,6 +3833,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -3602,6 +3878,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 28,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -3644,6 +3923,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 54,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -3686,6 +3968,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 34,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -3727,7 +4012,10 @@
      "broken": 0,
      "xjoin": 0,
      "levels": 2,
-     "levels_ok": 1,
+     "levels_ok": 2,
+     "masked": 48,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -3770,6 +4058,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 102,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 1,
      "pairs_ok": 1
     },
@@ -3812,6 +4103,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 55,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -3854,6 +4148,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 71,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -3896,6 +4193,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 26,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -3938,6 +4238,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 37,
+     "out_hole": 1,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -3980,6 +4283,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 60,
+     "out_hole": 2,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -4022,6 +4328,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 63,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -4064,6 +4373,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 82,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -4106,6 +4418,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 115,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -4148,6 +4463,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 146,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -4190,6 +4508,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 106,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -4232,6 +4553,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 139,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -4274,6 +4598,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 187,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7,
      "why": [
@@ -4322,6 +4649,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 39,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -4364,6 +4694,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 78,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -4406,6 +4739,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 25,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -4448,6 +4784,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 114,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -4490,6 +4829,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -4532,6 +4874,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -4574,6 +4919,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -4616,6 +4964,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 30,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -4658,6 +5009,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 11,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -4700,6 +5054,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 36,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -4742,6 +5099,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 0,
+     "masked": 12,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -4784,6 +5144,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -4826,6 +5189,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -4868,6 +5234,9 @@
      "xjoin": 0,
      "levels": 6,
      "levels_ok": 6,
+     "masked": 75,
+     "out_hole": 1,
+     "formula_blocks": [],
      "pairs": 15,
      "pairs_ok": 15
     },
@@ -4910,6 +5279,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 1,
+     "masked": 139,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -4952,6 +5324,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -4994,6 +5369,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 57,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -5036,6 +5414,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 72,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -5078,6 +5459,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -5120,6 +5504,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 35,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -5162,6 +5549,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 58,
+     "out_hole": 2,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -5204,6 +5594,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 36,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 7,
      "why": [
@@ -5252,6 +5645,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 17,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 1,
      "pairs_ok": 1
     },
@@ -5294,6 +5690,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 25,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -5336,6 +5735,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -5378,6 +5780,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -5420,6 +5825,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 5,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -5462,6 +5870,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 42,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -5504,6 +5915,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 69,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -5546,6 +5960,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 43,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -5588,6 +6005,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -5630,6 +6050,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 10,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -5660,7 +6083,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 2,
+     "stray": 1,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -5672,6 +6095,45 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 12,
+     "fblocks": 5,
+     "fblocks_all": 4,
+     "fblocks_some": 1,
+     "maths_found": 11,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       2,
+       0,
+       3,
+       3
+      ],
+      [
+       5,
+       0,
+       1,
+       2
+      ],
+      [
+       6,
+       0,
+       1,
+       6
+      ],
+      [
+       7,
+       0,
+       4,
+       3
+      ],
+      [
+       9,
+       0,
+       3,
+       5
+      ]
+     ],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -5679,7 +6141,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 2,
+     "stray": 0,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -5714,6 +6176,50 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 1,
+     "formulas": 12,
+     "fblocks": 6,
+     "fblocks_all": 6,
+     "maths_found": 12,
+     "masked": 26,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       5,
+       0,
+       2,
+       15
+      ],
+      [
+       6,
+       21,
+       3,
+       15
+      ],
+      [
+       7,
+       0,
+       1,
+       15
+      ],
+      [
+       8,
+       0,
+       2,
+       15
+      ],
+      [
+       9,
+       5,
+       2,
+       2
+      ],
+      [
+       11,
+       0,
+       2,
+       7
+      ]
+     ],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -5756,6 +6262,56 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 17,
+     "fblocks": 7,
+     "fblocks_all": 7,
+     "maths_found": 17,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       2,
+       8
+      ],
+      [
+       1,
+       0,
+       2,
+       10
+      ],
+      [
+       2,
+       0,
+       2,
+       4
+      ],
+      [
+       4,
+       0,
+       4,
+       6
+      ],
+      [
+       5,
+       0,
+       4,
+       12
+      ],
+      [
+       6,
+       0,
+       1,
+       6
+      ],
+      [
+       7,
+       0,
+       2,
+       10
+      ]
+     ],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -5786,8 +6342,8 @@
      "right": 1,
      "faultless": 0,
      "furniture": 1,
-     "stray": 3,
-     "cut": 31,
+     "stray": 2,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -5798,6 +6354,110 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 51,
+     "fblocks": 16,
+     "fblocks_all": 16,
+     "maths_found": 51,
+     "masked": 32,
+     "out_hole": 1,
+     "formula_blocks": [
+      [
+       2,
+       0,
+       1,
+       7
+      ],
+      [
+       4,
+       0,
+       1,
+       12
+      ],
+      [
+       7,
+       0,
+       2,
+       14
+      ],
+      [
+       9,
+       0,
+       10,
+       11
+      ],
+      [
+       11,
+       0,
+       4,
+       38
+      ],
+      [
+       13,
+       20,
+       6,
+       31
+      ],
+      [
+       14,
+       0,
+       1,
+       12
+      ],
+      [
+       15,
+       0,
+       1,
+       12
+      ],
+      [
+       16,
+       0,
+       1,
+       10
+      ],
+      [
+       17,
+       0,
+       8,
+       12
+      ],
+      [
+       23,
+       0,
+       2,
+       30
+      ],
+      [
+       24,
+       1,
+       2,
+       35
+      ],
+      [
+       26,
+       0,
+       3,
+       26
+      ],
+      [
+       28,
+       0,
+       4,
+       37
+      ],
+      [
+       29,
+       0,
+       3,
+       27
+      ],
+      [
+       31,
+       0,
+       2,
+       31
+      ]
+     ],
      "pairs": 31,
      "pairs_ok": 31
     },
@@ -5826,10 +6486,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 7,
-     "cut": 10,
+     "stray": 6,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -5840,6 +6500,56 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 2,
+     "formulas": 14,
+     "fblocks": 7,
+     "fblocks_all": 7,
+     "maths_found": 14,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       2,
+       13
+      ],
+      [
+       2,
+       0,
+       1,
+       3
+      ],
+      [
+       3,
+       0,
+       2,
+       9
+      ],
+      [
+       9,
+       0,
+       2,
+       6
+      ],
+      [
+       10,
+       0,
+       2,
+       10
+      ],
+      [
+       16,
+       0,
+       4,
+       4
+      ],
+      [
+       20,
+       0,
+       1,
+       12
+      ]
+     ],
      "pairs": 21,
      "pairs_ok": 21
     },
@@ -5847,7 +6557,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 7,
+     "stray": 6,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -5882,6 +6592,80 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 0,
+     "formulas": 25,
+     "fblocks": 11,
+     "fblocks_all": 11,
+     "maths_found": 25,
+     "masked": 75,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       3,
+       21
+      ],
+      [
+       10,
+       0,
+       2,
+       24
+      ],
+      [
+       11,
+       0,
+       1,
+       24
+      ],
+      [
+       16,
+       0,
+       2,
+       19
+      ],
+      [
+       17,
+       0,
+       1,
+       12
+      ],
+      [
+       19,
+       0,
+       5,
+       12
+      ],
+      [
+       24,
+       0,
+       1,
+       13
+      ],
+      [
+       26,
+       25,
+       3,
+       13
+      ],
+      [
+       27,
+       0,
+       4,
+       22
+      ],
+      [
+       33,
+       0,
+       2,
+       17
+      ],
+      [
+       35,
+       0,
+       1,
+       14
+      ]
+     ],
      "pairs": 35,
      "pairs_ok": 35,
      "why": [
@@ -5930,6 +6714,20 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 0,
+     "formulas": 1,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       1,
+       1
+      ]
+     ],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -5937,7 +6735,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 2,
+     "stray": 1,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -5958,10 +6756,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 1,
-     "cut": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -5972,15 +6770,41 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 17,
+     "fblocks": 3,
+     "fblocks_all": 3,
+     "maths_found": 17,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       2,
+       0,
+       10,
+       10
+      ],
+      [
+       4,
+       0,
+       1,
+       11
+      ],
+      [
+       6,
+       0,
+       6,
+       10
+      ]
+     ],
      "pairs": 6,
      "pairs_ok": 6
     },
     "elements": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 1,
-     "cut": 1,
+     "stray": 0,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -6003,7 +6827,7 @@
      "faultless": 0,
      "furniture": 0,
      "stray": 3,
-     "cut": 2,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -6014,6 +6838,62 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 13,
+     "fblocks": 8,
+     "fblocks_all": 8,
+     "maths_found": 13,
+     "masked": 11,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       1,
+       11
+      ],
+      [
+       1,
+       0,
+       1,
+       9
+      ],
+      [
+       2,
+       5,
+       1,
+       11
+      ],
+      [
+       3,
+       0,
+       4,
+       10
+      ],
+      [
+       4,
+       0,
+       3,
+       9
+      ],
+      [
+       5,
+       6,
+       1,
+       10
+      ],
+      [
+       6,
+       0,
+       1,
+       9
+      ],
+      [
+       7,
+       0,
+       1,
+       11
+      ]
+     ],
      "pairs": 10,
      "pairs_ok": 9,
      "why": [
@@ -6025,7 +6905,7 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 3,
+     "stray": 2,
      "cut": 1,
      "merged": 0,
      "heading_merged": 0,
@@ -6052,7 +6932,7 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 9,
+     "stray": 7,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -6064,6 +6944,38 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 0,
+     "formulas": 4,
+     "fblocks": 4,
+     "fblocks_all": 4,
+     "maths_found": 4,
+     "masked": 0,
+     "out_hole": 7,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       1,
+       4
+      ],
+      [
+       2,
+       0,
+       1,
+       4
+      ],
+      [
+       3,
+       0,
+       1,
+       5
+      ],
+      [
+       9,
+       0,
+       1,
+       5
+      ]
+     ],
      "pairs": 10,
      "pairs_ok": 2,
      "why": [
@@ -6074,7 +6986,7 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 9,
+     "stray": 7,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -6112,6 +7024,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -6154,6 +7069,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -6196,6 +7114,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -6238,6 +7159,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -6266,10 +7190,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 1,
-     "cut": 2,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -6280,6 +7204,9 @@
      "xjoin": 0,
      "levels": 6,
      "levels_ok": 6,
+     "masked": 6,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 12,
      "pairs_ok": 12
     },
@@ -6322,6 +7249,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 3,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 19,
      "pairs_ok": 19
     },
@@ -6364,6 +7294,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 22,
      "pairs_ok": 22
     },
@@ -6406,6 +7339,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -6448,6 +7384,20 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 0,
+     "formulas": 2,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 2,
+     "masked": 0,
+     "out_hole": 1,
+     "formula_blocks": [
+      [
+       8,
+       0,
+       2,
+       4
+      ]
+     ],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -6490,6 +7440,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -6525,15 +7478,18 @@
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 115,
+     "found": 116,
      "lost": 0,
-     "moved": 1,
+     "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
-     "pairs": 114,
-     "pairs_ok": 113,
+     "masked": 173,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 115,
+     "pairs_ok": 114,
      "why": [
       "order",
       "entries_joined"
@@ -6548,13 +7504,13 @@
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 115,
+     "found": 116,
      "lost": 0,
-     "moved": 1,
+     "moved": 0,
      "broken": 0,
      "xjoin": 0,
-     "pairs": 114,
-     "pairs_ok": 113,
+     "pairs": 115,
+     "pairs_ok": 114,
      "why": [
       "order",
       "entries_joined"
@@ -6582,6 +7538,39 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 12,
+     "fblocks": 4,
+     "fblocks_all": 3,
+     "fblocks_some": 1,
+     "maths_found": 11,
+     "masked": 6,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       3,
+       0,
+       1,
+       5
+      ],
+      [
+       4,
+       5,
+       2,
+       4
+      ],
+      [
+       5,
+       0,
+       4,
+       4
+      ],
+      [
+       7,
+       0,
+       5,
+       4
+      ]
+     ],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -6612,20 +7601,65 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 2,
-     "cut": 1,
-     "merged": 0,
+     "stray": 3,
+     "cut": 0,
+     "merged": 1,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 9,
-     "lost": 2,
+     "found": 10,
+     "lost": 1,
      "moved": 0,
      "broken": 2,
      "xjoin": 0,
      "levels": 3,
-     "levels_ok": 1,
-     "pairs": 8,
-     "pairs_ok": 6,
+     "levels_ok": 2,
+     "formulas": 11,
+     "fblocks": 6,
+     "fblocks_all": 2,
+     "fblocks_none": 4,
+     "maths_found": 2,
+     "masked": 19,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       1,
+       9,
+       1,
+       0
+      ],
+      [
+       2,
+       0,
+       1,
+       2
+      ],
+      [
+       3,
+       0,
+       4,
+       0
+      ],
+      [
+       4,
+       0,
+       1,
+       0
+      ],
+      [
+       5,
+       0,
+       3,
+       0
+      ],
+      [
+       7,
+       7,
+       1,
+       2
+      ]
+     ],
+     "pairs": 9,
+     "pairs_ok": 7,
      "why": [
       "broken",
       "order",
@@ -6636,20 +7670,19 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 2,
+     "stray": 3,
      "cut": 0,
-     "merged": 5,
-     "heading_merged": 1,
+     "merged": 3,
+     "heading_merged": 0,
      "caption_wrong": 0,
      "found": 11,
      "lost": 0,
      "moved": 0,
-     "broken": 2,
+     "broken": 0,
      "xjoin": 0,
      "pairs": 10,
      "pairs_ok": 8,
      "why": [
-      "broken",
       "order"
      ]
     }
@@ -6675,6 +7708,39 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 0,
+     "formulas": 7,
+     "fblocks": 4,
+     "fblocks_all": 3,
+     "fblocks_some": 1,
+     "maths_found": 6,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       1,
+       5
+      ],
+      [
+       2,
+       2,
+       4,
+       3
+      ],
+      [
+       3,
+       0,
+       1,
+       4
+      ],
+      [
+       7,
+       0,
+       1,
+       5
+      ]
+     ],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -6705,8 +7771,8 @@
      "right": 0,
      "faultless": 0,
      "furniture": 1,
-     "stray": 5,
-     "cut": 23,
+     "stray": 2,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -6717,6 +7783,146 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 54,
+     "fblocks": 22,
+     "fblocks_all": 22,
+     "maths_found": 54,
+     "masked": 22,
+     "out_hole": 1,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       5,
+       19
+      ],
+      [
+       2,
+       0,
+       1,
+       15
+      ],
+      [
+       3,
+       0,
+       4,
+       13
+      ],
+      [
+       4,
+       0,
+       1,
+       34
+      ],
+      [
+       5,
+       0,
+       2,
+       34
+      ],
+      [
+       6,
+       0,
+       3,
+       24
+      ],
+      [
+       7,
+       0,
+       1,
+       15
+      ],
+      [
+       10,
+       0,
+       1,
+       25
+      ],
+      [
+       11,
+       0,
+       3,
+       37
+      ],
+      [
+       12,
+       0,
+       1,
+       33
+      ],
+      [
+       14,
+       0,
+       4,
+       12
+      ],
+      [
+       15,
+       14,
+       1,
+       10
+      ],
+      [
+       16,
+       1,
+       4,
+       13
+      ],
+      [
+       17,
+       0,
+       3,
+       32
+      ],
+      [
+       18,
+       0,
+       3,
+       17
+      ],
+      [
+       19,
+       0,
+       2,
+       22
+      ],
+      [
+       20,
+       0,
+       5,
+       10
+      ],
+      [
+       25,
+       7,
+       3,
+       15
+      ],
+      [
+       26,
+       0,
+       2,
+       29
+      ],
+      [
+       27,
+       0,
+       1,
+       15
+      ],
+      [
+       28,
+       0,
+       1,
+       16
+      ],
+      [
+       29,
+       0,
+       3,
+       17
+      ]
+     ],
      "pairs": 29,
      "pairs_ok": 29,
      "why": [
@@ -6727,8 +7933,8 @@
      "right": 0,
      "faultless": 0,
      "furniture": 1,
-     "stray": 4,
-     "cut": 6,
+     "stray": 2,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -6750,26 +7956,68 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 11,
-     "cut": 4,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 11,
-     "lost": 1,
+     "found": 12,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 2,
-     "pairs": 10,
-     "pairs_ok": 10,
-     "why": [
-      "lost"
-     ]
+     "formulas": 9,
+     "fblocks": 6,
+     "fblocks_all": 5,
+     "fblocks_some": 1,
+     "maths_found": 7,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       1,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       1
+      ],
+      [
+       2,
+       0,
+       1,
+       5
+      ],
+      [
+       3,
+       0,
+       2,
+       2
+      ],
+      [
+       4,
+       0,
+       1,
+       1
+      ],
+      [
+       5,
+       0,
+       1,
+       2
+      ]
+     ],
+     "pairs": 11,
+     "pairs_ok": 11
     },
     "elements": {
      "right": 1,
@@ -6810,6 +8058,44 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 1,
+     "formulas": 8,
+     "fblocks": 5,
+     "fblocks_all": 5,
+     "maths_found": 8,
+     "masked": 19,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       1,
+       1
+      ],
+      [
+       14,
+       0,
+       2,
+       6
+      ],
+      [
+       22,
+       0,
+       2,
+       6
+      ],
+      [
+       23,
+       0,
+       1,
+       3
+      ],
+      [
+       24,
+       0,
+       2,
+       6
+      ]
+     ],
      "pairs": 23,
      "pairs_ok": 23
     },
@@ -6837,10 +8123,10 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 16,
+     "stray": 17,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -6848,21 +8134,32 @@
      "found": 5,
      "lost": 0,
      "moved": 0,
-     "broken": 1,
+     "broken": 0,
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 1,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 1,
+     "masked": 0,
+     "out_hole": 14,
+     "formula_blocks": [
+      [
+       3,
+       0,
+       1,
+       1
+      ]
+     ],
      "pairs": 4,
-     "pairs_ok": 4,
-     "why": [
-      "broken"
-     ]
+     "pairs_ok": 4
     },
     "elements": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 13,
+     "stray": 14,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -6870,13 +8167,10 @@
      "found": 5,
      "lost": 0,
      "moved": 0,
-     "broken": 1,
+     "broken": 0,
      "xjoin": 0,
      "pairs": 4,
-     "pairs_ok": 4,
-     "why": [
-      "broken"
-     ]
+     "pairs_ok": 4
     }
    },
    {
@@ -6900,6 +8194,45 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "formulas": 11,
+     "fblocks": 5,
+     "fblocks_all": 4,
+     "fblocks_some": 1,
+     "maths_found": 10,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       6,
+       5
+      ],
+      [
+       10,
+       0,
+       2,
+       7
+      ],
+      [
+       13,
+       0,
+       1,
+       8
+      ],
+      [
+       14,
+       0,
+       1,
+       7
+      ],
+      [
+       16,
+       0,
+       1,
+       7
+      ]
+     ],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -6942,6 +8275,26 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "formulas": 4,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 4,
+     "masked": 5,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       1,
+       5
+      ],
+      [
+       13,
+       0,
+       3,
+       3
+      ]
+     ],
      "pairs": 15,
      "pairs_ok": 15
     },
@@ -6984,6 +8337,56 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 34,
+     "fblocks": 7,
+     "fblocks_all": 7,
+     "maths_found": 34,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       2,
+       20
+      ],
+      [
+       1,
+       0,
+       6,
+       20
+      ],
+      [
+       2,
+       0,
+       7,
+       20
+      ],
+      [
+       3,
+       0,
+       2,
+       24
+      ],
+      [
+       5,
+       0,
+       12,
+       24
+      ],
+      [
+       6,
+       0,
+       3,
+       20
+      ],
+      [
+       7,
+       0,
+       2,
+       24
+      ]
+     ],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -7026,6 +8429,20 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 1,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 1,
+     "masked": 122,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       27,
+       1,
+       1,
+       1
+      ]
+     ],
      "pairs": 119,
      "pairs_ok": 119
     },
@@ -7068,6 +8485,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -7110,6 +8530,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -7152,6 +8575,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 7,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -7180,10 +8606,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 1,
-     "cut": 31,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -7194,15 +8620,18 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 61,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 34,
      "pairs_ok": 34
     },
     "elements": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 1,
-     "cut": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -7236,6 +8665,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 4,
+     "masked": 8,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 20,
      "pairs_ok": 20
     },
@@ -7278,6 +8710,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 1,
+     "out_hole": 9,
+     "formula_blocks": [],
      "pairs": 9,
      "pairs_ok": 8,
      "why": [
@@ -7326,6 +8761,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -7368,6 +8806,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -7410,6 +8851,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 5,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -7452,6 +8896,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 141,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 142,
      "pairs_ok": 142
     },
@@ -7494,6 +8941,20 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 3,
+     "formulas": 6,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 6,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       10,
+       0,
+       6,
+       6
+      ]
+     ],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -7529,15 +8990,29 @@
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 8,
-     "lost": 2,
+     "found": 9,
+     "lost": 1,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 4,
-     "levels_ok": 1,
-     "pairs": 7,
-     "pairs_ok": 7,
+     "levels_ok": 2,
+     "formulas": 9,
+     "fblocks": 1,
+     "fblocks_none": 1,
+     "maths_found": 0,
+     "masked": 0,
+     "out_hole": 1,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       9,
+       0
+      ]
+     ],
+     "pairs": 8,
+     "pairs_ok": 8,
      "why": [
       "lost"
      ]
@@ -7581,6 +9056,26 @@
      "xjoin": 0,
      "levels": 5,
      "levels_ok": 1,
+     "formulas": 3,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 3,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       2,
+       2
+      ],
+      [
+       9,
+       0,
+       1,
+       3
+      ]
+     ],
      "pairs": 13,
      "pairs_ok": 13,
      "why": [
@@ -7626,6 +9121,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 4,
+     "out_hole": 4,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 3,
      "why": [
@@ -7674,6 +9172,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 2,
+     "out_hole": 4,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -7716,6 +9217,32 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 3,
+     "fblocks": 3,
+     "fblocks_all": 3,
+     "maths_found": 3,
+     "masked": 3,
+     "out_hole": 11,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       1,
+       2
+      ],
+      [
+       2,
+       0,
+       1,
+       2
+      ],
+      [
+       3,
+       0,
+       1,
+       2
+      ]
+     ],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -7758,6 +9285,32 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 3,
+     "fblocks": 3,
+     "fblocks_all": 3,
+     "maths_found": 3,
+     "masked": 8,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       4,
+       1,
+       3
+      ],
+      [
+       1,
+       4,
+       1,
+       3
+      ],
+      [
+       2,
+       0,
+       1,
+       3
+      ]
+     ],
      "pairs": 2,
      "pairs_ok": 1,
      "why": [
@@ -7806,6 +9359,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -7848,6 +9404,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 19,
      "pairs_ok": 19
     },
@@ -7890,6 +9449,32 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "formulas": 4,
+     "fblocks": 3,
+     "fblocks_all": 3,
+     "maths_found": 4,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       1,
+       1,
+       3
+      ],
+      [
+       15,
+       0,
+       2,
+       2
+      ],
+      [
+       19,
+       0,
+       1,
+       3
+      ]
+     ],
      "pairs": 19,
      "pairs_ok": 19,
      "why": [
@@ -7935,6 +9520,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 141,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 141,
      "pairs_ok": 141
     },
@@ -7977,6 +9565,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -8019,6 +9610,9 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 3,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -8061,6 +9655,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -8088,26 +9685,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 1,
      "stray": 1,
-     "cut": 35,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 40,
-     "lost": 2,
+     "found": 42,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
-     "pairs": 39,
-     "pairs_ok": 39,
-     "why": [
-      "lost"
-     ]
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 41,
+     "pairs_ok": 41
     },
     "elements": {
      "right": 1,
@@ -8133,26 +9730,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 1,
-     "cut": 28,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 35,
-     "lost": 1,
+     "found": 36,
+     "lost": 0,
      "moved": 1,
      "broken": 0,
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
-     "pairs": 34,
-     "pairs_ok": 34,
-     "why": [
-      "lost"
-     ]
+     "masked": 5,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 35,
+     "pairs_ok": 35
     },
     "elements": {
      "right": 1,
@@ -8193,6 +9790,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -8235,6 +9835,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 11,
+     "formula_blocks": [],
      "pairs": 20,
      "pairs_ok": 20
     },
@@ -8277,6 +9880,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -8319,6 +9925,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -8361,6 +9970,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -8403,6 +10015,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 158,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 115,
      "pairs_ok": 114,
      "why": [
@@ -8451,6 +10066,26 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 4,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 4,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       8,
+       0,
+       2,
+       4
+      ],
+      [
+       9,
+       0,
+       2,
+       4
+      ]
+     ],
      "pairs": 9,
      "pairs_ok": 9
     },
@@ -8483,7 +10118,7 @@
      "furniture": 0,
      "stray": 1,
      "cut": 0,
-     "merged": 1,
+     "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
      "found": 12,
@@ -8493,6 +10128,33 @@
      "xjoin": 0,
      "levels": 5,
      "levels_ok": 0,
+     "formulas": 4,
+     "fblocks": 3,
+     "fblocks_all": 2,
+     "fblocks_none": 1,
+     "maths_found": 2,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       0,
+       1,
+       2
+      ],
+      [
+       11,
+       0,
+       1,
+       1
+      ]
+     ],
      "pairs": 11,
      "pairs_ok": 10,
      "why": [
@@ -8506,7 +10168,7 @@
      "furniture": 0,
      "stray": 1,
      "cut": 0,
-     "merged": 2,
+     "merged": 1,
      "heading_merged": 1,
      "caption_wrong": 0,
      "found": 15,
@@ -8542,6 +10204,38 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 0,
+     "formulas": 5,
+     "fblocks": 4,
+     "fblocks_all": 4,
+     "maths_found": 5,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       8,
+       0,
+       2,
+       5
+      ],
+      [
+       10,
+       0,
+       1,
+       7
+      ],
+      [
+       13,
+       0,
+       1,
+       8
+      ],
+      [
+       15,
+       0,
+       1,
+       7
+      ]
+     ],
      "pairs": 15,
      "pairs_ok": 15
     },
@@ -8570,10 +10264,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
-     "cut": 7,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -8584,15 +10278,53 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 4,
+     "formulas": 19,
+     "fblocks": 5,
+     "fblocks_all": 5,
+     "maths_found": 19,
+     "masked": 4,
+     "out_hole": 1,
+     "formula_blocks": [
+      [
+       2,
+       0,
+       2,
+       24
+      ],
+      [
+       3,
+       0,
+       4,
+       24
+      ],
+      [
+       5,
+       0,
+       1,
+       26
+      ],
+      [
+       6,
+       4,
+       7,
+       24
+      ],
+      [
+       13,
+       0,
+       5,
+       26
+      ]
+     ],
      "pairs": 13,
      "pairs_ok": 13
     },
     "elements": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
-     "cut": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -8626,6 +10358,62 @@
      "xjoin": 0,
      "levels": 6,
      "levels_ok": 6,
+     "formulas": 11,
+     "fblocks": 8,
+     "fblocks_all": 8,
+     "maths_found": 11,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       3,
+       0,
+       3,
+       12
+      ],
+      [
+       5,
+       0,
+       1,
+       12
+      ],
+      [
+       15,
+       4,
+       2,
+       20
+      ],
+      [
+       16,
+       0,
+       1,
+       21
+      ],
+      [
+       17,
+       0,
+       1,
+       21
+      ],
+      [
+       21,
+       0,
+       1,
+       2
+      ],
+      [
+       22,
+       0,
+       1,
+       24
+      ],
+      [
+       28,
+       0,
+       1,
+       9
+      ]
+     ],
      "pairs": 33,
      "pairs_ok": 31,
      "why": [
@@ -8676,6 +10464,20 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 2,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 2,
+     "masked": 7,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       2,
+       2
+      ]
+     ],
      "pairs": 19,
      "pairs_ok": 19
     },
@@ -8703,26 +10505,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 5,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 17,
-     "lost": 1,
+     "found": 18,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
-     "pairs": 16,
-     "pairs_ok": 16,
-     "why": [
-      "lost"
-     ]
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 17,
+     "pairs_ok": 17
     },
     "elements": {
      "right": 1,
@@ -8763,6 +10565,9 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -8805,6 +10610,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 8,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -8847,6 +10655,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 1,
+     "formula_blocks": [],
      "pairs": 23,
      "pairs_ok": 22,
      "why": [
@@ -8897,6 +10708,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 79,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 68,
      "pairs_ok": 67,
      "why": [
@@ -8930,27 +10744,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 0,
-     "stray": 5,
+     "stray": 2,
      "cut": 0,
      "merged": 1,
      "heading_merged": 1,
      "caption_wrong": 0,
-     "found": 16,
-     "lost": 1,
+     "found": 17,
+     "lost": 0,
      "moved": 0,
-     "broken": 1,
+     "broken": 0,
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 1,
-     "pairs": 13,
-     "pairs_ok": 13,
-     "why": [
-      "broken",
-      "lost"
-     ]
+     "masked": 13,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 16,
+     "pairs_ok": 16
     },
     "elements": {
      "right": 1,
@@ -8991,6 +10804,20 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 1,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 1,
+     "masked": 39,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       3,
+       14,
+       1,
+       8
+      ]
+     ],
      "pairs": 4,
      "pairs_ok": 3,
      "why": [
@@ -9024,26 +10851,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 0,
      "stray": 0,
-     "cut": 1,
+     "cut": 0,
      "merged": 1,
      "heading_merged": 0,
      "caption_wrong": 0,
      "found": 4,
      "lost": 0,
      "moved": 1,
-     "broken": 1,
+     "broken": 0,
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
-     "pairs_ok": 3,
-     "why": [
-      "broken"
-     ]
+     "pairs_ok": 3
     },
     "elements": {
      "right": 1,
@@ -9084,6 +10911,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 14,
      "pairs_ok": 14
     },
@@ -9111,7 +10941,7 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
+     "right": 1,
      "faultless": 0,
      "furniture": 1,
      "stray": 24,
@@ -9122,15 +10952,15 @@
      "found": 6,
      "lost": 0,
      "moved": 0,
-     "broken": 1,
+     "broken": 0,
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
-     "pairs_ok": 5,
-     "why": [
-      "broken"
-     ]
+     "pairs_ok": 5
     },
     "elements": {
      "right": 1,
@@ -9171,6 +11001,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 9,
      "pairs_ok": 9
     },
@@ -9198,26 +11031,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 1,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 5,
-     "lost": 3,
+     "found": 8,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 3,
-     "levels_ok": 2,
-     "pairs": 4,
-     "pairs_ok": 4,
-     "why": [
-      "lost"
-     ]
+     "levels_ok": 3,
+     "masked": 1,
+     "out_hole": 3,
+     "formula_blocks": [],
+     "pairs": 7,
+     "pairs_ok": 7
     },
     "elements": {
      "right": 1,
@@ -9258,6 +11091,26 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 2,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 2,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       3,
+       0,
+       1,
+       2
+      ],
+      [
+       4,
+       0,
+       1,
+       2
+      ]
+     ],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -9300,6 +11153,20 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 1,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 1,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       5,
+       0,
+       1,
+       1
+      ]
+     ],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -9327,26 +11194,26 @@
     "group": "textbook",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 10,
+     "stray": 9,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 126,
-     "lost": 1,
+     "found": 127,
+     "lost": 0,
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
-     "pairs": 124,
-     "pairs_ok": 124,
-     "why": [
-      "lost"
-     ]
+     "masked": 120,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 126,
+     "pairs_ok": 126
     },
     "elements": {
      "right": 1,
@@ -9387,6 +11254,9 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 3,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 12,
      "pairs_ok": 12
     },
@@ -9429,6 +11299,50 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 8,
+     "fblocks": 6,
+     "fblocks_all": 6,
+     "maths_found": 8,
+     "masked": 15,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       1,
+       6
+      ],
+      [
+       8,
+       0,
+       3,
+       6
+      ],
+      [
+       9,
+       15,
+       1,
+       11
+      ],
+      [
+       10,
+       0,
+       1,
+       10
+      ],
+      [
+       12,
+       0,
+       1,
+       10
+      ],
+      [
+       13,
+       0,
+       1,
+       1
+      ]
+     ],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -9471,6 +11385,26 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 0,
+     "formulas": 2,
+     "fblocks": 2,
+     "fblocks_none": 2,
+     "maths_found": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       1,
+       0
+      ],
+      [
+       13,
+       0,
+       1,
+       0
+      ]
+     ],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -9502,7 +11436,7 @@
      "faultless": 0,
      "furniture": 0,
      "stray": 0,
-     "cut": 24,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -9513,6 +11447,26 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
+     "formulas": 2,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 2,
+     "masked": 16,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       3,
+       0,
+       1,
+       3
+      ],
+      [
+       22,
+       0,
+       1,
+       1
+      ]
+     ],
      "pairs": 26,
      "pairs_ok": 26,
      "why": [
@@ -9547,22 +11501,42 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
-     "cut": 23,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 23,
+     "found": 24,
      "lost": 0,
-     "moved": 1,
+     "moved": 0,
      "broken": 0,
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
-     "pairs": 22,
-     "pairs_ok": 22
+     "formulas": 3,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 3,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       12,
+       0,
+       1,
+       1
+      ],
+      [
+       15,
+       0,
+       2,
+       2
+      ]
+     ],
+     "pairs": 23,
+     "pairs_ok": 23
     },
     "elements": {
      "right": 1,
@@ -9573,13 +11547,13 @@
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 23,
+     "found": 24,
      "lost": 0,
-     "moved": 1,
+     "moved": 0,
      "broken": 0,
      "xjoin": 0,
-     "pairs": 22,
-     "pairs_ok": 22
+     "pairs": 23,
+     "pairs_ok": 23
     }
    },
    {
@@ -9603,6 +11577,26 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 2,
+     "formulas": 5,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 5,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       5,
+       0,
+       1,
+       5
+      ],
+      [
+       6,
+       0,
+       4,
+       5
+      ]
+     ],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -9645,6 +11639,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 0,
+     "out_hole": 1,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -9687,6 +11684,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 15,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 10,
      "pairs_ok": 10
     },
@@ -9729,6 +11729,26 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "formulas": 13,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 13,
+     "masked": 5,
+     "out_hole": 1,
+     "formula_blocks": [
+      [
+       6,
+       0,
+       6,
+       12
+      ],
+      [
+       7,
+       0,
+       7,
+       12
+      ]
+     ],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -9759,20 +11779,106 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 9,
-     "cut": 4,
+     "stray": 3,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 18,
+     "found": 17,
      "lost": 1,
-     "moved": 0,
+     "moved": 1,
      "broken": 3,
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 1,
-     "pairs": 17,
-     "pairs_ok": 15,
+     "formulas": 19,
+     "fblocks": 13,
+     "fblocks_all": 13,
+     "maths_found": 19,
+     "masked": 0,
+     "out_hole": 4,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       1,
+       4
+      ],
+      [
+       3,
+       0,
+       3,
+       3
+      ],
+      [
+       4,
+       0,
+       1,
+       11
+      ],
+      [
+       5,
+       0,
+       1,
+       7
+      ],
+      [
+       7,
+       0,
+       1,
+       9
+      ],
+      [
+       9,
+       0,
+       2,
+       13
+      ],
+      [
+       12,
+       0,
+       1,
+       9
+      ],
+      [
+       13,
+       0,
+       1,
+       9
+      ],
+      [
+       14,
+       0,
+       3,
+       11
+      ],
+      [
+       15,
+       0,
+       1,
+       9
+      ],
+      [
+       16,
+       0,
+       1,
+       7
+      ],
+      [
+       17,
+       0,
+       1,
+       13
+      ],
+      [
+       18,
+       0,
+       2,
+       9
+      ]
+     ],
+     "pairs": 16,
+     "pairs_ok": 14,
      "why": [
       "broken",
       "order",
@@ -9783,18 +11889,18 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 9,
-     "cut": 4,
+     "stray": 3,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 19,
+     "found": 18,
      "lost": 0,
-     "moved": 0,
+     "moved": 1,
      "broken": 3,
      "xjoin": 0,
-     "pairs": 18,
-     "pairs_ok": 16,
+     "pairs": 17,
+     "pairs_ok": 15,
      "why": [
       "broken",
       "order"
@@ -9822,6 +11928,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 138,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 127,
      "pairs_ok": 126,
      "why": [
@@ -9870,6 +11979,26 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 0,
+     "formulas": 3,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 3,
+     "masked": 15,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       7,
+       0,
+       1,
+       1
+      ],
+      [
+       9,
+       0,
+       2,
+       3
+      ]
+     ],
      "pairs": 11,
      "pairs_ok": 11,
      "why": [
@@ -9918,6 +12047,44 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 0,
+     "formulas": 9,
+     "fblocks": 5,
+     "fblocks_all": 5,
+     "maths_found": 9,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       0,
+       0,
+       1,
+       9
+      ],
+      [
+       1,
+       0,
+       2,
+       9
+      ],
+      [
+       3,
+       0,
+       2,
+       9
+      ],
+      [
+       4,
+       0,
+       2,
+       8
+      ],
+      [
+       6,
+       0,
+       2,
+       6
+      ]
+     ],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -9925,7 +12092,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 1,
+     "stray": 0,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -9946,10 +12113,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
-     "cut": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -9960,6 +12127,26 @@
      "xjoin": 0,
      "levels": 1,
      "levels_ok": 0,
+     "formulas": 4,
+     "fblocks": 2,
+     "fblocks_all": 2,
+     "maths_found": 4,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       2,
+       0,
+       3,
+       4
+      ],
+      [
+       3,
+       0,
+       1,
+       4
+      ]
+     ],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -9991,8 +12178,8 @@
      "faultless": 0,
      "furniture": 1,
      "stray": 9,
-     "cut": 8,
-     "merged": 0,
+     "cut": 0,
+     "merged": 1,
      "heading_merged": 0,
      "caption_wrong": 0,
      "found": 24,
@@ -10002,6 +12189,32 @@
      "xjoin": 0,
      "levels": 4,
      "levels_ok": 1,
+     "formulas": 3,
+     "fblocks": 3,
+     "fblocks_all": 3,
+     "maths_found": 3,
+     "masked": 8,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       16,
+       0,
+       1,
+       4
+      ],
+      [
+       20,
+       0,
+       1,
+       4
+      ],
+      [
+       22,
+       0,
+       1,
+       4
+      ]
+     ],
      "pairs": 23,
      "pairs_ok": 23
     },
@@ -10011,7 +12224,7 @@
      "furniture": 1,
      "stray": 9,
      "cut": 0,
-     "merged": 0,
+     "merged": 1,
      "heading_merged": 0,
      "caption_wrong": 0,
      "found": 24,
@@ -10044,6 +12257,38 @@
      "xjoin": 0,
      "levels": 6,
      "levels_ok": 5,
+     "formulas": 5,
+     "fblocks": 4,
+     "fblocks_all": 4,
+     "maths_found": 5,
+     "masked": 6,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       4,
+       0,
+       1,
+       5
+      ],
+      [
+       7,
+       0,
+       1,
+       2
+      ],
+      [
+       18,
+       0,
+       1,
+       3
+      ],
+      [
+       28,
+       0,
+       2,
+       4
+      ]
+     ],
      "pairs": 28,
      "pairs_ok": 28
     },
@@ -10074,8 +12319,8 @@
      "right": 1,
      "faultless": 0,
      "furniture": 0,
-     "stray": 1,
-     "cut": 7,
+     "stray": 0,
+     "cut": 1,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10086,15 +12331,89 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 2,
+     "formulas": 21,
+     "fblocks": 11,
+     "fblocks_all": 11,
+     "maths_found": 21,
+     "masked": 0,
+     "out_hole": 2,
+     "formula_blocks": [
+      [
+       3,
+       0,
+       1,
+       19
+      ],
+      [
+       4,
+       0,
+       1,
+       19
+      ],
+      [
+       5,
+       0,
+       2,
+       18
+      ],
+      [
+       6,
+       0,
+       1,
+       19
+      ],
+      [
+       7,
+       0,
+       3,
+       10
+      ],
+      [
+       8,
+       0,
+       6,
+       18
+      ],
+      [
+       9,
+       0,
+       1,
+       20
+      ],
+      [
+       10,
+       0,
+       3,
+       17
+      ],
+      [
+       11,
+       0,
+       1,
+       20
+      ],
+      [
+       12,
+       0,
+       1,
+       17
+      ],
+      [
+       13,
+       0,
+       1,
+       19
+      ]
+     ],
      "pairs": 16,
      "pairs_ok": 16
     },
     "elements": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 1,
-     "cut": 7,
+     "stray": 0,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10128,6 +12447,56 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 7,
+     "fblocks": 7,
+     "fblocks_all": 7,
+     "maths_found": 7,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       1,
+       0,
+       1,
+       7
+      ],
+      [
+       3,
+       0,
+       1,
+       7
+      ],
+      [
+       4,
+       0,
+       1,
+       7
+      ],
+      [
+       5,
+       0,
+       1,
+       7
+      ],
+      [
+       6,
+       0,
+       1,
+       7
+      ],
+      [
+       7,
+       0,
+       1,
+       7
+      ],
+      [
+       9,
+       0,
+       1,
+       4
+      ]
+     ],
      "pairs": 9,
      "pairs_ok": 9
     },
@@ -10170,6 +12539,9 @@
      "xjoin": 0,
      "levels": 2,
      "levels_ok": 2,
+     "masked": 5,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -10212,6 +12584,9 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "masked": 3,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -10243,7 +12618,7 @@
      "faultless": 0,
      "furniture": 1,
      "stray": 3,
-     "cut": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10254,6 +12629,40 @@
      "xjoin": 0,
      "levels": 3,
      "levels_ok": 2,
+     "formulas": 10,
+     "fblocks": 4,
+     "fblocks_all": 2,
+     "fblocks_some": 1,
+     "fblocks_none": 1,
+     "maths_found": 6,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       8,
+       0,
+       3,
+       0
+      ],
+      [
+       9,
+       0,
+       1,
+       3
+      ],
+      [
+       12,
+       0,
+       2,
+       2
+      ],
+      [
+       15,
+       0,
+       4,
+       3
+      ]
+     ],
      "pairs": 15,
      "pairs_ok": 15,
      "why": [
@@ -10264,8 +12673,8 @@
      "right": 1,
      "faultless": 0,
      "furniture": 1,
-     "stray": 3,
-     "cut": 1,
+     "stray": 2,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10299,6 +12708,20 @@
      "xjoin": 0,
      "levels": 0,
      "levels_ok": 0,
+     "formulas": 1,
+     "fblocks": 1,
+     "fblocks_all": 1,
+     "maths_found": 1,
+     "masked": 137,
+     "out_hole": 0,
+     "formula_blocks": [
+      [
+       54,
+       1,
+       1,
+       1
+      ]
+     ],
      "pairs": 131,
      "pairs_ok": 131
     },
@@ -10339,6 +12762,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -10379,6 +12805,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2,
      "why": [
@@ -10425,6 +12854,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 16,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 17,
      "pairs_ok": 17
     },
@@ -10465,6 +12897,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -10505,6 +12940,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 20,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 23,
      "pairs_ok": 23
     },
@@ -10545,6 +12983,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 7,
      "pairs_ok": 7
     },
@@ -10585,6 +13026,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 30,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
@@ -10625,6 +13069,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 44,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -10665,6 +13112,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 18,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -10705,6 +13155,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 21,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3,
      "why": [
@@ -10736,10 +13189,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
-     "cut": 32,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10748,6 +13201,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 38,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 32,
      "pairs_ok": 32
     },
@@ -10776,20 +13232,23 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
-     "cut": 12,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 13,
+     "found": 14,
      "lost": 0,
-     "moved": 1,
+     "moved": 0,
      "broken": 0,
      "xjoin": 0,
-     "pairs": 12,
-     "pairs_ok": 12
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
+     "pairs": 13,
+     "pairs_ok": 13
     },
     "elements": {
      "right": 1,
@@ -10800,13 +13259,13 @@
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
-     "found": 13,
+     "found": 14,
      "lost": 0,
-     "moved": 1,
+     "moved": 0,
      "broken": 0,
      "xjoin": 0,
-     "pairs": 12,
-     "pairs_ok": 12
+     "pairs": 13,
+     "pairs_ok": 13
     }
    },
    {
@@ -10816,10 +13275,10 @@
     "apart": false,
     "html": {
      "right": 1,
-     "faultless": 0,
+     "faultless": 1,
      "furniture": 0,
-     "stray": 3,
-     "cut": 17,
+     "stray": 2,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10828,6 +13287,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 17,
      "pairs_ok": 17
     },
@@ -10859,7 +13321,7 @@
      "faultless": 0,
      "furniture": 0,
      "stray": 0,
-     "cut": 6,
+     "cut": 5,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10868,15 +13330,18 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 6,
      "pairs_ok": 6
     },
     "elements": {
      "right": 1,
-     "faultless": 1,
+     "faultless": 0,
      "furniture": 0,
      "stray": 0,
-     "cut": 0,
+     "cut": 5,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -10908,6 +13373,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 15,
      "pairs_ok": 15
     },
@@ -10948,6 +13416,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -10988,6 +13459,9 @@
      "moved": 0,
      "broken": 1,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 2,
      "why": [
@@ -11023,8 +13497,8 @@
     "group": "selfmade",
     "apart": false,
     "html": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
      "cut": 0,
@@ -11036,15 +13510,15 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 163,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 102,
-     "pairs_ok": 102,
-     "why": [
-      "entries_joined"
-     ]
+     "pairs_ok": 102
     },
     "elements": {
-     "right": 0,
-     "faultless": 0,
+     "right": 1,
+     "faultless": 1,
      "furniture": 0,
      "stray": 0,
      "cut": 0,
@@ -11057,10 +13531,7 @@
      "broken": 0,
      "xjoin": 0,
      "pairs": 102,
-     "pairs_ok": 102,
-     "why": [
-      "entries_joined"
-     ]
+     "pairs_ok": 102
     }
    },
    {
@@ -11082,6 +13553,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 93,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 50,
      "pairs_ok": 50
     },
@@ -11122,6 +13596,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 1,
+     "masked": 212,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 120,
      "pairs_ok": 118,
      "why": [
@@ -11174,6 +13651,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 1,
+     "masked": 182,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 112,
      "pairs_ok": 110,
      "why": [
@@ -11224,6 +13704,9 @@
      "moved": 0,
      "broken": 1,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 9,
      "pairs_ok": 9,
      "why": [
@@ -11270,6 +13753,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 13,
      "pairs_ok": 13
     },
@@ -11310,6 +13796,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 14,
      "pairs_ok": 14
     },
@@ -11350,6 +13839,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -11390,6 +13882,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -11430,6 +13925,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 3,
      "pairs_ok": 3
     },
@@ -11470,6 +13968,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 5,
      "pairs_ok": 5
     },
@@ -11510,6 +14011,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -11550,6 +14054,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -11590,6 +14097,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -11630,6 +14140,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -11670,6 +14183,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 8,
      "pairs_ok": 8
     },
@@ -11710,6 +14226,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 4,
      "pairs_ok": 4
     },
@@ -11750,6 +14269,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -11790,6 +14312,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 4,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 12,
      "pairs_ok": 12
     },
@@ -11830,6 +14355,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 11,
      "pairs_ok": 11
     },
@@ -11870,6 +14398,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 1,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 20,
      "pairs_ok": 20
     },
@@ -11910,6 +14441,9 @@
      "moved": 0,
      "broken": 0,
      "xjoin": 0,
+     "masked": 2,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 16,
      "pairs_ok": 16
     },
@@ -11950,6 +14484,9 @@
      "moved": 1,
      "broken": 0,
      "xjoin": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "formula_blocks": [],
      "pairs": 2,
      "pairs_ok": 2
     },
@@ -11973,101 +14510,101 @@
    }
   ],
   "bar": {
-   "scorer": 6,
+   "scorer": 7,
    "listed": true,
    "sources": {
     "html": {
      "all": {
-      "found": 4341,
-      "lost": 68,
-      "moved": 51,
-      "split": 530,
-      "pairs": 4074,
-      "pairs_ok": 3928,
-      "stitched": 159,
+      "found": 4359,
+      "lost": 47,
+      "moved": 54,
+      "split": 529,
+      "pairs": 4092,
+      "pairs_ok": 3948,
+      "stitched": 178,
       "dropped": 0,
       "leaked": 0,
       "blocks": 4460,
-      "elements": 5811,
-      "stray": 780,
-      "cut": 331,
-      "merged": 63,
+      "elements": 5385,
+      "stray": 767,
+      "cut": 100,
+      "merged": 64,
       "heading_merged": 15,
       "caption_judged": 5,
       "caption_wrong": 0,
       "furniture": 17,
-      "tau_tot": 108155,
-      "tau_ok": 103193,
-      "flow_tot": 92962,
-      "flow_ok": 89514,
-      "broken": 38,
-      "opairs": 4012,
-      "opairs_ok": 3953,
-      "xjoin": 6,
-      "ejoin": 13,
+      "tau_tot": 107877,
+      "tau_ok": 103015,
+      "flow_tot": 92961,
+      "flow_ok": 89647,
+      "broken": 20,
+      "opairs": 3984,
+      "opairs_ok": 3946,
+      "xjoin": 5,
+      "ejoin": 3,
       "entries": 1831,
-      "clean": 205,
+      "clean": 232,
       "stamp_pages": 32,
       "stamp_read": 1,
       "stamp_in_text": 1,
       "numrun_pages": 2,
       "numrun_bad": 1,
-      "right": 202,
-      "faultless": 150,
+      "right": 218,
+      "faultless": 170,
       "levels": 338,
-      "levels_ok": 251,
+      "levels_ok": 257,
       "pages": 267,
       "pages_with": {
        "furniture": 17,
-       "stray": 175,
-       "cut": 42,
-       "merged": 31,
+       "stray": 174,
+       "cut": 29,
+       "merged": 32,
        "heading_merged": 12,
        "caption_wrong": 0
       },
       "documents": 60,
-      "documents_right": 22
+      "documents_right": 35
      },
      "groups": {
       "paper": {
-       "found": 1171,
-       "lost": 19,
-       "moved": 29,
-       "split": 157,
-       "pairs": 1052,
-       "pairs_ok": 990,
+       "found": 1181,
+       "lost": 4,
+       "moved": 34,
+       "split": 164,
+       "pairs": 1062,
+       "pairs_ok": 1000,
        "stitched": 64,
        "dropped": 0,
        "leaked": 0,
        "blocks": 1219,
-       "elements": 1827,
-       "stray": 363,
+       "elements": 1829,
+       "stray": 364,
        "cut": 11,
        "merged": 38,
        "heading_merged": 13,
        "caption_judged": 0,
        "caption_wrong": 0,
        "furniture": 7,
-       "tau_tot": 6181,
-       "tau_ok": 6057,
+       "tau_tot": 6037,
+       "tau_ok": 5974,
        "flow_tot": 51531,
        "flow_ok": 49185,
-       "broken": 15,
-       "opairs": 982,
-       "opairs_ok": 961,
-       "xjoin": 4,
+       "broken": 2,
+       "opairs": 966,
+       "opairs_ok": 959,
+       "xjoin": 3,
        "ejoin": 0,
        "entries": 0,
-       "clean": 91,
+       "clean": 111,
        "stamp_pages": 30,
        "stamp_read": 1,
        "stamp_in_text": 1,
        "numrun_pages": 0,
        "numrun_bad": 0,
-       "right": 90,
-       "faultless": 67,
+       "right": 107,
+       "faultless": 80,
        "levels": 162,
-       "levels_ok": 134,
+       "levels_ok": 138,
        "pages": 119,
        "pages_with": {
         "furniture": 7,
@@ -12078,102 +14615,102 @@
         "caption_wrong": 0
        },
        "documents": 28,
-       "documents_right": 7
+       "documents_right": 18
       },
       "selfmade": {
-       "found": 749,
+       "found": 750,
        "lost": 27,
-       "moved": 2,
+       "moved": 1,
        "split": 20,
-       "pairs": 709,
-       "pairs_ok": 700,
-       "stitched": 13,
+       "pairs": 710,
+       "pairs_ok": 703,
+       "stitched": 15,
        "dropped": 0,
        "leaked": 0,
        "blocks": 778,
-       "elements": 623,
-       "stray": 49,
-       "cut": 69,
+       "elements": 565,
+       "stray": 48,
+       "cut": 8,
        "merged": 20,
        "heading_merged": 1,
        "caption_judged": 5,
        "caption_wrong": 0,
        "furniture": 1,
-       "tau_tot": 22606,
-       "tau_ok": 18129,
-       "flow_tot": 8903,
-       "flow_ok": 8768,
-       "broken": 3,
-       "opairs": 706,
-       "opairs_ok": 699,
+       "tau_tot": 22602,
+       "tau_ok": 18135,
+       "flow_tot": 8902,
+       "flow_ok": 8781,
+       "broken": 2,
+       "opairs": 705,
+       "opairs_ok": 700,
        "xjoin": 2,
-       "ejoin": 6,
+       "ejoin": 2,
        "entries": 482,
-       "clean": 34,
+       "clean": 36,
        "stamp_pages": 2,
        "stamp_read": 0,
        "stamp_in_text": 0,
        "numrun_pages": 2,
        "numrun_bad": 1,
-       "right": 32,
-       "faultless": 25,
+       "right": 34,
+       "faultless": 29,
        "pages": 40,
        "pages_with": {
         "furniture": 1,
         "stray": 13,
-        "cut": 6,
+        "cut": 3,
         "merged": 5,
         "heading_merged": 1,
         "caption_wrong": 0
        },
        "documents": 22,
-       "documents_right": 15
+       "documents_right": 17
       },
       "textbook": {
-       "found": 2421,
-       "lost": 22,
-       "moved": 20,
-       "split": 353,
-       "pairs": 2313,
-       "pairs_ok": 2238,
-       "stitched": 82,
+       "found": 2428,
+       "lost": 16,
+       "moved": 19,
+       "split": 345,
+       "pairs": 2320,
+       "pairs_ok": 2245,
+       "stitched": 99,
        "dropped": 0,
        "leaked": 0,
        "blocks": 2463,
-       "elements": 3361,
-       "stray": 368,
-       "cut": 251,
-       "merged": 5,
+       "elements": 2991,
+       "stray": 355,
+       "cut": 81,
+       "merged": 6,
        "heading_merged": 1,
        "caption_judged": 0,
        "caption_wrong": 0,
        "furniture": 9,
-       "tau_tot": 79368,
-       "tau_ok": 79007,
+       "tau_tot": 79238,
+       "tau_ok": 78906,
        "flow_tot": 32528,
-       "flow_ok": 31561,
-       "broken": 20,
-       "opairs": 2324,
-       "opairs_ok": 2293,
+       "flow_ok": 31681,
+       "broken": 16,
+       "opairs": 2313,
+       "opairs_ok": 2287,
        "xjoin": 0,
-       "ejoin": 7,
+       "ejoin": 1,
        "entries": 1349,
-       "clean": 80,
+       "clean": 85,
        "stamp_pages": 0,
        "stamp_read": 0,
        "stamp_in_text": 0,
        "numrun_pages": 0,
        "numrun_bad": 0,
-       "right": 80,
-       "faultless": 58,
+       "right": 77,
+       "faultless": 61,
        "levels": 176,
-       "levels_ok": 117,
+       "levels_ok": 119,
        "pages": 108,
        "pages_with": {
         "furniture": 9,
-        "stray": 77,
-        "cut": 28,
-        "merged": 5,
+        "stray": 76,
+        "cut": 18,
+        "merged": 6,
         "heading_merged": 1,
         "caption_wrong": 0
        },
@@ -12210,67 +14747,67 @@
     },
     "elements": {
      "all": {
-      "found": 4365,
-      "lost": 44,
-      "moved": 51,
+      "found": 4378,
+      "lost": 28,
+      "moved": 54,
       "split": 540,
-      "pairs": 4098,
-      "pairs_ok": 3946,
-      "stitched": 176,
+      "pairs": 4111,
+      "pairs_ok": 3963,
+      "stitched": 184,
       "dropped": 0,
       "leaked": 0,
       "blocks": 4460,
-      "elements": 5349,
-      "stray": 566,
-      "cut": 43,
-      "merged": 70,
-      "heading_merged": 17,
+      "elements": 5209,
+      "stray": 549,
+      "cut": 30,
+      "merged": 68,
+      "heading_merged": 16,
       "caption_judged": 5,
       "caption_wrong": 0,
       "furniture": 12,
-      "tau_tot": 108488,
-      "tau_ok": 103536,
-      "flow_tot": 92962,
-      "flow_ok": 89834,
-      "broken": 30,
-      "opairs": 4027,
+      "tau_tot": 108423,
+      "tau_ok": 103571,
+      "flow_tot": 92961,
+      "flow_ok": 89880,
+      "broken": 13,
+      "opairs": 4007,
       "opairs_ok": 3969,
       "xjoin": 8,
-      "ejoin": 13,
+      "ejoin": 3,
       "entries": 1831,
-      "clean": 211,
+      "clean": 236,
       "stamp_pages": 32,
       "stamp_read": 5,
       "stamp_in_text": 5,
       "numrun_pages": 2,
       "numrun_bad": 1,
-      "right": 206,
-      "faultless": 162,
+      "right": 230,
+      "faultless": 183,
       "pages": 267,
       "pages_with": {
        "furniture": 12,
-       "stray": 159,
-       "cut": 26,
-       "merged": 32,
-       "heading_merged": 14,
+       "stray": 155,
+       "cut": 23,
+       "merged": 33,
+       "heading_merged": 13,
        "caption_wrong": 0
       },
       "documents": 60,
-      "documents_right": 23
+      "documents_right": 36
      },
      "groups": {
       "paper": {
-       "found": 1173,
-       "lost": 17,
-       "moved": 29,
-       "split": 158,
-       "pairs": 1054,
-       "pairs_ok": 991,
+       "found": 1183,
+       "lost": 2,
+       "moved": 34,
+       "split": 165,
+       "pairs": 1064,
+       "pairs_ok": 1001,
        "stitched": 65,
        "dropped": 0,
        "leaked": 0,
        "blocks": 1219,
-       "elements": 1688,
+       "elements": 1685,
        "stray": 198,
        "cut": 11,
        "merged": 38,
@@ -12278,24 +14815,24 @@
        "caption_judged": 0,
        "caption_wrong": 0,
        "furniture": 3,
-       "tau_tot": 6192,
-       "tau_ok": 6063,
+       "tau_tot": 6059,
+       "tau_ok": 5991,
        "flow_tot": 51531,
        "flow_ok": 49218,
-       "broken": 13,
-       "opairs": 983,
-       "opairs_ok": 961,
+       "broken": 2,
+       "opairs": 968,
+       "opairs_ok": 960,
        "xjoin": 5,
        "ejoin": 0,
        "entries": 0,
-       "clean": 93,
+       "clean": 111,
        "stamp_pages": 30,
        "stamp_read": 5,
        "stamp_in_text": 5,
        "numrun_pages": 0,
        "numrun_bad": 0,
-       "right": 90,
-       "faultless": 69,
+       "right": 106,
+       "faultless": 81,
        "pages": 119,
        "pages_with": {
         "furniture": 3,
@@ -12306,101 +14843,101 @@
         "caption_wrong": 0
        },
        "documents": 28,
-       "documents_right": 7
+       "documents_right": 18
       },
       "selfmade": {
-       "found": 750,
+       "found": 751,
        "lost": 26,
-       "moved": 2,
+       "moved": 1,
        "split": 21,
-       "pairs": 710,
-       "pairs_ok": 702,
+       "pairs": 711,
+       "pairs_ok": 703,
        "stitched": 15,
        "dropped": 0,
        "leaked": 0,
        "blocks": 778,
-       "elements": 536,
+       "elements": 545,
        "stray": 15,
-       "cut": 2,
+       "cut": 7,
        "merged": 19,
        "heading_merged": 1,
        "caption_judged": 5,
        "caption_wrong": 0,
        "furniture": 0,
        "tau_tot": 22606,
-       "tau_ok": 18130,
-       "flow_tot": 8903,
-       "flow_ok": 8778,
-       "broken": 3,
+       "tau_ok": 18139,
+       "flow_tot": 8902,
+       "flow_ok": 8791,
+       "broken": 2,
        "opairs": 706,
-       "opairs_ok": 700,
+       "opairs_ok": 701,
        "xjoin": 2,
-       "ejoin": 6,
+       "ejoin": 2,
        "entries": 482,
-       "clean": 35,
+       "clean": 36,
        "stamp_pages": 2,
        "stamp_read": 0,
        "stamp_in_text": 0,
        "numrun_pages": 2,
        "numrun_bad": 1,
-       "right": 33,
-       "faultless": 29,
+       "right": 35,
+       "faultless": 30,
        "pages": 40,
        "pages_with": {
         "furniture": 0,
         "stray": 10,
-        "cut": 2,
+        "cut": 3,
         "merged": 4,
         "heading_merged": 1,
         "caption_wrong": 0
        },
        "documents": 22,
-       "documents_right": 16
+       "documents_right": 18
       },
       "textbook": {
-       "found": 2442,
-       "lost": 1,
-       "moved": 20,
-       "split": 361,
-       "pairs": 2334,
-       "pairs_ok": 2253,
-       "stitched": 96,
+       "found": 2444,
+       "lost": 0,
+       "moved": 19,
+       "split": 354,
+       "pairs": 2336,
+       "pairs_ok": 2259,
+       "stitched": 104,
        "dropped": 0,
        "leaked": 0,
        "blocks": 2463,
-       "elements": 3125,
-       "stray": 353,
-       "cut": 30,
-       "merged": 13,
-       "heading_merged": 3,
+       "elements": 2979,
+       "stray": 336,
+       "cut": 12,
+       "merged": 11,
+       "heading_merged": 2,
        "caption_judged": 0,
        "caption_wrong": 0,
        "furniture": 9,
-       "tau_tot": 79690,
-       "tau_ok": 79343,
+       "tau_tot": 79758,
+       "tau_ok": 79441,
        "flow_tot": 32528,
-       "flow_ok": 31838,
-       "broken": 14,
-       "opairs": 2338,
+       "flow_ok": 31871,
+       "broken": 9,
+       "opairs": 2333,
        "opairs_ok": 2308,
        "xjoin": 1,
-       "ejoin": 7,
+       "ejoin": 1,
        "entries": 1349,
-       "clean": 83,
+       "clean": 89,
        "stamp_pages": 0,
        "stamp_read": 0,
        "stamp_in_text": 0,
        "numrun_pages": 0,
        "numrun_bad": 0,
-       "right": 83,
-       "faultless": 64,
+       "right": 89,
+       "faultless": 72,
        "pages": 108,
        "pages_with": {
         "furniture": 9,
-        "stray": 77,
-        "cut": 16,
-        "merged": 7,
-        "heading_merged": 3,
+        "stray": 73,
+        "cut": 12,
+        "merged": 8,
+        "heading_merged": 2,
         "caption_wrong": 0
        },
        "documents": 10,
@@ -12435,6 +14972,66 @@
      }
     }
    },
+   "formulas": {
+    "all": {
+     "formulas": 0,
+     "fblocks": 0,
+     "fblocks_all": 0,
+     "fblocks_some": 0,
+     "fblocks_none": 0,
+     "fblocks_unplaced": 0,
+     "maths_found": 0,
+     "masked": 0,
+     "out_hole": 0,
+     "pages": 267,
+     "pages_with": 0,
+     "pages_missing": 0
+    },
+    "groups": {
+     "paper": {
+      "formulas": 0,
+      "fblocks": 0,
+      "fblocks_all": 0,
+      "fblocks_some": 0,
+      "fblocks_none": 0,
+      "fblocks_unplaced": 0,
+      "maths_found": 0,
+      "masked": 0,
+      "out_hole": 0,
+      "pages": 119,
+      "pages_with": 0,
+      "pages_missing": 0
+     },
+     "selfmade": {
+      "formulas": 0,
+      "fblocks": 0,
+      "fblocks_all": 0,
+      "fblocks_some": 0,
+      "fblocks_none": 0,
+      "fblocks_unplaced": 0,
+      "maths_found": 0,
+      "masked": 0,
+      "out_hole": 0,
+      "pages": 40,
+      "pages_with": 0,
+      "pages_missing": 0
+     },
+     "textbook": {
+      "formulas": 0,
+      "fblocks": 0,
+      "fblocks_all": 0,
+      "fblocks_some": 0,
+      "fblocks_none": 0,
+      "fblocks_unplaced": 0,
+      "maths_found": 0,
+      "masked": 0,
+      "out_hole": 0,
+      "pages": 108,
+      "pages_with": 0,
+      "pages_missing": 0
+     }
+    }
+   },
    "pages": [
     {
      "upload": "ax_astrophga_240306369",
@@ -12450,8 +15047,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 8,
-      "lost": 1,
+      "found": 9,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -12469,8 +15066,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 8,
-      "lost": 1,
+      "found": 9,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -12484,7 +15081,7 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -12492,21 +15089,18 @@
       "merged": 1,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 8,
-      "lost": 1,
+      "found": 9,
+      "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 2,
-      "levels_ok": 0,
-      "pairs": 8,
-      "pairs_ok": 8,
-      "why": [
-       "broken"
-      ]
+      "levels_ok": 1,
+      "pairs": 7,
+      "pairs_ok": 7
      },
      "elements": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -12514,16 +15108,13 @@
       "merged": 1,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 8,
-      "lost": 1,
+      "found": 9,
+      "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 8,
-      "pairs_ok": 8,
-      "why": [
-       "broken"
-      ]
+      "pairs": 7,
+      "pairs_ok": 7
      }
     },
     {
@@ -12745,8 +15336,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
@@ -12760,11 +15351,8 @@
       "xjoin": 0,
       "levels": 1,
       "levels_ok": 1,
-      "pairs": 7,
-      "pairs_ok": 6,
-      "why": [
-       "order"
-      ]
+      "pairs": 6,
+      "pairs_ok": 6
      },
      "elements": {
       "right": 0,
@@ -12780,10 +15368,9 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 7,
+      "pairs": 6,
       "pairs_ok": 6,
       "why": [
-       "order",
        "stamp_in_text"
       ]
      }
@@ -13052,7 +15639,7 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -13061,20 +15648,17 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 6,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "levels": 1,
-      "levels_ok": 0,
-      "pairs": 5,
-      "pairs_ok": 4,
-      "why": [
-       "order"
-      ]
+      "levels_ok": 1,
+      "pairs": 4,
+      "pairs_ok": 4
      },
      "elements": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -13083,15 +15667,12 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 6,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 5,
-      "pairs_ok": 4,
-      "why": [
-       "order"
-      ]
+      "pairs": 4,
+      "pairs_ok": 4
      }
     },
     {
@@ -13397,8 +15978,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 5,
       "cut": 0,
@@ -13408,20 +15989,16 @@
       "found": 18,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 3,
       "levels_ok": 3,
-      "pairs": 18,
-      "pairs_ok": 17,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 17,
+      "pairs_ok": 17
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
@@ -13431,14 +16008,10 @@
       "found": 18,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 18,
-      "pairs_ok": 17,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 17,
+      "pairs_ok": 17
      }
     },
     {
@@ -14044,7 +16617,7 @@
       "right": 1,
       "faultless": 0,
       "furniture": 0,
-      "stray": 1,
+      "stray": 2,
       "cut": 0,
       "merged": 1,
       "heading_merged": 1,
@@ -14055,7 +16628,7 @@
       "broken": 0,
       "xjoin": 0,
       "levels": 1,
-      "levels_ok": 0,
+      "levels_ok": 1,
       "pairs": 33,
       "pairs_ok": 33
      },
@@ -14134,8 +16707,8 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 23,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "levels": 3,
@@ -14153,8 +16726,8 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 23,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "pairs": 21,
@@ -14175,8 +16748,8 @@
       "merged": 1,
       "heading_merged": 1,
       "caption_wrong": 0,
-      "found": 13,
-      "lost": 2,
+      "found": 15,
+      "lost": 0,
       "moved": 0,
       "broken": 1,
       "xjoin": 2,
@@ -14199,8 +16772,8 @@
       "merged": 1,
       "heading_merged": 1,
       "caption_wrong": 0,
-      "found": 13,
-      "lost": 2,
+      "found": 15,
+      "lost": 0,
       "moved": 0,
       "broken": 1,
       "xjoin": 2,
@@ -14354,8 +16927,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 7,
-      "lost": 1,
+      "found": 8,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -14373,8 +16946,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 7,
-      "lost": 1,
+      "found": 8,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -14396,8 +16969,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 22,
-      "lost": 1,
+      "found": 23,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -14415,8 +16988,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 22,
-      "lost": 1,
+      "found": 23,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -14523,8 +17096,8 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 11,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "levels": 1,
@@ -14542,8 +17115,8 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 11,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "pairs": 5,
@@ -14565,17 +17138,16 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 13,
-      "lost": 2,
-      "moved": 0,
-      "broken": 1,
-      "xjoin": 1,
+      "lost": 1,
+      "moved": 1,
+      "broken": 0,
+      "xjoin": 0,
       "levels": 3,
       "levels_ok": 3,
-      "pairs": 12,
-      "pairs_ok": 12,
+      "pairs": 11,
+      "pairs_ok": 11,
       "why": [
-       "broken",
-       "xjoin"
+       "lost"
       ]
      },
      "elements": {
@@ -14588,8 +17160,8 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 14,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 1,
       "xjoin": 2,
       "pairs": 12,
@@ -14778,8 +17350,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 5,
       "cut": 0,
@@ -14789,19 +17361,16 @@
       "found": 4,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
       "pairs": 3,
-      "pairs_ok": 3,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 3
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 5,
       "cut": 0,
@@ -14811,13 +17380,10 @@
       "found": 4,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "pairs": 3,
-      "pairs_ok": 3,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 3
      }
     },
     {
@@ -14868,8 +17434,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 6,
       "cut": 0,
@@ -14879,20 +17445,16 @@
       "found": 14,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 2,
       "levels_ok": 2,
-      "pairs": 13,
-      "pairs_ok": 12,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 12,
+      "pairs_ok": 12
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -14902,14 +17464,10 @@
       "found": 14,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 13,
-      "pairs_ok": 12,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 12,
+      "pairs_ok": 12
      }
     },
     {
@@ -14926,8 +17484,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 16,
-      "lost": 2,
+      "found": 18,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -14948,8 +17506,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 16,
-      "lost": 2,
+      "found": 18,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -14966,8 +17524,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 17,
       "cut": 0,
@@ -14981,15 +17539,12 @@
       "xjoin": 0,
       "levels": 3,
       "levels_ok": 3,
-      "pairs": 13,
-      "pairs_ok": 12,
-      "why": [
-       "order"
-      ]
+      "pairs": 12,
+      "pairs_ok": 12
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 8,
       "cut": 0,
@@ -15001,11 +17556,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 13,
-      "pairs_ok": 12,
-      "why": [
-       "order"
-      ]
+      "pairs": 12,
+      "pairs_ok": 12
      }
     },
     {
@@ -15113,21 +17665,21 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 11,
-      "lost": 2,
-      "moved": 0,
+      "lost": 1,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "levels": 2,
       "levels_ok": 1,
-      "pairs": 10,
+      "pairs": 9,
       "pairs_ok": 9,
       "why": [
-       "order"
+       "lost"
       ]
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -15135,15 +17687,12 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 12,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 11,
-      "pairs_ok": 10,
-      "why": [
-       "order"
-      ]
+      "pairs": 10,
+      "pairs_ok": 10
      }
     },
     {
@@ -15202,8 +17751,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 18,
-      "lost": 1,
+      "found": 19,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -15224,8 +17773,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 18,
-      "lost": 1,
+      "found": 19,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -15250,8 +17799,8 @@
       "merged": 1,
       "heading_merged": 1,
       "caption_wrong": 0,
-      "found": 17,
-      "lost": 1,
+      "found": 18,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -15269,8 +17818,8 @@
       "merged": 1,
       "heading_merged": 1,
       "caption_wrong": 0,
-      "found": 17,
-      "lost": 1,
+      "found": 18,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -15376,8 +17925,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 3,
       "cut": 0,
@@ -15387,20 +17936,16 @@
       "found": 10,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 10,
-      "pairs_ok": 9,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 9,
+      "pairs_ok": 9
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -15410,14 +17955,10 @@
       "found": 10,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 10,
-      "pairs_ok": 9,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 9,
+      "pairs_ok": 9
      }
     },
     {
@@ -15692,7 +18233,7 @@
       "broken": 0,
       "xjoin": 0,
       "levels": 2,
-      "levels_ok": 1,
+      "levels_ok": 2,
       "pairs": 7,
       "pairs_ok": 7
      },
@@ -15720,7 +18261,7 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 1,
@@ -15729,20 +18270,17 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 2,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 2,
-      "pairs_ok": 1,
-      "why": [
-       "order"
-      ]
+      "pairs": 1,
+      "pairs_ok": 1
      },
      "elements": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -15751,15 +18289,12 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 2,
-      "lost": 1,
-      "moved": 0,
+      "lost": 0,
+      "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 2,
-      "pairs_ok": 1,
-      "why": [
-       "order"
-      ]
+      "pairs": 1,
+      "pairs_ok": 1
      }
     },
     {
@@ -16020,8 +18555,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 6,
       "cut": 0,
@@ -16031,19 +18566,16 @@
       "found": 8,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 1,
       "levels_ok": 1,
       "pairs": 7,
-      "pairs_ok": 7,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 7
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 5,
       "cut": 0,
@@ -16053,13 +18585,10 @@
       "found": 8,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "pairs": 7,
-      "pairs_ok": 7,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 7
      }
     },
     {
@@ -16110,8 +18639,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -16125,15 +18654,12 @@
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 9,
-      "pairs_ok": 8,
-      "why": [
-       "order"
-      ]
+      "pairs": 8,
+      "pairs_ok": 8
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -16145,11 +18671,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 9,
-      "pairs_ok": 8,
-      "why": [
-       "order"
-      ]
+      "pairs": 8,
+      "pairs_ok": 8
      }
     },
     {
@@ -16251,17 +18774,16 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 8,
-      "lost": 1,
-      "moved": 1,
-      "broken": 2,
+      "lost": 2,
+      "moved": 0,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 8,
+      "pairs": 7,
       "pairs_ok": 7,
       "why": [
-       "broken",
-       "order"
+       "lost"
       ]
      },
      "elements": {
@@ -16274,15 +18796,14 @@
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 8,
-      "lost": 1,
-      "moved": 1,
-      "broken": 2,
+      "lost": 2,
+      "moved": 0,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 8,
+      "pairs": 7,
       "pairs_ok": 7,
       "why": [
-       "broken",
-       "order"
+       "lost"
       ]
      }
     },
@@ -16418,8 +18939,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 3,
       "cut": 0,
@@ -16429,19 +18950,16 @@
       "found": 7,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
       "pairs": 6,
-      "pairs_ok": 6,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 6
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 3,
       "cut": 0,
@@ -16451,13 +18969,10 @@
       "found": 7,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "pairs": 6,
-      "pairs_ok": 6,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 6
      }
     },
     {
@@ -16634,8 +19149,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -16649,15 +19164,12 @@
       "xjoin": 0,
       "levels": 2,
       "levels_ok": 2,
-      "pairs": 4,
-      "pairs_ok": 3,
-      "why": [
-       "order"
-      ]
+      "pairs": 3,
+      "pairs_ok": 3
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -16669,11 +19181,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 4,
-      "pairs_ok": 3,
-      "why": [
-       "order"
-      ]
+      "pairs": 3,
+      "pairs_ok": 3
      }
     },
     {
@@ -16934,7 +19443,7 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -16945,19 +19454,15 @@
       "found": 12,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 3,
       "levels_ok": 3,
-      "pairs": 11,
-      "pairs_ok": 10,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 10,
+      "pairs_ok": 10
      },
      "elements": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -16968,14 +19473,10 @@
       "found": 12,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 11,
-      "pairs_ok": 10,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 10,
+      "pairs_ok": 10
      }
     },
     {
@@ -17026,8 +19527,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 13,
       "cut": 0,
@@ -17041,15 +19542,12 @@
       "xjoin": 0,
       "levels": 1,
       "levels_ok": 1,
-      "pairs": 11,
-      "pairs_ok": 10,
-      "why": [
-       "order"
-      ]
+      "pairs": 10,
+      "pairs_ok": 10
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 2,
       "cut": 0,
@@ -17061,11 +19559,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 11,
-      "pairs_ok": 10,
-      "why": [
-       "order"
-      ]
+      "pairs": 10,
+      "pairs_ok": 10
      }
     },
     {
@@ -17158,8 +19653,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 5,
       "cut": 0,
@@ -17169,15 +19664,12 @@
       "found": 6,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
       "pairs": 4,
-      "pairs_ok": 4,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 4
      },
      "elements": {
       "right": 1,
@@ -17377,8 +19869,8 @@
      "group": "paper",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -17388,20 +19880,16 @@
       "found": 4,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 3,
-      "pairs_ok": 2,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 2,
+      "pairs_ok": 2
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -17411,14 +19899,10 @@
       "found": 4,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 3,
-      "pairs_ok": 2,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 2,
+      "pairs_ok": 2
      }
     },
     {
@@ -17682,7 +20166,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 2,
+      "stray": 1,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -17701,7 +20185,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 2,
+      "stray": 0,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -17808,8 +20292,8 @@
       "right": 1,
       "faultless": 0,
       "furniture": 1,
-      "stray": 3,
-      "cut": 31,
+      "stray": 2,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -17850,7 +20334,7 @@
       "right": 1,
       "faultless": 0,
       "furniture": 0,
-      "stray": 7,
+      "stray": 6,
       "cut": 10,
       "merged": 0,
       "heading_merged": 0,
@@ -17869,7 +20353,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 7,
+      "stray": 6,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -17959,7 +20443,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 2,
+      "stray": 1,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -17980,10 +20464,10 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
-      "cut": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -17999,10 +20483,10 @@
      },
      "elements": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
-      "stray": 1,
-      "cut": 1,
+      "stray": 0,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -18032,7 +20516,7 @@
       "found": 11,
       "lost": 0,
       "moved": 0,
-      "broken": 2,
+      "broken": 1,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
@@ -18047,15 +20531,15 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 3,
-      "cut": 0,
+      "stray": 2,
+      "cut": 1,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 11,
       "lost": 0,
       "moved": 0,
-      "broken": 2,
+      "broken": 1,
       "xjoin": 0,
       "pairs": 10,
       "pairs_ok": 9,
@@ -18074,7 +20558,7 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 9,
+      "stray": 7,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -18089,15 +20573,14 @@
       "pairs": 10,
       "pairs_ok": 2,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      },
      "elements": {
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 9,
+      "stray": 7,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -18110,8 +20593,7 @@
       "pairs": 10,
       "pairs_ok": 2,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      }
     },
@@ -18331,8 +20813,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
@@ -18346,15 +20828,12 @@
       "xjoin": 0,
       "levels": 4,
       "levels_ok": 3,
-      "pairs": 20,
-      "pairs_ok": 19,
-      "why": [
-       "order"
-      ]
+      "pairs": 19,
+      "pairs_ok": 19
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
@@ -18366,11 +20845,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 20,
-      "pairs_ok": 19,
-      "why": [
-       "order"
-      ]
+      "pairs": 19,
+      "pairs_ok": 19
      }
     },
     {
@@ -18555,15 +21031,15 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 115,
+      "found": 116,
       "lost": 0,
-      "moved": 1,
+      "moved": 0,
       "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 114,
-      "pairs_ok": 113,
+      "pairs": 115,
+      "pairs_ok": 114,
       "why": [
        "order",
        "entries_joined"
@@ -18578,13 +21054,13 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 115,
+      "found": 116,
       "lost": 0,
-      "moved": 1,
+      "moved": 0,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 114,
-      "pairs_ok": 113,
+      "pairs": 115,
+      "pairs_ok": 114,
       "why": [
        "order",
        "entries_joined"
@@ -18597,8 +21073,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
@@ -18612,15 +21088,12 @@
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 8,
-      "pairs_ok": 7,
-      "why": [
-       "order"
-      ]
+      "pairs": 7,
+      "pairs_ok": 7
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -18632,11 +21105,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 8,
-      "pairs_ok": 7,
-      "why": [
-       "order"
-      ]
+      "pairs": 7,
+      "pairs_ok": 7
      }
     },
     {
@@ -18648,43 +21118,43 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 2,
-      "cut": 1,
-      "merged": 0,
+      "stray": 3,
+      "cut": 0,
+      "merged": 1,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 9,
-      "lost": 2,
+      "found": 10,
+      "lost": 1,
       "moved": 0,
-      "broken": 3,
+      "broken": 2,
       "xjoin": 0,
       "levels": 3,
-      "levels_ok": 1,
+      "levels_ok": 2,
       "pairs": 9,
       "pairs_ok": 7,
       "why": [
        "broken",
-       "order"
+       "order",
+       "lost"
       ]
      },
      "elements": {
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 2,
+      "stray": 3,
       "cut": 0,
-      "merged": 5,
-      "heading_merged": 1,
+      "merged": 3,
+      "heading_merged": 0,
       "caption_wrong": 0,
       "found": 11,
       "lost": 0,
       "moved": 0,
-      "broken": 2,
+      "broken": 0,
       "xjoin": 0,
       "pairs": 10,
       "pairs_ok": 8,
       "why": [
-       "broken",
        "order"
       ]
      }
@@ -18740,8 +21210,8 @@
       "right": 0,
       "faultless": 0,
       "furniture": 1,
-      "stray": 5,
-      "cut": 23,
+      "stray": 2,
+      "cut": 1,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -18762,8 +21232,8 @@
       "right": 0,
       "faultless": 0,
       "furniture": 1,
-      "stray": 4,
-      "cut": 6,
+      "stray": 2,
+      "cut": 1,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -18785,7 +21255,7 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
+      "right": 0,
       "faultless": 0,
       "furniture": 0,
       "stray": 11,
@@ -18800,8 +21270,11 @@
       "xjoin": 0,
       "levels": 3,
       "levels_ok": 2,
-      "pairs": 11,
-      "pairs_ok": 11
+      "pairs": 10,
+      "pairs_ok": 10,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -18869,10 +21342,10 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
-      "stray": 16,
+      "stray": 17,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -18880,21 +21353,18 @@
       "found": 5,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
       "pairs": 4,
-      "pairs_ok": 4,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 4
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
-      "stray": 13,
+      "stray": 14,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -18902,13 +21372,10 @@
       "found": 5,
       "lost": 0,
       "moved": 0,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "pairs": 4,
-      "pairs_ok": 4,
-      "why": [
-       "broken"
-      ]
+      "pairs_ok": 4
      }
     },
     {
@@ -19127,7 +21594,7 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -19138,19 +21605,15 @@
       "found": 6,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 6,
-      "pairs_ok": 5,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 5,
+      "pairs_ok": 5
      },
      "elements": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -19161,14 +21624,10 @@
       "found": 6,
       "lost": 0,
       "moved": 1,
-      "broken": 1,
+      "broken": 0,
       "xjoin": 0,
-      "pairs": 6,
-      "pairs_ok": 5,
-      "why": [
-       "broken",
-       "order"
-      ]
+      "pairs": 5,
+      "pairs_ok": 5
      }
     },
     {
@@ -19220,10 +21679,10 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
-      "cut": 31,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -19239,10 +21698,10 @@
      },
      "elements": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 1,
-      "cut": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -19269,8 +21728,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 20,
-      "lost": 1,
+      "found": 21,
+      "lost": 0,
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
@@ -19393,8 +21852,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -19408,15 +21867,12 @@
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 4,
-      "pairs_ok": 3,
-      "why": [
-       "order"
-      ]
+      "pairs": 3,
+      "pairs_ok": 3
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -19428,11 +21884,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 4,
-      "pairs_ok": 3,
-      "why": [
-       "order"
-      ]
+      "pairs": 3,
+      "pairs_ok": 3
      }
     },
     {
@@ -19567,23 +22020,26 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
-      "faultless": 1,
+      "right": 0,
+      "faultless": 0,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 8,
-      "lost": 2,
+      "found": 9,
+      "lost": 1,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
       "levels": 4,
-      "levels_ok": 1,
+      "levels_ok": 2,
       "pairs": 8,
-      "pairs_ok": 8
+      "pairs_ok": 8,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -19609,8 +22065,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
-      "faultless": 1,
+      "right": 0,
+      "faultless": 0,
       "furniture": 0,
       "stray": 2,
       "cut": 0,
@@ -19625,7 +22081,10 @@
       "levels": 5,
       "levels_ok": 1,
       "pairs": 13,
-      "pairs_ok": 13
+      "pairs_ok": 13,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -19915,8 +22374,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
-      "faultless": 1,
+      "right": 0,
+      "faultless": 0,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -19931,7 +22390,10 @@
       "levels": 3,
       "levels_ok": 3,
       "pairs": 19,
-      "pairs_ok": 19
+      "pairs_ok": 19,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -20129,12 +22591,12 @@
       "faultless": 0,
       "furniture": 1,
       "stray": 1,
-      "cut": 35,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 40,
-      "lost": 2,
+      "found": 42,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -20167,7 +22629,7 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
+      "right": 0,
       "faultless": 0,
       "furniture": 0,
       "stray": 1,
@@ -20182,8 +22644,11 @@
       "xjoin": 0,
       "levels": 2,
       "levels_ok": 2,
-      "pairs": 35,
-      "pairs_ok": 35
+      "pairs": 34,
+      "pairs_ok": 34,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -20437,8 +22902,7 @@
       "pairs": 115,
       "pairs_ok": 114,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      },
      "elements": {
@@ -20458,8 +22922,7 @@
       "pairs": 115,
       "pairs_ok": 114,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      }
     },
@@ -20516,7 +22979,7 @@
       "furniture": 0,
       "stray": 1,
       "cut": 0,
-      "merged": 1,
+      "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 12,
@@ -20529,7 +22992,8 @@
       "pairs": 11,
       "pairs_ok": 10,
       "why": [
-       "order"
+       "order",
+       "lost"
       ]
      },
      "elements": {
@@ -20538,7 +23002,7 @@
       "furniture": 0,
       "stray": 1,
       "cut": 0,
-      "merged": 2,
+      "merged": 1,
       "heading_merged": 1,
       "caption_wrong": 0,
       "found": 15,
@@ -20602,10 +23066,10 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
-      "cut": 7,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -20621,10 +23085,10 @@
      },
      "elements": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
-      "cut": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -20735,8 +23199,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
-      "faultless": 1,
+      "right": 0,
+      "faultless": 0,
       "furniture": 0,
       "stray": 5,
       "cut": 0,
@@ -20750,8 +23214,11 @@
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 17,
-      "pairs_ok": 17
+      "pairs": 16,
+      "pairs_ok": 16,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -20929,8 +23396,7 @@
       "pairs": 68,
       "pairs_ok": 67,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      },
      "elements": {
@@ -20950,8 +23416,7 @@
       "pairs": 68,
       "pairs_ok": 67,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      }
     },
@@ -20979,7 +23444,8 @@
       "pairs": 13,
       "pairs_ok": 13,
       "why": [
-       "broken"
+       "broken",
+       "lost"
       ]
      },
      "elements": {
@@ -21069,15 +23535,14 @@
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 4,
+      "pairs": 3,
       "pairs_ok": 3,
       "why": [
-       "broken",
-       "order"
+       "broken"
       ]
      },
      "elements": {
-      "right": 0,
+      "right": 1,
       "faultless": 0,
       "furniture": 0,
       "stray": 0,
@@ -21090,11 +23555,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 4,
-      "pairs_ok": 3,
-      "why": [
-       "order"
-      ]
+      "pairs": 3,
+      "pairs_ok": 3
      }
     },
     {
@@ -21205,8 +23667,8 @@
       "xjoin": 0,
       "levels": 2,
       "levels_ok": 2,
-      "pairs": 10,
-      "pairs_ok": 10
+      "pairs": 9,
+      "pairs_ok": 9
      },
      "elements": {
       "right": 1,
@@ -21222,8 +23684,8 @@
       "moved": 1,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 10,
-      "pairs_ok": 10
+      "pairs": 9,
+      "pairs_ok": 9
      }
     },
     {
@@ -21232,8 +23694,8 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
-      "faultless": 1,
+      "right": 0,
+      "faultless": 0,
       "furniture": 0,
       "stray": 1,
       "cut": 0,
@@ -21247,8 +23709,11 @@
       "xjoin": 0,
       "levels": 3,
       "levels_ok": 2,
-      "pairs": 6,
-      "pairs_ok": 6
+      "pairs": 4,
+      "pairs_ok": 4,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -21358,23 +23823,26 @@
      "group": "textbook",
      "apart": false,
      "html": {
-      "right": 1,
-      "faultless": 1,
+      "right": 0,
+      "faultless": 0,
       "furniture": 0,
       "stray": 10,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 125,
-      "lost": 2,
+      "found": 126,
+      "lost": 1,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 125,
-      "pairs_ok": 125
+      "pairs": 124,
+      "pairs_ok": 124,
+      "why": [
+       "lost"
+      ]
      },
      "elements": {
       "right": 1,
@@ -21385,8 +23853,8 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 126,
-      "lost": 1,
+      "found": 127,
+      "lost": 0,
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
@@ -21575,22 +24043,22 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
-      "cut": 23,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 23,
+      "found": 24,
       "lost": 0,
-      "moved": 1,
+      "moved": 0,
       "broken": 0,
       "xjoin": 0,
       "levels": 0,
       "levels_ok": 0,
-      "pairs": 22,
-      "pairs_ok": 22
+      "pairs": 23,
+      "pairs_ok": 23
      },
      "elements": {
       "right": 1,
@@ -21601,13 +24069,13 @@
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 23,
+      "found": 24,
       "lost": 0,
-      "moved": 1,
+      "moved": 0,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 22,
-      "pairs_ok": 22
+      "pairs": 23,
+      "pairs_ok": 23
      }
     },
     {
@@ -21787,41 +24255,42 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 9,
-      "cut": 4,
+      "stray": 3,
+      "cut": 1,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 18,
+      "found": 17,
       "lost": 1,
-      "moved": 0,
+      "moved": 1,
       "broken": 3,
       "xjoin": 0,
       "levels": 1,
       "levels_ok": 1,
-      "pairs": 17,
-      "pairs_ok": 15,
+      "pairs": 16,
+      "pairs_ok": 14,
       "why": [
        "broken",
-       "order"
+       "order",
+       "lost"
       ]
      },
      "elements": {
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 9,
-      "cut": 4,
+      "stray": 3,
+      "cut": 1,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 19,
+      "found": 18,
       "lost": 0,
-      "moved": 0,
+      "moved": 1,
       "broken": 3,
       "xjoin": 0,
-      "pairs": 18,
-      "pairs_ok": 16,
+      "pairs": 17,
+      "pairs_ok": 15,
       "why": [
        "broken",
        "order"
@@ -21852,8 +24321,7 @@
       "pairs": 127,
       "pairs_ok": 126,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      },
      "elements": {
@@ -21873,8 +24341,7 @@
       "pairs": 127,
       "pairs_ok": 126,
       "why": [
-       "order",
-       "entries_joined"
+       "order"
       ]
      }
     },
@@ -21954,7 +24421,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 1,
+      "stray": 0,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -21975,10 +24442,10 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
-      "cut": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22020,8 +24487,8 @@
       "faultless": 0,
       "furniture": 1,
       "stray": 9,
-      "cut": 8,
-      "merged": 0,
+      "cut": 0,
+      "merged": 1,
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 24,
@@ -22040,7 +24507,7 @@
       "furniture": 1,
       "stray": 9,
       "cut": 0,
-      "merged": 0,
+      "merged": 1,
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 24,
@@ -22103,8 +24570,8 @@
       "right": 1,
       "faultless": 0,
       "furniture": 0,
-      "stray": 1,
-      "cut": 7,
+      "stray": 0,
+      "cut": 1,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22120,10 +24587,10 @@
      },
      "elements": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
-      "stray": 1,
-      "cut": 7,
+      "stray": 0,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22272,7 +24739,7 @@
       "faultless": 0,
       "furniture": 1,
       "stray": 3,
-      "cut": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22293,8 +24760,8 @@
       "right": 1,
       "faultless": 0,
       "furniture": 1,
-      "stray": 3,
-      "cut": 1,
+      "stray": 2,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22734,10 +25201,10 @@
       "moved": 0,
       "broken": 0,
       "xjoin": 0,
-      "pairs": 4,
+      "pairs": 3,
       "pairs_ok": 3,
       "why": [
-       "order"
+       "lost"
       ]
      },
      "elements": {
@@ -22765,10 +25232,10 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
-      "cut": 32,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22804,48 +25271,38 @@
      "group": "selfmade",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
-      "furniture": 0,
-      "stray": 0,
-      "cut": 12,
-      "merged": 0,
-      "heading_merged": 0,
-      "caption_wrong": 0,
-      "found": 13,
-      "lost": 0,
-      "moved": 1,
-      "broken": 1,
-      "xjoin": 0,
-      "pairs": 13,
-      "pairs_ok": 12,
-      "why": [
-       "broken",
-       "order",
-       "entries_joined"
-      ]
-     },
-     "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
-      "found": 13,
+      "found": 14,
       "lost": 0,
-      "moved": 1,
-      "broken": 1,
+      "moved": 0,
+      "broken": 0,
       "xjoin": 0,
       "pairs": 13,
-      "pairs_ok": 12,
-      "why": [
-       "broken",
-       "order",
-       "entries_joined"
-      ]
+      "pairs_ok": 13
+     },
+     "elements": {
+      "right": 1,
+      "faultless": 1,
+      "furniture": 0,
+      "stray": 0,
+      "cut": 0,
+      "merged": 0,
+      "heading_merged": 0,
+      "caption_wrong": 0,
+      "found": 14,
+      "lost": 0,
+      "moved": 0,
+      "broken": 0,
+      "xjoin": 0,
+      "pairs": 13,
+      "pairs_ok": 13
      }
     },
     {
@@ -22855,10 +25312,10 @@
      "apart": false,
      "html": {
       "right": 1,
-      "faultless": 0,
+      "faultless": 1,
       "furniture": 0,
-      "stray": 3,
-      "cut": 17,
+      "stray": 2,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -22912,10 +25369,10 @@
      },
      "elements": {
       "right": 1,
-      "faultless": 1,
+      "faultless": 0,
       "furniture": 0,
       "stray": 0,
-      "cut": 0,
+      "cut": 5,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -23062,8 +25519,8 @@
      "group": "selfmade",
      "apart": false,
      "html": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -23076,14 +25533,11 @@
       "broken": 0,
       "xjoin": 0,
       "pairs": 102,
-      "pairs_ok": 102,
-      "why": [
-       "entries_joined"
-      ]
+      "pairs_ok": 102
      },
      "elements": {
-      "right": 0,
-      "faultless": 0,
+      "right": 1,
+      "faultless": 1,
       "furniture": 0,
       "stray": 0,
       "cut": 0,
@@ -23096,10 +25550,7 @@
       "broken": 0,
       "xjoin": 0,
       "pairs": 102,
-      "pairs_ok": 102,
-      "why": [
-       "entries_joined"
-      ]
+      "pairs_ok": 102
      }
     },
     {
@@ -23166,7 +25617,8 @@
       "why": [
        "order",
        "xjoin",
-       "entries_joined"
+       "entries_joined",
+       "lost"
       ]
      },
      "elements": {
@@ -23188,7 +25640,8 @@
       "why": [
        "order",
        "xjoin",
-       "entries_joined"
+       "entries_joined",
+       "lost"
       ]
      }
     },
@@ -24011,26 +26464,26 @@
    ]
   },
   "model_order": {
-   "pages": 933,
-   "failed": 662,
-   "calls": 1593,
-   "cost_usd": 0.2872868800000001,
+   "pages": 940,
+   "failed": 11,
+   "calls": 940,
+   "cost_usd": 0.9238820399999998,
    "unknown_number": 0,
-   "repeated_number": 2,
+   "repeated_number": 11,
    "no_numbers": 0,
    "too_much_furniture": 0,
    "unoffered_items": 0,
-   "applied_pages": 271,
+   "applied_pages": 929,
    "stale_pages": 0,
-   "runs": 5033,
-   "furniture": 59,
-   "left_out": 0,
-   "bad_join": 2,
+   "runs": 15440,
+   "furniture": 387,
+   "left_out": 6,
+   "bad_join": 73,
    "documents": 60,
    "other_steps_refused": {
-    "equation": 22928,
+    "equation": 24106,
     "table": 224,
-    "figure": 1484
+    "figure": 1136
    }
   },
   "uploads": {

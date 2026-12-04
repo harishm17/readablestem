@@ -2596,7 +2596,7 @@ def _split_options(runs: list[_Run], *, document: _Document) -> list[_Run]:
             tokens = _tokens(piece)
             text = "".join(c.c for c in piece.chars[slice(*tokens[0])])
             piece.marker = _Marker(text, True, tokens[1][0], piece.chars[tokens[1][0]].x0)
-        out += [_Run([p], "text", block_start=True) for p in pieces]
+        out += [_Run([p], "text", block_start=True, said=run.said) for p in pieces]
     return out
 
 
@@ -2824,7 +2824,9 @@ def _equation_block(
     left = min((r.x0 for r in others), default=0.0)
     first = [r for r in braces if r.x1 <= left + 0.5]
     ordered = [*first, *(r for r in rows if r not in first)]
-    text = _clean(" ".join((r.text if plain else r.styled_text) for r in ordered))
+    text = _without_pictures(
+        _clean(" ".join((r.text if plain else r.styled_text) for r in ordered))
+    )
     script = any(
         c.flags & _SUPERSCRIPT_FLAG or (c.size < SCRIPT_RATIO * size and not c.small_cap)
         for c in ink
@@ -2851,6 +2853,11 @@ def _equation_block(
         page_latex=region.latex if region is not None else None,
         page_status=region.page_pass if region is not None else None,
     )
+
+
+# The kinds of the model's page order that name what a block of text is (`page_order.Kind`); the
+# others (an equation, a figure's text, a table, "other") leave the block to the rules.
+_SAID_TEXT = frozenset({"heading", "paragraph", "list_item", "caption", "footnote"})
 
 
 def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
@@ -2882,7 +2889,7 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
         return _Block(
             Kind.PARAGRAPH, box, rows, text=_code_text(rows), font_size=size, bold=False, code=True
         )
-    if rows[0].letter and run.kind == "text" and len(rows) == 1:
+    if rows[0].letter and run.kind == "text" and len(rows) == 1 and not rows[0].pictured:
         return _Block(
             Kind.HEADING,
             box,
@@ -2922,7 +2929,13 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
     ):
         heading = [REASON_LARGER_FONT, f"font {ratio:.2f}x body", *evidence]
     elif CAPTION.match(text):
-        return _Block("caption", box, rows, text=readable_math_letters(text), font_size=size)
+        return _Block(
+            "caption",
+            box,
+            rows,
+            text=readable_math_letters(_without_pictures(text)),
+            font_size=size,
+        )
     elif (
         upright
         and bold
@@ -2950,6 +2963,33 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
         heading = [REASON_NUMBERED_LINE, *evidence]
     elif upright and len(rows) <= MAX_BOLD_HEADING_ROWS and _lettered_title(rows[0]):
         heading = [REASON_LETTERED]
+    said = run.said if run.said in _SAID_TEXT else None
+    if said == "heading":
+        # The model's page order names it a heading: one short upright block of the file's lines,
+        # with the rules' evidence when they found any and none when they did not.
+        if (
+            heading is None
+            and upright
+            and len(rows) <= MAX_HEADING_ROWS
+            and len(text) <= MAX_HEADING_CHARS
+            and (letters >= 2 or number)
+        ):
+            heading = []
+    elif said is not None:
+        heading = None
+        if said == "caption":
+            return _Block(
+                "caption",
+                box,
+                rows,
+                text=readable_math_letters(_without_pictures(text)),
+                font_size=size,
+            )
+    if any(r.pictured for r in rows):
+        # A heading's text keeps no inline equation, and the picture of a formula is out of the
+        # page's drawings once it stands in a row: a line with one is read as the paragraph or
+        # list item that can hold the formula, not as a heading that would lose it.
+        heading = None
     if heading is not None and _mostly_maths(rows, document=document):
         # A formula set large or bold on a slide is not a title: it goes to the equation
         # step like any display equation, and the page keeps its real headings.
@@ -2970,7 +3010,7 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
             reasons=heading,
             marked=marked if script_marks.has_marks(marked) else None,
         )
-    if rows[0].marker is not None:
+    if said == "list_item" or (said is None and rows[0].marker is not None):
         return _Block(Kind.LIST_ITEM, box, rows, font_size=size, bold=bold, marker=rows[0].marker)
     return _Block(Kind.PARAGRAPH, box, rows, font_size=size, bold=bold)
 
@@ -3001,6 +3041,15 @@ def readable_math_letters(text: str) -> str:
         else c
         for c in text
     )
+
+
+def _without_pictures(text: str) -> str:
+    """`text` without the placeholder of a picture of a formula (`PICTURE_CHAR`): for the plain
+    text of a block whose formulas are kept apart from its words (a caption's flat text, an
+    equation's text layer)."""
+    if PICTURE_CHAR not in text:
+        return text
+    return " ".join(text.replace(PICTURE_CHAR, " ").split())
 
 
 def _join_text(rows: Sequence[_Row], *, marked: bool = False, document: _Document) -> str:
@@ -3249,6 +3298,201 @@ def _gap_after(chars: list[_Char], start: int, end: int) -> bool:
     return nxt.c not in _NO_SPACE_BEFORE and nxt.x0 - right >= SPACE_AFTER_SCRIPT * nxt.size
 
 
+def _prose_letters(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
+    """The characters of `row[start:end]` that are letters of a word of the page's text: a run
+    of two letters or more that is not set in a maths font (all italic) or in a script, and is
+    not a function name written as one (lower case, `sin`, `lim`). "Max's weight" is a word:
+    the function is `max`."""
+    found: set[int] = set()
+    i = start
+    while i < end:
+        if info.classes[i] != "L" or info.script[i]:
+            i += 1
+            continue
+        j = i
+        while j < end and info.classes[j] == "L" and not info.script[j]:
+            j += 1
+        letters = row.chars[i:j]
+        word = "".join(c.c for c in letters)
+        named = info.maths_words[i] and word == word.lower()
+        if len(letters) >= 2 and not all(c.italic for c in letters) and not named:
+            found.update(range(i, j))
+        i = j
+    return found
+
+
+NUMBER_GAP = 0.3  # a typed number this far (x its size) after an operand is a word of its own
+_MATHS_DASHES = frozenset("\N{EN DASH}\N{MINUS SIGN}-")
+
+
+def _row_colour(row: _Row) -> int:
+    """The colour most of a row's typed characters are set in: the colour of the page's text
+    (black on all but a handful of pages), lowest when two colours tie."""
+    counts = Counter(c.colour for c in row.chars if not c.blank and c.font != "image")
+    top = max(counts.values(), default=0)
+    return min((colour for colour, n in counts.items() if n == top), default=0)
+
+
+def _set_apart(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
+    """The characters of `row[start:end]` that are no part of a formula in the row's pictures:
+    the letters of a word of the page's text (`_prose_letters`); a word of one colour that is not
+    the colour of the row's text, which is a link or a reference ("151" in blue); and a number
+    standing a word space after an operand ("a 151": the page's own reference), where a number in
+    a formula follows an operator or touches what it multiplies."""
+    found = _prose_letters(row, info, start, end)
+    text = _row_colour(row)
+    i = start
+    while i < end:
+        if row.chars[i].blank or row.chars[i].c == PICTURE_CHAR:
+            i += 1
+            continue
+        j = i  # a word: up to a blank or a picture
+        while j < end and not row.chars[j].blank and row.chars[j].c != PICTURE_CHAR:
+            j += 1
+        word = row.chars[i:j]
+        if all(c.colour != text for c in word):
+            found.update(range(i, j))
+        before = next((k for k in range(i - 1, -1, -1) if not row.chars[k].blank), None)
+        number = all(info.classes[k] == "D" and not info.script[k] for k in range(i, j))
+        if (
+            number
+            and before is not None
+            and (info.classes[before] in "LDM" or row.chars[before].c in ")]}")
+            and row.chars[i].x0 - row.chars[before].x1 >= NUMBER_GAP * row.chars[i].size
+        ):
+            found.update(range(i, j))
+        i = j
+    return found
+
+
+def _reach(
+    row: _Row, info: _CharInfo, taken: Set[int], start: int, end: int, floor: int
+) -> tuple[int, int]:
+    """The stretch `row[start:end]` of a picture, grown over the typed maths characters beside
+    it that the runs left to the prose: an operator or a dash between two maths characters (an
+    en dash is no maths character on its own), and the operands, brackets and operators on from
+    it, an operand that touches what it grows from or follows an operator. It stops at a
+    character in `taken` (a word of the page's text, a reference, another stretch) and at
+    `floor` (a list item's number). A bracket left without its partner in what it added is
+    cut off again."""
+    chars = row.chars
+    added = {-1: start, 1: end}
+    for step in (-1, 1):
+        last = start if step < 0 else end - 1  # the nearest character taken
+        after_operator = info.classes[last] == "O" or chars[last].c in _MATHS_DASHES
+        k = last + step
+        while floor <= k < len(chars):
+            skipped = False
+            while floor <= k < len(chars) and chars[k].blank:
+                k, skipped = k + step, True
+            if not floor <= k < len(chars) or k in taken:
+                break
+            gap = chars[k].x0 - chars[last].x1 if step > 0 else chars[last].x0 - chars[k].x1
+            skipped = skipped or gap >= NUMBER_GAP * chars[k].size  # a word space, blank or not
+            c, kind, operator = chars[k], info.classes[k], False
+            beyond = k + step
+            while floor <= beyond < len(chars) and chars[beyond].blank:
+                beyond += step
+            beyond_mathy = (
+                floor <= beyond < len(chars) and beyond not in taken and info.mathy(beyond)
+            )
+            if c.c in _MATHS_DASHES:
+                ok = beyond_mathy
+                operator = True
+            elif kind == "O":
+                ok, operator = True, True
+            elif kind in "DB" or (kind == "L" and info.mathy(k)):
+                ok, operator = not skipped or after_operator, False
+            else:
+                ok = False
+            if not ok:
+                break
+            added[step] = k if step < 0 else k + 1
+            after_operator = operator
+            last = k
+            k += step
+    lo, hi = added[-1], added[1]
+    stack: list[int] = []
+    loose: list[int] = []
+    for k in range(lo, hi):
+        if chars[k].c in "([{":
+            stack.append(k)
+        elif chars[k].c in ")]}":
+            if stack:
+                stack.pop()
+            else:
+                loose.append(k)
+    loose += stack
+    if any(k < start for k in loose):
+        lo = max(k for k in loose if k < start) + 1
+    if any(k >= end for k in loose):
+        hi = min(k for k in loose if k >= end)
+    while lo < start and chars[lo].blank:
+        lo += 1
+    while hi > end and chars[hi - 1].blank:
+        hi -= 1
+    return lo, hi
+
+
+def _with_stretches(
+    row: _Row, info: _CharInfo, runs: Sequence[tuple[int, int, list[str]]]
+) -> list[tuple[int, int, list[str]]]:
+    """The maths runs of a row with its pictures in them: a stretch of a line made of pictures
+    (outlines or images) and the row's own maths characters is one inline equation, whose
+    reason is the picture's. A stretch stops at what is no part of a formula (`_set_apart`: a
+    word of the page's text, a link, a reference number): a run that took one in ("= Max" before
+    "'s weight") is cut there, and what it held that is no picture stays a run of its own. It
+    takes the typed maths characters on both sides of its pictures (`_reach`), so no part of
+    the formula is left in the prose to be heard twice. A picture that no run holds is a stretch
+    of its own."""
+    pictured = [i for i, c in enumerate(row.chars) if c.c == PICTURE_CHAR]
+    if not pictured:
+        return sorted(runs)
+    holding = [run for run in runs if any(run[0] <= i < run[1] for i in pictured)]
+    taken = {i for a, b, _ in holding for i in range(a, b)}
+    apart = _set_apart(row, info, 0, len(row.chars))
+    cut: list[tuple[int, int, list[str]]] = []
+    for a, b, reasons in holding:
+        start = a
+        for end in [*sorted(i for i in apart if a <= i < b), b]:
+            span = row.chars[start:end]
+            while span and span[0].blank:
+                start, span = start + 1, span[1:]
+            while span and span[-1].blank:
+                span = span[:-1]
+            if span:
+                picture = any(c.c == PICTURE_CHAR for c in span)
+                cut.append(
+                    (start, start + len(span), [EQUATION_IMAGE_REASON] if picture else reasons)
+                )
+            start = end + 1
+    stretches = [
+        *(s for s in cut if EQUATION_IMAGE_REASON in s[2]),
+        *((i, i + 1, [EQUATION_IMAGE_REASON]) for i in pictured if i not in taken),
+    ]
+    others = [run for run in runs if run not in holding]
+    plain = [s for s in cut if EQUATION_IMAGE_REASON not in s[2]]
+    # What a stretch grows over cannot be taken by another: a character of another stretch, a
+    # word set apart, the number that opens a list item.
+    floor = row.marker.end if row.marker is not None else 0
+    spans: list[list[int]] = []
+    for a, b, _ in sorted(stretches):
+        blocked = apart | {i for x, y, _ in stretches if (x, y) != (a, b) for i in range(x, y)}
+        lo, hi = _reach(row, info, blocked, a, b, floor)
+        if spans and lo <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], hi)
+        else:
+            spans.append([lo, hi])
+    grown = [(lo, hi, [EQUATION_IMAGE_REASON]) for lo, hi in spans]
+    covered = {i for lo, hi, _ in grown for i in range(lo, hi)}
+    return sorted(
+        [
+            *(run for run in [*others, *plain] if not covered.intersection(range(run[0], run[1]))),
+            *grown,
+        ]
+    )
+
+
 def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inline]:
     """Paragraph (or list item) text with inline equations cut out, hyphenation repaired
     between rows. A list item's text starts after its marker."""
@@ -3283,20 +3527,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
         if row.page_checked:
             runs, page_latex = _with_page_spans(row, runs)
         found = _bold_letter_runs(row, runs, letters, document=document)
-        found = sorted(
-            [
-                *(
-                    run
-                    for run in found
-                    if not any(row.chars[i].c == PICTURE_CHAR for i in range(run[0], run[1]))
-                ),
-                *(
-                    (i, i + 1, [EQUATION_IMAGE_REASON])
-                    for i, c in enumerate(row.chars)
-                    if c.c == PICTURE_CHAR
-                ),
-            ]
-        )
+        found = _with_stretches(row, info, found)
         if _loose_scripts(row, info, raw, kinds, found):
             block.flat_scripts = True  # raised or lowered text that is written flat
         for start, end, reasons in found:
@@ -3304,11 +3535,9 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
             if _gap_before(row.chars, start):
                 row_pieces.append(" ")
             chars = row.chars[start:end]
-            text = (
-                ""
-                if reasons == [EQUATION_IMAGE_REASON]
-                else _clean("".join(c.styled for c in chars))
-            )
+            # What a picture stands for is not in the text layer: the characters of the
+            # stretch that are, are the file's account of it.
+            text = _clean("".join(c.styled for c in chars if c.c != PICTURE_CHAR))
             ink = [c for c in chars if not c.blank]
             fonts = sorted({c.font for c in ink})
             score, _ = equation_score(text, fonts, any(c.flags & _SUPERSCRIPT_FLAG for c in ink))

@@ -7,12 +7,14 @@ order the rules would read them. The model sees the page picture and those items
 list, and answers with blocks (each a list of item numbers and a kind) in reading order and the
 numbers of the lines that are furniture. `verify` checks the answer; the second pass hands the
 verified answer back to layout, which builds its runs and its order from it
-(`layout.page._runs_by_answer`) and runs every later step of the rules on them, so kinds,
-markers and checks are still layout's own.
+(`layout.page._runs_by_answer`) and runs every later step of the rules on them, so markers,
+checks and heading levels are still layout's own. The kind of a block names a heading, a list
+item, a caption, a footnote or a paragraph (`layout.blocks._classify_run`); a page with no
+verified answer keeps the rules' own decision of each.
 
 Nothing the model says becomes output text: it chooses which of layout's lines go together,
-in what order, and which are left out as furniture. The text of every line is still the PDF's,
-and an equation, figure or table is still the item layout found.
+in what order, which are left out as furniture, and what each block is. The text of every line
+is still the PDF's, and an equation, figure or table is still the item layout found.
 
 The answer is used only when it holds: every number is an item of the page's list, none is named
 twice, and at least one is named. An answer that does not parse, or does not hold, is no answer:
@@ -37,7 +39,8 @@ from pydantic import BaseModel, ConfigDict
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ModelCall
+from readablestem.core.page_checks import make
+from readablestem.core.types import ModelCall, Notice
 from readablestem.models import router
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
@@ -186,9 +189,9 @@ def verify(
 ) -> tuple[dict[str, Any] | None, str | None]:
     """The model's answer in the items' own ids, or why it is no answer: a number that is no
     item of the list shown (`unknown_number`), one named twice (`repeated_number`), none
-    named (`no_numbers`), or furniture that holds more of the page's line text than running
-    heads, page numbers and stamps do (`too_much_furniture`, see `FURNITURE_SHARE`). `items`
-    are the items the model was shown, in the order shown."""
+    named (`no_numbers`), or furniture that holds more of the page's line
+    text than running heads, page numbers and stamps do (`too_much_furniture`, see
+    `FURNITURE_SHARE`). `items` are the items the model was shown, in the order shown."""
     ids = [str(item["id"]) for item in items]
     named = [number for block in output.blocks for number in block.items] + output.furniture
     if not named:
@@ -262,7 +265,16 @@ def run_page(
 class PassResult:
     plan: OrderPlan
     stopped: BudgetExceeded | None = None
+    stopped_pages: list[int] = field(default_factory=list)  # asked about, not answered: stopped
+    # asked about, not answered: the page image could not be made, or the call failed
+    errored_pages: list[int] = field(default_factory=list)
     calls: list[ModelCall] = field(default_factory=list)
+
+    def unchecked_pages(self) -> list[int]:
+        """Pages asked about whose answer failed its check, whose call failed or whose image
+        could not be made."""
+        failed = {n for n, p in self.plan.pages.items() if p.failed is not None}
+        return sorted(failed | set(self.errored_pages))
 
 
 def run(
@@ -274,8 +286,10 @@ def run(
 ) -> PassResult:
     """The step for the pages given: `{page: (items, size, render)}` where `size` is the page's
     width and height in the frame of the items' boxes and `render()` makes the page's PNG
-    (called on this thread: PyMuPDF is not thread-safe). A page with no item or whose render
-    fails is skipped. A budget refusal stops the pass; the pages answered before it stay."""
+    (called on this thread: PyMuPDF is not thread-safe). A page with no item is skipped: there
+    is nothing to order. A page whose render fails keeps the rules' order and is named in
+    `errored_pages`, as a page whose call failed is (`unchecked_pages`). A budget refusal stops
+    the pass; the pages answered before it stay."""
     plan = OrderPlan()
     result = PassResult(plan)
     work: dict[int, tuple[Sequence[Mapping[str, Any]], Size, bytes]] = {}
@@ -286,9 +300,12 @@ def run(
             png = render()
         except Exception as exc:  # a page image is never worth failing the conversion for
             log.warning("page image failed: %s", type(exc).__name__)
+            result.errored_pages.append(number)
             continue
         if png:
             work[number] = (items, size, png)
+        else:  # no image: the model cannot be asked, and the page keeps the rules' order
+            result.errored_pages.append(number)
 
     def one(number: int) -> tuple[int, PagePlan | None, Exception | None]:
         items, size, png = work[number]
@@ -308,12 +325,27 @@ def run(
             raise error
         if isinstance(error, BudgetExceeded):
             result.stopped = error
+            result.stopped_pages.append(number)
             made.extend(router.calls_made(error))  # a refused retry leaves the first call paid
             continue
         if page_plan is not None:
             plan.pages[number] = page_plan
+        else:
+            result.errored_pages.append(number)
     result.calls = plan.calls + made
     return result
+
+
+def notices(stopped_pages: Sequence[int], unchecked_pages: Sequence[int] = ()) -> list[Notice]:
+    """One optional notice for each page the budget stopped the step before, and for each page
+    whose answer failed its check, whose call failed or whose image could not be made: the
+    rules read it. Not a decision: the page is as it was before the step existed.
+    Content-free."""
+    stopped = sorted(set(stopped_pages))
+    return [make("page_order_stopped", page=page) for page in stopped] + [
+        make("page_order_unchecked", page=page)
+        for page in sorted(set(unchecked_pages) - set(stopped))
+    ]
 
 
 # ------------------------------------------------------------------------------ hook

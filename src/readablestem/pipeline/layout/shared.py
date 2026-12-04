@@ -18,7 +18,14 @@ import pymupdf
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
 from readablestem.pipeline.layout.context import _PLAIN, PageStatus, _Document
-from readablestem.pipeline.layout.glyphs import _Char, _char_class, _clean, _font_family, _union
+from readablestem.pipeline.layout.glyphs import (
+    PICTURE_CHAR,
+    _Char,
+    _char_class,
+    _clean,
+    _font_family,
+    _union,
+)
 
 SCRIPT_RATIO = 0.85  # characters smaller than this x the row size are sub/superscripts
 
@@ -224,12 +231,22 @@ class _Row:
         return bool(letters) and all(c.bold for c in letters)
 
     @cached_property
+    def pictured(self) -> bool:
+        """Does the row hold a picture of a formula (`PICTURE_CHAR`, placed by
+        `_equation_pictures`)? Only text read with inline equations (a paragraph, a list item,
+        a figure's caption: `_paragraph_pieces`) can keep one; any other text built from the
+        row would lose the formula and hold the placeholder."""
+        return any(c.c == PICTURE_CHAR for c in self.chars)
+
+    @cached_property
     def code(self) -> bool:
         """A line of program code: monospaced throughout (`CODE_MONO_SHARE` of its glyphs),
-        upright text. Whether a run of such lines is a code block is `_code_run`'s call."""
+        upright text, with no picture of a formula in it (code keeps no inline maths). Whether
+        a run of such lines is a code block is `_code_run`'s call."""
         ink = [c for c in self.ink if not c.blank]
         return (
             bool(ink)
+            and not self.pictured
             and not self.vertical
             and not self.diagonal
             and sum(c.mono for c in ink) >= CODE_MONO_SHARE * len(ink)
@@ -650,7 +667,8 @@ class _CharInfo:
 
     @classmethod
     def of(cls, row: _Row, *, document: _Document = _PLAIN) -> _CharInfo:
-        classes = ["M" if c.stacked else _char_class(c) for c in row.chars]
+        # A picture in the row (an equation drawn as outlines or pasted as an image) is maths.
+        classes = ["M" if c.stacked or c.c == PICTURE_CHAR else _char_class(c) for c in row.chars]
         _code_beside_maths(row.chars, classes, among_code=row.code_run)
         first = next((i for i, c in enumerate(row.chars) if not c.blank), None)
         if (
@@ -766,6 +784,11 @@ class _Path:
     # Painted as a fill with no stroke: how a glyph drawn as an outline is painted
     # (`_glyph_outlines`).
     fill_only: bool = False
+    # An outlined mark with another one just left of it on its row (`_mark_crowded`): a glyph
+    # of a formula, never a list bullet.
+    crowded: bool = False
+    # The fill of a mark painted by a fill alone (sRGB), for the test that it is the colour of text.
+    ink: tuple[float, float, float] | None = None
     # The straight lines (and the chords of the curves) of the path in display space, when
     # it is drawn by lines alone and has few (MAX_EDGES): its strokes, which a label's
     # distance is measured to (`_stroke_gap`). Empty: the path's box stands for it.
@@ -853,6 +876,11 @@ class _Figure:
     fragments: bool = False  # a region of text fragments and short strokes (`_fragment_figures`)
     formula: bool = False  # a formula drawn as outlines in a box of text (`_formulas_in_a_box`)
     members: list[_Path] = field(default_factory=list)  # the vector paths it is drawn with
+    # Set by `_equation_pictures` on the pictures it is given as `small` (and the pieces it cuts
+    # of one): they count only in a line of text. `cut`: a piece of a drawing cut into one
+    # picture to a line.
+    small: bool = False
+    cut: bool = False
     # The filled panel a figure of pictures alone sits on, with its header labels (`_panels`).
     panel: BBox | None = None
     # The box of what is drawn (the box before any label is added to it).
@@ -908,6 +936,9 @@ class _Run:
     algo: bool = False  # the steps of an algorithm under its caption (`_algorithm_groups`)
     contents: bool = False  # a line of a table of contents: a list item of its own
     note: bool = False  # a footnote the file names, from its first line on (`_mark_notes`)
+    # The kind the model's page order gave this block (`page_order.Kind`), None when the rules
+    # made the run or the block was cut where the model did not (`_runs_by_answer`).
+    said: str | None = None
     box: BBox = (0.0, 0.0, 0.0, 0.0)  # union of the rows' boxes
     margin: float = 0.0  # left edge of the rows after the first (the first's when alone)
 

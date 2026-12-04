@@ -76,6 +76,21 @@ BESIDE = ("furniture", "stray", "cut", "merged", "heading_merged", "caption_wron
 # neighbouring blocks whose places come out in gold order.
 KEPT = ("found", "lost", "moved", "broken", "xjoin", "levels", "levels_ok")
 OTHER = "other"
+# What the student page holds of the formulas the gold's pages carry (`eval.formula_presence`):
+# formulas in gold, blocks that hold some, blocks whose formulas are all, some or none of them
+# present (`none` includes `unplaced`, a block whose words are on no page), maths found, the
+# masks of the gold's masked text, and the page's `out_hole` places.
+FORMULAS = (
+    "formulas",
+    "fblocks",
+    "fblocks_all",
+    "fblocks_some",
+    "fblocks_none",
+    "fblocks_unplaced",
+    "maths_found",
+    "masked",
+    "out_hole",
+)
 
 
 def corpus_groups() -> dict[str, str]:
@@ -307,6 +322,18 @@ def _sums(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return sums
 
 
+def _formula_sums(rows: Sequence[dict[str, Any]]) -> dict[str, int]:
+    """The formula counts of `rows` (the student page's) added up, and the pages that carry a
+    formula of the gold's, over every document scored, answers missing or not."""
+    sums = {key: sum(row.get(key, 0) for row in rows) for key in FORMULAS}
+    sums["pages"] = len(rows)
+    sums["pages_with"] = sum(1 for row in rows if row.get("formulas"))
+    sums["pages_missing"] = sum(
+        1 for row in rows if row.get("fblocks_some", 0) or row.get("fblocks_none", 0)
+    )
+    return sums
+
+
 def _model_order(runs: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """What the page order step did over the documents, added up (`PageOrderSummary`, and the
     requests of other steps that were refused); empty when it was off."""
@@ -397,13 +424,23 @@ def _figures(
             )
             kept = {key: row[key] for key in ("right", "faultless", *BESIDE)}
             kept |= {key: row[key] for key in KEPT if key in row}
+            if source == "html":
+                kept |= {key: row[key] for key in (*FORMULAS, "formula_blocks") if key in row}
             if "opairs" in row:
                 kept |= {"pairs": row["opairs"], "pairs_ok": row["opairs_ok"]}
             page[source] = kept | ({} if row["right"] else {"why": row.get("why") or ["not clean"]})
+    held = rows_of(scored, "html")
+    kinds = sorted({row["group"] for row in held})
     return {
         "scorer": scorer,
         "listed": listed,
         "sources": sources,
+        "formulas": {
+            "all": _formula_sums(held),
+            "groups": {
+                kind: _formula_sums([r for r in held if r["group"] == kind]) for kind in kinds
+            },
+        },
         "pages": [pages[key] for key in sorted(pages)] if listed else [],
     }
 
@@ -534,6 +571,53 @@ def _model_order_lines(done: dict[str, Any] | None) -> list[str]:
     ]
 
 
+def _formula_lines(made: dict[str, Any]) -> list[str]:
+    """What the student page holds of the formulas the gold's pages carry, by set of
+    documents: counted from the gold's line boxes and the PDF's marks (`eval.formula_presence`),
+    over every document scored."""
+    held = made.get("formulas")
+    if not held or not held["all"]["formulas"]:
+        return []
+    head = (
+        "",
+        "pages",
+        "pages with",
+        "formulas in gold",
+        "found as maths",
+        "blocks",
+        "all present",
+        "some",
+        "none",
+        "pages missing",
+        "out_hole",
+    )
+
+    def line(name: str, sums: dict[str, int]) -> tuple[Any, ...]:
+        return (
+            name,
+            sums["pages"],
+            sums["pages_with"],
+            sums["formulas"],
+            sums["maths_found"],
+            sums["fblocks"],
+            sums["fblocks_all"],
+            sums["fblocks_some"],
+            sums["fblocks_none"],
+            sums["pages_missing"],
+            sums["out_hole"],
+        )
+
+    rows = [line(name, sums) for name, sums in held["groups"].items()]
+    rows.append(line("all", held["all"]))
+    lines = [
+        "",
+        "formulas of the gold's pages in the page a student is given (the gold's masked text "
+        "does not mark a formula drawn as outlines: they are counted from the PDF's marks on "
+        "each gold block's lines):",
+    ]
+    return lines + measure.table(head, rows)
+
+
 def _bar_lines(made: dict[str, Any]) -> list[str]:
     """The figures of the version of the scorer a bar written before this one is held to,
     from the same run: the page a student is given, as the headline is."""
@@ -598,6 +682,7 @@ def render(record: dict[str, Any], verdict: Verdict | None = None) -> str:
         "Pages right is one count of several, and none of them sees a formula missing from "
         "a sentence. The page check's flag rate on these pages is not measured yet.",
     ]
+    lines += _formula_lines(made)
     lines += _bar_lines(made)
     for source in SOURCES:
         lines += ["", f"{SAID[source]} (a count as pages, and places in brackets):"]

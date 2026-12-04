@@ -42,3 +42,20 @@ def test_a_number_drawn_in_a_maths_font_is_not_cut():
     pdf = page_of([("18.", "0 = 5 t - 4.9 t", "symb")])
     equations = [e for e in analyze(pdf).elements if e.kind == Kind.EQUATION]
     assert [e.text for e in equations] == ["18. 0 = 5 t - 4.9 t"]
+
+
+def test_a_numbered_item_in_the_next_column_is_not_the_end_of_the_line_before_it():
+    # Two columns whose gutter is a word space or two wide (15 pt at 8 pt): the end of the left
+    # column's sentence and "212. Using ..." share a baseline and are two lines, not one.
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    left = "does not exist,"
+    x = 72 + pymupdf.get_text_length(left, fontname="helv", fontsize=8) + 15
+    page.insert_text((72, 100), left, fontsize=8, fontname="helv")
+    page.insert_text((x, 100), "212. Using the graph, find", fontsize=8, fontname="helv")
+    page.insert_text(
+        (x, 112), "each limit or explain why the limit does not exist.", fontsize=8, fontname="helv"
+    )
+    text = [e.text or "" for e in analyze(doc.tobytes()).elements]
+    assert not [t for t in text if "does not exist," in t and "Using the graph" in t]
+    assert any("Using the graph" in t for t in text)

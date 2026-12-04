@@ -32,6 +32,11 @@ for moves it to the new keys without a call. Rows no run asks for stay as they w
 it paid for add up to the limit, a miss is refused as it is offline. Replayed answers cost
 nothing and do not count. The limit is checked before a call, so the overshoot is at most
 the calls already on their way.
+
+A refusal is kept so a later run does not pay again for one it already paid for. A refusal
+nothing billed (no tokens, no cost) was not given by a provider: it is not written, and a row
+of one in the file is not read, so a live run asks that request again instead of replaying a
+refusal for ever.
 """
 
 from __future__ import annotations
@@ -82,6 +87,19 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def unserved(row: Mapping[str, Any]) -> bool:
+    """True for a recorded refusal no provider gave: no answer, and nothing billed."""
+    call = row.get("call") or {}
+    return (
+        row.get("t") == "model"
+        and row.get("payload") is None
+        and call.get("outcome") == "refused"
+        and not call.get("input_tokens")
+        and not call.get("output_tokens")
+        and not call.get("cost_usd")
+    )
+
+
 class CachedClient:
     """A `VisionClient` that answers from a file and asks `inner` only for what is missing.
 
@@ -106,7 +124,7 @@ class CachedClient:
         self._rekey = rekey
         self._live_limit = live_limit_usd
         self._lock = threading.Lock()
-        self._answers = AnswerSet(load_rows(path))
+        self._answers = AnswerSet([row for row in load_rows(path) if not unserved(row)])
         self._local = threading.local()  # per thread: did the last first attempt only stage?
         self.verifier = getattr(inner, "verifier", None)
         # The second check's own `CachedClient`, when the run keeps its answers too.
@@ -187,8 +205,9 @@ class CachedClient:
             _LIVE_SPENT[self._path.resolve()] = spent + call.cost_usd
         self._tally(call)
         # An answer lost to an outage or a budget stop is not worth keeping: ask again later.
-        if call.outcome in ("ok", "invalid_output", "refused"):
-            self.record(key, request.step, parsed, call, parts)
+        if call.outcome in ("ok", "invalid_output", "refused") and self.record(
+            key, request.step, parsed, call, parts
+        ):
             with self._lock:
                 self.answered_live += 1
         return parsed, call
@@ -206,8 +225,9 @@ class CachedClient:
         parsed: Any,
         call: ModelCall,
         asked: dict[str, Any] | None = None,
-    ) -> None:
-        """Keep one answer under `key`; `asked` is the list the key is the hash of."""
+    ) -> bool:
+        """Keep one answer under `key`; `asked` is the list the key is the hash of. False,
+        and nothing kept, for a refusal no provider gave (`unserved`)."""
         row = {
             "t": "model",
             "k": key,
@@ -217,7 +237,10 @@ class CachedClient:
         }
         if asked is not None:
             row["q"] = asked
+        if unserved(row):
+            return False
         self._write(row)
+        return True
 
     def _write(self, row: dict[str, Any]) -> None:
         self._answers.add(row)
