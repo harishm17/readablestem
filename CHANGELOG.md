@@ -48,6 +48,15 @@
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
 
+## Unreleased: no telemetry from the layout and table models
+
+- ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to
+  Microsoft by default: every process that created a session (each conversion child) opened a
+  TLS connection to a Microsoft address about 15 s later (what it sends was not inspected); no
+  process may talk to a service the deployment does not name. `ORT_DISABLE_TELEMETRY=1` is now
+  set when the package is imported and in every PDF child's environment
+  (`core/childenv.py`); with it the same session opens no connection. SECURITY.md says so.
+
 ## Unreleased: a formula the PDF draws as outlines is checked against the characters it draws
 
 - A formula with a complete outline decode (`Element.outline`) now has a text layer: the

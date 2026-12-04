@@ -64,6 +64,9 @@ These are design statements that the tests exercise; they are not guarantees.
   Policy (`sandbox; default-src 'none'`), so it cannot run scripts, submit forms or read
   the app's cookies. App pages carry no inline scripts or styles (`docs/web.md`,
   "Security headers").
+- **No telemetry.** ONNX Runtime, which runs PyMuPDF's layout and table models, sends usage
+  telemetry to Microsoft by default; every process turns it off (`ORT_DISABLE_TELEMETRY`,
+  set when the package is imported and in every PDF child's environment).
 - **Logs carry no document content.** Event names, ids, counts, costs and category codes
   only; exceptions are logged as their type and code location, never their message.
 - **Uploads are short-lived.** They live in the database, never on disk, and are deleted
