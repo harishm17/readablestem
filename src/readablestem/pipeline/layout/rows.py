@@ -17,7 +17,15 @@ import pymupdf
 
 from readablestem.core.images import png_size
 from readablestem.core.mathchars import base_char
-from readablestem.core.types import BBox, Element, GlyphContext
+from readablestem.core.types import (
+    DRAWN_TYPED,
+    GLYPH_STYLE_CODES,
+    BBox,
+    Element,
+    GlyphContext,
+    OutlineMark,
+    drawn_code,
+)
 from readablestem.pipeline import (
     chem,
     font_codes,
@@ -27,6 +35,7 @@ from readablestem.pipeline import (
     page_type,
     tables,
 )
+from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.layout.access import (
     _CACHE,
     _LOCK,
@@ -78,6 +87,55 @@ _HOW_CODES = {None: "-", "name": "n", "font": "f", "gap": "g"}
 _MATHS_CLASSES = "MDOB"
 LIFT_RAISED = 0.2  # a script glyph this far (x the text size) above the box's baseline is raised
 LIFT_LOWERED = 0.08  # ... and this far below it, lowered
+NO_SEQ = 1 << 30  # the place in the content stream of a drawing or glyph that has none: last
+_STYLE_OF_CODE = {code: style for style, code in GLYPH_STYLE_CODES.items()}
+
+
+def _text_seqnos(page: pymupdf.Page) -> dict[tuple[float, float], int]:
+    """The place in the page's content stream of each typed glyph, by its origin rounded to a
+    tenth of a point (`get_texttrace`): the number a drawing of `get_cdrawings` shares
+    (`OutlineMark.seq`), so typed and decoded characters can be put in one order."""
+    out: dict[tuple[float, float], int] = {}
+    for run in page.get_texttrace():
+        for ch in run["chars"]:
+            ox, oy = ch[2]
+            out[(round(ox, 1), round(oy, 1))] = run["seqno"]
+    return out
+
+
+def _mark_item(mark: OutlineMark) -> glyph_reconcile.Item:
+    """A decoded mark as the place of a glyph (`edge_labels`): the size it is drawn at is its
+    height over its class's height, in the em of the fonts' 1000 units."""
+    x0, y0, x1, y1 = mark.box
+    height = outline_table.classes()[mark.cls].h
+    size = (y1 - y0) / height * 1000 if height > 0 else y1 - y0
+    return glyph_reconcile.Item(mark.char, x0, x1, (y0 + y1) / 2, size)
+
+
+def _decoded_span(
+    typed: Sequence[tuple[int, tuple[str, str | None]]],
+    marks: Sequence[OutlineMark],
+    items: list[glyph_reconcile.Item],
+) -> tuple[list[tuple[str, str | None]], str, list[glyph_reconcile.Item]]:
+    """The span of a complete decode: the typed glyphs of the box (each with its place in the
+    content stream) and the decoded marks, in that order, a typed glyph first where both have
+    the same place; `GlyphContext.drawn` for each pair; and the places of both for
+    `edge_labels`."""
+    merged: list[tuple[int, int, int, OutlineMark | None, tuple[str, str | None] | None]] = [
+        (place, 0, n, None, glyph) for n, (place, glyph) in enumerate(typed)
+    ]
+    merged += [(NO_SEQ if m.seq < 0 else m.seq, 1, n, m, None) for n, m in enumerate(marks)]
+    merged.sort(key=lambda m: m[:3])
+    span: list[tuple[str, str | None]] = []
+    drawn: list[str] = []
+    for _, _, _, mark, glyph in merged:
+        if mark is not None:
+            span.append((mark.char[:1], _STYLE_OF_CODE.get(mark.style)))
+            drawn.append(drawn_code(mark.cls))
+        elif glyph is not None:
+            span.append(glyph)
+            drawn.append(DRAWN_TYPED)
+    return span, "".join(drawn), [*items, *(_mark_item(m) for m in marks)]
 
 
 def _lifts(chars: Sequence[_Char]) -> str:
@@ -118,7 +176,17 @@ def line_glyphs(
     own glyphs only. `facts` (`EQUATION_FILE_FACTS`): also how each glyph of the span was
     recovered, whether it sits raised or lowered, and the maths glyphs beside it
     (`GlyphContext.how`, `lift`, `math_before`, `math_after`); without it they stay empty.
-    None when the page is turned, or no glyph lies under the span (a picture)."""
+    None when the page is turned, or no glyph lies under the span (a picture).
+
+    An element whose outline decode is complete (`Element.outline`, a picture equation drawn as
+    filled outlines) has the characters its marks are in its span as well: the typed glyphs of
+    the box and the decoded marks, both in the order of the page's content stream (a typed
+    glyph's place is its `get_texttrace` number, a mark's its drawing's); a thin rule is no
+    character and a typed space is left out. `GlyphContext.drawn` says which pair is which and
+    the class of each mark. `tex` is False and `scr` holds no mark, because a rewrite of a
+    reading toward the PDF's characters needs the PDF to name them exactly, and a decoded mark
+    is named by its class. The neighbours, and every other element's span, are read as ever."""
+    decoded = element.outline is not None and element.outline.complete
     with _LOCK:
         _quiet_mupdf()
         try:
@@ -143,6 +211,8 @@ def line_glyphs(
             items: list[glyph_reconcile.Item] = []
             fonts_exact = page_type.producer_hint(doc) == "tex"
             scripts: set[str] = set()
+            seqnos = _text_seqnos(page) if decoded else {}
+            typed: list[tuple[int, tuple[str, str | None]]] = []  # a decoded span: place, glyph
             left: list[tuple[float, tuple[str, str | None]]] = []
             right: list[tuple[float, tuple[str, str | None]]] = []
             for block in _text_blocks(page, clip=clip):
@@ -166,8 +236,13 @@ def line_glyphs(
                             )
                             entry = (" " if glyph.blank else glyph.styled, glyph_style(glyph))
                             if x0 - 0.5 <= cx <= x1 + 0.5 and y0 - 0.5 <= cy <= y1 + 0.5:
-                                span.append(entry)
-                                if facts and entry[0]:  # one of each for each pair of `span`
+                                if not decoded:
+                                    span.append(entry)
+                                elif entry[0].strip():
+                                    ox, oy = ch["origin"]
+                                    place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
+                                    typed.append((place, entry))
+                                if facts and entry[0] and not decoded:  # one for each span pair
                                     span_chars.append(glyph)
                                     how.append(
                                         _HOW_CODES.get(ch.get("how"), "?" if "how" in ch else "-")
@@ -182,6 +257,10 @@ def line_glyphs(
                                 (left if cx < x0 else right).append(nearest)
                                 if facts and _char_class(glyph) in _MATHS_CLASSES:
                                     (math_left if cx < x0 else math_right).append(nearest)
+            drawn = ""
+            if decoded and element.outline is not None:
+                span, drawn, items = _decoded_span(typed, element.outline.marks, items)
+                fonts_exact = False
             if not any(c.strip() for c, _ in span):
                 return None
             left.sort(key=lambda pair: pair[0])
@@ -193,6 +272,7 @@ def line_glyphs(
                 before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
                 after=GlyphContext.encode(g for _, g in right[:LINE_GLYPH_REACH]),
                 tex=fonts_exact,
+                drawn=drawn,
                 labels=" ".join(glyph_reconcile.edge_labels(items)),
                 scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
                 how="".join(how),

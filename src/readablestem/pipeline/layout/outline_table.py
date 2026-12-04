@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import json
 from bisect import bisect_left, bisect_right
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -217,8 +218,12 @@ class OutlineTable:
         return found
 
 
+def _classes_from(data: dict) -> list[OutlineClass]:
+    return [OutlineClass(i, *row) for i, row in enumerate(data["classes"])]
+
+
 def _table_from(data: dict) -> OutlineTable:
-    classes = [OutlineClass(i, *row) for i, row in enumerate(data["classes"])]
+    classes = _classes_from(data)
     glyphs = []
     for i, (cls, contours) in enumerate(data["glyphs"]):
         pts = [(x, y) for c in contours for x, y in c]
@@ -227,9 +232,40 @@ def _table_from(data: dict) -> OutlineTable:
     return OutlineTable(glyphs, classes)
 
 
+def _read() -> dict:
+    path = resources.files("readablestem.pipeline") / "data" / "outline-glyphs" / TABLE_FILE
+    with resources.as_file(path) as p, gzip.open(p, "rt", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 @cache
 def load() -> OutlineTable:
     """The shipped table, read once per process."""
-    path = resources.files("readablestem.pipeline") / "data" / "outline-glyphs" / TABLE_FILE
-    with resources.as_file(path) as p, gzip.open(p, "rt", encoding="utf-8") as fh:
-        return _table_from(json.load(fh))
+    return _table_from(_read())
+
+
+@cache
+def classes() -> tuple[OutlineClass, ...]:
+    """The table's classes alone, without the outlines the decode matches against (which take
+    most of the table's memory): what a check of a reading needs to fold a decoded character
+    to its class."""
+    return tuple(_classes_from(_read()))
+
+
+def class_fold(ids: Iterable[int], typed: Collection[str] = ()) -> tuple[tuple[str, str], ...]:
+    """For the classes `ids`, each member character that is not the class's canonical one,
+    paired with it: the characters a reading may use for a decoded mark (a divides sign or a
+    vertical-line extension for a drawn vertical bar). A class of rule 2 (Latin over Greek and
+    Cyrillic look-alikes) has none, so a drawn Latin letter accepts only the Latin reading. A
+    class one of whose members the PDF also types (`typed`) has none either: a typed character
+    is compared exactly, so the reading's member is not folded onto it."""
+    table = classes()
+    out: dict[str, str] = {}
+    for i in ids:
+        cls = table[i]
+        if cls.rule == "2" or any(c in typed for c in (cls.canon, *cls.bases)):
+            continue
+        for member in cls.bases:
+            if member != cls.canon and not member.isascii():
+                out[member] = cls.canon
+    return tuple(sorted(out.items()))

@@ -1470,7 +1470,10 @@ class _Run:
         The neighbours are only read for an inline equation read with its line."""
         if not (self.settings.equation_glyph_checks and element.kind is Kind.EQUATION):
             return
-        if element.glyphs is not None or not element.text:
+        # (a picture equation whose outline decode is complete has no text and still has the
+        # characters its marks are)
+        decoded = element.outline is not None and element.outline.complete
+        if element.glyphs is not None or not (element.text or decoded):
             return
         reach = self.settings.equation_line_context and element.display == "inline"
         parent = self.parents.get(element.parent_id or "")

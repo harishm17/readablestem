@@ -138,6 +138,9 @@ class Check(BaseModel):
     # the rule exists. None for a check stored before rules carried a date, and for rules
     # without one. A date, never content.
     added_on: date | None = None
+    # The check compared the reading with characters the PDF draws as outlines (decoded by
+    # the layout), not with text the PDF stores: only the sentence that explains it differs.
+    drawn: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 Step = Literal[
@@ -667,6 +670,20 @@ GLYPH_STYLE_CODES = {
 _GLYPH_STYLES = {code: style for style, code in GLYPH_STYLE_CODES.items()}
 
 
+# `GlyphContext.drawn`: "-" for a typed character, else the class id of the decoded mark as one
+# character (the table has about 7,000 classes, so the code points start at the CJK block).
+DRAWN_TYPED = "-"
+DRAWN_BASE = 0x4E00
+
+
+def drawn_code(cls: int) -> str:
+    return chr(DRAWN_BASE + cls)
+
+
+def drawn_class(code: str) -> int:
+    return ord(code) - DRAWN_BASE
+
+
 class GlyphContext(BaseModel):
     """What the PDF's glyphs say about an equation, kept with it so every check of a reading
     (the equation step's, and the review screen's of an edit) compares with the same evidence.
@@ -700,6 +717,12 @@ class GlyphContext(BaseModel):
     lift: str = Field(default="", exclude_if=lambda v: not v)
     math_before: str = Field(default="", exclude_if=lambda v: not v)
     math_after: str = Field(default="", exclude_if=lambda v: not v)
+    # Picture equations drawn as outlines whose decode is complete (`Element.outline`): one
+    # character for each pair of `span`, "-" for a character the PDF types and for a mark the
+    # outline decode named the code of its class (`drawn_code`). Empty on every other span, so
+    # a typed-only element is stored and hashed as before. The checks fold a decoded character
+    # to its class (`DRAWN_BASE`, `text_layer_compare.fold_reading`).
+    drawn: str = Field(default="", exclude_if=lambda v: not v)
 
     @staticmethod
     def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:
@@ -714,6 +737,12 @@ class GlyphContext(BaseModel):
     @property
     def span_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.span)
+
+    @property
+    def drawn_classes(self) -> tuple[int, ...]:
+        """The glyph-table class of each decoded pair of `span` (`drawn`), in order; typed pairs
+        are not in it."""
+        return tuple(drawn_class(code) for code in self.drawn if code != DRAWN_TYPED)
 
     @property
     def before_glyphs(self) -> tuple[tuple[str, str | None], ...]:
