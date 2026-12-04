@@ -371,6 +371,13 @@ def align(
     n, m = len(formulas), len(elements)
     fseqs = [_label_seq([f]) for f in formulas]
     eseqs = [_element_seq([e]) for e in elements]
+    fbags = [Counter(q) for q in fseqs]
+    # Each decoded character under both readings `_same` accepts (as itself, as an accent), a refused
+    # mark counted apart: the multiset bound on what a pair can share, cheap, before the ordered one.
+    ebags = [
+        Counter(k for c in q if c is not None for k in {_key(c), _key(c, True)}) for q in eseqs
+    ]
+    erefused = [sum(1 for c in q if c is None) for q in eseqs]
 
     def eligible(i: int, j: int) -> bool:
         if windows is None:
@@ -400,6 +407,16 @@ def align(
             else:
                 label = [c for i in fs for c in fseqs[i]]
                 decoded = [c for j in es for c in eseqs[j]]
+                lbag: Counter[str] = sum((fbags[i] for i in fs), Counter())
+                dbag: Counter[str] = sum((ebags[j] for j in es), Counter())
+                bound = min(
+                    len(label),
+                    len(decoded),
+                    sum((lbag & dbag).values()) + sum(erefused[j] for j in es),
+                )
+                if 2 * bound < MIN_SIMILARITY * (len(label) + len(decoded)):
+                    cache[(fs, es)] = (0.0, 0.0)  # it cannot reach `MIN_SIMILARITY` in order
+                    return cache[(fs, es)]
                 common, apart = ordered_overlap(label, decoded)
                 total = 2 * common + apart
                 gap = sum(apart_from(i, j) for i in fs for j in es) / (len(fs) * len(es))
