@@ -48,6 +48,28 @@
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
 
+## Unreleased: a formula the PDF draws as outlines is checked against the characters it draws
+
+- A formula with a complete outline decode (`Element.outline`) now has a text layer: the
+  characters the PDF draws. `line_glyphs` builds the span from the typed characters and the
+  decoded marks in content-stream order (a thin rule is no character), and `GlyphContext.drawn`
+  says for each which is which (`-` typed, otherwise the table's class). `reading_layer` is the
+  one source of the PDF's characters for the step, the second-reading, reconcile and flag-policy
+  paths, `web.edit_check`, `web.compare` and `web.notation`; headings, carry, page edits, notices
+  and records keep `Element.text`. The text-layer, sign, number and case checks treat a decoded
+  character as equal to any member of its class, except the Latin and Greek or Cyrillic
+  look-alikes (rule 2 classes), where only the Latin member is equal; typed characters are never
+  folded. A lone `⎯` compares as `−`, and `⎯→` reads as one arrow. Messages say "the characters
+  drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
+  matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
+- Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation
+  decisions 1121 to 487, on outlined elements 727 to 94 (`no_text_layer` 746 to 43, 21 of them
+  outlined); first equation requests with no recorded answer 0; 30 second readings have none
+  (listed, none made). Typed-only elements' glyphs and keys are unchanged on all of
+  `layout-dev-1` (11,427 elements). Mutations of accepted readings (7,173): changed digit or
+  letter 100%, Latin to Greek or look-alike letter 100% (no look-alike swap passes), flipped sign
+  98.8%, dropped sign 99.2%, dropped superscript 93.8%.
+
 ## Unreleased: order scorer 8, the student page heard as a browser shows it
 
 - The reading-order scorer joined the text nodes of a block with a space, so inline markup split
