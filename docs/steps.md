@@ -610,6 +610,29 @@ replays to the same result (docs/eval-equation-rootcause.md):
   `CMMIB`, newtx's `bmi`, Nimbus `MediItal`, any `BoldItalic`). A crop shows a bold vector as bold and the model
   writes `\mathbf`; `\bm` and `\boldsymbol` are what the author typed (62 equations of the development set).
 
+**A formula the PDF draws as outlines.** OpenStax PDFs (MathJax, STIX fonts) draw a formula as filled
+paths, so the box has no text. When layout's outline decode (`Element.outline`; docs/layout.md,
+"Formulas drawn as outlines") names every mark of the picture, the characters it decoded are the
+evidence, and every check above runs on them as it does on a text layer:
+
+- **One accessor.** `equation_step.evidence(element)` is the characters the PDF gives for a formula, and
+  `reading_layer` adds what a reading reaches past the box. For an element without a complete decode both are
+  `Element.text` with the span, exactly as before; for one with it the text is the span's characters, typed
+  and decoded together in the order of the page's content stream. Every reader of "the PDF's characters"
+  takes the layer (the step, the flag policy, `web.edit_check`, `web.compare`, `web.notation`); `Element.text`
+  stays what it was (the first model, and the readers that mean the PDF's own text: the job page's "what the
+  PDF reads aloud", the review screen's text layer). `equation.no_text_layer` and the picture blanking do not
+  apply to a complete decode; an element with a refused, unmatched, stroked or raster part keeps them.
+- **The class fold.** A decoded mark is a class of the glyph table, not one character. A reading may use any
+  member of the class (`text_layer_compare.fold_reading`: the divides sign or a vertical-line extension for a
+  drawn bar; the Cyrillic Ф for a drawn Φ). Two exceptions: the classes of rule 2 (Latin letters over Greek
+  and Cyrillic look-alikes) fold nothing, so a Greek capital for a drawn Latin letter still fails, and a class
+  the PDF also types a member of is not folded, because a typed character is compared exactly. No class has a
+  member that `signs` counts, so the fold changes the letter, number and case checks, not the sign check.
+- **`⎯`.** A lone `⎯` is a minus; `signs` has it among the arrow shafts, so `←⎯→` is one arrow.
+- **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
+  `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
+
 ## The file's characters in the request (equations; `EQUATION_FILE_FACTS`, off in code)
 
 SW55 parts (a) and (b) of the plan: a model step is given what the file knows about the region it

@@ -2109,6 +2109,29 @@ Not done: equations that Word exports as vector drawings (EMF/WMF, drawn as path
 considered when the layout already made them a figure by `_vector_figures`; they are
 classified like a raster picture, but they have not been measured; handwritten equations.
 
+### Formulas drawn as outlines: the decode and the span (wave 14)
+
+An OpenStax formula is drawn as filled outlines, one path per glyph, so it has no text layer. Layout
+(`layout/outlines.py`, `layout/outline_table.py`) names its characters by an exact match of each
+outline against a shipped table (`pipeline/data/outline-glyphs/`: 7,758 glyphs in 7,051 classes, each class the
+glyphs that are one shape). A mark whose class has several members is decided by the rules R1 to R4 (a
+generic mark, a bar or a dot, also needs an anchor on its line); one no rule decides is refused. The result is
+`Element.outline` (`OutlineDecode`), set on a picture equation: the marks in content-stream order, the thin
+rules that are no character (a fraction bar, the bar of a root), and `complete` when there is a decoded mark
+and every paint item is a decoded mark or a thin rule. The causes of an incomplete decode are `refused`,
+`raster`, `stroke` and `unmatched`.
+
+`line_glyphs` stays the one reader of an element's glyphs. For a complete decode its span holds the typed
+characters in the box and the decoded marks together, in the order of the page's content stream: a typed
+character takes its place from `page.get_texttrace()` (joined by origin), a decoded mark from its drawing
+(`OutlineMark.seq`). `GlyphContext.drawn` has one code per pair of the span: `-` for typed, otherwise the
+class id as one character (`types.drawn_code`). `tex` is False, `scr` holds no decoded mark, `labels` is
+computed over typed and decoded alike (a drawn "(1.2)" beside a display is its number), and `before` and
+`after` are as for any equation. An element without a complete decode keeps today's span exactly, and
+`Element.text` is never written: it decides the first model and so is part of the question key.
+`run.read_glyphs` reads a complete decode though the element has no text. The checks that read the span:
+docs/steps.md, "Glyph checks".
+
 ### Answer options and right-to-left text (WS2.4a, SW54a)
 
 Two things layout does not get right are never left silent: both set a reason on the
