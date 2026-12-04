@@ -372,8 +372,9 @@ def align(
     fseqs = [_label_seq([f]) for f in formulas]
     eseqs = [_element_seq([e]) for e in elements]
     fbags = [Counter(q) for q in fseqs]
-    # Each decoded character under both readings `_same` accepts (as itself, as an accent), a refused
-    # mark counted apart: the multiset bound on what a pair can share, cheap, before the ordered one.
+    # Each decoded character under both readings `_same` accepts (as itself, as an accent), a
+    # refused mark counted apart: the multiset bound on what a pair can share, cheap, before the
+    # ordered one.
     ebags = [
         Counter(k for c in q if c is not None for k in {_key(c), _key(c, True)}) for q in eseqs
     ]
