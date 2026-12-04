@@ -2,8 +2,12 @@
 name = "readablestem"
 version = "0.1.0"
 description = "Assists with making STEM course materials accessible: PDF in, HTML with MathML equations, figure alt text and headings out."
-license = "MIT"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license = "MIT AND OFL-1.1"
+license-files = [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "src/readablestem/pipeline/data/outline-glyphs/OFL.txt",
+]
 authors = [
     { name = "Harish Manoharan", email = "harishmanoharan17@gmail.com" }
 ]
@@ -60,6 +64,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "python-docx>=1.2.0",
     "vulture>=2.16",
+    "fonttools>=4.50",
 ]
 # Headless Chromium: axe-core checks on generated HTML, and rendering gold equations to
 # images for the end-to-end eval. Install browsers with: uv run playwright install chromium
