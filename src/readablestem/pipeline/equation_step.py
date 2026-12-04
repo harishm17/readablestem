@@ -128,7 +128,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.layout import outline_table
-from readablestem.pipeline.signs import compare_signs
+from readablestem.pipeline.signs import bars_as_minus, compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.text_layer_compare import (
     Glyph,
@@ -1073,17 +1073,6 @@ class TextLayer:
         return fold_reading(mathml, self.fold)
 
 
-_ARROW_HEADS = "→⇒↦←⇐"
-# The horizontal line extension (U+23AF) is what MathJax draws a minus from when the minus is
-# long (the bar of x̄ and a lone minus drawn as one): alone it compares as a minus. In a run that
-# touches an arrow head it is the arrow's shaft, which `signs` reads as one with the head.
-_LONE_BAR = re.compile(rf"(?<![{_ARROW_HEADS}⎯])⎯+(?![{_ARROW_HEADS}⎯])")
-
-
-def _bars_as_minus(text: str) -> str:
-    return _LONE_BAR.sub(lambda m: "\N{MINUS SIGN}" * len(m.group()), text)
-
-
 def is_decoded(element: Element) -> bool:
     """The element's characters are drawn: its picture is outlines and the decode of them is
     complete (`Element.outline`), and its glyph read (`Element.glyphs`) has them in its span."""
@@ -1108,7 +1097,7 @@ def evidence(element: Element) -> TextLayer:
     span = context.span_glyphs
     if not is_decoded(element):
         return TextLayer(element.text, span)
-    text = _bars_as_minus("".join(c for c, _ in span))
+    text = bars_as_minus("".join(c for c, _ in span))
     typed = {c for (c, _), code in zip(span, context.drawn, strict=False) if code == DRAWN_TYPED}
     fold = outline_table.class_fold(set(context.drawn_classes), typed)
     return TextLayer(text, span, decoded=True, fold=fold)

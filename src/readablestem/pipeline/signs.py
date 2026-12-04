@@ -223,6 +223,20 @@ _GLUED = re.compile(
     f"[{_SHAFT}]+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])[{_SHAFT}]+"
     f"|=+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])=+"
 )
+# A drawn bar the decode names `⎯` is the shaft of an arrow only where `_GLUED` takes it as one
+# (before a head that points right, after one that points left: `x → ⎯∞` is an arrow and a
+# minus). Anywhere else it is what MathJax draws a long minus from, and compares as a minus.
+_LONE_BAR = re.compile(
+    f"(?<![{_LEFT_HEADS}\N{HORIZONTAL LINE EXTENSION}])\N{HORIZONTAL LINE EXTENSION}+"
+    f"(?![{_RIGHT_HEADS}\N{HORIZONTAL LINE EXTENSION}])"
+)
+
+
+def bars_as_minus(text: str) -> str:
+    """`text` with each drawn bar (U+23AF) that is not an arrow's shaft as a minus sign."""
+    return _LONE_BAR.sub(lambda m: "\N{MINUS SIGN}" * len(m.group()), text)
+
+
 # Relations TeX stacks from two glyphs, which the text layer gives one after the other:
 # two arrow heads joined by a shaft ("⇐⇒" for \iff, "←→"), \cong as ∼ over = ("∼="), and
 # newtx's \mapsto as its bar and an arrow ("↦→", "↦−→" for \longmapsto).

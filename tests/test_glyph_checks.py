@@ -428,7 +428,7 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
     "refused": ([("so ", "helv")], [("x", IT), ("raised", "−", UP, 3.5), ("2", UP)]),
     "unmatched": ([("so ", "helv")], [("x", IT), ("junk",), ("2", UP)]),
     "ring": ([("so ", "helv")], [("x", IT), ("∘", UP), ("x", IT)]),
-    "arrow": ([("so ", "helv")], [("x", IT), ("→", UP), ("x", IT)]),
+    "arrow": ([("so ", "helv")], [("x", IT), ("→", UP), ("⎯", UP), ("x", IT)]),
     "double": ([("so ", "helv")], [("C", UP), ("═", UP), ("O", UP)]),
     "shaft": ([("so ", "helv")], [("x", IT), ("⎯", UP), ("x", IT)]),
     "bar": ([("so ", "helv")], [("x", IT), ("|", UP), ("y", IT)]),
@@ -496,8 +496,9 @@ OUTLINED_READINGS = [
     ("refused", r"x-2", "no_text_layer"),  # the minus cannot be named: no check, a decision
     ("unmatched", r"x+2", "no_text_layer"),  # a contour no glyph has: the same
     ("ring", r"x\circ x", "passes"),
-    ("arrow", r"x\to x", "passes"),
-    ("arrow", r"x=x", "sign_mismatch"),
+    ("arrow", r"x\to -x", "passes"),  # a ⎯ after a head that points right is a minus
+    ("arrow", r"x\to x", "sign_mismatch"),
+    ("arrow", r"x=-x", "sign_mismatch"),
     ("double", r"\mathrm{C}=\mathrm{O}", "passes"),
     ("shaft", r"x-x", "passes"),  # a lone ⎯ is a minus
     ("shaft", r"x+x", "sign_mismatch"),

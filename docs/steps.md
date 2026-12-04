@@ -629,7 +629,7 @@ evidence, and every check above runs on them as it does on a text layer:
   and Cyrillic look-alikes) fold nothing, so a Greek capital for a drawn Latin letter still fails, and a class
   the PDF also types a member of is not folded, because a typed character is compared exactly. No class has a
   member that `signs` counts, so the fold changes the letter, number and case checks, not the sign check.
-- **`⎯`.** A lone `⎯` is a minus; `signs` has it among the arrow shafts, so `←⎯→` is one arrow.
+- **`⎯`.** `signs.bars_as_minus` decides what a drawn `⎯` is, by the rule `signs` reads arrows with: a shaft before a head that points right or after one that points left (`⎯→`, `←⎯`, so `←⎯→` is one arrow), a minus anywhere else (`x → ⎯∞` is an arrow and a minus).
 - **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
   `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
 
