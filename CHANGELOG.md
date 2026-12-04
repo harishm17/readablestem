@@ -29,8 +29,8 @@
   so at most $1.80.
 - Development, answers replayed: `layout-dev-1` (60 documents, 267 gold pages) by version 7 218
   pages right (81.6%, 76.6 to 85.8; 0.5.26: 213) and 170 faultless (63.7%, 57.7 to 69.2; 159),
-  heading levels right 258 of 338 (251); by version 8 227 (85.0%, 80.2 to 88.8) and 177 (66.3%,
-  60.4 to 71.7). The model's page order is on 929 of 940 pages (271 of 933 at 0.5.26, see the
+  heading levels right 257 of 338 (251); by version 8 227 (85.0%, 80.2 to 88.8) and 177 (66.3%,
+  60.4 to 71.7), heading levels 258. The model's page order is on 929 of 940 pages (271 of 933 at 0.5.26, see the
   answers-file entry; the dev recording was made again live, $0.92). Corpus: 56 of 68 pages
   right by version 7 (57); r16 page 2 is no longer right, and it reads the same on 0.5.26's code
   with today's recorded answers (the corpus recording holds 727 answers, 627 at 0.5.26): the

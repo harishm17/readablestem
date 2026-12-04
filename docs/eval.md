@@ -4685,9 +4685,9 @@ when a set is kept in two records, the record of part of it is left out (named o
 record of the whole set gives the bar, and two records of the whole set are refused, naming both,
 because the bar would be whichever came last; `--bar-set SET`
 (repeat) limits either to those sets. A reading-order bar is always written from the figures
-of the current version of the order scorer (`order.VERSION`, 7), whatever version the bar it
-replaces was written under, and is then held to those figures, so a bar of version 7 fails a
-page that loses a block. A bar of version 6 stays as written and is held to version 6's
+of the current version of the order scorer (`order.VERSION`, 8 since 0.5.27), whatever version
+the bar it replaces was written under, and is then held to those figures; a bar of version 7
+or later fails a page that loses a block. A bar of version 6 stays as written and is held to version 6's
 figures until it is replaced. A record that holds no figures of the version to be written is
 refused.
 
@@ -5810,15 +5810,22 @@ so the 0.5.26 dev record laid the model's order over 271 of 933 pages; an answer
 neither keeps nor replays such a row, and the set was recorded again live (929 of 940 pages
 applied, $0.92 of a $4.00 cap). The gold pages had their answers all along: they read the same
 before and after (227 of 267 right by version 8). So the pipeline row of the open-parser comparison above, made from the
-same recording, stands. Every committed record was made on a clean
-tree at `fe761046`, the source that ships; the later commits are records and docs.
+same recording, stands. Every committed record was made from the source at `fe761046`,
+which ships (the later commits are records and docs), and on a clean tree but one: the
+second held-out set's record says not clean (`fe761046+changes`), because the first set's
+record and run list, written by the run just before it, were not yet committed; no source
+file differs (`git diff --name-only fe761046 975c536e` lists only `data/`). The
+olmOCR-Bench record was made at `975c536e`, clean, whose source is `fe761046`'s. The
+equation replay, the lost-text probe, the dev recording's 1,346 unpaid refusals and its
+$4.00 cap have no committed record (the recordings live outside the repository); this
+section is their record.
 
 - **Reading order, development.** `data/eval/order-layout-dev-1.json`, every gold page scored
   (2 page-type stops on the work budget, as at 0.5.26). By version 7: 218 of 267 pages right
   (81.6% [76.6, 85.8]; 0.5.26: 213) and 170 faultless (63.7% [57.7, 69.2]; 159); heading levels
-  right 258 of 338 (251); blocks lost in the page a student is given 47 (55). By version 8: 227
-  (85.0% [80.2, 88.8]) and 177 (66.3% [60.4, 71.7]), 39 lost, 36 of 60 documents with every gold
-  page right.
+  right 257 of 338 (251); blocks lost in the page a student is given 47 (55). By version 8: 227
+  (85.0% [80.2, 88.8]) and 177 (66.3% [60.4, 71.7]), heading levels 258, 39 lost, 36 of 60
+  documents with every gold page right.
 - **Reading order, corpus.** `data/eval/order-corpus.json`: 56 of 68 pages right by version 7
   (57), 38 faultless (38). r16 page 2 is no longer right; on 0.5.26's code with the corpus
   recording as it is now (727 answers; 627 at 0.5.26) it reads the same, so the code did not
