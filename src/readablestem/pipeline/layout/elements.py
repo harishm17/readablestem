@@ -11,6 +11,7 @@ from itertools import count
 
 from readablestem.core.types import Element, Kind, Link, Run, inline_marker
 from readablestem.pipeline import script_marks
+from readablestem.pipeline.layout import outlines
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     CONTENTS_ENTRY,
@@ -350,6 +351,7 @@ def _page_elements(
                 page_latex=block.page_latex if kind == Kind.EQUATION else None,
                 page_status=block.page_status if kind == Kind.EQUATION else None,
                 table=table,
+                outline=outlines.decode_of(block.pictures) if block.pictures else None,
             )
         )
         for child_id, inline in caption_children:
@@ -375,4 +377,5 @@ def _inline_element(
         regular_letters=inline.regular,
         page_latex=inline.page_latex,
         page_status=inline.page_status,
+        outline=outlines.decode_of(inline.pictures) if inline.pictures else None,
     )

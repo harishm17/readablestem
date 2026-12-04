@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from typing import TYPE_CHECKING
 
 import pymupdf
 
@@ -26,6 +27,9 @@ from readablestem.pipeline.layout.glyphs import (
     _font_family,
     _union,
 )
+
+if TYPE_CHECKING:
+    from readablestem.pipeline.layout.outlines import Mark
 
 SCRIPT_RATIO = 0.85  # characters smaller than this x the row size are sub/superscripts
 
@@ -705,6 +709,9 @@ class _Inline:
     # The page it is on, only when that is not its paragraph's page (the paragraph goes on
     # over a page break, `_join_page_splits`).
     page: int | None = None
+    # The pictures of formulas it holds (`_Char.picture`): the drawings the outline decode
+    # reads for the element made from it.
+    pictures: tuple[_Figure, ...] = ()
 
 
 CHEM_WORD_GAP = 0.25  # x glyph size: a wider gap between two glyphs of a row ends a word
@@ -799,6 +806,9 @@ class _Path:
     # with the rest of their group.
     pen: bool = False
     lines: tuple[tuple[float, float, float, float], ...] = ()
+    # What the outline decode read in the drawing (`outlines.read_marks`): its table matches,
+    # thin rules and contours that match nothing. Only an outlined mark has any.
+    marks: tuple[Mark, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1000,6 +1010,8 @@ class _Block:
     # stays in its page's blocks for the notices and the safety net, and makes no element.
     parts: list[tuple[int, _Block]] = field(default_factory=list)
     joined: bool = False
+    # Display equations drawn as pictures: the pictures the element is made from.
+    pictures: tuple[_Figure, ...] = ()
 
 
 def _lead_end(row: _Row) -> tuple[int, Callable[[_Char], bool]] | None:

@@ -3555,6 +3555,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     _regular_letters(ink),
                     page_latex.get((start, end)),
                     status,
+                    pictures=tuple(c.picture for c in chars if c.picture is not None),
                 )
             )
             cursor = end
@@ -3713,6 +3714,7 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             None,
             None,
             first.page,
+            first.pictures + second.pictures,
         )
     ]
     pieces.extend(row_pieces[start + 1 :])

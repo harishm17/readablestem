@@ -368,7 +368,9 @@ def _row_pieces(
 def _picture_row(figure: _Figure, anchor: _Row) -> _Row:
     """A row of one character standing for the picture, on the baseline of `anchor`."""
     x0, y0, x1, y1 = figure.bbox
-    char = _Char(PICTURE_CHAR, x0, y0, x1, y1, anchor.baseline, anchor.size, "image", 0)
+    char = _Char(
+        PICTURE_CHAR, x0, y0, x1, y1, anchor.baseline, anchor.size, "image", 0, picture=figure
+    )
     return _Row([char], column=anchor.column)
 
 

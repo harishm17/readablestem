@@ -1,0 +1,563 @@
+"""The outline decode: which characters a formula drawn as filled outlines is drawn with.
+
+An outlined formula (OpenStax's MathJax prints) holds point-for-point copies of the glyph
+outlines of the STIX maths fonts, scaled and moved (`outline_table.py`, which also says where
+the table comes from). The decode names the character of each mark by an exact outline match,
+and writes what it found into `Element.outline` (`core.types.OutlineDecode`) of each picture
+equation made from those drawings. It reads what the page draws and nothing else, and no
+reader of the element uses it yet. Layout's own output (kind, box, order, text, reasons) is
+unchanged. Plan: wave 14, sections 3.1 and 3.2.
+
+Two passes, both once per page:
+
+1. `read_marks`, from `document._read_page`, after `too_complex` and `paint_visibility`: each
+   visible, unclipped, fill-only outlined mark of the page (`figures._outline_glyphs`, or a
+   bracket grown to the formula's height) is cut into contours and each contour group is
+   matched against the table (`Hit`), is a thin rule (`Rule`) or matches nothing (`Left`).
+   A hit is *generic* when its shape is one a figure can hold as well: every contour straight
+   with at most 4 corners, a round dot or circle, a pictograph character, or a fill in a colour
+   no text of the page has.
+2. `resolve`, from `page._page_blocks`, once the pictures are made into elements: the
+   decision rules R1-R4 give each hit its character or refuse it. The marks of a picture
+   equation are taken by identity from `_Figure.members`, never by box, and the anchors that
+   fix a generic mark's scale and place are the element's own glyphs first, then those on the
+   mark's line of the page.
+
+`decode_of` then reads an element's own drawings into its field.
+
+R1: every candidate has one character: that character. R2: a generic mark needs an anchor (a
+distinctive decoded glyph of its own scale on its line, whose baseline it fits). R3: different
+characters are told apart by (a) the side an accent is on, (b) the place on the line, (c) the
+size against the anchor. R4: colour never decides a character; it only makes a mark generic.
+"""
+
+from __future__ import annotations
+
+import math
+import unicodedata
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from readablestem.core.types import (
+    GLYPH_STYLE_CODES,
+    BBox,
+    Element,
+    OutlineCause,
+    OutlineDecode,
+    OutlineMark,
+)
+from readablestem.pipeline.layout import outline_table as table_of
+from readablestem.pipeline.layout.context import OutlineCounts
+from readablestem.pipeline.layout.drawings import RULE_THICKNESS, _text_ink
+from readablestem.pipeline.layout.figures import _grown_bracket, _outline_glyphs
+from readablestem.pipeline.layout.outline_table import OutlineTable
+from readablestem.pipeline.layout.shared import _Block, _Inline, _Path
+
+if TYPE_CHECKING:
+    from readablestem.pipeline.layout.shared import _Figure
+
+Colour = tuple[float, float, float]
+
+SCALE_TOL = 0.02  # a generic mark's implied scale against its anchor's, as a fraction
+BASE_TOL_EM = 0.05  # R3b, R2: how far a baseline may be off the anchor's, in anchor ems
+REL_TOL = 0.04  # R3c: how far a size may be off the anchor's, as a fraction
+ANCHOR_REACH_EM = 4.0  # a page-line anchor is within this many of its own ems horizontally
+SAME_UNITS = 1.0  # font units: two classes of one character count as one (height, bottom)
+HEIGHT_DIFF = 0.02  # candidates whose heights differ by more than this are letter/modifier copies
+MIN_RULE_PT = 3.0  # a thin rule is at least this long
+CORNERS = 4  # a flat mark has at most this many corners
+ASPECT_ROUND = (0.9, 1.1)  # a round mark's aspect
+CONTOUR_GROUP = 4  # the most contours one glyph has in the table (a mark is cut into 1 to 4)
+
+# Characters a figure's marker or icon can be: category So, or these blocks.
+_PICTOGRAPH_BLOCKS = (
+    (0x25A0, 0x25FF),  # Geometric Shapes
+    (0x2600, 0x26FF),  # Miscellaneous Symbols
+    (0x2700, 0x27BF),  # Dingbats
+    (0x2B00, 0x2BFF),  # Miscellaneous Symbols and Arrows
+)
+_ACCENT_BLOCKS = ((0x300, 0x36F), (0x20D0, 0x20FF), (0x2C6, 0x2DD))
+_ACCENT_CHARS = frozenset((0x5E, 0x7E, 0xA8, 0xAF, 0xB4, 0xB8))
+
+NO_STYLE = "-"
+
+
+@dataclass(eq=False, slots=True)
+class Hit:
+    """A group of contours of one drawing that matches glyphs of the table (`classes`, the
+    classes of those glyphs nearest first, `chars` their canonical characters), and what the
+    rules made of it: `status` "decoded" (its `char` and the `kept` classes of that character)
+    or "refused" (`why`)."""
+
+    box: BBox
+    classes: list[int]
+    chars: list[str]
+    generic: bool
+    seq: int  # the drawing's place in the content stream (-1: it has none)
+    order: int  # the group's place in its drawing
+    contours: int  # how many contours of the drawing it holds
+    status: str = "pending"
+    char: str = ""
+    kept: list[int] = field(default_factory=list)
+    why: str = ""
+    elem: int | None = None  # the picture equation of the page the drawing belongs to
+
+
+@dataclass(eq=False, slots=True)
+class Rule:
+    """A thin horizontal rectangle that matches no glyph: a fraction bar, the bar of a root."""
+
+    box: BBox
+
+
+@dataclass(eq=False, slots=True)
+class Left:
+    """A contour that matches no glyph and is no thin rule."""
+
+    box: BBox
+
+
+Mark = Hit | Rule | Left
+
+
+@dataclass(frozen=True, slots=True)
+class _Anchor:
+    """A distinctive decoded glyph: the scale (points per font unit), the baseline and the em
+    it fixes, and its box."""
+
+    s: float
+    base: float
+    em: float
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    hit: Hit
+
+
+# ---------------------------------------------------------------- pass 1: the marks of a page
+
+
+def read_marks(
+    paths: Iterable[_Path], drawings: Sequence[dict], colours: Collection[Colour]
+) -> None:
+    """Set `marks` on each outlined mark of the page (see the module's text). `drawings` is the
+    list `_Path.source` indexes; `colours` the colours of the page's text (`_text_colours`), for
+    the colour clause of R2. Not for a rotated page: its drawings are in the page's own
+    frame."""
+    table = table_of.load()
+    for p in paths:
+        if not p.fill_only or not (_outline_glyphs([p]) or _grown_bracket(p)):
+            continue
+        drawing = drawings[p.source]
+        foreign = bool(colours) and not _text_ink(p, colours)
+        p.marks = tuple(_marks_of(table, drawing.get("items") or [], foreign, drawing))
+
+
+def _marks_of(table: OutlineTable, items: list, foreign: bool, drawing: dict) -> Iterable[Mark]:
+    seq = int(drawing.get("seqno", -1))
+    contours = table_of.contours_of(items)
+    i = order = 0
+    while i < len(contours):
+        for k in range(min(CONTOUR_GROUP, len(contours) - i), 0, -1):
+            group = contours[i : i + k]
+            found = table.within([c.points for c in group])
+            if found:
+                yield _hit(table, group, found, foreign, seq, order)
+                i += k
+                order += 1
+                break
+        else:
+            c = contours[i]
+            box = _box(c.points)
+            if (
+                _is_rect(c.points)
+                and box[3] - box[1] <= RULE_THICKNESS
+                and box[2] - box[0] >= (MIN_RULE_PT)
+            ):
+                yield Rule(box)
+            else:
+                yield Left(box)
+            i += 1
+
+
+def _hit(
+    table: OutlineTable,
+    group: Sequence[table_of.Contour],
+    found: list[tuple[float, int]],
+    foreign: bool,
+    seq: int,
+    order: int,
+) -> Hit:
+    points = [p for c in group for p in c.points]
+    classes: list[int] = []
+    for _, gid in found:
+        cid = table.glyphs[gid].cls
+        if cid not in classes:
+            classes.append(cid)
+    chars: list[str] = []
+    for cid in classes:
+        ch = table.classes[cid].canon
+        if ch not in chars:
+            chars.append(ch)
+    straight = all(c.straight for c in group)
+    flat = straight and all(_corners(c.points) <= CORNERS for c in group)
+    box = _box(points)
+    _, asp = table_of.normed(points)
+    round_ = (
+        len(group) == 1
+        and not straight
+        and ASPECT_ROUND[0] <= asp <= ASPECT_ROUND[1]
+        and table_of.radial_dev(group[0].points) <= table_of.ROUND_DEV
+    )
+    generic = flat or round_ or any(_pictograph(ch) for ch in chars) or foreign
+    return Hit(box, classes, chars, generic, seq, order, len(group))
+
+
+def _box(points: Sequence[tuple[float, float]]) -> BBox:
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _is_rect(points: Sequence[tuple[float, float]]) -> bool:
+    if len(points) not in (4, 5):
+        return False
+    return len({round(p[0], 3) for p in points}) <= 2 and len({round(p[1], 3) for p in points}) <= 2
+
+
+def _corners(points: Sequence[tuple[float, float]]) -> int:
+    """The corners of a closed polygon after merging collinear points (a turn whose sine is at
+    most 0.01 is no corner)."""
+    p = list(points)
+    if len(p) > 1 and abs(p[0][0] - p[-1][0]) < 1e-6 and abs(p[0][1] - p[-1][1]) < 1e-6:
+        p = p[:-1]
+    n = len(p)
+    if n < 3:
+        return n
+    corners = 0
+    for i in range(n):
+        a, b, c = p[i - 1], p[i], p[(i + 1) % n]
+        v1, v2 = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+        l1, l2 = math.hypot(*v1), math.hypot(*v2)
+        if l1 < 1e-9 or l2 < 1e-9:
+            continue
+        if abs(v1[0] * v2[1] - v1[1] * v2[0]) / (l1 * l2) > 0.01:
+            corners += 1
+    return corners
+
+
+def _pictograph(ch: str) -> bool:
+    o = ord(ch)
+    return unicodedata.category(ch) == "So" or any(lo <= o <= hi for lo, hi in _PICTOGRAPH_BLOCKS)
+
+
+def _is_accent(ch: str) -> bool:
+    o = ord(ch)
+    return o in _ACCENT_CHARS or any(lo <= o <= hi for lo, hi in _ACCENT_BLOCKS)
+
+
+def _accent_side(ch: str) -> str:
+    """ "below" when the Unicode name has the word BELOW or LOW, else "above"."""
+    words = unicodedata.name(ch, "").split()
+    return "below" if ("BELOW" in words or "LOW" in words) else "above"
+
+
+# ---------------------------------------------------------------- pass 2: the decision rules
+
+
+def pictures_of(blocks: Iterable[_Block]) -> list[tuple[_Figure, ...]]:
+    """The pictures each picture equation of the blocks is made from: a display equation's, and
+    those of each inline formula of a paragraph, a caption, a term or a table cell."""
+    out: list[tuple[_Figure, ...]] = []
+    for block in blocks:
+        if block.pictures:
+            out.append(block.pictures)
+        pieces = [*block.pieces, *(block.caption_pieces or []), *block.cell_inlines.values()]
+        out.extend(p.pictures for p in pieces if isinstance(p, _Inline) and p.pictures)
+    return out
+
+
+def resolve(paths: Iterable[_Path], pictures: Sequence[Sequence[_Figure]]) -> None:
+    """Decide every hit of the page's `paths`. `pictures` holds, for each picture equation of
+    the page, the pictures it is made from: the marks of their members are its own (a mark in
+    two of them is the first's). Rounds: the anchors of a round are the distinctive glyphs
+    decoded in the rounds before it, and the rounds go on until one decides nothing."""
+    owner: dict[int, int] = {}
+    for n, element in enumerate(pictures):
+        for figure in element:
+            for p in figure.members:
+                owner.setdefault(id(p), n)
+    hits: list[Hit] = []
+    for p in paths:
+        for m in p.marks:
+            if isinstance(m, Hit):
+                m.status, m.char, m.kept, m.why, m.elem = "pending", "", [], "", owner.get(id(p))
+                hits.append(m)
+    if not hits:
+        return
+    table = table_of.load()
+    pending: list[Hit] = []
+    for h in hits:
+        if all(table.classes[c].pua_only for c in h.classes):
+            h.status, h.why = "refused", "private-use code point"
+        else:
+            pending.append(h)
+    while pending:
+        pool = _anchors(table, hits)
+        made: list[tuple[Hit, str, list[int]]] = []
+        still: list[Hit] = []
+        for h in pending:
+            found = _decide_with_elements(table, h, pool, hits)
+            if isinstance(found, str):
+                h.why = found
+                still.append(h)
+            else:
+                made.append((h, *found))
+        for h, ch, kept in made:
+            if table.classes[kept[0]].pua_only:
+                h.status, h.why = "refused", "private-use code point"
+            else:
+                h.status, h.char, h.kept = "decoded", ch, kept
+        pending = still
+        if not made:
+            break
+    for h in pending:
+        h.status = "refused"
+
+
+def _size(box: BBox) -> tuple[float, float]:
+    return box[2] - box[0], box[3] - box[1]
+
+
+def _of_char(table: OutlineTable, h: Hit, ch: str) -> list[int]:
+    return [c for c in h.classes if table.classes[c].canon == ch]
+
+
+def _anchors(table: OutlineTable, hits: Iterable[Hit]) -> list[_Anchor]:
+    """The distinctive decoded glyphs of the page that fix a scale: their character's classes
+    agree on height and bottom (a size variant fixes a character, not a scale)."""
+    out: list[_Anchor] = []
+    for h in hits:
+        if h.status != "decoded" or h.generic:
+            continue
+        classes = [table.classes[c] for c in _of_char(table, h, h.char)]
+        if not classes:
+            continue
+        if (
+            max(c.h for c in classes) - min(c.h for c in classes) > SAME_UNITS
+            or max(c.bottom for c in classes) - min(c.bottom for c in classes) > SAME_UNITS
+            or classes[0].h <= 0
+        ):
+            continue
+        s = _size(h.box)[1] / classes[0].h
+        x0, y0, x1, y1 = h.box
+        out.append(_Anchor(s, y1 - classes[0].bottom * s, 1000 * s, x0, x1, y0, y1, h))
+    return out
+
+
+def _line_anchors(h: Hit, pool: Sequence[_Anchor], reach: float | None) -> list[_Anchor]:
+    """The anchors on the mark's line (their vertical spans overlap its own, and within `reach`
+    of their own em horizontally when given), nearest first."""
+    x0, y0, x1, y1 = h.box
+    found: list[tuple[float, _Anchor]] = []
+    for a in pool:
+        if a.hit is h or min(y1, a.y1) - max(y0, a.y0) <= 0:
+            continue
+        dx = max(x0 - a.x1, a.x0 - x1, 0.0)
+        if reach is not None and dx > reach * a.em:
+            continue
+        found.append((dx, a))
+    found.sort(key=lambda t: t[0])
+    return [a for _, a in found]
+
+
+def _decide_with_elements(
+    table: OutlineTable, h: Hit, pool: Sequence[_Anchor], hits: Sequence[Hit]
+) -> tuple[str, list[int]] | str:
+    """The mark's anchors are its element's own distinctive glyphs first (any distance along the
+    line); when the element has none, or they decide nothing, the page's within `ANCHOR_REACH_EM`.
+    Returns (character, classes) or the reason it is not decided."""
+    if h.elem is not None:
+        own = [a for a in pool if a.hit.elem == h.elem]
+        if own:
+            found = _decide(table, h, own, hits, None)
+            if not isinstance(found, str):
+                return found
+    return _decide(table, h, pool, hits, ANCHOR_REACH_EM)
+
+
+def _decide(
+    table: OutlineTable, h: Hit, pool: Sequence[_Anchor], hits: Sequence[Hit], reach: float | None
+) -> tuple[str, list[int]] | str:
+    chars = h.chars
+    height = _size(h.box)[1]
+    scales = [a.s for a in pool]
+
+    def implied(cid: int) -> tuple[float, float] | None:
+        c = table.classes[cid]
+        if c.h <= 0:
+            return None
+        s = height / c.h
+        return s, h.box[3] - c.bottom * s
+
+    def scale_ok(s: float) -> bool:
+        return any(abs(s / t - 1.0) <= SCALE_TOL for t in scales)
+
+    def placed(s: float, base: float, anchors: Sequence[_Anchor]) -> bool:
+        """The baseline fits the nearest anchor of the candidate's own scale."""
+        near = [a for a in anchors if abs(s / a.s - 1.0) <= SCALE_TOL][:1]
+        return any(abs(base - a.base) <= BASE_TOL_EM * a.em for a in near)
+
+    if len(chars) == 1:  # R1
+        ch = chars[0]
+        if not h.generic:
+            return ch, _of_char(table, h, ch)
+        anchors = _line_anchors(h, pool, reach)
+        if not anchors:
+            return "generic: no anchor on its line"
+        ok = []
+        for cid in _of_char(table, h, ch):
+            at = implied(cid)
+            if at is not None and scale_ok(at[0]) and placed(at[0], at[1], anchors):
+                ok.append(cid)
+        if not ok:
+            return "generic: scale or baseline fits no anchor"
+        return ch, ok
+    # R3: different characters
+    if all(_is_accent(c) for c in chars):
+        rule = "R3a"
+        cx = (h.box[0] + h.box[2]) / 2
+        near_by = max(2.0, _size(h.box)[0])  # an accent sits against its base
+        base_hit, gap0 = None, None
+        for d in hits:  # any mark of the page can be the base: its side is what counts
+            if d is h or all(_is_accent(c) for c in d.chars):
+                continue
+            bx = d.box
+            if not bx[0] <= cx <= bx[2]:
+                continue
+            gap = max(h.box[1] - bx[3], bx[1] - h.box[3], 0.0)
+            if gap > near_by:
+                continue
+            if gap0 is None or gap < gap0:
+                base_hit, gap0 = d, gap
+        if base_hit is None:
+            return "R3a: no base under its centre"
+        if h.box[3] <= base_hit.box[1] + 1e-6:
+            side = "above"
+        elif h.box[1] >= base_hit.box[3] - 1e-6:
+            side = "below"
+        else:
+            return "R3a: overlaps its base vertically"
+        if h.generic and base_hit.generic:
+            return "generic: base is not distinctive"
+        fit = [c for c in chars if _accent_side(c) == side]
+    else:
+        anchors = _line_anchors(h, pool, reach)
+        if not anchors:
+            return "no anchor on its line"
+        heights = [table.classes[c].h for c in h.classes if table.classes[c].h > 0]
+        rule = "R3c" if heights and max(heights) / min(heights) - 1.0 > HEIGHT_DIFF else "R3b"
+        fit = []
+        for ch in chars:
+            for cid in _of_char(table, h, ch):
+                at = implied(cid)
+                if at is None:
+                    continue
+                if rule == "R3b":
+                    good = placed(at[0], at[1], anchors)
+                else:  # R3c: the size against the nearest anchor of any scale
+                    good = abs(at[0] / anchors[0].s - 1.0) <= REL_TOL
+                if good:
+                    fit.append(ch)
+                    break
+    if len(fit) != 1:
+        return f"{rule}: " + ("no character fits" if not fit else "more than one fits")
+    ch = fit[0]
+    kept = _of_char(table, h, ch)
+    if h.generic:
+        kept = [c for c in kept if (at := implied(c)) is not None and scale_ok(at[0])]
+        if not kept:
+            return "generic: scale matches no distinctive glyph"
+    return ch, kept
+
+
+# ---------------------------------------------------------------- the element's field
+
+
+def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
+    """What the decode made of the drawings of a picture equation (the pictures it is made
+    from), or None when none of its marks matched the table: the element is then as it was
+    before the decode existed. Every paint item is a decoded glyph, a refused mark, a thin
+    rule, or a cause of incompleteness: a raster image, a stroked path that is no rule, a
+    filled contour that matches nothing. Never a replacement character."""
+    table = table_of.load()
+    decoded: list[Hit] = []
+    rules = refused = 0
+    causes: set[OutlineCause] = set()
+    outlined = False
+    seen: set[int] = set()
+    for figure in pictures:
+        if figure.images:
+            causes.add("raster")
+        for p in figure.members:
+            if id(p) in seen:
+                continue
+            seen.add(id(p))
+            if p.marks:
+                for m in p.marks:
+                    if isinstance(m, Hit):
+                        outlined = True
+                        if m.status == "decoded":
+                            decoded.append(m)
+                        else:
+                            refused += 1
+                            causes.add("refused")
+                    elif isinstance(m, Rule):
+                        rules += 1
+                    else:
+                        causes.add("unmatched")
+            elif p.kind == "hrule":
+                rules += 1
+            elif not p.fill_only:
+                causes.add("stroke")
+            else:
+                causes.add("unmatched")
+    if not outlined:
+        return None
+    decoded.sort(key=lambda h: (h.seq < 0, h.seq, h.order))
+    marks = [
+        OutlineMark(
+            char=h.char,
+            cls=h.kept[0],
+            style=GLYPH_STYLE_CODES.get(table.classes[h.kept[0]].style, NO_STYLE),
+            seq=h.seq,
+            box=tuple(round(v, 2) for v in h.box),
+        )
+        for h in decoded
+    ]
+    order: list[OutlineCause] = ["raster", "stroke", "unmatched", "refused"]
+    return OutlineDecode(
+        marks=marks,
+        rules=rules,
+        refused=refused,
+        complete=bool(marks) and not causes,
+        causes=[c for c in order if c in causes],
+    )
+
+
+def count(elements: Iterable[Element]) -> OutlineCounts:
+    """The trace of the decode: the elements that carry one, how many are complete, how many are
+    not for each cause, the marks decoded and the marks refused."""
+    counts = OutlineCounts()
+    for e in elements:
+        if e.outline is None:
+            continue
+        counts.outlined += 1
+        counts.marks += len(e.outline.marks)
+        counts.refused += e.outline.refused
+        if e.outline.complete:
+            counts.complete += 1
+        for cause in e.outline.causes:
+            counts.incomplete[cause] = counts.incomplete.get(cause, 0) + 1
+    return counts

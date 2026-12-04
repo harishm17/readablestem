@@ -724,6 +724,43 @@ class GlyphContext(BaseModel):
         return self.decode(self.after)
 
 
+class OutlineMark(BaseModel):
+    """One mark of a picture equation that layout's outline decode (`pipeline.layout.outlines`)
+    named: the character its outline is, the class of the glyph table the outline belongs to
+    (`pipeline/data/outline-glyphs/`: outlines that are one glyph), the letter style that class
+    shares (`GLYPH_STYLE_CODES`, "-" when its members disagree), the drawing's place in the
+    page's content stream (`seqno`, -1 when the drawing has none) and the mark's box in page
+    points. The marks of one element are in content-stream order."""
+
+    char: str
+    cls: int = Field(ge=0)
+    style: str = "-"
+    seq: int = -1
+    box: BBox
+
+
+OutlineCause = Literal["refused", "raster", "stroke", "unmatched"]
+
+
+class OutlineDecode(BaseModel):
+    """What the outline decode found in the paint of a picture equation drawn as outlines.
+
+    `marks`: the characters it decoded, in content-stream order. `rules`: the thin horizontal
+    rules that match no glyph (a fraction bar, the bar of a root): no character. `refused`: the
+    marks that match glyphs of the table but whose character no rule could decide.
+    `complete`: at least one decoded character, and every paint item is a decoded character or
+    a thin rule. `causes`, when it is not: "refused" (a refused mark, or a private-use code
+    point), "raster" (a picture of pixels in it), "stroke" (a stroked path that is not a rule),
+    "unmatched" (a filled contour that matches no glyph and is no thin rule). Written only on
+    an element whose paint holds a mark that matched the table, and read by nobody yet."""
+
+    marks: list[OutlineMark]
+    rules: int = 0
+    refused: int = 0
+    complete: bool
+    causes: list[OutlineCause] = Field(default_factory=list)
+
+
 class Element(BaseModel):
     """Something on a page, in document reading order."""
 
@@ -766,6 +803,11 @@ class Element(BaseModel):
     # Equations: the glyphs under the box and beside it, with each letter's style, for the
     # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
     glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Picture equations drawn as outlines: what the outline decode made of their paint
+    # (`OutlineDecode`). Set by layout only where a mark of the element matched the glyph
+    # table; None on every other element, and left out of the JSON then, so an element without
+    # it is stored, hashed and written as before the decode existed.
+    outline: OutlineDecode | None = Field(default=None, exclude_if=lambda v: v is None)
     # Equations, only with the page math pass (ADR 0006): its LaTeX reading of this span
     # (a second reading, never output text), and whether the pass placed the span ("span")
     # or only layout found it on a page the pass read ("layout"). None: no pass.

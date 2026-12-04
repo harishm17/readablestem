@@ -17,7 +17,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind
 from readablestem.pipeline import baseline_rules, named_links, page_type, say_once, tables
-from readablestem.pipeline.layout import entries, regions
+from readablestem.pipeline.layout import entries, outlines, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     EQUATION_IMAGE_REASON,
@@ -610,6 +610,7 @@ def _page_blocks(
                     text=None,
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
+                    pictures=(figure,),
                 )
             )
             continue
@@ -723,6 +724,7 @@ def _page_blocks(
             margins,
         )
     )
+    outlines.resolve(paths, outlines.pictures_of(final))
     lap("blocks")
     return _PageBlocks(number, size, final, left_out, unread)
 
@@ -1334,10 +1336,18 @@ def _leftover_drawings(
     # equation step, which says so when no model reads it, so that a "Solve ." is never
     # all there is. Formulas within FORMULA_GAP of each other are one.
     for group in _cluster([box for box, _ in unread], FORMULA_GAP):
-        paths = sum(len(unread[i][1]) for i in group)
-        reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({paths} paths)"]
+        members = [p for i in group for p in unread[i][1]]
+        reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({len(members)} paths)"]
         box = _formula_picture_box(_union(unread[i][0] for i in group))
-        figures.append(_Block(Kind.EQUATION, box, text=None, reasons=reasons))
+        figures.append(
+            _Block(
+                Kind.EQUATION,
+                box,
+                text=None,
+                reasons=reasons,
+                pictures=(_Figure(box, paths=len(members), members=members),),
+            )
+        )
     return figures, marks
 
 

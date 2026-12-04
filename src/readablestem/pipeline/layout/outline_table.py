@@ -26,6 +26,7 @@ import numpy as np
 # least 0.011).
 TOL = 0.002
 TABLE_FILE = "outline-glyphs.json.gz"
+MAX_SEEN = 20_000  # shapes whose answer `OutlineTable.within` keeps
 
 Points = list[tuple[float, float]]
 
@@ -182,16 +183,29 @@ class OutlineTable:
             by_nc.setdefault(g.nc, []).append(g)
         self.by_nc = {k: sorted(v, key=lambda g: g.asp) for k, v in by_nc.items()}
         self.aspects = {k: np.array([g.asp for g in v]) for k, v in self.by_nc.items()}
+        # The same shape comes again and again on a page (every digit and sign of a book):
+        # its answer, by contour count, aspect and points rounded to 0.001 glyph heights.
+        self._seen: dict[tuple[int, float, bytes], list[tuple[float, int]]] = {}
 
-    def within(self, contours: list[Points]) -> tuple[list[tuple[float, int]], int, float]:
+    def within(self, contours: list[Points]) -> list[tuple[float, int]]:
         """The glyphs within `TOL` of the contours taken together, nearest first as (distance,
-        glyph id), with the number of points and the aspect of the contours."""
+        glyph id)."""
         n, asp = normed([p for c in contours for p in c])
-        lst = self.by_nc.get(len(contours))
+        key = (len(contours), round(asp, 3), np.round(n, 3).tobytes())
+        found = self._seen.get(key)
+        if found is None:
+            found = self._search(n, asp, len(contours))
+            if len(self._seen) >= MAX_SEEN:
+                self._seen.clear()
+            self._seen[key] = found
+        return found
+
+    def _search(self, n: np.ndarray, asp: float, k: int) -> list[tuple[float, int]]:
+        lst = self.by_nc.get(k)
         found: list[tuple[float, int]] = []
         if lst:
             band = aspect_band(asp)
-            asps = self.aspects[len(contours)]
+            asps = self.aspects[k]
             lo = bisect_left(asps, asp - band)
             hi = bisect_right(asps, asp + band)
             for g in lst[lo:hi]:
@@ -200,7 +214,7 @@ class OutlineTable:
                     if d <= TOL:
                         found.append((d, g.id))
             found.sort()
-        return found, len(n), asp
+        return found
 
 
 def _table_from(data: dict) -> OutlineTable:

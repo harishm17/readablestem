@@ -153,6 +153,20 @@ class _PageGuard:
 
 
 @dataclass
+class OutlineCounts:
+    """What the outline decode did in one document (`outlines.count`), counted from the
+    elements: the picture equations that carry a decode (`outlined`), how many are `complete`,
+    how many are not for each cause (an element with two causes is in both), the characters
+    decoded (`marks`) and the marks refused (`refused`)."""
+
+    outlined: int = 0
+    complete: int = 0
+    incomplete: dict[str, int] = field(default_factory=dict)
+    marks: int = 0
+    refused: int = 0
+
+
+@dataclass
 class Layout:
     elements: list[Element]
     page_count: int  # pages in the file
@@ -192,6 +206,9 @@ class Layout:
     # several decks or a deck with a title, a page kept whole as its image included: the
     # headings read from such a page later (`pipeline.image_page`) are put in that deck.
     deck_pages: dict[int, int] = field(default_factory=dict)
+    # The trace of the outline decode: how many picture equations were decoded, completely or
+    # not, and the marks it named and refused (`outlines.count`).
+    outlines: OutlineCounts = field(default_factory=OutlineCounts)
 
 
 def _log_page_failure(number: int, exc: Exception) -> None:

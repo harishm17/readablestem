@@ -29,6 +29,7 @@ from readablestem.pipeline import (
     slides,
     tables,
 )
+from readablestem.pipeline.layout import outlines
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -429,7 +430,10 @@ def _read_page(
     )  # fmt: skip
     kind.turn = turn
     rows = _page_rows(page, raw, kind.text.covered)
-    paths = _page_paths(page, drawings, seen, _text_colours(rows))
+    colours = _text_colours(rows)
+    paths = _page_paths(page, drawings, seen, colours)
+    if not page.rotation:  # a sideways page's drawings are read in its own frame: no decode
+        outlines.read_marks(paths, drawings, colours)
     return rows + _field_rows(fields, rows), paths, kind
 
 
@@ -742,6 +746,7 @@ def _analyze_document(
         table_refusals={n: r for n, r in sorted(refused.items()) if r},
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
+        outlines=outlines.count(elements),
     )
 
 

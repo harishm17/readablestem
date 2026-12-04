@@ -710,6 +710,17 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     ]
 
 
+def _grown_bracket(p: _Path) -> bool:
+    """Is the path a bracket, brace or parenthesis grown to the height of the formula it holds:
+    a curved fill of a mark's width and up to FORMULA_RULE_PT tall?"""
+    return (
+        p.fill_only
+        and p.curved
+        and p.kind == "shape"
+        and min(_size(p.bbox)) < MIN_DRAWING_PT <= max(_size(p.bbox)) <= FORMULA_RULE_PT
+    )
+
+
 def _framed(members: Sequence[_Path]) -> bool:
     """Does a mark of the drawing enclose another (a chevron in a square)? A root encloses what
     is under it, and is no frame."""
@@ -907,13 +918,7 @@ def _formulas_in_a_box(
             and not p.frame
             and max(_size(p.bbox)) <= FORMULA_RULE_PT
         )
-        or (  # a bracket, brace or parenthesis grown to the height of the formula it holds
-            p.fill_only
-            and p.curved
-            and p.kind == "shape"
-            and min(_size(p.bbox)) < MIN_DRAWING_PT <= max(_size(p.bbox)) <= FORMULA_RULE_PT
-            and id(p) not in {id(g) for g in glyphs}
-        )
+        or (_grown_bracket(p) and id(p) not in {id(g) for g in glyphs})
     ]
     formulas: list[list[_Path]] = []
     left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
