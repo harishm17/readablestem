@@ -10,6 +10,11 @@ upright, CMR upright, CMMI italic, MSBM double-struck): `compare_letter_styles`.
 
 from __future__ import annotations
 
+import functools
+import gzip
+import json
+from importlib import resources
+
 import pymupdf
 import pytest
 
@@ -168,9 +173,9 @@ def answer(latex: str):
     return lambda req: respond(req)
 
 
-def run(element: Element, latex: str):
+def run(element: Element, latex: str, **settings):
     client = FakeVisionClient(responders={"equation": answer(latex)})
-    return transcribe(element, b"\x89PNG", client=client, settings=make_settings())
+    return transcribe(element, b"\x89PNG", client=client, settings=make_settings(**settings))
 
 
 def failed_codes(fix) -> set[str]:
@@ -328,3 +333,201 @@ def test_a_run_both_models_leave_out_at_the_boxs_end_is_not_a_symbol_mismatch(
     else:
         assert codes & {"symbol_mismatch", "text_layer_mismatch"}
         assert "box_ends" not in codes
+
+
+# ----------------------------------------- a formula the PDF draws as outlines (wave 14)
+# The PDF below is drawn from the shipped table's own glyph outlines (the outline decode names
+# a mark by an exact match of its points), set among typed words as OpenStax sets its maths.
+
+
+@functools.cache
+def outline_table() -> dict:
+    path = resources.files("readablestem.pipeline") / "data" / "outline-glyphs"
+    with gzip.open(str(path / "outline-glyphs.json.gz"), "rt", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def draw_glyph(page, char: str, style: str, x: float, base: float, size: float) -> float:
+    """The table's outline of `char` in `style` with its left edge at `x` and its baseline at
+    `base`; the width drawn. The points are taken as cubic segments, so that all of them are
+    points of the drawing (and the path curves, as a letter does)."""
+    table = outline_table()
+    ids = {i for i, c in enumerate(table["classes"]) if c[0] == char and c[1] == style and not c[4]}
+    _, contours = next(g for g in table["glyphs"] if g[0] in ids)
+    left = min(px for c in contours for px, _ in c)
+    right = max(px for c in contours for px, _ in c)
+    scale = size / 1000
+    shape = page.new_shape()
+    for contour in contours:
+        pts = [(x + (px - left) * scale, base + py * scale) for px, py in contour]
+        if len(pts) <= 4:
+            shape.draw_polyline(pts)
+            continue
+        at = 0
+        while at + 3 < len(pts):
+            shape.draw_bezier(*pts[at : at + 4])
+            at += 3
+        if at + 1 < len(pts):
+            shape.draw_polyline(pts[at:])
+    shape.finish(fill=(0, 0, 0), color=None, even_odd=True, closePath=True)
+    shape.commit()
+    return (right - left) * scale
+
+
+def draw_rule(page, x0: float, x1: float, y: float) -> None:
+    shape = page.new_shape()
+    shape.draw_rect(pymupdf.Rect(x0, y, x1, y + 0.6))
+    shape.finish(fill=(0, 0, 0), color=None)
+    shape.commit()
+
+
+def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> float:
+    """`marks` from `x`: (char, style) set on the baseline; ("frac", numerator, denominator),
+    ("over", char, style) with a rule above, ("sup", char, style) raised and small, ("raised",
+    char, style, points) off its line, or ("junk",) a contour that is no glyph. Returns the
+    right edge."""
+    for mark in marks:
+        kind = mark[0]
+        if kind == "frac":
+            _, top, bottom = mark
+            wide = max(
+                draw_marks(pymupdf.open().new_page(), 0, 100, m, size * 0.9) for m in (top, bottom)
+            )
+            draw_rule(page, x, x + wide + 2, base - 3.6)
+            draw_marks(page, x + 1, base - 6.0, top, size * 0.9)
+            draw_marks(page, x + 1, base + 6.4, bottom, size * 0.9)
+            x += wide + 5
+        elif kind == "over":
+            width = draw_glyph(page, mark[1], mark[2], x, base, size)
+            draw_rule(page, x - 0.5, x + width + 0.5, base - 9.2)
+            x += width + 3
+        elif kind == "sup":
+            x += draw_glyph(page, mark[1], mark[2], x, base - 4.5, size * 0.7) + 1.5
+        elif kind == "raised":
+            x += draw_glyph(page, mark[1], mark[2], x, base - mark[3], size) + 3
+        elif kind == "junk":
+            shape = page.new_shape()
+            shape.draw_bezier((x, base), (x + 4, base - 9), (x + 1, base - 2), (x + 5, base - 4))
+            shape.draw_bezier((x + 5, base - 4), (x + 6, base - 1), (x + 2, base + 3), (x, base))
+            shape.finish(fill=(0, 0, 0), color=None)
+            shape.commit()
+            x += 8
+        else:
+            x += draw_glyph(page, mark[0], mark[1], x, base, size) + 3
+    return x
+
+
+IT, UP = "italic", "upright"
+TAIL = " is the value of the quantity here."
+OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
+    "minus": (
+        [("so ", "helv")],
+        [("T", IT), ("−", UP), ("frac", [("x", IT)], [("2", UP)]), ("x", IT), ("sup", "2", UP)],
+    ),
+    "overline": ([("so ", "helv")], [("over", "x", IT)]),
+    "refused": ([("so ", "helv")], [("x", IT), ("raised", "−", UP, 3.5), ("2", UP)]),
+    "unmatched": ([("so ", "helv")], [("x", IT), ("junk",), ("2", UP)]),
+    "ring": ([("so ", "helv")], [("x", IT), ("∘", UP), ("x", IT)]),
+    "arrow": ([("so ", "helv")], [("x", IT), ("→", UP), ("x", IT)]),
+    "double": ([("so ", "helv")], [("C", UP), ("═", UP), ("O", UP)]),
+    "shaft": ([("so ", "helv")], [("x", IT), ("⎯", UP), ("x", IT)]),
+    "bar": ([("so ", "helv")], [("x", IT), ("|", UP), ("y", IT)]),
+    "long": ([("so ", "helv")], [("x", IT), ("←", UP), ("⎯", UP), ("→", UP), ("x", IT)]),
+    "capital": ([("so ", "helv")], [("x", IT), ("Φ", UP), ("x", IT)]),
+    "twice": ([("so ", "helv"), ("F", "symb"), (" ", "helv")], [("Φ", UP)]),
+    "typed": (
+        [("so ", "helv"), ("f(x) =", "tiit"), (" ", "helv")],
+        [("frac", [("x", IT)], [("2", UP)])],
+    ),
+}  # fmt: skip
+
+
+def outlined_page() -> tuple[bytes, dict[str, float]]:
+    doc = pymupdf.open()
+    page = doc.new_page(width=PAGE_W, height=PAGE_H)
+    baselines: dict[str, float] = {}
+    y = 80.0
+    for name, (typed, marks) in OUTLINED_ROWS.items():
+        x = 72.0
+        for text, font in typed:
+            page.insert_text((x, y), text, fontsize=11, fontname=font)
+            x += pymupdf.get_text_length(text, font, 11)
+        x = draw_marks(page, x + 2, y, marks)
+        page.insert_text((x + 2, y), TAIL, fontsize=11)
+        page.insert_text(
+            (72, y + 16), "Another line of the same paragraph is set below.", fontsize=11
+        )
+        baselines[name] = y
+        y += 48
+    y += 10  # a display formula on a line of its own, with its number drawn beside it
+    end = draw_marks(page, 250, y, [("x", IT), ("−", UP), ("2", UP)])
+    draw_marks(page, end + 9, y, [("(", UP), ("1", UP), (".", UP), ("2", UP), (")", UP)])
+    page.insert_text(
+        (72, y - 40), "The paragraph above this display formula has words in it.", fontsize=11
+    )
+    page.insert_text(
+        (72, y + 40), "The paragraph below this display formula has words in it.", fontsize=11
+    )
+    baselines["display"] = y
+    return doc.tobytes(), baselines
+
+
+@pytest.fixture(scope="module")
+def outlined():
+    layout.release()
+    pdf, baselines = outlined_page()
+    found = {}
+    for e in layout.analyze(pdf).elements:
+        if e.kind is Kind.EQUATION:
+            name = min(baselines, key=lambda k: abs(baselines[k] - e.bbox[3]))
+            glyphs = layout.line_glyphs(pdf, e, (72, 540), facts=False)
+            found[name] = e.model_copy(update={"glyphs": glyphs})
+    layout.release()
+    return found
+
+
+# (row, the model's reading, how the step takes it): the reading is the whole answer; every
+# row is a different formula, so what a reading is compared with is the row's own characters.
+OUTLINED_READINGS = [
+    ("minus", r"T-\frac{x}{2}x^{2}", "passes"),  # a minus, a bar, a script, a look-alike letter
+    ("minus", r"T+\frac{x}{2}x^{2}", "sign_mismatch"),  # a flipped sign
+    ("minus", r"Τ-\frac{x}{2}x^{2}", "symbol_mismatch"),  # a Greek capital for the drawn Latin T
+    ("overline", r"\bar{x}", "passes"),  # x and a rule over it: the rule is no character
+    ("refused", r"x-2", "no_text_layer"),  # the minus cannot be named: no check, a decision
+    ("unmatched", r"x+2", "no_text_layer"),  # a contour no glyph has: the same
+    ("ring", r"x\circ x", "passes"),
+    ("arrow", r"x\to x", "passes"),
+    ("arrow", r"x=x", "sign_mismatch"),
+    ("double", r"\mathrm{C}=\mathrm{O}", "passes"),
+    ("shaft", r"x-x", "passes"),  # a lone ⎯ is a minus
+    ("shaft", r"x+x", "sign_mismatch"),
+    ("bar", r"x|y", "passes"),
+    ("bar", r"x\mid y", "passes"),  # the divides sign for a drawn bar: the class's other member
+    ("bar", r"x\mid z", "symbol_mismatch"),
+    ("long", r"x\leftrightarrow x", "passes"),  # ← ⎯ → drawn side by side are one arrow
+    ("capital", r"x\Phi x", "passes"),
+    ("capital", "xФx", "passes"),  # the Cyrillic member of the drawn Φ's class
+    ("twice", r"\Phi\Phi", "passes"),  # the same letter typed and drawn
+    ("twice", "ФΦ", "symbol_mismatch"),  # only the drawn one has the Cyrillic member
+    ("typed", r"f(x)=\frac{x}{2}", "passes"),  # typed `f(x) =` and a drawn fraction, together
+    ("typed", r"f(y)=\frac{x}{2}", "symbol_mismatch"),  # the typed x is compared too
+    ("typed", r"f(x)=\frac{x}{3}", "symbol_mismatch"),  # and the drawn 2
+    ("display", r"x-2\quad(1.2)", "passes"),  # the number drawn beside it is taken out
+    ("display", r"x+2\quad(1.2)", "sign_mismatch"),
+]
+
+
+@pytest.mark.parametrize(("row", "latex", "outcome"), OUTLINED_READINGS)
+def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
+    outlined, row, latex, outcome
+):
+    # (the production profile: the glyphs are read, and a display's number is taken out)
+    fix = run(outlined[row], latex, equation_glyph_checks=True, equation_glyph_reconcile=True)
+    codes = failed_codes(fix) - {"number_dropped"}  # the display's number: a note, not a check
+    if outcome == "passes":
+        assert codes == set()
+        assert fix.review != "required"
+    else:
+        assert outcome in codes
+        assert fix.review == "required"
+        assert (outcome == "no_text_layer") == ("no_text_layer" in codes)

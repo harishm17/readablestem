@@ -347,6 +347,41 @@ def test_the_live_check_says_what_save_edit_would(ux):
     assert edits(ux) == []
 
 
+def test_the_live_check_of_a_formula_the_pdf_draws_compares_with_the_characters_drawn(ux):
+    """An equation drawn as outlines has no text to compare with, but its decoded characters
+    (`Element.outline`, `Element.glyphs.drawn`) stand in for it: a Cyrillic Ф for the drawn
+    upright Φ is the same character to the check, and the messages say the PDF draws it."""
+    from readablestem.core.types import drawn_code
+
+    phi = 580  # the glyph table's upright Φ, whose class also holds the Cyrillic Ф
+    mark = {"char": "Φ", "cls": phi, "style": "u", "seq": 0, "box": [0, 0, 1, 1]}
+    with session_scope(ux.ctx.factory) as session:
+        job = session.get(Job, ux.job_id)
+        assert job is not None and job.result_json is not None
+        data = dict(job.result_json)
+        data["elements"] = [
+            element
+            | {
+                "text": None,
+                "glyphs": {"span": "Φu", "drawn": drawn_code(phi)},
+                "outline": {"marks": [mark], "complete": True},
+            }
+            if element["id"] == "p1-e2"
+            else element
+            for element in data["elements"]
+        ]
+        job.result_json = data
+    for latex in (r"\Phi", "Ф"):
+        good = live(ux, latex).text
+        assert "Your LaTeX can be saved: it matches the characters the PDF draws." in good, latex
+        assert "no text here" not in good and "own text" not in good, latex
+    wrong = live(ux, r"\Psi").text  # a drawn Φ read as a Ψ is still caught
+    assert "The PDF has φ where your edit has ψ." in wrong
+    assert "Your LaTeX differs from the PDF where it changes the meaning." in wrong
+    assert "no text here" not in wrong
+    assert edits(ux) == []
+
+
 def test_the_live_check_needs_the_owner_a_token_and_an_equation(ux):
     assert live(ux, "x", target="p1-e6").status_code == 404  # a figure
     assert live(ux, "x", target="p9-e9").status_code == 404
