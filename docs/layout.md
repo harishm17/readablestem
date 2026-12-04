@@ -2136,6 +2136,49 @@ computed over typed and decoded alike (a drawn "(1.2)" beside a display is its n
 `run.read_glyphs` reads a complete decode though the element has no text. The checks that read the span:
 docs/steps.md, "Glyph checks".
 
+### Labels for outlined maths (wave 14, step 2)
+
+OpenStax's printed PDFs draw formulas as outlines, so a decode of them has no text layer to be
+checked against. The books' web edition holds the same formulas as MathML; it is the label.
+`readablestem.eval.outline_labels` reads it and compares a decode with it; `scripts/outline_labels.py`
+runs it (`probe` on a set of outlined elements, `select`, `fetch` and `label` for the private set).
+No model is called anywhere in it.
+
+- **Extraction** (`extract_formulas`): the presentation tree only (the duplicated content tree in
+  `annotation-xml` is ignored); invisible operators and `mphantom` are dropped; a styled code
+  point becomes its base letter plus a style; an accent is a token; a root adds its radical sign.
+- **Alignment** (`align`): a PDF page is matched to the web sections by word 3-grams
+  (`locate_pages`), which bounds the formulas an element can be. Within those bounds, the
+  elements and the formulas are paired in order by dynamic programming over how alike their
+  characters are, one element to one formula or to up to six (a formula the PDF breaks across
+  lines, or a step the web joins). A pair needs a similarity of 0.5; an element with no pair is
+  unaligned. Only a page whose prose the sections cover (80 % of its 3-grams) counts against
+  the bar, since the other pages have no formula to pair.
+- **Comparison** (`compare`): the characters of the reading against those of the label as
+  multisets, with minus and hyphen as one, accents folded, characters typed in a box counted
+  apart, and style compared only for letters where the decode said one.
+- **Probe set** (the seven layout-dev-1 excerpts, 727 outlined elements): 612 are on pages the
+  sections cover, 605 of them aligned (1.1 % unaligned; the bar was 5 %). Every difference
+  between a label and a decode that the probe printed was classified by eye and the procedure
+  was frozen before the private set was made.
+- **"Drawn as outlines", before any decode** (`drawn_as_outlines`): the page's text-layer words
+  are matched to the section prose, the page words at a formula's place are its gap, and the
+  formula is typed when 70 % of its letters and digits are in the gap. On the probe set it
+  holds 607 of the 612 formulas paired with an outlined element as outlined (99.2 %).
+  Its precision cannot be measured there: a formula the PDF leaves out looks the same as one
+  it types.
+- **Private set** (`select`, `fetch`, `label`): two chapters each of `introductory-statistics-2e`,
+  `university-physics-volume-2` and `principles-data-science`, one each of `calculus-volume-2`
+  and `college-physics-2e`, ranked by SHA-256 of `wave14-labels|1404|<book>|<chapter>`; a
+  chapter is skipped when it is a development set's, an earlier set used it, it may be sealed, or
+  more than 20 % of its word 8-grams are in such text (counts only are printed). 40 formulas per
+  book with at least two drawn characters, by SHA-256 of `...|<section>|<formula index>`.
+  `introductory-statistics-2e` has 33 (one chapter passed the rule), so the set has 193.
+- **Committed**: the code and `data/outline-labels/registry.json` (chosen chapter numbers,
+  archive and book versions, the PDF's URL, ETag, Last-Modified, size and SHA-256, counts, the
+  label file's SHA-256). The books are CC BY-NC-SA 4.0: the PDFs, web text and labels stay under
+  `~/.cache/readablestem/wave14-labels/`, outside the repository (`refuse_repo`).
+
 ### Answer options and right-to-left text (WS2.4a, SW54a)
 
 Two things layout does not get right are never left silent: both set a reason on the
