@@ -740,6 +740,5 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
     found = layout.analyze(doc.tobytes()).elements
     layout.release()
     assert [e.text for e in found if e.kind is Kind.EQUATION] == [None, None]
-    assert next(e.text for e in found if e.kind is Kind.PARAGRAPH).startswith(
-        "Find the field: (a) ⟦"
-    )
+    sentence = next(e.text for e in found if e.kind is Kind.PARAGRAPH) or ""
+    assert sentence.startswith("Find the field: (a) ⟦")
