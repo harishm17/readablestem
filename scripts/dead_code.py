@@ -63,6 +63,12 @@ CALLED_BY_A_BASE = {
     "handle_entityref": "html.parser.HTMLParser",
     "handle_charref": "html.parser.HTMLParser",
     "readinto": "io.RawIOBase",
+    "fill_path": "mupdf.FzDevice2, run by MuPDF through use_virtual_fill_path",
+    "stroke_path": "mupdf.FzDevice2, run by MuPDF through use_virtual_stroke_path",
+    "begin_structure": "mupdf.FzDevice2, run by MuPDF through use_virtual_begin_structure",
+    "end_structure": "mupdf.FzDevice2, run by MuPDF through use_virtual_end_structure",
+    "begin_metatext": "mupdf.FzDevice2, run by MuPDF through use_virtual_begin_metatext",
+    "end_metatext": "mupdf.FzDevice2, run by MuPDF through use_virtual_end_metatext",
     "__getattr__": "a module's lazy attribute (PEP 562)",
     "__call__": "a Protocol's call signature",
 }
