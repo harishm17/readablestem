@@ -49,9 +49,10 @@ from readablestem.pipeline.layout.shared import _Path, _Row
 SCALE_TOL = 0.15
 # The baselines of two lines are at least this many ems apart (the larger em of the two).
 LINE_EM = 1.0
-# A band with no text size of its own is part of a line's formula when it is within this many
-# ems of the line's text (the limits, scripts and dots measured sit against it); a heading's
-# icon 0.4 em above a line is not.
+# A band with no exact scale at all (an icon, a dot, a shape no glyph matched) is part of a
+# line's formula when it is within this many ems of the line's text; a heading's icon 0.48 em
+# above a line is not. Scripts and limits have an exact scale and always go with their text:
+# the subscript of a limit stands 0.34 em under it.
 STRAY_EM = 0.3
 # A row stands beside a line of formula ink when it covers this share of its own height of the
 # line's vertical extent and is within a row size of it sideways (the test `_row_lanes` makes
@@ -148,9 +149,9 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
 
 
 def _without_strays(lines: list[list[_Band]], text: set[int]) -> list[list[_Band]]:
-    """A band that is no text band belongs to its line only when it is within STRAY_EM of the
-    line's text (a script, a limit, a dot sit against it); one farther off is a mark of its
-    own, a line of its own (the icon of a heading, a bullet) and no part of the formula."""
+    """A band with no exact scale belongs to its line only when it is within STRAY_EM of the
+    line's text (a dot sits against it); one farther off is a mark of its own, a line of its
+    own (the icon of a heading, a bullet) and no part of the formula."""
     out: list[list[_Band]] = []
     for line in lines:
         anchors = [b for b in line if id(b) in text]
@@ -160,7 +161,7 @@ def _without_strays(lines: list[list[_Band]], text: set[int]) -> list[list[_Band
                 (max(0.0, band.y0 - a.y1, a.y0 - band.y1) for a in anchors if a is not band),
                 default=0.0,
             )
-            far = id(band) not in text and gap > STRAY_EM * max(a.em or 0.0 for a in anchors)
+            far = band.em is None and gap > STRAY_EM * max(a.em or 0.0 for a in anchors)
             if far:
                 out.append([band])
             else:
