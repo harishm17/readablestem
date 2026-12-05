@@ -505,6 +505,9 @@ OUTLINED_READINGS = [
     ("bar", r"x|y", "passes"),
     ("bar", r"x\mid y", "passes"),  # the divides sign for a drawn bar: the class's other member
     ("bar", r"x\mid z", "symbol_mismatch"),
+    ("bar", "xy", "mark_mismatch"),  # the drawn bar is left out: no letter or sign differs
+    ("bar", "x,y", "mark_mismatch"),  # a comma for the drawn bar
+    ("ring", "xx", "mark_mismatch"),  # the drawn ring (a degree sign, a composition) is left out
     ("long", r"x\leftrightarrow x", "passes"),  # ← ⎯ → drawn side by side are one arrow
     ("capital", r"x\Phi x", "passes"),
     ("capital", "xФx", "passes"),  # the Cyrillic member of the drawn Φ's class

@@ -127,6 +127,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
+from readablestem.pipeline.drawn_marks import MarkDiff, compare_marks, single_operator
 from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.signs import bars_as_minus, compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
@@ -938,17 +939,11 @@ def _mathml_accents(mathml: str) -> Counter[str]:
         if node.tag.rsplit("}", 1)[-1] in ("mtext", "mi"):
             counts.update(_accent_counts(node.text or ""))
         if node.tag.rsplit("}", 1)[-1] in ("mover", "munderover") and len(node) >= 2:
-            over = _single_operator(node[-1])
+            over = single_operator(node[-1])
             kind = OVER_ACCENT.get("".join(over.itertext()).strip()) if over is not None else None
-            if kind is not None and _single_operator(node[0]) is None:
+            if kind is not None and single_operator(node[0]) is None:
                 counts[kind] += 1
     return counts
-
-
-def _single_operator(node: Any) -> Any:
-    while node.tag.rsplit("}", 1)[-1] == "mrow" and len(node) == 1:
-        node = node[0]
-    return node if node.tag.rsplit("}", 1)[-1] == "mo" else None
 
 
 def accent_differences(element: Element, mathml: str) -> list[AccentDifference]:
@@ -985,6 +980,38 @@ def accent_check(element: Element, mathml: str) -> Check | None:
     if not accent_differences(element, mathml):
         return None
     return Check(name=ACCENT_CHECK, passed=False, severity="warning", code=ACCENT_CODE)
+
+
+# The marks a decoded formula draws against the reading's (`drawn_marks`): brackets, primes,
+# products, punctuation and every other character that is no letter, digit or sign the checks
+# above compare. Made only against the exact evidence of a complete outline decode.
+MARKS_CHECK = "equation.drawn_marks"
+MARKS_CODE = "mark_mismatch"
+
+
+def mark_difference(layer: TextLayer, mathml: str) -> MarkDiff | None:
+    """The marks the formula draws and the reading lacks, and the reverse, when the layer is
+    a complete decode's evidence the reading was compared with whole: not a layer of typed
+    characters, not one a reading reached past the span of (`extended`) or was trimmed to.
+    `mathml` is the reading as the character checks compare it (`TextLayer.reading`). None
+    when there is nothing to compare; a `MarkDiff` that does not `differ` when the marks agree."""
+    if not layer.decoded or layer.extended or not layer.text:
+        return None
+    return compare_marks(layer.text, mathml)
+
+
+def marks_check(layer: TextLayer, mathml: str) -> Check | None:
+    """`equation.drawn_marks`, passed or failed with `mark_mismatch` (meaning-level), or None
+    when `mark_difference` has nothing to compare."""
+    diff = mark_difference(layer, mathml)
+    if diff is None:
+        return None
+    return Check(
+        name=MARKS_CHECK,
+        passed=not diff.differ,
+        severity="warning",
+        code=MARKS_CODE if diff.differ else None,
+    )
 
 
 @dataclass
@@ -1321,6 +1348,12 @@ def _evaluate(
             )
         )
         meaning = meaning or signs.mismatch
+    # The marks a complete decode draws (brackets, primes, dots, punctuation): exact, so any
+    # difference is meaning-level, with the same gate as the signs.
+    marks = marks_check(layer, mathml) if differ is not None and not mismatch else None
+    if marks is not None:
+        candidate.checks.append(marks)
+        meaning = meaning or not marks.passed
     # Chemistry: the species (formulas with their counts, charges and states) and arrows of
     # the text layer against the reading's, in order. Only a text layer with chemistry
     # evidence is asked, and not one the symbol check already found to be another equation.
