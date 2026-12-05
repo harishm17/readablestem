@@ -568,3 +568,34 @@ def test_a_drawn_formula_whose_box_holds_ink_no_picture_has_is_no_complete_decod
     assert display.outline is not None
     assert not display.outline.complete
     assert "stray" in display.outline.causes
+
+
+def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation():
+    # A sentence with a formula in it wraps, and the second line holds only a formula: the
+    # clustering of drawings (12 pt) joins the ink of the two lines, which are 6 pt apart, and
+    # the outlines' lines come from the drawing itself, since no typed row stands beside the
+    # second. The first line's formula stays in its sentence and the second is a display
+    # after it, each its own picture and in reading order. Each boundary between two lines is
+    # decided on its own: two display lines under that sentence, with no words beside either,
+    # are one display, not a display to a line.
+    def equations(lines: int) -> list[tuple[str, int, float]]:
+        doc = pymupdf.open()
+        page = doc.new_page(width=PAGE_W, height=PAGE_H)
+        page.insert_text((72, 100), "so", fontsize=11, fontname="helv")
+        draw_marks(page, 90, 100, [("x", IT), ("−", UP), ("2", UP)])
+        page.insert_text((140, 100), "solves", fontsize=11, fontname="helv")
+        for n in range(lines):
+            draw_marks(page, 90, 114 + 14 * n, [("x", IT), ("+", UP), (str(n + 2), UP)])
+        page.insert_text((72, 160), "The paragraph below has words in it.", fontsize=11)
+        layout.release()
+        found = layout.analyze(doc.tobytes()).elements
+        layout.release()
+        eqs = sorted((e for e in found if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1])
+        return [(e.display, int(e.bbox[1] // 10), e.bbox[3] - e.bbox[1]) for e in eqs]
+
+    one = equations(1)
+    assert [(d, y) for d, y, _ in one] == [("inline", 9), ("block", 10)]
+    assert all(h < 12 for _, _, h in one)
+    two = equations(2)
+    assert [(d, y) for d, y, _ in two] == [("inline", 9), ("block", 10)]
+    assert two[1][2] > 20

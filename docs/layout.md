@@ -2685,8 +2685,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   bounded by the typed rows it covers: `_row_lanes` takes the typed prose, punctuation and
   math rows (math rows only when they go past the picture's sides) that the box covers by
   `LANE_COVER` (0.6) of their height, groups them by baseline (`SAME_BASELINE` 0.5 of the
-  size), and a picture that covers two lanes or more with prose in one of them is cut by
-  `_row_pieces` at the ink-free gap nearest the middle between the rows. Each piece is grown
+  size), and a raster picture that covers two lanes or more with prose in one of them is cut
+  by `_row_pieces` at the ink-free gap nearest the middle between the rows (a picture of
+  outlined marks is cut by its own ink since wave 14: `formula_lines.lines_of`, next entry
+  but one). Each piece is grown
   with the usual formula box, a raster is sliced, and a piece goes to `_equation_pictures`
   again, so a piece may be an inline picture in a row of its own or a display equation (a
   block's lines each go the display route). A stacked fraction is one lane and stays whole.
@@ -2716,6 +2718,49 @@ math by the document's evidence; the equation step's own tiers then decide it.
   close beside it on its line (`ICON_REACH`: within 3 sizes sideways; an equation number in red
   at the margin says nothing about a formula in black), and a mark that has a frame round
   another mark (`figures._framed`, a radical is no frame) is no formula glyph.
+- **An outlined formula is the ink of one line of text** (`formula_lines.lines_of`, wave 14,
+  step 4e): outlined marks are grouped by distance (`figures._cluster`, `FORMULA_GAP` 12 pt in
+  both directions) and two lines of text are about 6 pt apart, so the ink of formulas on
+  different lines came out as one picture and was read as one formula, the words around it in
+  the wrong order (7 of 148 paired labels, mostly OpenStax exercise lists). `lines_of` is the
+  one place that says which marks stand on which line, and every place that groups outlined
+  marks calls it: `figures._inline_formulas`, `figures._formulas_in_a_box`,
+  `page._leftover_drawings` (the unread groups that become display blocks, which no later step
+  cut) and `inline_runs._row_pieces` (its member-picture cut by typed-row lanes is gone; rasters
+  keep the lane cut). It reads the ink, not the rows. The paths of a group are merged into
+  vertical bands. A band whose marks the outline decode matched to glyphs that agree on height
+  and bottom edge (`outline_table.common_metrics`, shared with `outlines._anchors`) has an exact
+  text scale and baseline: em = 1000 x box height / glyph height, baseline = box bottom - glyph
+  bottom x scale. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
+  is the numerator or denominator of a fraction (a thin bar next to it: a fraction in text style
+  is script size throughout). Two consecutive text bands are two lines when their baselines are
+  `LINE_EM` (1.0) em or more apart and no bar band lies between them: scripts and limits (70 %
+  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) and a
+  fraction's numerator and denominator never make a boundary. A band with no exact scale at all
+  goes with its nearest text band, unless it is more than `STRAY_EM` (0.3) em from it (a
+  heading's icon, 0.48 em): that one is a mark of its own. A group whose bands have no exact
+  scale (a font the table does not hold) is cut by the rows of text beside each band. Each
+  boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
+  when either line has words beside it (`_words_beside`: an inline formula belongs to its own
+  line, so it is cut from the display lines above and below it) or when the lower line starts
+  a list item (`_item_marker`: a list marker, an exercise number or a "49. [T]" tag at its
+  left, within `MARKER_REACH` 3 sizes; `BESIDE_COVER` 0.6 of the smaller of the row and the
+  box). Otherwise the two lines are the same text and stay one formula: the steps of a worked
+  derivation under a sentence, an aligned display, the second line of an exercise's formula
+  that wraps with no marker of its own. (Wave 14 step 4e cut all the lines of a group when any
+  one of them had words beside it, which made a display of aligned lines under a sentence a
+  display to a line; 4e-2 decides each boundary alone.) A path is never split: a bracket
+  across two lines keeps them in one band. A line cut from a taller cluster in a box of text is read as such (`cut`,
+  box grown to the picture minimum), as the old pieces were. Layout-dev-1 (60 documents): 17
+  regions in 8 documents differ from before step 4e, 26984 to 27011 elements, 12
+  cross-line splits, 3 pictures read where the joined cluster was read as nothing, 2 of the
+  same count (a box or a path count trimmed), no merge; the five cut label PDFs: 7658 to 7762
+  elements, 121 regions, 88 splits, 7 read, 6 same count, 4 where unread fragments of a display
+  went into it, 16 with no picture (14 exercise numbers re-sequenced beside their new
+  neighbours, 2 equation numbers now the equation's label). The pairwise decision
+  (step 4e-2) put back together 19 groups (51 display blocks) of the cut PDFs that the
+  all-or-nothing cut had split into a display to a line, and changed nothing on layout-dev-1.
+  Layout time of the seven OpenStax excerpts, two runs each: 66.0 s before, 66.5 s after (+0.7 %).
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
   net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
   tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.

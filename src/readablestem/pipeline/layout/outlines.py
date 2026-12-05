@@ -63,7 +63,6 @@ SCALE_TOL = 0.02  # a generic mark's implied scale against its anchor's, as a fr
 BASE_TOL_EM = 0.05  # R3b, R2: how far a baseline may be off the anchor's, in anchor ems
 REL_TOL = 0.04  # R3c: how far a size may be off the anchor's, as a fraction
 ANCHOR_REACH_EM = 4.0  # a page-line anchor is within this many of its own ems horizontally
-SAME_UNITS = 1.0  # font units: two classes of one character count as one (height, bottom)
 HEIGHT_DIFF = 0.02  # candidates whose heights differ by more than this are letter/modifier copies
 MIN_RULE_PT = 3.0  # a thin rule is at least this long
 CORNERS = 4  # a flat mark has at most this many corners
@@ -364,18 +363,13 @@ def _anchors(table: OutlineTable, hits: Iterable[Hit]) -> list[_Anchor]:
     for h in hits:
         if h.status != "decoded" or h.generic:
             continue
-        classes = [table.classes[c] for c in _of_char(table, h, h.char)]
-        if not classes:
+        metrics = table_of.common_metrics([table.classes[c] for c in _of_char(table, h, h.char)])
+        if metrics is None:
             continue
-        if (
-            max(c.h for c in classes) - min(c.h for c in classes) > SAME_UNITS
-            or max(c.bottom for c in classes) - min(c.bottom for c in classes) > SAME_UNITS
-            or classes[0].h <= 0
-        ):
-            continue
-        s = _size(h.box)[1] / classes[0].h
+        height, bottom = metrics
+        s = _size(h.box)[1] / height
         x0, y0, x1, y1 = h.box
-        out.append(_Anchor(s, y1 - classes[0].bottom * s, 1000 * s, x0, x1, y0, y1, h))
+        out.append(_Anchor(s, y1 - bottom * s, 1000 * s, x0, x1, y0, y1, h))
     return out
 
 

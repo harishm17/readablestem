@@ -48,6 +48,19 @@
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
 
+## Unreleased: an outlined formula never takes in another line's formula
+
+- Formulas an OpenStax PDF draws as outlines were grouped by distance alone, so the ink of two
+  lines of text (6 pt apart, grouped at 12 pt) came out as one picture: 7 of 148 paired labels.
+  `formula_lines.lines_of` now reads a group's lines from the ink (exact scale and baseline of
+  the outlined glyphs) and every grouping site uses it; lines that are the same text stay
+  together unless words or a list marker are beside them. Layout-dev-1: 17 regions differ
+  (12 splits, 3 newly read, 2 same count, 0 merges); the five cut PDFs: 121 regions (88 splits,
+  7 read, 6 same, 4 absorbed fragments, 16 text-only); layout time +0.7 %. Each boundary
+  between two lines is decided on its own: words beside either line, or a list marker at the
+  lower one, cut it; display lines with neither stay one display (19 groups of 51 display
+  blocks on the cut PDFs that a cut of the whole group had split, none on layout-dev-1).
+
 ## Unreleased: no telemetry from the layout and table models
 
 - ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to
