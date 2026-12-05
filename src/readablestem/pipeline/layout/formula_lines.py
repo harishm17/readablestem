@@ -29,10 +29,13 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
   one line (a subscript, a raised limit, an accent) sit less than an em from its baseline; the
   numerator and the denominator that a bar separates stand a line apart and are one formula.
 
-Lines that are the same text stay together: they are cut only when something on the page
-says they are not, a line with words beside it (an inline formula belongs to the line it is
-in) or a list marker or exercise number at its left (a new item starts). A worked derivation
-alone on the page, or an aligned display of lines with neither, is one formula.
+Lines that are the same text stay together, and each boundary between two consecutive lines
+is decided on its own (`_kept_together`): it is a cut when either line has words beside it (an
+inline formula belongs to its own line, and is cut from the display lines above and below it)
+or when the lower line starts a list item (a list marker, an exercise number or a "49. [T]"
+tag at its left). Otherwise the two lines are the same text and stay one formula: the steps of
+a worked derivation under a sentence, an aligned display, the second line of an exercise's
+formula that wraps with no marker of its own.
 """
 
 from __future__ import annotations
@@ -174,20 +177,40 @@ def _without_strays(lines: list[list[_Band]], text: set[int]) -> list[list[_Band
     return sorted((line for line in out if line), key=lambda line: min(b.y0 for b in line))
 
 
+def _alongside(box: BBox, row: _Row) -> bool:
+    """Is `row` on the line of the ink in `box`: not vertical or absorbed, and covering
+    BESIDE_COVER of the smaller of the two heights of it?"""
+    if row.vertical or row.absorbed:
+        return False
+    return min(row.y1, box[3]) - max(row.y0, box[1]) >= BESIDE_COVER * min(
+        row.height, box[3] - box[1]
+    )
+
+
+def _item_marker(box: BBox, row: _Row) -> bool:
+    """Is `row` a list marker or exercise number at the left of the ink in `box`? A new item
+    starts there."""
+    return (
+        _alongside(box, row)
+        and (row.marker is not None or row.exercise_number or bool(_NUMBER_ROW.match(_ink(row))))
+        and row.x1 <= box[0] + 2
+        and box[0] - row.x1 <= MARKER_REACH * row.size
+    )
+
+
+def _words_beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
+    """Is `row` words standing beside the ink in `box`, within a row size of it sideways?"""
+    return (
+        _alongside(box, row)
+        and max(row.x0 - box[2], box[0] - row.x1) <= row.size
+        and has_prose(row)
+    )
+
+
 def _beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
     """Does `row` say that the ink in `box` is part of its own text: words beside it on its
     line, or a list marker or exercise number at its left?"""
-    if row.vertical or row.absorbed:
-        return False
-    if min(row.y1, box[3]) - max(row.y0, box[1]) < BESIDE_COVER * min(row.height, box[3] - box[1]):
-        return False
-    if (
-        (row.marker is not None or row.exercise_number or _NUMBER_ROW.match(_ink(row)))
-        and row.x1 <= box[0] + 2
-        and box[0] - row.x1 <= MARKER_REACH * row.size
-    ):
-        return True
-    return max(row.x0 - box[2], box[0] - row.x1) <= row.size and has_prose(row)
+    return _item_marker(box, row) or _words_beside(box, row, has_prose)
 
 
 def _lines_by_rows(
@@ -222,10 +245,11 @@ def _ink(row: _Row) -> str:
 def lines_of(
     paths: Sequence[_Path], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
 ) -> list[list[_Path]]:
-    """`paths`, the marks of formulas drawn as outlines, cut into one list to a line of text,
-    top to bottom; `[paths]` when they stand on one line or when the rows near them (`rows`)
-    do not say the lines are different text (see the module's text). A path is never split:
-    one that reaches across two lines keeps them in one band."""
+    """`paths`, the marks of formulas drawn as outlines, as one list to a formula, top to
+    bottom: the lines of text they stand on, each boundary between two lines cut only when the
+    rows near them (`rows`) say the lines are different text (see the module's text); `[paths]`
+    when they stand on one line. A path is never split: one that reaches across two lines keeps
+    them in one band."""
     bands = _bands(paths)
     if len(bands) < 2:
         return [list(paths)]
@@ -235,20 +259,35 @@ def lines_of(
         lines = _lines_by_rows(bands, rows, has_prose)
         if len(lines) < 2:
             return [list(paths)]
-        return [[p for band in line for p in band.paths] for line in lines]
+        return _kept_together(lines, rows, has_prose)
     lines = _line_bands(bands)
     if len(lines) < 2:
         return [list(paths)]
+    return _kept_together(lines, rows, has_prose)
+
+
+def _box_of(paths: Sequence[_Path]) -> BBox:
+    return (
+        min(p.bbox[0] for p in paths),
+        min(p.bbox[1] for p in paths),
+        max(p.bbox[2] for p in paths),
+        max(p.bbox[3] for p in paths),
+    )
+
+
+def _kept_together(
+    lines: Sequence[Sequence[_Band]], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+) -> list[list[_Path]]:
+    """The paths of `lines` as one list to a formula: two consecutive lines are cut when
+    the rule above says they are different text, and are one list otherwise."""
     groups = [[p for band in line for p in band.paths] for line in lines]
-    boxes = [
-        (
-            min(p.bbox[0] for p in g),
-            min(p.bbox[1] for p in g),
-            max(p.bbox[2] for p in g),
-            max(p.bbox[3] for p in g),
-        )
-        for g in groups
-    ]
-    if not any(_beside(box, row, has_prose) for box in boxes for row in rows):
-        return [list(paths)]
-    return groups
+    boxes = [_box_of(g) for g in groups]
+    words = [any(_words_beside(box, r, has_prose) for r in rows) for box in boxes]
+    items = [any(_item_marker(box, r) for r in rows) for box in boxes]
+    formulas = [groups[0]]
+    for i in range(1, len(groups)):
+        if words[i - 1] or words[i] or items[i]:
+            formulas.append(groups[i])
+        else:
+            formulas[-1].extend(groups[i])
+    return formulas
