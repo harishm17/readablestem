@@ -2790,9 +2790,16 @@ math by the document's evidence; the equation step's own tiers then decide it.
   below), and a band whose only exact marks are such glyphs has no baseline and is no boundary. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
   is the numerator or denominator of a fraction (a thin bar next to it: a fraction in text style
   is script size throughout). Two consecutive text bands are two lines when their baselines are
-  `LINE_EM` (1.0) em or more apart and no bar band lies between them: scripts and limits (70 %
-  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) and a
-  fraction's numerator and denominator never make a boundary. A band with no exact scale at all
+  `LINE_EM` (1.0) em or more apart and no thin rule joins them (`_ruled`): scripts and limits (70 %
+  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) never make a
+  boundary, and neither does a fraction's numerator or denominator. A thin rule joins two bands
+  when it lies between their baselines and the upper band's ink stands directly over it (its
+  numerator) or the lower band's directly under it (its denominator): the geometry holds whether
+  the rule is a band of its own (a fraction alone on its line) or shares a band with other ink,
+  as the bar of an inline fraction does beside `x =`. (Until step 4i only a rule band of its own
+  counted, so a display-style fraction among words, its numerator an em or more above the line,
+  lost its numerator to the cut: review 77, item 1. The test is also met by an overline or a
+  bar accent over the lower band's ink, as the rule band between two bands was; those never cut.) A band with no exact scale at all
   goes with its nearest text band, unless it is more than `STRAY_EM` (0.3) em from it (a
   heading's icon, 0.48 em): that one is a mark of its own. A group whose bands have no exact
   scale (a font the table does not hold) is cut by the rows of text beside each band. Each

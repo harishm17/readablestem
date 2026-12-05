@@ -27,10 +27,16 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
   mark of its own (a heading's icon). A group none of whose bands has an exact scale is cut by
   the rows of text beside each band (`_lines_by_rows`).
 - Two consecutive text bands are on different lines when their baselines are at least one em
-  apart (the larger em of the two), and no thin rule alone (a fraction bar, an overline) stands
-  between them. Two lines of one paragraph are a leading apart, 1.2 em and more, and the parts of
-  one line (a subscript, a raised limit, an accent) sit less than an em from its baseline; the
-  numerator and the denominator that a bar separates stand a line apart and are one formula.
+  apart (the larger em of the two) and no thin rule joins them (`_ruled`). Two lines of one
+  paragraph are a leading apart, 1.2 em and more, and the parts of one line (a subscript, a raised
+  limit, an accent) sit less than an em from its baseline. A thin rule joins two bands when it
+  lies between their baselines and the ink of the upper band stands directly above it or the ink
+  of the lower band directly below it: ink above a thin horizontal rule is its numerator, ink
+  below it its denominator, whether or not the rule shares a band with other ink (the bar of an
+  inline fraction stands beside `x =`, in the band of the line's own text). A numerator one em or
+  more above the line's baseline (a display-style fraction, a sum with its limit under it) and
+  the line's words are then one formula, and a fraction alone on its line is the special case in
+  which the rule is a band of its own.
 
 Lines that are the same text stay together, and each boundary between two consecutive lines
 is decided on its own (`_kept_together`): it is a cut when either line has words beside it (an
@@ -46,7 +52,7 @@ from __future__ import annotations
 import itertools
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from readablestem.core.types import BBox
 from readablestem.pipeline.layout import outline_table
@@ -83,6 +89,7 @@ class _Band:
     y1: float
     paths: list[_Path]
     rule: bool = False  # nothing but thin bars
+    bars: list[_Path] = field(default_factory=list)  # its thin bars with no exact scale
     em: float | None = None  # the largest exact scale of its marks (points per em)
     base: float | None = None  # the baseline of the mark that fixes `em`; None: it has none
 
@@ -121,13 +128,18 @@ def _bands(paths: Sequence[_Path]) -> list[_Band]:
         else:
             bands.append(_Band(p.bbox[1], p.bbox[3], [p]))
     for band in bands:
-        scales = [m for p in band.paths for m in _exact_em(p)]
+        exact = [(p, _exact_em(p)) for p in band.paths]
+        scales = [m for _, found in exact for m in found]
+        # A bar is a thin path no glyph matched exactly (a glyph's own thin stroke has a scale).
+        band.bars = [
+            p for p, found in exact if p.bbox[3] - p.bbox[1] <= RULE_THICKNESS and not found
+        ]
         if scales:
             band.em = max(em for em, _ in scales)
             # The baseline comes from the marks that stand on it; a mark on the axis gives none.
             on_line = [(em, base) for em, base in scales if base is not None]
             band.base = max(on_line)[1] if on_line else None
-        band.rule = not scales and all(p.bbox[3] - p.bbox[1] <= RULE_THICKNESS for p in band.paths)
+        band.rule = not scales and len(band.bars) == len(band.paths)
     return bands
 
 
@@ -138,12 +150,39 @@ def _on_a_bar(bands: Sequence[_Band], i: int) -> bool:
     return any(0 <= k < len(bands) and bands[k].rule for k in (i - 1, i + 1))
 
 
+def _ruled(above: _Band, below: _Band, bars: Sequence[_Path]) -> bool:
+    """Does a thin rule join the two bands: it lies between their baselines, and some ink of
+    `above` stands directly over it (the rule's numerator) or some ink of `below` directly under
+    it (its denominator)? The ink is above or below the rule's own thickness and overlaps it
+    sideways; the rule itself may be a path of either band or a band of its own."""
+    if above.base is None or below.base is None:
+        return False
+    for bar in bars:
+        if not above.base < (bar.bbox[1] + bar.bbox[3]) / 2 < below.base:
+            continue
+        over = any(
+            p is not bar and p.bbox[3] <= bar.bbox[3] and _across(p, bar) for p in above.paths
+        )
+        under = any(
+            p is not bar and p.bbox[1] >= bar.bbox[1] and _across(p, bar) for p in below.paths
+        )
+        if over or under:
+            return True
+    return False
+
+
+def _across(path: _Path, bar: _Path) -> bool:
+    """Do the two paths overlap sideways?"""
+    return min(path.bbox[2], bar.bbox[2]) > max(path.bbox[0], bar.bbox[0])
+
+
 def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
     """`bands` as one list to a line of text (see the module's text); one list when they are
     one line."""
     ems = [b.em for b in bands if b.em is not None]
     if not ems:
         return [list(bands)]
+    bars = [bar for b in bands for bar in b.bars]
     text = [
         i
         for i, b in enumerate(bands)
@@ -158,7 +197,7 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
             and below.base is not None
             and below.base - above.base >= LINE_EM * max(above.em or 0.0, below.em or 0.0)
         )
-        if apart and not any(b.rule for b in between):
+        if apart and not _ruled(above, below, bars):
             # The bands between (a script, a dot) go with the text band nearer to them.
             up = [b for b in between if b.y0 - above.y1 <= below.y0 - b.y1]
             lines[-1].extend(up)

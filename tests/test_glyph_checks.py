@@ -390,7 +390,8 @@ def draw_rule(page, x0: float, x1: float, y: float) -> None:
 
 
 def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> float:
-    """`marks` from `x`: (char, style) set on the baseline; ("frac", numerator, denominator),
+    """`marks` from `x`: (char, style) set on the baseline; ("frac", numerator, denominator[,
+    points up, points down, size factor]),
     ("over", char, style) with a rule above, ("sup", char, style) raised and small, ("raised",
     char, style, points) off its line, ("stretched", char, points[, least height[, size
     factor]]) a bracket set round a fraction and so off the line, or ("junk",) a contour
@@ -398,13 +399,15 @@ def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> 
     for mark in marks:
         kind = mark[0]
         if kind == "frac":
-            _, top, bottom = mark
+            _, top, bottom, *where = mark
+            lift, drop, grown = (*where, 6.0, 6.4, 0.9)[:3]
             wide = max(
-                draw_marks(pymupdf.open().new_page(), 0, 100, m, size * 0.9) for m in (top, bottom)
+                draw_marks(pymupdf.open().new_page(), 0, 100, m, size * grown)
+                for m in (top, bottom)
             )
             draw_rule(page, x, x + wide + 2, base - 3.6)
-            draw_marks(page, x + 1, base - 6.0, top, size * 0.9)
-            draw_marks(page, x + 1, base + 6.4, bottom, size * 0.9)
+            draw_marks(page, x + 1, base - lift, top, size * grown)
+            draw_marks(page, x + 1, base + drop, bottom, size * grown)
             x += wide + 5
         elif kind == "over":
             width = draw_glyph(page, mark[1], mark[2], x, base, size)
@@ -647,7 +650,7 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
         page = doc.new_page(width=PAGE_W, height=PAGE_H)
         page.insert_text((72, 100), "so", fontsize=11, fontname="helv")
         draw_marks(page, 90, 100, first or [("x", IT), ("−", UP), ("2", UP)])
-        page.insert_text((140, 100), "solves", fontsize=11, fontname="helv")
+        page.insert_text((190, 100), "solves", fontsize=11, fontname="helv")
         for n in range(lines):
             draw_marks(page, 90, 100 + leading * (n + 1), [("x", IT), ("+", UP), (str(n + 2), UP)])
         page.insert_text((72, 160), "The paragraph below has words in it.", fontsize=11)
@@ -675,3 +678,11 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
         ("stretched", ")", -2.2, 1100.0, 1.01),
     ]  # fmt: skip
     assert [(d, y) for d, y, _ in equations(1, axis, 12.4)] == [("inline", 9), ("block", 10)]
+
+    # A display-style fraction among words: its bar stands beside `x =` (one band with them),
+    # its numerator 13 pt above the line. Ink above a thin rule is its numerator: one formula.
+    fraction = [
+        ("x", IT), ("=", UP),
+        ("frac", [("a", IT), ("+", UP), ("b", IT)], [("n", IT)], 13.0, 6.4, 1.0),
+    ]  # fmt: skip
+    assert [(d, y) for d, y, _ in equations(0, fraction)] == [("inline", 7)]
