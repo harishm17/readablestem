@@ -41,22 +41,26 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
 Lines that are the same text stay together, and each boundary between two consecutive lines
 is decided on its own (`_kept_together`): it is a cut when either line has words beside it (an
 inline formula belongs to its own line, and is cut from the display lines above and below it)
-or when the lower line starts a list item (a list marker, an exercise number or a "49. [T]"
-tag at its left). Otherwise the two lines are the same text and stay one formula: the steps of
-a worked derivation under a sentence, an aligned display, the second line of an exercise's
-formula that wraps with no marker of its own.
+or when the lower line starts a list item (an item tag at its left: `lists.is_item_tag`, the one
+recogniser the list code reads, so "(a)", "c)" and "49. [T]" are told from a formula's own
+characters) or when both lines have an equation number of their own beside them (a numbered
+`align`: each line is its own equation, and keeps its own number as its label; one number for a
+whole display, beside one line or centred between them, cuts nothing). Otherwise the two lines
+are the same text and stay one formula: the steps of a worked derivation under a sentence, an
+aligned display with one number, the second line of an exercise's formula that wraps with no
+marker of its own.
 """
 
 from __future__ import annotations
 
 import itertools
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from readablestem.core.types import BBox
 from readablestem.pipeline.layout import outline_table
-from readablestem.pipeline.layout.drawings import RULE_THICKNESS
+from readablestem.pipeline.layout.drawings import RULE_THICKNESS, is_equation_number
+from readablestem.pipeline.layout.lists import is_item_tag
 from readablestem.pipeline.layout.shared import _Path, _Row
 
 # A band is text of the group's size when its scale is at least this share of the largest scale
@@ -75,10 +79,6 @@ STRAY_EM = 0.3
 # for a raster picture); a list marker is at the line's left within MARKER_REACH row sizes.
 BESIDE_COVER = 0.6
 MARKER_REACH = 3.0
-# What a row that is only an exercise number reads, with the tag OpenStax prints after it
-# ("49.", "103.", "49. [T]": a technology exercise): the list code takes the number alone
-# (`display._EXERCISE_NUMBER`) and a tag makes it no lone number there.
-_NUMBER_ROW = re.compile(r"^\d{1,3}[.)](?:\[[A-Z]{1,3}\])?$")
 
 
 @dataclass(slots=True)
@@ -245,10 +245,16 @@ def _item_marker(box: BBox, row: _Row) -> bool:
     starts there."""
     return (
         _alongside(box, row)
-        and (row.marker is not None or row.exercise_number or bool(_NUMBER_ROW.match(_ink(row))))
+        and (row.marker is not None or row.exercise_number or is_item_tag(_ink(row)))
         and row.x1 <= box[0] + 2
         and box[0] - row.x1 <= MARKER_REACH * row.size
     )
+
+
+def _numbered(box: BBox, row: _Row) -> bool:
+    """Is `row` an equation number of its own at the right of the ink in `box`, on its line? The
+    same "(1)" is an item tag at the left of the ink (`_item_marker`): the side tells them apart."""
+    return _alongside(box, row) and is_equation_number(_ink(row)) and row.x0 >= box[2] - 2
 
 
 def _words_beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
@@ -337,9 +343,10 @@ def _kept_together(
     boxes = [_box_of(g) for g in groups]
     words = [any(_words_beside(box, r, has_prose) for r in rows) for box in boxes]
     items = [any(_item_marker(box, r) for r in rows) for box in boxes]
+    numbers = [any(_numbered(box, r) for r in rows) for box in boxes]
     formulas = [groups[0]]
     for i in range(1, len(groups)):
-        if words[i - 1] or words[i] or items[i]:
+        if words[i - 1] or words[i] or items[i] or (numbers[i - 1] and numbers[i]):
             formulas.append(groups[i])
         else:
             formulas[-1].extend(groups[i])

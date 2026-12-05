@@ -47,6 +47,7 @@ from readablestem.pipeline.layout.lists import (
     MARKER_ALIGN,
     MAX_MARKER_GAP,
     _ordered_marker,
+    is_item_tag,
     lead_blank,
     marker_readings,
 )
@@ -3361,8 +3362,25 @@ def _set_apart(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
             and row.chars[i].x0 - row.chars[before].x1 >= NUMBER_GAP * row.chars[i].size
         ):
             found.update(range(i, j))
+        if _is_text_tag(row, info, i, j, before):
+            found.update(range(i, j))
         i = j
     return found
+
+
+def _is_text_tag(row: _Row, info: _CharInfo, i: int, j: int, before: int | None) -> bool:
+    """Is `row[i:j]`, a word, an item tag of the page's text ("(a)", "c)", "2.": `is_item_tag`,
+    the list code's recogniser) and not an operand of a formula? It is the text's when it opens
+    the line or stands a word space after what is not an operator: after a word or a sentence
+    mark ("field: (a)", "and (b)"), or after a picture (a formula the sentence ended with).
+    After an operator or touching its left neighbour it is an operand ("x = (a)", "f(x)")."""
+    if not is_item_tag("".join(c.c for c in row.chars[i:j])):
+        return False
+    if before is None:
+        return True
+    prev, first = row.chars[before], row.chars[i]
+    word_space = first.x0 - prev.x1 >= NUMBER_GAP * first.size or before < i - 1
+    return word_space and info.classes[before] != "O" and prev.c not in _MATHS_DASHES
 
 
 def _reach(

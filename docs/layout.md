@@ -2757,8 +2757,13 @@ math by the document's evidence; the equation step's own tiers then decide it.
   holding such a number: 7 to 0. (3) **A stretch takes the math it stands in** (`_reach`):
   after a picture is found, the stretch grows over typed math characters on both sides (an
   operator, a dash only when a math character is beyond it, operands and brackets that touch
-  or follow an operator), stops at a prose word, at another stretch and at the marker of an
-  item, and cuts brackets that stay open at its ends: "P(X < x) = (x –" is part of the picture's
+  or follow an operator), stops at a prose word, at another stretch and at the tag of an
+  item (`_set_apart`, `_is_text_tag`: a word that `lists.is_item_tag` reads as a tag is the
+  text's, at the start of a line or a word space after anything but an operator, whether it
+  stands after a word ("and (b)"), a sentence mark ("field: (a)") or a picture; after an
+  operator or touching its neighbour it is an operand, "x = (a)", "f(x)"; before review 77
+  only a confirmed list marker at the row's start stopped it, and `(a)`, `(b)` and `c)` typed
+  beside a drawn formula were inside its span, which the edge marks could not pass), and cuts brackets that stay open at its ends: "P(X < x) = (x –" is part of the picture's
   formula and not typed prose heard twice. Stretches whose typed left neighbor is a math
   character: 12 to 10, right: 9 to 5 (what is left are single letters that are English words,
   as the "a" of "contains a", and names such as "(base)(height)"). (4) **Chemistry drawn as
@@ -2805,10 +2810,14 @@ math by the document's evidence; the equation step's own tiers then decide it.
   scale (a font the table does not hold) is cut by the rows of text beside each band. Each
   boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
   when either line has words beside it (`_words_beside`: an inline formula belongs to its own
-  line, so it is cut from the display lines above and below it) or when the lower line starts
-  a list item (`_item_marker`: a list marker, an exercise number or a "49. [T]" tag at its
-  left, within `MARKER_REACH` 3 sizes; `BESIDE_COVER` 0.6 of the smaller of the row and the
-  box). Otherwise the two lines are the same text and stay one formula: the steps of a worked
+  line, so it is cut from the display lines above and below it), when the lower line starts
+  a list item (`_item_marker`: a list marker, an exercise number or an item tag at its left,
+  within `MARKER_REACH` 3 sizes; `BESIDE_COVER` 0.6 of the smaller of the row and the box; the
+  tag is read by `lists.is_item_tag`, the list code's own recogniser: "(a)", "c)", "iv.", "49.",
+  a "49. [T]" tag), or when both lines have an equation number of their own at the right
+  (`_numbered`, `drawings.is_equation_number`: a numbered `align`, each line its own equation
+  keeping its own number as its label; one number for a display, beside one line or centred
+  between lines, cuts nothing; the same "(1)" at the left of the ink is an item tag). Otherwise the two lines are the same text and stay one formula: the steps of a worked
   derivation under a sentence, an aligned display, the second line of an exercise's formula
   that wraps with no marker of its own. (Wave 14 step 4e cut all the lines of a group when any
   one of them had words beside it, which made a display of aligned lines under a sentence a

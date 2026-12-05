@@ -686,3 +686,40 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
         ("frac", [("a", IT), ("+", UP), ("b", IT)], [("n", IT)], 13.0, 6.4, 1.0),
     ]  # fmt: skip
     assert [(d, y) for d, y, _ in equations(0, fraction)] == [("inline", 7)]
+
+    # Item tags and equation numbers are told from a formula's own characters. Two displays that
+    # each have an equation number of their own beside them are two equations; one number for the
+    # two lines is one display. Lettered parts, "(a)" and "(b)", are items of the text: each has
+    # its own line (the tag at the left, as the list code reads it), and a tag typed beside a
+    # drawn formula in a sentence is the sentence's, not part of the formula's span.
+    def displays(tags: dict[float, str], x: float) -> list[int]:
+        doc = pymupdf.open()
+        page = doc.new_page(width=PAGE_W, height=PAGE_H)
+        page.insert_text((72, 80), "The relations are", fontsize=11, fontname="helv")
+        for n, y in enumerate((130, 144)):
+            draw_marks(page, 200, y, [("x", IT), ("+", UP), (str(n + 2), UP)])
+            if y in tags:
+                page.insert_text((x, y), tags[y], fontsize=11, fontname="helv")
+        page.insert_text((72, 200), "The paragraph below has words in it.", fontsize=11)
+        layout.release()
+        found = layout.analyze(doc.tobytes()).elements
+        layout.release()
+        return [int(e.bbox[3] - e.bbox[1]) for e in found if e.kind is Kind.EQUATION]
+
+    assert len(displays({130: "(1)", 144: "(2)"}, 500)) == 2
+    assert len(displays({130: "(1)"}, 500)) == 1
+    assert len(displays({130: "(a)", 144: "(b)"}, 170)) == 2
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=PAGE_W, height=PAGE_H)
+    page.insert_text((72, 100), "Find the field: (a)", fontsize=11, fontname="helv")
+    end = draw_marks(page, 160, 100, [("x", IT), ("−", UP), ("2", UP)])
+    page.insert_text((end + 1, 100), ", (b)", fontsize=11, fontname="helv")
+    draw_marks(page, end + 30, 100, [("x", IT), ("+", UP), ("3", UP)])
+    layout.release()
+    found = layout.analyze(doc.tobytes()).elements
+    layout.release()
+    assert [e.text for e in found if e.kind is Kind.EQUATION] == [None, None]
+    assert next(e.text for e in found if e.kind is Kind.PARAGRAPH).startswith(
+        "Find the field: (a) ⟦"
+    )

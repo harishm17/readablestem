@@ -43,6 +43,12 @@ EQUATION_NUMBER = re.compile(
 BARE_EQUATION_NUMBER = re.compile(r"^\d{1,3}(?:\.\d{1,3}){1,2}[a-z]?$")
 
 
+def is_equation_number(text: str) -> bool:
+    """ "(2.4)", "[3]", "Eq. 2.4" or a bare "2.4": what an equation number looks like. A lettered
+    item tag, "(a)", looks like one too: `lists.is_item_tag` is asked first."""
+    return bool(EQUATION_NUMBER.match(text) or BARE_EQUATION_NUMBER.match(text))
+
+
 Colour = tuple[float, float, float]
 # A glyph drawn as an outline is painted in the colour of the text it stands for: its fill is
 # one that a character of the page has (sRGB, 0..1). An icon or a pictogram is painted in a
@@ -706,7 +712,7 @@ def _resolve_fragments(rows: list[_Row], rules: list[_Path]) -> list[_Path]:
 
     def may_cross(row: _Row) -> bool:
         if id(row) not in crossing:
-            number = EQUATION_NUMBER.match(row.clean) or BARE_EQUATION_NUMBER.match(row.clean)
+            number = is_equation_number(row.clean)
             crossing[id(row)] = not (number and _column_content_near(row, rows))
         return crossing[id(row)]
 
@@ -792,7 +798,7 @@ def _column_content_near(label: _Row, rows: Sequence[_Row]) -> bool:
         and r.kind == "text"
         and r.y0 < label.y1 + reach
         and label.y0 - reach < r.y1
-        and not (EQUATION_NUMBER.match(r.clean) or BARE_EQUATION_NUMBER.match(r.clean))
+        and not is_equation_number(r.clean)
         for r in rows
     )
 
