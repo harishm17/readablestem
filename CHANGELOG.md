@@ -55,8 +55,11 @@
   `formula_lines.lines_of` now reads a group's lines from the ink (exact scale and baseline of
   the outlined glyphs) and every grouping site uses it; lines that are the same text stay
   together unless words or a list marker are beside them. Layout-dev-1: 17 regions differ
-  (12 splits, 3 newly read, 2 same count, 0 merges); the five cut PDFs: 121 regions (91 splits,
-  7 read, 4 same, 3 absorbed fragments, 16 text-only); layout time +0.8 %.
+  (12 splits, 3 newly read, 2 same count, 0 merges); the five cut PDFs: 121 regions (88 splits,
+  7 read, 6 same, 4 absorbed fragments, 16 text-only); layout time +0.7 %. Each boundary
+  between two lines is decided on its own: words beside either line, or a list marker at the
+  lower one, cut it; display lines with neither stay one display (19 groups of 51 display
+  blocks on the cut PDFs that a cut of the whole group had split, none on layout-dev-1).
 
 ## Unreleased: no telemetry from the layout and table models
 

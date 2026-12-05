@@ -2739,22 +2739,28 @@ math by the document's evidence; the equation step's own tiers then decide it.
   fraction's numerator and denominator never make a boundary. A band with no exact scale at all
   goes with its nearest text band, unless it is more than `STRAY_EM` (0.3) em from it (a
   heading's icon, 0.48 em): that one is a mark of its own. A group whose bands have no exact
-  scale (a font the table does not hold) is cut by the rows of text beside each band. Lines
-  that are the same text stay together: the cut is made only when a row beside a line holds
-  words (an inline formula belongs to its line) or a list marker, exercise number or "49. [T]"
-  tag stands at its left (`_beside`, `BESIDE_COVER` 0.6 of the smaller of the row and the box,
-  `MARKER_REACH` 3 sizes). A worked derivation alone on the page, or an aligned display with
-  neither, is one formula, as before. A path is never split: a bracket across two lines keeps
-  them in one band. A line cut from a taller cluster in a box of text is read as such (`cut`,
+  scale (a font the table does not hold) is cut by the rows of text beside each band. Each
+  boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
+  when either line has words beside it (`_words_beside`: an inline formula belongs to its own
+  line, so it is cut from the display lines above and below it) or when the lower line starts
+  a list item (`_item_marker`: a list marker, an exercise number or a "49. [T]" tag at its
+  left, within `MARKER_REACH` 3 sizes; `BESIDE_COVER` 0.6 of the smaller of the row and the
+  box). Otherwise the two lines are the same text and stay one formula: the steps of a worked
+  derivation under a sentence, an aligned display, the second line of an exercise's formula
+  that wraps with no marker of its own. (Wave 14 step 4e cut all the lines of a group when any
+  one of them had words beside it, which made a display of aligned lines under a sentence a
+  display to a line; 4e-2 decides each boundary alone.) A path is never split: a bracket
+  across two lines keeps them in one band. A line cut from a taller cluster in a box of text is read as such (`cut`,
   box grown to the picture minimum), as the old pieces were. Layout-dev-1 (60 documents): 17
-  regions in 8 documents differ, 26984 to 27011 elements, 12 cross-line splits, 3 pictures read
-  where the joined cluster was read as nothing, 2 of the same count (a box or a path count
-  trimmed), no merge; the five cut label PDFs: 7658 to 7794 elements, 121 regions, 91 splits, 7
-  read, 4 same count, 3 where unread fragments of a display went into it, 16 with no picture
-  (14 exercise numbers re-sequenced beside their new neighbours, 2 equation numbers now the
-  equation's label). The multi-line ink that stays whole because no prose or marker is beside
-  it: 32 groups on layout-dev-1 and 81 on the cut PDFs, none touched. Layout time of the
-  seven OpenStax excerpts: 75.1 s before, 75.7 s after (+0.8 %).
+  regions in 8 documents differ from before step 4e, 26984 to 27011 elements, 12
+  cross-line splits, 3 pictures read where the joined cluster was read as nothing, 2 of the
+  same count (a box or a path count trimmed), no merge; the five cut label PDFs: 7658 to 7762
+  elements, 121 regions, 88 splits, 7 read, 6 same count, 4 where unread fragments of a display
+  went into it, 16 with no picture (14 exercise numbers re-sequenced beside their new
+  neighbours, 2 equation numbers now the equation's label). The pairwise decision
+  (step 4e-2) put back together 19 groups (51 display blocks) of the cut PDFs that the
+  all-or-nothing cut had split into a display to a line, and changed nothing on layout-dev-1.
+  Layout time of the seven OpenStax excerpts, two runs each: 66.0 s before, 66.5 s after (+0.7 %).
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
   net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
   tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.
