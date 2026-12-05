@@ -175,7 +175,7 @@ def _beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
     line, or a list marker or exercise number at its left?"""
     if row.vertical or row.absorbed:
         return False
-    if min(row.y1, box[3]) - max(row.y0, box[1]) < BESIDE_COVER * row.height:
+    if min(row.y1, box[3]) - max(row.y0, box[1]) < BESIDE_COVER * min(row.height, box[3] - box[1]):
         return False
     if (
         (row.marker is not None or row.exercise_number or _NUMBER_ROW.match(_ink(row)))
@@ -184,6 +184,31 @@ def _beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
     ):
         return True
     return max(row.x0 - box[2], box[0] - row.x1) <= row.size and has_prose(row)
+
+
+def _lines_by_rows(
+    bands: Sequence[_Band], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+) -> list[list[_Band]]:
+    """`bands` grouped by the row of text each stands beside (`_beside`, the row it overlaps
+    most); a band beside no row goes with the one before it."""
+    lines: list[list[_Band]] = []
+    owner: _Row | None = None
+    for band in bands:
+        box = (
+            min(p.bbox[0] for p in band.paths),
+            band.y0,
+            max(p.bbox[2] for p in band.paths),
+            band.y1,
+        )
+        beside = [r for r in rows if _beside(box, r, has_prose)]
+        row = max(beside, key=lambda r: min(r.y1, band.y1) - max(r.y0, band.y0), default=None)
+        if not lines or (row is not None and owner is not None and row is not owner):
+            lines.append([band])
+            owner = row
+        else:
+            lines[-1].append(band)
+            owner = owner or row
+    return lines
 
 
 def _ink(row: _Row) -> str:
@@ -200,6 +225,13 @@ def lines_of(
     bands = _bands(paths)
     if len(bands) < 2:
         return [list(paths)]
+    if all(b.em is None for b in bands):
+        # Not one mark matched a glyph exactly (a font the table does not hold): the ink gives
+        # no size, so the lines are the rows of text beside it, as for a raster picture.
+        lines = _lines_by_rows(bands, rows, has_prose)
+        if len(lines) < 2:
+            return [list(paths)]
+        return [[p for band in line for p in band.paths] for line in lines]
     lines = _line_bands(bands)
     if len(lines) < 2:
         return [list(paths)]
