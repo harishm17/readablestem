@@ -3556,6 +3556,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     page_latex.get((start, end)),
                     status,
                     pictures=tuple(c.picture for c in chars if c.picture is not None),
+                    typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
                 )
             )
             cursor = end
@@ -3738,7 +3739,19 @@ def _append_row(
         return
     last, first = pieces[-1], row_pieces[0] if row_pieces else ""
     end = script_marks.LINE_END if keep_line else ""
-    if isinstance(last, str) and isinstance(first, str):
+    if (
+        isinstance(last, str)
+        and isinstance(first, str)
+        and last.strip() in tuple(hyphens.HYPHENS)
+        and len(pieces) > 1
+        and isinstance(pieces[-2], _Inline)
+        and hyphens.compound_after_formula(first)
+    ):
+        # "n-" at a line end after a formula, "sheeted" on the next line: the formula is the piece
+        # before the hyphen, so the compound keeps it and no blank follows (the line break alone)
+        pieces[-1] = last.rstrip()
+        row_pieces[0] = first.lstrip()
+    elif isinstance(last, str) and isinstance(first, str):
         tail, separator = _line_break(last.rstrip(), first.lstrip(), document=document)
         pieces[-1] = tail + (end if separator else "") + separator
         if not separator:

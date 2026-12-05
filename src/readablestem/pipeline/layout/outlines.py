@@ -4,9 +4,11 @@ An outlined formula (OpenStax's MathJax prints) holds point-for-point copies of 
 outlines of the STIX maths fonts, scaled and moved (`outline_table.py`, which also says where
 the table comes from). The decode names the character of each mark by an exact outline match,
 and writes what it found into `Element.outline` (`core.types.OutlineDecode`) of each picture
-equation made from those drawings. It reads what the page draws and nothing else, and no
-reader of the element uses it yet. Layout's own output (kind, box, order, text, reasons) is
-unchanged. Plan: wave 14, sections 3.1 and 3.2.
+equation made from those drawings. It reads what the page draws and nothing else. Layout's own
+output (kind, order, reasons) does not depend on it; the one place it reaches the element's box
+and the paragraph's text is `edge_marks`: the comma, full stop or bracket MathJax draws in an
+inline formula's ink at its edge is the sentence's, so it goes to the paragraph's text.
+Plan: wave 14, sections 3.1 and 3.2.
 
 Two passes, both once per page:
 
@@ -50,11 +52,17 @@ from readablestem.core.types import (
 from readablestem.pipeline.layout import outline_table as table_of
 from readablestem.pipeline.layout.context import OutlineCounts
 from readablestem.pipeline.layout.drawings import RULE_THICKNESS, _text_ink
-from readablestem.pipeline.layout.figures import _grown_bracket, _outline_glyphs
+from readablestem.pipeline.layout.figures import (
+    _formula_picture_box,
+    _grown_bracket,
+    _outline_glyphs,
+)
+from readablestem.pipeline.layout.glyphs import _clean
 from readablestem.pipeline.layout.outline_table import OutlineTable
 from readablestem.pipeline.layout.shared import _Block, _Inline, _Path
 
 if TYPE_CHECKING:
+    from readablestem.pipeline.layout.glyphs import _Char
     from readablestem.pipeline.layout.shared import _Figure
 
 Colour = tuple[float, float, float]
@@ -63,10 +71,10 @@ SCALE_TOL = 0.02  # a generic mark's implied scale against its anchor's, as a fr
 BASE_TOL_EM = 0.05  # R3b, R2: how far a baseline may be off the anchor's, in anchor ems
 REL_TOL = 0.04  # R3c: how far a size may be off the anchor's, as a fraction
 ANCHOR_REACH_EM = 4.0  # a page-line anchor is within this many of its own ems horizontally
-SAME_UNITS = 1.0  # font units: two classes of one character count as one (height, bottom)
 HEIGHT_DIFF = 0.02  # candidates whose heights differ by more than this are letter/modifier copies
 MIN_RULE_PT = 3.0  # a thin rule is at least this long
 CORNERS = 4  # a flat mark has at most this many corners
+EM_UNITS = 1000.0  # a glyph taller than this, in font units, is stretched and set on the axis
 ASPECT_ROUND = (0.9, 1.1)  # a round mark's aspect
 CONTOUR_GROUP = 4  # the most contours one glyph has in the table (a mark is cut into 1 to 4)
 
@@ -124,7 +132,9 @@ Mark = Hit | Rule | Left
 @dataclass(frozen=True, slots=True)
 class _Anchor:
     """A distinctive decoded glyph: the scale (points per font unit), the baseline and the em
-    it fixes, and its box."""
+    it fixes, and its box. `centred`: it is taller than the em (an extensible bracket, a large
+    operator), which MathJax sets on the formula's axis and not on the line's baseline, so its
+    scale counts and its baseline does not."""
 
     s: float
     base: float
@@ -134,6 +144,7 @@ class _Anchor:
     y0: float
     y1: float
     hit: Hit
+    centred: bool = False
 
 
 # ---------------------------------------------------------------- pass 1: the marks of a page
@@ -364,18 +375,13 @@ def _anchors(table: OutlineTable, hits: Iterable[Hit]) -> list[_Anchor]:
     for h in hits:
         if h.status != "decoded" or h.generic:
             continue
-        classes = [table.classes[c] for c in _of_char(table, h, h.char)]
-        if not classes:
+        metrics = table_of.common_metrics([table.classes[c] for c in _of_char(table, h, h.char)])
+        if metrics is None:
             continue
-        if (
-            max(c.h for c in classes) - min(c.h for c in classes) > SAME_UNITS
-            or max(c.bottom for c in classes) - min(c.bottom for c in classes) > SAME_UNITS
-            or classes[0].h <= 0
-        ):
-            continue
-        s = _size(h.box)[1] / classes[0].h
+        height, bottom = metrics
+        s = _size(h.box)[1] / height
         x0, y0, x1, y1 = h.box
-        out.append(_Anchor(s, y1 - classes[0].bottom * s, 1000 * s, x0, x1, y0, y1, h))
+        out.append(_Anchor(s, y1 - bottom * s, 1000 * s, x0, x1, y0, y1, h, height > EM_UNITS))
     return out
 
 
@@ -429,7 +435,7 @@ def _decide(
 
     def placed(s: float, base: float, anchors: Sequence[_Anchor]) -> bool:
         """The baseline fits the nearest anchor of the candidate's own scale."""
-        near = [a for a in anchors if abs(s / a.s - 1.0) <= SCALE_TOL][:1]
+        near = [a for a in anchors if not a.centred and abs(s / a.s - 1.0) <= SCALE_TOL][:1]
         return any(abs(base - a.base) <= BASE_TOL_EM * a.em for a in near)
 
     if len(chars) == 1:  # R1
@@ -508,24 +514,29 @@ def _decide(
 # ---------------------------------------------------------------- the element's field
 
 
-def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
-    """What the decode made of the drawings of a picture equation (the pictures it is made
-    from), or None when none of its marks matched the table: the element is then as it was
-    before the decode existed. Every paint item is a decoded glyph, a refused mark, a thin
-    rule, or a cause of incompleteness: a raster image, a stroked path that is no rule, a mark in
-    its box that layout grouped with no picture (`_Figure.stray`), a filled contour that matches
-    nothing. Never a replacement character."""
-    table = table_of.load()
-    decoded: list[Hit] = []
-    rules = refused = 0
-    causes: set[OutlineCause] = set()
-    outlined = False
+@dataclass(slots=True)
+class _Paint:
+    """What the drawings of a picture equation hold, item by item (`_paint`)."""
+
+    decoded: list[Hit] = field(default_factory=list)
+    rules: list[BBox] = field(default_factory=list)
+    refused: int = 0
+    causes: set[OutlineCause] = field(default_factory=set)
+    outlined: bool = False
+
+
+def _paint(pictures: Sequence[_Figure]) -> _Paint:
+    """The paint items of the pictures' members, each once: decoded marks, rules (their
+    boxes), refused marks, and the causes of incompleteness: a raster image, a stroked path
+    that is no rule, a mark in the box that layout grouped with no picture (`_Figure.stray`), a
+    filled contour that matches nothing."""
+    paint = _Paint()
     seen: set[int] = set()
     for figure in pictures:
         if figure.images:
-            causes.add("raster")
+            paint.causes.add("raster")
         if figure.stray:
-            causes.add("stray")
+            paint.causes.add("stray")
         for p in figure.members:
             if id(p) in seen:
                 continue
@@ -533,25 +544,40 @@ def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
             if p.marks:
                 for m in p.marks:
                     if isinstance(m, Hit):
-                        outlined = True
+                        paint.outlined = True
                         if m.status == "decoded":
-                            decoded.append(m)
+                            paint.decoded.append(m)
                         else:
-                            refused += 1
-                            causes.add("refused")
+                            paint.refused += 1
+                            paint.causes.add("refused")
                     elif isinstance(m, Rule):
-                        rules += 1
+                        paint.rules.append(m.box)
                     else:
-                        causes.add("unmatched")
+                        paint.causes.add("unmatched")
             elif p.kind == "hrule":
-                rules += 1
+                paint.rules.append(p.bbox)
             elif not p.fill_only:
-                causes.add("stroke")
+                paint.causes.add("stroke")
             else:
-                causes.add("unmatched")
-    if not outlined:
+                paint.causes.add("unmatched")
+    return paint
+
+
+def decode_of(pictures: Sequence[_Figure], taken: Collection[int] = ()) -> OutlineDecode | None:
+    """What the decode made of the drawings of a picture equation (the pictures it is made
+    from), or None when none of its marks matched the table: the element is then as it was
+    before the decode existed. Every paint item is a decoded glyph, a refused mark, a thin
+    rule, or a cause of incompleteness (`_paint`). Never a replacement character.
+    `taken`: the `id`s of decoded marks that are not the formula's but the sentence's
+    (`edge_marks`): they are left out, as the box of the element is."""
+    table = table_of.load()
+    paint = _paint(pictures)
+    if not paint.outlined:
         return None
-    decoded.sort(key=lambda h: (h.seq < 0, h.seq, h.order))
+    decoded = sorted(
+        (h for h in paint.decoded if id(h) not in taken),
+        key=lambda h: (h.seq < 0, h.seq, h.order),
+    )
     marks = [
         OutlineMark(
             char=h.char,
@@ -565,11 +591,207 @@ def decode_of(pictures: Sequence[_Figure]) -> OutlineDecode | None:
     order: list[OutlineCause] = ["raster", "stroke", "unmatched", "stray", "refused"]
     return OutlineDecode(
         marks=marks,
-        rules=rules,
-        refused=refused,
-        complete=bool(marks) and not causes,
-        causes=[c for c in order if c in causes],
+        rules=len(paint.rules),
+        refused=paint.refused,
+        complete=bool(marks) and not paint.causes,
+        causes=[c for c in order if c in paint.causes],
     )
+
+
+# ---------------------------------------------------------------- the sentence's marks
+
+SENTENCE_MARKS = frozenset(",.;:?")  # not "!": after maths it is a factorial
+HYPHENS = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}")
+OPENING, CLOSING = (
+    "([{\N{MATHEMATICAL LEFT ANGLE BRACKET}",
+    ")]}\N{MATHEMATICAL RIGHT ANGLE BRACKET}",
+)
+EDGE_OVERLAP_PT = 0.5  # a mark is at an edge when it overlaps the ink inside it by no more
+
+
+@dataclass(frozen=True, slots=True)
+class EdgeMarks:
+    """The marks at the edges of an inline picture equation that are the sentence's: `lead` is
+    written before the element's marker, `trail` after it (both in the order they are drawn),
+    `taken` the ids of the decoded marks they are, `typed` the ids of the typed characters they
+    are, `text` the element's typed text without those (None when none is taken), and `box` the
+    element's box without them."""
+
+    lead: str
+    trail: str
+    taken: frozenset[int]
+    box: BBox
+    typed: frozenset[int] = frozenset()
+    text: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Item:
+    """A character of an inline formula for the edge test: a decoded mark or a typed glyph."""
+
+    char: str
+    box: BBox
+    drawn: bool
+    source: Hit | _Char
+
+
+def _unpartnered(marks: Sequence[_Item]) -> set[int]:
+    """The ids of the brackets of `marks` (in the order they stand, left to right) that have no
+    partner inside the formula: a closing one with no opening one before it, an opening one with
+    no closing one after it. Any opening bracket takes any closing one (`[0, 1)`)."""
+    stack: list[_Item] = []
+    alone: set[int] = set()
+    for m in marks:
+        if m.char in OPENING:
+            stack.append(m)
+        elif m.char in CLOSING:
+            if stack:
+                stack.pop()
+            else:
+                alone.add(id(m))
+    alone.update(id(m) for m in stack)
+    return alone
+
+
+def _union(boxes: Iterable[BBox]) -> BBox:
+    items = list(boxes)
+    return (
+        min(b[0] for b in items),
+        min(b[1] for b in items),
+        max(b[2] for b in items),
+        max(b[3] for b in items),
+    )
+
+
+def edge_marks(inline: _Inline) -> EdgeMarks | None:
+    """The marks at the edges of an inline picture equation that belong to the sentence, or None
+    when there are none. MathJax draws the comma or full stop that follows a formula, and the
+    bracket or hyphen that goes on into the words around it, in the formula's ink, so the
+    picture holds them and the paragraph's text does not. For typed maths layout keeps them out
+    of the formula's box (`blocks._clear_of_punctuation`); this does the same for a picture
+    whose decode is complete:
+
+    - at the right edge, one of `, . ; : ?` (never `!`: after maths it is a factorial), and
+      beyond what is left of it a closing bracket with no partner inside the formula, an
+      opening bracket with none (the sentence's goes on after the formula) or a hyphen;
+    - at the left edge, an opening or a closing bracket with no partner inside, or a hyphen.
+
+    The mark must be at the edge in the page's space (it overlaps the ink inside it by at most
+    `EDGE_OVERLAP_PT`), two sentence marks together are left alone (a row of dots is an
+    ellipsis), and not every mark is taken. A run that wraps across lines is the caller's to
+    leave alone. A formula that holds typed characters as well (`_Inline.typed`) is tested with
+    their boxes: a drawn mark is at the edge only beyond every typed glyph too, a bracket of the
+    typed layer with no partner inside is the sentence's like a drawn one (a sentence mark or a
+    hyphen of the typed layer is left where it is), and `EdgeMarks.text` is the typed text
+    without what is taken. The box is the element's box less the ink of what is taken, at least
+    `figures._formula_picture_box` across, and never holding a typed character that is taken."""
+    if not inline.pictures:
+        return None
+    paint = _paint(inline.pictures)
+    if not paint.outlined or paint.causes or not paint.decoded:
+        return None
+    items = [
+        *(_Item(h.char, h.box, True, h) for h in paint.decoded),
+        *(_Item(c.c, (c.x0, c.y0, c.x1, c.y1), False, c) for c in inline.typed if not c.blank),
+    ]
+    marks = sorted(items, key=lambda m: (m.box[0], m.box[2], not m.drawn))
+    alone = _unpartnered(marks)
+    left, right = 0, len(marks)
+    trail: list[_Item] = []
+    lead: list[_Item] = []
+
+    def clear(mark: _Item, rest: Sequence[_Item], side: int) -> bool:
+        """`mark` is at the edge `side` (1 right, 0 left) of `rest` and the rules."""
+        boxes = [m.box for m in rest] + paint.rules
+        if not boxes:
+            return True
+        if side:
+            return mark.box[0] >= max(b[2] for b in boxes) - EDGE_OVERLAP_PT
+        return mark.box[2] <= min(b[0] for b in boxes) + EDGE_OVERLAP_PT
+
+    def rest_of(skip: int) -> list[_Item]:
+        return [m for i, m in enumerate(marks) if left <= i < right and i != skip]
+
+    def takes(mark: _Item, taken: Sequence[_Item]) -> bool:
+        """Is `mark` the sentence's: a bracket with no partner, or (drawn) a hyphen, once."""
+        if id(mark) in alone:
+            return True
+        return mark.drawn and mark.char in HYPHENS and not any(t.char in HYPHENS for t in taken)
+
+    while right - left > 1:
+        i = right - 1
+        mark = marks[i]
+        if not clear(mark, rest_of(i), 1):
+            break
+        if mark.char in SENTENCE_MARKS:
+            if (
+                not mark.drawn
+                or any(t.char in SENTENCE_MARKS for t in trail)
+                or (i > left and marks[i - 1].char in SENTENCE_MARKS)
+            ):
+                break  # one mark: a row of dots is no sentence mark
+        elif not takes(mark, trail):
+            break
+        trail.append(mark)
+        right -= 1
+    while right - left > 1:
+        mark = marks[left]
+        if not clear(mark, rest_of(left), 0) or not takes(mark, lead):
+            break
+        lead.append(mark)
+        left += 1
+    if not trail and not lead:
+        return None
+    taken = [*lead, *trail]
+    kept = marks[left:right]
+    everything = _union([*(m.box for m in marks), *paint.rules])
+    inside = _union([*(m.box for m in kept), *paint.rules])
+    old = inline.bbox
+    lo_x, hi_x = _trimmed(old[0], old[2], everything[0], everything[2], inside[0], inside[2])
+    lo_y, hi_y = _trimmed(old[1], old[3], everything[1], everything[3], inside[1], inside[3])
+    if hi_x <= lo_x or hi_y <= lo_y:
+        return None
+    box = _within(_formula_picture_box((lo_x, lo_y, hi_x, hi_y)), old)
+    typed_off = {id(m.source) for m in taken if not m.drawn}
+    for m in taken:  # a taken typed glyph in the box would be in the element's span
+        cx, cy = (m.box[0] + m.box[2]) / 2, (m.box[1] + m.box[3]) / 2
+        if not m.drawn and (
+            box[0] - 0.5 <= cx <= box[2] + 0.5 and box[1] - 0.5 <= cy <= box[3] + 0.5
+        ):
+            return None
+    return EdgeMarks(
+        lead="".join(m.char for m in lead),
+        trail="".join(m.char for m in reversed(trail)),
+        taken=frozenset(id(m.source) for m in taken if m.drawn),
+        box=box,
+        typed=frozenset(typed_off),
+        text=_clean("".join(c.styled for c in inline.typed if id(c) not in typed_off))
+        if typed_off
+        else None,
+    )
+
+
+def _trimmed(
+    old_lo: float, old_hi: float, all_lo: float, all_hi: float, lo: float, hi: float
+) -> tuple[float, float]:
+    """One axis of the box once marks are taken off: a side with no mark taken keeps the
+    element's edge, and a side that had one sits as far from the ink that is left as the box
+    stood from all of it, but never inside that ink (a box can end short of a mark's ink)."""
+    new_lo = old_lo if lo - all_lo < 1e-6 else lo - max(all_lo - old_lo, 0.0)
+    new_hi = old_hi if all_hi - hi < 1e-6 else hi + max(old_hi - all_hi, 0.0)
+    return new_lo, new_hi
+
+
+def _within(box: BBox, outer: BBox) -> BBox:
+    """`box` moved, not resized, back inside `outer` where growing it to the least size of a
+    picture pushed it out: it then holds the glyphs the element's box held, and no others."""
+    dx = max(0.0, outer[0] - box[0]) or min(0.0, outer[2] - box[2])
+    dy = max(0.0, outer[1] - box[1]) or min(0.0, outer[3] - box[3])
+    if box[2] - box[0] > outer[2] - outer[0]:
+        dx = 0.0
+    if box[3] - box[1] > outer[3] - outer[1]:
+        dy = 0.0
+    return (box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
 
 
 def count(elements: Iterable[Element]) -> OutlineCounts:

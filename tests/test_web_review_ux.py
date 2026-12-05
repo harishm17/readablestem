@@ -315,6 +315,71 @@ def test_the_edit_checks_are_the_equation_steps_own():
         ], latex
 
 
+def test_an_edit_that_changes_a_mark_the_pdf_draws_is_a_meaning_level_difference():
+    """A formula drawn as outlines (`x|y`, every mark named by the decode) is exact: a reviewer's
+    edit that drops the bar or puts a comma for it fails `equation.drawn_marks` as the step's own
+    reading does, and needs "Use my edit anyway"."""
+    from readablestem.core.types import (
+        Element,
+        EquationFix,
+        Fix,
+        GlyphContext,
+        Kind,
+        OutlineDecode,
+        OutlineMark,
+        Status,
+        drawn_code,
+    )
+    from readablestem.pipeline import equation_step
+    from readablestem.pipeline.layout import outline_table
+    from readablestem.pipeline.validate import safe_latex_to_mathml
+    from readablestem.web.edit_check import check_equation_edit, evaluate
+
+    table = outline_table.classes()
+    drawn = [
+        next(c for c in table if c.canon == char and c.style == style)
+        for char, style in (("x", "italic"), ("|", "upright"), ("y", "italic"))
+    ]
+    glyphs = GlyphContext(
+        span=GlyphContext.encode([("x", "italic"), ("|", "upright"), ("y", "italic")]),
+        drawn="".join(drawn_code(c.id) for c in drawn),
+    )
+    outline = OutlineDecode(
+        marks=[
+            OutlineMark(char=c.canon, cls=c.id, style="-", seq=i, box=(i * 5.0, 0, i * 5.0 + 4, 8))
+            for i, c in enumerate(drawn)
+        ],
+        complete=True,
+    )
+    element = Element(
+        id="p1-e1", kind=Kind.EQUATION, page=0, bbox=(0, 0, 15, 8), order=0, text="x|y",
+        display="inline", glyphs=glyphs, outline=outline,
+    )  # fmt: skip
+    assert equation_step.is_decoded(element)
+    stored = r"x\mid y"
+    fix = Fix(
+        element_id="p1-e1",
+        kind=Kind.EQUATION,
+        status=Status.NEEDS_REVIEW,
+        equation=EquationFix(
+            latex=stored, mathml=safe_latex_to_mathml(stored, "inline"), speech="", display="inline"
+        ),
+    )
+    assert not check_equation_edit(element, fix, r"x \vert y").failed
+    for edited in ("xy", "x,y"):
+        found = check_equation_edit(element, fix, edited)
+        assert {c.code for c in found.failed} == {"mark_mismatch"}, edited
+        assert len(found.meaning) == 1, edited
+        # the same checks, codes and MathML as the step's own evaluation of that reading
+        mathml, _, checks = evaluate(edited, "inline", element)
+        output = equation_step.EquationOutput(is_equation=True, latex=edited, confidence=1.0)
+        step = equation_step._evaluate(output, [], element, "inline")
+        assert mathml == step.mathml
+        assert [(c.name, c.passed, c.code) for c in checks] == [
+            (c.name, c.passed, c.code) for c in step.checks
+        ]
+
+
 # --------------------------------------------------------------------------- live check
 
 

@@ -54,6 +54,19 @@ HYPHENS = "-\u2010"
 # minus sign, which are punctuation or an operator when a line ends with them.
 FIXED_HYPHENS = "\u2011\ufe63\uff0d"
 MIN_PIECE = 2  # the word list holds words of two letters or more
+# What may follow a hyphen after a space and leave the hyphen the word before's own: "pre- and
+# post-", "x- or y-intercepts" (a suspended hyphen).
+SUSPENDED = frozenset({"and", "or", "nor", "to", "through"})
+
+
+def compound_after_formula(after: str) -> bool:
+    """Does `after`, the text that follows the hyphen written right after an inline formula
+    ("x-" then "intercept", "n-" then "sheeted"), continue the compound? The formula is the
+    piece before the hyphen, like the single letter of rule 1 below, so the hyphen stays and no
+    blank follows, unless the next word is a conjunction after a suspended hyphen ("x- and
+    y-intercepts") or nothing follows."""
+    first = after.split(maxsplit=1)[:1]
+    return bool(first) and first[0].strip(".,;:").lower() not in SUSPENDED
 
 
 @lru_cache(maxsize=1)

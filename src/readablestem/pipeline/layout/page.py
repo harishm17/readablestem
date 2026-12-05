@@ -83,6 +83,7 @@ from readablestem.pipeline.layout.figures import (
     _pad,
     _page_furniture,
     _panels,
+    _prose_in,
     _raster_figures,
     _RightEdges,
     _round_page,
@@ -90,6 +91,7 @@ from readablestem.pipeline.layout.figures import (
     _vector_figures,
     _within,
 )
+from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.furniture import (
     _box_zone,
     _clip_box,
@@ -639,7 +641,17 @@ def _page_blocks(
         index = _RowIndex([r for r in rows if not r.vertical])
         frames = [q.bbox for q in paths if q.frame and _page_furniture(q, page_rect)]
         found, marks = _leftover_drawings(
-            small, blocks, index, page_rect, margins, ink_sources, frames, covers, apart, aside
+            small,
+            blocks,
+            index,
+            page_rect,
+            margins,
+            ink_sources,
+            frames,
+            covers,
+            apart,
+            aside,
+            document=document,
         )
         if source is not None and aside:
             _note_ink(source, aside, index)
@@ -1210,6 +1222,8 @@ def _leftover_drawings(
     covers: Sequence[tuple[float, float]] = (),
     apart: Collection[int] = frozenset(),
     aside: list[tuple[str, Sequence[_Path]]] | None = None,
+    *,
+    document: _Document,
 ) -> tuple[list[_Block], list[BBox]]:
     """A typed page's drawings too small to be figures (`_vector_figures`' `small_out`)
     that no block holds: before, dropped with nothing to say so (the silent-loss sweep,
@@ -1334,20 +1348,26 @@ def _leftover_drawings(
             figures.append(_Block(Kind.FIGURE, box, reasons=reasons))
     # Maths drawn as outlines in a line of text that was not read in it: an equation for the
     # equation step, which says so when no model reads it, so that a "Solve ." is never
-    # all there is. Formulas within FORMULA_GAP of each other are one.
+    # all there is. Formulas within FORMULA_GAP of each other are one, unless they stand on
+    # different lines of text (`formula_lines.lines_of`): nothing cuts them later.
+    has_prose = _prose_in(document)
     for group in _cluster([box for box, _ in unread], FORMULA_GAP):
-        members = [p for i in group for p in unread[i][1]]
-        reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({len(members)} paths)"]
-        box = _formula_picture_box(_union(unread[i][0] for i in group))
-        figures.append(
-            _Block(
-                Kind.EQUATION,
-                box,
-                text=None,
-                reasons=reasons,
-                pictures=(_Figure(box, paths=len(members), members=members),),
+        formula = [p for i in group for p in unread[i][1]]
+        near = index.near(min(unread[i][0][1] for i in group), max(unread[i][0][3] for i in group))
+        lines = lines_of(formula, near, has_prose)
+        for members in lines:
+            reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({len(members)} paths)"]
+            whole = _union(unread[i][0] for i in group) if len(lines) == 1 else None
+            box = _formula_picture_box(whole or _union(p.bbox for p in members))
+            figures.append(
+                _Block(
+                    Kind.EQUATION,
+                    box,
+                    text=None,
+                    reasons=reasons,
+                    pictures=(_Figure(box, paths=len(members), members=members),),
+                )
             )
-        )
     return figures, marks
 
 

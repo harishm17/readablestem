@@ -24,6 +24,8 @@ _FIXED = {
     "OMP_NUM_THREADS": "1",
     "MKL_NUM_THREADS": "1",
     "MALLOC_ARENA_MAX": "2",
+    # ONNX Runtime's usage telemetry to Microsoft, on by default (readablestem/__init__.py).
+    "ORT_DISABLE_TELEMETRY": "1",
 }
 
 
