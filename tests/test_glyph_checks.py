@@ -708,23 +708,27 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
     ]  # fmt: skip
     assert [(d, y) for d, y, _ in equations(0, fraction)] == [("inline", 8)]
 
-    # Lines that each have a fraction of their own stay lines: the bar of the lower line has its
-    # own numerator and denominator, and the ink of the line above it is more than a numerator's
-    # clearance away. (Three numbered exercises, 24 pt apart, the fraction's parts in the band of
-    # its line.)
-    doc = pymupdf.open()
-    page = doc.new_page(width=PAGE_W, height=PAGE_H)
-    page.insert_text((72, 80), "Evaluate each limit.", fontsize=11, fontname="helv")
-    for n in range(3):
-        page.insert_text((72, 120 + 24 * n), f"{n + 7}.", fontsize=11, fontname="helv")
-        top, bottom = [("a", IT), ("+", UP), ("b", IT)], [("c", IT), ("−", UP), ("2", UP)]
-        stacked = ("frac", top, bottom, 3.4, 5.0, 1.0)
-        draw_marks(page, 100, 120 + 24 * n, [("x", IT), ("=", UP), stacked])
-    page.insert_text((72, 300), "The paragraph below has words in it.", fontsize=11)
-    layout.release()
-    found = layout.analyze(doc.tobytes()).elements
-    layout.release()
-    assert len([e for e in found if e.kind is Kind.EQUATION]) == 3
+    # Numbered exercises that each hold a rule of their own stay lines: a rule joins two bands
+    # only through ink next to it that is a fraction's numerator or denominator. The ink of the
+    # line above is not (it is a line away, and its descenders may touch the bar of the next
+    # line's root), and neither is anything at a root's bar (a radical sign at its left end).
+    top, bottom = [("a", IT), ("+", UP), ("b", IT)], [("c", IT), ("−", UP), ("2", UP)]
+    rows = {
+        "fractions": (24, 3, [("x", IT), ("=", UP), ("frac", top, bottom, 3.4, 5.0, 1.0)]),
+        "roots": (16, 2, [("y", IT), (",", UP), ("y", IT), ("√", UP), ("over", "x", IT)]),
+    }
+    for pitch, count, marks in rows.values():
+        doc = pymupdf.open()
+        page = doc.new_page(width=PAGE_W, height=PAGE_H)
+        page.insert_text((72, 80), "Evaluate each.", fontsize=11, fontname="helv")
+        for n in range(count):
+            page.insert_text((72, 120 + pitch * n), f"{n + 7}.", fontsize=11, fontname="helv")
+            draw_marks(page, 100, 120 + pitch * n, marks)
+        page.insert_text((72, 300), "The paragraph below has words in it.", fontsize=11)
+        layout.release()
+        found = layout.analyze(doc.tobytes()).elements
+        layout.release()
+        assert len([e for e in found if e.kind is Kind.EQUATION]) == count
 
     # Item tags and equation numbers are told from a formula's own characters. Two displays that
     # each have an equation number of their own beside them are two equations; one number for the

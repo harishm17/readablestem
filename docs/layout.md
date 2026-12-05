@@ -2815,8 +2815,10 @@ math by the document's evidence; the equation step's own tiers then decide it.
   as the bar of an inline fraction does beside `x =`. The ink must be the other band's and
   within `RULE_REACH` (0.75) ems of the bar: a rule of the lower band is joined to the upper band
   by ink of the upper band directly over it, a rule of the upper band to the lower by ink of the
-  lower directly under it, and the ink of a rule's own band, or of the line above a fraction's
-  bar, says nothing (the first version of this test took any ink above or below the bar, and
+  lower directly under it, and a fraction has ink on both sides of its bar; a root's bar (a
+  radical sign, a mark the outline table says is `√`, ends at its left end: `_roots`) is no
+  fraction bar, and the ink of a rule's own band, or of the line above a fraction's bar, says
+  nothing (the first version of this test took any ink above or below the bar, and
   joined a column of numbered exercises that each hold a fraction into one picture: 10 equations
   of one page of calculus_volume_1 into 3). (Until step 4i only a rule band of its own
   counted, so a display-style fraction among words, its numerator an em or more above the line,

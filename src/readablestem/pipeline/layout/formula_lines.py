@@ -35,11 +35,12 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
   numerator, ink below it its denominator, whether or not the rule shares a band with other ink
   (the bar of an inline fraction stands beside `x =`, in the band of the line's own text). The
   ink of the rule's own band says nothing (a line's own fraction has its numerator and
-  denominator in its band), and nor does the ink of a line a line away: the next exercise's
-  fraction is not joined to the one above it. A numerator one em or more above the line's
-  baseline (a display-style fraction, a sum with its limit under it) and the line's words are
-  then one formula, and a fraction alone on its line is the special case in which the rule is a
-  band of its own.
+  denominator in its band), nor does the ink of a line a line away (the next exercise's
+  fraction is not joined to the one above it), and a root's bar is no fraction bar (a radical
+  sign at its left end): the line above may touch it, and a fraction has ink on both sides. A
+  numerator one em or more above the line's baseline (a display-style fraction, a sum with its
+  limit under it) and the line's words are then one formula, and a fraction alone on its line is
+  the special case in which the rule is a band of its own.
 
 Lines that are the same text stay together, and each boundary between two consecutive lines
 is decided on its own (`_kept_together`): it is a cut when either line has words beside it (an
@@ -174,34 +175,67 @@ def _on_a_bar(bands: Sequence[_Band], i: int) -> bool:
     return any(0 <= k < len(bands) and bands[k].rule for k in (i - 1, i + 1))
 
 
-def _ruled(above: _Band, below: _Band, bars: Sequence[_Path]) -> bool:
-    """Does a thin rule join the two bands: it lies between their baselines, and ink of the band
-    the rule is not in stands next to it on the side that faces that band? A rule of `below` is
-    joined to `above` by ink of `above` directly over it (its numerator), a rule of `above` to
-    `below` by ink of `below` directly under it (its denominator), and a rule that is a band of
-    its own to either. The ink is above or below the rule's own thickness, overlaps it sideways
-    and is within `RULE_REACH` ems of it. The ink of a rule's own band says nothing: the next
-    line's own fraction has its numerator and denominator in its own band, and the line above is
-    a line away from its bar."""
+def _ruled(above: _Band, below: _Band, bars: Sequence[_Path], paths: Sequence[_Path]) -> bool:
+    """Does a thin rule join the two bands: it lies between their baselines, it is the bar of a
+    fraction, and ink of the band it is not in is that fraction's numerator or denominator? A
+    rule of `below` is joined to `above` by ink of `above` directly over it (its numerator), a
+    rule of `above` to `below` by ink of `below` directly under it (its denominator), and a rule
+    that is a band of its own to either. The ink is above or below the rule's own thickness,
+    overlaps it sideways and is within `RULE_REACH` ems of it; a fraction has ink on both sides
+    of its bar, and a root's bar (a radical sign at its left end) is not one. The ink of a
+    rule's own band says nothing: the next line's own fraction has its numerator and
+    denominator in its own band, and the line above is a line away from its bar. `paths` are the
+    marks of the whole group: the other side of the bar may be in a band of its own."""
     if above.base is None or below.base is None:
         return False
     reach = RULE_REACH * max(above.em or 0.0, below.em or 0.0)
+    ink = [p for p in paths if p.bbox[3] - p.bbox[1] > RULE_THICKNESS]
     for bar in bars:
         if not above.base < (bar.bbox[1] + bar.bbox[3]) / 2 < below.base:
             continue
-        owned_by_above = any(p is bar for p in above.paths)
-        owned_by_below = any(p is bar for p in below.paths)
-        over = not owned_by_above and any(
-            p.bbox[3] <= bar.bbox[3] and bar.bbox[1] - p.bbox[3] <= reach and _across(p, bar)
-            for p in above.paths
+        if _roots(bar, ink, reach):
+            continue
+        over = [p for p in above.paths if _next_to(p, bar, reach, up=True)]
+        under = [p for p in below.paths if _next_to(p, bar, reach, up=False)]
+        joined_by_over = (
+            over and not _owns(above, bar) and any(_next_to(p, bar, reach, up=False) for p in ink)
         )
-        under = not owned_by_below and any(
-            p.bbox[1] >= bar.bbox[1] and p.bbox[1] - bar.bbox[3] <= reach and _across(p, bar)
-            for p in below.paths
+        joined_by_under = (
+            under and not _owns(below, bar) and any(_next_to(p, bar, reach, up=True) for p in ink)
         )
-        if over or under:
+        if joined_by_over or joined_by_under:
             return True
     return False
+
+
+def _owns(band: _Band, bar: _Path) -> bool:
+    return any(p is bar for p in band.paths)
+
+
+def _next_to(path: _Path, bar: _Path, reach: float, *, up: bool) -> bool:
+    """Is `path` over (`up`) or under the bar, overlapping it sideways, within `reach`?"""
+    if path is bar or not _across(path, bar):
+        return False
+    if up:
+        return path.bbox[3] <= bar.bbox[3] and bar.bbox[1] - path.bbox[3] <= reach
+    return path.bbox[1] >= bar.bbox[1] and path.bbox[1] - bar.bbox[3] <= reach
+
+
+def _roots(bar: _Path, ink: Sequence[_Path], reach: float) -> bool:
+    """Is the bar a root's bar: a radical sign (a mark the outline table says is `√`) ends at its
+    left end, standing across it?"""
+    table = outline_table.load()
+    return any(
+        p.bbox[0] < bar.bbox[0] <= p.bbox[2] + reach / 3
+        and p.bbox[1] <= bar.bbox[3]
+        and p.bbox[3] >= bar.bbox[1]
+        and any(
+            table.classes[c].canon == "\u221a"
+            for mark in p.marks
+            for c in getattr(mark, "classes", None) or ()
+        )
+        for p in ink
+    )
 
 
 def _across(path: _Path, bar: _Path) -> bool:
@@ -216,6 +250,7 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
     if not ems:
         return [list(bands)]
     bars = [bar for b in bands for bar in b.bars]
+    paths = [p for b in bands for p in b.paths]
     text = [
         i
         for i, b in enumerate(bands)
@@ -230,7 +265,7 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
             and below.base is not None
             and below.base - above.base >= LINE_EM * max(above.em or 0.0, below.em or 0.0)
         )
-        if apart and not _ruled(above, below, bars):
+        if apart and not _ruled(above, below, bars, paths):
             # The bands between (a script, a dot) go with the text band nearer to them.
             up = [b for b in between if b.y0 - above.y1 <= below.y0 - b.y1]
             lines[-1].extend(up)
