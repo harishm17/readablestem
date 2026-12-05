@@ -49,17 +49,24 @@ whole display, beside one line or centred between them, cuts nothing). Otherwise
 are the same text and stay one formula: the steps of a worked derivation under a sentence, an
 aligned display with one number, the second line of an exercise's formula that wraps with no
 marker of its own.
+
+A line of ink is cut once more where a word of the page's text stands between its marks
+(`_split_at_words`, `Prose.words`: typed characters that are no part of a formula,
+`apart.set_apart`): the ink of "f(x) for all x" with its words typed is two formulas, and the
+picture of each holds only its own marks.
 """
 
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from readablestem.core.types import BBox
 from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.layout.drawings import RULE_THICKNESS, is_equation_number
+from readablestem.pipeline.layout.glyphs import _Char
 from readablestem.pipeline.layout.lists import is_item_tag
 from readablestem.pipeline.layout.shared import _Path, _Row
 
@@ -79,6 +86,16 @@ STRAY_EM = 0.3
 # for a raster picture); a list marker is at the line's left within MARKER_REACH row sizes.
 BESIDE_COVER = 0.6
 MARKER_REACH = 3.0
+
+
+class Prose(Protocol):
+    """What the page's text says about a row (`figures._Prose`): `row` holds a word, not only
+    maths (the call); `words(row)` are its typed characters that are no part of a formula
+    (`apart.set_apart`)."""
+
+    def __call__(self, row: _Row) -> bool: ...
+
+    def words(self, row: _Row) -> Sequence[_Char]: ...
 
 
 @dataclass(slots=True)
@@ -257,7 +274,7 @@ def _numbered(box: BBox, row: _Row) -> bool:
     return _alongside(box, row) and is_equation_number(_ink(row)) and row.x0 >= box[2] - 2
 
 
-def _words_beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
+def _words_beside(box: BBox, row: _Row, has_prose: Prose) -> bool:
     """Is `row` words standing beside the ink in `box`, within a row size of it sideways?"""
     return (
         _alongside(box, row)
@@ -266,14 +283,14 @@ def _words_beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bo
     )
 
 
-def _beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
+def _beside(box: BBox, row: _Row, has_prose: Prose) -> bool:
     """Does `row` say that the ink in `box` is part of its own text: words beside it on its
     line, or a list marker or exercise number at its left?"""
     return _item_marker(box, row) or _words_beside(box, row, has_prose)
 
 
 def _lines_by_rows(
-    bands: Sequence[_Band], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+    bands: Sequence[_Band], rows: Sequence[_Row], has_prose: Prose
 ) -> list[list[_Band]]:
     """`bands` grouped by the row of text each stands beside (`_beside`, the row it overlaps
     most); a band beside no row goes with the one before it."""
@@ -301,14 +318,50 @@ def _ink(row: _Row) -> str:
     return "".join(c.c for c in row.ink)
 
 
-def lines_of(
-    paths: Sequence[_Path], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
-) -> list[list[_Path]]:
+def lines_of(paths: Sequence[_Path], rows: Sequence[_Row], has_prose: Prose) -> list[list[_Path]]:
     """`paths`, the marks of formulas drawn as outlines, as one list to a formula, top to
-    bottom: the lines of text they stand on, each boundary between two lines cut only when the
-    rows near them (`rows`) say the lines are different text (see the module's text); `[paths]`
-    when they stand on one line. A path is never split: one that reaches across two lines keeps
-    them in one band."""
+    bottom and left to right: the lines of text they stand on, each boundary between two lines
+    cut only when the rows near them (`rows`) say the lines are different text (see the module's
+    text), and a line cut again where a word of the text stands between its ink
+    (`_split_at_words`); `[paths]` when they stand on one line with no word in it. A path is
+    never split: one that reaches across two lines keeps them in one band."""
+    return [
+        part
+        for formula in _ink_lines(paths, rows, has_prose)
+        for part in _split_at_words(formula, rows, has_prose)
+    ]
+
+
+def _split_at_words(
+    paths: Sequence[_Path], rows: Sequence[_Row], has_prose: Prose
+) -> list[list[_Path]]:
+    """`paths` cut wherever a word of the page's text (`Prose.words`: a typed character that is
+    no part of a formula) stands in a gap of their ink, on their line: the ink of "f(x) for all
+    x" with its words typed is two formulas, and the picture of each holds its own marks only. A
+    typed maths character in the gap (an equals sign) is no word and cuts nothing; nor is a
+    word under a mark that reaches across it (a radical's bar)."""
+    box = _box_of(paths)
+    centres = sorted(
+        (c.x0 + c.x1) / 2
+        for r in rows
+        if _alongside(box, r)
+        for c in has_prose.words(r)
+        if box[0] < (c.x0 + c.x1) / 2 < box[2] and box[1] <= (c.y0 + c.y1) / 2 <= box[3]
+    )
+    if not centres:
+        return [list(paths)]
+    parts: list[list[_Path]] = []
+    reach = float("-inf")
+    for path in sorted(paths, key=lambda p: p.bbox[0]):
+        if not parts or (path.bbox[0] > reach and any(reach < x < path.bbox[0] for x in centres)):
+            parts.append([])
+        parts[-1].append(path)
+        reach = max(reach, path.bbox[2])
+    return parts
+
+
+def _ink_lines(paths: Sequence[_Path], rows: Sequence[_Row], has_prose: Prose) -> list[list[_Path]]:
+    """The formulas of `paths` by line (`lines_of` without the cut at words)."""
     bands = _bands(paths)
     if len(bands) < 2:
         return [list(paths)]
@@ -335,7 +388,7 @@ def _box_of(paths: Sequence[_Path]) -> BBox:
 
 
 def _kept_together(
-    lines: Sequence[Sequence[_Band]], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+    lines: Sequence[Sequence[_Band]], rows: Sequence[_Row], has_prose: Prose
 ) -> list[list[_Path]]:
     """The paths of `lines` as one list to a formula: two consecutive lines are cut when
     the rule above says they are different text, and are one list otherwise."""

@@ -11,7 +11,7 @@ import re
 import statistics
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from itertools import combinations, pairwise
 from typing import Any, cast
 
@@ -22,6 +22,7 @@ from readablestem.core.captions import FIGURE_CAPTION as CAPTION
 from readablestem.core.types import BBox
 from readablestem.pipeline import baseline_rules, equation_images
 from readablestem.pipeline.layout import entries
+from readablestem.pipeline.layout.apart import set_apart
 from readablestem.pipeline.layout.context import LayoutError, _Document
 from readablestem.pipeline.layout.drawings import (
     FORMULA_GAP,
@@ -34,7 +35,7 @@ from readablestem.pipeline.layout.drawings import (
     _text_ink,
 )
 from readablestem.pipeline.layout.formula_lines import lines_of
-from readablestem.pipeline.layout.glyphs import _union
+from readablestem.pipeline.layout.glyphs import _Char, _union
 from readablestem.pipeline.layout.shared import (
     _MATH_WORDS,
     _area,
@@ -799,27 +800,16 @@ def _inline_formulas(
         return []
     row_prose = _prose_in(document)
 
-    infos: dict[int, _CharInfo] = {}
-
     def has_prose(box: BBox) -> bool:
-        """A character of the page's own text in the box that is not maths: a word between two
-        formulas. The maths characters of the row (an equals sign, a bracket) are part of the
-        formula the outlines make, and `_equation_pictures` takes them in with it."""
-        for r in index.near(box[1], box[3]):
-            info = None
-            for i, c in enumerate(r.chars):
-                if (
-                    c.blank
-                    or c.font == "image"
-                    or not box[0] <= (c.x0 + c.x1) / 2 <= box[2]
-                    or not box[1] <= (c.y0 + c.y1) / 2 <= box[3]
-                ):
-                    continue
-                if info is None:
-                    info = infos.setdefault(id(r), _CharInfo.of(r, document=document))
-                if not info.mathy(i):
-                    return True
-        return False
+        """A character of the page's own text in the box that is no part of a formula
+        (`apart.set_apart`): a word between two formulas. The maths characters of the row (an
+        equals sign, a bracket) are part of the formula the outlines make, and
+        `_equation_pictures` takes them in with it."""
+        return any(
+            box[0] <= (c.x0 + c.x1) / 2 <= box[2] and box[1] <= (c.y0 + c.y1) / 2 <= box[3]
+            for r in index.near(box[1], box[3])
+            for c in row_prose.words(r)
+        )
 
     figures = []
     for group in _cluster([box for box, _ in marks], FORMULA_GAP):
@@ -842,17 +832,37 @@ def _inline_formulas(
     return figures
 
 
-def _prose_in(document: _Document) -> Callable[[_Row], bool]:
-    """Does a row hold a word of the page's own text (`_prose_words`), not only maths? Each row
-    is asked once."""
-    asked: dict[int, tuple[_Row, bool]] = {}  # the row is kept so its id stays its own
+class _Prose:
+    """What the page's own text says about a row, asked once of each (`formula_lines.Prose`):
+    whether it holds a word (`_prose_words`), not only maths, and which of its typed characters
+    are no part of a formula (`apart.set_apart`: the words, the item tags, the one-letter words
+    of a sentence)."""
 
-    def has_prose(row: _Row) -> bool:
-        if id(row) not in asked:
-            asked[id(row)] = (row, _prose_words(row, _CharInfo.of(row, document=document)) >= 1)
-        return asked[id(row)][1]
+    def __init__(self, document: _Document) -> None:
+        self._document = document
+        # the row is kept so its id stays its own
+        self._asked: dict[int, tuple[_Row, bool, list[_Char]]] = {}
 
-    return has_prose
+    def _about(self, row: _Row) -> tuple[_Row, bool, list[_Char]]:
+        if id(row) not in self._asked:
+            info = _CharInfo.of(row, document=self._document)
+            words = [
+                row.chars[k]
+                for k in sorted(set_apart(row, info, 0, len(row.chars)))
+                if not row.chars[k].blank and row.chars[k].font != "image"
+            ]
+            self._asked[id(row)] = (row, _prose_words(row, info) >= 1, words)
+        return self._asked[id(row)]
+
+    def __call__(self, row: _Row) -> bool:
+        return self._about(row)[1]
+
+    def words(self, row: _Row) -> list[_Char]:
+        return self._about(row)[2]
+
+
+def _prose_in(document: _Document) -> _Prose:
+    return _Prose(document)
 
 
 def _formula_picture_box(box: BBox) -> BBox:

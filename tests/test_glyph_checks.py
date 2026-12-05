@@ -742,3 +742,21 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
     assert [e.text for e in found if e.kind is Kind.EQUATION] == [None, None]
     sentence = next(e.text for e in found if e.kind is Kind.PARAGRAPH) or ""
     assert sentence.startswith("Find the field: (a) ⟦")
+
+    # Typed words are never part of a formula's span: a sentence's "A" (the article, one letter
+    # long and followed by a word) after a drawn symbol stays in the sentence, and the symbol's
+    # box holds its own ink.
+    doc = pymupdf.open()
+    page = doc.new_page(width=PAGE_W, height=PAGE_H)
+    page.insert_text((72, 100), "the object over a time interval", fontsize=11, fontname="helv")
+    lead = pymupdf.get_text_length("the object over a time interval ", fontname="helv", fontsize=11)
+    end = draw_marks(page, 72 + lead, 100, [("k", IT)])
+    page.insert_text((end + 2.2, 100), "A calculator is used", fontsize=11, fontname="helv")
+    end = draw_marks(page, end + 130, 100, [("y", IT), ("+", UP), ("3", UP)])
+    page.insert_text((72, 160), "The paragraph below has words in it.", fontsize=11)
+    layout.release()
+    found = layout.analyze(doc.tobytes()).elements
+    layout.release()
+    sentence = next(e.text for e in found if e.kind is Kind.PARAGRAPH) or ""
+    assert " A calculator is used " in sentence
+    assert min(e.bbox[2] - e.bbox[0] for e in found if e.kind is Kind.EQUATION) < 8

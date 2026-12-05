@@ -22,8 +22,9 @@ from readablestem.pipeline import equation_images, hyphens, say_once, script_mar
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
+from readablestem.pipeline.layout.apart import MATHS_DASHES, NUMBER_GAP, set_apart
 from readablestem.pipeline.layout.context import _PLAIN, _Document
-from readablestem.pipeline.layout.drawings import _OPENING_BRACES
+from readablestem.pipeline.layout.drawings import _OPENING_BRACES, FORMULA_GAP
 from readablestem.pipeline.layout.figures import (
     CAPTION,
     CODE_MIN_GLYPHS,
@@ -47,7 +48,6 @@ from readablestem.pipeline.layout.lists import (
     MARKER_ALIGN,
     MAX_MARKER_GAP,
     _ordered_marker,
-    is_item_tag,
     lead_blank,
     marker_readings,
 )
@@ -3299,90 +3299,6 @@ def _gap_after(chars: list[_Char], start: int, end: int) -> bool:
     return nxt.c not in _NO_SPACE_BEFORE and nxt.x0 - right >= SPACE_AFTER_SCRIPT * nxt.size
 
 
-def _prose_letters(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
-    """The characters of `row[start:end]` that are letters of a word of the page's text: a run
-    of two letters or more that is not set in a maths font (all italic) or in a script, and is
-    not a function name written as one (lower case, `sin`, `lim`). "Max's weight" is a word:
-    the function is `max`."""
-    found: set[int] = set()
-    i = start
-    while i < end:
-        if info.classes[i] != "L" or info.script[i]:
-            i += 1
-            continue
-        j = i
-        while j < end and info.classes[j] == "L" and not info.script[j]:
-            j += 1
-        letters = row.chars[i:j]
-        word = "".join(c.c for c in letters)
-        named = info.maths_words[i] and word == word.lower()
-        if len(letters) >= 2 and not all(c.italic for c in letters) and not named:
-            found.update(range(i, j))
-        i = j
-    return found
-
-
-NUMBER_GAP = 0.3  # a typed number this far (x its size) after an operand is a word of its own
-_MATHS_DASHES = frozenset("\N{EN DASH}\N{MINUS SIGN}-")
-
-
-def _row_colour(row: _Row) -> int:
-    """The colour most of a row's typed characters are set in: the colour of the page's text
-    (black on all but a handful of pages), lowest when two colours tie."""
-    counts = Counter(c.colour for c in row.chars if not c.blank and c.font != "image")
-    top = max(counts.values(), default=0)
-    return min((colour for colour, n in counts.items() if n == top), default=0)
-
-
-def _set_apart(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
-    """The characters of `row[start:end]` that are no part of a formula in the row's pictures:
-    the letters of a word of the page's text (`_prose_letters`); a word of one colour that is not
-    the colour of the row's text, which is a link or a reference ("151" in blue); and a number
-    standing a word space after an operand ("a 151": the page's own reference), where a number in
-    a formula follows an operator or touches what it multiplies."""
-    found = _prose_letters(row, info, start, end)
-    text = _row_colour(row)
-    i = start
-    while i < end:
-        if row.chars[i].blank or row.chars[i].c == PICTURE_CHAR:
-            i += 1
-            continue
-        j = i  # a word: up to a blank or a picture
-        while j < end and not row.chars[j].blank and row.chars[j].c != PICTURE_CHAR:
-            j += 1
-        word = row.chars[i:j]
-        if all(c.colour != text for c in word):
-            found.update(range(i, j))
-        before = next((k for k in range(i - 1, -1, -1) if not row.chars[k].blank), None)
-        number = all(info.classes[k] == "D" and not info.script[k] for k in range(i, j))
-        if (
-            number
-            and before is not None
-            and (info.classes[before] in "LDM" or row.chars[before].c in ")]}")
-            and row.chars[i].x0 - row.chars[before].x1 >= NUMBER_GAP * row.chars[i].size
-        ):
-            found.update(range(i, j))
-        if _is_text_tag(row, info, i, j, before):
-            found.update(range(i, j))
-        i = j
-    return found
-
-
-def _is_text_tag(row: _Row, info: _CharInfo, i: int, j: int, before: int | None) -> bool:
-    """Is `row[i:j]`, a word, an item tag of the page's text ("(a)", "c)", "2.": `is_item_tag`,
-    the list code's recogniser) and not an operand of a formula? It is the text's when it opens
-    the line or stands a word space after what is not an operator: after a word or a sentence
-    mark ("field: (a)", "and (b)"), or after a picture (a formula the sentence ended with).
-    After an operator or touching its left neighbour it is an operand ("x = (a)", "f(x)")."""
-    if not is_item_tag("".join(c.c for c in row.chars[i:j])):
-        return False
-    if before is None:
-        return True
-    prev, first = row.chars[before], row.chars[i]
-    word_space = first.x0 - prev.x1 >= NUMBER_GAP * first.size or before < i - 1
-    return word_space and info.classes[before] != "O" and prev.c not in _MATHS_DASHES
-
-
 def _reach(
     row: _Row, info: _CharInfo, taken: Set[int], start: int, end: int, floor: int
 ) -> tuple[int, int]:
@@ -3397,7 +3313,7 @@ def _reach(
     added = {-1: start, 1: end}
     for step in (-1, 1):
         last = start if step < 0 else end - 1  # the nearest character taken
-        after_operator = info.classes[last] == "O" or chars[last].c in _MATHS_DASHES
+        after_operator = info.classes[last] == "O" or chars[last].c in MATHS_DASHES
         k = last + step
         while floor <= k < len(chars):
             skipped = False
@@ -3414,7 +3330,7 @@ def _reach(
             beyond_mathy = (
                 floor <= beyond < len(chars) and beyond not in taken and info.mathy(beyond)
             )
-            if c.c in _MATHS_DASHES:
+            if c.c in MATHS_DASHES:
                 ok = beyond_mathy
                 operator = True
             elif kind == "O":
@@ -3457,7 +3373,7 @@ def _with_stretches(
 ) -> list[tuple[int, int, list[str]]]:
     """The maths runs of a row with its pictures in them: a stretch of a line made of pictures
     (outlines or images) and the row's own maths characters is one inline equation, whose
-    reason is the picture's. A stretch stops at what is no part of a formula (`_set_apart`: a
+    reason is the picture's. A stretch stops at what is no part of a formula (`apart.set_apart`: a
     word of the page's text, a link, a reference number): a run that took one in ("= Max" before
     "'s weight") is cut there, and what it held that is no picture stays a run of its own. It
     takes the typed maths characters on both sides of its pictures (`_reach`), so no part of
@@ -3468,11 +3384,20 @@ def _with_stretches(
         return sorted(runs)
     holding = [run for run in runs if any(run[0] <= i < run[1] for i in pictured)]
     taken = {i for a, b, _ in holding for i in range(a, b)}
-    apart = _set_apart(row, info, 0, len(row.chars))
+    apart = set_apart(row, info, 0, len(row.chars))
+    # Two pictures a gap of FORMULA_GAP or more apart, with nothing typed between, are two
+    # formulas: the drawings are clustered at that distance (`figures._inline_formulas`).
+    cuts = apart | {
+        k
+        for p, q in pairwise(pictured)
+        if all(row.chars[m].blank for m in range(p + 1, q))
+        and row.chars[q].x0 - row.chars[p].x1 >= FORMULA_GAP
+        for k in range(p + 1, q)
+    }
     cut: list[tuple[int, int, list[str]]] = []
     for a, b, reasons in holding:
         start = a
-        for end in [*sorted(i for i in apart if a <= i < b), b]:
+        for end in [*sorted(i for i in cuts if a <= i < b), b]:
             span = row.chars[start:end]
             while span and span[0].blank:
                 start, span = start + 1, span[1:]

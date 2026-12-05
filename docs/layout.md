@@ -2721,7 +2721,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   size) joins it, so the infinity after the outlines of "= ±∞" is part of its formula; rows of
   math the picture stands over, or touches on a line of its own, are part of the picture
   (`swallow`: the infinity the text layer keeps inside it). (4) **A stretch stops at a prose
-  word** (`blocks._prose_letters`): a run of two letters or more that is not italic and not a
+  word** (`apart.prose_letters`): a run of two letters or more that is not italic and not a
   function name written in lower case (the math words) ends the stretch, so "Max" in "= Max's
   weight" is a name and not `max`. The icon fix needed no icon rule; heading icons, feature-box
   icons, arrows and checkboxes are figures again.
@@ -2744,7 +2744,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   element holds keeps the page image. That page is kept as `unread_page` (8 kept pages in the 60
   documents, 7 before; the ledger skips it: 946 pages, 947 before). On pages with confirmed
   ink the same icon is a small figure, as before.
-- **Math drawn as outlines, second round** (`inline_runs._row_pieces`, `blocks._set_apart`,
+- **Math drawn as outlines, second round** (`inline_runs._row_pieces`, `apart.set_apart`,
   `blocks._reach`, `figures._framed`, wave 13): five faults found in the crops of 100 inline
   formulas drawn at random (93 read right; the faults were in the crops, not the readings).
   (1) **A picture belongs to one row.** A stretch, an inline picture or an outlined cluster is
@@ -2761,7 +2761,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   Crops of the 546 inline picture equations of the pool that span more than one row: 21 to 0
   (of 583 after: the cuts make more crops). The three glossary lines that were one crop are
   three crops in three paragraphs. (2) **A link or a reference number is prose**
-  (`_set_apart`): a stretch cannot hold a word whose characters are all in another color than
+  (`apart.set_apart`): a stretch cannot hold a word whose characters are all in another color than
   the row's own text (`_row_colour`), or a number that is a separate word after a gap of
   `NUMBER_GAP` (0.3) of the size behind an operand, a letter or a bracket ("a 151", the
   blue "151" of a cross reference). Stretches holding a differently colored character: 6 to 0,
@@ -2769,7 +2769,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   after a picture is found, the stretch grows over typed math characters on both sides (an
   operator, a dash only when a math character is beyond it, operands and brackets that touch
   or follow an operator), stops at a prose word, at another stretch and at the tag of an
-  item (`_set_apart`, `_is_text_tag`: a word that `lists.is_item_tag` reads as a tag is the
+  item (`apart.set_apart`, `apart.is_text_tag`: a word that `lists.is_item_tag` reads as a tag is the
   text's, at the start of a line or a word space after anything but an operator, whether it
   stands after a word ("and (b)"), a sentence mark ("field: (a)") or a picture; after an
   operator or touching its neighbour it is an operand, "x = (a)", "f(x)"; before review 77
@@ -2844,6 +2844,24 @@ math by the document's evidence; the equation step's own tiers then decide it.
   (step 4e-2) put back together 19 groups (51 display blocks) of the cut PDFs that the
   all-or-nothing cut had split into a display to a line, and changed nothing on layout-dev-1.
   Layout time of the seven OpenStax excerpts, two runs each: 66.0 s before, 66.5 s after (+0.7 %).
+- **A formula's span holds only the formula's own characters** (`layout/apart.py`,
+  `formula_lines._split_at_words`, wave 14, step 4i): the typed characters of a row that are no
+  part of a formula had three definitions, and the ink cut never used any. The stretches' `_set_apart`
+  (what a stretch must not take in), the non-maths characters `figures._inline_formulas` tested
+  a box for words, and the row's prose words were three readings of one question, so a word, an
+  item tag or the next sentence's first word could stand inside an inline formula's span or its
+  picture box. `apart.set_apart` is now the one answer (a word in another color than its row, a
+  reference number after a gap, an item tag: `lists.is_item_tag`, and an article, one of "a",
+  "A", "I" typed upright, a word of its own on a line of letters and followed by a blank and a
+  typed word), and `_with_stretches` (typed characters joined to pictures),
+  `figures._prose_in(...).words` (the box test of `_inline_formulas`, and the cut of
+  `lines_of`) read it. Two cuts follow from it: `lines_of` cuts a line of ink again where a
+  typed word stands in a gap between marks (`_split_at_words`; a typed maths character in the
+  gap is no word, and a word under a mark that reaches across it, a radical's bar, cuts
+  nothing), and `_with_stretches` does not join two pictures across a gap of `FORMULA_GAP` or
+  more with only blanks between them: "[a, t]" and "v_ave = ..." were one box. A picture of a
+  word inside a drawn formula (the "as" of an image) and a drawn colon are not typed words and
+  are left alone.
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
   net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
   tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.
