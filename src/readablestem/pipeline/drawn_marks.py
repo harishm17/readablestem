@@ -27,7 +27,9 @@ for one formula:
 - `∣` is `|`, and the parallel and double vertical line signs are two bars;
 - the ring operator `∘` and the degree sign `°` are one mark (a raised ring is how a TeX font
   draws `^\\circ`); `…` and `⋯` are one (`\\ldots`, `\\cdots`); ASCII `~` is the tilde operator
-  and `*` the asterisk operator;
+  and `*` the asterisk operator; the ordinal indicator `º` and the ring above `˚` are how some
+  fonts encode the degree sign; the n-ary sum and product signs (`∑`, `∏`) are the capital
+  letters Σ and Π the decode names for the same outline, which the symbol check compares;
 - arrows, and the shaft (a minus, a dash, an equals or the drawn bar) that touches one, are left
   out on both sides: the signs check compares arrows, and TeX draws a long arrow as a shaft and a
   head where MathML writes one character; the box-drawing double rule `═` the decode names for a
@@ -72,6 +74,10 @@ _FOLD: dict[str, str] = {
     "~": "∼",
     "*": "∗",
     "═": "=",  # the decode's drawn double rule is the equals sign MathML writes
+    "º": "°",  # the ordinal indicator some fonts encode the degree sign as
+    "˚": "°",  # the ring above, the same
+    "∑": "Σ",  # the n-ary sum and product signs are the capital Greek letters their glyphs are
+    "∏": "Π",  # (a letter, which the symbol check compares; no mark)
 }
 # The characters only an accent is (the arrows are the signs check's).
 _ACCENTS = frozenset(c for c in (*ACCENT_CHARS, *OVER_ACCENT) if not c.isascii())
