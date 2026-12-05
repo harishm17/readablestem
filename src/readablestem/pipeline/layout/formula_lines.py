@@ -1,0 +1,182 @@
+"""The text lines of a group of formulas drawn as outlines, read from the ink itself.
+
+Outlined marks are grouped into formulas by distance alone (`figures._cluster` at
+`FORMULA_GAP`, 12 pt in both directions), and two lines of text are about 6 pt apart: the
+ink of formulas on different lines of text was one picture, and the reading took it for one
+formula, the words around it in the wrong order. `lines_of` is the one place that says which
+marks stand on which line, for every place that groups outlined marks (`figures._inline_formulas`
+and `_formulas_in_a_box`, `page._leftover_drawings`, `inline_runs._row_pieces`).
+
+A group's ink is merged into bands, one per run of marks whose paths overlap vertically. A
+tall mark (a bracket, a brace, a radical) across two lines merges them into one band. Then:
+
+- A *text band* is a band with an exact text scale (`_exact_em`): the outline decode matched
+  one of its marks to glyphs that all agree on height and bottom edge, so the mark's box gives
+  the size of the text it is set in and its baseline. Each band takes its largest exact scale,
+  because scripts are smaller than the text they belong to; it is a text band when that is
+  within SCALE_TOL of the largest scale in the group. A script is 70 % of its text or less (TeX
+  sets scripts at 70 %, scriptscripts at 50 %), so the limit under a sum or an index is no text
+  band, and a band with no exact mark at all (generic shapes, dots, nothing matched) says nothing
+  about its size and is none either. A band that is no text band never makes a line of its own:
+  it goes with the text band nearest to it.
+- Two consecutive text bands are on different lines when their baselines are at least one em
+  apart (the larger em of the two), and no thin rule alone (a fraction bar, an overline) stands
+  between them. Two lines of one paragraph are a leading apart, 1.2 em and more, and the parts of
+  one line (a subscript, a raised limit, an accent) sit less than an em from its baseline; the
+  numerator and the denominator that a bar separates stand a line apart and are one formula.
+
+Lines that are the same text stay together: they are cut only when something on the page
+says they are not, a line with words beside it (an inline formula belongs to the line it is
+in) or a list marker or exercise number at its left (a new item starts). A worked derivation
+alone on the page, or an aligned display of lines with neither, is one formula.
+"""
+
+from __future__ import annotations
+
+import itertools
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+from readablestem.core.types import BBox
+from readablestem.pipeline.layout import outline_table
+from readablestem.pipeline.layout.drawings import RULE_THICKNESS
+from readablestem.pipeline.layout.shared import _Path, _Row
+
+# A band is text of the group's size when its scale is at least this share of the largest scale
+# in the group. Scripts are 70 % or less, and the bands of one size measured on the labelled
+# OpenStax pages agree to within 1 %.
+SCALE_TOL = 0.15
+# The baselines of two lines are at least this many ems apart (the larger em of the two).
+LINE_EM = 1.0
+# A row stands beside a line of formula ink when it covers this share of its own height of the
+# line's vertical extent and is within a row size of it sideways (the test `_row_lanes` makes
+# for a raster picture); a list marker is at the line's left within MARKER_REACH row sizes.
+BESIDE_COVER = 0.6
+MARKER_REACH = 3.0
+# What a row that is only an exercise number reads, with the tag OpenStax prints after it
+# ("49.", "103.", "49. [T]": a technology exercise): the list code takes the number alone
+# (`display._EXERCISE_NUMBER`) and a tag makes it no lone number there.
+_NUMBER_ROW = re.compile(r"^\d{1,3}[.)](?:\[[A-Z]{1,3}\])?$")
+
+
+@dataclass(slots=True)
+class _Band:
+    """Paths whose vertical extents overlap."""
+
+    y0: float
+    y1: float
+    paths: list[_Path]
+    rule: bool = False  # nothing but thin bars
+    em: float | None = None  # the largest exact scale of its marks (points per em)
+    base: float = 0.0  # the baseline of the mark that fixes `em`
+
+
+def _exact_em(path: _Path) -> list[tuple[float, float]]:
+    """The (em, baseline) of each mark of `path` whose candidate glyphs agree on height and
+    bottom edge: em = 1000 x (box height / glyph height), baseline = box bottom - glyph bottom
+    x scale. Only an outline decode `Hit` (`outlines`) has candidate `classes`; a thin rule
+    or a contour that matched nothing has none. (`outlines` imports `figures`, which imports
+    this module, so the marks are told apart by that field and not by their class.)"""
+    table = outline_table.load()
+    found: list[tuple[float, float]] = []
+    for mark in path.marks:
+        classes = getattr(mark, "classes", None)
+        if not classes:
+            continue
+        metrics = outline_table.common_metrics([table.classes[c] for c in classes])
+        if metrics is None:
+            continue
+        height, bottom = metrics
+        scale = (mark.box[3] - mark.box[1]) / height
+        found.append((1000 * scale, mark.box[3] - bottom * scale))
+    return found
+
+
+def _bands(paths: Sequence[_Path]) -> list[_Band]:
+    bands: list[_Band] = []
+    for p in sorted(paths, key=lambda q: q.bbox[1]):
+        if bands and p.bbox[1] <= bands[-1].y1:
+            bands[-1].y1 = max(bands[-1].y1, p.bbox[3])
+            bands[-1].paths.append(p)
+        else:
+            bands.append(_Band(p.bbox[1], p.bbox[3], [p]))
+    for band in bands:
+        scales = [m for p in band.paths for m in _exact_em(p)]
+        if scales:
+            band.em, band.base = max(scales)
+        band.rule = not scales and all(p.bbox[3] - p.bbox[1] <= RULE_THICKNESS for p in band.paths)
+    return bands
+
+
+def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
+    """`bands` as one list to a line of text (see the module's text); one list when they are
+    one line."""
+    ems = [b.em for b in bands if b.em is not None]
+    if not ems:
+        return [list(bands)]
+    text = [
+        i for i, b in enumerate(bands) if b.em is not None and b.em >= (1 - SCALE_TOL) * max(ems)
+    ]
+    lines: list[list[_Band]] = [list(bands[: text[0] + 1])]
+    for i, j in itertools.pairwise(text):
+        above, below = bands[i], bands[j]
+        between = bands[i + 1 : j]
+        apart = below.base - above.base >= LINE_EM * max(above.em or 0.0, below.em or 0.0)
+        if apart and not any(b.rule for b in between):
+            # The bands between (a script, a dot) go with the text band nearer to them.
+            up = [b for b in between if b.y0 - above.y1 <= below.y0 - b.y1]
+            lines[-1].extend(up)
+            lines.append([*between[len(up) :], below])
+        else:
+            lines[-1].extend([*between, below])
+    lines[-1].extend(bands[text[-1] + 1 :])
+    return lines
+
+
+def _beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
+    """Does `row` say that the ink in `box` is part of its own text: words beside it on its
+    line, or a list marker or exercise number at its left?"""
+    if row.vertical or row.absorbed:
+        return False
+    if min(row.y1, box[3]) - max(row.y0, box[1]) < BESIDE_COVER * row.height:
+        return False
+    if (
+        (row.marker is not None or row.exercise_number or _NUMBER_ROW.match(_ink(row)))
+        and row.x1 <= box[0] + 2
+        and box[0] - row.x1 <= MARKER_REACH * row.size
+    ):
+        return True
+    return max(row.x0 - box[2], box[0] - row.x1) <= row.size and has_prose(row)
+
+
+def _ink(row: _Row) -> str:
+    return "".join(c.c for c in row.ink)
+
+
+def lines_of(
+    paths: Sequence[_Path], rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
+) -> list[list[_Path]]:
+    """`paths`, the marks of formulas drawn as outlines, cut into one list to a line of text,
+    top to bottom; `[paths]` when they stand on one line or when the rows near them (`rows`)
+    do not say the lines are different text (see the module's text). A path is never split:
+    one that reaches across two lines keeps them in one band."""
+    bands = _bands(paths)
+    if len(bands) < 2:
+        return [list(paths)]
+    lines = _line_bands(bands)
+    if len(lines) < 2:
+        return [list(paths)]
+    groups = [[p for band in line for p in band.paths] for line in lines]
+    boxes = [
+        (
+            min(p.bbox[0] for p in g),
+            min(p.bbox[1] for p in g),
+            max(p.bbox[2] for p in g),
+            max(p.bbox[3] for p in g),
+        )
+        for g in groups
+    ]
+    if not any(_beside(box, row, has_prose) for box in boxes for row in rows):
+        return [list(paths)]
+    return groups

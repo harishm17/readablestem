@@ -14,7 +14,7 @@ from __future__ import annotations
 import gzip
 import json
 from bisect import bisect_left, bisect_right
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -28,6 +28,7 @@ import numpy as np
 TOL = 0.002
 TABLE_FILE = "outline-glyphs.json.gz"
 MAX_SEEN = 20_000  # shapes whose answer `OutlineTable.within` keeps
+SAME_UNITS = 1.0  # font units: two classes of one character count as one (height, bottom)
 
 Points = list[tuple[float, float]]
 
@@ -170,6 +171,22 @@ class OutlineClass:
     pua_only: bool
     h: float
     bottom: float
+
+
+def common_metrics(classes: Sequence[OutlineClass]) -> tuple[float, float] | None:
+    """The height and bottom edge (font units) that every class of `classes` shares, within
+    SAME_UNITS: a mark whose candidates all agree on them has an exact size and place on the
+    page (its box over the height gives the scale, its bottom edge the baseline). None for no
+    class, a class with no height, or candidates that differ (a size variant fixes a character,
+    not a scale)."""
+    if not classes or classes[0].h <= 0:
+        return None
+    if (
+        max(c.h for c in classes) - min(c.h for c in classes) > SAME_UNITS
+        or max(c.bottom for c in classes) - min(c.bottom for c in classes) > SAME_UNITS
+    ):
+        return None
+    return classes[0].h, classes[0].bottom
 
 
 class OutlineTable:

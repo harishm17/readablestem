@@ -11,7 +11,7 @@ import re
 import statistics
 import time
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from itertools import combinations, pairwise
 from typing import Any, cast
 
@@ -33,6 +33,7 @@ from readablestem.pipeline.layout.drawings import (
     _text_colours,
     _text_ink,
 )
+from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.glyphs import _union
 from readablestem.pipeline.layout.shared import (
     _MATH_WORDS,
@@ -784,8 +785,9 @@ def _inline_formulas(
     list bullet (`_bullet_mark`), nor an underline, a strike line or a box, which have no
     glyph in them. Drawings within FORMULA_GAP of each other are one formula, unless a
     character of the page's own text stands in the group (a word between two formulas stays
-    text): then each is on its own. Which of them stand in a line of prose is for
-    `_equation_pictures` to say; one that does not is no figure, as before."""
+    text): then each is on its own. A formula is never the ink of two lines of text that the
+    page's words or list marks tell apart (`formula_lines.lines_of`). Which of them stand in a
+    line of prose is for `_equation_pictures` to say; one that does not is no figure, as before."""
     page_colours = _text_colours(index.rows)
     marks = [
         (box, members)
@@ -794,6 +796,7 @@ def _inline_formulas(
     ]
     if not marks:
         return []
+    row_prose = _prose_in(document)
 
     infos: dict[int, _CharInfo] = {}
 
@@ -829,8 +832,26 @@ def _inline_formulas(
             if has_prose(box):
                 continue  # a word among the outlines: left as before, for the ink check
             members = [p for _, m in piece for p in m]
-            figures.append(_Figure(_formula_picture_box(box), paths=len(members), members=members))
+            # The ink of two lines of text is two formulas (`formula_lines`).
+            for line in lines_of(members, index.near(box[1], box[3]), row_prose):
+                line_box = box if len(line) == len(members) else _union(p.bbox for p in line)
+                figures.append(
+                    _Figure(_formula_picture_box(line_box), paths=len(line), members=line)
+                )
     return figures
+
+
+def _prose_in(document: _Document) -> Callable[[_Row], bool]:
+    """Does a row hold a word of the page's own text (`_prose_words`), not only maths? Each row
+    is asked once."""
+    asked: dict[int, tuple[_Row, bool]] = {}  # the row is kept so its id stays its own
+
+    def has_prose(row: _Row) -> bool:
+        if id(row) not in asked:
+            asked[id(row)] = (row, _prose_words(row, _CharInfo.of(row, document=document)) >= 1)
+        return asked[id(row)][1]
+
+    return has_prose
 
 
 def _formula_picture_box(box: BBox) -> BBox:
@@ -872,7 +893,8 @@ def _formulas_in_a_box(
     box's text (a letter in a sentence), and the formulas have at least FORMULA_GLYPHS of
     them. So is a cluster of three marks or fewer with one shape inside another (a ringed
     symbol, a circled digit, a disc with a mark in it), wherever it stands: a figure of its
-    own, so that nothing is lost.
+    own, so that nothing is lost. A cluster on two lines of the box's text is one formula to a
+    line (`formula_lines.lines_of`).
 
     The box's own marks, left out of every figure as the panel rule does (`_round_text`), are
     three kinds, each as narrow as the real boxes show it: a list bullet; one underline, a thin
@@ -990,7 +1012,8 @@ def _formulas_in_a_box(
         return []
     if _diagram_signs(plain, index, ink, hand) is not None or not _round_text(plain, inside):
         return []
-    return formulas
+    has_prose = _prose_in(document)  # the ink of two lines of text is two formulas
+    return [line for formula in formulas for line in lines_of(formula, inside, has_prose)]
 
 
 def _size(box: BBox) -> tuple[float, float]:

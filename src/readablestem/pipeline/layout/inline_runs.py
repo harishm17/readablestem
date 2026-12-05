@@ -21,6 +21,7 @@ from readablestem.pipeline.layout.figures import (
     _prose_spans,
     _prose_words,
 )
+from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.glyphs import (
     _ACCENTS,
     _SIGNS,
@@ -42,7 +43,6 @@ from readablestem.pipeline.layout.shared import (
     _CharInfo,
     _Context,
     _Figure,
-    _Path,
     _Row,
     _RowIndex,
 )
@@ -308,56 +308,45 @@ def _row_pieces(
     to a line (None: it is on one line, or it cannot be cut). An inline formula belongs to one
     line: the clustering of drawings joins ink across the gap between lines (6 pt, FORMULA_GAP
     12 pt), and the three lines of "(x1, x2, x3, x4) = (1, 0, 0, 1)" were one crop that the
-    reading kept one line of. The cut between two lines goes through the clear gap in the ink
-    nearest the middle of the gap between the rows' text, the middle itself when the ink has
-    none (a raster image, lines that touch); a vector mark belongs to the line its middle is
-    on, so the numerator and denominator of a stacked fraction (the lines of text around it
-    stand a line apart, not half a line) stay together."""
+    reading kept one line of.
+
+    A picture of outlined marks is cut by the lines its own ink makes (`formula_lines.lines_of`,
+    as every place that groups such marks does): a line with no typed row beside it, the
+    second line of a wrapped sentence that holds only a formula, is a line all the same.
+
+    A raster picture has no ink to read, so its lines are those of the typed rows it reaches
+    (`_row_lanes`). The cut between two lines goes through the middle of the gap between the
+    rows' text, and a picture with words beside none of its lines stays whole: lines of a
+    display stay together."""
+    if figure.members and not figure.images:
+        lines = lines_of(figure.members, rows, has_prose)
+        if len(lines) < 2:
+            return None
+        return [
+            _Figure(
+                _formula_picture_box(_union(p.bbox for p in line))
+                if grow
+                else _union(p.bbox for p in line),
+                paths=len(line),
+                members=line,
+                formula=figure.formula,
+            )
+            for line in lines
+        ]
+    if figure.images != 1 or figure.members:
+        return None
     lanes = _row_lanes(figure, rows, has_prose)
     if len(lanes) < 2 or not any(has_prose(r) for lane in lanes for r in lane):
         return None  # no words beside it: lines of a display stay together
     x0, y0, x1, y1 = figure.bbox
-    members = figure.members
-    if members and not figure.images:
-        merged: list[list[float]] = []
-        for lo, hi in sorted((p.bbox[1], p.bbox[3]) for p in members):
-            if merged and lo <= merged[-1][1]:
-                merged[-1][1] = max(merged[-1][1], hi)
-            else:
-                merged.append([lo, hi])
-        clear = [(a[1], b[0]) for a, b in itertools.pairwise(merged)]
-    elif figure.images == 1 and not members:
-        clear = []
-    else:
-        return None
     cuts: list[float] = []
     for above, below in itertools.pairwise(lanes):
-        base = (above[0].baseline, below[0].baseline)
         top, bottom = max(r.y1 for r in above), min(r.y0 for r in below)
-        middle = (top + bottom) / 2 if top < bottom else (base[0] + base[1]) / 2
-        gaps = [g for g in clear if base[0] <= (g[0] + g[1]) / 2 <= base[1]]
-        best = min(gaps, key=lambda g: abs((g[0] + g[1]) / 2 - middle), default=None)
-        cuts.append((best[0] + best[1]) / 2 if best is not None else middle)
-    pieces: list[_Figure] = []
-    if members:
-        groups: dict[int, list[_Path]] = {}
-        for p in members:
-            centre = (p.bbox[1] + p.bbox[3]) / 2
-            groups.setdefault(sum(1 for c in cuts if c < centre), []).append(p)
-        if len(groups) < 2:
-            return None
-        for _, group in sorted(groups.items()):
-            box = _union(p.bbox for p in group)
-            pieces.append(
-                _Figure(
-                    _formula_picture_box(box) if grow else box,
-                    paths=len(group),
-                    members=group,
-                    formula=figure.formula,
-                )
-            )
-        return pieces
+        cuts.append(
+            (top + bottom) / 2 if top < bottom else (above[0].baseline + below[0].baseline) / 2
+        )
     edges = [y0, *cuts, y1]
+    pieces: list[_Figure] = []
     for lo, hi in itertools.pairwise(edges):
         if hi - lo < equation_images.MIN_SIDE_PT:
             return None
