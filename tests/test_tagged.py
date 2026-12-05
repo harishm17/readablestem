@@ -16,6 +16,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import figure_step, tagged
 from readablestem.pipeline.layout import analyze, heading_levels, tagged_level
 from readablestem.pipeline.run import convert_pdf
+from readablestem.web import pdf_probe
 from test_layout_analyze import font_page
 from test_steps_support import figure_element, make_settings, use_fallback_router
 
@@ -45,6 +46,17 @@ def test_the_tags_of_the_fixture_are_read(pdf):
         "A picture containing text Description automatically generated",
     ]
     assert all(f.bbox is not None for f in found.figures)
+
+
+def test_a_part_cut_from_a_tagged_file_keeps_its_tags(pdf):
+    # `Document.select` keeps the structure tree but drops the catalog's /MarkInfo, which
+    # `tagged.read` needs: a part cut for a large upload read as untagged.
+    part = pdf_probe.extract(pdf, [0])
+    assert [h.text for h in tagged.read(part, [0]).headings] == [
+        "Pendulum Lab Notes",
+        "Method",
+        "Practical tips",
+    ]
 
 
 def test_an_untagged_pdf_has_no_tags():
