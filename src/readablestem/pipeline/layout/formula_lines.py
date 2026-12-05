@@ -30,13 +30,16 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
   apart (the larger em of the two) and no thin rule joins them (`_ruled`). Two lines of one
   paragraph are a leading apart, 1.2 em and more, and the parts of one line (a subscript, a raised
   limit, an accent) sit less than an em from its baseline. A thin rule joins two bands when it
-  lies between their baselines and the ink of the upper band stands directly above it or the ink
-  of the lower band directly below it: ink above a thin horizontal rule is its numerator, ink
-  below it its denominator, whether or not the rule shares a band with other ink (the bar of an
-  inline fraction stands beside `x =`, in the band of the line's own text). A numerator one em or
-  more above the line's baseline (a display-style fraction, a sum with its limit under it) and
-  the line's words are then one formula, and a fraction alone on its line is the special case in
-  which the rule is a band of its own.
+  lies between their baselines and ink of the band it is not in stands next to it, on the side
+  that faces that band, within `RULE_REACH` (0.75) ems: ink above a thin horizontal rule is its
+  numerator, ink below it its denominator, whether or not the rule shares a band with other ink
+  (the bar of an inline fraction stands beside `x =`, in the band of the line's own text). The
+  ink of the rule's own band says nothing (a line's own fraction has its numerator and
+  denominator in its band), and nor does the ink of a line a line away: the next exercise's
+  fraction is not joined to the one above it. A numerator one em or more above the line's
+  baseline (a display-style fraction, a sum with its limit under it) and the line's words are
+  then one formula, and a fraction alone on its line is the special case in which the rule is a
+  band of its own.
 
 Lines that are the same text stay together, and each boundary between two consecutive lines
 is decided on its own (`_kept_together`): it is a cut when either line has words beside it (an
@@ -76,6 +79,10 @@ from readablestem.pipeline.layout.shared import _Path, _Row
 SCALE_TOL = 0.15
 # The baselines of two lines are at least this many ems apart (the larger em of the two).
 LINE_EM = 1.0
+# Ink is a fraction's numerator or denominator when it stands within this many ems of the bar:
+# TeX clears 0.43 em between a display-style numerator and the bar (0.14 in text style); the ink
+# of the line above a fraction's bar is a line away, 1.2 ems and more.
+RULE_REACH = 0.75
 # A band with no exact scale at all (an icon, a dot, a shape no glyph matched) is part of a
 # line's formula when it is within this many ems of the line's text; a heading's icon 0.48 em
 # above a line is not. Scripts and limits have an exact scale and always go with their text:
@@ -168,20 +175,29 @@ def _on_a_bar(bands: Sequence[_Band], i: int) -> bool:
 
 
 def _ruled(above: _Band, below: _Band, bars: Sequence[_Path]) -> bool:
-    """Does a thin rule join the two bands: it lies between their baselines, and some ink of
-    `above` stands directly over it (the rule's numerator) or some ink of `below` directly under
-    it (its denominator)? The ink is above or below the rule's own thickness and overlaps it
-    sideways; the rule itself may be a path of either band or a band of its own."""
+    """Does a thin rule join the two bands: it lies between their baselines, and ink of the band
+    the rule is not in stands next to it on the side that faces that band? A rule of `below` is
+    joined to `above` by ink of `above` directly over it (its numerator), a rule of `above` to
+    `below` by ink of `below` directly under it (its denominator), and a rule that is a band of
+    its own to either. The ink is above or below the rule's own thickness, overlaps it sideways
+    and is within `RULE_REACH` ems of it. The ink of a rule's own band says nothing: the next
+    line's own fraction has its numerator and denominator in its own band, and the line above is
+    a line away from its bar."""
     if above.base is None or below.base is None:
         return False
+    reach = RULE_REACH * max(above.em or 0.0, below.em or 0.0)
     for bar in bars:
         if not above.base < (bar.bbox[1] + bar.bbox[3]) / 2 < below.base:
             continue
-        over = any(
-            p is not bar and p.bbox[3] <= bar.bbox[3] and _across(p, bar) for p in above.paths
+        owned_by_above = any(p is bar for p in above.paths)
+        owned_by_below = any(p is bar for p in below.paths)
+        over = not owned_by_above and any(
+            p.bbox[3] <= bar.bbox[3] and bar.bbox[1] - p.bbox[3] <= reach and _across(p, bar)
+            for p in above.paths
         )
-        under = any(
-            p is not bar and p.bbox[1] >= bar.bbox[1] and _across(p, bar) for p in below.paths
+        under = not owned_by_below and any(
+            p.bbox[1] >= bar.bbox[1] and p.bbox[1] - bar.bbox[3] <= reach and _across(p, bar)
+            for p in below.paths
         )
         if over or under:
             return True

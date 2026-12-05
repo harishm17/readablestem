@@ -700,12 +700,31 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
     assert [(d, y) for d, y, _ in equations(1, axis, 12.4)] == [("inline", 9), ("block", 10)]
 
     # A display-style fraction among words: its bar stands beside `x =` (one band with them),
-    # its numerator 13 pt above the line. Ink above a thin rule is its numerator: one formula.
+    # its numerator 11.4 pt above the line, 0.7 em clear of the bar. Ink next to a thin rule on the
+    # side of another band is its numerator: one formula.
     fraction = [
         ("x", IT), ("=", UP),
-        ("frac", [("a", IT), ("+", UP), ("b", IT)], [("n", IT)], 13.0, 6.4, 1.0),
+        ("frac", [("a", IT), ("+", UP), ("b", IT)], [("n", IT)], 11.4, 6.4, 1.0),
     ]  # fmt: skip
-    assert [(d, y) for d, y, _ in equations(0, fraction)] == [("inline", 7)]
+    assert [(d, y) for d, y, _ in equations(0, fraction)] == [("inline", 8)]
+
+    # Lines that each have a fraction of their own stay lines: the bar of the lower line has its
+    # own numerator and denominator, and the ink of the line above it is more than a numerator's
+    # clearance away. (Three numbered exercises, 24 pt apart, the fraction's parts in the band of
+    # its line.)
+    doc = pymupdf.open()
+    page = doc.new_page(width=PAGE_W, height=PAGE_H)
+    page.insert_text((72, 80), "Evaluate each limit.", fontsize=11, fontname="helv")
+    for n in range(3):
+        page.insert_text((72, 120 + 24 * n), f"{n + 7}.", fontsize=11, fontname="helv")
+        top, bottom = [("a", IT), ("+", UP), ("b", IT)], [("c", IT), ("−", UP), ("2", UP)]
+        stacked = ("frac", top, bottom, 3.4, 5.0, 1.0)
+        draw_marks(page, 100, 120 + 24 * n, [("x", IT), ("=", UP), stacked])
+    page.insert_text((72, 300), "The paragraph below has words in it.", fontsize=11)
+    layout.release()
+    found = layout.analyze(doc.tobytes()).elements
+    layout.release()
+    assert len([e for e in found if e.kind is Kind.EQUATION]) == 3
 
     # Item tags and equation numbers are told from a formula's own characters. Two displays that
     # each have an equation number of their own beside them are two equations; one number for the
