@@ -55,8 +55,10 @@
   digit, space or invisible operator is compared with the reading as a multiset, after the
   equivalences in `pipeline/drawn_marks.py` (dashes, product dots, primes, bars, a root's radical
   sign, a bevelled fraction's slash, arrows with their shafts). It is mirrored in the review screen's
-  edit check, the compare page and the messages. On the 2026-12-02 recordings it fails both real
-  B-g errors (a dropped product dot read as a comma, a dropped opening bracket) and no other real one.
+  edit check, the compare page and the messages. On the B-g recording it fails both of that
+  recording's real errors (a product dot read as a comma, a dropped opening bracket) and, besides a
+  dropped typed bracket, 15 of the 89 accepted-right readings: each differs only by a sentence mark
+  drawn at the formula's edge, which the second change takes out of the picture.
 - An inline picture equation with a complete decode no longer holds the comma, full stop, `;`, `:`,
   `?`, unpartnered bracket or hyphen that MathJax draws at its edge in its own ink: layout moves them
   into the paragraph's text beside the marker (`outlines.edge_marks`), drops them from
