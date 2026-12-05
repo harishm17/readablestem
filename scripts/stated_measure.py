@@ -789,6 +789,8 @@ def pair_classes(rep: dict) -> dict[str, Any]:
     )
     for i in rep["unaligned_elements"][:6]:
         examples["no formula"].append(i)
+    for home in rep["unaligned_formulas_in_pages"][:6]:
+        examples["no group"].append(" ".join(str(x) for x in home))
     return dict(
         web_formulas=rep["formulas"],
         groups=rep["elements"],
