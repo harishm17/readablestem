@@ -61,6 +61,24 @@ FOLDER = "archive/STIXv1.1.1/Fonts/STIX-MathJax/otf"
 FILE_PREFIX = "STIXMathJax_"
 SIZE_TOL = 1.0  # font units: the same class has the same height and bottom
 ROUND_ASPECT = (0.9, 1.1)
+# Unicode math class L ("large": n-ary operators, integrals, and the radicals, MathClass.txt
+# revision 15), as code point ranges. MathJax, following TeX, sets these on the maths axis (a
+# radical sign grows with its radicand): none sits on the line's baseline.
+LARGE_OPERATORS = (
+    (0x0606, 0x0607),
+    (0x2140, 0x2140),
+    (0x220F, 0x2211),
+    (0x221A, 0x221C),
+    (0x222B, 0x2233),
+    (0x22C0, 0x22C3),
+    (0x27CC, 0x27CC),
+    (0x27D5, 0x27D9),
+    (0x29F8, 0x29F9),
+    (0x2A00, 0x2A21),
+    (0x2AFC, 0x2AFC),
+    (0x2AFF, 0x2AFF),
+)
+SIZE_FACE_PREFIX = "Size"  # the faces of the delimiters drawn larger than the text: Size1..Size5
 
 _FAMILY_BASE = {
     "Script": "script",
@@ -165,6 +183,14 @@ def code_point_style(ch: str) -> str | None:
     if family:
         return family + (("-" + modifier) if modifier else "")
     return modifier or "upright"
+
+
+def on_axis(face: str, ch: str) -> bool:
+    """Is a glyph of `face` for `ch` one that MathJax centres on the maths axis and does not set
+    on the baseline: a size variant of a delimiter (a face of the Size family, which also holds
+    the stretched pieces) or a large operator (Unicode math class L)?"""
+    cp = ord(fold(ch))
+    return face.startswith(SIZE_FACE_PREFIX) or any(lo <= cp <= hi for lo, hi in LARGE_OPERATORS)
 
 
 def member_style(face: str, ch: str) -> str:
@@ -319,6 +345,9 @@ def build_classes(entries: list[dict]) -> tuple[list[dict], list[int]]:
                 "bases": "".join(sorted(bases)),
                 "rule": rule,
                 "pua_only": bases == private,
+                # Every member: a class that also holds a glyph set on the baseline (the bar of
+                # Main-Regular has the outline of the vertical-line extension) is not certain.
+                "axis": all(on_axis(face, chr(cp)) for face, cp in members),
                 "h": first["h"] + 0.0,
                 "bottom": first["bottom"] + 0.0,  # + 0.0: no "-0"
                 "members": members,
@@ -372,6 +401,7 @@ def audit(faces: list[dict], entries: list[dict], classes: list[dict], rounds: l
         f"by the rule that chose the canonical character: {dict(sorted(by_rule.items()))}",
         f"classes with style unknown: {sum(c['style'] == 'unknown' for c in multi)}",
         f"classes of private-use code points only: {sum(c['pua_only'] for c in classes)}",
+        f"classes set on the maths axis, not the baseline: {sum(c['axis'] for c in classes)}",
         "",
         f"ROUND GLYPHS (one closed curved contour, aspect {ROUND_ASPECT[0]} to {ROUND_ASPECT[1]}, "
         f"every point within {T.ROUND_DEV} of the mean radius): {len(rounds)} classes",
@@ -393,7 +423,16 @@ def render(
             [class_of[e["id"]], [[list(p) for p in c] for c in e["contours"]]] for e in entries
         ],
         "classes": [
-            [c["canon"], c["style"], c["bases"], c["rule"], c["pua_only"], c["h"], c["bottom"]]
+            [
+                c["canon"],
+                c["style"],
+                c["bases"],
+                c["rule"],
+                c["pua_only"],
+                c["h"],
+                c["bottom"],
+                c["axis"],
+            ]
             for c in classes
         ],
     }

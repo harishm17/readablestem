@@ -12,7 +12,10 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
 
 - A *text band* is a band with an exact text scale (`_exact_em`): the outline decode matched
   one of its marks to glyphs that all agree on height and bottom edge, so the mark's box gives
-  the size of the text it is set in and its baseline. Each band takes its largest exact scale,
+  the size of the text it is set in and its baseline. A glyph that MathJax sets on the maths
+  axis (`OutlineClass.axis`: a large operator, a size variant of a delimiter) gives the size
+  and no baseline; a band whose only exact marks are such glyphs has none, and is a boundary
+  to no line. Each band takes its largest exact scale,
   because scripts are smaller than the text they belong to; it is a text band when that is
   within SCALE_TOL of the largest scale in the group. A script is 70 % of its text or less (TeX
   sets scripts at 70 %, scriptscripts at 50 %), so the limit under a sum or an index is no text
@@ -81,27 +84,31 @@ class _Band:
     paths: list[_Path]
     rule: bool = False  # nothing but thin bars
     em: float | None = None  # the largest exact scale of its marks (points per em)
-    base: float = 0.0  # the baseline of the mark that fixes `em`
+    base: float | None = None  # the baseline of the mark that fixes `em`; None: it has none
 
 
-def _exact_em(path: _Path) -> list[tuple[float, float]]:
+def _exact_em(path: _Path) -> list[tuple[float, float | None]]:
     """The (em, baseline) of each mark of `path` whose candidate glyphs agree on height and
     bottom edge: em = 1000 x (box height / glyph height), baseline = box bottom - glyph bottom
-    x scale. Only an outline decode `Hit` (`outlines`) has candidate `classes`; a thin rule
+    x scale, or None for a mark set on the maths axis (`OutlineClass.axis`: a large operator, a
+    size variant of a delimiter), which gives the size of the text and not the baseline.
+    Only an outline decode `Hit` (`outlines`) has candidate `classes`; a thin rule
     or a contour that matched nothing has none. (`outlines` imports `figures`, which imports
     this module, so the marks are told apart by that field and not by their class.)"""
     table = outline_table.load()
-    found: list[tuple[float, float]] = []
+    found: list[tuple[float, float | None]] = []
     for mark in path.marks:
         classes = getattr(mark, "classes", None)
         if not classes:
             continue
-        metrics = outline_table.common_metrics([table.classes[c] for c in classes])
+        candidates = [table.classes[c] for c in classes]
+        metrics = outline_table.common_metrics(candidates)
         if metrics is None:
             continue
         height, bottom = metrics
         scale = (mark.box[3] - mark.box[1]) / height
-        found.append((1000 * scale, mark.box[3] - bottom * scale))
+        centred = all(c.axis for c in candidates)
+        found.append((1000 * scale, None if centred else mark.box[3] - bottom * scale))
     return found
 
 
@@ -116,7 +123,10 @@ def _bands(paths: Sequence[_Path]) -> list[_Band]:
     for band in bands:
         scales = [m for p in band.paths for m in _exact_em(p)]
         if scales:
-            band.em, band.base = max(scales)
+            band.em = max(em for em, _ in scales)
+            # The baseline comes from the marks that stand on it; a mark on the axis gives none.
+            on_line = [(em, base) for em, base in scales if base is not None]
+            band.base = max(on_line)[1] if on_line else None
         band.rule = not scales and all(p.bbox[3] - p.bbox[1] <= RULE_THICKNESS for p in band.paths)
     return bands
 
@@ -143,7 +153,11 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
     for i, j in itertools.pairwise(text):
         above, below = bands[i], bands[j]
         between = bands[i + 1 : j]
-        apart = below.base - above.base >= LINE_EM * max(above.em or 0.0, below.em or 0.0)
+        apart = (
+            above.base is not None
+            and below.base is not None
+            and below.base - above.base >= LINE_EM * max(above.em or 0.0, below.em or 0.0)
+        )
         if apart and not any(b.rule for b in between):
             # The bands between (a script, a dot) go with the text band nearer to them.
             up = [b for b in between if b.y0 - above.y1 <= below.y0 - b.y1]

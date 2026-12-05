@@ -2178,8 +2178,15 @@ complete decode it now does the same, at the moment the elements are built (the 
 
 The decode of a mark that stands beside a stretched bracket or a large operator is placed by the
 baseline of the nearest anchor of its own size that is not one: MathJax sets those on the formula's
-axis, so their scale counts and their baseline does not (`outlines._Anchor.centred`; a full stop
-after `P(x>32)` fit the middle dot's height against the bracket's baseline).
+axis, so their scale counts and their baseline does not (a full stop after `P(x>32)` fit the middle
+dot's height against the bracket's baseline). Which glyphs those are is one fact of the outline table,
+`OutlineClass.axis`, built by `scripts/build_outline_table.py`: a class is on the axis when every
+member is a glyph of a Size face (the size variants of a delimiter, the stretched pieces, the wide
+accents and braces) or a character of Unicode math class L (n-ary sums and products, integrals, big
+unions and intersections, and the radical signs). 473 of the 7,051 classes (see `classes.txt`). It
+replaces the earlier "taller than 1,000 font units", which also caught the cedilla capitals, `≨ ≩ ⋚ ⋛`
+and `◊` (all on the baseline) and missed the size variants shorter than that. `outlines._anchors`
+and `formula_lines._exact_em` both read the flag: a marked glyph gives a scale and no baseline.
 
 The text layer an element's reading is compared with is the formula; the sentence mark that follows is
 the paragraph's, as it is for a typed formula.
@@ -2779,7 +2786,8 @@ math by the document's evidence; the equation step's own tiers then decide it.
   vertical bands. A band whose marks the outline decode matched to glyphs that agree on height
   and bottom edge (`outline_table.common_metrics`, shared with `outlines._anchors`) has an exact
   text scale and baseline: em = 1000 x box height / glyph height, baseline = box bottom - glyph
-  bottom x scale. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
+  bottom x scale; a glyph set on the maths axis gives the scale and no baseline (`OutlineClass.axis`,
+  below), and a band whose only exact marks are such glyphs has no baseline and is no boundary. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
   is the numerator or denominator of a fraction (a thin bar next to it: a fraction in text style
   is script size throughout). Two consecutive text bands are two lines when their baselines are
   `LINE_EM` (1.0) em or more apart and no bar band lies between them: scripts and limits (70 %

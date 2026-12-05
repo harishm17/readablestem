@@ -348,17 +348,18 @@ def outline_table() -> dict:
 
 
 def draw_glyph(
-    page, char: str, style: str, x: float, base: float, size: float, stretched: bool = False
+    page, char: str, style: str, x: float, base: float, size: float, stretched: float = 0.0
 ) -> float:
     """The table's outline of `char` in `style` with its left edge at `x` and its baseline at
-    `base`; the width drawn (`stretched`: the shortest class of `char` taller than the em, the
-    bracket MathJax sets round a fraction). The points are taken as cubic segments, so that all
-    of them are points of the drawing (and the path curves, as a letter does)."""
+    `base`; the width drawn (`stretched`: the shortest class of `char` taller than this many
+    font units, the bracket MathJax sets round a fraction). The points are taken as cubic
+    segments, so that all of them are points of the drawing (and the path curves, as a letter
+    does)."""
     table = outline_table()
     classes = table["classes"]
     ids = {i for i, c in enumerate(classes) if c[0] == char and c[1] == style and not c[4]}
     if stretched:
-        tall = [i for i, c in enumerate(classes) if c[0] == char and not c[4] and c[5] > 1100]
+        tall = [i for i, c in enumerate(classes) if c[0] == char and not c[4] and c[5] > stretched]
         ids = {min(tall, key=lambda i: classes[i][5])}
     _, contours = next(g for g in table["glyphs"] if g[0] in ids)
     left = min(px for c in contours for px, _ in c)
@@ -391,9 +392,9 @@ def draw_rule(page, x0: float, x1: float, y: float) -> None:
 def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> float:
     """`marks` from `x`: (char, style) set on the baseline; ("frac", numerator, denominator),
     ("over", char, style) with a rule above, ("sup", char, style) raised and small, ("raised",
-    char, style, points) off its line, ("stretched", char, points) a bracket set round a
-    fraction and so off the line, or ("junk",) a contour that is no glyph. Returns the right
-    edge."""
+    char, style, points) off its line, ("stretched", char, points[, least height[, size
+    factor]]) a bracket set round a fraction and so off the line, or ("junk",) a contour
+    that is no glyph. Returns the right edge."""
     for mark in marks:
         kind = mark[0]
         if kind == "frac":
@@ -414,7 +415,8 @@ def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> 
         elif kind == "raised":
             x += draw_glyph(page, mark[1], mark[2], x, base - mark[3], size) + 3
         elif kind == "stretched":
-            x += draw_glyph(page, mark[1], UP, x, base - mark[2], size, stretched=True) + 1
+            lift, tall, grown = (*mark[2:], 1100.0, 1.0)[:3]
+            x += draw_glyph(page, mark[1], UP, x, base - lift, size * grown, stretched=tall) + 1
         elif kind == "junk":
             shape = page.new_shape()
             shape.draw_bezier((x, base), (x + 4, base - 9), (x + 1, base - 2), (x + 5, base - 4))
@@ -638,14 +640,16 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
     # after it, each its own picture and in reading order. Each boundary between two lines is
     # decided on its own: two display lines under that sentence, with no words beside either,
     # are one display, not a display to a line.
-    def equations(lines: int) -> list[tuple[str, int, float]]:
+    def equations(
+        lines: int, first: list | None = None, leading: float = 14.0
+    ) -> list[tuple[str, int, float]]:
         doc = pymupdf.open()
         page = doc.new_page(width=PAGE_W, height=PAGE_H)
         page.insert_text((72, 100), "so", fontsize=11, fontname="helv")
-        draw_marks(page, 90, 100, [("x", IT), ("−", UP), ("2", UP)])
+        draw_marks(page, 90, 100, first or [("x", IT), ("−", UP), ("2", UP)])
         page.insert_text((140, 100), "solves", fontsize=11, fontname="helv")
         for n in range(lines):
-            draw_marks(page, 90, 114 + 14 * n, [("x", IT), ("+", UP), (str(n + 2), UP)])
+            draw_marks(page, 90, 100 + leading * (n + 1), [("x", IT), ("+", UP), (str(n + 2), UP)])
         page.insert_text((72, 160), "The paragraph below has words in it.", fontsize=11)
         layout.release()
         found = layout.analyze(doc.tobytes()).elements
@@ -659,3 +663,15 @@ def test_a_formula_alone_on_the_wrapped_line_of_a_sentence_is_its_own_equation()
     two = equations(2)
     assert [(d, y) for d, y, _ in two] == [("inline", 9), ("block", 10)]
     assert two[1][2] > 20
+
+    # A bracket taller than the text is set on the maths axis, lower than the baseline of the
+    # line it stands on (here 2.2 pt for the shortest size variant), and gives the size of the
+    # text and no baseline: the line under it is 1.13 em away, one line of its own.
+    # (drawn 1 % larger than the text, so that its size, the larger, is the one that fixes the
+    # band's baseline)
+    axis = [
+        ("stretched", "(", -2.2, 1100.0, 1.01),
+        ("x", IT), ("−", UP), ("2", UP),
+        ("stretched", ")", -2.2, 1100.0, 1.01),
+    ]  # fmt: skip
+    assert [(d, y) for d, y, _ in equations(1, axis, 12.4)] == [("inline", 9), ("block", 10)]
