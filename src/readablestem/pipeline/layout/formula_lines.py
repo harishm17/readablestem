@@ -49,6 +49,10 @@ from readablestem.pipeline.layout.shared import _Path, _Row
 SCALE_TOL = 0.15
 # The baselines of two lines are at least this many ems apart (the larger em of the two).
 LINE_EM = 1.0
+# A band with no text size of its own is part of a line's formula when it is within this many
+# ems of the line's text (the limits, scripts and dots measured sit against it); a heading's
+# icon 0.4 em above a line is not.
+STRAY_EM = 0.3
 # A row stands beside a line of formula ink when it covers this share of its own height of the
 # line's vertical extent and is within a row size of it sideways (the test `_row_lanes` makes
 # for a raster picture); a list marker is at the line's left within MARKER_REACH row sizes.
@@ -140,7 +144,29 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
         else:
             lines[-1].extend([*between, below])
     lines[-1].extend(bands[text[-1] + 1 :])
-    return lines
+    return _without_strays(lines, {id(bands[i]) for i in text})
+
+
+def _without_strays(lines: list[list[_Band]], text: set[int]) -> list[list[_Band]]:
+    """A band that is no text band belongs to its line only when it is within STRAY_EM of the
+    line's text (a script, a limit, a dot sit against it); one farther off is a mark of its
+    own, a line of its own (the icon of a heading, a bullet) and no part of the formula."""
+    out: list[list[_Band]] = []
+    for line in lines:
+        anchors = [b for b in line if id(b) in text]
+        kept: list[_Band] = []
+        for band in line:
+            gap = min(
+                (max(0.0, band.y0 - a.y1, a.y0 - band.y1) for a in anchors if a is not band),
+                default=0.0,
+            )
+            far = id(band) not in text and gap > STRAY_EM * max(a.em or 0.0 for a in anchors)
+            if far:
+                out.append([band])
+            else:
+                kept.append(band)
+        out.append(kept)
+    return sorted((line for line in out if line), key=lambda line: min(b.y0 for b in line))
 
 
 def _beside(box: BBox, row: _Row, has_prose: Callable[[_Row], bool]) -> bool:
