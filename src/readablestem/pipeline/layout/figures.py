@@ -593,12 +593,13 @@ def _vector_figures(
             # character of the line it stands in (`_equation_pictures`).
             figures += [
                 _Figure(
-                    _union(p.bbox for p in formula),
+                    (_formula_picture_box if cut else lambda b: b)(_union(p.bbox for p in formula)),
                     paths=len(formula),
                     members=formula,
                     formula=True,
+                    cut=cut,  # a line of a cluster that read as maths as a whole
                 )
-                for formula in formulas
+                for formula, cut in formulas
             ]
             continue
         if fills_page:
@@ -883,9 +884,11 @@ def _formulas_in_a_box(
     ink: Collection[int],
     hand: Sequence[BBox],
     document: _Document,
-) -> list[list[_Path]]:
+) -> list[tuple[list[_Path], bool]]:
     """The formulas of a cluster that is a box or panel round text with maths drawn as
-    outlines in it, each as the paths it is drawn with; empty when the cluster is no such box.
+    outlines in it, each as the paths it is drawn with and whether it is one line of a cluster
+    cut in two or more (`formula_lines.lines_of`: the caller grows its box as
+    `_inline_formulas` does); empty when the cluster is no such box.
 
     The marks of maths are the outlined glyphs (`_outline_glyphs`), short straight strokes (a
     fraction bar, an overline) and tall brackets, clustered FORMULA_GAP apart. A cluster of
@@ -1013,7 +1016,11 @@ def _formulas_in_a_box(
     if _diagram_signs(plain, index, ink, hand) is not None or not _round_text(plain, inside):
         return []
     has_prose = _prose_in(document)  # the ink of two lines of text is two formulas
-    return [line for formula in formulas for line in lines_of(formula, inside, has_prose)]
+    cut: list[tuple[list[_Path], bool]] = []
+    for formula in formulas:
+        lines = lines_of(formula, inside, has_prose)
+        cut += [(line, len(lines) > 1) for line in lines]
+    return cut
 
 
 def _size(box: BBox) -> tuple[float, float]:

@@ -36,7 +36,7 @@ from __future__ import annotations
 import itertools
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from readablestem.core.types import BBox
 from readablestem.pipeline.layout import outline_table
@@ -70,6 +70,7 @@ class _Band:
     rule: bool = False  # nothing but thin bars
     em: float | None = None  # the largest exact scale of its marks (points per em)
     base: float = 0.0  # the baseline of the mark that fixes `em`
+    bars: list[_Path] = field(default_factory=list)  # its thin bars with no exact mark
 
 
 def _exact_em(path: _Path) -> list[tuple[float, float]]:
@@ -106,7 +107,40 @@ def _bands(paths: Sequence[_Path]) -> list[_Band]:
         if scales:
             band.em, band.base = max(scales)
         band.rule = not scales and all(p.bbox[3] - p.bbox[1] <= RULE_THICKNESS for p in band.paths)
+        band.bars = [
+            p for p in band.paths if p.bbox[3] - p.bbox[1] <= RULE_THICKNESS and not _exact_em(p)
+        ]
     return bands
+
+
+def _bar_between(above: _Band, below: _Band, between: Sequence[_Band]) -> bool:
+    """Does a thin bar lie between the baselines of two text bands with ink above it and below
+    it, across its width? That is a fraction bar (or an overline): the ink on either side of it
+    is one formula, even when the bar is part of a taller band (a big operator beside the
+    fraction) and so no band of its own."""
+    members = [above, *between, below]
+    for band in members:
+        for bar in band.bars:
+            if not above.base <= bar.bbox[1] <= below.base:
+                continue
+            across = [
+                p
+                for other in members
+                for p in other.paths
+                if p is not bar and min(p.bbox[2], bar.bbox[2]) > max(p.bbox[0], bar.bbox[0])
+            ]
+            over = any(p.bbox[3] <= bar.bbox[1] + 1 for p in across)
+            under = any(p.bbox[1] >= bar.bbox[3] - 1 for p in across)
+            if over and under:
+                return True
+    return False
+
+
+def _on_a_bar(bands: Sequence[_Band], i: int) -> bool:
+    """Is band `i` the numerator or the denominator of a fraction (a thin bar next to it)? A
+    fraction set in text style is script size throughout, so on a line of its own it has no
+    band of the group's size, yet it is that line's text."""
+    return any(0 <= k < len(bands) and bands[k].rule for k in (i - 1, i + 1))
 
 
 def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
@@ -116,14 +150,16 @@ def _line_bands(bands: Sequence[_Band]) -> list[list[_Band]]:
     if not ems:
         return [list(bands)]
     text = [
-        i for i, b in enumerate(bands) if b.em is not None and b.em >= (1 - SCALE_TOL) * max(ems)
+        i
+        for i, b in enumerate(bands)
+        if b.em is not None and (b.em >= (1 - SCALE_TOL) * max(ems) or _on_a_bar(bands, i))
     ]
     lines: list[list[_Band]] = [list(bands[: text[0] + 1])]
     for i, j in itertools.pairwise(text):
         above, below = bands[i], bands[j]
         between = bands[i + 1 : j]
         apart = below.base - above.base >= LINE_EM * max(above.em or 0.0, below.em or 0.0)
-        if apart and not any(b.rule for b in between):
+        if apart and not any(b.rule for b in between) and not _bar_between(above, below, between):
             # The bands between (a script, a dot) go with the text band nearer to them.
             up = [b for b in between if b.y0 - above.y1 <= below.y0 - b.y1]
             lines[-1].extend(up)
