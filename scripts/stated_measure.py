@@ -1049,13 +1049,17 @@ def yardstick(
             if outcome != "right" and len(examples[outcome]) < 8:
                 examples[outcome].append(f"page {g.page} group {g.index}")
 
-            if single is not None and g.figure is not None and g.figure.placement is not None:
+            if g.figure is not None:
+                # No /Placement is the PDF default, inline.
                 want = "block" if g.figure.placement == "Block" else "inline"
-                display[
-                    "match" if single.display == want else f"layout {single.display}, file {want}"
-                ] += 1
-            elif g.figure is not None:
-                display["no Placement in the file"] += 1
+                if single is None:
+                    display["no single equation element holds the group"] += 1
+                else:
+                    display[
+                        "match"
+                        if single.display == want
+                        else f"layout {single.display}, file {want}"
+                    ] += 1
             if g.figure is not None:
                 headings["inside a heading" if g.figure.heading else "not in a heading"] += 1
                 if g.figure.heading:
@@ -1076,15 +1080,26 @@ def yardstick(
                     got = None
                     if single is not None and single.parent in parents:
                         got = output_neighbours(parents[single.parent].get("text") or "", single.id)
-                    if got is None:
-                        placement["  no marker of a single element found in the output"] += 1
+                    if single is None:
+                        placement["  no single equation element holds the group"] += 1
+                    elif got is None:
+                        placement["  the element's marker is not in a paragraph's text"] += 1
                     else:
                         before, after = got[0] == truth[0], got[1] == truth[1]
                         placement["  both neighbours right"] += before and after
                         placement["  neighbour before right"] += before
                         placement["  neighbour after right"] += after
+                        edge = [_fold(n or "") for n in (g.names[0], g.names[-1])]
+                        peeled = (not before and got[0] == edge[0]) or (
+                            not after and got[1] == edge[1]
+                        )
+                        placement[
+                            "  wrong: the output's neighbour is a glyph the file draws in the group"
+                        ] += peeled and not (before and after)
                         if not (before and after) and len(examples["placement"]) < 8:
-                            examples["placement"].append(f"page {g.page} group {g.index}")
+                            examples["placement"].append(
+                                f"page {g.page} group {g.index}: file {truth!r}, output {got!r}"
+                            )
 
         for e, eq in enumerate(eqs):
             ink = held_by[e]
