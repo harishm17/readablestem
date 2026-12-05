@@ -486,33 +486,59 @@ _TRAILING_SPACING = re.compile(r"(?:\s|~|\\[,;:! ]|\\q?quad(?![A-Za-z]))+$")
 _NULL_DELIMITER = re.compile(r"\\(?:left|right)(?![A-Za-z])\s*$")
 
 
-def strip_trailing_punctuation(latex: str) -> str:
-    r"""Drop sentence punctuation (, . ; : ?) from the end of an inline transcription.
+def _without_last_mark(text: str) -> str | None:
+    r"""`text` without the sentence mark that ends it and the spacing in front of it, or None
+    when none can go: it ends in another character, in a command (`\,` is a space, `\right.` a
+    delimiter), or would be left empty."""
+    if not text or text[-1] not in ",.;:?":
+        return None
+    backslashes = len(text[:-1]) - len(text[:-1].rstrip("\\"))
+    if backslashes % 2:
+        return None  # "\," is a thin space, not a comma
+    if text[-1] == "." and _NULL_DELIMITER.search(text[:-1]):
+        return None  # "\right." is a delimiter, not a full stop
+    stripped = _TRAILING_SPACING.sub("", text[:-1])
+    return stripped if stripped.strip() else None
+
+
+def trailing_marks(layer: TextLayer) -> str:
+    """The sentence marks (, . ; : ?) a complete outline decode draws at the end of its
+    evidence, in order; "" for evidence that is not a decode's (typed characters, an incomplete
+    decode: the marks layout left in the picture are not known there). These are in the
+    element: layout moved the marks it could into the paragraph (`outlines.edge_marks`), so a
+    mark that is still drawn at the end is one it could not move (a typed glyph lies beyond it,
+    the run wraps) and is the reading's to keep."""
+    if not layer.decoded or not layer.text:
+        return ""
+    text = layer.text.rstrip()
+    return text[len(text.rstrip(",.;:?")) :]
+
+
+def strip_trailing_punctuation(latex: str, drawn: str = "") -> str:
+    r"""Drop sentence punctuation (, . ; : ?) from the end of an inline transcription, except
+    the marks the element's own evidence draws there (`drawn`, from `trailing_marks`).
 
     The paragraph text keeps the mark that follows an inline equation's marker (layout makes
     that so: for typed maths `blocks._clear_of_punctuation` keeps it out of the box, for a
     picture drawn as outlines with a complete decode `outlines.edge_marks` moves it into the
-    paragraph's text; an outlined picture with an incomplete decode, one that wraps or one that
-    holds typed characters keeps it in the picture, as before), so if the model also
-    transcribes it (the crop showed part of it) the output reads "d0, ,". Spacing left in
-    front of the mark goes with it. A mark after a backslash is
+    paragraph's text), so if the model also transcribes it (the crop showed part of it) the
+    output reads "d0, ,". When the decode is complete and its evidence still ends with a mark,
+    layout did not move it (a typed glyph lies beyond it, or the run wraps): neither the
+    paragraph nor the reading would have it, and the reader would lose it, so the reading
+    keeps as many marks at its end as the evidence draws. An incomplete decode, or typed
+    characters, give no such evidence: the mark is stripped, as before. Spacing left in front
+    of a stripped mark goes with it. A mark after a backslash is
     a command (\, \; \: are spaces) and stays; so does LaTeX that would be left empty.
     "!" stays: after maths it is a factorial. The "." of `\right.` and `\left.` is the
     invisible delimiter that closes (or opens) a brace and is not punctuation either.
     Display equations keep their punctuation: it is part of the line the reader sees.
     """
     text = latex.rstrip()
-    while text and text[-1] in ",.;:?":
-        backslashes = len(text[:-1]) - len(text[:-1].rstrip("\\"))
-        if backslashes % 2:
-            break  # "\," is a thin space, not a comma
-        if text[-1] == "." and _NULL_DELIMITER.search(text[:-1]):
-            break  # "\right." is a delimiter, not a full stop
-        stripped = _TRAILING_SPACING.sub("", text[:-1])
-        if not stripped.strip():
-            break
-        text = stripped
-    return text
+    steps: list[str] = []  # the reading with one more mark off, as far as marks can go
+    while (fewer := _without_last_mark(steps[-1] if steps else text)) is not None:
+        steps.append(fewer)
+    gone = len(steps) - len(drawn)  # the evidence draws the last `len(drawn)` of them
+    return steps[gone - 1] if gone > 0 else text
 
 
 # Typesetting artefacts that are not symbols: the dotless i and j a LaTeX accent sits on
@@ -1235,7 +1261,7 @@ def _evaluate(
     if isinstance(output, EquationFromFileOutput) and output.characters_differ:
         candidate.file_difference = output.difference.strip() or "differs"
     if display == "inline":
-        candidate.latex = strip_trailing_punctuation(candidate.latex)
+        candidate.latex = strip_trailing_punctuation(candidate.latex, trailing_marks(base))
         candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
         candidate.latex = drop_neighbour_marks(candidate.latex, base.text)
     candidate.mathml, candidate.checks = _convert(candidate.latex, display)

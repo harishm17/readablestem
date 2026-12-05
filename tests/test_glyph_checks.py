@@ -465,6 +465,12 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
         [("x", IT), ("2", UP)],
         [("(", "tiit")],
     ),
+    "keptcomma": (  # a typed glyph stands beyond the drawn comma: layout cannot move it
+        [("so ", "helv")],
+        [("x", IT), ("2", UP)],
+        [("y", "tiit")],
+        [(",", UP)],
+    ),
     "stretched": (  # a stretched bracket, set off the baseline, and the full stop after it
         [("so ", "helv")],
         [("x", IT), ("2", UP), ("stretched", ")", 1.65), (".", UP)],
@@ -483,9 +489,15 @@ def outlined_page() -> tuple[bytes, dict[str, float]]:
             page.insert_text((x, y), text, fontsize=11, fontname=font)
             x += pymupdf.get_text_length(text, font, 11)
         x = draw_marks(page, x + 2, y, marks)
+        late = rest[1] if len(rest) > 1 else []  # drawn after the typed text, left of it
+        beyond = draw_marks(pymupdf.open().new_page(), x, y, late) - x
+        start = x
         for text, font in rest[0] if rest else []:  # typed after the drawn marks
-            page.insert_text((x - 1, y), text, fontsize=11, fontname=font)
+            page.insert_text((x - 1 + beyond, y), text, fontsize=11, fontname=font)
             x += pymupdf.get_text_length(text, font, 11)
+        if late:
+            draw_marks(page, start, y, late)
+            x += beyond
         page.insert_text((x + 2, y), TAIL, fontsize=11)
         page.insert_text(
             (72, y + 16), "Another line of the same paragraph is set below.", fontsize=11
@@ -549,6 +561,7 @@ OUTLINED_READINGS = [
     ("typed", r"f(x)=\frac{x}{2}", "passes"),  # typed `f(x) =` and a drawn fraction, together
     ("typed", r"f(y)=\frac{x}{2}", "symbol_mismatch"),  # the typed x is compared too
     ("typed", r"f(x)=\frac{x}{3}", "symbol_mismatch"),  # and the drawn 2
+    ("keptcomma", "x2y,", "passes"),  # the comma it draws at its end stays in the reading
     ("display", r"x-2\quad(1.2)", "passes"),  # the number drawn beside it is taken out
     ("display", r"x+2\quad(1.2)", "sign_mismatch"),
 ]

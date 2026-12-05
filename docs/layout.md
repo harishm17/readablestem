@@ -2174,7 +2174,11 @@ complete decode it now does the same, at the moment the elements are built (the 
 - left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
   (`REASON_WRAPPED_MATHS`), a typed sentence mark or hyphen inside the span, a drawn mark with a typed
   glyph beyond it, and a picture in a table cell (no parent text). A mark such a formula draws at its
-  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there.
+  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there. The
+  reading keeps it: `equation_step.strip_trailing_punctuation` strips a trailing mark from an inline
+  reading only as far as the element's own evidence does not draw it at its end
+  (`equation_step.trailing_marks`, a complete decode's evidence), so the mark is in the reading
+  once, and the mark check compares like with like.
 
 The decode of a mark that stands beside a stretched bracket or a large operator is placed by the
 baseline of the nearest anchor of its own size that is not one: MathJax sets those on the formula's
