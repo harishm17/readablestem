@@ -17,8 +17,12 @@ tall mark (a bracket, a brace, a radical) across two lines merges them into one 
   within SCALE_TOL of the largest scale in the group. A script is 70 % of its text or less (TeX
   sets scripts at 70 %, scriptscripts at 50 %), so the limit under a sum or an index is no text
   band, and a band with no exact mark at all (generic shapes, dots, nothing matched) says nothing
-  about its size and is none either. A band that is no text band never makes a line of its own:
-  it goes with the text band nearest to it.
+  about its size and is none either. The numerator and the denominator of a fraction (a thin
+  bar next to the band) are text bands whatever their size: a fraction in text style is script
+  size throughout. A band that is no text band never makes a line of its own: it goes with the
+  text band nearest to it, but a band with no exact scale more than STRAY_EM from its text is a
+  mark of its own (a heading's icon). A group none of whose bands has an exact scale is cut by
+  the rows of text beside each band (`_lines_by_rows`).
 - Two consecutive text bands are on different lines when their baselines are at least one em
   apart (the larger em of the two), and no thin rule alone (a fraction bar, an overline) stands
   between them. Two lines of one paragraph are a leading apart, 1.2 em and more, and the parts of
