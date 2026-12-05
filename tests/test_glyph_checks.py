@@ -465,6 +465,7 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
         [("x", IT), ("2", UP)],
         [("(", "tiit")],
     ),
+    "sign": ([("so ", "helv")], [("-", UP), ("3", UP), ("x", IT)]),  # a hyphen before a digit
     "keptcomma": (  # a typed glyph stands beyond the drawn comma: layout cannot move it
         [("so ", "helv")],
         [("x", IT), ("2", UP)],
@@ -480,7 +481,7 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
 
 def outlined_page() -> tuple[bytes, dict[str, float]]:
     doc = pymupdf.open()
-    page = doc.new_page(width=PAGE_W, height=PAGE_H)
+    page = doc.new_page(width=PAGE_W, height=PAGE_H + 100)  # the rows are many
     baselines: dict[str, float] = {}
     y = 80.0
     for name, (typed, marks, *rest) in OUTLINED_ROWS.items():
@@ -606,6 +607,10 @@ def test_the_sentence_marks_a_formula_draws_in_its_ink_stay_in_the_paragraph(out
     # the hyphen of "x-intercept" joins its word: the blank after the formula is the text layer's
     assert len(re.findall(r"\[M\]-is the value", text)) == 1
     assert "[M] ," not in text
+    # a hyphen at the left edge with a digit after it is a sign: it stays in the formula, and
+    # the word before it is not joined to the formula
+    assert "so-[M]" not in text
+    assert "-" in {m.char for m in outlined["sign"].outline.marks}
     for name, left in (("comma", ","), ("bracket", "(."), ("stretched", ").")):
         marks = {m.char for m in outlined[name].outline.marks}
         assert not marks & set(left)

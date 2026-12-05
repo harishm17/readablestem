@@ -713,10 +713,14 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
     def rest_of(skip: int) -> list[_Item]:
         return [m for i, m in enumerate(marks) if left <= i < right and i != skip]
 
-    def takes(mark: _Item, taken: Sequence[_Item]) -> bool:
-        """Is `mark` the sentence's: a bracket with no partner, or (drawn) a hyphen, once."""
+    def takes(mark: _Item, taken: Sequence[_Item], inside: _Item | None = None) -> bool:
+        """Is `mark` the sentence's: a bracket with no partner, or (drawn) a hyphen, once?
+        `inside` is the mark that follows it in the formula, at the left edge: a hyphen with a
+        digit after it is a sign ("-3x"), not the end of the word before the formula."""
         if id(mark) in alone:
             return True
+        if inside is not None and inside.char.isdigit():
+            return False
         return mark.drawn and mark.char in HYPHENS and not any(t.char in HYPHENS for t in taken)
 
     while right - left > 1:
@@ -737,7 +741,8 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
         right -= 1
     while right - left > 1:
         mark = marks[left]
-        if not clear(mark, rest_of(left), 0) or not takes(mark, lead):
+        follower = marks[left + 1] if left + 1 < right else None
+        if not clear(mark, rest_of(left), 0) or not takes(mark, lead, follower):
             break
         lead.append(mark)
         left += 1

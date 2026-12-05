@@ -2167,7 +2167,10 @@ complete decode it now does the same, at the moment the elements are built (the 
   (`x-intercept` is `x`, the picture, a blank, `intercept` there), so the blank after a trailing hyphen
   and the one before a leading hyphen are dropped (`elements._join_hyphen_word`, `_join_hyphen_lead`),
   except before and/or/nor/to/through (a suspended hyphen, `x- and y-axis`; `hyphens.SUSPENDED`,
-  `compound_after_formula`). A typed formula followed by a hyphen at a line end is joined the same way
+  `compound_after_formula`, which also needs a letter to start the next word: a formula split as `a -`
+  and `3` is a subtraction, not the compound `a-3`). A hyphen at the left edge with a digit after it
+  inside the formula is a sign ("-3x") and stays in the formula (`outlines.edge_marks`: `takes` is
+  given the mark that follows). A typed formula followed by a hyphen at a line end is joined the same way
   (`blocks._append_row`: `n-` then `sheeted` on the next line). The blank of every other moved mark
   goes by the mark's side, written in one place for leads and trails of paragraphs and captions
   (`elements._write_marked`, review 77 item 5): a closing bracket or a sentence mark is the word's

@@ -19,6 +19,14 @@ def test_a_soft_hyphen_always_goes_and_other_line_ends_are_joined_with_a_space()
     assert _line_break("a dash \u2013", "like this") == ("a dash \u2013", " ")
 
 
+def test_a_hyphen_after_a_formula_joins_a_word_and_not_a_number():
+    # "x-" then "intercept" is a compound; `a -` then `3` is a subtraction split across the
+    # formula's edge, and "x- and y-intercepts" is a suspended hyphen.
+    assert hyphens.compound_after_formula("intercept of the line")
+    assert not hyphens.compound_after_formula("3 is the value")
+    assert not hyphens.compound_after_formula("and y-intercepts")
+
+
 def test_a_missing_word_list_joins_as_it_always_did(monkeypatch):
     monkeypatch.setattr(hyphens, "words", lambda: frozenset())
     assert _line_break("the well-", "known result") == ("the well", "")
