@@ -3556,6 +3556,7 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     page_latex.get((start, end)),
                     status,
                     pictures=tuple(c.picture for c in chars if c.picture is not None),
+                    typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
                 )
             )
             cursor = end

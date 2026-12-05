@@ -57,10 +57,12 @@ from readablestem.pipeline.layout.figures import (
     _grown_bracket,
     _outline_glyphs,
 )
+from readablestem.pipeline.layout.glyphs import _clean
 from readablestem.pipeline.layout.outline_table import OutlineTable
 from readablestem.pipeline.layout.shared import _Block, _Inline, _Path
 
 if TYPE_CHECKING:
+    from readablestem.pipeline.layout.glyphs import _Char
     from readablestem.pipeline.layout.shared import _Figure
 
 Colour = tuple[float, float, float]
@@ -73,6 +75,7 @@ SAME_UNITS = 1.0  # font units: two classes of one character count as one (heigh
 HEIGHT_DIFF = 0.02  # candidates whose heights differ by more than this are letter/modifier copies
 MIN_RULE_PT = 3.0  # a thin rule is at least this long
 CORNERS = 4  # a flat mark has at most this many corners
+EM_UNITS = 1000.0  # a glyph taller than this, in font units, is stretched and set on the axis
 ASPECT_ROUND = (0.9, 1.1)  # a round mark's aspect
 CONTOUR_GROUP = 4  # the most contours one glyph has in the table (a mark is cut into 1 to 4)
 
@@ -130,7 +133,9 @@ Mark = Hit | Rule | Left
 @dataclass(frozen=True, slots=True)
 class _Anchor:
     """A distinctive decoded glyph: the scale (points per font unit), the baseline and the em
-    it fixes, and its box."""
+    it fixes, and its box. `centred`: it is taller than the em (an extensible bracket, a large
+    operator), which MathJax sets on the formula's axis and not on the line's baseline, so its
+    scale counts and its baseline does not."""
 
     s: float
     base: float
@@ -140,6 +145,7 @@ class _Anchor:
     y0: float
     y1: float
     hit: Hit
+    centred: bool = False
 
 
 # ---------------------------------------------------------------- pass 1: the marks of a page
@@ -381,7 +387,8 @@ def _anchors(table: OutlineTable, hits: Iterable[Hit]) -> list[_Anchor]:
             continue
         s = _size(h.box)[1] / classes[0].h
         x0, y0, x1, y1 = h.box
-        out.append(_Anchor(s, y1 - classes[0].bottom * s, 1000 * s, x0, x1, y0, y1, h))
+        base = y1 - classes[0].bottom * s
+        out.append(_Anchor(s, base, 1000 * s, x0, x1, y0, y1, h, classes[0].h > EM_UNITS))
     return out
 
 
@@ -435,7 +442,7 @@ def _decide(
 
     def placed(s: float, base: float, anchors: Sequence[_Anchor]) -> bool:
         """The baseline fits the nearest anchor of the candidate's own scale."""
-        near = [a for a in anchors if abs(s / a.s - 1.0) <= SCALE_TOL][:1]
+        near = [a for a in anchors if not a.centred and abs(s / a.s - 1.0) <= SCALE_TOL][:1]
         return any(abs(base - a.base) <= BASE_TOL_EM * a.em for a in near)
 
     if len(chars) == 1:  # R1
@@ -613,19 +620,33 @@ EDGE_OVERLAP_PT = 0.5  # a mark is at an edge when it overlaps the ink inside it
 class EdgeMarks:
     """The marks at the edges of an inline picture equation that are the sentence's: `lead` is
     written before the element's marker, `trail` after it (both in the order they are drawn),
-    `taken` the ids of the decoded marks they are, and `box` the element's box without them."""
+    `taken` the ids of the decoded marks they are, `typed` the ids of the typed characters they
+    are, `text` the element's typed text without those (None when none is taken), and `box` the
+    element's box without them."""
 
     lead: str
     trail: str
     taken: frozenset[int]
     box: BBox
+    typed: frozenset[int] = frozenset()
+    text: str | None = None
 
 
-def _unpartnered(marks: Sequence[Hit]) -> set[int]:
-    """The ids of the brackets of `marks` (in the order they are drawn, left to right) that
-    have no partner inside the formula: a closing one with no opening one before it, an opening
-    one with no closing one after it. Any opening bracket takes any closing one (`[0, 1)`)."""
-    stack: list[Hit] = []
+@dataclass(frozen=True, slots=True)
+class _Item:
+    """A character of an inline formula for the edge test: a decoded mark or a typed glyph."""
+
+    char: str
+    box: BBox
+    drawn: bool
+    source: Hit | _Char
+
+
+def _unpartnered(marks: Sequence[_Item]) -> set[int]:
+    """The ids of the brackets of `marks` (in the order they stand, left to right) that have no
+    partner inside the formula: a closing one with no opening one before it, an opening one with
+    no closing one after it. Any opening bracket takes any closing one (`[0, 1)`)."""
+    stack: list[_Item] = []
     alone: set[int] = set()
     for m in marks:
         if m.char in OPENING:
@@ -664,21 +685,29 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
 
     The mark must be at the edge in the page's space (it overlaps the ink inside it by at most
     `EDGE_OVERLAP_PT`), two sentence marks together are left alone (a row of dots is an
-    ellipsis), and not every mark is taken. Formulas with typed characters, and a run that
-    wraps across lines, are the caller's to leave alone. The box is the element's box less the
-    ink of what is taken, at least `figures._formula_picture_box` across."""
-    if not inline.pictures or inline.text:
+    ellipsis), and not every mark is taken. A run that wraps across lines is the caller's to
+    leave alone. A formula that holds typed characters as well (`_Inline.typed`) is tested with
+    their boxes: a drawn mark is at the edge only beyond every typed glyph too, a bracket of the
+    typed layer with no partner inside is the sentence's like a drawn one (a sentence mark or a
+    hyphen of the typed layer is left where it is), and `EdgeMarks.text` is the typed text
+    without what is taken. The box is the element's box less the ink of what is taken, at least
+    `figures._formula_picture_box` across, and never holding a typed character that is taken."""
+    if not inline.pictures:
         return None
     paint = _paint(inline.pictures)
     if not paint.outlined or paint.causes or not paint.decoded:
         return None
-    marks = sorted(paint.decoded, key=lambda h: (h.box[0], h.box[2], h.seq))
+    items = [
+        *(_Item(h.char, h.box, True, h) for h in paint.decoded),
+        *(_Item(c.c, (c.x0, c.y0, c.x1, c.y1), False, c) for c in inline.typed if not c.blank),
+    ]
+    marks = sorted(items, key=lambda m: (m.box[0], m.box[2], not m.drawn))
     alone = _unpartnered(marks)
     left, right = 0, len(marks)
-    trail: list[Hit] = []
-    lead: list[Hit] = []
+    trail: list[_Item] = []
+    lead: list[_Item] = []
 
-    def clear(mark: Hit, rest: Sequence[Hit], side: int) -> bool:
+    def clear(mark: _Item, rest: Sequence[_Item], side: int) -> bool:
         """`mark` is at the edge `side` (1 right, 0 left) of `rest` and the rules."""
         boxes = [m.box for m in rest] + paint.rules
         if not boxes:
@@ -687,8 +716,14 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
             return mark.box[0] >= max(b[2] for b in boxes) - EDGE_OVERLAP_PT
         return mark.box[2] <= min(b[0] for b in boxes) + EDGE_OVERLAP_PT
 
-    def rest_of(skip: int) -> list[Hit]:
+    def rest_of(skip: int) -> list[_Item]:
         return [m for i, m in enumerate(marks) if left <= i < right and i != skip]
+
+    def takes(mark: _Item, taken: Sequence[_Item]) -> bool:
+        """Is `mark` the sentence's: a bracket with no partner, or (drawn) a hyphen, once."""
+        if id(mark) in alone:
+            return True
+        return mark.drawn and mark.char in HYPHENS and not any(t.char in HYPHENS for t in taken)
 
     while right - left > 1:
         i = right - 1
@@ -696,23 +731,19 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
         if not clear(mark, rest_of(i), 1):
             break
         if mark.char in SENTENCE_MARKS:
-            if any(t.char in SENTENCE_MARKS for t in trail) or (
-                i > left and marks[i - 1].char in SENTENCE_MARKS
+            if (
+                not mark.drawn
+                or any(t.char in SENTENCE_MARKS for t in trail)
+                or (i > left and marks[i - 1].char in SENTENCE_MARKS)
             ):
                 break  # one mark: a row of dots is no sentence mark
-        elif id(mark) not in alone and not (
-            mark.char in HYPHENS and not any(t.char in HYPHENS for t in trail)
-        ):
+        elif not takes(mark, trail):
             break
         trail.append(mark)
         right -= 1
     while right - left > 1:
         mark = marks[left]
-        if not clear(mark, rest_of(left), 0):
-            break
-        if id(mark) not in alone and not (
-            mark.char in HYPHENS and not any(t.char in HYPHENS for t in lead)
-        ):
+        if not clear(mark, rest_of(left), 0) or not takes(mark, lead):
             break
         lead.append(mark)
         left += 1
@@ -727,11 +758,23 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
     lo_y, hi_y = _trimmed(old[1], old[3], everything[1], everything[3], inside[1], inside[3])
     if hi_x <= lo_x or hi_y <= lo_y:
         return None
+    box = _within(_formula_picture_box((lo_x, lo_y, hi_x, hi_y)), old)
+    typed_off = {id(m.source) for m in taken if not m.drawn}
+    for m in taken:  # a taken typed glyph in the box would be in the element's span
+        cx, cy = (m.box[0] + m.box[2]) / 2, (m.box[1] + m.box[3]) / 2
+        if not m.drawn and (
+            box[0] - 0.5 <= cx <= box[2] + 0.5 and box[1] - 0.5 <= cy <= box[3] + 0.5
+        ):
+            return None
     return EdgeMarks(
         lead="".join(m.char for m in lead),
         trail="".join(m.char for m in reversed(trail)),
-        taken=frozenset(id(m) for m in taken),
-        box=_within(_formula_picture_box((lo_x, lo_y, hi_x, hi_y)), old),
+        taken=frozenset(id(m.source) for m in taken if m.drawn),
+        box=box,
+        typed=frozenset(typed_off),
+        text=_clean("".join(c.styled for c in inline.typed if id(c) not in typed_off))
+        if typed_off
+        else None,
     )
 
 

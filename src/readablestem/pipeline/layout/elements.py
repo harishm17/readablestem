@@ -242,14 +242,18 @@ def _page_elements(
             children = []
             parts = []
             term_length = 0
+            hyphen_last = False
             for number, piece in enumerate(_whole_pieces(block, document=document), start=1):
                 if isinstance(piece, _Inline):
                     child_id = next(ids)
                     piece, lead, trail, taken = _sentence_marks_off(piece)
                     children.append((child_id, piece, taken))
+                    _join_hyphen_lead(parts, lead)
                     parts.append(lead + inline_marker(child_id) + trail)
+                    hyphen_last = trail[-1:] in outlines.HYPHENS
                 else:
-                    parts.append(piece)
+                    parts.append(_join_hyphen_word(piece) if hyphen_last else piece)
+                    hyphen_last = False
                 if number == block.term_pieces:
                     # offsets are into the text without the script marks
                     term_length = len(script_marks.strip_marks("".join(parts)))
@@ -307,14 +311,18 @@ def _page_elements(
         caption_marked = None
         if kind is Kind.FIGURE and block.caption_pieces:
             parts = []
+            hyphen_last = False
             for piece in block.caption_pieces:
                 if isinstance(piece, _Inline):
                     child_id = next(ids)
                     piece, lead, trail, taken = _sentence_marks_off(piece)
                     caption_children.append((child_id, piece, taken))
+                    _join_hyphen_lead(parts, lead)
                     parts.append(lead + inline_marker(child_id) + trail)
+                    hyphen_last = trail[-1:] in outlines.HYPHENS
                 else:
-                    parts.append(piece)
+                    parts.append(_join_hyphen_word(piece) if hyphen_last else piece)
+                    hyphen_last = False
             caption_marked = " ".join(script_marks.as_characters("".join(parts)).split())
         table = block.table if kind is Kind.TABLE else None
         if table is not None and block.cell_inlines:
@@ -370,12 +378,42 @@ def _sentence_marks_off(piece: _Inline) -> tuple[_Inline, str, str, frozenset[in
     (`outlines.edge_marks`), and those marks: what goes before the element's marker in its
     parent's text, what goes after it, and the ids of the decoded marks they are
     (`_inline_element` leaves them out of the element's decode). The element's box is then the
-    box of what is left. Equations that are typed, wrapped across lines or not completely decoded
-    are as they were."""
+    box of what is left, and its typed text is that of the typed characters that are left (a
+    bracket of the typed layer that is the sentence's goes to the parent's text too). Equations
+    that are wrapped across lines or not completely decoded are as they were."""
     edges = None if REASON_WRAPPED_MATHS in piece.reasons else outlines.edge_marks(piece)
     if edges is None:
         return piece, "", "", frozenset()
+    if edges.text is not None:  # typed characters of the sentence are taken off too
+        typed = tuple(c for c in piece.typed if id(c) not in edges.typed)
+        piece = replace(piece, text=edges.text, typed=typed)
     return replace(piece, bbox=edges.box), edges.lead, edges.trail, edges.taken
+
+
+# What may follow a hyphen after a space and leave the hyphen the word before's own: "pre- and
+# post-", "x- or y-intercepts" (a suspended hyphen).
+_SUSPENDED = frozenset({"and", "or", "nor", "to", "through"})
+
+
+def _join_hyphen_word(piece: str) -> str:
+    """The text that follows a formula whose drawn edge hyphen was moved to its right (written
+    right after the marker): the hyphen joins the next word, so the blank the page's text layer
+    holds between the picture and the word (MathJax's own spacing) is dropped, unless the word
+    is a conjunction after a suspended hyphen ("x- and y-intercepts") or a formula follows.
+    A sentence mark moved to the right has no blank before it: it is written in one piece with
+    the marker."""
+    word = piece.lstrip()
+    if not word or word.split()[0].strip(".,;:").lower() in _SUSPENDED:
+        return piece
+    return word
+
+
+def _join_hyphen_lead(parts: list[str], lead: str) -> None:
+    """The same before a formula: a hyphen moved to its left is written right before the marker
+    and joins the word before it, so the blank that ends `parts` is dropped when a letter or a
+    digit stands before it."""
+    if lead[:1] in outlines.HYPHENS and parts and parts[-1].rstrip()[-1:].isalnum():
+        parts[-1] = parts[-1].rstrip()
 
 
 def _inline_element(
