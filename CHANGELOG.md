@@ -65,6 +65,22 @@
   `outline.marks` and shrinks the element's box. Before, those marks were in the picture and in no
   text the paragraph said (on the five cut label PDFs, 467 marks in 460 elements; on `layout-dev-1`,
   130 in 128). The equation step no longer drops an edge hyphen from its evidence.
+- Follow-ups, each for every case of its kind:
+  - A formula that mixes typed characters with drawn ones is tested for its edge with the typed
+    glyphs' boxes too (`_Inline.typed`), and a typed bracket with no partner (the `(` of `R_2(`) moves
+    like a drawn one. With the decode change below, 28 more marks moved on the cut PDFs (16 typed
+    trailing brackets, 12 drawn) and 7 on `layout-dev-1` (3 and 4). Left as they were: a drawn mark with a typed glyph beyond it (an item
+    label `(a)` after a sentence mark, an interior comma), a typed comma, full stop or hyphen, and a
+    pair of brackets round the whole formula.
+  - A hyphen moved to the right of the marker, and a hyphen after a typed formula at a line end, join
+    their word with no blank (`x-intercept`, `n-sheeted`) unless a conjunction follows (`x- and
+    y-intercepts`; `hyphens.compound_after_formula`). On `layout-dev-1` 11 blanks went from moved
+    drawn hyphens and 5 from typed formulas at a line end; on the cut PDFs none occurs.
+  - The decode of a mark beside a stretched bracket or a large operator is placed by the baseline of
+    the nearest anchor of its own size that is not one of those (MathJax sets them on the axis). A
+    full stop after `P(x>32)` was read as a middle dot. Complete decodes: cut 2062 → 2088 of 2152,
+    `layout-dev-1` 704 → 710 of 727; no middle dot is decoded where the baseline says a full stop (3
+    on the cut PDFs, 0 now).
 
 ## Unreleased: no telemetry from the layout and table models
 

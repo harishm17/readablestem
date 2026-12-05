@@ -10,7 +10,7 @@ from dataclasses import replace
 from itertools import count
 
 from readablestem.core.types import Element, Kind, Link, Run, inline_marker
-from readablestem.pipeline import script_marks
+from readablestem.pipeline import hyphens, script_marks
 from readablestem.pipeline.layout import outlines
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
@@ -390,22 +390,14 @@ def _sentence_marks_off(piece: _Inline) -> tuple[_Inline, str, str, frozenset[in
     return replace(piece, bbox=edges.box), edges.lead, edges.trail, edges.taken
 
 
-# What may follow a hyphen after a space and leave the hyphen the word before's own: "pre- and
-# post-", "x- or y-intercepts" (a suspended hyphen).
-_SUSPENDED = frozenset({"and", "or", "nor", "to", "through"})
-
-
 def _join_hyphen_word(piece: str) -> str:
     """The text that follows a formula whose drawn edge hyphen was moved to its right (written
     right after the marker): the hyphen joins the next word, so the blank the page's text layer
     holds between the picture and the word (MathJax's own spacing) is dropped, unless the word
-    is a conjunction after a suspended hyphen ("x- and y-intercepts") or a formula follows.
+    is a conjunction after a suspended hyphen ("x- and y-intercepts", `hyphens.SUSPENDED`).
     A sentence mark moved to the right has no blank before it: it is written in one piece with
     the marker."""
-    word = piece.lstrip()
-    if not word or word.split()[0].strip(".,;:").lower() in _SUSPENDED:
-        return piece
-    return word
+    return piece.lstrip() if hyphens.compound_after_formula(piece) else piece
 
 
 def _join_hyphen_lead(parts: list[str], lead: str) -> None:

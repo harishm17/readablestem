@@ -2150,16 +2150,36 @@ complete decode it now does the same, at the moment the elements are built (the 
   bracket with no partner inside, or a hyphen. A mark must be at the edge on the page (it overlaps the
   ink inside it by at most `EDGE_OVERLAP_PT`), two sentence marks together are left alone (a row of dots
   is an ellipsis), and never every mark is taken.
+- a formula that holds typed characters beside the drawn ones (`_Inline.typed`, the typed glyphs of the
+  span) is tested with their boxes too: the edge is the edge of the drawn ink and the typed glyphs
+  together, so a drawn mark is at the edge only if no typed glyph lies beyond it. A bracket of the typed
+  layer with no partner inside (the `(` of `R_2(`, the sentence's opening bracket) is taken like a drawn
+  one and leaves `EdgeMarks.text`, the element's typed text; a typed comma, full stop or hyphen stays
+  where it is (the typed layer's own punctuation is its text), and no typed glyph is taken unless the
+  new box leaves its centre outside.
 - the taken marks go into the parent's text beside the marker (`lead + marker + trail`; in a figure
   caption, into `caption_marked`), in the order the page shows them. They leave `outline.marks`, and the
   element's box is the old box less the ink of what was taken, grown to at least the least size of a
   picture and moved back inside the old box. `Element.glyphs` is built from the element's box (typed
   characters inside it) and `outline.marks`, so box, marks, span and parent text agree by construction,
   and the equation step's evidence is the formula alone, with no edge hyphen dropped.
+- a hyphen taken at the right edge joins its word: the text layer keeps a blank after the picture
+  (`x-intercept` is `x`, the picture, a blank, `intercept` there), so the blank after a trailing hyphen
+  and the one before a leading hyphen are dropped (`elements._join_hyphen_word`, `_join_hyphen_lead`),
+  except before and/or/nor/to/through (a suspended hyphen, `x- and y-axis`; `hyphens.SUSPENDED`,
+  `compound_after_formula`). A typed formula followed by a hyphen at a line end is joined the same way
+  (`blocks._append_row`: `n-` then `sheeted` on the next line). No sentence mark has a
+  blank in front of it, and none after the hyphen of a prefix; they are written in one piece with the
+  marker.
 - left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
-  (`REASON_WRAPPED_MATHS`), a formula that holds typed characters beside the drawn ones (the typed text
-  decides its own edges), and a picture in a table cell (no parent text). A mark such a formula draws at
-  its edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there.
+  (`REASON_WRAPPED_MATHS`), a typed sentence mark or hyphen inside the span, a drawn mark with a typed
+  glyph beyond it, and a picture in a table cell (no parent text). A mark such a formula draws at its
+  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there.
+
+The decode of a mark that stands beside a stretched bracket or a large operator is placed by the
+baseline of the nearest anchor of its own size that is not one: MathJax sets those on the formula's
+axis, so their scale counts and their baseline does not (`outlines._Anchor.centred`; a full stop
+after `P(x>32)` fit the middle dot's height against the bracket's baseline).
 
 The text layer an element's reading is compared with is the formula; the sentence mark that follows is
 the paragraph's, as it is for a typed formula.
