@@ -50,6 +50,7 @@ MEANING_CODES = frozenset(
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
+        "mark_mismatch",
     }
 )
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
@@ -63,6 +64,7 @@ _SAID_FOR = {
     "case_mismatch": ("case",),
     "species_mismatch": ("species",),
     "accent_mismatch": ("accent",),
+    "mark_mismatch": ("mark",),
 }
 MAX_NAMED = 3  # unknown commands named in one message
 Display = Literal["block", "inline"]
@@ -262,6 +264,11 @@ def evaluate(
                 code="sign_mismatch" if compared.mismatch else None,
             )
         )
+    marks = (
+        equation_step.marks_check(layer, checked) if differ is not None and not mismatch else None
+    )
+    if marks is not None:
+        checks.append(marks)
     found = None if mismatch or not species else compare_species(text, mathml)
     if found is not None:
         checks.append(

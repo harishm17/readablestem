@@ -127,6 +127,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
+from readablestem.pipeline.drawn_marks import MarkDiff, compare_marks, single_operator
 from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.signs import bars_as_minus, compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
@@ -375,8 +376,11 @@ def drop_neighbour_brackets(latex: str, text_layer: str | None) -> str:
 
     An inline run's crop is padded by 2 pt, which takes in half of the parenthesis next to the
     formula ("(x = 0.9)" in a sentence), and the reading then writes `(x = 0.9)`, `x = 0.9\ (`
-    or `x_1)`. The text layer of the run says what the run holds, so a parenthesis at an edge of
-    the reading that has no counterpart there is the sentence's. A pair that encloses the whole
+    or `x_1)`. The text layer of the run says what the run holds (for a picture drawn as
+    outlines, whose decode is complete, layout has already moved the sentence's bracket into the
+    paragraph's text, `outlines.edge_marks`, and the padding may still show a sliver of the
+    next), so a parenthesis at an edge of the reading that has no counterpart there is the
+    sentence's. A pair that encloses the whole
     reading goes when the text layer has neither; one with a comma at its top level is a tuple
     and stays; an unmatched one at an edge goes when the text layer has fewer than the reading."""
     if not text_layer:
@@ -419,7 +423,8 @@ _TRAILING_CDOT = re.compile(rf"{_GAP}\\cdot\s*$")
 def drop_neighbour_marks(latex: str, text_layer: str | None) -> str:
     r"""`latex` without a hyphen or a centred dot at an edge that the run's text layer lacks.
 
-    The padded crop of "(k-1)-regular" shows the start of the hyphen, and the reading is
+    The padded crop of "(k-1)-regular" shows the start of the hyphen (a typed one; the hyphen a
+    picture draws is the paragraph's text, `outlines.edge_marks`), and the reading is
     `(k-1)\text{-}`. It has one dash more than the text layer of the run, `(k -1)`, so the one
     at the edge is the sentence's. A bare sign at the start of a reading stays (it may be the
     formula's own); a dash the text layer has stays."""
@@ -484,9 +489,13 @@ _NULL_DELIMITER = re.compile(r"\\(?:left|right)(?![A-Za-z])\s*$")
 def strip_trailing_punctuation(latex: str) -> str:
     r"""Drop sentence punctuation (, . ; : ?) from the end of an inline transcription.
 
-    The paragraph text keeps the mark that follows an inline equation's marker, so if
-    the model also transcribes it (the crop showed part of it) the output reads
-    "d0, ,". Spacing left in front of the mark goes with it. A mark after a backslash is
+    The paragraph text keeps the mark that follows an inline equation's marker (layout makes
+    that so: for typed maths `blocks._clear_of_punctuation` keeps it out of the box, for a
+    picture drawn as outlines with a complete decode `outlines.edge_marks` moves it into the
+    paragraph's text; an outlined picture with an incomplete decode, one that wraps or one that
+    holds typed characters keeps it in the picture, as before), so if the model also
+    transcribes it (the crop showed part of it) the output reads "d0, ,". Spacing left in
+    front of the mark goes with it. A mark after a backslash is
     a command (\, \; \: are spaces) and stays; so does LaTeX that would be left empty.
     "!" stays: after maths it is a factorial. The "." of `\right.` and `\left.` is the
     invisible delimiter that closes (or opens) a brace and is not punctuation either.
@@ -938,17 +947,11 @@ def _mathml_accents(mathml: str) -> Counter[str]:
         if node.tag.rsplit("}", 1)[-1] in ("mtext", "mi"):
             counts.update(_accent_counts(node.text or ""))
         if node.tag.rsplit("}", 1)[-1] in ("mover", "munderover") and len(node) >= 2:
-            over = _single_operator(node[-1])
+            over = single_operator(node[-1])
             kind = OVER_ACCENT.get("".join(over.itertext()).strip()) if over is not None else None
-            if kind is not None and _single_operator(node[0]) is None:
+            if kind is not None and single_operator(node[0]) is None:
                 counts[kind] += 1
     return counts
-
-
-def _single_operator(node: Any) -> Any:
-    while node.tag.rsplit("}", 1)[-1] == "mrow" and len(node) == 1:
-        node = node[0]
-    return node if node.tag.rsplit("}", 1)[-1] == "mo" else None
 
 
 def accent_differences(element: Element, mathml: str) -> list[AccentDifference]:
@@ -985,6 +988,38 @@ def accent_check(element: Element, mathml: str) -> Check | None:
     if not accent_differences(element, mathml):
         return None
     return Check(name=ACCENT_CHECK, passed=False, severity="warning", code=ACCENT_CODE)
+
+
+# The marks a decoded formula draws against the reading's (`drawn_marks`): brackets, primes,
+# products, punctuation and every other character that is no letter, digit or sign the checks
+# above compare. Made only against the exact evidence of a complete outline decode.
+MARKS_CHECK = "equation.drawn_marks"
+MARKS_CODE = "mark_mismatch"
+
+
+def mark_difference(layer: TextLayer, mathml: str) -> MarkDiff | None:
+    """The marks the formula draws and the reading lacks, and the reverse, when the layer is
+    a complete decode's evidence the reading was compared with whole: not a layer of typed
+    characters, not one a reading reached past the span of (`extended`) or was trimmed to.
+    `mathml` is the reading as the character checks compare it (`TextLayer.reading`). None
+    when there is nothing to compare; a `MarkDiff` that does not `differ` when the marks agree."""
+    if not layer.decoded or layer.extended or not layer.text:
+        return None
+    return compare_marks(layer.text, mathml)
+
+
+def marks_check(layer: TextLayer, mathml: str) -> Check | None:
+    """`equation.drawn_marks`, passed or failed with `mark_mismatch` (meaning-level), or None
+    when `mark_difference` has nothing to compare."""
+    diff = mark_difference(layer, mathml)
+    if diff is None:
+        return None
+    return Check(
+        name=MARKS_CHECK,
+        passed=not diff.differ,
+        severity="warning",
+        code=MARKS_CODE if diff.differ else None,
+    )
 
 
 @dataclass
@@ -1090,8 +1125,9 @@ def evidence(element: Element) -> TextLayer:
     `Element.text` with the span's glyphs, exactly as ever. For one with it, the text is the
     span's characters, typed and decoded, in the order of the page's content stream (`drawn`
     says which are which), and `fold` has the members of each decoded class for the reading
-    (a class the PDF also types a member of is left out). A hyphen the decode names at either
-    edge is left out (`_DRAWN_HYPHENS`)."""
+    (a class the PDF also types a member of is left out). The marks at an inline picture's
+    edges that are the sentence's (a comma, an unpaired bracket, the hyphen of "x-axis") are
+    not in the element: layout put them in the paragraph's text (`layout.outlines.edge_marks`)."""
     context = element.glyphs
     if context is None:
         return TextLayer(element.text)
@@ -1101,27 +1137,8 @@ def evidence(element: Element) -> TextLayer:
     pairs = list(zip(span, context.drawn, strict=False))
     typed = {c for (c, _), code in pairs if code == DRAWN_TYPED}
     fold = outline_table.class_fold(set(context.drawn_classes), typed)
-    start, end = 0, len(pairs)
-    while start < end and _drawn_hyphen(pairs[start]):
-        start += 1
-    while end > start and _drawn_hyphen(pairs[end - 1]):
-        end -= 1
-    kept = tuple(glyph for glyph, _ in pairs[start:end]) if start < end else span
-    text = bars_as_minus("".join(c for c, _ in kept))
-    return TextLayer(text, kept, decoded=True, fold=fold)
-
-
-# The hyphens the outline decode names (the canonical characters of the glyph table's hyphen
-# classes). It tells a hyphen from a minus by its shape, and MathJax draws every maths minus as
-# U+2212 and a hyphen only in text: one at an edge of a formula is the word hyphen of "x-axis"
-# (`x\text{-}`, the word typed after it), prose that layout's box took in with the formula, so
-# it is no character of the formula. A typed hyphen is evidence as ever.
-_DRAWN_HYPHENS = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}")
-
-
-def _drawn_hyphen(pair: tuple[Glyph, str]) -> bool:
-    (char, _style), code = pair
-    return code != DRAWN_TYPED and char in _DRAWN_HYPHENS
+    text = bars_as_minus("".join(c for (c, _), _ in pairs))
+    return TextLayer(text, span, decoded=True, fold=fold)
 
 
 def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:
@@ -1321,6 +1338,12 @@ def _evaluate(
             )
         )
         meaning = meaning or signs.mismatch
+    # The marks a complete decode draws (brackets, primes, dots, punctuation): exact, so any
+    # difference is meaning-level, with the same gate as the signs.
+    marks = marks_check(layer, mathml) if differ is not None and not mismatch else None
+    if marks is not None:
+        candidate.checks.append(marks)
+        meaning = meaning or not marks.passed
     # Chemistry: the species (formulas with their counts, charges and states) and arrows of
     # the text layer against the reading's, in order. Only a text layer with chemistry
     # evidence is asked, and not one the symbol check already found to be another equation.

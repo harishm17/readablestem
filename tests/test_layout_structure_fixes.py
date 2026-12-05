@@ -661,3 +661,30 @@ def test_right_to_left_text_is_flagged_and_a_lam_alef_ligature_keeps_its_letter_
     assert {f.reason for f in fixes.values()} == {"text.rtl_order"}
     assert all(f.pending and f.review == "required" for f in fixes.values())
     assert text_decisions(layout.elements, fixes) == []
+
+
+@pytest.mark.parametrize(
+    ("second_line", "expected"),
+    [
+        ("sheeted cover of the plane.", "⟦p1-e1⟧-sheeted cover of the plane."),
+        ("and m-sheeted covers.", "⟦p1-e1⟧- and m-sheeted covers."),
+    ],
+)
+def test_a_hyphen_after_inline_maths_at_a_line_end_joins_its_word_but_not_a_suspended_one(
+    second_line, expected
+):
+    def fill(number, page):
+        x = 72.0
+        for text, font in (
+            ("The surface is an ", "helv"),
+            ("x", "heit"),
+            (" + ", "helv"),
+            ("y", "heit"),
+            ("-", "helv"),
+        ):
+            page.insert_text((x, 100), text, fontsize=BODY, fontname=font)
+            x += pymupdf.get_text_length(text, fontname=font, fontsize=BODY)
+        page.insert_text((72, 114), second_line, fontsize=BODY, fontname="helv")
+
+    layout = analyze(pdf_of(fill))
+    assert layout.elements[0].text == f"The surface is an {expected}"

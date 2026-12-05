@@ -126,6 +126,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.text_layer_accents", "accent_mismatch"): "An accent differs from the PDF (a hat "
     "or tilde dropped or added, or a tilde for a hat, a check for a breve), so look at "
     "the marks over the letters in the image.",
+    ("equation.drawn_marks", "mark_mismatch"): "A bracket, comma, dot, prime or other mark differs "
+    "from the characters drawn in the PDF (one dropped, added or changed), so look at the "
+    "brackets, punctuation and dots in the image.",
     ("equation.text_layer_species", "species_mismatch"): "A formula, charge, state or arrow "
     "differs from the PDF (a count, element or minus sign changed, a reaction cut short, or "
     "a neighboring word taken in), so compare each formula with the image.",

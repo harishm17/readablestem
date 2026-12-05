@@ -86,7 +86,7 @@ hallucinations.
 
 | Step | First model | Escalates to `main_model` when |
 |---|---|---|
-| Equation | `cheap_model` if `display == "inline"` and the text layer is at most 25 characters (or absent); otherwise `main_model` | the cheap answer's confidence (after the cross-check) is below `auto_accept_confidence` (but not when that is the only reason and it is 0.80 or more, see below), it fails an error-level check, or any text-layer check fails (`text_layer_mismatch`, `symbol_mismatch`, `number_mismatch`, `case_mismatch`, `style_mismatch`, `glyph_style_mismatch`, `sign_mismatch`, `species_mismatch`, and also the cosmetic `style_cosmetic`: the style rule is a heuristic, so the main model gets a second reading; only the speech notes never escalate) |
+| Equation | `cheap_model` if `display == "inline"` and the text layer is at most 25 characters (or absent); otherwise `main_model` | the cheap answer's confidence (after the cross-check) is below `auto_accept_confidence` (but not when that is the only reason and it is 0.80 or more, see below), it fails an error-level check, or any text-layer check fails (`text_layer_mismatch`, `symbol_mismatch`, `number_mismatch`, `case_mismatch`, `style_mismatch`, `glyph_style_mismatch`, `sign_mismatch`, `mark_mismatch`, `species_mismatch`, and also the cosmetic `style_cosmetic`: the style rule is a heuristic, so the main model gets a second reading; only the speech notes never escalate) |
 | Figure | `cheap_model` with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page); otherwise `main_model` with `image_detail="high"` | confidence is below the accept bar (higher for decorative, see below), the alt text fails an error-level check, or a decorative answer contradicts itself (`decorative_conflict`) |
 
 **A main-model request that the fallback answered (equations and figures).** The router
@@ -630,7 +630,23 @@ evidence, and every check above runs on them as it does on a text layer:
   the PDF also types a member of is not folded, because a typed character is compared exactly. No class has a
   member that `signs` counts, so the fold changes the letter, number and case checks, not the sign check.
 - **`⎯`.** `signs.bars_as_minus` decides what a drawn `⎯` is, by the rule `signs` reads arrows with: a shaft before a head that points right or after one that points left (`⎯→`, `←⎯`, so `←⎯→` is one arrow), a minus anywhere else (`x → ⎯∞` is an arrow and a minus).
-- **A hyphen at an edge.** The decode tells a hyphen from a minus by its shape, and MathJax draws every maths minus as `−` and a hyphen only in text. So a hyphen it names at either edge of a formula is the word hyphen of "x-axis" (`x\text{-}`, the word typed after it), prose that the box took in, and the evidence leaves it out: every check, and the review screen's table, see `x`. A typed hyphen is evidence as ever.
+- **A hyphen at an edge.** The decode tells a hyphen from a minus by its shape, and MathJax draws every maths minus as `−` and a hyphen only in text. So a hyphen it names at the edge of an inline formula is the word hyphen of "x-axis" (`x\text{-}`, the word typed after it): layout moves it, with the comma, full stop and unpartnered bracket at the edges, into the paragraph's text beside the marker (docs/layout.md, "Edge marks of an outlined formula"), and the evidence is the formula alone. The evidence itself leaves nothing out; a typed hyphen is evidence as ever. A formula whose decode is incomplete, wraps across lines or sits in a table cell keeps the marks in its picture, so a hyphen drawn at its edge counts as a mark of the formula (the marks check below); one that mixes typed characters with the drawn ones is tested with the typed glyphs' boxes as well, and a drawn mark with a typed glyph beyond it stays.
+- **The marks.** The checks above leave brackets, products other than the vector product, primes and
+  punctuation out, because a typed layer is noisy there (a hyphen that is a word's, a dot that is a layout
+  artefact). A complete decode is exact, so `pipeline/drawn_marks.py` compares it exactly:
+  `equation.drawn_marks` (severity warning, code `mark_mismatch`) takes every character of the evidence that is
+  no letter, digit, Greek letter, space or invisible operator (U+2061 to U+2064), and the same of the reading's
+  MathML (its text, as the symbol check reads it), as multisets. It runs on a decoded layer that does not reach
+  past the span (`TextLayer.decoded` and not `extended`), after the symbol and sign checks have found no
+  mismatch. A failure is meaning-level like the sign check's: a decision, the confidence scaled by 0.6, and a
+  cheap answer escalates. `web.edit_check` (`MEANING_CODES`), `web.compare` (a "Mark" row) and `web.messages`
+  carry it. Each equivalence is a fact about how MathML or LaTeX writes a mark: `msqrt` and `mroot` print `√`;
+  `mfrac` with `bevelled="true"` prints `/` and a bar fraction no mark; the minus sign, hyphen-minus, the
+  hyphens U+2010 and U+2011, the en dash and the small and fullwidth hyphen-minus are one dash; `·`, `⋅` and `∙` one
+  product dot; `″` is two primes, `‴` three, `'` one; `∣` is `|` and `‖` or `∥` two bars; `∘` and `°` one mark;
+  `…` and `⋯` one; `~` and `*` the tilde and asterisk operators; the decode's `═` is `=`. Accents are left out
+  on both sides (the decode has them as marks, the reading as the script of `mover` or `munder`), and so are
+  arrows with the shaft (a minus, dash, equals or `⎯`) that touches one: the signs check compares arrows.
 - **Messages.** A failed check of the text says "the characters drawn in the PDF" (`Check.drawn`, set by
   `mark_drawn`), and the live check of an edit that matches says "it matches the characters the PDF draws".
 

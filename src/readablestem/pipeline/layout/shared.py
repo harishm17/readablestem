@@ -712,6 +712,10 @@ class _Inline:
     # The pictures of formulas it holds (`_Char.picture`): the drawings the outline decode
     # reads for the element made from it.
     pictures: tuple[_Figure, ...] = ()
+    # The typed characters of its span (the placeholder of a picture left out), blanks too, in the
+    # order of the row: `text` is made from them, and `outlines.edge_marks` takes a bracket that
+    # is the sentence's off an edge of them as it does off a picture's.
+    typed: tuple[_Char, ...] = ()
 
 
 CHEM_WORD_GAP = 0.25  # x glyph size: a wider gap between two glyphs of a row ends a word

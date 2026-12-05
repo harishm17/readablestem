@@ -347,12 +347,19 @@ def outline_table() -> dict:
         return json.load(fh)
 
 
-def draw_glyph(page, char: str, style: str, x: float, base: float, size: float) -> float:
+def draw_glyph(
+    page, char: str, style: str, x: float, base: float, size: float, stretched: bool = False
+) -> float:
     """The table's outline of `char` in `style` with its left edge at `x` and its baseline at
-    `base`; the width drawn. The points are taken as cubic segments, so that all of them are
-    points of the drawing (and the path curves, as a letter does)."""
+    `base`; the width drawn (`stretched`: the shortest class of `char` taller than the em, the
+    bracket MathJax sets round a fraction). The points are taken as cubic segments, so that all
+    of them are points of the drawing (and the path curves, as a letter does)."""
     table = outline_table()
-    ids = {i for i, c in enumerate(table["classes"]) if c[0] == char and c[1] == style and not c[4]}
+    classes = table["classes"]
+    ids = {i for i, c in enumerate(classes) if c[0] == char and c[1] == style and not c[4]}
+    if stretched:
+        tall = [i for i, c in enumerate(classes) if c[0] == char and not c[4] and c[5] > 1100]
+        ids = {min(tall, key=lambda i: classes[i][5])}
     _, contours = next(g for g in table["glyphs"] if g[0] in ids)
     left = min(px for c in contours for px, _ in c)
     right = max(px for c in contours for px, _ in c)
@@ -384,8 +391,9 @@ def draw_rule(page, x0: float, x1: float, y: float) -> None:
 def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> float:
     """`marks` from `x`: (char, style) set on the baseline; ("frac", numerator, denominator),
     ("over", char, style) with a rule above, ("sup", char, style) raised and small, ("raised",
-    char, style, points) off its line, or ("junk",) a contour that is no glyph. Returns the
-    right edge."""
+    char, style, points) off its line, ("stretched", char, points) a bracket set round a
+    fraction and so off the line, or ("junk",) a contour that is no glyph. Returns the right
+    edge."""
     for mark in marks:
         kind = mark[0]
         if kind == "frac":
@@ -405,6 +413,8 @@ def draw_marks(page, x: float, base: float, marks: list, size: float = 11.0) -> 
             x += draw_glyph(page, mark[1], mark[2], x, base - 4.5, size * 0.7) + 1.5
         elif kind == "raised":
             x += draw_glyph(page, mark[1], mark[2], x, base - mark[3], size) + 3
+        elif kind == "stretched":
+            x += draw_glyph(page, mark[1], UP, x, base - mark[2], size, stretched=True) + 1
         elif kind == "junk":
             shape = page.new_shape()
             shape.draw_bezier((x, base), (x + 4, base - 9), (x + 1, base - 2), (x + 5, base - 4))
@@ -435,9 +445,24 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
     "long": ([("so ", "helv")], [("x", IT), ("←", UP), ("⎯", UP), ("→", UP), ("x", IT)]),
     "capital": ([("so ", "helv")], [("x", IT), ("Φ", UP), ("x", IT)]),
     "twice": ([("so ", "helv"), ("F", "symb"), (" ", "helv")], [("Φ", UP)]),
+    "comma": ([("so ", "helv")], [("x", IT), ("2", UP), (",", UP)]),  # the sentence's comma
+    "bracket": ([("so ", "helv")], [("(", UP), ("x", IT), ("−", UP), ("2", UP), (".", UP)]),
     "typed": (
         [("so ", "helv"), ("f(x) =", "tiit"), (" ", "helv")],
         [("frac", [("x", IT)], [("2", UP)])],
+    ),
+    "typedcomma": (  # typed characters and a drawn fraction, then the sentence's comma
+        [("so ", "helv"), ("f(x) =", "tiit"), (" ", "helv")],
+        [("frac", [("x", IT)], [("2", UP)]), (",", UP)],
+    ),
+    "typedbracket": (  # a bracket typed after the drawn marks, its partner in the next sentence
+        [("so ", "helv"), ("f", "tiit")],
+        [("x", IT), ("2", UP)],
+        [("(", "tiit")],
+    ),
+    "stretched": (  # a stretched bracket, set off the baseline, and the full stop after it
+        [("so ", "helv")],
+        [("x", IT), ("2", UP), ("stretched", ")", 1.65), (".", UP)],
     ),
 }  # fmt: skip
 
@@ -447,19 +472,22 @@ def outlined_page() -> tuple[bytes, dict[str, float]]:
     page = doc.new_page(width=PAGE_W, height=PAGE_H)
     baselines: dict[str, float] = {}
     y = 80.0
-    for name, (typed, marks) in OUTLINED_ROWS.items():
+    for name, (typed, marks, *rest) in OUTLINED_ROWS.items():
         x = 72.0
         for text, font in typed:
             page.insert_text((x, y), text, fontsize=11, fontname=font)
             x += pymupdf.get_text_length(text, font, 11)
         x = draw_marks(page, x + 2, y, marks)
+        for text, font in rest[0] if rest else []:  # typed after the drawn marks
+            page.insert_text((x - 1, y), text, fontsize=11, fontname=font)
+            x += pymupdf.get_text_length(text, font, 11)
         page.insert_text((x + 2, y), TAIL, fontsize=11)
         page.insert_text(
             (72, y + 16), "Another line of the same paragraph is set below.", fontsize=11
         )
         baselines[name] = y
-        y += 48
-    y += 10  # a display formula on a line of its own, with its number drawn beside it
+        y += 34
+    y += 50  # a display formula on a line of its own, with its number drawn beside it
     end = draw_marks(page, 250, y, [("x", IT), ("−", UP), ("2", UP)])
     draw_marks(page, end + 9, y, [("(", UP), ("1", UP), (".", UP), ("2", UP), (")", UP)])
     page.insert_text(
@@ -505,6 +533,9 @@ OUTLINED_READINGS = [
     ("bar", r"x|y", "passes"),
     ("bar", r"x\mid y", "passes"),  # the divides sign for a drawn bar: the class's other member
     ("bar", r"x\mid z", "symbol_mismatch"),
+    ("bar", "xy", "mark_mismatch"),  # the drawn bar is left out: no letter or sign differs
+    ("bar", "x,y", "mark_mismatch"),  # a comma for the drawn bar
+    ("ring", "xx", "mark_mismatch"),  # the drawn ring (a degree sign, a composition) is left out
     ("long", r"x\leftrightarrow x", "passes"),  # ← ⎯ → drawn side by side are one arrow
     ("capital", r"x\Phi x", "passes"),
     ("capital", "xФx", "passes"),  # the Cyrillic member of the drawn Φ's class
@@ -532,6 +563,35 @@ def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
         assert outcome in codes
         assert fix.review == "required"
         assert (outcome == "no_text_layer") == ("no_text_layer" in codes)
+
+
+def test_the_sentence_marks_a_formula_draws_in_its_ink_stay_in_the_paragraph(outlined):
+    # MathJax draws the comma or full stop after a formula, the bracket it opens and the hyphen
+    # of "x-axis" in the formula's ink: they are the paragraph's text, once, where they were
+    # printed, and no part of the element (its box and its decode are what is left).
+    import re
+
+    from readablestem.config import Settings
+    from readablestem.pipeline.run import convert_pdf
+
+    pdf, _ = outlined_page()
+    client = FakeVisionClient(responders={"equation": answer("x^{2}")})
+    html = convert_pdf(pdf, settings=Settings(_env_file=None), client=client).result.html  # type: ignore[call-arg]
+    text = re.sub(r"<math.*?</math>", "[M]", html, flags=re.S)
+    assert len(re.findall(r"\[M\], is the value", text)) == 2  # drawn, and typed with the drawn
+    assert len(re.findall(r"\(\[M\]\. is the value", text)) == 1
+    assert len(re.findall(r"\[M\]\). is the value", text)) == 1  # past a stretched bracket
+    assert len(re.findall(r"\[M\]\( is the value", text)) == 1  # a typed bracket goes there too
+    assert text.count(", is the value") == 2  # and no other paragraph has one
+    # the hyphen of "x-intercept" joins its word: the blank after the formula is the text layer's
+    assert len(re.findall(r"\[M\]-is the value", text)) == 1
+    assert "[M] ," not in text
+    for name, left in (("comma", ","), ("bracket", "(."), ("stretched", ").")):
+        marks = {m.char for m in outlined[name].outline.marks}
+        assert not marks & set(left)
+        assert outlined[name].outline.complete
+    for name, left in (("typedcomma", ","), ("typedbracket", "(")):
+        assert left not in (outlined[name].text or "")  # the typed characters of the element
 
 
 # A two-line display: (char, style, x) on a baseline, with a fraction's tall brackets and rule.
