@@ -242,18 +242,16 @@ def _page_elements(
             children = []
             parts = []
             term_length = 0
-            hyphen_last = False
+            after = ""
             for number, piece in enumerate(_whole_pieces(block, document=document), start=1):
                 if isinstance(piece, _Inline):
                     child_id = next(ids)
                     piece, lead, trail, taken = _sentence_marks_off(piece)
                     children.append((child_id, piece, taken))
-                    _join_hyphen_lead(parts, lead)
-                    parts.append(lead + inline_marker(child_id) + trail)
-                    hyphen_last = trail[-1:] in outlines.HYPHENS
+                    after = _write_marked(parts, lead, inline_marker(child_id), trail)
                 else:
-                    parts.append(_join_hyphen_word(piece) if hyphen_last else piece)
-                    hyphen_last = False
+                    parts.append(_text_after(piece, after))
+                    after = ""
                 if number == block.term_pieces:
                     # offsets are into the text without the script marks
                     term_length = len(script_marks.strip_marks("".join(parts)))
@@ -311,18 +309,16 @@ def _page_elements(
         caption_marked = None
         if kind is Kind.FIGURE and block.caption_pieces:
             parts = []
-            hyphen_last = False
+            after = ""
             for piece in block.caption_pieces:
                 if isinstance(piece, _Inline):
                     child_id = next(ids)
                     piece, lead, trail, taken = _sentence_marks_off(piece)
                     caption_children.append((child_id, piece, taken))
-                    _join_hyphen_lead(parts, lead)
-                    parts.append(lead + inline_marker(child_id) + trail)
-                    hyphen_last = trail[-1:] in outlines.HYPHENS
+                    after = _write_marked(parts, lead, inline_marker(child_id), trail)
                 else:
-                    parts.append(_join_hyphen_word(piece) if hyphen_last else piece)
-                    hyphen_last = False
+                    parts.append(_text_after(piece, after))
+                    after = ""
             caption_marked = " ".join(script_marks.as_characters("".join(parts)).split())
         table = block.table if kind is Kind.TABLE else None
         if table is not None and block.cell_inlines:
@@ -373,6 +369,10 @@ def _page_elements(
             )
 
 
+# A mark moved off a formula's edge that is the word's before it: closing brackets, sentence marks.
+_BELONGS_BEFORE = frozenset(outlines.SENTENCE_MARKS | set(outlines.CLOSING))
+
+
 def _sentence_marks_off(piece: _Inline) -> tuple[_Inline, str, str, frozenset[int]]:
     """An inline picture equation without the marks at its edges that are the sentence's
     (`outlines.edge_marks`), and those marks: what goes before the element's marker in its
@@ -388,6 +388,38 @@ def _sentence_marks_off(piece: _Inline) -> tuple[_Inline, str, str, frozenset[in
         typed = tuple(c for c in piece.typed if id(c) not in edges.typed)
         piece = replace(piece, text=edges.text, typed=typed)
     return replace(piece, bbox=edges.box), edges.lead, edges.trail, edges.taken
+
+
+def _write_marked(parts: list[str], lead: str, marker: str, trail: str) -> str:
+    """Write an inline formula's marker with the marks moved off its edges (`lead` before it,
+    `trail` after it) at the end of `parts`, the blank of each by the mark's side. A closing
+    bracket or a sentence mark is the word's before it, written in one piece with that word:
+    `word), ⟦x⟧` for a lead, `⟦x⟧),` for a trail; an opening bracket is the next word's:
+    `(⟦x⟧` for a lead, `⟦x⟧ (which` for a trail (the blank that ends the text before the marker
+    stands before the bracket, and the blank that follows the formula in the page's text goes).
+    A hyphen is the word's it joins, with no blank (`_join_hyphen_lead`, `_text_after`).
+    Returns what the text after the formula needs (`_text_after`): "opener" when a trailing
+    bracket opens its next word, "hyphen" when a hyphen ends the trail, else ""."""
+    n = len(lead) - len(lead.lstrip("".join(_BELONGS_BEFORE)))
+    if n and parts:  # `), ⟦x⟧`: the closing mark joins the word before, the formula follows
+        parts[-1] = parts[-1].rstrip() + lead[:n]
+        lead = " " + lead[n:]
+    elif n:
+        lead = lead[:n] + " " + lead[n:]
+    else:
+        _join_hyphen_lead(parts, lead)
+    kept = next((i for i, c in enumerate(trail) if c in outlines.OPENING), len(trail))
+    parts.append(lead + marker + trail[:kept] + (" " + trail[kept:] if kept < len(trail) else ""))
+    if kept < len(trail):
+        return "opener"
+    return "hyphen" if trail[-1:] in outlines.HYPHENS else ""
+
+
+def _text_after(piece: str, after: str) -> str:
+    """The text that follows a formula, as `_write_marked` says it must begin."""
+    if after == "opener":
+        return piece.lstrip()  # the bracket opens the first word of it
+    return _join_hyphen_word(piece) if after == "hyphen" else piece
 
 
 def _join_hyphen_word(piece: str) -> str:

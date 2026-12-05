@@ -2168,9 +2168,13 @@ complete decode it now does the same, at the moment the elements are built (the 
   and the one before a leading hyphen are dropped (`elements._join_hyphen_word`, `_join_hyphen_lead`),
   except before and/or/nor/to/through (a suspended hyphen, `x- and y-axis`; `hyphens.SUSPENDED`,
   `compound_after_formula`). A typed formula followed by a hyphen at a line end is joined the same way
-  (`blocks._append_row`: `n-` then `sheeted` on the next line). No sentence mark has a
-  blank in front of it, and none after the hyphen of a prefix; they are written in one piece with the
-  marker.
+  (`blocks._append_row`: `n-` then `sheeted` on the next line). The blank of every other moved mark
+  goes by the mark's side, written in one place for leads and trails of paragraphs and captions
+  (`elements._write_marked`, review 77 item 5): a closing bracket or a sentence mark is the word's
+  before it and is written in one piece with it (`⟦x⟧),`; as a lead, `word), ⟦x⟧`); an opening bracket
+  is the next word's (`(⟦x⟧` as a lead; as a trail `⟦x⟧ (which`, the blank the page's text holds after
+  the formula standing before the bracket). Before it every trail was glued to the marker, so a bracket
+  that opens the next word read `⟦x⟧(which`.
 - left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
   (`REASON_WRAPPED_MATHS`), a typed sentence mark or hyphen inside the span, a drawn mark with a typed
   glyph beyond it, and a picture in a table cell (no parent text). A mark such a formula draws at its

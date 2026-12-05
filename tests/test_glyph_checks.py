@@ -599,7 +599,9 @@ def test_the_sentence_marks_a_formula_draws_in_its_ink_stay_in_the_paragraph(out
     assert len(re.findall(r"\[M\], is the value", text)) == 2  # drawn, and typed with the drawn
     assert len(re.findall(r"\(\[M\]\. is the value", text)) == 1
     assert len(re.findall(r"\[M\]\). is the value", text)) == 1  # past a stretched bracket
-    assert len(re.findall(r"\[M\]\( is the value", text)) == 1  # a typed bracket goes there too
+    # a typed bracket goes there too; an opening one is the next word's: "[M] (is", not "[M](" and
+    # a closing one or a sentence mark is the word's before it, "[M]),"
+    assert len(re.findall(r"\[M\] \(is the value", text)) == 1
     assert text.count(", is the value") == 2  # and no other paragraph has one
     # the hyphen of "x-intercept" joins its word: the blank after the formula is the text layer's
     assert len(re.findall(r"\[M\]-is the value", text)) == 1
