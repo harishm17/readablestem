@@ -64,9 +64,10 @@ def compound_after_formula(after: str) -> bool:
     ("x-" then "intercept", "n-" then "sheeted"), continue the compound? The formula is the
     piece before the hyphen, like the single letter of rule 1 below, so the hyphen stays and no
     blank follows, unless the next word is a conjunction after a suspended hyphen ("x- and
-    y-intercepts") or nothing follows."""
+    y-intercepts"), nothing follows, or the next word does not start with a letter: a formula
+    split as `a -` and `3` is a subtraction, not the compound `a-3`."""
     first = after.split(maxsplit=1)[:1]
-    return bool(first) and first[0].strip(".,;:").lower() not in SUSPENDED
+    return bool(first) and first[0][0].isalpha() and first[0].strip(".,;:").lower() not in SUSPENDED
 
 
 @lru_cache(maxsize=1)

@@ -74,7 +74,6 @@ ANCHOR_REACH_EM = 4.0  # a page-line anchor is within this many of its own ems h
 HEIGHT_DIFF = 0.02  # candidates whose heights differ by more than this are letter/modifier copies
 MIN_RULE_PT = 3.0  # a thin rule is at least this long
 CORNERS = 4  # a flat mark has at most this many corners
-EM_UNITS = 1000.0  # a glyph taller than this, in font units, is stretched and set on the axis
 ASPECT_ROUND = (0.9, 1.1)  # a round mark's aspect
 CONTOUR_GROUP = 4  # the most contours one glyph has in the table (a mark is cut into 1 to 4)
 
@@ -132,9 +131,9 @@ Mark = Hit | Rule | Left
 @dataclass(frozen=True, slots=True)
 class _Anchor:
     """A distinctive decoded glyph: the scale (points per font unit), the baseline and the em
-    it fixes, and its box. `centred`: it is taller than the em (an extensible bracket, a large
-    operator), which MathJax sets on the formula's axis and not on the line's baseline, so its
-    scale counts and its baseline does not."""
+    it fixes, and its box. `centred`: its classes are set on the maths axis (`OutlineClass.axis`:
+    a size variant of a delimiter, a stretched piece, a large operator), not on the line's
+    baseline, so its scale counts and its baseline does not."""
 
     s: float
     base: float
@@ -375,13 +374,15 @@ def _anchors(table: OutlineTable, hits: Iterable[Hit]) -> list[_Anchor]:
     for h in hits:
         if h.status != "decoded" or h.generic:
             continue
-        metrics = table_of.common_metrics([table.classes[c] for c in _of_char(table, h, h.char)])
+        classes = [table.classes[c] for c in _of_char(table, h, h.char)]
+        metrics = table_of.common_metrics(classes)
         if metrics is None:
             continue
         height, bottom = metrics
         s = _size(h.box)[1] / height
         x0, y0, x1, y1 = h.box
-        out.append(_Anchor(s, y1 - bottom * s, 1000 * s, x0, x1, y0, y1, h, height > EM_UNITS))
+        on_axis = all(c.axis for c in classes)
+        out.append(_Anchor(s, y1 - bottom * s, 1000 * s, x0, x1, y0, y1, h, on_axis))
     return out
 
 
@@ -712,10 +713,14 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
     def rest_of(skip: int) -> list[_Item]:
         return [m for i, m in enumerate(marks) if left <= i < right and i != skip]
 
-    def takes(mark: _Item, taken: Sequence[_Item]) -> bool:
-        """Is `mark` the sentence's: a bracket with no partner, or (drawn) a hyphen, once."""
+    def takes(mark: _Item, taken: Sequence[_Item], inside: _Item | None = None) -> bool:
+        """Is `mark` the sentence's: a bracket with no partner, or (drawn) a hyphen, once?
+        `inside` is the mark that follows it in the formula, at the left edge: a hyphen with a
+        digit after it is a sign ("-3x"), not the end of the word before the formula."""
         if id(mark) in alone:
             return True
+        if inside is not None and inside.char.isdigit():
+            return False
         return mark.drawn and mark.char in HYPHENS and not any(t.char in HYPHENS for t in taken)
 
     while right - left > 1:
@@ -736,7 +741,8 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
         right -= 1
     while right - left > 1:
         mark = marks[left]
-        if not clear(mark, rest_of(left), 0) or not takes(mark, lead):
+        follower = marks[left + 1] if left + 1 < right else None
+        if not clear(mark, rest_of(left), 0) or not takes(mark, lead, follower):
             break
         lead.append(mark)
         left += 1

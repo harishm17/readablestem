@@ -161,7 +161,10 @@ class OutlineClass:
     (private-use aliases left out); `style`: the style every member's face shares, "unknown"
     when they disagree; `rule`: which rule chose `canon` ("1" a fold, "2" Latin over Greek and
     Cyrillic, "3" the lowest code point, "-" one character); `h`, `bottom`: the height and the
-    bottom edge in font units (y down, the baseline at 0)."""
+    bottom edge in font units (y down, the baseline at 0); `axis`: MathJax sets every glyph of the
+    class on the maths axis and not on the baseline (a size variant of a delimiter, a stretched
+    piece, a large operator: `scripts/build_outline_table.py` says which), so the class gives
+    a mark's size and not its baseline."""
 
     id: int
     canon: str
@@ -171,6 +174,7 @@ class OutlineClass:
     pua_only: bool
     h: float
     bottom: float
+    axis: bool
 
 
 def common_metrics(classes: Sequence[OutlineClass]) -> tuple[float, float] | None:

@@ -20,13 +20,13 @@ from readablestem.pipeline.layout.drawings import (
     _number_column,
     _number_under,
     _rule_rows,
+    is_equation_number,
 )
 from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean, _union
 from readablestem.pipeline.layout.inline_runs import (
     _CONNECTIVES,
     JOINED_REASON,
     _classify_row,
-    _is_equation_number,
     _prose_words,
 )
 from readablestem.pipeline.layout.shared import (
@@ -91,7 +91,7 @@ def _split_labels(rows: list[_Row], *, document: _Document) -> list[_Row]:
                 start, label = tokens[-2][0], prefixed
         before = [c for c in row.chars[:start] if not c.blank]
         if (
-            _is_equation_number(label)
+            is_equation_number(label)
             and before
             and (
                 row.chars[start].x0 - before[-1].x1 >= 1.0 * row.size
@@ -171,7 +171,7 @@ def _promote_numbered_lines(rows: list[_Row], *, document: _Document) -> None:
             or line.kind != "text"
             or line.marker is not None
             or line.exercise_number
-            or _is_equation_number(line.clean)
+            or is_equation_number(line.clean)
             or line.score < EQUATION_THRESHOLD
         ):
             continue
@@ -223,7 +223,7 @@ def _promote_set_off_lines(rows: list[_Row]) -> None:
         and not r.vertical
         and r.marker is None
         and not r.exercise_number
-        and not (r.kind == "frag" and _is_equation_number(r.clean))
+        and not (r.kind == "frag" and is_equation_number(r.clean))
     ]
     candidates.sort(key=lambda r: r.baseline)
     seen: set[int] = set()
@@ -786,15 +786,14 @@ def _equation_regions(
             and r.column == near[0].column
             and max(r.x0 - rule.bbox[2], rule.bbox[0] - r.x1) <= 4 * r.size
             and not (
-                _is_equation_number(r.clean)
-                and r.x0 - rule.bbox[2] >= _number_clearance(r) * r.size
+                is_equation_number(r.clean) and r.x0 - rule.bbox[2] >= _number_clearance(r) * r.size
             )
         ]
         members = [*near, *(r for r in level if r not in near)]
         for row in members:
             on_rule.setdefault(id(row), []).append(rule)
             parent[find(position[id(row)])] = find(position[id(members[0])])
-    labels = [r for r in maths if id(r) not in on_rule and _is_equation_number(r.clean)]
+    labels = [r for r in maths if id(r) not in on_rule and is_equation_number(r.clean)]
     label_ids = {id(r) for r in labels}
     body = sorted((r for r in maths if id(r) not in label_ids), key=lambda r: r.baseline)
     window = index.largest  # rows of one line: a shared baseline, or a lone full stop
@@ -1298,7 +1297,7 @@ def _beside_row(host: Sequence[_Line], lines: Sequence[_Line], size: float) -> b
     (at most `MAX_COLUMN_GAP` sizes), with one of the two not a whole equation?"""
     for m in host:
         for x in lines:
-            if any(_is_equation_number(r.clean) for ln in (m, x) for r in ln.rows):
+            if any(is_equation_number(r.clean) for ln in (m, x) for r in ln.rows):
                 continue  # a number beside a display is not a column of it
             gap = x.box[0] - m.box[2]
             level = m.box[1] <= (x.box[1] + x.box[3]) / 2 <= m.box[3]

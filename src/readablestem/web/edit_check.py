@@ -105,9 +105,12 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
     else:
         display = (element.display if element else None) or "block"
     latex = equation_step.read_latex(typed)
+    layer = (
+        equation_step.evidence(element) if element is not None else equation_step.TextLayer(None)
+    )
     if display == "inline":
-        latex = equation_step.strip_trailing_punctuation(latex)
-    text = equation_step.evidence(element).text if element is not None else None
+        latex = equation_step.strip_trailing_punctuation(latex, equation_step.trailing_marks(layer))
+    text = layer.text
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display=display)
     out.has_text_layer = bool(text and any(ch.isalnum() for ch in text))
     out.decoded = element is not None and equation_step.is_decoded(element)

@@ -605,6 +605,17 @@ replays to the same result (docs/eval-equation-rootcause.md):
   pair), an unmatched `(` or `)` at an edge goes when the text layer has fewer than the reading, a
   trailing `\text{-}`, `-` or `\cdot` and a leading `\text{-}` go when the text layer has fewer dashes or dots. Only
   punctuation: a letter or digit that is not in the text layer is what `text_layer_symbols_differ` already asks about.
+  Both counts include the marks a complete outline decode draws, so a bracket or dash the formula itself
+  draws at its edge is kept.
+- **A trailing sentence mark** (`strip_trailing_punctuation`, mirrored in `web.edit_check`; inline equations only).
+  The paragraph keeps the mark after an inline equation's marker (layout moves it there,
+  `outlines.edge_marks`), so a mark the model also transcribes is stripped from the reading, except as many
+  trailing marks as the element's own evidence draws at its end (`trailing_marks`: only a complete outline
+  decode gives that evidence). Such a mark is one layout could not move (a typed glyph lies beyond it, the run
+  wraps): stripping it from the reading as well lost it from the page, and the mark check then failed the right
+  reading (review 77, item 3). `image_page` and `image_page_check` strip with no evidence (a page read as an
+  image has no text layer), as before. The inline equation prompt (`equation.md`, rule 9: keep the punctuation
+  that is part of the image) and the verifier (`check_equation.md`: a mark at the end is cosmetic) agree with it.
 - **Bold italic** (`restyle_bold_italic`). `\mathbf{x}` becomes `\boldsymbol{x}` when the PDF draws `x` in a bold
   italic font (the text layer has the bold-italic code point and no upright bold one for that letter; layout:
   `CMMIB`, newtx's `bmi`, Nimbus `MediItal`, any `BoldItalic`). A crop shows a bold vector as bold and the model

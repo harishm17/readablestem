@@ -2210,19 +2210,37 @@ complete decode it now does the same, at the moment the elements are built (the 
   (`x-intercept` is `x`, the picture, a blank, `intercept` there), so the blank after a trailing hyphen
   and the one before a leading hyphen are dropped (`elements._join_hyphen_word`, `_join_hyphen_lead`),
   except before and/or/nor/to/through (a suspended hyphen, `x- and y-axis`; `hyphens.SUSPENDED`,
-  `compound_after_formula`). A typed formula followed by a hyphen at a line end is joined the same way
-  (`blocks._append_row`: `n-` then `sheeted` on the next line). No sentence mark has a
-  blank in front of it, and none after the hyphen of a prefix; they are written in one piece with the
-  marker.
+  `compound_after_formula`, which also needs a letter to start the next word: a formula split as `a -`
+  and `3` is a subtraction, not the compound `a-3`). A hyphen at the left edge with a digit after it
+  inside the formula is a sign ("-3x") and stays in the formula (`outlines.edge_marks`: `takes` is
+  given the mark that follows). A typed formula followed by a hyphen at a line end is joined the same way
+  (`blocks._append_row`: `n-` then `sheeted` on the next line). The blank of every other moved mark
+  goes by the mark's side, written in one place for leads and trails of paragraphs and captions
+  (`elements._write_marked`, review 77 item 5): a closing bracket or a sentence mark is the word's
+  before it and is written in one piece with it (`⟦x⟧),`; as a lead, `word), ⟦x⟧`); an opening bracket
+  is the next word's (`(⟦x⟧` as a lead; as a trail `⟦x⟧ (which`, the blank the page's text holds after
+  the formula standing before the bracket). Before it every trail was glued to the marker, so a bracket
+  that opens the next word read `⟦x⟧(which`.
 - left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
   (`REASON_WRAPPED_MATHS`), a typed sentence mark or hyphen inside the span, a drawn mark with a typed
   glyph beyond it, and a picture in a table cell (no parent text). A mark such a formula draws at its
-  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there.
+  edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there. The
+  reading keeps it: `equation_step.strip_trailing_punctuation` strips a trailing mark from an inline
+  reading only as far as the element's own evidence does not draw it at its end
+  (`equation_step.trailing_marks`, a complete decode's evidence), so the mark is in the reading
+  once, and the mark check compares like with like.
 
 The decode of a mark that stands beside a stretched bracket or a large operator is placed by the
 baseline of the nearest anchor of its own size that is not one: MathJax sets those on the formula's
-axis, so their scale counts and their baseline does not (`outlines._Anchor.centred`; a full stop
-after `P(x>32)` fit the middle dot's height against the bracket's baseline).
+axis, so their scale counts and their baseline does not (a full stop after `P(x>32)` fit the middle
+dot's height against the bracket's baseline). Which glyphs those are is one fact of the outline table,
+`OutlineClass.axis`, built by `scripts/build_outline_table.py`: a class is on the axis when every
+member is a glyph of a Size face (the size variants of a delimiter, the stretched pieces, the wide
+accents and braces) or a character of Unicode math class L (n-ary sums and products, integrals, big
+unions and intersections, and the radical signs). 473 of the 7,051 classes (see `classes.txt`). It
+replaces the earlier "taller than 1,000 font units", which also caught the cedilla capitals, `≨ ≩ ⋚ ⋛`
+and `◊` (all on the baseline) and missed the size variants shorter than that. `outlines._anchors`
+and `formula_lines._exact_em` both read the flag: a marked glyph gives a scale and no baseline.
 
 The text layer an element's reading is compared with is the formula; the sentence mark that follows is
 the paragraph's, as it is for a typed formula.
@@ -2746,7 +2764,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   size) joins it, so the infinity after the outlines of "= ±∞" is part of its formula; rows of
   math the picture stands over, or touches on a line of its own, are part of the picture
   (`swallow`: the infinity the text layer keeps inside it). (4) **A stretch stops at a prose
-  word** (`blocks._prose_letters`): a run of two letters or more that is not italic and not a
+  word** (`apart.prose_letters`): a run of two letters or more that is not italic and not a
   function name written in lower case (the math words) ends the stretch, so "Max" in "= Max's
   weight" is a name and not `max`. The icon fix needed no icon rule; heading icons, feature-box
   icons, arrows and checkboxes are figures again.
@@ -2769,7 +2787,7 @@ math by the document's evidence; the equation step's own tiers then decide it.
   element holds keeps the page image. That page is kept as `unread_page` (8 kept pages in the 60
   documents, 7 before; the ledger skips it: 946 pages, 947 before). On pages with confirmed
   ink the same icon is a small figure, as before.
-- **Math drawn as outlines, second round** (`inline_runs._row_pieces`, `blocks._set_apart`,
+- **Math drawn as outlines, second round** (`inline_runs._row_pieces`, `apart.set_apart`,
   `blocks._reach`, `figures._framed`, wave 13): five faults found in the crops of 100 inline
   formulas drawn at random (93 read right; the faults were in the crops, not the readings).
   (1) **A picture belongs to one row.** A stretch, an inline picture or an outlined cluster is
@@ -2786,15 +2804,20 @@ math by the document's evidence; the equation step's own tiers then decide it.
   Crops of the 546 inline picture equations of the pool that span more than one row: 21 to 0
   (of 583 after: the cuts make more crops). The three glossary lines that were one crop are
   three crops in three paragraphs. (2) **A link or a reference number is prose**
-  (`_set_apart`): a stretch cannot hold a word whose characters are all in another color than
+  (`apart.set_apart`): a stretch cannot hold a word whose characters are all in another color than
   the row's own text (`_row_colour`), or a number that is a separate word after a gap of
   `NUMBER_GAP` (0.3) of the size behind an operand, a letter or a bracket ("a 151", the
   blue "151" of a cross reference). Stretches holding a differently colored character: 6 to 0,
   holding such a number: 7 to 0. (3) **A stretch takes the math it stands in** (`_reach`):
   after a picture is found, the stretch grows over typed math characters on both sides (an
   operator, a dash only when a math character is beyond it, operands and brackets that touch
-  or follow an operator), stops at a prose word, at another stretch and at the marker of an
-  item, and cuts brackets that stay open at its ends: "P(X < x) = (x –" is part of the picture's
+  or follow an operator), stops at a prose word, at another stretch and at the tag of an
+  item (`apart.set_apart`, `apart.is_text_tag`: a word that `lists.is_item_tag` reads as a tag is the
+  text's, at the start of a line or a word space after anything but an operator, whether it
+  stands after a word ("and (b)"), a sentence mark ("field: (a)") or a picture; after an
+  operator or touching its neighbour it is an operand, "x = (a)", "f(x)"; before review 77
+  only a confirmed list marker at the row's start stopped it, and `(a)`, `(b)` and `c)` typed
+  beside a drawn formula were inside its span, which the edge marks could not pass), and cuts brackets that stay open at its ends: "P(X < x) = (x –" is part of the picture's
   formula and not typed prose heard twice. Stretches whose typed left neighbor is a math
   character: 12 to 10, right: 9 to 5 (what is left are single letters that are English words,
   as the "a" of "contains a", and names such as "(base)(height)"). (4) **Chemistry drawn as
@@ -2822,21 +2845,41 @@ math by the document's evidence; the equation step's own tiers then decide it.
   vertical bands. A band whose marks the outline decode matched to glyphs that agree on height
   and bottom edge (`outline_table.common_metrics`, shared with `outlines._anchors`) has an exact
   text scale and baseline: em = 1000 x box height / glyph height, baseline = box bottom - glyph
-  bottom x scale. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
+  bottom x scale; a glyph set on the maths axis gives the scale and no baseline (`OutlineClass.axis`,
+  below), and a band whose only exact marks are such glyphs has no baseline and is no boundary. A *text band* has a scale within `SCALE_TOL` (0.15) of the group's largest, or
   is the numerator or denominator of a fraction (a thin bar next to it: a fraction in text style
   is script size throughout). Two consecutive text bands are two lines when their baselines are
-  `LINE_EM` (1.0) em or more apart and no bar band lies between them: scripts and limits (70 %
-  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) and a
-  fraction's numerator and denominator never make a boundary. A band with no exact scale at all
+  `LINE_EM` (1.0) em or more apart and no thin rule joins them (`_ruled`): scripts and limits (70 %
+  or less, and on baselines 1.0 to 1.3 em from the text's in the Σ limits measured) never make a
+  boundary, and neither does a fraction's numerator or denominator. A thin rule joins two bands
+  when it lies between their baselines and the upper band's ink stands directly over it (its
+  numerator) or the lower band's directly under it (its denominator): the geometry holds whether
+  the rule is a band of its own (a fraction alone on its line) or shares a band with other ink,
+  as the bar of an inline fraction does beside `x =`. The ink must be the other band's and
+  within `RULE_REACH` (0.75) ems of the bar: a rule of the lower band is joined to the upper band
+  by ink of the upper band directly over it, a rule of the upper band to the lower by ink of the
+  lower directly under it, and a fraction has ink on both sides of its bar; a root's bar (a
+  radical sign, a mark the outline table says is `√`, ends at its left end: `_roots`) is no
+  fraction bar, and the ink of a rule's own band, or of the line above a fraction's bar, says
+  nothing (the first version of this test took any ink above or below the bar, and
+  joined a column of numbered exercises that each hold a fraction into one picture: 10 equations
+  of one page of calculus_volume_1 into 3). (Until step 4i only a rule band of its own
+  counted, so a display-style fraction among words, its numerator an em or more above the line,
+  lost its numerator to the cut: review 77, item 1. The test is also met by an overline or a
+  bar accent over the lower band's ink, as the rule band between two bands was; those never cut.) A band with no exact scale at all
   goes with its nearest text band, unless it is more than `STRAY_EM` (0.3) em from it (a
   heading's icon, 0.48 em): that one is a mark of its own. A group whose bands have no exact
   scale (a font the table does not hold) is cut by the rows of text beside each band. Each
   boundary between two consecutive lines is decided on its own (`_kept_together`): it is cut
   when either line has words beside it (`_words_beside`: an inline formula belongs to its own
-  line, so it is cut from the display lines above and below it) or when the lower line starts
-  a list item (`_item_marker`: a list marker, an exercise number or a "49. [T]" tag at its
-  left, within `MARKER_REACH` 3 sizes; `BESIDE_COVER` 0.6 of the smaller of the row and the
-  box). Otherwise the two lines are the same text and stay one formula: the steps of a worked
+  line, so it is cut from the display lines above and below it), when the lower line starts
+  a list item (`_item_marker`: a list marker, an exercise number or an item tag at its left,
+  within `MARKER_REACH` 3 sizes; `BESIDE_COVER` 0.6 of the smaller of the row and the box; the
+  tag is read by `lists.is_item_tag`, the list code's own recogniser: "(a)", "c)", "iv.", "49.",
+  a "49. [T]" tag), or when both lines have an equation number of their own at the right
+  (`_numbered`, `drawings.is_equation_number`: a numbered `align`, each line its own equation
+  keeping its own number as its label; one number for a display, beside one line or centred
+  between lines, cuts nothing; the same "(1)" at the left of the ink is an item tag). Otherwise the two lines are the same text and stay one formula: the steps of a worked
   derivation under a sentence, an aligned display, the second line of an exercise's formula
   that wraps with no marker of its own. (Wave 14 step 4e cut all the lines of a group when any
   one of them had words beside it, which made a display of aligned lines under a sentence a
@@ -2852,6 +2895,24 @@ math by the document's evidence; the equation step's own tiers then decide it.
   (step 4e-2) put back together 19 groups (51 display blocks) of the cut PDFs that the
   all-or-nothing cut had split into a display to a line, and changed nothing on layout-dev-1.
   Layout time of the seven OpenStax excerpts, two runs each: 66.0 s before, 66.5 s after (+0.7 %).
+- **A formula's span holds only the formula's own characters** (`layout/apart.py`,
+  `formula_lines._split_at_words`, wave 14, step 4i): the typed characters of a row that are no
+  part of a formula had three definitions, and the ink cut never used any. The stretches' `_set_apart`
+  (what a stretch must not take in), the non-maths characters `figures._inline_formulas` tested
+  a box for words, and the row's prose words were three readings of one question, so a word, an
+  item tag or the next sentence's first word could stand inside an inline formula's span or its
+  picture box. `apart.set_apart` is now the one answer (a word in another color than its row, a
+  reference number after a gap, an item tag: `lists.is_item_tag`, and an article, one of "a",
+  "A", "I" typed upright, a word of its own on a line of letters and followed by a blank and a
+  typed word), and `_with_stretches` (typed characters joined to pictures),
+  `figures._prose_in(...).words` (the box test of `_inline_formulas`, and the cut of
+  `lines_of`) read it. Two cuts follow from it: `lines_of` cuts a line of ink again where a
+  typed word stands in a gap between marks (`_split_at_words`; a typed maths character in the
+  gap is no word, and a word under a mark that reaches across it, a radical's bar, cuts
+  nothing), and `_with_stretches` does not join two pictures across a gap of `FORMULA_GAP` or
+  more with only blanks between them: "[a, t]" and "v_ave = ..." were one box. A picture of a
+  word inside a drawn formula (the "as" of an image) and a drawn colon are not typed words and
+  are left alone.
 - **Outlined math that no row reads** (`_unread_formula`, wave 13): the ink-conservation
   net of the same sweep, now rarely needed. A drawing in a text block that no stretch placed (a
   tall formula at the end of a line, a gap over 12 pt) used to be dropped as an underline.

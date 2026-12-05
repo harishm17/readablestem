@@ -14,14 +14,15 @@ import pymupdf
 from readablestem.core.mathchars import base_char
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
 from readablestem.pipeline.layout.context import _PLAIN, _Document
-from readablestem.pipeline.layout.drawings import BARE_EQUATION_NUMBER, EQUATION_NUMBER
+from readablestem.pipeline.layout.drawings import is_equation_number
 from readablestem.pipeline.layout.figures import (
     CAPTION,
     _formula_picture_box,
+    _prose_in,
     _prose_spans,
     _prose_words,
 )
-from readablestem.pipeline.layout.formula_lines import lines_of
+from readablestem.pipeline.layout.formula_lines import Prose, lines_of
 from readablestem.pipeline.layout.glyphs import (
     _ACCENTS,
     _SIGNS,
@@ -209,9 +210,7 @@ def _script_base(
     return False
 
 
-def _picture_host(
-    figure: _Figure, rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
-) -> _Row | None:
+def _picture_host(figure: _Figure, rows: Sequence[_Row], has_prose: Prose) -> _Row | None:
     """The prose row the picture stands in the middle of: it has text on both sides."""
     x0, y0, x1, y1 = figure.bbox
     for row in rows:
@@ -231,7 +230,7 @@ def _picture_host(
 def _picture_neighbours(
     figure: _Figure,
     rows: Sequence[_Row],
-    has_prose: Callable[[_Row], bool],
+    has_prose: Prose,
     only_maths: Callable[[_Row], bool],
 ) -> tuple[_Row | None, _Row | None]:
     """The prose rows level with a picture and just left and right of it (None: none), and the
@@ -268,9 +267,7 @@ def _picture_neighbours(
     return left, right
 
 
-def _row_lanes(
-    figure: _Figure, rows: Sequence[_Row], has_prose: Callable[[_Row], bool]
-) -> list[list[_Row]]:
+def _row_lanes(figure: _Figure, rows: Sequence[_Row], has_prose: Prose) -> list[list[_Row]]:
     """The lines of text a picture reaches, one list of rows to a baseline, top to bottom: the
     rows of words (or the punctuation that ends their sentence) that the picture covers by
     LANE_COVER of their height or more and that stand within a row size of it sideways, and the
@@ -284,7 +281,7 @@ def _row_lanes(
         and not r.absorbed
         and min(r.y1, y1) - max(r.y0, y0) >= LANE_COVER * r.height
         and max(r.x0 - x1, x0 - r.x1) <= r.size
-        and not _is_equation_number(r.clean)
+        and not is_equation_number(r.clean)
         and (
             has_prose(r)
             or (0 < len(r.clean) <= 2 and all(c in ",.;:!?)" for c in r.clean))
@@ -302,7 +299,7 @@ def _row_lanes(
 
 
 def _row_pieces(
-    figure: _Figure, rows: Sequence[_Row], has_prose: Callable[[_Row], bool], *, grow: bool
+    figure: _Figure, rows: Sequence[_Row], has_prose: Prose, *, grow: bool
 ) -> list[_Figure] | None:
     """A picture of equations that stands on more than one line of text, cut into one picture
     to a line (None: it is on one line, or it cannot be cut). An inline formula belongs to one
@@ -387,12 +384,7 @@ def _equation_pictures(
     kept: list[_Figure] = []
     rows = list(rows)
     captions = [r for r in rows if CAPTION.match(r.clean)]
-    prose: dict[int, tuple[_Row, bool]] = {}  # the row is kept so its id stays its own
-
-    def has_prose(row: _Row) -> bool:
-        if id(row) not in prose:
-            prose[id(row)] = (row, _prose_words(row, _CharInfo.of(row, document=document)) >= 1)
-        return prose[id(row)][1]
+    has_prose = _prose_in(document)
 
     def only_maths(row: _Row) -> bool:
         info = _CharInfo.of(row, document=document)
@@ -524,7 +516,7 @@ def _equation_pictures(
                     if not r.absorbed
                     and not r.vertical
                     and r.x0 >= x1 - 2
-                    and _is_equation_number(r.clean)
+                    and is_equation_number(r.clean)
                     and y0 - 0.5 * r.height <= (r.y0 + r.y1) / 2 <= y1 + 0.5 * r.height
                 ),
                 None,
@@ -622,11 +614,6 @@ def _joined_formulas(row: _Row, info: _CharInfo) -> bool:
     return whole(left) and (whole(right) or (spoken.startswith("for") and short))
 
 
-def _is_equation_number(text: str) -> bool:
-    """ "(2.4)", "[3]", "Eq. 2.4" or a bare "2.4": what an equation number looks like."""
-    return bool(EQUATION_NUMBER.match(text) or BARE_EQUATION_NUMBER.match(text))
-
-
 def _code_row(row: _Row) -> bool:
     """Is the row mostly code face (with three letters of it at least)?"""
     ink = [c for c in row.chars if not c.blank]
@@ -675,7 +662,7 @@ def _classify_row(row: _Row, *, document: _Document = _PLAIN) -> None:
         row.kind = "text"  # a list item ("b. - 40 m/s"): maths in it is inline
     elif not counted:
         row.kind = "frag"  # a lone "," or "." belongs to the maths it ends, if any
-    elif _is_equation_number(text):
+    elif is_equation_number(text):
         row.kind = "frag"  # "(2.4)", "Eq. 2.4", "2.4": maths only beside an equation
     elif _reaction_list_row(row):
         row.kind = "text"  # "(a) A \u21cc B; (b) C \u21cc D": an item per reaction, inline

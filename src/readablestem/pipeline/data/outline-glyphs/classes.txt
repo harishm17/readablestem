@@ -1646,6 +1646,7 @@ classes with more than one member: 465
 by the rule that chose the canonical character: {'-': 53, '1': 142, '2': 163, '3': 107}
 classes with style unknown: 62
 classes of private-use code points only: 712
+classes set on the maths axis, not the baseline: 473
 
 ROUND GLYPHS (one closed curved contour, aspect 0.9 to 1.1, every point within 0.2 of the mean radius): 28 classes
     '·' U+0387 GREEK ANO TELEIA
