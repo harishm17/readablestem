@@ -2136,6 +2136,34 @@ computed over typed and decoded alike (a drawn "(1.2)" beside a display is its n
 `run.read_glyphs` reads a complete decode though the element has no text. The checks that read the span:
 docs/steps.md, "Glyph checks".
 
+**Edge marks of an outlined formula** (`outlines.edge_marks`, called from `elements._page_elements`).
+MathJax draws the comma or full stop that follows a formula, the bracket that goes on into the words
+around it and the hyphen of "x-axis" in the formula's ink, so a picture equation that sits in a
+paragraph holds marks that are the sentence's. For typed maths layout keeps them out of the formula's
+box and in the paragraph (`blocks._clear_of_punctuation`); for an inline picture equation with a
+complete decode it now does the same, at the moment the elements are built (the decode exists only after
+`outlines.resolve`, so `blocks._paragraph_pieces` cannot do it):
+
+- at the right edge: one of `, . ; : ?` (never `!`, after maths a factorial) and, beyond what is left of
+  it, a closing bracket with no partner inside the formula, an opening bracket with no partner (the
+  sentence's bracket goes on after the formula) or a hyphen; at the left edge: an opening or a closing
+  bracket with no partner inside, or a hyphen. A mark must be at the edge on the page (it overlaps the
+  ink inside it by at most `EDGE_OVERLAP_PT`), two sentence marks together are left alone (a row of dots
+  is an ellipsis), and never every mark is taken.
+- the taken marks go into the parent's text beside the marker (`lead + marker + trail`; in a figure
+  caption, into `caption_marked`), in the order the page shows them. They leave `outline.marks`, and the
+  element's box is the old box less the ink of what was taken, grown to at least the least size of a
+  picture and moved back inside the old box. `Element.glyphs` is built from the element's box (typed
+  characters inside it) and `outline.marks`, so box, marks, span and parent text agree by construction,
+  and the equation step's evidence is the formula alone, with no edge hyphen dropped.
+- left as they were: an incomplete decode (its marks are unknown), a run that wraps across lines
+  (`REASON_WRAPPED_MATHS`), a formula that holds typed characters beside the drawn ones (the typed text
+  decides its own edges), and a picture in a table cell (no parent text). A mark such a formula draws at
+  its edge is still in the picture, and `equation.drawn_marks` (docs/steps.md) checks it there.
+
+The text layer an element's reading is compared with is the formula; the sentence mark that follows is
+the paragraph's, as it is for a typed formula.
+
 ### Answer options and right-to-left text (WS2.4a, SW54a)
 
 Two things layout does not get right are never left silent: both set a reason on the

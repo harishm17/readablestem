@@ -435,6 +435,8 @@ OUTLINED_ROWS = {  # name: (typed before in (text, font), the drawn marks)
     "long": ([("so ", "helv")], [("x", IT), ("←", UP), ("⎯", UP), ("→", UP), ("x", IT)]),
     "capital": ([("so ", "helv")], [("x", IT), ("Φ", UP), ("x", IT)]),
     "twice": ([("so ", "helv"), ("F", "symb"), (" ", "helv")], [("Φ", UP)]),
+    "comma": ([("so ", "helv")], [("x", IT), ("2", UP), (",", UP)]),  # the sentence's comma
+    "bracket": ([("so ", "helv")], [("(", UP), ("x", IT), ("−", UP), ("2", UP), (".", UP)]),
     "typed": (
         [("so ", "helv"), ("f(x) =", "tiit"), (" ", "helv")],
         [("frac", [("x", IT)], [("2", UP)])],
@@ -458,7 +460,7 @@ def outlined_page() -> tuple[bytes, dict[str, float]]:
             (72, y + 16), "Another line of the same paragraph is set below.", fontsize=11
         )
         baselines[name] = y
-        y += 48
+        y += 40
     y += 10  # a display formula on a line of its own, with its number drawn beside it
     end = draw_marks(page, 250, y, [("x", IT), ("−", UP), ("2", UP)])
     draw_marks(page, end + 9, y, [("(", UP), ("1", UP), (".", UP), ("2", UP), (")", UP)])
@@ -535,6 +537,29 @@ def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
         assert outcome in codes
         assert fix.review == "required"
         assert (outcome == "no_text_layer") == ("no_text_layer" in codes)
+
+
+def test_the_sentence_marks_a_formula_draws_in_its_ink_stay_in_the_paragraph(outlined):
+    # MathJax draws the comma or full stop after a formula, the bracket it opens and the hyphen
+    # of "x-axis" in the formula's ink: they are the paragraph's text, once, where they were
+    # printed, and no part of the element (its box and its decode are what is left).
+    import re
+
+    from readablestem.config import Settings
+    from readablestem.pipeline.run import convert_pdf
+
+    pdf, _ = outlined_page()
+    client = FakeVisionClient(responders={"equation": answer("x^{2}")})
+    html = convert_pdf(pdf, settings=Settings(_env_file=None), client=client).result.html  # type: ignore[call-arg]
+    text = re.sub(r"<math.*?</math>", "[M]", html, flags=re.S)
+    assert len(re.findall(r"\[M\], is the value", text)) == 1
+    assert len(re.findall(r"\(\[M\]\. is the value", text)) == 1
+    assert len(re.findall(r"\[M\]- is the value", text)) == 1
+    assert text.count(", is the value") == 1  # and no other paragraph has one
+    for name, left in (("comma", ","), ("bracket", "(.")):
+        marks = {m.char for m in outlined[name].outline.marks}
+        assert not marks & set(left)
+        assert outlined[name].outline.complete
 
 
 # A two-line display: (char, style, x) on a baseline, with a fraction's tall brackets and rule.

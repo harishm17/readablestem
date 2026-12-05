@@ -48,6 +48,22 @@
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
 
+## Unreleased: the marks an outlined formula draws are checked, and sentence marks stay in the sentence
+
+- `equation.drawn_marks` (code `mark_mismatch`, a meaning-level failure like the sign check, so a
+  decision and a second reading): on a complete outline decode, every character that is no letter,
+  digit, space or invisible operator is compared with the reading as a multiset, after the
+  equivalences in `pipeline/drawn_marks.py` (dashes, product dots, primes, bars, a root's radical
+  sign, a bevelled fraction's slash, arrows with their shafts). It is mirrored in the review screen's
+  edit check, the compare page and the messages. On the 2026-12-02 recordings it fails both real
+  B-g errors (a dropped product dot read as a comma, a dropped opening bracket) and no other real one.
+- An inline picture equation with a complete decode no longer holds the comma, full stop, `;`, `:`,
+  `?`, unpartnered bracket or hyphen that MathJax draws at its edge in its own ink: layout moves them
+  into the paragraph's text beside the marker (`outlines.edge_marks`), drops them from
+  `outline.marks` and shrinks the element's box. Before, those marks were in the picture and in no
+  text the paragraph said (on the five cut label PDFs, 467 marks in 460 elements; on `layout-dev-1`,
+  130 in 128). The equation step no longer drops an edge hyphen from its evidence.
+
 ## Unreleased: no telemetry from the layout and table models
 
 - ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to
@@ -68,7 +84,7 @@
   and records keep `Element.text`. The text-layer, sign, number and case checks treat a decoded
   character as equal to any member of its class, except the Latin and Greek or Cyrillic
   look-alikes (rule 2 classes), where only the Latin member is equal; typed characters are never
-  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of a formula (the `x-` of "x-axis") is prose, not one of its characters. Messages say "the characters
+  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of an inline formula (the `x-` of "x-axis") is prose, and layout moves it to the paragraph's text (see the entry on edge marks above). Messages say "the characters
   drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
   matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
 - A decode is not complete when a mark inside the formula's box belongs to no picture equation

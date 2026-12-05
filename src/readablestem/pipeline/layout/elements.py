@@ -15,6 +15,7 @@ from readablestem.pipeline.layout import outlines
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     CONTENTS_ENTRY,
+    REASON_WRAPPED_MATHS,
     TEXT_DECISIONS,
     _append_row,
     _tidy,
@@ -244,8 +245,9 @@ def _page_elements(
             for number, piece in enumerate(_whole_pieces(block, document=document), start=1):
                 if isinstance(piece, _Inline):
                     child_id = next(ids)
-                    children.append((child_id, piece))
-                    parts.append(inline_marker(child_id))
+                    piece, lead, trail, taken = _sentence_marks_off(piece)
+                    children.append((child_id, piece, taken))
+                    parts.append(lead + inline_marker(child_id) + trail)
                 else:
                     parts.append(piece)
                 if number == block.term_pieces:
@@ -291,23 +293,26 @@ def _page_elements(
                     last_page=block.parts[-1][0] if block.parts else None,
                 )
             )
-            for child_id, inline in children:
+            for child_id, inline, taken in children:
                 where = page.number if inline.page is None else inline.page
-                elements.append(_inline_element(child_id, inline, where, element_id, elements))
+                elements.append(
+                    _inline_element(child_id, inline, where, element_id, elements, taken)
+                )
             continue
         kind = Kind(block.kind)
         heading_text, heading_runs = (
             script_marks.split(block.marked) if block.marked else (None, [])
         )
-        caption_children: list[tuple[str, _Inline]] = []
+        caption_children: list[tuple[str, _Inline, frozenset[int]]] = []
         caption_marked = None
         if kind is Kind.FIGURE and block.caption_pieces:
             parts = []
             for piece in block.caption_pieces:
                 if isinstance(piece, _Inline):
                     child_id = next(ids)
-                    caption_children.append((child_id, piece))
-                    parts.append(inline_marker(child_id))
+                    piece, lead, trail, taken = _sentence_marks_off(piece)
+                    caption_children.append((child_id, piece, taken))
+                    parts.append(lead + inline_marker(child_id) + trail)
                 else:
                     parts.append(piece)
             caption_marked = " ".join(script_marks.as_characters("".join(parts)).split())
@@ -318,7 +323,7 @@ def _page_elements(
             cell_ids: dict[tuple[int, int], str] = {}
             for key, inline in sorted(block.cell_inlines.items()):
                 child_id = next(ids)
-                caption_children.append((child_id, inline))
+                caption_children.append((child_id, inline, frozenset()))
                 cell_ids[key] = child_id
             table = table.model_copy(
                 update={
@@ -354,14 +359,35 @@ def _page_elements(
                 outline=outlines.decode_of(block.pictures) if block.pictures else None,
             )
         )
-        for child_id, inline in caption_children:
-            elements.append(_inline_element(child_id, inline, page.number, element_id, elements))
+        for child_id, inline, taken in caption_children:
+            elements.append(
+                _inline_element(child_id, inline, page.number, element_id, elements, taken)
+            )
+
+
+def _sentence_marks_off(piece: _Inline) -> tuple[_Inline, str, str, frozenset[int]]:
+    """An inline picture equation without the marks at its edges that are the sentence's
+    (`outlines.edge_marks`), and those marks: what goes before the element's marker in its
+    parent's text, what goes after it, and the ids of the decoded marks they are
+    (`_inline_element` leaves them out of the element's decode). The element's box is then the
+    box of what is left. Equations that are typed, wrapped across lines or not completely decoded
+    are as they were."""
+    edges = None if REASON_WRAPPED_MATHS in piece.reasons else outlines.edge_marks(piece)
+    if edges is None:
+        return piece, "", "", frozenset()
+    return replace(piece, bbox=edges.box), edges.lead, edges.trail, edges.taken
 
 
 def _inline_element(
-    child_id: str, inline: _Inline, page: int, parent_id: str, elements: list[Element]
+    child_id: str,
+    inline: _Inline,
+    page: int,
+    parent_id: str,
+    elements: list[Element],
+    taken: frozenset[int] = frozenset(),
 ) -> Element:
-    """The equation element of an inline formula of `parent_id` (a paragraph or a caption)."""
+    """The equation element of an inline formula of `parent_id` (a paragraph or a caption);
+    `taken`: the marks of its pictures that are the parent's text's (`_sentence_marks_off`)."""
     return Element(
         id=child_id,
         kind=Kind.EQUATION,
@@ -377,5 +403,5 @@ def _inline_element(
         regular_letters=inline.regular,
         page_latex=inline.page_latex,
         page_status=inline.page_status,
-        outline=outlines.decode_of(inline.pictures) if inline.pictures else None,
+        outline=outlines.decode_of(inline.pictures, taken) if inline.pictures else None,
     )

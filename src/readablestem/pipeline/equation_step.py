@@ -376,8 +376,11 @@ def drop_neighbour_brackets(latex: str, text_layer: str | None) -> str:
 
     An inline run's crop is padded by 2 pt, which takes in half of the parenthesis next to the
     formula ("(x = 0.9)" in a sentence), and the reading then writes `(x = 0.9)`, `x = 0.9\ (`
-    or `x_1)`. The text layer of the run says what the run holds, so a parenthesis at an edge of
-    the reading that has no counterpart there is the sentence's. A pair that encloses the whole
+    or `x_1)`. The text layer of the run says what the run holds (for a picture drawn as
+    outlines, whose decode is complete, layout has already moved the sentence's bracket into the
+    paragraph's text, `outlines.edge_marks`, and the padding may still show a sliver of the
+    next), so a parenthesis at an edge of the reading that has no counterpart there is the
+    sentence's. A pair that encloses the whole
     reading goes when the text layer has neither; one with a comma at its top level is a tuple
     and stays; an unmatched one at an edge goes when the text layer has fewer than the reading."""
     if not text_layer:
@@ -420,7 +423,8 @@ _TRAILING_CDOT = re.compile(rf"{_GAP}\\cdot\s*$")
 def drop_neighbour_marks(latex: str, text_layer: str | None) -> str:
     r"""`latex` without a hyphen or a centred dot at an edge that the run's text layer lacks.
 
-    The padded crop of "(k-1)-regular" shows the start of the hyphen, and the reading is
+    The padded crop of "(k-1)-regular" shows the start of the hyphen (a typed one; the hyphen a
+    picture draws is the paragraph's text, `outlines.edge_marks`), and the reading is
     `(k-1)\text{-}`. It has one dash more than the text layer of the run, `(k -1)`, so the one
     at the edge is the sentence's. A bare sign at the start of a reading stays (it may be the
     formula's own); a dash the text layer has stays."""
@@ -485,9 +489,13 @@ _NULL_DELIMITER = re.compile(r"\\(?:left|right)(?![A-Za-z])\s*$")
 def strip_trailing_punctuation(latex: str) -> str:
     r"""Drop sentence punctuation (, . ; : ?) from the end of an inline transcription.
 
-    The paragraph text keeps the mark that follows an inline equation's marker, so if
-    the model also transcribes it (the crop showed part of it) the output reads
-    "d0, ,". Spacing left in front of the mark goes with it. A mark after a backslash is
+    The paragraph text keeps the mark that follows an inline equation's marker (layout makes
+    that so: for typed maths `blocks._clear_of_punctuation` keeps it out of the box, for a
+    picture drawn as outlines with a complete decode `outlines.edge_marks` moves it into the
+    paragraph's text; an outlined picture with an incomplete decode, one that wraps or one that
+    holds typed characters keeps it in the picture, as before), so if the model also
+    transcribes it (the crop showed part of it) the output reads "d0, ,". Spacing left in
+    front of the mark goes with it. A mark after a backslash is
     a command (\, \; \: are spaces) and stays; so does LaTeX that would be left empty.
     "!" stays: after maths it is a factorial. The "." of `\right.` and `\left.` is the
     invisible delimiter that closes (or opens) a brace and is not punctuation either.
@@ -1117,8 +1125,9 @@ def evidence(element: Element) -> TextLayer:
     `Element.text` with the span's glyphs, exactly as ever. For one with it, the text is the
     span's characters, typed and decoded, in the order of the page's content stream (`drawn`
     says which are which), and `fold` has the members of each decoded class for the reading
-    (a class the PDF also types a member of is left out). A hyphen the decode names at either
-    edge is left out (`_DRAWN_HYPHENS`)."""
+    (a class the PDF also types a member of is left out). The marks at an inline picture's
+    edges that are the sentence's (a comma, an unpaired bracket, the hyphen of "x-axis") are
+    not in the element: layout put them in the paragraph's text (`layout.outlines.edge_marks`)."""
     context = element.glyphs
     if context is None:
         return TextLayer(element.text)
@@ -1128,27 +1137,8 @@ def evidence(element: Element) -> TextLayer:
     pairs = list(zip(span, context.drawn, strict=False))
     typed = {c for (c, _), code in pairs if code == DRAWN_TYPED}
     fold = outline_table.class_fold(set(context.drawn_classes), typed)
-    start, end = 0, len(pairs)
-    while start < end and _drawn_hyphen(pairs[start]):
-        start += 1
-    while end > start and _drawn_hyphen(pairs[end - 1]):
-        end -= 1
-    kept = tuple(glyph for glyph, _ in pairs[start:end]) if start < end else span
-    text = bars_as_minus("".join(c for c, _ in kept))
-    return TextLayer(text, kept, decoded=True, fold=fold)
-
-
-# The hyphens the outline decode names (the canonical characters of the glyph table's hyphen
-# classes). It tells a hyphen from a minus by its shape, and MathJax draws every maths minus as
-# U+2212 and a hyphen only in text: one at an edge of a formula is the word hyphen of "x-axis"
-# (`x\text{-}`, the word typed after it), prose that layout's box took in with the formula, so
-# it is no character of the formula. A typed hyphen is evidence as ever.
-_DRAWN_HYPHENS = frozenset("-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{SOFT HYPHEN}")
-
-
-def _drawn_hyphen(pair: tuple[Glyph, str]) -> bool:
-    (char, _style), code = pair
-    return code != DRAWN_TYPED and char in _DRAWN_HYPHENS
+    text = bars_as_minus("".join(c for (c, _), _ in pairs))
+    return TextLayer(text, span, decoded=True, fold=fold)
 
 
 def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:
