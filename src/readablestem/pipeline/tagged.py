@@ -18,7 +18,7 @@ uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
 
 Reading never fails a conversion: a PDF whose tags cannot be read gives none. Headings come
 from MuPDF's structured text (the text of each tagged heading, with the roles mapped to the
-standard types); figures from the structure elements themselves.
+standard types); figures from the one reader of the structure tree (`layout.stated`).
 """
 
 from __future__ import annotations
@@ -33,15 +33,13 @@ import pymupdf
 
 from readablestem.core.types import BBox, Element, Kind
 from readablestem.pipeline import font_codes, layout, page_type, validate
-from readablestem.pipeline.layout import REASON_TAGGED
+from readablestem.pipeline.layout import REASON_TAGGED, stated
 
 log = logging.getLogger(__name__)
 
 _HEADING_TYPE = re.compile(r"H([1-6])")
 MAX_HEADING_CHARS = 200  # a tag over a longer paragraph is a tagging slip, not a heading
 MIN_OVERLAP = 0.3  # share of the smaller box a figure and its tag must share
-# The tags of a document of this many structure elements are not walked (a hostile file).
-_MAX_OBJECTS = 250_000
 # Word and PowerPoint fill an empty alt text with a sentence like this one.
 _AUTO_ALT = re.compile(r"description automatically generated|alt text for this image", re.I)
 
@@ -140,51 +138,15 @@ def _key_of(doc: pymupdf.Document, xref: int, key: str) -> tuple[str, str]:
     return str(kind), str(value)
 
 
-def _figure_roles(doc: pymupdf.Document) -> set[str]:
-    roles = {"Figure"}
-    kind, value = _key_of(doc, doc.pdf_catalog(), "StructTreeRoot/RoleMap")
-    pattern = re.compile(r"/([A-Za-z0-9_.#-]{1,64})\s*/Figure\b")
-    if kind == "dict":
-        roles.update(pattern.findall(value))
-    elif kind == "xref":
-        with contextlib.suppress(Exception):
-            xref = int(value.split()[0])
-            roles.update(pattern.findall(doc.xref_object(xref, compressed=True)))
-    return roles
-
-
 def _struct_figures(doc: pymupdf.Document, pages: set[int]) -> list[TaggedFigure]:
-    count = doc.xref_length()
-    if count > _MAX_OBJECTS:
-        return []
-    page_of = {doc.page_xref(n): n for n in pages if 0 <= n < doc.page_count}
-    roles = _figure_roles(doc)
-    found: list[TaggedFigure] = []
-    for xref in range(1, count):
-        kind, value = _key_of(doc, xref, "S")
-        if kind != "name" or value.lstrip("/") not in roles:
-            continue
-        alt_kind, alt = _key_of(doc, xref, "Alt")
-        if alt_kind != "string" or not alt.strip():
-            continue
-        page_kind, page_ref = _key_of(doc, xref, "Pg")
-        if page_kind != "xref":
-            continue
-        number = page_of.get(int(page_ref.split()[0]))
-        if number is None:
-            continue
-        box = None
-        box_kind, raw = _key_of(doc, xref, "A/BBox")
-        if box_kind == "array":
-            with contextlib.suppress(ValueError):
-                x0, y0, x1, y1 = (float(v) for v in raw.strip("[] ").split())
-                page = doc[number]
-                page_type.turn_page(page)  # the display frame layout read the page in
-                if not page.rotation % 360:  # the tag's frame is the page's unrotated one
-                    rect = pymupdf.Rect(x0, y0, x1, y1) * page.transformation_matrix
-                    box = (rect.x0, rect.y0, rect.x1, rect.y1)
-        found.append(TaggedFigure(number, alt, box))
-    return found
+    """The `Figure` elements with alt text on `pages`, as the one reader of the structure tree
+    states them (`layout.stated`), in the object order of the file."""
+    found: list[tuple[int, TaggedFigure]] = []
+    for number in sorted(n for n in pages if 0 <= n < doc.page_count):
+        for figure in stated.figures(doc[number]):
+            if figure.alt.strip():
+                found.append((figure.xref, TaggedFigure(number, figure.alt, figure.bbox)))
+    return [tag for _, tag in sorted(found, key=lambda item: item[0])]
 
 
 def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
