@@ -48,6 +48,29 @@
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
 
+## Unreleased: the fixes of review 77 on the outlined-formula layout and the mark check
+
+- One definition of a glyph set on the maths axis (a flag of the outline table; `EM_UNITS` is gone),
+  of the typed characters of a row that are no part of a formula (`layout/apart.py`) and of an
+  item tag (`apart.is_text_tag`); a formula's span and picture box hold only the formula's own
+  characters, a fraction's bar keeps its numerator with its line only when ink stands on both
+  sides of it (a root's bar is none), and a mark the formula still draws at its end stays in the
+  inline reading (`equation_step.strip_trailing_punctuation`, mirrored in `web/edit_check.py`).
+  A moved mark's blank follows its side, and a left-edge hyphen with a digit after it in the
+  formula is a sign.
+- Against 974228fd (the five cut label PDFs, then `layout-dev-1`): elements 7762 → 7788 and 27011 →
+  27033. Axis flag: 0 of 2283 and 0 of 759 decodes changed. Fraction bars: +2 and −1 elements.
+  Item tags and equation numbers: 11 and 10 equation boxes changed, 4 and 16 added, 1 and 3
+  removed. Typed prose taken out of a formula's span: 17 and 11 boxes changed, 50 and 24 formulas
+  added, 9 and 5 removed. A blank before an opening bracket after a moved mark: 16 and 3
+  paragraphs. A hyphen: 0 and 0. Typed-only formulas changed: 0 and 3 (item tags). Inline readings
+  whose evidence still ends in a sentence mark: 10 → 2 on the cut PDFs, 4 → 0 on `layout-dev-1`;
+  an unpartnered edge bracket 0 → 0 and 1 → 0 (the
+  review counted 14 and 3 on its own state). Layout time on the seven excerpts +0.6 % against
+  492eb27b. 0a-2 replay (five documents, $0): `mark_mismatch` 8 → 2, both real (a dropped pair of
+  brackets, a stray bracket); 180 requests unanswered where the crop or the text beside it
+  changed (75 before).
+
 ## Unreleased: an outlined formula never takes in another line's formula
 
 - Formulas an OpenStax PDF draws as outlines were grouped by distance alone, so the ink of two
