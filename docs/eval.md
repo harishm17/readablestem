@@ -211,6 +211,16 @@ with `element.text` = the equation's text layer and `element.display` = the gold
 `display` (see "How inputs are rebuilt"), then score the proposed MathML with
 `eval.equations.score_mathml`.
 
+**One converter.** A prediction in LaTeX is converted by the product's converter
+(`validate.safe_latex_to_mathml`; `eval.equations.latex_to_mathml` calls it), so every equation
+score measures what a student receives. The gold of an authored equation (`source: authored`,
+the authored documents of dev-v2 and the same generators' check part) is its LaTeX: the loader
+(`gold_scoring.as_scored`, behind `iter_gold_records` and `pipeline_eval.load_gold`) makes its
+MathML again from the LaTeX by the same converter, and the MathML stored in the file (made by an
+older converter, pinned by the manifest and the seal) is not read. OpenStax gold is the book's
+own MathML and an arXiv or handwriting equation's gold was made by the product's converter, so
+neither is changed.
+
 | Metric | Definition |
 |---|---|
 | `exact_strict` | share whose normalised MathML equals the gold exactly (see the `eval/equations.py` docstring for the normalisation) |
@@ -287,7 +297,7 @@ section, the reasons for each tier, `flags` and `flags_excluding_scorer_gaps`
 `wrong_not_required`, `scorer_gap`.
 
 Ceiling: scored with known-correct LaTeX for all 30 sample equations, the scorer gives
-exact_lenient 0.83, exact_strict 0.43, mean TEDS 0.87 (`make eval-latex-check`; 5 known
+exact_lenient 0.80 (24 of 30), exact_strict 0.40, mean TEDS 0.87, with the product's converter (`make eval-latex-check`; 6 known
 normalisation gaps). A perfect transcriber cannot score higher on this sample until
 those gaps are closed.
 
@@ -5915,8 +5925,8 @@ looked at.
 - **One book.** High-school physics, three sections of one chapter, OpenStax's own
   MathML style. Calculus, chemistry notation, matrices and long derivations are not in the
   sample.
-- **The scorer's ceiling.** A perfect transcriber scores exact_lenient 0.83 here (5 known
-  normalisation gaps), so equation numbers understate quality by up to 17 points.
+- **The scorer's ceiling.** A perfect transcriber scores exact_lenient 0.80 here (6 known
+  normalisation gaps), so equation numbers understate quality by up to 20 points.
   Exact match also ignores how a screen reader speaks the result; two different MathML
   trees can read the same.
 - **The judge is a model.** Its pass rate means "agrees with gpt-6.1-sol reading the

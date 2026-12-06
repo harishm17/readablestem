@@ -1101,18 +1101,7 @@ or a placeholder left anywhere in the output, raises `LatexConversionError`. The
 rule applies to the rewrites of `\mathbf` letters and of `\operatorname` function names
 (`_BOLD_LETTER`, `_OPERATOR_NAMES`).
 
-**The scorers' converter is not this function.** `eval.equations.latex_to_mathml`, which the
-scorers use for a prediction in LaTeX, runs the name pass and the library and nothing else: it
-has no alignment rewrite, no bold-letter rewrite, no shape fixes and no normal form (the
-scorers normalise afterwards, `eval.equations.normalize`). It is not harmless: on the LaTeX of
-the stored equations and the authored development gold, 1,814 of 2,111 convert to the same
-normalised MathML by both and 297 do not (96 of the 108 chemistry items among them; by feature,
-113 of 216 that set a word in `\mathrm` or `\text`, 14 of 112 with bold, 15 of 109 with aligned
-rows or arrays; measured 2026-12-05). It
-stays as it is because the authored gold stores its MathML as this function makes it
-(`tests/test_devset_authored.py`), under the release's manifest and seal; making the scorers
-use the product's converter means regenerating that gold and its seal, which is the owner's
-decision. The identity of a stored fix does cover the `eval/` modules that conversion and
+**Identity.** The identity of a stored fix does cover the `eval/` modules that conversion and
 speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbols`,
 `equations_v2`, `ted`), and not the scorers beside them.
 

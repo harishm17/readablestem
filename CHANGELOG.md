@@ -51,10 +51,14 @@
   `\operatorname` function-name rewrites in `validate`.
 - The identity of a stored fix (`pipeline.run.code_identity`) covers the `eval/` modules that
   conversion and speech import (`_CONVERSION_MODULES`: `equations`, `equations_symbols`,
-  `equations_v2`, `ted`); the other scorers are not in it. The scorers' converter
-  (`eval.equations.latex_to_mathml`) stays what it was: it differs from the product's on 297 of
-  2,111 stored and gold LaTeX, and the authored development gold is stored in its form under the
-  release's seal (`docs/steps.md`, "The scorers' converter is not this function").
+  `equations_v2`, `ted`); the other scorers are not in it.
+- The scorers convert LaTeX as the product does: `eval.equations.latex_to_mathml` now calls
+  `validate.safe_latex_to_mathml` (before, the name pass and the library only, which differed
+  from the product's on 297 of 2,111 stored and gold LaTeX, 96 of 108 chemistry items).
+  `operator_names.restore_names_in_text` and its pattern are deleted. The gold of an authored
+  equation is read from its LaTeX at load time (`gold_scoring.as_scored`), so no gold file, manifest
+  hash or seal changes; OpenStax and arXiv gold are read as stored. Scores of an authored equation
+  set move where the two converters differed (120 of 354 development equations).
 - `eval/equations_printed.exact_printed` reads a name the answer marks as the product does
   (`operator_names.name_of`): `\operatorname*{arg\,max}` against `\mathrm{argmax}`,
   `SHA-256`, a font inside the mark. The equation checks name the case: a name of several
