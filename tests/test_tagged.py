@@ -554,6 +554,42 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     stated.read_page(pymupdf.open(stream=data)[0])
     assert time.monotonic() - start < 5
     assert [x.alt for x in found.figures] in ([], ["pic"])  # a page too much work says nothing
+    # The same cost from the other side: one element that is not of a standard type holds all
+    # the Figures, and the Document lists it and then another such element 2,900 times. Each
+    # Figure is found by looking below the skipped children of the Document, which costs the
+    # whole listing for each Figure unless what is below them is indexed once.
+    pages, per, listed = 4, 500, 2900
+    doc = pymupdf.open()
+    for number in range(pages):
+        doc.new_page().insert_text((72, 100), "x")
+        marks = "".join(f"/Figure <</MCID {i}>> BDC 72 600 5 5 re f EMC\n" for i in range(per))
+        doc.update_stream(doc[number].get_contents()[0], marks.encode())
+    root, d, holder, other, parents = (doc.get_new_xref() for _ in range(5))
+    figures, nums = [], []
+    for number in range(pages):
+        made = [doc.get_new_xref() for _ in range(per)]
+        for i, f in enumerate(made):
+            at = f"/Pg {doc[number].xref} 0 R"
+            doc.update_object(f, f"<< /S /Figure /P {holder} 0 R {at} /K {i} /Alt (pic) >>")
+        figures += made
+        nums.append(f"{number} [{' '.join(f'{f} 0 R' for f in made)}]")
+        doc.xref_set_key(doc[number].xref, "StructParents", str(number))
+    doc.update_object(
+        holder, f"<< /S /Zz /P {d} 0 R /K [{' '.join(f'{f} 0 R' for f in figures)}] >>"
+    )
+    doc.update_object(other, f"<< /S /Zq /P {d} 0 R /K [] >>")
+    doc.update_object(
+        d,
+        f"<< /S /Document /P {root} 0 R /K [{holder} 0 R {' '.join([f'{other} 0 R'] * listed)}] >>",
+    )
+    doc.update_object(parents, f"<< /Nums [{' '.join(nums)}] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    start = time.monotonic()
+    found = tagged.read(doc.tobytes(), range(pages))
+    assert time.monotonic() - start < 10
+    assert len(found.figures) == pages * per
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
