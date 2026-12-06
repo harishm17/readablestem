@@ -93,45 +93,71 @@ LaTeXML source MathML at ingest:
   `A^T`, `<mo>d</mo>` in a differential), and so do the words that join two things
   (`WORD_OPERATORS`: `mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`,
   `otherwise`), which are one list for the normal form, the scorers and the speech.
+- An upright word is one token: `\mathrm{Hz}`, `\text{min}`, `\operatorname{rank}` and a stored
+  `<mi>` per letter are one multi-letter upright `<mi>`, on the page and in the speech (the
+  speech runs the same normal form on any MathML it reads: a stored reading, a table's, Listen's,
+  a book's), so the alt text and the page say the same about a name.
 - A name applied to an argument carries the function application, the invisible operator
   U+2061 (`<mo>&#x2061;</mo>`), right after it, decided once on the MathML as given
-  (`mathml_shape.applies_to_argument`, run by `normal_form` and again by the speech on any MathML
-  it reads). A name written as an operator (`\min`, `\det`, `\operatorname{...}`, `<mo>min</mo>`)
-  is applied when an operand or a group follows (`2\min x`); a name written as letters
-  (`\mathrm{min}`, `<mi>min</mi>`, an upright name of TeX's list, `core.tex_functions`) only when
-  a group follows it: a bracket, `\left(`, `|x|`, `\|x\|`, an `mfenced`, a script on a group.
-  A space between them is skipped: `2\mathrm{min}(a,b)` and `5\,\mathrm{min}\,(\text{approx})` are
-  "minimum"; `5\,\mathrm{min}` and `\text{min}` stay the unit. No name is applied inside a
-  chemical formula; `Pr` is the element where the chemistry reads its row (`\ce{Pr(s)}`) and the
-  function elsewhere. The speech never reads a marked name as a unit (`2\min(a,b)` is "2
-  minimum of ...", not "2 minutes"). The scorers drop it with the other invisible operators
-  (`eval.equations.normalize`, which keeps it only with `for_speech=True`), so a canonical form,
-  a symbol stream and a tree distance are the same with or without it. Speech Rule Engine reads
-  it as a function application: ClearSpeak says "of" between the name and its group (`rank A`
-  is "rank of A"), MathSpeak says nothing for it.
-- A unit written upright after a number is a unit: a single upright letter keeps its style
-  through the converter (`2\,\mathrm{h}` is "2 hours"), a thin space between units is a product
-  (`kg\,m/s^2`), and `Pa` or `eV` after a whole number is a unit when the rest of the row is not
-  chemistry. A script on a name that takes limits is said (`\max^2 f`: "the maximum squared of
-  f").
+  (`mathml_shape.applies_to_argument`). A name written as an operator (`\min`, `\det`,
+  `\operatorname{...}`, `<mo>min</mo>`) is applied when an operand or a group follows
+  (`2\min x`); a name written as letters (`\mathrm{min}`, `<mi>min</mi>`, an upright name of
+  TeX's list, `core.tex_functions`) only when a group follows it closely: a bracket, `\left(`,
+  `|x|`, `\|x\|`, an `mfenced`, a script on a group. A space before the group, or a number and a
+  space before the name, says what the letters say: `5\,\mathrm{min}\,(\text{approx})` is "5
+  minutes (approx)", `2\mathrm{min}(a,b)` is "2 minimum of ...". `Pr`, the one name that is also
+  an element, is the element where the chemistry reader reads its row as chemistry
+  (`\mathrm{Pr}(s)`, `\mathrm{Pr}(\mathrm{NO}_3)_3`: no function application on the page) and the
+  function elsewhere. The speech never reads a marked name as a unit. The scorers drop the
+  marker with the other invisible operators (`eval.equations.normalize`, which keeps it only
+  with `for_speech=True`). Speech Rule Engine reads it as a function application: ClearSpeak says
+  "of" between the name and its group (`rank A` is "rank of A"), MathSpeak says nothing for it.
+- A unit written upright after a quantity is a unit, whole: the token is the unit when it is one
+  (`\mathrm{mol}`, `\mathrm{Hz}`; "Fe" is never an F and an e). A quantity is a number
+  (`2\,\mathrm{h}`), a number times a constant (`2\pi\,\mathrm{rad}`) or a variable after a
+  space (`n\,\mathrm{mol}`); a measurement over a unit is one measurement
+  (`\frac{2\,\mathrm{m}}{\mathrm{s}}` is "2 meters per second"); a thin space between units is
+  a product (`kg\,m/s^2`). A token that is an element symbol too (`C`, `H`, `K`, `S`, `Pa`,
+  `Cd`) is the unit when a space separates it from the number (`2\,\mathrm{C}` is two
+  coulombs) and the element when it is tight against a whole number (`2\mathrm{C}` is two
+  carbon); a pure element (`Fe`, `Na`, `Mg`) is never a unit. A script on a name that takes
+  limits is said (`\max^2 f`: "the maximum squared of f").
+- A row is chemistry only with evidence: two or more species, a reaction arrow between species,
+  a state symbol after a species, a charge, `\ce`, or the chemistry intent. One upright capital
+  with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
+  constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as
+  the capital with its subscript or the letter. "The concentration of" is decided once for an
+  expression: when any bracket holds a species, every bracketed upright letter or formula in it
+  is a concentration (`[A][B]/[C]`), otherwise none is.
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the
   name pass, the canonical form, the layout's maths words, the slide text rule, the allowed
   command list and the scorers' name patterns read it or derive from it, and each says what it
   adds or leaves out.
-- A cell the writer left empty in the LaTeX carries `data-typed-empty="true"` on its `mtd`
+- A cell the writer left empty in the LaTeX carries `data-typed-empty="true"` on its `mtd`,
+  only in a table where an entry is what an empty cell is: the matrix family, an `array` of two
+  or more columns, a one-column `array` inside fences (a vector), `cases`
   (`mathml_shape.mark_typed_empty_cells`, written only by the LaTeX converter; kept by
   `serialize_mathml`, the sanitisers and, for the speech, `normalize`). A `data-*` attribute is a
   global attribute of MathML Core, so no renderer or screen reader reads it. The speech says
-  "blank" for a marked cell, in any table, and counts it (`row 1: a, blank`; "the 3 by 1 column
-  matrix; row 1: 1; row 2: blank; row 3: 3"). An unmarked empty cell (book MathML puts an empty
-  column after every entry) is said only inside a column that has an entry; a column or a row of
-  them is layout spacing, neither said nor counted, so a 3 by 4 augmented matrix with a spacer
-  after each entry is "the 3 by 4 matrix", and a determinant is never non-square for a dropped
-  column. The rows of an equation (`aligned`, or a cell that begins with a relation) are not
-  marked: their empty cells are alignment. Braces around a table are a matrix fence (`Bmatrix`);
-  a lone `{` is cases. An augmented matrix says its bar where the column changes ("row 1: 1,
-  0, vertical line, 5") and the size counts `columnspan`.
+  "blank" for a marked cell and counts it (`row 1: a, blank`; "the 3 by 1 column matrix; row 1:
+  1; row 2: blank; row 3: 3"). An empty line of `gathered`, of a one-column `array` that is not
+  fenced and of `aligned` is spacing, as is the space after a row break (`\\[2pt]`, never read).
+  An unmarked empty cell (book MathML puts an empty column after every entry) is said only
+  inside a column that has an entry; a column or a row of them is layout spacing. A determinant
+  is square: a trailing column or row of nothing (a stray `&`) is dropped, and a table that is
+  still not square is a matrix (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}` is "the 2 by 3
+  matrix"). A `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. Braces around a table
+  are a matrix fence (`Bmatrix`); a lone `{` is cases. An augmented matrix says its bar where the
+  column changes ("row 1: 1, 0, vertical line, 5"); a bar in a ruled or value table
+  (`\begin{array}{c|c}`, `\hline`) is not said.
+- Every `mtable` the converter writes carries `data-aligned-rows`, "true" for the rows of one
+  equation and "false" otherwise, from the environment it rewrote (`aligned`, `align`, `split`,
+  `gathered`, an `array` set up as `a & = & b`): the speech reads it and never decides it. MathML
+  with no record (a book's, stored before it) is guessed once, in the normal form
+  (`mathml_shape._guess_aligned`): the whole equation with its columns aligned, or a cell that
+  begins with a relation. The rows of an equation have no marked empty cells: an empty one is
+  alignment.
 - `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the null delimiter `\left.` is: an empty
   fence, drawn and read as nothing (the converter wrote a period).
 - A table has as many rows as the LaTeX wrote. latex2mathml drops the last row when its final
@@ -146,8 +172,8 @@ LaTeXML source MathML at ingest:
   symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
 - A prime is an operator in the superscript, `<msup><mi>f</mi><mo>′</mo></msup>`, not an `mi`.
-- A table that is the aligned rows of one equation carries `data-aligned-rows="true"`; a matrix
-  does not.
+- Every table carries `data-aligned-rows` ("true" for the rows of one equation, "false" for a
+  matrix, a ruled table, an array of entries), so the page and the alt text agree on what a table is.
 
 The stored speech of a document made before this is not rewritten; the page's MathML is.
 

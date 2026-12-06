@@ -1080,7 +1080,7 @@ applies it to the chatbot arms' recorded LaTeX. See [chemistry.md](chemistry.md)
    `intent` on `<math>` for a formula or reaction on its own; docs/chemistry.md, "MathML shape"),
    then `mathml_shape.normal_form` as the last step: bold letters, function names and the
    function application after one that takes an argument, plain digits, the prime, the
-   aligned-rows mark (docs/mathml-alttext.md).
+   aligned-rows record of every table (docs/mathml-alttext.md).
 6. Re-serialises with `serialize_mathml`, which writes one MathML `xmlns` on the root and
    refuses (`UnsafeMathMLError`, message = the code) any tree that fails the allowlist
    rules of `check_mathml`: an unknown element or attribute, markup inside a token, a

@@ -87,13 +87,16 @@
   `<mo>min</mo>`) is applied when an operand or a group follows (`2\min x`, `2\sec\theta`); a
   name written as letters (`\mathrm{min}`, `\mathit{min}`, `<mi>min</mi>`) is applied only when
   a group follows it: a bracket, `\left(`, `|x|`, `\|x\|`, a bracketed row, an `mfenced`, or a
-  script on a group. A space between the name and the group is skipped, so
-  `5\,\mathrm{min}\,(\text{approx})` reads "5 minimum ..." (it read "5 minutes ..."), while
-  `5\,\mathrm{min}` and `\text{min}` stay the unit. Inside a chemical formula or equation no
-  name is applied, and `Pr`, the one name that is also an element, is the element where the
-  chemistry reads its row (`\ce{Pr(s)}`, `\mathrm{Pr}(s)`: "P r solid") and the function
-  anywhere else (`\Pr(A)`, `\mathrm{Pr}[A]`, `2\Pr_x f`: "probability", with no comma after the
-  2). The speech never reads a marked name as a unit. The scorers drop the marker with the other
+  script on a group. A space before the group, or a number and a space before the name, says
+  what the letters say: `5\,\mathrm{min}\,(\text{approx})` reads "5 minutes (approx)" and
+  `2\mathrm{min}(a,b)` "2 minimum ...". Inside a chemical formula or equation no name is
+  applied, and `Pr`, the one name that is also an element, is the element where the chemistry
+  reads its row as chemistry (`\ce{Pr(s)}`, `\mathrm{Pr}(s)`: "P r solid";
+  `\mathrm{Pr}(\mathrm{NO}_3)_3`, which carries no function application on the page) and the
+  function anywhere else (`\Pr(A)`, `\mathrm{Pr}[A]`, `2\Pr_x f`: "probability", with no comma
+  after the 2). The speech never reads a marked name as a unit, and it runs the page's normal
+  form on any MathML it is given, so a stored reading, a table's, Listen's and a book's read as
+  the page does. The scorers drop the marker with the other
   invisible operators and `normalize(..., for_speech=True)` keeps it for the speech only, so a
   canonical form, a symbol stream and a tree distance are the same with or without it. Speech
   Rule Engine reads the operator as a function application: its ClearSpeak says "of" between
@@ -101,14 +104,27 @@
   MathSpeak says nothing for it.
 - A script on a name that takes limits is said, not dropped: `\max^2 f` is "the maximum squared
   of f", `\sup^{*} f` "the supremum star of f", `\max_x^2 f` "the maximum squared over x of f".
-- A unit written upright after a number is a unit: the converter keeps the style of a single
-  upright letter (`\mathrm{h}`, `\mathrm{s}`, `\mathrm{m}` were plain `<mi>`, which reads as a
-  variable), a thin space between two units is a product (`2\,\mathrm{kg\,m/s^2}` is "2 kilogram
-  meters per second squared"), and `Pa` and `eV` after a whole number are units when the rest
-  of the row is not chemistry (`2\,\mathrm{Pa}` is "2 pascals", no longer "2, P a"; `2K + 2H_2O`
-  keeps its coefficients). A change to the stored MathML: 40 of the 1,757 step 0 equations and
-  35 of the 354 gold LaTeX convert to different MathML than before, from the style of an upright
-  letter and the cell and bar marks below.
+- An upright word is one token (`\mathrm{Hz}`, `\text{min}`, a stored `<mi>` per letter), on the
+  page and in the speech, and a unit written upright after a quantity is a unit, whole: the
+  converter keeps the style of a single upright letter (`\mathrm{h}`, `\mathrm{s}`, `\mathrm{m}`
+  were plain `<mi>`, which reads as a variable), a thin space between two units is a product
+  (`2\,\mathrm{kg\,m/s^2}` is "2 kilogram meters per second squared"), and a quantity is a
+  number, a number times a constant (`2\pi\,\mathrm{rad}`: "2 pi radians") or a variable after a
+  space (`n\,\mathrm{mol}`: "n moles"); a measurement over a unit is one measurement
+  (`\frac{2\,\mathrm{m}}{\mathrm{s}}`: "2 meters per second"). A token that is an element
+  symbol too (`C`, `H`, `K`, `S`, `Pa`, `Cd`) is the unit when a space follows the number
+  (`2\,\mathrm{C}` is "2 coulombs") and the element when it is tight (`2\mathrm{C}`: "2, C";
+  `2K + 2H_2O` keeps its coefficients); a pure element (`Fe`, `Na`, `Mg`) is never a unit
+  (`3\mathrm{Fe}`: "3, F e"). A change to the stored MathML: 40 of the 1,757 step 0 equations
+  and 35 of the 354 gold LaTeX convert to different MathML than before, from the style of an
+  upright letter and the cell and bar marks below.
+- A row is chemistry only with evidence (`speech_chem.is_chem_row`): two or more species, a
+  reaction arrow between species (a nuclide's symbol included, `{}^{3}_{1}H -> ...`), a state
+  symbol, a charge, `\ce` or the chemistry intent. One scripted upright capital or one upright
+  `e` with a power is not chemistry: `\mathrm{C}_1 e^x + \mathrm{C}_2` is "cap C sub 1 ...",
+  `3\mathrm{e}^{i\pi}` one term, `\mathrm{H}_0 = 70` "cap H sub 0". "The concentration of" is
+  decided once for an expression: when any bracket holds a species every bracketed upright
+  letter or formula is a concentration (`K = [C]^c[D]^d/[A]^a[B]^b`: all four), else none is.
 - TeX's function names are one list, `core/tex_functions.py` (the 32 names the LaTeX kernel
   defines, the ten that take limits, and `mod` as the one name added). The copies are gone from
   `math_canonical`, `text_layer_compare`, `eval/equations_printed`, `speech` (the words table
@@ -124,40 +140,58 @@
   `coth` and `hom` in the image-page atoms. Upright `\mathrm{arg}`, `\mathrm{coth}` and
   `\mathrm{hom}` now join into one `<mi>`: 30 canonical forms of the synthetic set differ,
   none of any real set.
-- A cell the writer left empty in the LaTeX is an entry, and the MathML says so: the converter
-  writes `data-typed-empty="true"` on its `mtd` (`mathml_shape.mark_typed_empty_cells`, called by
-  `safe_latex_to_mathml` and by nothing that reads other people's MathML). `serialize_mathml`,
-  the page sanitiser and `web.mathml` keep it, and `normalize(for_speech=True)` carries it. A
-  `data-*` attribute is a global attribute of MathML Core, so no browser or screen reader reads
-  it or misreads it; Speech Rule Engine ignores it and says "blank" for an empty cell
-  themselves. The speech says "blank" for every marked cell and counts it, in any table: a
-  matrix, a determinant, `Bmatrix` (braces are a matrix fence when both are there; a lone `{`
-  stays cases), a table with no fence, an `array`, a case, a vector with an empty row. An
-  unmarked empty cell (a book's MathML puts one after every entry) is said as "blank" only
-  inside a column that has an entry; a row or a column of them is spacing: neither said nor
-  counted (`<mtd/>` spacers after each entry still read "the 3 by 4 matrix"), and a
-  determinant is never made non-square by a dropped spacing column. The rows of one equation
-  (`aligned`, or any table with a cell that begins with a relation, `a & = & b`) are not marked,
-  their empty cells are alignment. The rule that a table with no fence says no blank (the
-  speech guessed from what was left) is gone. An augmented matrix is "the 2 by 3 augmented
-  matrix" and says its bar where the column changes ("row 1: 1, 0, vertical line, 5"), from
-  `columnlines`; the size counts `columnspan`. A case with no condition does not say "if".
-  No development gold reading says "blank" and no gold matrix reads a spacing column.
+- A table says what it is once, where the converter knows. A cell the writer left empty in the
+  LaTeX is an entry in a table of entries, and the converter writes `data-typed-empty="true"` on
+  its `mtd` only there: the matrix family, an `array` of two or more columns, a one-column
+  `array` inside fences (a vector), `cases` (`mathml_shape.mark_typed_empty_cells`, called by
+  `safe_latex_to_mathml` and by nothing that reads other people's MathML). An empty line of
+  `gathered`, of a one-column `array` that is not fenced and of `aligned` is spacing, and the
+  space after a row break (`\\[2pt]`) is not read. Every converter `mtable` carries
+  `data-aligned-rows` ("true" for the rows of one equation, from the environment the converter
+  rewrote, `aligned`, `align`, `split`, `gathered`, an `array` set up as `a & = & b`; "false"
+  otherwise), so the three guesses the speech made (a cell that begins with a relation, a
+  table with no fence, columns set right and left) are one decision; only MathML with no record
+  (a book's, stored before it) is guessed, once, in the normal form. `serialize_mathml`, the
+  page sanitiser and `web.mathml` keep both attributes, and `normalize(for_speech=True)` carries
+  them. A `data-*` attribute is a global attribute of MathML Core, so no browser or screen
+  reader reads it; Speech Rule Engine ignores it and says "blank" for an empty cell itself. The
+  speech says "blank" for every marked cell and counts it. An unmarked empty cell (a book's
+  MathML puts one after every entry) is said as "blank" only inside a column that has an
+  entry; a row or a column of them is spacing. A determinant is square: a trailing column or
+  row of nothing from a stray `&` is dropped, and a table that is still not square is a matrix
+  (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}`: "the 2 by 3 matrix"). A
+  `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. An augmented matrix is "the 2 by
+  3 augmented matrix" and says its bar where the column changes ("row 1: 1, 0, vertical line,
+  5"), from `columnlines`; the bar of a ruled or value table is not said. A case with no
+  condition does not say "if". No development gold reading says "blank" and no gold matrix reads
+  a spacing column.
 - `SPEECH_VERSION` stays 5. Speech before this branch (660ee85e) and after, over the gold
   MathML of the development sets (1,839 equations, 365 table cells), the gold LaTeX (354) and the
   1,757 stored step 0 equations converted again, the test fixtures, the readers' and words'
-  sets and two synthetic sets (4,370 MathML and 3,218 LaTeX, 7,588 readings): 230 differ. By
-  kind: 59 an upright letter keeps its style, so a nuclide or an element symbol set upright
-  reads as chemistry (8 gold LaTeX, 3 step 0, 48 synthetic); 50 a function word or a name read
-  as a function (all synthetic); 47 a unit read as the unit (all synthetic); 38 an empty layout
-  row or column no longer said (36 equation-gold MathML, 1 table-gold, 1 synthetic); 18 the bar
-  of an augmented matrix said (9 gold MathML, 9 gold LaTeX); 9 a typed empty cell said as
-  "blank" (all synthetic); 5 a script on a limit name (`\inf^y_x`); 4 `u` as the atomic mass
-  unit; none in the fixtures, the
-  readers' sets or the stored step 0 readings other than the 3. The scorers' canonical form
-  (`equations_printed.canon`) is the same on the gold LaTeX and the step 0 readings. Nothing here
-  reaches a stored equation reading of step 0 except those 3 and the MathML changes above, which
-  the next re-record makes.
+  sets and two synthetic sets (4,370 MathML and 3,218 LaTeX, 7,588 readings): 291 differ. By
+  kind: 68 an upright word is one token, so letters read as spelled-out letters now read as the
+  word (`pH`, `sgn`, `Cov`, `Re`, `aq`; 8 gold, 16 step 0, 44 synthetic); 49 a number tight
+  against an element symbol is a coefficient (`5\mathrm{K}`: "5, K"; all synthetic); 41 a scripted
+  upright capital is a constant, not an element (`\mathrm{C}_1`, `\mathrm{O}_2`: "cap C sub 1";
+  1 gold, 7 step 0, 1 readers' set, 32 synthetic); 38 an empty layout row or column no longer
+  said (36 gold MathML, 1 table-gold, 1 synthetic); 18 the bar of an augmented matrix said (9
+  gold MathML, 9 gold LaTeX); 17 a unit or a word read whole where it read as letters (`n\,\mathrm{mol}`,
+  `\mathrm{hom}(x)`; 16 synthetic, 1 readers' set); 17 a number no longer a coefficient
+  (`2\,\mathrm{C}`, `3\mathrm{e}^{i\pi}`; all synthetic); 16 an arrow read as a reaction or as
+  an arrow (14 gold nuclide reactions now read as reactions; 2 step 0, one of them not
+  chemistry); 9 a comma added after a number (all synthetic); 7 a function word or a name
+  read as a function (all synthetic); 4 a typed empty cell said as "blank" (all synthetic); 2 a
+  determinant that is not square read as a matrix (synthetic); 5 other (synthetic). Of the
+  stored shape of the 3,218 LaTeX equations (the MathML the 21f6067d converter made, spoken
+  here), 161 differ. None in the fixtures and the readers' sets other than the 1 above, and in
+  step 0 the 16 + 7 + 2 above. The scorers' canonical form (`equations_printed.canon`) is the
+  same on the gold LaTeX and the step 0 readings. Nothing here reaches a stored equation
+  reading of step 0 except those and the MathML changes above, which the next re-record makes.
+  The page and the alt text agree over all 7,588 (a name applied on the page is never read
+  as a unit or an element; the page is its own normal form; the alt text of the page equals the
+  alt text of the raw MathML); 8 synthetic readings of a spelled name that no group follows
+  (`2\mathrm{Pr}x`, `2\mathrm{min}_x f`, `2\mathrm{Pr}\,(x)`) are read as the word, with no
+  function application on the page.
 - `scripts/eval_guard.py` follows a constant or helper a request takes from another module of
   the product one step (`from m import NAME`, `m.name()`), as `m.NAME`, and reads a module that
   imports a changed one.

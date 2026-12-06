@@ -1499,9 +1499,10 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
    again for MathML stored before, so every screen reader says "bold omega" and every
    browser draws it bold (`tests/test_math_bold_greek.py`, Chromium). Other variants are
    left as they were. Digits are not styled (`\mathbf{3}` is a plain 3). `normal_form` also
-   joins a spelled function name into one `mi`, writes a prime as `<mo>′</mo>`, drops
-   `mathvariant` from operators and marks the aligned rows of one equation
-   (`data-aligned-rows`, kept by the sanitiser); docs/mathml-alttext.md.
+   joins a spelled function name or an upright word into one `mi`, writes a prime as
+   `<mo>′</mo>`, drops `mathvariant` from operators and records, on every table, whether it is
+   the aligned rows of one equation (`data-aligned-rows`, kept by the sanitiser; guessed once
+   for MathML that has no record); docs/mathml-alttext.md.
 4. `semantics` and `maction` are replaced by their first child, which is what a browser
    shows anyway; annotations and alternatives are dropped.
 5. Any other element (`script`, an HTML or SVG element, `mfenced`, a nested `<math>`)
