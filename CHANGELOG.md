@@ -116,15 +116,15 @@
   (`\text{min}`), it stays the unit. The marker is the speech's alone, so no canonical form of the
   scorers changes (`canonical` before and after, 7,588 forms: 30 differ, all in the synthetic
   set, from the joined names above, none from the marker).
-- A matrix, cases, array or table row says "blank" for an empty cell (`row 1: a, blank`), as
+- A matrix, a determinant or a case says "blank" for an empty cell (`row 1: a, blank`), as
   Speech Rule Engine does, when its row and column both hold something elsewhere; a case with no
   condition does not say "if". A column of empty cells and a row of empty cells are layout
   spacing: not said and not counted in the size (`1&&2&` is "1, 2", the 3 by 4 augmented matrix
   of the book is "the 3 by 4 matrix", an empty row of a stack of equations is gone, not
   "row 3:"). A cell that holds only empty rows or an empty table is empty. Aligned equations
-  still drop their empty cells (layout, not entries). Against the readings before "blank": 36
-  development equation readings and 1 table reading differ, 2 equation readings say "blank" (an
-  equation-number column, a leading comment cell), and no gold matrix reads a spacing column.
+  and a table with no fence (a stack of equations, a step and its comment, an equation-number
+  column) drop their empty cells (layout, not entries). No development gold reading says
+  "blank" and no gold matrix reads a spacing column.
 - `2\Pr_x f` was read "2, probability ...": `Pr` is an element, so the chemistry reading took
   the 2 as a coefficient and paused. A marked function name is never an element
   (`speech_chem.is_element`, `_scripted_species`), so it reads as `2\max_x f` does.

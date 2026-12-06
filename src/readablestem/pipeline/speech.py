@@ -897,13 +897,14 @@ def _speak_mtable(node: ET.Element) -> list[str]:
     """
     cells_by_row = _table_cells(node)
     aligned = any(_starts_with_relation(c) for cells in cells_by_row for c in cells)
-    # The empty cells of an aligned equation are its alignment columns (`& = b`), not cells.
-    all_cells = cells_by_row if aligned else _table_cells(node, empty=True)
+    # A table with no fence is layout (a stack of equations, a step and its comment, an
+    # equation number): its empty cells are alignment, not entries, so only a matrix, a
+    # determinant and a case say "blank".
     spoken_rows = []
-    for cells, filled in zip(all_cells, cells_by_row, strict=True):
+    for filled in cells_by_row:
         # A row of half-reaction cells with an arrow in a cell of its own reads as one row.
         row = speech_chem.row_parts(filled, _speak)
-        parts = row if row is not None else _row_words(cells)
+        parts = row if row is not None else _row_words(filled)
         spoken_rows.append((" " if aligned else ", ").join(p for p in parts if p))
     if len(spoken_rows) == 1:
         return [spoken_rows[0]] if spoken_rows[0] else []

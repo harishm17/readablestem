@@ -110,15 +110,15 @@ LaTeXML source MathML at ingest:
   name pass, the canonical form, the layout's maths words, the slide text rule, the allowed
   command list and the scorers' name patterns read it or derive from it, and each says what it
   adds or leaves out.
-- An empty cell of a matrix, cases, array or table row is spoken as "blank" (`row 1: a, blank`),
+- An empty cell of a matrix, a determinant or a case is spoken as "blank" (`row 1: a, blank`),
   as Speech Rule Engine says it, when its row and its column both hold something elsewhere. A
   column whose cells are all empty, and a row whose cells are all empty, are layout spacing (book
   MathML puts an empty column after every entry): not said and not counted in the size, so a 3 by
   4 augmented matrix with a spacer after each entry is "the 3 by 4 matrix". A cell holding only
   empty rows or an empty table counts as empty. Aligned equations, which the speech tells by a
-  cell that begins with a relation, drop their empty cells whatever the column. A stack of
-  equations with no relation at the start of a cell (`columnalign` only) is a plain table: an
-  empty cell in its equation-number column reads "blank".
+  cell that begins with a relation, drop their empty cells whatever the column. A table with no
+  fence (a stack of equations, a step and its comment, an equation-number column) is layout: its
+  empty cells are alignment and are not said.
 - `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the null delimiter `\left.` is: an empty
   fence, drawn and read as nothing (the converter wrote a period).
 - A table has as many rows as the LaTeX wrote. latex2mathml drops the last row when its final
