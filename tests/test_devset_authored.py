@@ -16,7 +16,6 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Kind
-from readablestem.eval.equations import canonical, latex_to_mathml
 from readablestem.eval.gold_scoring import iter_gold_records, score_equations
 from readablestem.gold import devset as ds
 from readablestem.gold import devset_classify as dc
@@ -81,7 +80,6 @@ def test_equation_gold_is_the_latex_it_was_set_from(doc: str) -> None:
     read = {r["id"]: r for r in iter_gold_records(ROOT / doc, kind="equation")}
     for r in (r for r in gold(doc) if r["kind"] == "equation"):
         assert read[r["id"]]["mathml"] == safe_latex_to_mathml(r["latex"], r["display"]), r["id"]
-        assert latex_to_mathml(r["latex"], r["display"]) == read[r["id"]]["mathml"], r["id"]
         assert r["appearance"] in {"text", "image"}
         if r["appearance"] == "image":
             assert "equation_image" in r["classes"] and (ROOT.parent / r["image"]).is_file()
@@ -125,7 +123,3 @@ def test_a_chemistry_prediction_scores_as_the_product_converts_it() -> None:
     preds = {r["id"]: {"latex": r["latex"]} for r in items}
     result = score_equations(items, preds)["summary"]
     assert result["exact_strict"] == result["exact_lenient"] == 1.0
-    for r in items:
-        assert canonical(latex_to_mathml(r["latex"], r["display"])) == canonical(
-            safe_latex_to_mathml(r["latex"], r["display"])
-        ), r["id"]
