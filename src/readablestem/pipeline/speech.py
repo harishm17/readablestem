@@ -1307,8 +1307,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     in a row that is chemistry without it stays a species. After a decimal number ("0.0592 V")
     it is a unit unless a formula goes on: a species symbol, a count or a charge follows it."""
     count = _quantity(kids, i)
-    if count is None:
-        return None
+    if count is None or (kids[i].tag == "mo" and _text_of(kids[i]) in {"(", "["}):
+        return None  # a bracket round the unit (`g\\ (\\text{m/s}^2)`) is read, not dropped
     found = _unit_run(kids, i, count)
     if found is None:
         return None
