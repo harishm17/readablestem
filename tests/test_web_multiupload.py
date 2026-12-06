@@ -309,3 +309,13 @@ def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path, monkeypa
         assert limit == 15
         assert statuses[0] == 303 and statuses[1] == 429
         assert len(jobs_of(env)) == 10
+
+
+def test_the_cap_on_documents_waiting_holds_for_each_file(web):
+    send(web.alice, [(f"w{n}.pdf", make_pdf(1)) for n in range(FILES_PER_UPLOAD)])
+    assert len(jobs_of(web)) == FILES_PER_UPLOAD
+    response = send(web.alice, [("late1.pdf", make_pdf(1)), ("late2.pdf", make_pdf(1))])
+    assert len(jobs_of(web)) == FILES_PER_UPLOAD
+    assert f"You already have {FILES_PER_UPLOAD} documents waiting" in text_of(
+        answer(web.alice, response).text
+    )

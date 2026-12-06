@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import base64
-import io
 import json
 
 import pymupdf
 import pytest
-from PIL import Image
 
 from readablestem.cli import eval_cli
 from readablestem.cli.main import main
@@ -31,12 +28,6 @@ def pdf_file(tmp_path, name="section.pdf"):
     document.save(path)
     document.close()
     return path
-
-
-def png_uri():
-    buffer = io.BytesIO()
-    Image.new("RGB", (6, 4), "red").save(buffer, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
 FAITHFUL = (
@@ -81,22 +72,3 @@ def test_score_writes_a_content_free_report_and_prints_the_rates(tmp_path, capsy
     assert "units" not in data["score"]
     assert "Students often forget" not in out.read_text()  # content-free without --units
     assert len(data["code"]["sha256"]) == 64 and data["rules"]["sentence_min_words"] == 7
-
-
-def make_reports(tmp_path):
-    pdf = pdf_file(tmp_path)
-    paths = []
-    for system, section, body in (
-        ("toy", "s1", FAITHFUL + INVENTED),
-        ("toy", "s2", FAITHFUL),
-        ("real", "s1", FAITHFUL),
-        ("real", "s2", FAITHFUL),
-    ):
-        page = html_file(tmp_path, f"{system}-{section}.html", body)
-        out = tmp_path / f"{system}-{section}.json"
-        assert run(
-            "score", "--pdf", pdf, "--output", page, "--system", system, "--section", section,
-            "--out", out, "--units",
-        ) == 0  # fmt: skip
-        paths.append(out)
-    return pdf, paths

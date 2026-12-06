@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from fixtures.web.support import ALICE, BOB, WebEnv, login, make_pdf, token
 from readablestem.ops import retention
-from readablestem.web import storage
+from readablestem.web import pending, storage
 from readablestem.web.db import Blob, Job, PendingUpload, User, session_scope, utcnow
 from readablestem.web.intake import store_job
 
@@ -211,3 +211,58 @@ def test_the_purge_deletes_the_large_blobs_and_the_kept_files(web):
     with session_scope(web.ctx.factory) as session:
         assert session.scalar(select(Blob.id)) is None
         assert session.scalar(select(PendingUpload.id)) is None
+
+
+def test_a_large_file_kept_for_its_pages_counts_and_is_refused_over_the_cap(web):
+    with session_scope(web.ctx.factory) as session:
+        pending.create(
+            session,
+            web.settings,
+            user_id=uid(web, ALICE),
+            filename="big.pdf",
+            data=bytes(2 * MB),
+            pages=50,
+            mode="day",
+            course_id=None,
+            exam=False,
+        )
+    assert used(web, ALICE) >= 2 * MB
+    with pytest.raises(storage.StorageRefused), session_scope(web.ctx.factory) as session:
+        pending.create(
+            session,
+            web.settings,
+            user_id=uid(web, ALICE),
+            filename="big2.pdf",
+            data=bytes(2 * MB),
+            pages=50,
+            mode="day",
+            course_id=None,
+            exam=False,
+        )
+
+
+def test_the_store_itself_refuses_when_full_whatever_the_route(web):
+    fill_service(web)
+    with pytest.raises(storage.StorageFull):
+        store(web, ALICE, 10)
+
+
+def test_choosing_parts_is_held_to_the_cap_and_the_file_is_kept(web):
+    from fixtures.web.support import csrf_from
+
+    response = post(web.alice, padded(1.5, pages=12))
+    assert response.status_code == 303 and response.headers["location"].startswith("/uploads/")
+    location = response.headers["location"]
+    with session_scope(web.ctx.factory) as session:  # fill all but a few hundred bytes
+        left = web.settings.storage_per_user_mb * MB - storage.user_bytes(
+            session, uid_in(session, ALICE)
+        )
+    store(web, ALICE, left - 300)
+    page = web.alice.get(location)
+    result = web.alice.post(
+        location,
+        data={"csrf_token": csrf_from(page.text), "parts": "1-5", "shrink": ""},
+    )
+    assert result.status_code == 413
+    text = flat(result.text)
+    assert "of the 3 MB you can keep" in text and "this file is kept" in text

@@ -10,7 +10,6 @@ import io
 import re
 import zipfile
 from datetime import UTC, datetime, timedelta
-from html import unescape
 
 import docx
 import pytest
@@ -308,67 +307,3 @@ def test_download_everything_holds_each_file_type_the_records_and_the_settings(w
     other = zipfile.ZipFile(io.BytesIO(bob.get("/account/export").content)).namelist()
     assert not any(n.startswith(("documents/", "records/")) for n in other)
     bob.close()
-
-
-# ------------------------------------------------------------------------------ one title
-
-
-def _title_in(markup: str, tag: str) -> str:
-    found = re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", markup, re.S)
-    assert found, tag
-    return unescape(found.group(1)).strip()
-
-
-def _titles_of(env, job_id: str) -> dict[str, str]:
-    """What each place calls the document: the student page, the Word and EPUB files, the
-    Canvas page, the Cartridge manifest and the feedback page."""
-    found = {"html": _title_in(fetch(env.browser, f"/jobs/{job_id}/download").text, "title")}
-    epub = zipfile.ZipFile(io.BytesIO(fetch(env.browser, f"/jobs/{job_id}/download.epub").content))
-    found["epub"] = _title_in(epub.read("EPUB/package.opf").decode(), "dc:title")
-    if export_docx.available():
-        word = fetch(env.browser, f"/jobs/{job_id}/download.docx").content
-        found["word"] = docx.Document(io.BytesIO(word)).core_properties.title
-    canvas = fetch(env.browser, f"/jobs/{job_id}/download/canvas").content
-    found["canvas"] = _title_in(
-        zipfile.ZipFile(io.BytesIO(canvas)).read("index.html").decode(), "title"
-    )
-    cartridge = fetch(env.browser, f"/jobs/{job_id}/download/cartridge").content
-    manifest = zipfile.ZipFile(io.BytesIO(cartridge)).read("imsmanifest.xml").decode()
-    found["cartridge"] = _title_in(manifest, "title")
-    feedback = _title_in(fetch(env.browser, f"/jobs/{job_id}/feedback").text, "h1")
-    found["feedback"] = feedback.removeprefix("Two questions about ")
-    return found
-
-
-def _version_of(env, job_id: str) -> dict[str, str]:
-    """The version id and date as the job page, the student file's About block and its head say
-    them (WS20.1), each asserted to say the same."""
-    page = fetch(env.browser, f"/jobs/{job_id}").text
-    on_page = re.search(r'id="job-version">Version (\w{6}-\d+), ([A-Z]\w+ \d+, \d{4})<', page)
-    html = fetch(env.browser, f"/jobs/{job_id}/download").text
-    in_about = re.search(r'class="about-version">Version (\w{6}-\d+), ([A-Z]\w+ \d+, \d{4})<', html)
-    in_head = re.search(r'<meta name="readablestem-version" content="(\w{6}-\d+)">', html)
-    assert on_page and in_about and in_head
-    assert on_page.groups() == in_about.groups() and in_head.group(1) == on_page.group(1)
-    assert on_page.group(1).startswith(job_id[:6])
-    return {"id": on_page.group(1), "date": on_page.group(2)}
-
-
-# --------------------------------------------------------------------------- download all
-
-
-def _statements(env, url: str) -> tuple[int, list[str]]:
-    from sqlalchemy import event
-
-    engine = env.ctx.factory.kw["bind"]
-    seen: list[str] = []
-
-    def spy(conn, cursor, statement, *rest):
-        seen.append(statement)
-
-    event.listen(engine, "before_cursor_execute", spy)
-    try:
-        status = env.browser.get(url).status_code
-    finally:
-        event.remove(engine, "before_cursor_execute", spy)
-    return status, seen

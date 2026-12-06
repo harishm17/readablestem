@@ -86,11 +86,3 @@ def test_a_number_the_pdf_does_not_print_is_flagged_with_its_sign():
 
 GOLD_V = "<math><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac></math>"
 GOLD_F = "<math><mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi></math>"
-
-
-# ------------------------------------------------------------------ a kept equation number
-
-
-def _gold_with_tag(extra: str) -> score.Score:
-    body = "<p><math><mi>F</mi><mo>=</mo><mi>m</mi><mi>a</mi>" + extra + "</math></p>"
-    return scored(body, gold=[GOLD_F])

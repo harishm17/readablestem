@@ -151,7 +151,9 @@ def test_only_the_job_folders_are_writable(tmp_path):
     assert (src / "a.txt").read_text() == "hello" and not (tmp_path / "beside").exists()
 
 
-DENIED = ["ptrace", "mount", "bpf", "io_uring_setup", "unshare"]
+DENIED = ["ptrace", "mount", "unshare", "setns", "bpf", "io_uring_setup", "keyctl", "socket",
+          "connect", "bind", "listen", "accept", "socketpair", "setsid", "setpgid",
+          "landlock_create_ruleset", "landlock_add_rule", "landlock_restrict_self"]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", DENIED)

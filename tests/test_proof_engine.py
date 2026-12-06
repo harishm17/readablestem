@@ -3,7 +3,6 @@ scoring code, authored PDFs), then replay it and check what the replay promises.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import socket
@@ -87,18 +86,6 @@ def copy_bundle(rec: Recorded, tmp_path: Path) -> Path:
     target = tmp_path / "bundle"
     shutil.copytree(rec.bundle, target)
     return target
-
-
-def rehash(bundle_dir: Path) -> None:
-    """Re-list the bundle's files in its manifest, as if the edit had been recorded."""
-    path = bundle_dir / MANIFEST_NAME
-    manifest = json.loads(path.read_text())
-    manifest["files"] = {
-        p.relative_to(bundle_dir).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted(bundle_dir.rglob("*"))
-        if p.is_file() and p.name != MANIFEST_NAME
-    }
-    path.write_text(json.dumps(manifest))
 
 
 # --------------------------------------------------------------------- what a run makes
@@ -335,3 +322,88 @@ def _fake_chat_records(arm_ids, refused=()):
         return {"spent_usd": 0.04, "cap_usd": max_usd, "refused_by_cap": list(refused)}
 
     return record
+
+
+def test_a_held_out_set_needs_the_signoff_to_be_confirmed(tmp_path, monkeypatch):
+    root = make_project(tmp_path, held_out=True, prereg=b"registered text")
+    monkeypatch.setattr(runner, "git_state", lambda _root: {"commit": "abc", "dirty": False})
+    with pytest.raises(ProofError, match="--confirm-signoff"):
+        engine.run_proof(
+            engine.ProofOptions(
+                root=root, live=True, max_usd=1.0, date=DATE, work_dir=tmp_path / "w"
+            ),
+            say=lambda _m: None,
+        )
+
+
+def test_a_stage_that_writes_a_forbidden_word_stops_the_report(recorded, monkeypatch):
+    from readablestem.proof import stages
+
+    monkeypatch.setitem(stages.STAGES, "invented_content", DemoStage("The output is compliant."))
+    with pytest.raises(ProofError, match="wording rules"):
+        engine.run_proof(options(recorded, out=recorded.root / "bad.md"), say=lambda _m: None)
+    assert not (recorded.root / "bad.md").exists()
+
+
+def test_a_cap_stop_can_keep_the_runs_that_finished_and_says_so(tmp_path):
+    root = make_project(tmp_path)
+    result = _live(
+        root, tmp_path / "w", client_factory=_client_that_runs_out_after(1), keep_finished=True
+    )
+    bundle = Bundle.open(tmp_path / "w" / "bundles" / f"{SET_ID}-{DATE}")
+    assert bundle.verify() == []
+    assert [(r["task"], r["repeat"]) for r in bundle.runs] == [("document", 1)]
+    assert bundle.manifest["incomplete"]["runs_planned"] == 5
+    assert "INCOMPLETE RUN" in result.text and "1 of 5 planned runs" in result.text
+    assert "Replay compared with the recorded reports: **identical**" in result.text
+
+
+def test_chatbot_arms_that_finished_whole_are_added_and_a_cap_stopped_arm_is_not(
+    recorded, tmp_path, monkeypatch
+):
+    from readablestem.core.budget import InMemorySpendGuard, JobBudget
+
+    record = _fake_chat_records(
+        ["chatbot-sol-purdue", "chatbot-sol-expert"], refused=["chatbot-sol-expert/x.run1"]
+    )
+    from readablestem.eval import render
+    from readablestem.proof import chatbot
+
+    monkeypatch.setattr(chatbot, "record_arms", record)
+    monkeypatch.setattr(render.ImageCache, "png", lambda self, url: b"not a picture")
+    bundle_dir = copy_bundle(recorded, tmp_path)
+    budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    extra = engine.add_systems(
+        options(recorded, bundle_dir=bundle_dir, work_dir=tmp_path / "w", max_usd=3.0, date=DATE),
+        "chatbot",
+        say=lambda _m: None,
+        chat_client=object(),
+        judge_client=fake_client(runner.proof_settings(), budget),
+    )
+    bundle = Bundle.open(bundle_dir)
+    assert bundle.verify() == []
+    arms = sorted(p.name for p in bundle.systems_dir.iterdir())
+    assert arms == ["chatbot-sol-purdue"]
+    assert extra["systems_not_run"] == {"chatbot-sol-expert": "the spend cap did not hold it"}
+    again = options(recorded, bundle_dir=bundle_dir, work_dir=tmp_path / "w", max_usd=3.0)
+    with pytest.raises(ProofError, match="already holds the chatbot arms"):
+        engine.add_systems(again, "chatbot", say=lambda _m: None, chat_client=object())
+
+
+def test_a_primary_chatbot_arm_the_cap_cannot_hold_adds_nothing(recorded, tmp_path, monkeypatch):
+    from readablestem.proof import chatbot
+
+    monkeypatch.setattr(
+        chatbot,
+        "record_arms",
+        _fake_chat_records(["chatbot-sol-purdue"], refused=["chatbot-sol-purdue/x.run2"]),
+    )
+    bundle_dir = copy_bundle(recorded, tmp_path)
+    with pytest.raises(ProofError, match="did not hold the primary arm"):
+        engine.add_systems(
+            options(recorded, bundle_dir=bundle_dir, work_dir=tmp_path / "w", max_usd=3.0),
+            "chatbot",
+            say=lambda _m: None,
+            chat_client=object(),
+        )
+    assert not (bundle_dir / "systems").exists()

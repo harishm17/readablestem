@@ -9,8 +9,8 @@ from __future__ import annotations
 import functools
 import json
 import os
+import socket
 import subprocess
-import sys
 import threading
 import time
 from datetime import timedelta
@@ -24,6 +24,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models import make_vision_client
 from readablestem.pipeline.run import convert_pdf
+from readablestem.web import conversion_child as protocol
 from readablestem.web import isolated_convert
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.isolated_convert import (
@@ -32,7 +33,6 @@ from readablestem.web.isolated_convert import (
     ConversionTimeout,
     _Conversion,
     _Protocol,
-    child_environment,
     convert_isolated,
     resolve_schema,
     settings_for_child,
@@ -356,71 +356,6 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_called_out_of_memory(m
     assert error_code_for(caught.value) == "conversion_oom" and len(runs) == 2
 
 
-def unreadable_for_the_child(monkeypatch):
-    monkeypatch.setattr(_Conversion, "_send_init", lambda self, init: self._send([b"no", b""]))
-
-
-def unreadable_for_the_parent(monkeypatch):
-    def reset(sock, **_):
-        raise ConnectionResetError(104, "/srv/uploads/a-name-from-the-pdf")
-
-    monkeypatch.setattr(isolated_convert.protocol, "read_frame", reset)
-
-
-def run_python(code: str) -> str:
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=True,
-        env=child_environment(),
-    )
-    return done.stdout.strip()
-
-
-class FatalWhileOthersRun:
-    """The offline client where the first `n` requests are still being answered when the
-    others fail with a configuration error. Those `n` are held until `release`, so the run
-    always sees the error first and the answers later, whatever the machine's speed. A
-    failing request first waits for `gate` if there is one; `delay` releases the held ones
-    that long after the first failure (when the test cannot see the run take in the error)."""
-
-    def __init__(
-        self,
-        inner,
-        n: int,
-        *,
-        gate: threading.Event | None = None,
-        delay: float | None = None,
-    ) -> None:
-        self.inner, self.n, self.asked, self.gate, self.delay = inner, n, 0, gate, delay
-        self.lock = threading.Lock()
-        self.release = threading.Event()
-        self.timer_started = False
-
-    def run(self, request, schema, **kwargs):
-        from readablestem.config import ConfigError
-
-        with self.lock:
-            self.asked += 1
-            order = self.asked
-        if order <= self.n:  # (bounded waits: a bug must not hang the test)
-            assert self.release.wait(timeout=30)
-        elif not self.release.is_set():
-            if self.gate is not None:
-                assert self.gate.wait(timeout=30)
-            with self.lock:
-                start, self.timer_started = not self.timer_started, True
-            if start and self.delay is not None:
-                threading.Timer(self.delay, self.release.set).start()
-            raise ConfigError("the model is not set up")
-        return self.inner.run(request, schema, **kwargs)
-
-    def __getattr__(self, name):
-        return getattr(self.inner, name)
-
-
 @pytest.mark.parametrize(
     "changes",
     [
@@ -458,3 +393,39 @@ def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
             c._handle(frame)
     finally:
         release.set()
+
+
+def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():
+    a, b = socket.socketpair()
+    with a, b:
+        a.sendall(protocol._COUNT.pack(1) + protocol._LENGTH.pack(50) + b"short")
+        a.shutdown(socket.SHUT_WR)
+        assert protocol.read_frame(b) is None
+    a, b = socket.socketpair()
+    with a, b:
+        protocol.write_frame(a, [b"x" * 100])
+        with pytest.raises(ValueError, match="too large"):
+            protocol.read_frame(b, limit=10)
+    a, b = socket.socketpair()
+    with a, b:
+        a.sendall(protocol._COUNT.pack(protocol.MAX_PARTS + 1))
+        with pytest.raises(ValueError, match="too many"):
+            protocol.read_frame(b)
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        b"not json",
+        b"[]",
+        b'{"op": "format_disk"}',
+        b'{"op": "progress", "id": 1, "done": "1", "total": 2}',
+        b'{"op": "stage", "id": 1, "event": {"stage": "nonsense"}}',
+        b'{"op": "done", "result": {}, "checks": [], "crop_ids": []}',
+        b'{"op": "done", "result": {}, "checks": [], "crop_ids": ["a"]}',
+    ],
+)
+def test_a_frame_that_is_not_the_protocol_is_refused(header):
+    c = conversion(progress=lambda *_: None, stage_progress=lambda _e: None)
+    with pytest.raises(_Protocol):
+        c._handle([header])

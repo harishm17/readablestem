@@ -227,10 +227,6 @@ def sanitize(root: Node) -> Node:
     return clone
 
 
-def sanitize_html(html: str) -> Node:
-    return sanitize(parse(html))
-
-
 def canonical_style(css: str) -> str:
     """A style attribute written one way (`name: value;` pairs), so two spellings compare equal."""
     return " ".join(f"{name}: {value};" for name, value in _split_declarations(css))

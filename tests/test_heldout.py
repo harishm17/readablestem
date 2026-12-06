@@ -359,3 +359,68 @@ def printed(eval_set, monkeypatch):
     monkeypatch.setattr(render, "ChromiumRenderer", Browser)
     monkeypatch.setattr(render, "render_page_pdf", render_page_pdf)
     return held, registration, lengths, calls
+
+
+def edit_first_line(path: Path, **changes) -> None:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    lines[0] = json.dumps(json.loads(lines[0]) | changes, ensure_ascii=False, sort_keys=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_a_missing_folder_or_file_is_reported(registered, tmp_path):
+    gold, registration = registered
+    assert "not found" in verify_gold(tmp_path / "nope", registration)[0]
+    (gold / "openstax/physics" / f"{SLUGS[0]}.jsonl").unlink()
+    (problem, *_) = verify_gold(gold, registration)
+    assert problem.startswith("1 registered file(s) missing") and SLUGS[0] in problem
+
+
+def test_manifest_attribution_and_book_files_are_checked(registered):
+    gold, registration = registered
+    (gold / "ATTRIBUTION.md").write_text("changed\n", encoding="utf-8")
+    manifest = json.loads((gold / "manifest.json").read_text(encoding="utf-8"))
+    manifest["books"]["physics"]["title"] = "Other"
+    (gold / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    problems = verify_gold(gold, registration)
+    assert any(p.startswith("manifest.json is not the registered one") for p in problems)
+    assert any(p.startswith("ATTRIBUTION.md is not the registered one") for p in problems)
+    assert any("1 book file(s) differ from the manifest" in p for p in problems)
+
+
+def test_gold_verify_reports_the_registered_gold_and_what_differs(synthetic, tmp_path, capsys):
+    held = tmp_path / "held"
+    fetch = ["gold", "fetch", "--set", "heldout", "--allow-retired", "--heldout-dir", str(held)]
+    assert main([*fetch, "--date", synthetic.date]) == 0
+    capsys.readouterr()
+    verify = ["gold", "verify", "--set", "heldout", "--heldout-dir", str(held)]
+    assert main(verify) == 0
+    assert "is the pre-registered held-out gold: 2 sections" in capsys.readouterr().out
+    edit_first_line(held / "gold/openstax/physics" / f"{SLUGS[0]}.jsonl", mathml="<math/>")
+    assert main(verify) == 1
+    err = capsys.readouterr().err
+    assert "differ in content" in err and "gold fetch --set heldout" in err
+    assert main(["gold", "verify", "--set", "heldout", "--gold", str(REPO / "data" / "gold")]) == 1
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["eval", "pipeline", "--task", "equations", "--max-usd", "1"],
+        ["eval", "pipeline", "--task", "headings", "--fake"],
+        ["eval", "sample", "--task", "equations", "--fake"],
+        ["eval", "render", "--page", "p-1"],
+        ["eval", "calibrate", "--probes", "--fake"],
+        ["demo", "build", "--page", "p-1", "--fake"],
+    ],
+)
+def test_held_out_gold_given_by_path_needs_the_set(eval_set, monkeypatch, capsys, command):
+    """Without --set a command would cache and report inside the repository."""
+    held, _ = eval_set
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("the run started")
+
+    monkeypatch.setattr(eval_cli, "_run_pipeline", must_not_run)
+    monkeypatch.setattr(eval_cli, "_make_client", must_not_run)
+    assert main([*command, "--gold", str(held / "gold")]) == 2
+    assert "Add --set heldout" in capsys.readouterr().err

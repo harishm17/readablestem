@@ -383,3 +383,14 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
         ("colour_used", 1)
     ]
     assert not any(e.colour_runs for e in result.elements)
+
+
+def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):
+    from readablestem.core import sandbox
+    from readablestem.source import convert
+
+    monkeypatch.setattr(convert, "GATE_WAIT_S", 0.3)
+    # (the holder waits long: other test workers convert under the same lock)
+    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(convert.SourceFailed) as raised:
+        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
+    assert raised.value.code == "timeout"

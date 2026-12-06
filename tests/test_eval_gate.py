@@ -178,3 +178,33 @@ def _unlisted_numeric_constants() -> list[str]:
             and const not in listed
         ]
     return found
+
+
+def test_a_changed_judge_is_refused_not_compared():
+    """figures-run2 vs figures-run1 passed with the judge prompt changed: the pass rate
+    went from 0.46 to 0.92 because the instrument changed."""
+    with pytest.raises(GateRefused) as refused:
+        compare(
+            judged("judge_figure-137e2607", 0.92),
+            judged("judge_figure-d52d54f1", 0.46),
+            list(DEFAULT_TOLERANCES),
+        )
+    assert refused.value.code == "judge_changed"
+    other_model = judged("judge_figure-137e2607", 0.92)
+    other_model["models"]["judge"] = "gpt-6-luna"
+    with pytest.raises(GateRefused, match="different judges"):
+        compare(other_model, judged("judge_figure-137e2607", 0.9), list(DEFAULT_TOLERANCES))
+    assert compare(
+        judged("judge_figure-137e2607", 0.92),
+        judged("judge_figure-137e2607", 0.90),
+        list(DEFAULT_TOLERANCES),
+    ).passed
+
+
+def test_every_numeric_constant_of_a_step_is_guarded_or_left_out_with_a_reason(monkeypatch):
+    from readablestem.pipeline import heading_step
+
+    assert _unlisted_numeric_constants() == []
+    monkeypatch.setattr(heading_step, "ACCEPT_AT_NEW_BAR", 0.8, raising=False)
+    assert _unlisted_numeric_constants() == ["readablestem.pipeline.heading_step.ACCEPT_AT_NEW_BAR"]
+    assert all(reason for names in gate.UNGUARDED_CONSTANTS.values() for reason in names.values())

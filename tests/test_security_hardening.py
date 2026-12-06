@@ -12,7 +12,6 @@ from starlette.requests import Request
 
 from fixtures.web.support import WebEnv, make_settings
 from readablestem.config import ConfigError
-from readablestem.ops import launch
 
 PROD = {
     "env": "prod",
@@ -30,13 +29,6 @@ NEW = "n" * 40
 
 def prod(tmp_path, **kw):
     return make_settings(tmp_path, **{**PROD, **kw})
-
-
-def notice_dir(tmp_path, monkeypatch, text: str):
-    folder = tmp_path / "templates"
-    folder.mkdir(exist_ok=True)
-    (folder / "privacy.html").write_text(text)
-    monkeypatch.setattr(launch, "TEMPLATES_DIR", folder)
 
 
 # ------------------------------------------------------------------ cron token

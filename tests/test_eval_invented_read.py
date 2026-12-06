@@ -2,21 +2,10 @@
 
 from __future__ import annotations
 
-import base64
-import io
-
 from readablestem.eval.invented import read
 from readablestem.eval.invented.text import MATH
 
 MML_X = "<math display='inline'><mi>x</mi><mo>=</mo><mn>5</mn></math>"
-
-
-def png_data_uri(color: str = "red") -> str:
-    from PIL import Image
-
-    buffer = io.BytesIO()
-    Image.new("RGB", (6, 4), color).save(buffer, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
 def html(body: str, head: str = "") -> str:

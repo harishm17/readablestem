@@ -13,6 +13,7 @@ import pytest
 from readablestem.cli.main import main
 from readablestem.eval import corpus, measure, order
 from readablestem.eval.measure import Converted
+from readablestem.gold import layout_gold
 from readablestem.pipeline import assemble, layout
 
 ENTRIES = corpus.load_manifest()
@@ -350,3 +351,54 @@ def test_a_page_that_was_right_and_is_not_fails_the_bar(tmp_path, capsys) -> Non
     older["metrics"]["scorer"] -= 1
     Path(before).write_text(json.dumps(older))
     assert eval_order("--from", good, "--against", before) == 2
+
+
+def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a_release(
+    tmp_path,
+) -> None:
+    entry = ENTRIES["s01_newsletter_3col"]
+    root = tmp_path / "set"
+    (root / "files").mkdir(parents=True)
+    (root / "gold").mkdir()
+    (root / "files" / "news.pdf").write_bytes(corpus.document(entry))
+    gold = corpus.load_gold(entry) | {"id": "news", "kind": "made here", "source": "a test"}
+    (root / "gold" / "news.json").write_text(json.dumps(gold))
+    # A file the reader refuses is named as not measured, and the others are still scored.
+    (root / "files" / "torn.pdf").write_bytes(b"%PDF-1.4 torn")
+    (root / "gold" / "torn.json").write_text(json.dumps(gold | {"id": "torn"}))
+
+    def eval_order(side: str, *args: str, written: str = "") -> tuple[int, dict]:
+        written = written or side
+        registry, out = tmp_path / f"{written}.json", tmp_path / f"{written}-record.json"
+        listed = layout_gold.registry_of(root, "tiny", "a test", side)
+        registry.write_text(json.dumps(listed | {"side": written}))
+        named = ["--set", "tiny", "--root", str(root), "--registry", str(registry)]
+        code = main(["eval", "order", *named, "--out", str(out), *args])
+        return code, json.loads(out.read_text()) if out.is_file() else {}
+
+    code, record = eval_order("development")
+    assert code == 0 and record["set"] == "tiny" and record["split"]["name"] == "development"
+    student = record["metrics"]["sources"]["html"]
+    assert student["all"]["pages"] == 1 and set(student["groups"]) == {"made here"}
+    assert [page["page"] for page in record["metrics"]["pages"]] == [1]
+    assert record["metrics"]["uploads"]["not_measured"] == ["torn"]
+
+    # A held-out set is not scored while the reader is worked on, and its record names no page.
+    assert eval_order("held-out") == (2, {})
+    assert eval_order("held-out", "--for-release", "--only", "news")[0] == 2  # scored whole
+    # A held-out run writes its record: without --out it is refused before it is listed as run.
+    held = ["--set", "tiny", "--root", str(root), "--registry", str(tmp_path / "held-out.json")]
+    assert main(["eval", "order", *held, "--for-release"]) == 2
+    assert not (tmp_path / "held-out.runs.json").exists()
+    code, record = eval_order("held-out", "--for-release")
+    assert code == 0 and record["split"]["name"] == "held-out"
+    assert record["metrics"]["sources"]["html"]["all"]["pages"] == 1
+    assert record["metrics"]["pages"] == []
+    # The bar of an earlier version is reported beside it, from the same run, with no page.
+    bar = record["metrics"]["bar"]
+    assert bar["scorer"] == order.BAR_VERSION and bar["pages"] == []
+    assert bar["sources"]["html"]["all"]["pages"] == 1
+    # It is scored once for a version: the second run for the same release is refused.
+    assert eval_order("held-out", "--for-release")[0] == 2
+    # A registry with any other word for its side is refused, for a release too.
+    assert eval_order("held-out", "--for-release", written="heldout") == (2, {})

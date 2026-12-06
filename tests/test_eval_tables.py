@@ -97,14 +97,3 @@ def test_wrong_cells_in_a_table_nobody_is_asked_about_are_the_gate_number():
     assert accepted["text_fidelity"]["wrong_cells_not_flagged"] == 1
     assert asked["text_fidelity"]["wrong_cells_not_flagged"] == 0
     assert asked["text_fidelity"]["wrong_cells"] == 1
-
-
-# ------------------------------------------------------------------ notation in gold
-
-
-def gold_of(html: str) -> list[T.Cell]:
-    return T.cells_from_html(html)
-
-
-def pred_of(texts: list[list[str]]) -> list[T.Cell]:
-    return [T.Cell(row=r, col=c, text=t) for r, row in enumerate(texts) for c, t in enumerate(row)]

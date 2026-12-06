@@ -113,13 +113,6 @@ def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_
     assert "scanned or handwritten (" not in offered.browser.get(asked_at.headers["location"]).text
 
 
-def quota_day():
-    from readablestem.web.database import utc_today
-    from readablestem.web.db import utcnow
-
-    return utc_today(utcnow())
-
-
 def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
     env = WebEnv(tmp_path, feature_image_pages=True, per_user_daily_page_quota=2)
     with env.running() as client:
@@ -134,11 +127,6 @@ def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
 
 
 CAPPED = {"feature_image_pages": True, "max_usd_per_job": 2.0, "max_usd_per_page": 0.05}
-
-
-def attempt_of(env: WebEnv, job: Job, pages: int, pool: str | None, asked: bool):
-    claim = type("Claim", (), {"job_id": job.id, "attempt": 1})()
-    return env.worker()._start_attempt(claim, 0.0, 0, pages, pool, asked)
 
 
 # ---------------------------------------------------------------------- large files in parts

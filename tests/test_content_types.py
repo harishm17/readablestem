@@ -41,18 +41,6 @@ def cell(row: int, col: int, text: str = "x", **kw) -> TableCell:
     return TableCell(row=row, col=col, text=text, **kw)
 
 
-def full_grid(rows: int, cols: int, *, header_rows: int = 0, header_cols: int = 0) -> TableGrid:
-    """Every slot one cell; the first rows/columns flagged as headers."""
-    cells = []
-    for r in range(rows):
-        for c in range(cols):
-            header = "col" if r < header_rows else ("row" if c < header_cols else None)
-            cells.append(cell(r, c, f"r{r}c{c}", header=header))
-    return TableGrid(
-        rows=rows, cols=cols, cells=cells, header_rows=header_rows, header_cols=header_cols
-    )
-
-
 # --------------------------------------------------------------------------- stored results
 
 

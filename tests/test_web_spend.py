@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -87,3 +87,20 @@ def test_quota_counts_pages_and_refuses_without_changing_anything(factory):
         assert pages_left(session, user_id, quota=10, day=DAY) == 0
         assert pages_left(session, user_id, quota=None, day=DAY) is None
         assert pages_used(session, user_id, DAY + timedelta(days=1)) == 0
+
+
+def day_row(factory, day: date) -> tuple[float, float]:
+    with db.session_scope(factory) as session:
+        row = session.get(db.SpendDay, day)
+        return (row.spent_usd, row.held_usd) if row else (0.0, 0.0)
+
+
+def test_a_call_that_straddles_midnight_releases_the_hold_on_its_own_day(factory):
+    now = [datetime(2026, 10, 7, 23, 59, 59, tzinfo=UTC)]
+    guard = DbSpendGuard(factory, 1.0, clock=lambda: now[0])
+    reservation = guard.reserve(0.5)
+    now[0] += timedelta(seconds=2)  # 00:00:01 the next day
+    guard.settle(reservation, 0.2)
+    assert day_row(factory, date(2026, 10, 7)) == pytest.approx((0.2, 0.0))
+    assert day_row(factory, date(2026, 10, 8)) == (0.0, 0.0)
+    assert guard.spent_usd() == 0.0  # a new day starts empty

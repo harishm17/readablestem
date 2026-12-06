@@ -239,3 +239,12 @@ def test_the_upload_route_has_its_own_larger_limit(web):
     assert len(padded) <= 1024 * 1024 < len(padded) + 600  # the file fits; the body does not
     response = upload(web.browser, padded)
     assert response.status_code == 303, response.text[:300]
+
+
+def test_validation_errors_do_not_echo_input(web):
+    web.allow(ALICE)
+    login(web.browser, ALICE)
+    response = web.browser.get(
+        "/jobs/" + "0" * 32 + "/status", params={"v": ["a", "SECRET-DOC-TEXT"]}
+    )
+    assert "SECRET" not in response.text

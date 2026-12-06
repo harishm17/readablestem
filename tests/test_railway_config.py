@@ -9,10 +9,8 @@ reach Railway: `railway config plan` is the check against the live project.
 from __future__ import annotations
 
 import re
-import shlex
 from pathlib import Path
 
-from readablestem.cli.main import build_parser
 from readablestem.web.routes.pages import router as pages_router
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,14 +39,6 @@ def backup_script() -> str:
     match = re.search(r"const backupScript = String\.raw`(.*?)`;", IAC.read_text(), re.DOTALL)
     assert match, "no backupScript template in railway.ts"
     return match.group(1)
-
-
-def parses_as_cli(command: str) -> bool:
-    """`readablestem <args>` is a command the argument parser accepts."""
-    words = shlex.split(command)
-    assert words[0] == "readablestem", command
-    build_parser().parse_args(words[1:])  # exits (SystemExit) on an unknown command
-    return True
 
 
 def test_the_project_has_the_four_services_and_no_literal_secrets():

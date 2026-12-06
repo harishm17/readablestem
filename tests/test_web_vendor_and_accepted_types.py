@@ -93,3 +93,20 @@ def test_a_docx_in_production_is_refused_with_what_to_do_instead(tmp_path):
     response = upload(env, "b2.docx", office.docx(), DOCX)
     assert response.status_code in {415, 422}
     assert f"b2.docx is not a PDF or LaTeX file. {NO_OFFICE_NOTE}" in text_of(response.text)
+
+
+OPENAI_LINE = (
+    "Pictures of the equations, figures and tables in your file, with a little nearby text, go to "
+    "OpenAI's models to propose readings, and so do whole pages you ask to have read as "
+    "scans. They are not used to train models."
+)
+
+
+def test_the_vendor_line_follows_the_provider(tmp_path):
+    env = WebEnv(tmp_path, model_provider="openai", **TABLES_AND_SCANS)
+    with env.running() as client:
+        signed_in(env, client)
+        app = text_of(client.get("/app").text)
+        landing = text_of(client.get("/").text)
+    assert OPENAI_LINE in app and OPENAI_LINE in landing
+    assert "Anthropic's Claude models" not in app

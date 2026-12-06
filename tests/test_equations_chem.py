@@ -25,13 +25,6 @@ def same(pred: str, gold: str) -> bool:
     return chem.score_chem(mml(pred), mml(gold)).exact
 
 
-def latex_same(pred_latex: str, gold_latex: str) -> bool:
-    """Both written by the pipeline's converter (the authored gold is made that way)."""
-    return chem.score_chem(
-        safe_latex_to_mathml(pred_latex, "inline"), safe_latex_to_mathml(gold_latex, "inline")
-    ).exact
-
-
 # ------------------------------------------------- the same chemistry, spelled differently
 
 

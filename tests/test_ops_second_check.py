@@ -171,9 +171,3 @@ def cli_state(monkeypatch):
     root.handlers[:] = handlers
     root.setLevel(level)
     structlog.reset_defaults()
-
-
-def use_replay(monkeypatch, replay: Replay) -> None:
-    from readablestem.models import decisions_client
-
-    monkeypatch.setattr(decisions_client, "DecisionsClient", lambda settings, budget: replay)

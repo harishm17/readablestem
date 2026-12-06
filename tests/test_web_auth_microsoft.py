@@ -80,10 +80,6 @@ def ms_sign_in(env, browser=None):
     return browser.get(env.fake.authorize(start(env, browser)))
 
 
-def google_sign_in(env, browser=None):
-    return (browser or env.browser).get("/auth/callback?code=c&state=g")
-
-
 def identities(env) -> list[tuple[str, str, str, str | None, str]]:
     with session_scope(env.ctx.factory) as session:
         rows = session.scalars(select(AuthIdentity).order_by(AuthIdentity.provider))

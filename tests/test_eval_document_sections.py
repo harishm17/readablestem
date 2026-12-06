@@ -47,10 +47,6 @@ def client(latency: float = 0.0) -> FakeVisionClient:
     return Slow(defaults=dict(OFFLINE_DEFAULTS))
 
 
-def without_time(items: list[dict]) -> list[dict]:
-    return [{k: v for k, v in item.items() if k != "latency_ms"} for item in items]
-
-
 def test_a_budget_stop_ends_the_run_at_the_first_section_it_stopped():
     """Whatever the order they finished in: the items before the stopped section, and its
     reason; the sections after it are not reported."""

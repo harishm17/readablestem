@@ -93,21 +93,6 @@ def test_real_runs_require_a_spend_cap(gold, tmp_path, fake_inputs, capsys):
 # ---------------------------------------------------------------------- calibrate
 
 
-def sample_args(gold, tmp_path, *extra) -> list[str]:
-    return [
-        "eval",
-        "sample",
-        "--task",
-        "equations",
-        "--gold",
-        str(gold),
-        "--cache",
-        str(tmp_path / "cache"),
-        "--fake",
-        *extra,
-    ]
-
-
 def test_promote_copies_only_complete_real_and_current_reports(tmp_path, capsys):
     from readablestem.eval.gate import code_versions
 

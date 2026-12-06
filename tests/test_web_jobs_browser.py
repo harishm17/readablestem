@@ -351,3 +351,66 @@ def test_my_documents_offers_the_sample_first_and_it_opens_and_passes_axe(
     clean(page, axe_source, "the sample's review screen")
     shoot(page, "sample-review", viewport)
     context.close()
+
+
+@SIZES
+def test_a_stopped_document_offers_try_again_and_passes_axe(site, browser, axe_source, viewport):
+    site.converter.raises = RuntimeError("boom")
+    response = site.api.post(
+        "/jobs",
+        data={"csrf_token": token(site.api)},
+        files={"pdf": ("notes.pdf", make_pdf(1), "application/pdf")},
+    )
+    job_id = job_id_from(response)
+    site.run_worker()
+    site.converter.raises = None
+    context, page = look(
+        site, browser, axe_source, f"/jobs/{job_id}", viewport, "retry-failed", "stopped"
+    )
+    expect(page.get_by_role("button", name="Try again")).to_be_visible()
+    assert not sideways_overflow(page)
+    context.close()
+
+
+@SIZES
+def test_the_results_of_an_upload_of_several_files_pass_axe(site, browser, axe_source, viewport):
+    # Written to a page of its own by the browser: upload through the form, not the API.
+    context, page = open_page(browser, site, viewport=viewport)
+    page.goto(f"{site.base}/app")
+    files = [
+        {"name": "week1.pdf", "mimeType": "application/pdf", "buffer": make_pdf(1)},
+        {"name": "week2.pdf", "mimeType": "application/pdf", "buffer": make_pdf(2)},
+        {"name": "scan.pdf", "mimeType": "application/pdf", "buffer": make_pdf(12)},
+        {"name": "notes.docx", "mimeType": "application/pdf", "buffer": b"PK not a pdf"},
+    ]
+    page.locator("#pdf").set_input_files(files=files)
+    page.get_by_role("button", name="Upload and convert").click()
+    page.wait_for_selector("h1")
+    expect(page.get_by_role("heading", level=1)).to_contain_text("3 of 4 files uploaded")
+    expect(page.get_by_role("heading", name="Choose which pages to convert")).to_be_visible()
+    expect(page.get_by_role("heading", name="Not uploaded")).to_be_visible()
+    clean(page, axe_source, "results of several files")
+    shoot(page, "upload-results", viewport)
+    assert not sideways_overflow(page)
+    context.close()
+
+
+@SIZES
+def test_a_part_of_a_larger_file_and_its_siblings_pass_axe(site, browser, axe_source, viewport):
+    upload_id = keep_big(site, 12, "parts.pdf")
+    site.api.post(
+        f"/uploads/{upload_id}",
+        data={"csrf_token": token(site.api, f"/uploads/{upload_id}"), "parts": "1-4\n5-8"},
+    )
+    with session_scope(site.ctx.factory) as session:
+        ids = list(
+            session.scalars(
+                select(Job.id).where(Job.part_group == upload_id).order_by(Job.created_at)
+            )
+        )
+    context, page = look(
+        site, browser, axe_source, f"/jobs/{ids[1]}", viewport, "part-page", "part"
+    )
+    expect(page.locator("#job-parts")).to_contain_text("pages 5-8")
+    expect(page.get_by_role("navigation", name="Parts of this file")).to_be_visible()
+    context.close()

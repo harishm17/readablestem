@@ -39,7 +39,7 @@ from readablestem.pipeline.run import convert_pdf
 from readablestem.web import states
 from readablestem.web.auth import set_allowed
 from readablestem.web.database import utc_today
-from readablestem.web.db import Job, SpendDay, session_scope
+from readablestem.web.db import Job, SpendDay, User, session_scope
 from readablestem.web.spend import largest_reservation_usd
 from readablestem.web.worker import (
     Worker,
@@ -378,3 +378,13 @@ def test_the_upload_probe_child_caps_its_own_address_space():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert int(out.stdout) == 512 * 1024 * 1024
+
+
+def test_jobs_of_users_no_longer_allowed_are_not_claimed(env):
+    job_id = job_id_from(upload(env.browser, make_pdf(1)))
+    with session_scope(env.ctx.factory) as session:  # removed behind the app's back
+        user = session.scalar(select(User).where(User.email == ALICE))
+        assert user is not None
+        user.is_allowed = False
+    assert env.run_worker() is None
+    assert env.job(job_id).status == "queued"

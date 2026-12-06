@@ -91,3 +91,12 @@ def test_the_manifest_and_the_root_icon_answer_and_name_icons_that_exist(client)
     assert svg.status_code == 200 and svg.headers["content-type"].startswith("image/svg+xml")
     page = client.get("/privacy").text
     assert 'rel="manifest" href="/site.webmanifest"' in page
+
+
+def test_a_signed_in_visitor_gets_no_cached_public_page(tmp_path):
+    env = WebEnv(tmp_path)
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        response = client.get("/")
+        assert response.headers["cache-control"] == "no-store" and "etag" not in response.headers

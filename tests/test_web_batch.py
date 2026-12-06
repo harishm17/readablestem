@@ -289,13 +289,6 @@ def _set_state(job: Job, key: str) -> None:
         job.retain_until = now - timedelta(minutes=1)
 
 
-def _badge(html: str, start: str) -> str:
-    at = html.index(start)
-    found = re.search(r'status-badge[^"]*">([^<]*)<', html[at : html.index("</tr>", at)])
-    assert found, start
-    return found.group(1).strip()
-
-
 # Every key of the table that stored facts make on this branch; `waiting_reset` needs the
 # day's budget spent and is checked after the others.
 # `being_checked` is what a reader is told of "needs_decisions": the owner's surfaces never
@@ -323,3 +316,20 @@ def test_the_owner_of_a_file_that_looks_cut_off_continues_and_is_asked_once(web)
     assert (sent.status_code, sent.headers["location"]) == (303, page)
     assert title().startswith(states.TABLE["ready_remains"].label + ":")
     assert web.alice.post(page + "/cut-off", data=answer).status_code == 409
+
+
+def test_documents_waiting_are_capped_by_tier_too(web):
+    make_open(web, ALICE)
+    for n in range(10):
+        response = web.alice.post(
+            "/jobs",
+            data={"csrf_token": token(web.alice)},
+            files={"pdf": (f"w{n}.pdf", make_pdf(1), "application/pdf")},
+        )
+        assert response.status_code == 303
+    late = web.alice.post(
+        "/jobs",
+        data={"csrf_token": token(web.alice)},
+        files={"pdf": ("late.pdf", make_pdf(1), "application/pdf")},
+    )
+    assert late.status_code == 429 and "You already have 10 documents waiting" in text_of(late.text)

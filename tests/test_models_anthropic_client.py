@@ -311,3 +311,14 @@ def test_reservation_covers_the_worst_billable_call(model, n_images):
     prompt = 3500 + n_images * 6500 + text_chars // 2
     worst = cost_usd(model, prompt, 0, max_output + THINKING_ALLOWANCE_TOKENS, prompt)
     assert estimate >= worst - 1e-12
+
+
+def test_haiku_switches_rate_card_above_100k_prompt_tokens():
+    short = cost_usd(HAIKU, 100_000, 0, 1000)
+    assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)
+    long = cost_usd(HAIKU, 100_001, 0, 1000)
+    assert long == pytest.approx((100_001 * 0.50 + 1000 * 2.50) / 1e6)
+    # The cached part counts toward the prompt length, and reads/writes use the long card.
+    assert cost_usd(HAIKU, 150_000, 100_000, 0, 10_000) == pytest.approx(
+        (40_000 * 0.50 + 100_000 * 0.05 + 10_000 * 0.625) / 1e6
+    )

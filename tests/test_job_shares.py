@@ -827,3 +827,91 @@ def test_an_edit_after_publishing_changes_nothing_a_class_sees_until_the_copy_is
     updated = anyone.get(f"/s/{token}").text
     assert "A new name" in updated and updated != published
     assert "Update the published copy" not in owner.get(f"/jobs/{ready_site.job_id}/share").text
+
+
+def second_document(env) -> str:
+    """Another finished document of the owner's, in no course."""
+    job_id = job_id_from(upload(env.who[OWNER], make_pdf(1)))
+    assert env.run_worker() == job_id
+    return job_id
+
+
+def test_a_document_is_covered_by_its_course_from_the_moment_it_joins_until_it_leaves(site):
+    """Added later: covered at once. Moved to another course, taken out of any, or its course
+    deleted: not covered at once. The grantee's page changes with the next request."""
+    later = second_document(site)
+    assert opens(site, COURSE_REVIEW, later) == opens(site, COURSE_VIEW, later) == 404
+    add_to_course(site, later)
+    assert opens(site, COURSE_REVIEW, later) == opens(site, COURSE_VIEW, later) == 200
+    assert opens(site, STRANGER, later) == opens(site, COURSE_UNPROVEN, later) == 404
+    # No route takes a document out of a course: the row is changed as a migration would.
+    with session_scope(site.ctx.factory) as session:
+        other = Course(user_id=session.get(Job, later).user_id, name="Another")
+        session.add(other)
+        session.flush()
+        session.get(Job, later).course_id = other.id  # a course with nobody given access
+        session.get(Job, site.job_id).course_id = None
+    for job in (later, site.job_id):
+        assert opens(site, COURSE_REVIEW, job) == opens(site, COURSE_VIEW, job) == 404, job
+        assert opens(site, OWNER, job) == 200
+    add_to_course(site, site.job_id)  # back in the course: covered again
+    assert opens(site, COURSE_REVIEW, site.job_id) == 200
+    # Deleting the course ends the grants and leaves the document with its owner.
+    owner = site.who[OWNER]
+    course = f"/courses/{site.course_id}"
+    deleted = owner.post(
+        f"{course}/delete", data={"csrf_token": page_token(owner, course), "confirm": "yes"}
+    )
+    assert deleted.status_code == 303
+    assert stored_grants(site) == []
+    assert opens(site, COURSE_REVIEW, site.job_id) == opens(site, COURSE_VIEW, site.job_id) == 404
+    assert opens(site, OWNER, site.job_id) == 200
+
+
+def test_a_grant_is_given_by_the_course_owner_alone(site, caplog):
+    """Everyone else gets the 404 of a course that does not exist and changes nothing; the
+    owner's answers carry no address in the log, the session cookie or a URL."""
+    caplog.set_level("DEBUG")
+    course = f"/courses/{site.course_id}"
+    grants = stored_grants(site)
+    absent = f"/courses/{'0' * 32}"
+    row = next(iter(grants))
+    with session_scope(site.ctx.factory) as session:
+        grant_id = session.scalar(select(CourseGrant.id).where(CourseGrant.email == row[0]))
+    for actor in (STRANGER, REVIEWER, COURSE_REVIEW, COURSE_VIEW, COURSE_UNPROVEN, REVOKED):
+        client = site.who[actor]
+        token = page_token(client)
+        for base, ids in ((course, grant_id), (absent, "1" * 32)):
+            add = client.post(
+                f"{base}/people",
+                data={"csrf_token": token, "email": "x@example.org", "role": "view"},
+            )
+            gone = client.post(
+                f"{base}/people/{ids}/remove", data={"csrf_token": token, "confirm": "yes"}
+            )
+            assert add.status_code == gone.status_code == 404, (base, actor)
+        assert client.get(course).status_code == 404, actor  # the course page stays the owner's
+        assert heading(client.get(course)) == heading(client.get(absent))
+    assert stored_grants(site) == grants
+    # The owner: an address that is not one, their own, a right that does not exist.
+    for email, role in (("not an address", "view"), (ALICE, "view"), (CAROL, "owner")):
+        assert grant_to(site, email, role).status_code == 422, (email, role)
+    # Changing a right, then removing: the question first, as the answer to the POST.
+    assert grant_to(site, FRANK, "review").status_code == 303
+    assert (FRANK, "review") in stored_grants(site)
+    owner = site.who[OWNER]
+    with session_scope(site.ctx.factory) as session:
+        frank_id = session.scalar(select(CourseGrant.id).where(CourseGrant.email == FRANK))
+    path = f"{course}/people/{frank_id}/remove"
+    asked = owner.post(path, data={"csrf_token": page_token(owner, course)})
+    assert asked.status_code == 200 and FRANK in asked.text and "location" not in asked.headers
+    assert (FRANK, "review") in stored_grants(site)
+    done = owner.post(path, data={"csrf_token": page_token(owner, course), "confirm": "yes"})
+    assert done.status_code == 303 and FRANK not in done.headers["location"]
+    assert opens(site, COURSE_VIEW, site.job_id) == 404  # at once, on their next request
+    assert grant_to(site, FRANK, "view", "f" * 32).status_code == 404
+    secret = "secretgrantee@example.org"
+    given = grant_to(site, secret, "view")
+    assert given.status_code == 303
+    assert secret not in given.headers.get("set-cookie", "") + given.headers["location"]
+    assert "secretgrantee" not in caplog.text

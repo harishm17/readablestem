@@ -11,10 +11,9 @@ from __future__ import annotations
 import pytest
 
 from proof_support import SET_ID, PdfMedia, fake_client, make_project
-from readablestem.config import Settings
 from readablestem.core.types import Check
 from readablestem.pipeline import html_checks
-from readablestem.proof import engine, runner
+from readablestem.proof import engine
 from readablestem.proof.errors import ProofError
 
 DATE = "2026-10-14"
@@ -60,12 +59,3 @@ def test_a_live_run_on_another_provider_never_overwrites_proof_md(tmp_path):
     with pytest.raises(ProofError, match="needs --out"):
         engine.run_proof(options, say=lambda _m: None)
     assert not (root / "PROOF.md").exists()
-
-
-def _full(settings: Settings) -> dict:
-    return runner.code_identity(settings)
-
-
-def _same(settings: Settings) -> dict:
-    full = runner.code_identity(settings)
-    return {k: v for k, v in full.items() if k != "settings"}

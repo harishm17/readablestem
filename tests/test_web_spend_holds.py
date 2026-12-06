@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, upload
 from readablestem.core.budget import BudgetExceeded
+from readablestem.models.fake import FakeVisionClient
 from readablestem.web import db
 from readablestem.web.database import utc_today
 from readablestem.web.db import Job, JobStatus, SpendDay, SpendHold, session_scope, utcnow
@@ -145,3 +146,23 @@ def test_a_lease_that_runs_out_gives_back_what_the_attempt_held(env):
     assert books(env.ctx.factory)[1] == pytest.approx(0.1)
     assert env.job(claim.job_id).status == JobStatus.QUEUED and held.id != elsewhere.id
     assert job_id != other
+
+
+def test_the_holds_of_a_new_accounts_job_are_in_the_pool_and_recorded_against_it(env):
+    client = env.client()
+    login(client, "new@example.org")  # open sign-up: an open-tier account
+    job_id = job_id_from(upload(client, make_pdf(1)))
+    worker = env.worker()
+    seen: dict[str, object] = {}
+
+    def convert(pdf, *, settings, client, **kwargs):
+        reservation = client.budget.reserve(0.1)
+        seen["during"] = [(h.job_id, h.in_pool) for h in holds(env.ctx.factory)]
+        client.budget.settle(reservation, 0.02)
+        return env.converter.output.model_copy(deep=True)
+
+    worker.converter = convert
+    worker.client_factory = lambda settings, budget: FakeVisionClient(budget=budget)
+    assert worker.run_once() == job_id
+    assert seen["during"] == [(job_id, True)]
+    assert books(env.ctx.factory) == pytest.approx((0.02, 0.0, 0.02, 0.0))

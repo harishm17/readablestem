@@ -173,3 +173,15 @@ def test_the_privacy_page_says_how_these_files_are_handled_only_when_they_are_ta
     env = WebEnv(tmp_path / "off", office_input_enabled=False)
     with env.running() as client:
         assert "Word or PowerPoint file is checked" not in client.get("/privacy").text
+
+
+def test_a_second_conversion_waits_briefly_then_is_told_to_try_again(web, monkeypatch):
+    monkeypatch.setattr(uploads, "OFFICE_WAIT_S", 0.2)
+    assert uploads._OFFICE_SLOT.acquire(timeout=1)
+    try:
+        response = send(web.browser, office.docx(), "notes.docx")
+    finally:
+        uploads._OFFICE_SLOT.release()
+    assert response.status_code == 503 and response.headers["retry-after"] == "60"
+    assert "Another Word or PowerPoint file is being converted" in response.text
+    assert jobs(web) == []

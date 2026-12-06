@@ -124,14 +124,3 @@ def test_a_run_the_cap_cannot_hold_is_refused_before_any_call(one_pdf, tmp_path)
     )
     assert client.messages.calls == 0 and len(summary["refused_by_cap"]) == 2
     assert list((tmp_path / "o" / OPUS.id).glob("*.json")) == []
-
-
-# ------------------------------------------------------------ scoring and the report text
-
-
-def _scored(*arm_ids: str, runs: dict[str, int] | None = None):
-    arms = {
-        a: SimpleNamespace(expected_runs=(runs or {}).get(a, chatbot.ARM_BY_ID[a].runs))
-        for a in arm_ids
-    }
-    return SimpleNamespace(arms=arms)

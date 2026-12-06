@@ -175,9 +175,3 @@ def unconverted(contact, audience=assemble.STUDENT) -> str:
         contact=contact,
         audience=audience,
     )
-
-
-def instructor_links(html: str) -> list[str]:
-    return re.findall(
-        r'<a href="(mailto:[^"]+)">Email your instructor about this equation</a>', html
-    )

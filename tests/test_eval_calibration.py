@@ -86,14 +86,3 @@ def test_probes_expose_length_bias_and_check_expected_outcomes():
     assert all(r.step == "judge" and r.images == [] for r in client.requests)
     text = cal.format_probes(report)
     assert "| verbose | pass |" in text and "Length bias" in text
-
-
-def probe_item(fid, probe, passed, score, chars, cut=False):
-    return {
-        "id": fid,
-        "probe": probe,
-        "judge_pass": passed,
-        "judge_score": score,
-        "candidate_chars": chars,
-        "cut": cut,
-    }

@@ -108,25 +108,6 @@ def test_every_printed_colour_is_readable_on_both_pages(printed):
     assert ratio(dark_colour, contrast.DARK_BACKGROUND) >= 4.5
 
 
-def paragraph_with_colours() -> str:
-    text = "red words then light grey words then blue words."
-    runs = [
-        ColourRun(start=0, end=9, rgb=(255, 0, 0)),
-        ColourRun(start=15, end=30, rgb=(210, 210, 210)),
-        ColourRun(start=36, end=46, rgb=(0, 0, 255)),
-    ]
-    element = Element(
-        id="p1-e0",
-        kind=Kind.PARAGRAPH,
-        page=0,
-        bbox=(0, 0, 10, 10),
-        order=0,
-        text=text,
-        colour_runs=runs,
-    )
-    return render_html(title="T", lang="en", elements=[element], fixes=[], crops={})
-
-
 # --------------------------------------------------------------------------- browser
 
 

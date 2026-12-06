@@ -9,8 +9,6 @@ real layout, for synthetic equations and for every equation in the gold set.
 
 from __future__ import annotations
 
-import glob
-import json
 from pathlib import Path
 
 import pytest
@@ -21,9 +19,6 @@ from readablestem.core.types import (
     Fix,
     Kind,
     Status,
-    TableCell,
-    TableFix,
-    TableGrid,
     inline_marker,
 )
 from readablestem.pipeline.assemble import (
@@ -76,22 +71,7 @@ def paragraph_with(mathmls: list[str]) -> str:
     return render_html(title="Wide", lang="en", elements=elements, fixes=fixes, crops={})
 
 
-def opening_tag(html: str, element_id: str) -> str:
-    start = html.index(f'id="{element_id}"')
-    return html[html.rindex("<", 0, start) : html.index(">", start) + 1]
-
-
 # --------------------------------------------------------------------------- Chromium
-
-
-def gold_mathml() -> list[str]:
-    found = []
-    for path in sorted(glob.glob(str(GOLD / "*" / "*.jsonl"))):
-        for line in Path(path).read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            if row.get("kind") == "equation" and row.get("mathml"):
-                found.append(row["mathml"])
-    return found
 
 
 MEASURE = """() => ({
@@ -188,27 +168,6 @@ def test_axe_finds_no_problems_with_wide_equations():
     if len(checks) == 1 and checks[0].code == "skipped":
         pytest.skip("axe-core needs Playwright and its Chromium")
     assert [c.name for c in checks] == ["axe"] and checks[0].passed
-
-
-def table_and_equations() -> str:
-    """A table of nine columns of unbreakable numbers (far wider than a sheet) between a
-    long chain of terms, a medium one that fits when scaled, and a short one."""
-    cells = [TableCell(row=0, col=c, text=f"Reading {c}", header="col") for c in range(9)]
-    cells += [TableCell(row=1, col=c, text=f"0.{c}12345678901234") for c in range(9)]
-    grid = TableGrid(rows=2, cols=9, cells=cells, header_rows=1, caption="Table 3 Readings.")
-    elements = [Element(id="t", kind=Kind.TABLE, page=0, bbox=(0, 0, 1, 1), order=0, table=grid)]
-    fixes = [Fix(element_id="t", kind=Kind.TABLE, status=Status.ACCEPTED,
-                 table=TableFix(grid=grid))]  # fmt: skip
-    for i, mathml in enumerate([long_sum(60), long_sum(10), SHORT], start=1):
-        elements.append(
-            Element(id=f"e{i}", kind=Kind.EQUATION, page=0, bbox=(0, i, 1, i + 1), order=i,
-                    display="block")
-        )  # fmt: skip
-        fixes.append(
-            Fix(element_id=f"e{i}", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.95,
-                equation=EquationFix(latex="x", mathml=mathml, speech="x", display="block"))
-        )  # fmt: skip
-    return render_html(title="Wide", lang="en", elements=elements, fixes=fixes, crops={})
 
 
 PAPER = """() => {

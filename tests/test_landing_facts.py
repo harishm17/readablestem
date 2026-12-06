@@ -93,3 +93,80 @@ def test_limits_remeasurement_matches_the_results_page_and_says_not_blind(pages)
     anchor = "#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result"
     assert "/docs/results.md" + anchor in pages["/limits"] and anchor in README
     assert "## Re-measurement on the same sections, 2026-10-21 (not a blind result)" in RESULTS
+
+
+DEV_BASELINE = (ROOT / "docs/eval-dev-baseline-2026-11-03.md").read_text(encoding="utf-8")
+
+
+CHEMISTRY = (ROOT / "docs/eval-chemistry-heldout.md").read_text(encoding="utf-8")
+
+
+LICENCE_SENTENCE = (
+    "The code is MIT. The hosted service links PyMuPDF, which is AGPL-3.0, so the service is "
+    "offered under AGPL-3.0 terms"
+)
+
+
+def proof_field(name: str) -> str:
+    match = re.search(rf"^\| {re.escape(name)} \| ([^|]+) \|", PROOF, re.M)
+    assert match, name
+    return match.group(1).strip()
+
+
+def test_limits_first_registered_result_is_history_and_matches_proof_md(pages):
+    text = squash(pages["/limits"])
+    assert proof_field("Pipeline version") == "0.4.0"
+    assert "version 0.4.0, October 2026" in text and "Earlier results, kept as history" in text
+    assert proof_field("Run recorded on").startswith("2026-10")
+    assert f"it found {round(proof_cell('detection_recall') * 100)}% of them" in text
+    assert 0.45 <= proof_cell("end_to_end_exact_lenient (all gold equations)") <= 0.55
+    # Earlier results are ReadableSTEM's own scores, no chatbot comparison (Harish, 2026-11-04).
+    assert "about half came out exactly right end to end (0.50)" in text
+    assert "against 0.62 for the chatbot" not in text
+    equations_alone = float(re.search(r"^\| exact_lenient \| ([0-9.]+)", PROOF, re.M).group(1))  # type: ignore[union-attr]
+    assert 0.62 <= equations_alone <= 0.71 and "about two in three were right (0.68)" in text
+    assert f"Headings: F1 {proof_cell('heading F1'):.2f}" in text
+    assert f"{round(proof_cell('judge_pass_rate') * 100)}% passed a model judge" in text
+
+
+def test_the_other_results_match_their_reports_and_development_is_labelled(pages):
+    text = squash(pages["/limits"])
+    # Real-world held-out part (docs/eval-realworld.md, "The short version").
+    assert "15 held-out papers (71 pages, 1,826 gold equations" in REALWORLD
+    assert "0.583" in REALWORLD and "on Opus 0.641" in REALWORLD and "on Haiku 0.641" in REALWORLD
+    assert "15 arXiv papers, 71 pages, 1,826 equations" in text
+    assert "0.58 of equations exactly right end to end." in text and "against 0.64" not in text
+    # Development baseline: labelled as development, never as held out.
+    assert "0.735" in DEV_BASELINE and "0.675" in DEV_BASELINE
+    assert "0.764" in DEV_BASELINE and "Opus 0.784" in DEV_BASELINE
+    assert "Development set, not held out (25 arXiv papers, 114 pages, 2,350 equations" in text
+    assert "0.735 exactly right end to end." in text
+    assert "against 0.675" not in text and "0.764 against 0.784" not in text
+    # Chemistry and handwriting.
+    assert "**211 (0.560)**" in CHEMISTRY and "377 gold equations, 5 sections" in CHEMISTRY
+    assert "5 OpenStax chemistry sections, 377 equations): 0.56 right as chemistry" in text
+    assert "24 pages of real human handwriting (205 expressions, held-out)" in HANDWRITING
+    assert "**0.566**" in HANDWRITING
+    assert "Handwriting, held out (24 pages, 205 expressions): 0.57" in text
+
+
+def test_licence_is_worded_the_same_way_everywhere(pages):
+    assert "The code is MIT (" in README and "the service is offered under AGPL-3.0 terms" in README
+    # The sentence is on the Terms page only; every footer carries a plain "Open source" link
+    # to it, and the demo notes link the source without repeating it (ADR 0003, addendum).
+    footer = squash(pages["/"].split("<footer", 1)[1])
+    assert "AGPL" not in footer
+    assert '<a href="/terms#open-source">Open source</a>' in pages["/"]
+    assert LICENCE_SENTENCE in squash(pages["/terms"])
+    assert 'id="open-source"' in pages["/terms"]
+    for committed in (
+        "src/readablestem/web/demo/index.html",
+        "site/examples/physics-2-1/converted.html",
+        "site/examples/physics-2-2/converted.html",
+    ):
+        note = squash((ROOT / committed).read_text(encoding="utf-8"))
+        assert "The code is open source: source code on GitHub" in note, committed
+        assert "AGPL" not in note, committed
+    seo = (ROOT / "src/readablestem/web/seo.py").read_text(encoding="utf-8")
+    assert "the code is MIT; the hosted service is offered" in seo
+    assert '"under AGPL-3.0 terms"' in seo

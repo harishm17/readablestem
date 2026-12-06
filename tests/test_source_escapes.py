@@ -30,26 +30,10 @@ from source_support import make_zip, needs_latexml
 pytestmark = needs_latexml
 
 
-# The four basic escapes (read a file, run a program, reach the network, run for ever) are tried on
-# both sandboxes: bubblewrap, and Landlock (the one used where user namespaces are forbidden).
-# The rest run on bubblewrap only.
-BOTH = {
-    "test_input_of_an_absolute_host_path_finds_nothing",
-    "test_write18_does_not_run_a_program",
-    "test_the_network_is_not_reachable",
-    "test_an_infinite_loop_hits_the_time_cap",
-}
-
-
-def pytest_generate_tests(metafunc):
-    if "backend" in metafunc.fixturenames:
-        both = metafunc.function.__name__ in BOTH
-        metafunc.parametrize("backend", ["bwrap", "landlock"] if both else ["bwrap"], indirect=True)
-
-
-@pytest.fixture(autouse=True)
+@pytest.fixture(autouse=True, params=["bwrap", "landlock"])
 def backend(request):
-    """Skipped where the named sandbox cannot start."""
+    """Every test here runs on both sandboxes: bubblewrap, and Landlock (the one used where user
+    namespaces are forbidden, and production's). Skipped where the named one cannot start."""
     previous = os.environ.get(sandbox.BACKEND_ENV)
     os.environ[sandbox.BACKEND_ENV] = request.param
     sandbox.backend.cache_clear()

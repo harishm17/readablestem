@@ -121,21 +121,6 @@ def heading(eid: str, text: str, order: int, level: int = 2) -> tuple[Element, F
     return element, fix
 
 
-def text_decision(eid: str, text: str, kind: Kind = Kind.PARAGRAPH) -> tuple[Element, Fix]:
-    element = Element(
-        id=eid, kind=kind, page=0, bbox=(0, 0, 100, 20), order=0, text=text,
-        reasons=["rtl_text"],
-    )  # fmt: skip
-    fix = Fix(
-        element_id=eid,
-        kind=kind,
-        status=Status.NEEDS_REVIEW,
-        review="required",
-        reason="text.rtl_order",
-    )
-    return element, fix
-
-
 # --------------------------------------------------------------------------- the whole path
 
 

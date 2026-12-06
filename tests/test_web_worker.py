@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from fixtures.web.support import (
     ALICE,
@@ -29,11 +30,9 @@ from fixtures.web.support import (
 )
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ConversionOutput
-from readablestem.models import make_vision_client
 from readablestem.models.base import VisionRequest
-from readablestem.models.fake import FakeVisionClient
-from readablestem.models.verifier import FakeVerifier
 from readablestem.pipeline.layout import LayoutError
+from readablestem.web import worker as worker_module
 from readablestem.web.db import Blob, Job, SpendDay, User, session_scope, utcnow
 from readablestem.web.worker import (
     MAX_ATTEMPTS,
@@ -379,24 +378,6 @@ LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.p
 ALARM = {"match": 0.01, "cosmetic": 0.01, "meaning_changing": 0.98}
 
 
-def offline_client_with_accepted_figures(settings, budget):
-    """The worker's offline client (`make_vision_client(fake=True)`, with its verifier on
-    the job's budget), answering figures well enough to be accepted, so the figure check
-    runs too, and with a second check that flags every figure and every equation."""
-    client = make_vision_client(settings, budget, fake=True)
-    assert isinstance(client, FakeVisionClient)
-    client.defaults["figure"] = {
-        "figure_type": "diagram",
-        "decorative": False,
-        "alt": "A labelled diagram of the forces on a block.",
-        "confidence": 0.95,
-    }
-    if isinstance(client.verifier, FakeVerifier):
-        client.verifier.figure = {"ok": 0.1, "factual_error": 0.9}
-        client.verifier.equation = ALARM
-    return client
-
-
 # --------------------------------------------------------------------------- tracing
 
 
@@ -422,3 +403,30 @@ class RecordingTracer:
 
     def flush(self) -> None:
         self.flushed += 1
+
+
+def operational_error() -> OperationalError:
+    return OperationalError("UPDATE jobs SET html=SECRET-DOC-TEXT", {}, Exception("gone"))
+
+
+def test_a_store_failure_fails_the_job_instead_of_converting_it_again(env, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(worker_module, "STORE_RETRY_DELAY_S", 0.0)
+    job_id = queue_job(env)
+    worker = env.worker(lease_s=60)
+
+    def broken(attempt, output):
+        raise operational_error()
+
+    monkeypatch.setattr(worker, "_write_result", broken)
+    assert worker.run_once() == job_id
+    job = env.job(job_id)
+    assert job.status == "failed" and job.error_code == "store_failed"
+    assert job.lease_until is None and job.html is None
+    assert worker.requeue_expired(now=utcnow() + timedelta(hours=1)) == (0, 0)
+    assert worker.run_once() is None
+    assert len(env.converter.calls) == 1  # converted (and paid for) once
+    text = " ".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
+    assert "job_store_retry" in text and "job_store_failed" in text
+    for secret in SECRETS:
+        assert secret not in text

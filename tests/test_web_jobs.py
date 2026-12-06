@@ -407,3 +407,13 @@ def test_the_worker_purges_expired_jobs_if_the_scheduler_does_not(web, caplog, m
     assert count(web, Job) == 0 and count(web, Blob) == 0
     assert "purge_backstop_deleted" in caplog.messages
     assert worker.purge_backstop() is None  # not due again for an hour
+
+
+def test_the_keep_checkboxes_are_off_by_default(web):
+    page = web.browser.get("/app").text
+    for box in ("keep", "share"):
+        assert f'id="{box}"' in page
+        checkbox = page[page.index(f'id="{box}"') - 60 : page.index(f'id="{box}"') + 120]
+        assert "checked" not in checkbox
+    assert "Keep for 7 days" in page
+    assert "Also let ReadableSTEM look at the results (30 days)" in page

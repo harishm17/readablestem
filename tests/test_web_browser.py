@@ -253,21 +253,6 @@ def test_everything_works_without_javascript(site, browser):
 # --------------------------------------------------------------------------- focus
 
 
-def active_classes(page) -> str:
-    return page.evaluate("document.activeElement.className || document.activeElement.tagName")
-
-
-def assert_summary_focused(page, timeout_s: float = 5.0) -> None:
-    """Chromium applies `autofocus` at the next rendering opportunity after load, so on a
-    slow machine (GitHub Actions) focus can still be on <body> right after the response
-    arrives. Poll from Python: this test runs with page JavaScript disabled."""
-    deadline = time.monotonic() + timeout_s
-    while "error-summary" not in (classes := active_classes(page)):
-        if time.monotonic() > deadline:
-            raise AssertionError(f"focus is on {classes!r}, not the error summary")
-        time.sleep(0.05)
-
-
 LONG_NAME = "Physics_Chapter_02_Kinematics_and_Dynamics_Lecture_Notes_Final_Version_3.pdf"
 # WCAG 1.4.12 text spacing, applied as the bookmarklets do.
 TEXT_SPACING = (

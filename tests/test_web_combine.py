@@ -89,11 +89,6 @@ def test_the_parts_are_joined_in_page_order_with_unique_ids_and_markers_that_con
     assert FIGURE_NOT_DESCRIBED_ALT not in html and html.count('class="decorative"') == 2
 
 
-def combined_files(web) -> int:  # noqa: F811
-    with session_scope(web.ctx.factory) as session:
-        return len(session.scalars(select(Blob.id).where(Blob.kind == "export")).all())
-
-
 # ----------------------------------------------------------------------------- ownership
 
 

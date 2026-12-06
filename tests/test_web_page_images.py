@@ -21,7 +21,9 @@ import pytest
 
 from fixtures.web.review_doc import PAGE, review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, upload
+from readablestem.ops import retention
 from readablestem.web import page_images, pdf_probe
+from readablestem.web.db import session_scope
 
 
 @pytest.fixture
@@ -152,3 +154,75 @@ def test_a_headings_band_shows_whole_lines_and_whole_words():
     plain = pdf_probe.render(_band_pdf(), page=0, zoom=2, max_side=1600, clip=clip)
     snapped_png = pdf_probe.render(_band_pdf(), page=0, zoom=2, max_side=1600, clip=clip, snap=True)
     assert plain != snapped_png
+
+
+def _user_id(env, email: str) -> str:
+    from sqlalchemy import select
+
+    from readablestem.web.db import User
+
+    with session_scope(env.ctx.factory) as session:
+        user_id = session.scalar(select(User.id).where(User.email == email))
+    assert user_id is not None
+    return user_id
+
+
+def test_one_user_cannot_tie_up_the_renders_and_waits_hold_no_pdf(web, monkeypatch):
+    """A burst of image requests from one signed-in user: beyond two renders in
+    progress each is refused at once (429), before the upload is loaded, so no thread
+    waits holding a copy of the PDF. Someone else is not held up."""
+    from readablestem.web.routes import split
+
+    gate = page_images.RenderGate(total=4, per_user=2, wait_s=5.0)
+    monkeypatch.setattr(page_images, "GATE", gate)
+    loads = []
+    real_upload = split._upload
+
+    def counted_upload(*args, **kwargs):
+        loads.append(1)
+        return real_upload(*args, **kwargs)
+
+    monkeypatch.setattr(split, "_upload", counted_upload)
+    alice = _user_id(web, ALICE)
+    with gate.slot(alice), gate.slot(alice):  # two of hers are rendering
+        for url in urls(web)[:5]:
+            response = web.browser.get(url)
+            assert response.status_code == 429, url
+            assert response.headers["retry-after"] == "2"
+            assert response.headers["cache-control"] == "private, no-store"
+        assert loads == []  # refused before loading the upload
+        bob = web.client()
+        login(bob, BOB)
+        own = job_id_from(upload(bob, review_pdf()))
+        web.run_worker()
+        assert bob.get(f"/jobs/{own}/pages/1.png").status_code == 200
+    assert web.browser.get(f"/jobs/{web.job_id}/pages/1.png").status_code == 200
+
+
+def test_a_picture_asked_for_again_is_not_drawn_again_and_goes_with_its_job(web, monkeypatch):
+    drawn = []
+    real = page_images._child
+    monkeypatch.setattr(page_images, "_child", lambda *a: (drawn.append(a[0]), real(*a))[1])
+    base = f"/jobs/{web.job_id}"
+    pictures = [f"{base}/pages/1.png", f"{base}/regions/p1-e2.png"]
+    first = [web.browser.get(url) for url in pictures]
+    again = [web.browser.get(url) for url in pictures]
+    assert len(drawn) == 2
+    for before, after in zip(first, again, strict=True):
+        assert after.content == before.content
+        assert after.headers["cache-control"] == "private, no-store"
+    assert page_images.CACHE.size()[0] == 2
+
+    bob = web.client()
+    login(bob, BOB)
+    assert [bob.get(url).status_code for url in pictures] == [
+        404,
+        404,
+    ]  # the cache is behind the access check
+
+    with session_scope(web.ctx.factory) as session:
+        retention.delete_jobs(session, [web.job_id])
+    assert page_images.CACHE.size() == (0, 0)
+    # A render that was still running when the job went keeps nothing either.
+    page_images.CACHE.put(web.job_id, "upload", ("render", "0"), first[0].content)
+    assert page_images.CACHE.size() == (0, 0)

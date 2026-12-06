@@ -452,11 +452,8 @@ jobs:
           docker run --rm readablestem:ci readablestem --version
           test "$(docker run --rm readablestem:ci id -u)" = "10001"
           docker run --rm readablestem:ci latexml --VERSION
-          policy="$(docker run --rm readablestem:ci identify -list policy)"
-          for coder in PS EPS PDF XPS URL HTTP HTTPS FTP MVG MSL; do
-            grep -B1 "pattern: $coder\$" <<<"$policy" | grep -q 'rights: None' || { echo "$coder is not denied"; exit 1; }
-          done
-          grep -A1 'name: memory' <<<"$policy" | grep -q 'value: 256MiB' || { echo "no memory cap"; exit 1; }
+          docker run --rm readablestem:ci identify -list policy > "$RUNNER_TEMP/policy.txt"
+          scripts/check_imagemagick_policy.sh "$RUNNER_TEMP/policy.txt" src/readablestem/source/imagemagick-policy.xml
           docker images readablestem --format '{{.Tag}} {{.Size}}'
 
   # The eval gate holds the code to numbers the code itself made (docs/eval.md, "The gate

@@ -468,44 +468,28 @@ def test_a_member_name_that_leaves_the_package_is_refused_before_pandoc(member):
     assert refused.value.code == "office_unsafe"
 
 
-def with_footnote(data: bytes) -> bytes:
-    """`data` (from `word`) with footnote 2, "Cited: the source", whose link has its address in
-    the footnotes part's own relationships."""
+def test_too_many_elements_are_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(reader, "MAX_ELEMENTS", 5)
+    with pytest.raises(reader.ReadError):
+        read('<p class="ltx_p">a</p>' * 10, tmp_path)
+
+
+@needs_pandoc
+def test_pandoc_is_given_no_file_it_could_read_and_no_address_it_could_fetch():
+    parts = office.docx_parts()
+    rels = str(parts["word/_rels/document.xml.rels"]).replace(
+        'Target="media/image1.png"', 'Target="/etc/passwd"'
+    )
+    raw = office.rebuild(parts, replace={"word/_rels/document.xml.rels": rels})
+    # even handed the raw file, pandoc's own sandbox flag reads nothing of the host's
+    result = pandoc_step.read("docx", raw)
+    assert "root:x:0:0" not in str(result.tree)
+    # and the working copy has no relationship that leaves the package at all
+    prepared = docx_package.prepare(office.docx())
     import io
     import zipfile
 
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        parts: dict[str, bytes | str] = {n: archive.read(n) for n in archive.namelist()}
-    W, R = office.W_NS, "http://schemas.openxmlformats.org/package/2006/relationships"
-    separators = (
-        '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
-        '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r>'
-        "<w:continuationSeparator/></w:r></w:p></w:footnote>"
-    )
-    parts["word/footnotes.xml"] = (
-        f'{office.HEAD}<w:footnotes xmlns:w="{W}" xmlns:r="{office.OD}">{separators}'
-        '<w:footnote w:id="2"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> '
-        'Cited: </w:t></w:r><w:hyperlink r:id="rId30"><w:r><w:t>the source</w:t></w:r>'
-        "</w:hyperlink></w:p></w:footnote></w:footnotes>"
-    )
-    parts["word/_rels/footnotes.xml.rels"] = (
-        f'{office.HEAD}<Relationships xmlns="{R}"><Relationship Id="rId30" '
-        f'Type="{office.OD}/hyperlink" Target="https://example.org/y" TargetMode="External"/>'
-        "</Relationships>"
-    )
-    for name, old, new in (
-        (
-            "word/_rels/document.xml.rels",
-            "</Relationships>",
-            f'<Relationship Id="rId31" Type="{office.OD}/footnotes" Target="footnotes.xml"/>'
-            "</Relationships>",
-        ),
-        (
-            "[Content_Types].xml",
-            "</Types>",
-            '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-'
-            'officedocument.wordprocessingml.footnotes+xml"/></Types>',
-        ),
-    ):
-        parts[name] = bytes(parts[name]).decode().replace(old, new)
-    return office._zip(parts)
+    with zipfile.ZipFile(io.BytesIO(prepared.working)) as archive:
+        names = archive.namelist()
+        assert not [n for n in names if n.startswith("word/embeddings")]
+        assert b"External" not in archive.read("word/_rels/document.xml.rels")

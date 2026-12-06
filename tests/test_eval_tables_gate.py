@@ -9,8 +9,6 @@ import pytest
 
 from readablestem.cli import eval_cli
 from readablestem.cli.main import main
-from readablestem.eval import gate
-from readablestem.eval.gate import DEFAULT_FLOORS, DEFAULT_TOLERANCES
 from test_eval_support import settings
 
 
@@ -47,10 +45,6 @@ def tables_report(mode: str = "local", real: dict | None = None, **metrics) -> d
 
 def floors(result) -> dict[str, str]:
     return {r.name: r.status for r in result.floors}
-
-
-def run_gate(current, baseline=None):
-    return gate.gate(current, baseline, list(DEFAULT_TOLERANCES), list(DEFAULT_FLOORS))
 
 
 def test_gate_cli_exit_codes_and_table(tmp_path, capsys):

@@ -262,3 +262,14 @@ def test_decisions_work_without_javascript(site, browser, job):
 
 
 STATUS_WORDS = {*FIX_STATUS_LABELS.values(), REVIEWER_ACCEPTED_LABEL, *(w.state for w in REJECTED)}
+
+
+def test_job_page_breakdown_has_no_serious_or_critical_axe_violations(
+    site, browser, job, axe_source
+):
+    context, page = open_page(browser, site)
+    page.goto(f"{site.base}/jobs/{job}")
+    assert page.get_by_role("link", name="4 equations").is_visible()
+    violations = axe_violations(page, axe_source)
+    context.close()
+    assert not violations, describe(violations)

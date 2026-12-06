@@ -17,10 +17,6 @@ def say(latex: str) -> str:
     return mathml_to_speech(safe_latex_to_mathml(latex, "inline"))
 
 
-def say_mathml(inner: str) -> str:
-    return mathml_to_speech(f'<math xmlns="http://www.w3.org/1998/Math/MathML">{inner}</math>')
-
-
 # ------------------------------------------------------------------ redox couples
 
 

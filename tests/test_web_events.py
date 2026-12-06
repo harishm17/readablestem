@@ -7,6 +7,7 @@ the deleted-document page (which reads the owner's events) in test_web_documents
 
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -196,3 +197,18 @@ def test_events_older_than_400_days_are_deleted_by_the_purge(web):
     left = [e.created_at for e in all_events(web, "downloaded")]
     assert len(left) == 1
     assert events.EVENT_RETENTION_DAYS == 400
+
+
+def test_the_upload_fingerprint_is_keyed_salted_and_not_the_plain_hash(tmp_path):
+    from fixtures.web.support import make_settings
+
+    data = make_pdf(1)
+    settings = make_settings(tmp_path, session_secret="s" * 40)
+    mark = events.fingerprint(settings, "a" * 32, data)
+    assert mark.startswith("fp:") and len(mark) == 3 + 24
+    assert mark == events.fingerprint(settings, "a" * 32, data)  # same file, same person
+    assert hashlib.sha256(data).hexdigest()[:24] not in mark  # not the plain hash
+    assert mark != events.fingerprint(settings, "b" * 32, data)  # another person
+    assert mark != events.fingerprint(settings, "a" * 32, data + b" ")  # another file
+    rotated = make_settings(tmp_path, session_secret="t" * 40)
+    assert mark != events.fingerprint(rotated, "a" * 32, data)  # another key

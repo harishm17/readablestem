@@ -212,3 +212,31 @@ def mark_region(env, box=None):
     version = str(env.job(env.job_id).result_version or 0)
     data = {"csrf_token": token(env.browser, path), "version": version, "kind": "equation"}
     return env.browser.post(f"/jobs/{env.job_id}/pages/1/add", data=data | box)
+
+
+def test_a_conversion_for_a_new_account_reserves_in_the_pool_and_an_invited_one_does_not(tmp_path):
+    env = make_env(tmp_path)
+    with env.running() as client:
+        env.allow(BOB)
+        login(client, ALICE)
+        upload(client, make_pdf(1))
+        invited_client = env.client()
+        login(invited_client, BOB)
+        upload(invited_client, make_pdf(1))
+        worker = env.worker()
+        seen: dict[str, float] = {}
+
+        def convert(pdf, *, settings, client, **kwargs):
+            reservation = client.budget.reserve(0.1)  # what every model call does first
+            seen[str(len(seen))] = env.ctx.guard.snapshot().open_held_usd
+            client.budget.settle(reservation, 0.05)
+            return env.converter.output.model_copy(deep=True)
+
+        worker.converter = convert
+        worker.client_factory = lambda settings, budget: FakeVisionClient(budget=budget)
+        assert worker.run_once() and worker.run_once()
+        # The first job is ALICE's (queued first): 0.1 was held in the pool; BOB's held none.
+        assert seen == {"0": pytest.approx(0.1), "1": pytest.approx(0.0)}
+        snapshot = env.ctx.guard.snapshot()
+        assert snapshot.open_spent_usd == pytest.approx(0.05)
+        assert snapshot.spent_usd == pytest.approx(0.1)

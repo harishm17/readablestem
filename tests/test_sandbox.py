@@ -122,7 +122,12 @@ def _syscall_errno(tmp_path, number_expr: str) -> str:
     return text
 
 
-DENIED = ["ptrace", "mount", "bpf", "io_uring_setup", "unshare"]
+DENIED = [
+    "ptrace", "mount", "umount2", "pivot_root", "keyctl", "add_key", "request_key", "bpf",
+    "perf_event_open", "userfaultfd", "unshare", "setns", "kexec_load", "kexec_file_load",
+    "init_module", "finit_module", "process_vm_readv", "process_vm_writev", "io_uring_setup",
+    "io_uring_enter", "io_uring_register", "chroot", "reboot", "open_by_handle_at",
+]  # fmt: skip
 needs_filter = pytest.mark.skipif(
     not seccomp.supported(), reason="the filter knows x86-64 and arm64 only"
 )
@@ -213,3 +218,14 @@ def test_the_filter_is_whole_and_unknown_machines_get_none():
     assert seccomp.program("aarch64") is not None
     assert seccomp.program("riscv64") is None
     assert {"ptrace", "mount", "bpf", "io_uring_setup", "clone3"} <= set(seccomp.denied_names())
+
+
+def test_the_exclusive_gate_lets_one_holder_in_at_a_time():
+    with (
+        sandbox.exclusive("test-gate", 1),
+        pytest.raises(TimeoutError),
+        sandbox.exclusive("test-gate", 0.3),
+    ):
+        pass
+    with sandbox.exclusive("test-gate", 1):  # free again
+        pass

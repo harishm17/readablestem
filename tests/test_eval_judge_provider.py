@@ -19,10 +19,6 @@ OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
 VERDICT = '{"conveys_key_information": true, "factual_error": false, "score": 4, "confidence": 0.8}'
 
 
-def claude_settings(**kw):
-    return settings(model_provider="anthropic", anthropic_api_key="sk-ant-test", **kw)
-
-
 def budget(cap: float = 5.0) -> JobBudget:
     return JobBudget(InMemorySpendGuard(cap_usd=cap), max_usd=cap, max_calls=100)
 
