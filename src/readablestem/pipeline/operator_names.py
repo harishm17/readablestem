@@ -59,6 +59,7 @@ _NAME = re.compile(r"(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 # Letters the tokenizer accepts and nothing else writes: the prefix, then the index in letters.
 _PREFIX = "qzxjkvwq"
 _PLACEHOLDER = re.compile(f"{_PREFIX}([a-z]+)")
+_MARKED = re.compile(r"\\operatorname\*?\{" + _PREFIX + r"([a-z]+)\}")
 _IN_TEXT = re.compile(f"(<mo(?:\\s[^>]*)?>){_PREFIX}([a-z]+)(</mo>)")
 
 
@@ -86,7 +87,7 @@ def _braced(latex: str, start: int) -> int | None:
     return None
 
 
-def _name_of(argument: str) -> str | None:
+def name_of(argument: str) -> str | None:
     """The name an argument spells, or None when it is more than a name."""
     name = re.sub(r"[{}\s]", "", _FONTS.sub("", _SPACING.sub("", argument)))
     return name if _NAME.fullmatch(name) else None
@@ -130,7 +131,7 @@ def mark_names(latex: str) -> tuple[str, list[str]]:
             argument = text[match.end() : end]
             parts.append(text[pos : match.start()])
             pos = cursor
-            name = _name_of(argument)
+            name = name_of(argument)
             if name is not None:
                 command = match.group("name")
                 star = "*" if "*" in command or "withlimits" in command else ""
@@ -142,6 +143,16 @@ def mark_names(latex: str) -> tuple[str, list[str]]:
         return "".join(parts)
 
     return walk(latex), names
+
+
+def plain_names(latex: str) -> tuple[str, list[str]]:
+    r"""`latex` with each `\operatorname` argument that spells a name written `\operatorname{name}`
+    (no star, no spacing commands, no fonts), and the names in order: the reading's own idea of
+    a name, for a scorer that compares two LaTeX sources. Other arguments are written as
+    `mark_names` writes them."""
+    marked, names = mark_names(latex)
+    plain = _MARKED.sub(lambda m: "\\operatorname{" + names[_index(m.group(1))] + "}", marked)
+    return plain, names
 
 
 def _local(tag: str) -> str:
