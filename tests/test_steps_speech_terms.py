@@ -59,14 +59,48 @@ def say(latex: str) -> str:
             r"\begin{pmatrix} 1 \\ \\ 3 \end{pmatrix}",
             "the 3 by 1 column matrix; row 1: 1; row 2: blank; row 3: 3; end matrix",
         ),
+        # a trailing `&` that leaves a whole column empty is a stray separator, not an entry:
+        # the size is read without it, and a determinant that is then not square is a matrix
         (
             r"\begin{pmatrix} 1 & \\ 0 & \end{pmatrix}",
-            "the 2 by 2 matrix; row 1: 1, blank; row 2: 0, blank; end matrix",
+            "the 2 by 1 column matrix; row 1: 1; row 2: 0; end matrix",
+        ),
+        (
+            r"\begin{pmatrix} 1 & 2 & \\ 3 & 4 & \end{pmatrix}",
+            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
         ),
         (
             r"\begin{vmatrix} a & \\ b & \end{vmatrix}",
-            "the 2 by 2 determinant; row 1: a, blank; row 2: b, blank; end determinant",
+            "the 2 by 1 column matrix; row 1: a; row 2: b; end matrix",
         ),
+        (
+            r"\begin{vmatrix} a & b \\ c & \end{vmatrix}",
+            "the 2 by 2 determinant; row 1: a, b; row 2: c, blank; end determinant",
+        ),
+        (
+            r"\begin{vmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{vmatrix}",
+            "the 2 by 3 matrix; row 1: 1, 2, 3; row 2: 4, 5, 6; end matrix",
+        ),
+        (
+            r"\begin{vmatrix} 1 & 2 & \\ 3 & 4 & \end{vmatrix}",
+            "the 2 by 2 determinant; row 1: 1, 2; row 2: 3, 4; end determinant",
+        ),
+        # an empty line of an aligned environment, or of a one-column array that is not fenced,
+        # is spacing; in a vector it is an entry
+        (r"\begin{gathered} a \\ \\ b \end{gathered}", "row 1: a; row 2: b"),
+        (r"\begin{array}{c} a \\ \\ b \end{array}", "row 1: a; row 2: b"),
+        (
+            r"\left(\begin{array}{r} 1 \\ \\ 3 \end{array}\right)",
+            "the 3 by 1 column matrix; row 1: 1; row 2: blank; row 3: 3; end matrix",
+        ),
+        # a ruled or value table says its cells, not its lines; row spacing is not said
+        (
+            r"\begin{array}{c|c} x & y \\ \hline 1 & 2 \end{array}",
+            "row 1: x, y; row 2: 1, 2",
+        ),
+        (r"a \\[2pt] b", "a b"),
+        # a cell that spans columns is one cell
+        (r"\begin{array}{cc} \multicolumn{2}{c}{x} \\ a & b \end{array}", "row 1: x; row 2: a, b"),
         (
             r"\begin{Bmatrix} 1 & 2 \\ 3 & 4 \end{Bmatrix}",
             "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",

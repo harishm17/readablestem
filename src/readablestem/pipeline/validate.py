@@ -63,12 +63,17 @@ from latex2mathml.converter import convert as _latex2mathml_convert
 from latex2mathml.tokenizer import PATTERN as _LATEX2MATHML_TOKEN
 
 from readablestem.core.latex_groups import group_delimited_scripts
-from readablestem.core.mathml_intent import intent_allowed
+from readablestem.core.mathml_intent import ALIGNMENT_MARK, SPAN_MARK, intent_allowed
 from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
-from readablestem.pipeline.mathml_shape import mark_typed_empty_cells, normal_form, shape_general
+from readablestem.pipeline.mathml_shape import (
+    mark_typed_empty_cells,
+    normal_form,
+    record_tables,
+    shape_general,
+)
 from readablestem.pipeline.operator_names import (
     NamesLostError,
     mark_names,
@@ -190,6 +195,9 @@ ONE_ARG_COMMANDS = _words(
     """
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
+# `\multicolumn{n}{spec}{cell}`: the converter writes it as one cell with `columnspan` n
+# (`rewrite_multicolumn`), so latex2mathml never sees the command.
+THREE_ARG_COMMANDS = _words("multicolumn")
 ENVIRONMENT_COMMANDS = frozenset({"begin", "end"})
 SYMBOL_COMMANDS = (
     _words(
@@ -205,7 +213,13 @@ SYMBOL_COMMANDS = (
     | _words(_SPACING, _SIZING, "not")
     | FUNCTION_NAMES
 )
-ALLOWED_COMMANDS = SYMBOL_COMMANDS | ONE_ARG_COMMANDS | TWO_ARG_COMMANDS | ENVIRONMENT_COMMANDS
+ALLOWED_COMMANDS = (
+    SYMBOL_COMMANDS
+    | ONE_ARG_COMMANDS
+    | TWO_ARG_COMMANDS
+    | THREE_ARG_COMMANDS
+    | ENVIRONMENT_COMMANDS
+)
 
 # Control symbols: backslash + one non-letter (spacing, escaped specials, line break).
 ALLOWED_CONTROL_SYMBOLS = _words(r", ; : ! > \ { } | % & # _ $") | {" "}
@@ -565,12 +579,77 @@ def _rewrite_upright_letters(latex: str) -> str:
     return sub_outside_text(_UPRIGHT_LETTER, r"\1{\\mathrm \2}", latex)
 
 
+# `\\[2pt]`, `\\[0.5ex]`, `\\[\baselineskip]`: the optional space after a row break. TeX draws
+# it as space between the rows and says nothing; latex2mathml would write it as the text
+# "[2pt]" after the break.
+_ROW_SPACE = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\\\\s*\[\s*-?[\d.]*\s*(?:pt|bp|mm|cm|in|em|ex|mu|pc|dd|cc|sp|\\[A-Za-z]+)\s*\]"
+)
+
+
+def strip_row_spacing(latex: str) -> str:
+    r"""`a\\[2pt] b` -> `a\\ b`: the space after a row break is layout, not content."""
+    return sub_outside_text(_ROW_SPACE, r"\1\\\\", latex)
+
+
+def _brace_group(latex: str, start: int) -> tuple[str, int] | None:
+    """The `{...}` group that starts at `start` (spaces skipped): its body and where it ends."""
+    i = start
+    while i < len(latex) and latex[i].isspace():
+        i += 1
+    if i >= len(latex) or latex[i] != "{":
+        return None
+    depth, begin = 0, i + 1
+    while i < len(latex):
+        ch = latex[i]
+        if ch == "\\":
+            i += 2
+            continue
+        depth += (ch == "{") - (ch == "}")
+        i += 1
+        if depth == 0:
+            return latex[begin : i - 1], i
+    return None
+
+
+_MULTICOLUMN = re.compile(r"(?<!\\)((?:\\\\)*)\\multicolumn(?![A-Za-z])")
+
+
+def rewrite_multicolumn(latex: str) -> str:
+    r"""`\multicolumn{2}{c}{x}` -> `\text{<mark 2c>}{x}`: one cell that spans two columns, centered.
+    The mark is taken out of the MathML and becomes `columnspan` and `columnalign`
+    (`mathml_shape.record_tables`). A `\multicolumn` that is not three groups is left alone."""
+    out: list[str] = []
+    pos = 0
+    while (match := _MULTICOLUMN.search(latex, pos)) is not None:
+        groups: list[str] = []
+        end = match.end()
+        for _ in range(3):
+            found = _brace_group(latex, end)
+            if found is None:
+                break
+            groups.append(found[0])
+            end = found[1]
+        if len(groups) != 3 or not groups[0].strip().isdigit():
+            out.append(latex[pos : match.end()])
+            pos = match.end()
+            continue
+        letter = next((c for c in groups[1] if c in "clr"), "c")
+        out += [latex[pos : match.end() - len("\\multicolumn")]]
+        out.append(f"\\text{{{SPAN_MARK}{int(groups[0])}{letter}}}{{{groups[2]}}}")
+        pos = end
+    out.append(latex[pos:])
+    return "".join(out)
+
+
 def rewrite_alignment_environments(latex: str) -> str:
     r"""`aligned`/`align`/`align*`/`split`/`gathered` -> `\begin{array}{rl...}`.
 
     Columns alternate right/left (the amsmath alignment convention), as many as the
     widest row has cells; `gathered` rows are centred. Unclosed environments are left
-    alone for `check_latex` and the converter to reject.
+    alone for `check_latex` and the converter to reject. The first cell carries
+    `ALIGNMENT_MARK`, the record that these are the rows of one equation and not an entry table
+    (`mathml_shape.record_tables`): the decision is made here, where the environment is known.
     """
     parts: list[str] = []
     pos = 0
@@ -584,7 +663,11 @@ def rewrite_alignment_environments(latex: str) -> str:
             spec = "c" * columns
         else:
             spec = "".join("r" if i % 2 == 0 else "l" for i in range(columns))
-        parts += [latex[pos : match.start()], f"\\begin{{array}}{{{spec}}}{body}\\end{{array}}"]
+        mark = f"\\text{{{ALIGNMENT_MARK}}}"
+        parts += [
+            latex[pos : match.start()],
+            f"\\begin{{array}}{{{spec}}}{mark}{body}\\end{{array}}",
+        ]
         pos = closing[1]
     parts.append(latex[pos:])
     return "".join(parts)
@@ -693,7 +776,13 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         source = _escape_raw_text(
             group_delimited_scripts(
                 rewrite_alignment_environments(
-                    fill_empty_last_cells(_rewrite_upright_letters(_rewrite_bold_letters(marked)))
+                    fill_empty_last_cells(
+                        rewrite_multicolumn(
+                            strip_row_spacing(
+                                _rewrite_upright_letters(_rewrite_bold_letters(marked))
+                            )
+                        )
+                    )
                 )
             )
         )
@@ -714,6 +803,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         restore_names(root, names)
     except NamesLostError:  # a name did not come back once, or a placeholder is left
         raise LatexConversionError("a marked name was not written back") from None
+    record_tables(root)
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)

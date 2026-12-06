@@ -56,8 +56,14 @@ way. It is idempotent and changes no stored record.
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
 4. A prime in a superscript is an `<mo>`.
-5. An `mtable` that is the whole of the equation and has its columns aligned right and left
-   (`aligned`, `align`, `split`) or centered (`gathered`) carries `data-aligned-rows="true"`.
+5. Every `mtable` the LaTeX converter makes says what it is, `data-aligned-rows`: "true" for
+   the rows of one equation (`aligned`, `align`, `split`, `gathered`, the environments it
+   rewrites to an `array`), "false" for an entry table (a matrix, an `array`, `cases`). The
+   speech and the typed empty cells read the record, so there is one decision, made where the
+   environment is known. MathML with no record (a book's, one stored before the record) gets
+   a guess, `_guess_aligned`: columns aligned right and left or centered in a table that is the
+   whole equation, or a cell that starts with a relation. A cell the writer typed empty in an
+   entry table is `data-typed-empty` (`mark_typed_empty_cells`).
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -68,6 +74,7 @@ over-scripts (`tests/test_screenreader_shape.py` pins these readings when the en
 from __future__ import annotations
 
 import copy
+import re
 import unicodedata
 import xml.etree.ElementTree as ET
 
@@ -80,7 +87,13 @@ from readablestem.core.mathchars import (
     is_positive_width,
     styled_char,
 )
-from readablestem.core.mathml_intent import ALLOWED_INTENTS, TYPED_EMPTY_CELL
+from readablestem.core.mathml_intent import (
+    ALIGNED_ROWS,
+    ALIGNMENT_MARK,
+    ALLOWED_INTENTS,
+    SPAN_MARK,
+    TYPED_EMPTY_CELL,
+)
 from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.eval.equations import normalize
 from readablestem.pipeline import speech_chem
@@ -206,7 +219,6 @@ _BOLD_VARIANTS = frozenset({"bold", "bold-italic"})
 _TOKENS = frozenset({"mi", "mn", "mo"})
 INVISIBLE_TIMES = "⁢"
 PRIMES = frozenset("′″‴⁗")
-ALIGNED_ROWS = "data-aligned-rows"
 _SCRIPTS = frozenset({"msub", "msup", "msubsup"})
 
 
@@ -514,42 +526,97 @@ def _plain_digits(text: str) -> str:
     )
 
 
-def _aligned_rows(root: ET.Element) -> ET.Element | None:
-    """The `mtable` that is the whole equation and aligned right and left (or centered)."""
+def _whole_equation_table(root: ET.Element) -> ET.Element | None:
+    """The `mtable` that is the whole equation (an `mrow` or two around it), or None."""
     body = root
     while len(body) == 1 and _local(body[0]) == "mrow":
         body = body[0]
     if len(body) != 1 or _local(body[0]) != "mtable":
         return None
-    table = body[0]
+    return body[0]
+
+
+def _columns_aligned(table: ET.Element) -> bool:
+    """Cells set right, left, right, left (`aligned`, `align`, `split`) or all centered."""
     rows = [[c.get("columnalign") for c in row] for row in table if _local(row) == "mtr"]
     cells = [a for row in rows for a in row]
     if not rows or len(rows) != len(table) or not cells or None in cells:
-        return None
+        return False
     if all(a == "center" for a in cells):
-        return table
-    alternating = all(
-        a == ("right" if j % 2 == 0 else "left") for row in rows for j, a in enumerate(row)
-    )
-    return table if alternating else None
-
-
-def _is_alignment_table(table: ET.Element) -> bool:
-    """The rows of one equation: cells set right, left, right, left (`aligned`, `align`,
-    `split`), or a cell that starts with a relation (`a & = & b` in an `array`). Their empty
-    cells are alignment points, not entries."""
-    rows = [row for row in table if _local(row) == "mtr"]
-    cells = [[c.get("columnalign") for c in row] for row in rows]
-    if cells and all(
-        a == ("right" if j % 2 == 0 else "left") for row in cells for j, a in enumerate(row)
-    ):
         return True
-    for row in rows:
+    return all(a == ("right" if j % 2 == 0 else "left") for row in rows for j, a in enumerate(row))
+
+
+def _starts_with_relation(table: ET.Element) -> bool:
+    for row in table:
         for cell in row:
             first = cell[0] if len(cell) else cell
             if _local(first) in {"mo", "mtext"} and (first.text or "").strip() in RELATIONS:
                 return True
     return False
+
+
+def _guess_aligned(table: ET.Element, whole: ET.Element | None) -> bool:
+    """For a table with no record (book MathML, MathML stored before the record): is it the rows
+    of one equation? It is when it is the whole equation with its columns aligned, or a cell
+    starts with a relation. The converter never asks: it knows the environment."""
+    return (table is whole and _columns_aligned(table)) or _starts_with_relation(table)
+
+
+_SPAN_CELL = re.compile(re.escape(SPAN_MARK) + r"(\d+)([clr])")
+_ALIGNS = {"c": "center", "l": "left", "r": "right"}
+
+
+def _first_token(cell: ET.Element) -> ET.Element | None:
+    """The first `mtext` of a cell, looking into the rows around it."""
+    node = cell
+    while len(node):
+        node = node[0]
+        if _local(node) == "mtext":
+            return node
+        if _local(node) != "mrow":
+            return None
+    return None
+
+
+def _drop_child(root: ET.Element, child: ET.Element) -> None:
+    for parent in root.iter():
+        if child in list(parent):
+            parent.remove(child)
+            return
+
+
+def record_tables(root: ET.Element) -> None:
+    """Read what the LaTeX converter put in the MathML and take it out, in place: the mark in the
+    first cell of an environment it rewrote to an `array` (`ALIGNMENT_MARK`: the rows of one
+    equation) and the width of a `\\multicolumn` cell (`SPAN_MARK`: its `columnspan`). Every
+    `mtable` gets `data-aligned-rows`, "true" or "false"."""
+    for table in root.iter():
+        if _local(table) != "mtable":
+            continue
+        aligned = False
+        for row in table:
+            for cell in row:
+                while (token := _first_token(cell)) is not None:
+                    text = token.text or ""
+                    if text == ALIGNMENT_MARK:
+                        aligned = True
+                    elif found := _SPAN_CELL.fullmatch(text):
+                        cell.set("columnspan", found.group(1))
+                        cell.set("columnalign", _ALIGNS[found.group(2)])
+                    else:
+                        break
+                    _drop_child(cell, token)
+        # An `array` the writer set up to align an equation (`a & = & b`) is its rows too: the
+        # one place the converter reads the content, once, for the one environment that has
+        # no name for it. A matrix (no `columnalign` on its cells) is never one.
+        if not aligned and _starts_with_relation(table):
+            aligned = any(cell.get("columnalign") for row in table for cell in row)
+        table.set(ALIGNED_ROWS, "true" if aligned else "false")
+    for parent in list(root.iter()):  # a `\\multicolumn` outside a table is just its content
+        for kid in list(parent):
+            if _local(kid) == "mtext" and _SPAN_CELL.fullmatch(kid.text or ""):
+                parent.remove(kid)
 
 
 def _has_nothing(cell: ET.Element) -> bool:
@@ -560,18 +627,43 @@ def _has_nothing(cell: ET.Element) -> bool:
     )
 
 
+_OPENERS = frozenset("([{|\u2016\u2223\u27e8")
+
+
+def _is_entry_table(table: ET.Element, before: ET.Element | None) -> bool:
+    """A table whose cells are entries, one by one: a matrix, an `array` of two columns or more,
+    a one-column `array` inside fences (a vector) and `cases`. An empty line in `gathered`, an
+    unfenced one-column `array` or an aligned environment is spacing."""
+    if table.get(ALIGNED_ROWS) == "true":
+        return False
+    if max((len(row) for row in table), default=0) >= 2:
+        return True
+    fenced = (
+        before is not None and _local(before) == "mo" and (before.text or "").strip() in _OPENERS
+    )
+    return fenced or not any(cell.get("columnalign") for row in table for cell in row)
+
+
 def mark_typed_empty_cells(root: ET.Element) -> None:
-    """Mark every empty cell the writer typed in a table (`1&&3`, a row `x&`) as an entry
+    """Mark every empty cell the writer typed in an entry table (`1&&3`, a row `x&`) as an entry
     (`TYPED_EMPTY_CELL`), in place. Only the LaTeX converter calls this: it knows the cell was
-    in the source. MathML from elsewhere has the marker only if it was written there, so a
-    book's spacing cells stay spacing. The cells of equation rows (`aligned`) are not marked."""
-    for table in root.iter():
-        if _local(table) != "mtable" or _is_alignment_table(table):
-            continue
-        for row in table:
-            for cell in row:
-                if _local(cell) == "mtd" and not (cell.text or "").strip() and _has_nothing(cell):
-                    cell.set(TYPED_EMPTY_CELL, "true")
+    in the source and what environment it is in (`record_tables`). MathML from elsewhere has
+    the marker only if it was written there, so a book's spacing cells stay spacing."""
+    for parent in root.iter():
+        kids = list(parent)
+        for index, table in enumerate(kids):
+            if _local(table) != "mtable" or not _is_entry_table(
+                table, kids[index - 1] if index else None
+            ):
+                continue
+            for row in table:
+                for cell in row:
+                    if (
+                        _local(cell) == "mtd"
+                        and not (cell.text or "").strip()
+                        and _has_nothing(cell)
+                    ):
+                        cell.set(TYPED_EMPTY_CELL, "true")
 
 
 def normal_form(root: ET.Element) -> None:
@@ -597,6 +689,11 @@ def normal_form(root: ET.Element) -> None:
             for token in node[-1].iter():
                 if _local(token) == "mi" and token.text and set(token.text) <= PRIMES:
                     token.tag = _as_operator(token)
-    table = _aligned_rows(root)
-    if table is not None:
-        table.set(ALIGNED_ROWS, "true")
+    whole = _whole_equation_table(root)
+    for table in root.iter():
+        if (
+            _local(table) == "mtable"
+            and ALIGNED_ROWS not in table.attrib
+            and _guess_aligned(table, whole)
+        ):
+            table.set(ALIGNED_ROWS, "true")

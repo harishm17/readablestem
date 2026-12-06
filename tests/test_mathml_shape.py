@@ -78,6 +78,21 @@ def _marked(mathml: str) -> list[bool]:
             lambda m: _marked(m) == [True],
         ),
         (
+            "a vector set right is entries, not rows",
+            r"\left(\begin{array}{r} 1 \\ \\ 3 \end{array}\right)",
+            lambda m: _marked(m) == [False] and m.count("data-typed-empty") == 1,
+        ),
+        (
+            "an empty line of gathered is spacing",
+            r"\begin{gathered} a \\ \\ b \end{gathered}",
+            lambda m: _marked(m) == [True] and "data-typed-empty" not in m,
+        ),
+        (
+            "the space after a row break is not content",
+            r"a \\[2pt] b",
+            lambda m: "2pt" not in m and "[" not in m,
+        ),
+        (
             "matrix is not rows",
             r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}",
             lambda m: _marked(m) == [False],

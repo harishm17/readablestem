@@ -69,8 +69,7 @@ from typing import Any
 import defusedxml
 import defusedxml.ElementTree as DET
 
-from readablestem.core.mathchars import RELATIONS
-from readablestem.core.mathml_intent import ALLOWED_INTENTS, TYPED_EMPTY_CELL
+from readablestem.core.mathml_intent import ALIGNED_ROWS, ALLOWED_INTENTS, TYPED_EMPTY_CELL
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.tex_functions import (
     FUNCTION_NAMES,
@@ -97,16 +96,19 @@ MAX_DEPTH = 64
 # 4: a bar before an absolute value in set braces is "such that"; a double bar with a script
 #    (`\\|A\\|_F`) is a norm; bars around a cross of two things that are not numbers keep
 #    "vertical bar".
-# 5: a name of two letters or more that the markup made an operator (`\\operatorname{..}`,
-#    `\\det`, and an `<mo>` of a source) is one name, so a name that is also a unit symbol
-#    (`eV`, `Hz`, `mol`, `Pa`, `rad`) after a number is read as the unit's words, and a name
-#    applied to an argument (`2\\min(a,b)`, `2\\mathrm{min}\\left(a,b\\right)`; decided on the
-#    MathML as given, `mathml_shape.applies_to_argument`) is never a unit; a sized null
-#    delimiter (`\\Big.`, `\\middle.`) is empty, as `\\left.` is, and says nothing; a single
-#    upright letter after a number (`2\\,\\mathrm{h}`), a space between units (`kg\\,m`) and `Pa`,
-#    `eV` after a whole number are units unless the rest of the row is chemistry; a cell the
-#    writer left empty (`data-typed-empty`) is "blank" in any table, book spacing is not said,
-#    and an augmented matrix says its bar.
+# 5: an upright word is one token (`\\mathrm{Hz}`, `\\text{min}`) and the speech runs the page's
+#    normal form on the MathML it is given (`mathml_shape.normal_form`), so stored, table and
+#    book MathML read as the page does; a name applied to an argument (`2\\min(a,b)`,
+#    `2\\mathrm{min}\\left(a,b\\right)`; `mathml_shape.applies_to_argument`) is never a unit, and
+#    `Pr` is the element where the chemistry reader reads its row as chemistry; a unit after a
+#    quantity is the unit, an element symbol that is a unit too (`C`, `K`, `Pa`) when a space
+#    follows the number (`2\\,\\mathrm{C}`) and the element when tight (`2\\mathrm{C}`); a row is
+#    chemistry only with evidence (`speech_chem.is_chem_row`), and "the concentration of" is
+#    decided once per expression; a sized null delimiter (`\\Big.`, `\\middle.`) says nothing; a
+#    cell the writer left empty in an entry table (`data-typed-empty`) is "blank", book
+#    spacing is not said; a table is aligned rows when the converter recorded it
+#    (`data-aligned-rows`); a determinant that is not square is a matrix; an augmented matrix
+#    says its bar, a ruled table does not.
 SPEECH_VERSION = 5
 
 
@@ -872,9 +874,11 @@ def _speak_menclose(node: ET.Element) -> list[str]:
     return [prefix, *_speak_children(node), "end enclosure"]
 
 
-def _starts_with_relation(cell: ET.Element) -> bool:
-    first = cell[0] if len(cell) else cell
-    return first.tag in {"mo", "mtext"} and _text_of(first) in RELATIONS
+def _aligned(table: ET.Element) -> bool:
+    """Is this table the rows of one equation? The converter recorded it from the environment it
+    rewrote (`ALIGNED_ROWS`), and `mathml_shape.normal_form` guesses it for MathML with no
+    record (a book's, one stored before the record), so the speech never decides it itself."""
+    return table.get(ALIGNED_ROWS) == "true"
 
 
 # What an empty cell of a matrix, a table or a case is said as: a listener counts the cells of a
@@ -974,13 +978,14 @@ def _speak_mtable(node: ET.Element) -> list[str]:
     (some cell starts with a relation) read as one line; matrix cells are comma-separated.
     """
     cells_by_row = _table_cells(node)
-    aligned = any(_starts_with_relation(c) for cells in cells_by_row for c in cells)
-    bars, where = _bars(node), _column_starts(node)
+    aligned = _aligned(node)
+    where = _column_starts(node)
     spoken_rows = []
     for filled in cells_by_row:
-        # A row of half-reaction cells with an arrow in a cell of its own reads as one row.
+        # A row of half-reaction cells with an arrow in a cell of its own reads as one row. A
+        # ruled or value table says its cells, not its lines: a bar is said inside a fenced matrix.
         row = speech_chem.row_parts(filled, _speak)
-        parts = row if row is not None else _lined_row_words(filled, bars, where)
+        parts = row if row is not None else _lined_row_words(filled, set(), where)
         spoken_rows.append((" " if aligned else ", ").join(p for p in parts if p))
     if len(spoken_rows) == 1:
         return [spoken_rows[0]] if spoken_rows[0] else []
@@ -999,18 +1004,32 @@ def _mo_text(node: ET.Element) -> str | None:
     return _text_of(node) if node.tag == "mo" else None
 
 
+def _drop_stray_separators(rows: list[list[ET.Element]]) -> list[list[ET.Element]]:
+    """The rows without the column or the row of nothing a stray separator left at the end
+    (`1&2&\\\\3&4&`): a trailing `&` is not an entry. A blank among entries stays."""
+    rows = [list(r) for r in rows]
+    while rows and len(rows[-1]) and not any(_filled(c) for c in rows[-1]) and len(rows) > 1:
+        rows.pop()
+    while rows and all(r and not _filled(r[-1]) and _span(r[-1]) == 1 for r in rows):
+        if max(_width(r) for r in rows) < 2:
+            break
+        for r in rows:
+            r.pop()
+    return rows
+
+
 def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     """ "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix" for a fenced table, or
     None when it is not a matrix (an aligned equation, or a single cell). An augmented matrix
     says its bar where the column changes; a determinant is square, so a column of spacing that
     was dropped is counted back."""
     cells_by_row = _table_cells(table)
-    if not cells_by_row or any(_starts_with_relation(c) for r in cells_by_row for c in r):
+    if not cells_by_row or _aligned(table):
         return None
-    every_cell = _table_cells(table, empty=True)
+    every_cell = _drop_stray_separators(_table_cells(table, empty=True))
     rows, columns = len(every_cell), max(_width(r) for r in every_cell)
     if fence in _BARS and columns != rows:
-        whole = _table_cells(table, empty=True, whole=True)
+        whole = _drop_stray_separators(_table_cells(table, empty=True, whole=True))
         if max(_width(r) for r in whole) == len(whole):
             every_cell, columns = whole, len(whole)
     if rows * columns < 2:
@@ -1022,7 +1041,8 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
         for k in range(1, len(r))
         for g in range(where[id(r[k - 1])][1], where[id(r[k])][0])
     )
-    kind = "determinant" if fence in _BARS else "matrix"
+    # A determinant is square; a pair of bars round a table that is not is a matrix.
+    kind = "determinant" if fence in _BARS and rows == columns else "matrix"
     if kind == "matrix" and columns == 1:
         kind = "column matrix"
     elif kind == "matrix" and rows == 1:

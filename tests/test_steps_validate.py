@@ -117,6 +117,9 @@ def test_every_allowed_command_converts_without_leftovers():
     for cmd in sorted(validate.TWO_ARG_COMMANDS):
         if "\\" in convert(f"\\{cmd}{{x}}{{y}}"):
             leftovers.append(cmd)
+    for cmd in sorted(validate.THREE_ARG_COMMANDS):
+        if "\\" in validate.safe_latex_to_mathml(f"\\{cmd}{{2}}{{c}}{{x}}"):  # rewritten first
+            leftovers.append(cmd)
     assert leftovers == []
 
 
