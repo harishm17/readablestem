@@ -539,6 +539,21 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     }
     same = over("AB", "AB")
     assert (same.level, same.why) == (stated.ORDER, stated.CHARS)
+    # A space is no element's, and what is outside every element (an artifact over unmarked
+    # text) is not told apart: neither stops the page being read, and the element keeps its own.
+    spaced = over("A B", "X Y")
+    assert (spaced.level, spaced.why) == (stated.TREE, "")
+
+    def outside(f):
+        return (
+            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AB) Tj ET EMC\n"
+            f"/Artifact BMC BT /{f} 11 Tf 72 600 Td (CD) Tj ET EMC\n"
+            f"BT /{f} 11 Tf 72.2 600 Td (CD) Tj ET\n"
+        )
+
+    unmarked = stated.read_page(_marked_page(outside, [("P", 0, "")]))
+    assert (unmarked.level, unmarked.why) == (stated.TREE, "")
+    assert [_text(unmarked, g) for g in unmarked.groups if g.standard == "P"] == ["AB"]
 
 
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():

@@ -63,10 +63,12 @@ evidence that cannot be satisfied two ways:
   second letter of a ligature, a space nothing painted or a clip's text, and takes the call of
   the character before it where the page has any;
 - a text call that paints ink on the page (not only spaces and zero-width characters, nor glyphs
-  wholly off the page, which the text layer drops) must be the call of some character, and a
-  character whose glyphs, at its origin, are of calls with different owners is one the page
-  cannot give to an owner: either fails with `CHARS`, so two overprinted lines of different
-  elements are never one element's;
+  wholly off the page, which the text layer drops) must be the call of some character (a glyph
+  the font does not map to text has none: `UNMAPPED`), and a character whose glyphs, at its
+  origin, are of calls with different owners, one of them an element, is one the page cannot
+  give to an owner (`CHARS`), so two overprinted lines of different elements are never one
+  element's; where none of the owners is an element, or the character is a space, it is no
+  element's and the page is read as before;
 - at the tree level every element MuPDF reports is an element of the file's tree (the same role
   name at the same place in its parent's `/K`) that no other chain also reaches, the structure
   calls are balanced, and every sequence that paints resolves through the `ParentTree` to an
@@ -140,9 +142,13 @@ CALLS = "calls"  # a drawing did not land on the path call it names, or two clai
 UNCLAIMED = "unclaimed"  # a path call that no drawing holds
 ALIGN = "align"  # the painting operators and MuPDF's calls are not the same list
 STACK = "stack"  # structure calls out of balance
-# A character no text call painted; a text call no character is of; or a character that two
-# calls with different owners both put at its place, so that the page cannot say whose it is.
+# A character no text call painted, or one that two calls with different owners, one of them an
+# element, both put at its place, so that the page cannot say whose it is (a character that is a
+# space, or that only what is outside every element claims, is no one's and is no failure).
 CHARS = "chars"
+# A text call paints ink and no character of the text layer is one of its glyphs: a glyph the font
+# does not map to text (it reads as U+FFFD), so the call is no one's.
+UNMAPPED = "unmapped"
 # The tree and what MuPDF reports of it disagree: an element MuPDF reports that the tree has not
 # at that place, or reaches by two chains. The census (400 course files) has two kinds, both of
 # files that break the standard: an element type that is neither standard nor in the `RoleMap`
@@ -1387,7 +1393,7 @@ def _conserve(page: pymupdf.Page, drawings: Sequence[dict], run: _Run) -> _Facts
         device.kinds[c] == _TEXT and not device.nested[c] and c not in pointed and c not in blank
         for c in range(total)
     ):
-        raise _Failed(CHARS)
+        raise _Failed(UNMAPPED)
     return _Facts(first, plain, char_calls)
 
 
@@ -1492,9 +1498,11 @@ def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
 
 
 def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
-    """The drawings and the characters by owner, where `owner(call)` names it. Raises
-    `_Failed(CHARS)` for a character that calls of different owners may have painted: the page
-    cannot say whose it is."""
+    """The drawings and the characters by owner, where `owner(call)` names it. A character that
+    calls of different owners may have painted belongs to none of them where no structure
+    element is one of the owners (what is outside every element, the artifact and the
+    unmarked, is not told apart there) or where it paints no ink (a space); where an element
+    is, the page cannot say whose it is, and `_Failed(CHARS)` is raised."""
     paths: dict[int, list[int]] = {}
     chars: dict[int, list[int]] = {}
     for index, call in enumerate(facts.drawing_call):
@@ -1503,6 +1511,8 @@ def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int,
         if calls is not None:
             owners = {owner(call) for call in calls}
             if len(owners) != 1:
+                if all(_blank(ord(c)) for c in facts.plain[ordinal][1]) or max(owners) < 0:
+                    continue
                 raise _Failed(CHARS)
             chars.setdefault(owners.pop(), []).append(ordinal)
     return paths, chars
