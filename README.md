@@ -153,7 +153,7 @@ deploy has to pass.
 | Command | What it does | Needs |
 |---|---|---|
 | `make check` | ruff and the offline test suite | nothing |
-| `make ci-local` | what CI runs, on Python 3.12 and 3.14 | nothing |
+| `make ci-local` | what CI's static and pytest jobs run (static on 3.12 and 3.14) | nothing |
 | `make reproduce` | checks every answer-key file against its manifest, checks that each committed report was scored against that data, shows the scorer's ceiling, and prints the committed numbers (read from file, not re-run) | a few seconds; no key, no network |
 | `make reproduce-rerun` | also re-runs the two tasks that call no model (headings and tables) and compares them with the committed reports | network on the first run, Chromium, two font packages ([docs/development.md](docs/development.md)) |
 | `make proof` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network; at the tag `proof-heldout-2026-10` ([docs/proof.md](docs/proof.md)) |

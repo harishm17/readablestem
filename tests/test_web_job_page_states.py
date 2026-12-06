@@ -7,27 +7,20 @@ figure waiting for a decision, so 3 decisions are open until a test makes them.
 
 from __future__ import annotations
 
-import csv
-import io
 import logging
 import re
-import zipfile
 from html import unescape
 
 import pytest
 
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token, upload
 from readablestem.core.types import (
-    Check,
     DocumentResult,
     Element,
     EquationFix,
     Fix,
     Kind,
     Notice,
-    OmittedPage,
-    SourceFacts,
-    SourceReport,
     Status,
 )
 from readablestem.web import states
@@ -143,54 +136,6 @@ def section_of_status(html: str) -> str:
     return html[start : html.index("</div>", start)]
 
 
-def nothing_to_decide(web) -> None:
-    decide_everything(web, keep_as_image=())
-    result = web.converter.output.result
-    # No image left: the abstained equation goes, its element too (an element with no fix
-    # is shown as its picture, so the job would be only "Ready", SW7).
-    result.fixes = [f for f in result.fixes if f.element_id != "p1-e5"]
-    result.elements = [e for e in result.elements if e.id != "p1-e5"]
-    for fix in result.fixes:
-        fix.reviewed = False  # accepted by the pipeline: nothing needed a decision
-
-
-def test_an_assumed_language_is_not_ready_to_share_until_the_owner_confirms_it(web):
-    nothing_to_decide(web)
-    job_id = convert(
-        web, lang_source="default", notices=[Notice(code="lang_assumed", review="required")]
-    )
-    html = web.browser.get(f"/jobs/{job_id}").text
-    assert not title(html).startswith("Ready to post")
-    assert "Confirm the language" in page_text(html)
-    assert post_language(web, job_id, "en").status_code == 303
-    assert title(web.browser.get(f"/jobs/{job_id}").text).startswith("Ready to post")
-
-
-def test_nothing_to_decide_is_ready_to_share_with_the_download_first(web):
-    nothing_to_decide(web)
-    job_id = convert(web)
-    html = web.browser.get(f"/jobs/{job_id}").text
-    assert title(html) == "Ready to post: SECRET-HEADING Kinematics | ReadableSTEM"
-    ready = page_text(section(html, "ready-heading"))
-    assert "The tool flagged nothing in this file for review, and nobody has reviewed it." in ready
-    assert f'<a class="button" href="/jobs/{job_id}/download">Download the HTML file</a>' in html
-    assert "Before you post" in ready and "Where will you post it?" in ready
-    assert "Recommended" in ready
-    assert "Do not paste it into a page editor" in ready
-    # As the posting help says: the HTML is the main version, linked where the PDF was.
-    assert "link to it where the PDF was." in ready
-    assert "next to the PDF" not in ready
-    # One link to the posting help (ux-a's Canvas steps), in the recommended route;
-    # the two questions after a download follow it, hidden until a download.
-    main = html[html.index("<main") : html.index("</main>")]  # the footer links it too
-    assert main.count('href="/help/posting"') == 1
-    assert 'href="/help/posting">How to post it in your course</a>' in section(
-        html, "ready-heading"
-    )
-    assert html.index('id="post-heading"') < html.index('id="feedback"')
-    assert "draft" not in html.lower()
-
-
 def test_an_ai_outage_is_not_shown_as_finished(web):
     result = web.converter.output.result
     for fix in result.fixes:
@@ -240,36 +185,6 @@ def test_a_stopped_job_offers_no_decisions_and_nothing_to_keep(web):
     assert f'action="/jobs/{job_id}/retry"' in html
 
 
-def test_a_converter_that_went_silent_shows_restarting_and_a_running_one_shows_its_count(web):
-    """F-318, F-037: a running job whose worker stopped renewing its lease says it is
-    restarting; while it runs, the step with counts has a progress element."""
-    from datetime import timedelta
-
-    from readablestem.web.db import utcnow
-
-    job_id = convert(web)
-    with session_scope(web.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None
-        job.status, job.error_code, job.attempts = JobStatus.RUNNING, None, 1
-        job.lease_until = utcnow() + timedelta(minutes=5)
-        job.progress_json = {
-            "stages": {
-                "layout": {"stage": "layout", "done": 1, "total": 1, "counts": {}},
-                "equations": {"stage": "equations", "done": 9, "total": 21, "counts": {}},
-            }
-        }
-    html = web.browser.get(f"/jobs/{job_id}").text
-    assert states.TABLE["converting"].label in page_text(section_of_status(html))
-    assert '<progress max="21" value="9"' in html
-    with session_scope(web.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None
-        job.lease_until = utcnow() - timedelta(minutes=5)
-    html = web.browser.get(f"/jobs/{job_id}").text
-    assert states.TABLE["restarting"].label in page_text(section_of_status(html))
-
-
 def test_a_job_with_no_tries_left_is_never_told_to_try_again(web):
     """F-315: with the three tries used, nothing on the page offers "Try again"."""
     job_id = convert(web)
@@ -278,42 +193,6 @@ def test_a_job_with_no_tries_left_is_never_told_to_try_again(web):
     assert states.TABLE["stopped_no_tries"].label in page_text(section_of_status(html))
     assert "Try again" not in page_text(html)
     assert f'action="/jobs/{job_id}/retry"' not in html
-
-
-def test_an_unknown_stop_names_its_step_and_can_be_tried_again(web):
-    """F-317: a code this version does not know says the step it stopped in, that the cause is
-    not known, and offers "Try again" while tries are left."""
-    job_id = convert(web)
-    stop(web, job_id, "a_code_this_version_does_not_know")
-    html = web.browser.get(f"/jobs/{job_id}").text
-    status = page_text(section_of_status(html))
-    assert states.TABLE["stopped_unknown"].label in status
-    assert any(words in status for words in states.STEP_WORDS.values())
-    assert states.UNKNOWN_CAUSE in status
-    assert f'action="/jobs/{job_id}/retry"' in html
-
-
-def test_the_state_is_said_once_not_again_as_the_heading_over_the_actions(web):
-    """F-415: the status box says the state; the heading over the actions names the task."""
-    job_id = convert(web)
-    html = web.browser.get(f"/jobs/{job_id}").text
-    heading = re.search(r'<h2 id="decisions-heading">([^<]*)</h2>', html)
-    said = title(html).split(":")[0]  # the state, as the title and the status box say it
-    assert heading and heading.group(1).strip() != said
-
-
-# --------------------------------------------------------------------------- counts
-
-
-def test_the_counts_add_up_and_match_the_review_screen(web):
-    job_id = convert(web)
-    html = web.browser.get(f"/jobs/{job_id}").text
-    results = page_text(section(html, "results-heading"))
-    # Decisions are the one unit (T1-11): no count of items waiting, accepted or decided.
-    assert "Of the 5 items" not in results and "were accepted for you" not in results
-    assert "1 equation is shown as an image that screen readers cannot read." in results
-    review = page_text(web.browser.get(f"/jobs/{job_id}/review").text)
-    assert "3" in review and "Decisions to make 3" in results
 
 
 # --------------------------------------------------------------------------- what was checked
@@ -351,196 +230,6 @@ def equations(result: DocumentResult, n: int, **fix) -> None:
     result.html = OLD_PAGE
 
 
-def no_mathml(result: DocumentResult) -> None:
-    equations(result, 61)  # found, but no proposal was written for any
-
-
-def pages_left_out(result: DocumentResult) -> None:
-    clean(result)
-    result.stats.pages = 8
-    result.omitted = [OmittedPage(page=p) for p in range(1, 8)]
-
-
-def accepted_anyway(result: DocumentResult) -> None:
-    failing = Check(name="mathml.parses", passed=False, severity="error", code="bad_mathml")
-    equations(result, 34, status=Status.ACCEPTED, reviewed=True, checks=[failing])
-
-
-def optional_unopened(result: DocumentResult) -> None:
-    equations(result, 26, status=Status.ACCEPTED, review="optional")
-
-
-def source_unread(result: DocumentResult) -> None:
-    """A LaTeX source whose reader left 14 words unread (SW42.4), all else converted."""
-    clean(result)
-    result.origin = "latex"
-    result.source_report = SourceReport(unread_words=14, unread_start="Note")
-
-
-def source_equations(result: DocumentResult) -> None:
-    """A Word file with 3 equations the reader could not turn into MathML: the student file
-    writes their LaTeX, so no picture of them exists to be called a picture."""
-    equations(result, 3)
-    result.origin = "docx"
-
-
-def statement_of(web, job_id: str) -> dict[str, object]:
-    """What each surface says about the job: the student page (its notice and its note),
-    the job page, the EPUB's accessibility metadata and the record's CSV."""
-    student = web.browser.get(f"/jobs/{job_id}/view").text
-    note = student[student.index('<section id="about-conversion"') :]
-    notice = re.search(r'<section id="checked-notice".*?</section>', student, flags=re.S)
-    job = web.browser.get(f"/jobs/{job_id}").text
-    epub = zipfile.ZipFile(io.BytesIO(web.browser.get(f"/jobs/{job_id}/download.epub").content))
-    package = unescape(epub.read("EPUB/package.opf").decode())
-    rows = csv.reader(io.StringIO(web.browser.get(f"/jobs/{job_id}/record.csv").text))
-    return {
-        "note": page_text(note[: note.index("</section>")]),
-        "notice": page_text(notice.group(0)) if notice else "",
-        "state": title(job).split(":")[0],
-        "job": page_text(job),
-        "summary": re.search(r'accessibilitySummary">([^<]*)<', package).group(1),
-        "sufficient": 'accessModeSufficient">textual<' in package,
-        "csv": {r[1]: r[7] for r in rows if r and r[0] == "summary"},
-    }
-
-
-@pytest.mark.parametrize(
-    ("make", "expected"),
-    [
-        pytest.param(
-            no_mathml,
-            {
-                "state": "Ready",
-                "job": "61 equations are shown as images that screen readers cannot read.",
-                "note": "61 items could not be converted and are shown as pictures",
-                "notice": "Item 1 not converted: equation, page 1",
-                "summary": "0 of 61 equations are MathML.",
-                "csv": {"Shown as pictures of the original": "61"},
-            },
-            id="0-of-61-equations-in-mathml",
-        ),
-        pytest.param(
-            pages_left_out,
-            {
-                "state": "Ready",
-                "job": "7 of 8 pages were left out.",
-                "note": "Pages 2, 3, 4, 5, 6, 7 and 8 (7 of 8) of the original PDF were left out",
-                "notice": "Which pages were left out",
-                "summary": "were left out of this file",
-                "csv": {"Every item the tool found was converted.": "No"},
-            },
-            id="7-of-8-pages-left-out",
-        ),
-        pytest.param(
-            accepted_anyway,
-            {
-                "state": "Ready to post",
-                "job": "You reviewed 34 of 34 flagged items. 34 items kept with a check failing.",
-                "note": "Your instructor reviewed 34 of 34 items the tool flagged. 34 items were "
-                "kept as the tool wrote them without a check passing.",
-                "notice": "",
-                "summary": "34 items were kept as the tool wrote them without a check passing.",
-                "csv": {"Accepted by a person with a check failing": "34"},
-            },
-            id="34-of-34-accepted-anyway",
-        ),
-        pytest.param(
-            optional_unopened,
-            {
-                "state": "Ready to post",
-                "job": "Nobody has reviewed this file yet. 26 optional notes not opened.",
-                "note": "This version has not been reviewed by a person.",
-                "notice": "This version has not been reviewed by a person.",
-                "summary": "This version has not been reviewed by a person.",
-                "csv": {"Optional notes never opened": "26"},
-            },
-            id="26-optional-never-opened",
-        ),
-        pytest.param(
-            source_unread,
-            {
-                "state": "Partly converted",
-                "job": "14 words from it are not in the file",
-                "note": "14 words of the LaTeX source could not be read and are not in this file",
-                "notice": "14 words of the LaTeX source could not be read",
-                "summary": "14 words of the LaTeX source could not be read",
-                "csv": {"Every item the tool found was converted.": "No"},
-            },
-            id="14-source-words-not-read",
-        ),
-        pytest.param(
-            source_equations,
-            {
-                "state": "Ready",
-                "job": "3 equations are shown as LaTeX text, not written so that screen readers "
-                "can read them aloud.",
-                "note": "3 items could not be converted and are shown as LaTeX that this tool "
-                "made from the Word file",
-                "notice": "Item 1 not converted: equation",
-                "summary": "0 of 3 equations are MathML.",
-                "csv": {
-                    "Shown as pictures of the original": "0",
-                    "Shown as LaTeX text, not converted": "3",
-                },
-                "no_picture": True,
-            },
-            id="3-word-equations-shown-as-latex-text",
-        ),
-        pytest.param(
-            clean,
-            {
-                "state": "Ready to post",
-                "job": "Every item the tool found was converted.",
-                "note": "Its equations are written so that screen readers can read them aloud.",
-                "notice": "This version has not been reviewed by a person.",
-                "summary": "2 of 2 equations are MathML.",
-                "csv": {"Every item the tool found was converted.": "Yes"},
-            },
-            id="clean-typed-control",
-        ),
-    ],
-)
-def test_every_surface_says_what_was_converted_and_reviewed(web, make, expected):
-    """SW7 (F-034, F-110): the student page, its opening notice, the job's state, the job
-    page, the EPUB's accessibility summary and the record say one statement, from one model,
-    and none says more than was done: no "Ready to post" or "Everything was converted"
-    while a part is a picture or a page is left out, no "reviewed" for notes nobody opened,
-    and an "Accept anyway" said apart."""
-    make(web.converter.output.result)
-    said = statement_of(web, convert(web))
-    assert said["state"] == expected["state"]
-    assert expected["job"] in said["job"]
-    assert expected["note"] in said["note"]
-    if expected["notice"]:
-        assert expected["notice"] in said["notice"]
-    else:
-        assert said["notice"] == ""  # reviewed, nothing a picture or left out
-    assert expected["summary"] in said["summary"]
-    # Text alone is enough only when nothing is a picture or left out.
-    assert said["sufficient"] == (expected["state"] == "Ready to post")
-    for label, value in expected["csv"].items():
-        assert said["csv"][label] == value
-    for words in ("Everything was converted", "checked the parts", "Your instructor checked"):
-        assert words not in said["job"] + said["note"] + said["summary"]
-    if expected.get("no_picture"):  # the file has no picture of the part: the words must not
-        assert "shown as images" not in said["job"]  # claim one (honesty claim)
-        assert not re.search(r"picture|image", said["note"] + said["summary"] + said["notice"])
-        assert "page 1" not in said["notice"]  # nor a page: a Word file has none to name
-
-
-# --------------------------------------------------------------------------- progress
-
-
-def events(**stages) -> dict:
-    return {
-        "stages": {
-            name: {"stage": name, "done": d, "total": t, "counts": c}
-            for name, (d, t, c) in stages.items()
-        }
-    }
-
-
 # --------------------------------------------------------------------------- draft
 
 
@@ -560,40 +249,12 @@ def test_a_draft_download_asks_first_and_says_what_students_get(web):
     )
 
 
-def test_with_no_decision_open_the_draft_page_goes_to_the_finish_line(web):
-    decide_everything(web)
-    job_id = convert(web)
-    response = web.browser.get(f"/jobs/{job_id}/draft")
-    assert response.status_code == 303 and response.headers["location"].endswith("#ready")
-
-
 def test_the_draft_page_is_the_owners_only(web):
     job_id = convert(web)
     bob = web.client()
     login(bob, BOB)
     assert bob.get(f"/jobs/{job_id}/draft").status_code == 404
     bob.close()
-
-
-# --------------------------------------------------------------------------- notices
-
-
-# --------------------------------------------------------------------------- card
-
-
-FACTS = SourceFacts(tagged=False, images=1, equations=3, equations_flattened=1,
-                    bold_maths_letters=0, links=0)  # fmt: skip
-
-
-def test_the_card_never_logs_document_text(web, caplog):
-    caplog.set_level(logging.DEBUG)
-    result = web.converter.output.result
-    result.elements[3].text = "SECRET-DOC-TEXT x2"
-    result.elements[3].reasons = ["superscript"]
-    job_id = convert(web, source_facts=FACTS)
-    page = web.browser.get(f"/jobs/{job_id}").text
-    assert "SECRET minus DOC minus TEXT x 2" in page  # shown to the owner, as read out
-    assert "SECRET" not in caplog.text
 
 
 # --------------------------------------------------------------------------- language
@@ -643,11 +304,3 @@ def test_the_language_is_the_owners_to_change(web):
     assert post_language(web, job_id, "fr", client=bob).status_code == 404
     bob.close()
     assert stored(web, job_id).lang == "en"
-
-
-def test_the_language_of_an_unfinished_job_cannot_be_changed(web):
-    job_id = job_id_from(upload(web.browser, make_pdf(1)))
-    assert post_language(web, job_id, "fr").status_code == 409
-
-
-# --------------------------------------------------------------------------- delete

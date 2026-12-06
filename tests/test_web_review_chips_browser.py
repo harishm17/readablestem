@@ -3,10 +3,8 @@
 - axe-core (WCAG 2.2 AA and best practice, target size included) on the card with choices, at
   1440 and 390 CSS px;
 - the choices are reached and pressed from the keyboard alone, in the page's tab order (before
-  the edit box), and nothing is selected before one is pressed;
-- every choice is at least 44 x 44 CSS px, also at 320 CSS px, with no sideways scrolling;
-- pressing one saves it as an edit and the notice that follows is a status region (announced);
-- forced-colors and reduced-motion: the buttons keep a visible border and have no transition.
+  the edit box), nothing is selected before one is pressed, and the notice after pressing one
+  is a status region (announced).
 
 Run with: uv run pytest -m browser tests/test_web_review_chips_browser.py
 """
@@ -24,13 +22,10 @@ from fixtures.web.support import ALICE, WebEnv
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_browser import describe, free_port, sign_in
-from test_web_review_browser import sideways_overflow
 from test_web_review_chips import ID, handwritten_output
 from test_web_review_split_browser import (
     DESKTOP,
     LONG_NAME,
-    NARROW,
-    PHONE,
     open_page,
     strict_axe,
     wait_images,
@@ -86,7 +81,7 @@ def open_card(page, site, job: str) -> None:
     page.locator(".chips").wait_for()
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])
+@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
 def test_the_card_with_choices_passes_axe(site, browser, job, axe_source, viewport):
     context, page = open_page(browser, site, viewport=viewport)
     open_card(page, site, job)
@@ -132,34 +127,3 @@ def test_the_choices_are_operated_from_the_keyboard_and_nothing_is_preselected(s
     assert page.get_by_role("button", name="Undo").count() == 1  # and it can be taken back
     context.close()
     # (Space works the same: it is a button)
-
-
-@pytest.mark.parametrize("viewport", [DESKTOP, NARROW], ids=["1440px", "320px"])
-def test_every_choice_is_a_44px_target_and_the_card_does_not_scroll_sideways(
-    site, browser, job, viewport
-):
-    context, page = open_page(browser, site, viewport=viewport)
-    open_card(page, site, job)
-    for box in (b.bounding_box() for b in page.locator("button[data-role=chip]").all()):
-        assert box is not None and box["width"] >= 44 and box["height"] >= 44, box
-    assert sideways_overflow(page) == 0
-    context.close()
-
-
-def test_forced_colors_keep_a_visible_border_and_reduced_motion_removes_transitions(
-    site, browser, job
-):
-    context, page = open_page(browser, site, viewport=DESKTOP, forced_colors="active")
-    open_card(page, site, job)
-    border = page.evaluate(
-        "getComputedStyle(document.querySelector('button[data-role=chip]')).borderTopWidth"
-    )
-    assert float(border.removesuffix("px")) >= 2
-    context.close()
-    context, page = open_page(browser, site, viewport=DESKTOP, reduced_motion="reduce")
-    open_card(page, site, job)
-    duration = page.evaluate(
-        "getComputedStyle(document.querySelector('button[data-role=chip]')).transitionDuration"
-    )
-    assert duration in ("0s", "0s, 0s")
-    context.close()

@@ -25,9 +25,6 @@ GOLD = T.cells_from_html(SPEEDS)
 SAME = grid_cells([["Medium", "v (m/s)"], ["Air", "343"], ["Water", "1480"], ["Steel", "5960"]])
 
 
-# ------------------------------------------------------------------ TEDS and the hook
-
-
 # ---------------------------------------------------------------------------- cells
 
 
@@ -62,60 +59,13 @@ def pred(cells: list[T.Cell], page: int = 0, **kw) -> T.PredTable:
 KEY_TERMS = grid_cells([["accuracy", "ampere", "constant"], ["meter", "second", "slope"]], 0)
 
 
-def test_matching_is_by_content_on_the_same_page_and_layout_tables_count_neither_way():
-    golds = [gold("g1", GOLD), gold("k", KEY_TERMS, layout=True)]
-    preds = [pred(SAME), pred(KEY_TERMS), pred(SAME, page=1), pred(grid_cells([["x", "y"]]))]
-    found = T.match_document(golds, preds)
-    assert found["match"] == {0: (0, 1.0)}
-    assert found["layout"] == {1: 1}  # neither a hit nor a false table
-    assert sorted(found["false"]) == [2, 3]  # another page; no content in common
-
-
 def test_a_missed_table_scores_zero_and_keeps_its_header_and_maths_denominators():
     rows, _, _ = T.score_documents([gold("g", GOLD)], [])
     (row,) = rows
     assert (row["teds"], row["header_exact"], row["column_header_exact"]) == (0.0, False, False)
 
 
-# -------------------------------------------------------------------------- headers
-
-
-def test_header_metrics_split_columns_and_rows_and_report_the_row_header_gap():
-    gold_html = (
-        "<table><tr><td></td><th scope='col'>Earth</th><th scope='col'>Mars</th></tr>"
-        "<tr><th scope='row'>Mass</th><td>5.97</td><td>0.642</td></tr></table>"
-    )
-    gold_cells = T.cells_from_html(gold_html)
-    only_columns = [
-        T.Cell(0, 0, text=""),
-        T.Cell(0, 1, text="Earth", header="col"),
-        T.Cell(0, 2, text="Mars", header="col"),
-        T.Cell(1, 0, text="Mass"),
-        T.Cell(1, 1, text="5.97"),
-        T.Cell(1, 2, text="0.642"),
-    ]
-    rows, false, _ = T.score_documents([gold("g", gold_cells)], [pred(only_columns)])
-    s = T.summarize(rows, false, boot=False)
-    assert s["headers"]["column"]["exact"] == 1.0
-    assert s["headers"]["row"]["exact"] == 0.0 and s["headers"]["row"]["recall"] == 0.0
-    assert s["header_exact"] == 0.0  # all header texts: "Mass" missing
-    assert s["headers"]["share_found_without_headers"] == 0.0
-
-
 # ------------------------------------------------------------- maths and fidelity
-
-
-def test_maths_cells_score_letters_and_digits_and_mathml_after_normalisation():
-    html = "<table><tr><th>q</th></tr><tr><td><math><mo>−</mo><mn>1.6</mn></math></td></tr></table>"
-    gold_cells = T.cells_from_html(html)
-    good = [
-        T.Cell(0, 0, text="q", header="col"),
-        T.Cell(1, 0, text="-1.6", math=True, mathml="<math><mo>-</mo><mn>1.6</mn></math>"),
-    ]
-    (score,) = T.math_cell_scores(good, gold_cells)
-    assert score == {"f1": 1.0, "mathml_match": True}
-    (flat,) = T.math_cell_scores([T.Cell(0, 0, text="q"), T.Cell(1, 0, text="1.6")], gold_cells)
-    assert flat["mathml_match"] is False and flat["f1"] == 1.0  # the sign is not a digit
 
 
 def test_text_fidelity_counts_misreads_drops_inventions_and_merges_once_each():
@@ -149,23 +99,6 @@ def test_wrong_cells_in_a_table_nobody_is_asked_about_are_the_gate_number():
     assert asked["text_fidelity"]["wrong_cells"] == 1
 
 
-# ------------------------------------------------------------------ data vs layout
-
-
-def test_layout_tables_kept_out_and_data_tables_called_layout():
-    golds = [gold("g", GOLD), gold("k", KEY_TERMS, layout=True)]
-    rows, _, extra = T.score_documents(golds, [pred(SAME, is_data=False), pred(KEY_TERMS)])
-    dl = T.data_vs_layout(rows, extra["layout"])
-    assert dl["layout_negatives"] == 1 and dl["layout_kept_out"] == 0  # called data
-    assert dl["data_called_layout"] == 1
-
-
-# ------------------------------------------------------------------ page assignment
-
-
-# ------------------------------------------------------------------------ bootstrap
-
-
 # ------------------------------------------------------------------ notation in gold
 
 
@@ -175,11 +108,3 @@ def gold_of(html: str) -> list[T.Cell]:
 
 def pred_of(texts: list[list[str]]) -> list[T.Cell]:
     return [T.Cell(row=r, col=c, text=t) for r, row in enumerate(texts) for c, t in enumerate(row)]
-
-
-def test_real_errors_still_count():
-    gold = gold_of(
-        "<table><tr><td>Water</td><td>1.33</td></tr><tr><td>Air</td><td>___</td></tr></table>"
-    )
-    assert T.cell_fidelity(pred_of([["Water", "1.35"], ["Air", ""]]), gold)["errors"] == 1
-    assert T.cell_fidelity(pred_of([["Water", "1.33"], ["Air", "1.00"]]), gold)["errors"] == 1

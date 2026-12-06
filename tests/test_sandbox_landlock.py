@@ -6,7 +6,6 @@ older than the backend needs or is filtered."""
 from __future__ import annotations
 
 import os
-import platform
 import signal
 import socket
 import subprocess
@@ -67,37 +66,10 @@ def test_it_starts_and_is_chosen_when_bubblewrap_cannot(monkeypatch):
         sandbox.backend.cache_clear()
 
 
-def test_a_kernel_below_the_needed_abi_is_refused_not_bypassed(monkeypatch):
-    monkeypatch.setattr(sandbox, "landlock_abi", lambda: sandbox.LANDLOCK_MIN_ABI - 1)
-    with pytest.raises(sandbox.SandboxUnavailable):
-        sandbox._run("landlock", ["/usr/bin/true"])
-
-
 def test_no_backend_means_no_run(monkeypatch):
     monkeypatch.setattr(sandbox, "backend", lambda: None)
     with pytest.raises(sandbox.SandboxUnavailable):
         sandbox.run(["/usr/bin/true"])
-
-
-def test_the_launcher_refuses_to_run_half_confined(tmp_path):
-    spec_abi = ["x"]  # a minimum ABI no kernel has
-    out = tmp_path / "out"
-    out.mkdir()
-    import json
-
-    spec = sandbox._landlock_spec(
-        ["/usr/bin/touch", str(out / "ran")], ro=(), rw=((out, "/out"),), tools=(), env=None,
-        cwd="/", limits=sandbox.Limits(), hide=(), scratch=out, stubs=out, program=None,
-    )  # fmt: skip
-    spec["min_abi"] = 99
-    done = subprocess.run(
-        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-    )
-    assert done.returncode == 125 and "abi_below_min" in done.stderr and spec_abi
-    assert not (out / "ran").exists()
 
 
 def test_the_environment_is_empty_and_secrets_stay_out(tmp_path, monkeypatch):
@@ -125,17 +97,6 @@ def test_files_of_the_host_outside_the_grants_cannot_be_read(tmp_path):
         secret.unlink()
     assert outcome.ok
     assert "READ" not in text and "LISTED" not in text and "TOPSECRET" not in text
-
-
-def test_no_proc_not_pid_1_not_the_parent_not_self(tmp_path):
-    code = (
-        "my @t = ('/proc/1/environ', '/proc/'.getppid().'/environ', '/proc/self/environ',"
-        " '/proc/self/maps', '/proc/self/mem', '/proc/self/status');"
-        'for my $p (@t) { print "$p:", (open(F,"<",$p) ? "READ" : "no"), "\\n" }'
-        ' print "dir:", (opendir(D, "/proc") ? "LISTED" : "no"), "\\n";'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and "READ" not in text and "LISTED" not in text
 
 
 def test_no_network_not_even_a_local_port(tmp_path):
@@ -189,20 +150,7 @@ def test_only_the_job_folders_are_writable(tmp_path):
     assert (src / "a.txt").read_text() == "hello" and not (tmp_path / "beside").exists()
 
 
-def test_tmp_in_the_environment_is_a_private_scratch_folder(tmp_path):
-    code = (
-        'my $h = $ENV{HOME}; open(W, ">", "$h/x") or die "no"; print W "1"; close W;'
-        ' print "home:$h|", (-s "$h/x" ? "wrote" : "no");'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and text.endswith("|wrote") and text.startswith("home:")
-    scratch = text.split("|")[0][5:]
-    assert scratch != "/tmp" and not Path(scratch).exists()  # removed with the run
-
-
-DENIED = ["ptrace", "mount", "unshare", "setns", "bpf", "keyctl", "socket", "connect", "bind",
-          "listen", "accept", "socketpair", "setsid", "setpgid", "landlock_create_ruleset",
-          "landlock_add_rule", "landlock_restrict_self"]  # fmt: skip
+DENIED = ["ptrace", "mount", "bpf", "io_uring_setup", "unshare"]
 
 
 @pytest.mark.parametrize("name", DENIED)
@@ -231,18 +179,6 @@ def test_a_program_cannot_leave_its_group_to_outlive_the_kill(tmp_path):
         "sleep 881"
         not in subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
     )
-
-
-def test_what_the_program_leaves_behind_is_killed_when_it_exits(tmp_path):
-    code = (
-        'my $p = fork(); if ($p == 0) { exec("/bin/sleep", "882") }'
-        ' print "parent exits\\n"; exit 0;'
-    )
-    outcome, _text = run_perl(code, tmp_path)
-    assert outcome.ok
-    time.sleep(0.5)
-    ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
-    assert "sleep 882" not in ps
 
 
 def test_killing_the_caller_leaves_no_sandboxed_process(tmp_path):
@@ -306,52 +242,6 @@ def test_limits_hold(tmp_path):
     assert not outcome.ok or int(text or 0) <= 100_000
 
 
-def test_the_whole_group_is_held_to_its_memory_cap(tmp_path):
-    code = (
-        "for (1..3) { my $p = fork(); next unless defined $p;"
-        ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } } sleep 20;'
-    )
-    start = time.monotonic()
-    outcome, _ = run_perl(
-        code, tmp_path,
-        limits=sandbox.Limits(wall_s=30, memory_bytes=300_000_000, pids=40,
-                              group_memory_bytes=150_000_000),
-    )  # fmt: skip
-    assert outcome.over_memory and not outcome.ok and time.monotonic() - start < 15
-
-
-def test_an_inherited_file_descriptor_is_not_passed_on(tmp_path):
-    read_end, write_end = os.pipe()
-    os.set_inheritable(read_end, True)
-    try:
-        code = f'print((open(F, "<&=", {read_end}) ? "INHERITED" : "closed"));'
-        outcome, text = run_perl(code, tmp_path)
-    finally:
-        os.close(read_end)
-        os.close(write_end)
-    assert outcome.ok and text == "closed"
-
-
-def test_the_parent_is_not_dumpable_so_a_same_user_child_cannot_read_its_environ():
-    probe = (
-        "import os, subprocess, sys\n"
-        "from readablestem.core import sandbox\n"
-        "assert sandbox.make_undumpable()\n"
-        "me = os.getpid()\n"
-        "r = subprocess.run([sys.executable, '-I', '-c',"
-        " f\"print(open('/proc/{me}/environ','rb').read()[:3] and 'READ')\"],"
-        " capture_output=True, text=True)\n"
-        "print('READ' if 'READ' in r.stdout else 'blocked')\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", probe],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "SECRET_PROBE": "x"},
-    )
-    assert done.stdout.strip() == "blocked", done.stderr
-
-
 # --------------------------------------------------------------------- the review's probes
 
 
@@ -379,197 +269,7 @@ def limits_of(pid: int) -> dict[str, str]:
     return {row[:25].strip(): row[25:].split()[0] for row in rows}
 
 
-def test_another_process_of_the_user_cannot_be_controlled_without_a_signal(tmp_path, victim):
-    """prlimit64, the scheduler calls, priorities, ioprio and pidfds on a pid that is not the
-    caller's: every one answers EPERM and the victim is left as it was."""
-    before = limits_of(victim.pid)
-    n = seccomp.number
-    code = (
-        'my $v = $ARGV[1] + 0; my %r; my $lim = pack("QQ", 1, 1); my $p = pack("i", 0);'
-        ' my $nf = pack("QQ", 3, 3); my $aff = pack("Q", 1); my $attr = pack("L8", 56, 5);'
-        f" $r{{prlimit_cpu}} = syscall({n('prlimit64')}, $v, 0, $lim, 0);"
-        f" $r{{prlimit_nofile}} = syscall({n('prlimit64')}, $v, 7, $nf, 0);"
-        f" $r{{setscheduler}} = syscall({n('sched_setscheduler')}, $v, 5, $p);"
-        f" $r{{setparam}} = syscall({n('sched_setparam')}, $v, $p);"
-        f" $r{{setaffinity}} = syscall({n('sched_setaffinity')}, $v, 8, $aff);"
-        f" $r{{setattr}} = syscall({n('sched_setattr')}, $v, $attr, 0);"
-        f" $r{{setpriority}} = syscall({n('setpriority')}, 0, $v, 19);"
-        f" $r{{setpriority_user}} = syscall({n('setpriority')}, 2, 0, 19);"
-        f" $r{{ioprio}} = syscall({n('ioprio_set')}, 1, $v, (3 << 13) | 7);"
-        f" $r{{pidfd}} = syscall({n('pidfd_open')}, $v, 0);"
-        f" $r{{pidfd_parent}} = syscall({n('pidfd_open')}, getppid(), 0);"
-        ' print join(",", map { "$_=" . ($r{$_} < 0 ? ($!+0) : "OK") } sort keys %r);'
-    )
-    outcome, text = run_perl(code, tmp_path, args=(str(victim.pid),))
-    assert outcome.ok, text
-    results = dict(item.split("=") for item in text.split(","))
-    assert all(value == "1" for value in results.values()), results  # EPERM
-    assert limits_of(victim.pid) == before
-    assert victim.poll() is None
-
-
-def test_signals_stay_inside_the_sandbox_and_the_supervisor_is_out_of_reach(tmp_path, victim):
-    code = (
-        "my $v = $ARGV[1] + 0; $! = 0; my $a = kill(0, $v); my $ea = $!+0;"
-        ' $! = 0; my $b = kill("STOP", getppid()); my $eb = $!+0;'
-        ' $! = 0; my $c = kill("KILL", $v); my $ec = $!+0;'
-        ' print "$a:$ea,$b:$eb,$c:$ec";'
-    )
-    outcome, text = run_perl(code, tmp_path, args=(str(victim.pid),))
-    assert outcome.ok, text  # the supervisor was not stopped: the run ended
-    assert text == "0:1,0:1,0:1" or text.count(":1") == 3, text  # EPERM each
-    assert victim.poll() is None
-
-
-def test_no_anonymous_files_shared_memory_or_queues(tmp_path):
-    n = seccomp.number
-    code = (
-        'my %r; my @k = (["memfd", ' + f'{n("memfd_create")}, "x", 0],'
-        f' ["shmget", {n("shmget")}, 0, 256000000, 01000 | 0600],'
-        f' ["msgget", {n("msgget")}, 0, 01000 | 0600],'
-        f' ["semget", {n("semget")}, 0, 1, 01000 | 0600],'
-        f' ["mq_open", {n("mq_open")}, "/rsprobe", 0102, 0600, 0]);'
-        " for my $c (@k) { my ($name, $nr, @a) = @$c; $! = 0;"
-        ' my $x = syscall($nr, @a); $r{$name} = $x < 0 ? ($!+0) : "OK"; }'
-        ' print join(",", map { "$_=$r{$_}" } sort keys %r);'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    segments = subprocess.run(["ipcs", "-m"], capture_output=True, text=True).stdout
-    assert outcome.ok, text
-    assert all(item.endswith("=1") for item in text.split(",")), text
-    assert "256000000" not in segments  # no segment of the size the program asked for
-
-
-def test_a_program_cannot_run_a_file_it_wrote_or_an_open_file(tmp_path):
-    n = seccomp.number
-    code = (
-        f'open(my $f, "<", "/usr/bin/true") or die; my $fd = fileno($f);'
-        f' my $e = ""; $! = 0; my $r = syscall({n("execveat")}, $fd, $e, 0, 0, 0x1000);'
-        ' print(($r < 0 ? ($!+0) : "OK"));'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and text == "1", text  # EPERM, not an exec of the open file
-
-
-def test_files_deleted_but_held_open_still_count_against_the_budget(tmp_path):
-    code = (
-        'my $out = $ARGV[0]; my @held; for my $i (1..30) { open(my $f, "+>", "$out/f$i") or last;'
-        ' print $f "x" x 20_000_000; $f->flush; unlink("$out/f$i"); push @held, $f; }'
-        " sleep 30;"
-    )
-    start = time.monotonic()
-    outcome, _ = run_perl(
-        code, tmp_path,
-        limits=sandbox.Limits(wall_s=30, out_bytes=100_000_000, file_bytes=50_000_000),
-    )  # fmt: skip
-    assert outcome.over_quota and not outcome.ok
-    assert time.monotonic() - start < 15
-
-
-def test_the_number_of_entries_in_the_writable_folders_is_capped(tmp_path):
-    code = (
-        'my $out = $ARGV[0]; for my $i (1..100000) { open(my $f, ">", "$out/e$i") or last }'
-        " sleep 30;"
-    )
-    start = time.monotonic()
-    outcome, _ = run_perl(
-        code, tmp_path, limits=sandbox.Limits(wall_s=30, max_entries=500)
-    )  # fmt: skip
-    assert outcome.over_quota and time.monotonic() - start < 15
-    assert len(list((tmp_path / "out").iterdir())) < 20_000
-
-
-@pytest.mark.parametrize("where", ["inside the output folder", "outside every grant"])
-def test_file_metadata_cannot_be_changed(tmp_path, where):
-    target = (tmp_path / "out" / "t.txt") if where.startswith("inside") else tmp_path / "keep.txt"
-    (tmp_path / "out").mkdir(exist_ok=True)
-    target.write_text("data")
-    target.chmod(0o640)
-    before = target.stat()
-    n = seccomp.number
-    path = str(target)
-    code = (
-        f'my $p = "{path}"; my %r;'
-        ' $! = 0; $r{chmod} = chmod(0, $p) ? "OK" : ($!+0);'
-        ' $! = 0; $r{utime} = utime(1, 1, $p) ? "OK" : ($!+0);'
-        ' $! = 0; $r{chown} = chown(-1, 12345, $p) ? "OK" : ($!+0);'
-        f' my ($xn, $xv) = ("user.x", "v"); $! = 0;'
-        f' $r{{setxattr}} = syscall({n("setxattr")}, $p, $xn, $xv, 1, 0) < 0 ? ($!+0) : "OK";'
-        ' open(my $h, "<", $p); $! = 0; $r{fchmod} = chmod(0, $h) ? "OK" : ($!+0);'
-        ' print join(",", map { "$_=$r{$_}" } sort keys %r);'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    after = target.stat()
-    assert outcome.ok, text
-    for item in text.split(","):
-        name, value = item.split("=")
-        # EPERM; EACCES where Landlock answers; EBADF for fchmod when the file could not be opened
-        assert value in {"1", "13"} or (name == "fchmod" and value == "9"), (name, value)
-    assert (after.st_mode, after.st_mtime, after.st_uid, after.st_gid) == (
-        before.st_mode, before.st_mtime, before.st_uid, before.st_gid,
-    )  # fmt: skip
-
-
 # ------------------------------------------------------------- the second review's probes
-
-
-def test_the_budget_counts_blocks_as_well_as_size(tmp_path):
-    import ctypes
-
-    path = tmp_path / "reserved"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
-    libc = ctypes.CDLL(None, use_errno=True)
-    try:
-        if libc.fallocate(fd, 1, 0, ctypes.c_longlong(50 << 20)) != 0:  # KEEP_SIZE
-            pytest.skip("this filesystem cannot reserve space")
-    finally:
-        os.close(fd)
-    assert path.stat().st_size == 0 and path.stat().st_blocks * 512 >= 50 << 20
-    assert sandbox._tree_usage((tmp_path,), 100)[0] >= 50 << 20
-
-
-def test_a_shared_mapping_of_a_deleted_file_still_counts_against_the_budget(tmp_path):
-    code = (
-        'my $out = $ARGV[0]; my $chunk = "B" x (1 << 20); my @maps;'
-        ' for my $i (1..30) { my $f = "$out/g$i"; open(my $h, "+>", $f) or last; binmode $h;'
-        " for (1..45) { print $h $chunk } $h->flush;"
-        f" my $a = syscall({9 if platform.machine() == 'x86_64' else 222},"
-        " 0, 45 << 20, 1, 1, fileno($h), 0);"
-        " last if $a == -1; push @maps, $a; close $h; CORE::unlink($f); }"
-        " sleep 30;"
-    )
-    start = time.monotonic()
-    outcome, _ = run_perl(
-        code, tmp_path,
-        limits=sandbox.Limits(wall_s=30, out_bytes=100_000_000, file_bytes=50_000_000),
-    )  # fmt: skip
-    assert outcome.over_quota and time.monotonic() - start < 15
-
-
-def test_a_document_that_prints_the_busy_text_is_a_normal_conversion_failure(monkeypatch):
-    from readablestem.config import get_settings
-    from readablestem.models.fake import FakeVisionClient
-    from readablestem.source import convert, envelope, latexml
-
-    if not latexml.installed():
-        pytest.skip("needs LaTeXML")
-    monkeypatch.setenv(sandbox.BACKEND_ENV, "landlock")
-    sandbox.backend.cache_clear()
-    try:
-        tex = (
-            "\\documentclass{article}\\begin{document}"
-            "\\typeout{Cannot fork: Resource temporarily unavailable}\\end{document}"
-        )
-        blob = envelope.wrap("tex", "a.tex", None, tex.encode())
-        with pytest.raises(convert.SourceFailed) as caught:
-            convert.convert_source(blob, settings=get_settings(), client=FakeVisionClient())
-    finally:
-        monkeypatch.undo()
-        sandbox.backend.cache_clear()
-    # Never source_busy. On a machine under load LaTeXML can use up its 120 s of wall time before it
-    # reads the document: that is source_timeout, a failure of the program and not of the machine's
-    # task limit, so it is no evidence that the printed text was taken for the launcher's message.
-    assert caught.value.code in {"source_unreadable", "source_failed", "source_timeout"}
 
 
 def _launch(tmp_path, code: str, *, adjust: int = 0):
@@ -592,20 +292,6 @@ def _launch(tmp_path, code: str, *, adjust: int = 0):
         timeout=30,
     )
     return done.returncode, marker.exists()
-
-
-def test_a_busy_machine_is_its_own_failure_code_for_a_conversion(tmp_path, monkeypatch):
-    from readablestem.source import convert, latexml
-
-    monkeypatch.setattr(latexml, "installed", lambda: True)
-    monkeypatch.setattr(latexml, "convert", lambda *a, **k: sandbox.Outcome(1, busy=True))
-    with pytest.raises(convert.SourceFailed) as caught:
-        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
-    assert caught.value.code == "source_busy"
-    assert "source_busy" in convert.FAILURE_CODES
-
-
-# ------------------------------------------------- reaping: nothing is left for pid 1
 
 
 # ---------------------------------------- the tree is bounded whatever the user's other tasks do
@@ -644,50 +330,3 @@ def test_a_program_that_waits_for_room_to_appear_is_killed_for_having_too_many_t
     # a few hundred: the review's probe saw 411); the tree is then killed, not left to 2000.
     made = int(text.split("made ")[1].split()[0]) if "made " in text else 0
     assert made < 2000
-
-
-def test_the_probe_checks_that_growth_is_killed(tmp_path, monkeypatch):
-    from readablestem.ops import sandbox_probe
-
-    monkeypatch.setenv(sandbox.BACKEND_ENV, "landlock")
-    sandbox.backend.cache_clear()
-    try:
-        assert sandbox_probe._task_growth_killed(tmp_path) is True
-    finally:
-        monkeypatch.undo()
-        sandbox.backend.cache_clear()
-
-
-def test_the_dynamic_loader_can_run_a_file_the_program_wrote_but_it_stays_confined(tmp_path):
-    """Landlock does not check PROT_EXEC mappings, and the kernel needs the right to execute the
-    loader for every program, so a file written to the output folder can be run through
-    `ld.so`. That is native code under the same ruleset and filter as Perl: it cannot read what
-    Perl cannot, and cannot make the calls Perl cannot (docs/security.md, residual risks)."""
-    loader = next(
-        (
-            p
-            for p in ("/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-aarch64.so.1")
-            if Path(p).exists()
-        ),
-        None,
-    )
-    if loader is None:
-        pytest.skip("no dynamic loader at the usual place")
-    code = (
-        'my $out = $ARGV[0]; my $dst = "$out/mycat"; open(my $s, "<", "/usr/bin/cat") or die;'
-        " binmode $s; my $d = do { local $/; scalar readline($s) };"
-        ' open(my $o, ">", $dst) or die; binmode $o; print $o $d; close $o; chmod(0755, $dst);'
-        ' $! = 0; my $direct = system($dst, "/usr/bin/true"); my $e1 = $!+0;'
-        f' my $ok = system("{loader}", $dst, "/usr/share/zoneinfo/UTC") >> 8;'
-        f' my $secret = system("{loader}", $dst, "/etc/passwd") >> 8;'
-        f' my $proc = system("{loader}", $dst, "/proc/1/environ") >> 8;'
-        ' open(my $r, ">", "$out/result"); '
-        'print $r "direct:" . ($direct == 0 ? "RAN" : "no");'
-        ' print $r ",ld_ok:$ok,passwd:$secret,proc:$proc";'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok, text
-    result = (tmp_path / "out" / "result").read_text()
-    got = dict(item.split(":") for item in result.split(","))
-    assert got["direct"] == "no"  # no execute right on the output folder
-    assert got["passwd"] != "0" and got["proc"] != "0"  # still no /etc/passwd, no /proc

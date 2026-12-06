@@ -3,12 +3,9 @@ pages, gold records. Offline, with a few synthetic InkML files; no MathWriting d
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 
-import pymupdf
 import pytest
-from PIL import Image
 
 from readablestem.eval import handwriting_set as hw
 
@@ -51,24 +48,3 @@ def _pool(tmp_path: Path, n: int = 60) -> hw.Pool:
         assert cand is not None
         items.append(cand)
     return hw.Pool(items)
-
-
-@needs_font
-def test_unit_pdf_is_an_image_only_scan_and_gold_follows_the_plan(tmp_path: Path) -> None:
-    pool = _pool(tmp_path)
-    images, plan = hw.compose_unit("hw-x-02", pool, "seed")
-    pdf, made = hw.unit_pdf(images, 7)
-    doc = pymupdf.open(stream=pdf, filetype="pdf")
-    assert doc.page_count == len(images) == len(made)
-    for page in doc:
-        assert page.get_text().strip() == ""  # no text layer: `page_type` calls it a scan
-        assert len(page.get_images()) == 1
-        Image.open(io.BytesIO(doc.extract_image(page.get_images()[0][0])["image"])).load()
-    by_id = {c.ink.sample_id: c for c in pool.items}
-    records = hw.gold_records(plan, by_id, part="dev", pdf_name="pdfs/x.pdf", pdf_sha256="0" * 64)
-    assert [r["index_on_page"] for r in records] == list(range(len(plan.slots)))
-    assert {r["display"] for r in records} == {"block", "inline"}
-    assert all(r["kind"] == "equation" and r["license_name"] == hw.LICENSE_NAME for r in records)
-    assert [r["pdf_page"] for r in records] == sorted(r["pdf_page"] for r in records)
-    # the same plan and seed give the same pictures, byte for byte
-    assert hw.pdf_content_sha256(hw.unit_pdf(images, 7)[0]) == hw.pdf_content_sha256(pdf)

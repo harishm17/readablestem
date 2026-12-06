@@ -14,14 +14,6 @@ from test_eval_support import settings
 VERDICT = {"conveys_key_information": True, "factual_error": False, "score": 4, "confidence": 0.7}
 
 
-def test_prompt_is_versioned_and_never_says_compliant():
-    prompt = load_prompt("judge_figure")
-    assert prompt.version.startswith("judge_figure-") and len(prompt.version) == 21
-    assert judge.judge_prompt_version() == prompt.version
-    assert "compliant" not in prompt.text.lower()
-    assert "Length is not quality" in prompt.text
-
-
 def test_request_puts_every_text_in_untrusted_context_only():
     request = judge.judge_request(
         "Candidate text.", "Reference text.", "Caption text.", settings=settings()

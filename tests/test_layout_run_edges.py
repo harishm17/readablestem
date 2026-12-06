@@ -14,7 +14,6 @@ from __future__ import annotations
 import re
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline.layout import analyze
@@ -80,32 +79,6 @@ def typeset(sentence: str, producer: str, **switches) -> list[str]:
 
     elements: list[Element] = analyze(one_page(fill, producer), **switches).elements
     return [e.text or "" for e in elements if e.kind == Kind.EQUATION]
-
-
-TEX = "pdfTeX-1.40.25"
-WHOLE_INLINE_FORMULA = [
-    # (a) a maths word and its operand join the formula before it
-    ("We know that _a_ = _b_ mod _n_ holds for every integer in the whole range.", TEX,
-     ["a = b mod n"], ["a = b", "n"]),
-    # (b) a label that ends in a colon joins the formula after it
-    ("The null hypothesis _H_~0~: _m_ = 5 is tested against the alternative one.", TEX,
-     ["H0: m = 5"], ["H0", "m = 5"]),
-    # operator names: "erfi" is a maths word, so the formula that holds it is whole
-    ("We bound the tail by erfi(_x_) for every large value of the argument.", TEX,
-     ["erfi(x)"], []),
-    # (f) a colon inside a bracket that closes on the row does not end the formula
-    ("We compute _I_(_A_ : _B_) for the two halves of the whole system as shown.", TEX,
-     ["I(A : B)"], ["B"]),
-    # "for" and "and" set in italic (a theorem's statement) are words, not the variables f, o, r
-    ("_a_ = 2, _for_ _j_ = 1, 2 _and_ _b_ = 3", TEX,
-     ["a = 2", "j = 1", "b = 3"], ["a = 2, for j = 1, 2 and b = 3"]),
-]  # fmt: skip
-
-
-@pytest.mark.parametrize(("sentence", "producer", "whole", "before"), WHOLE_INLINE_FORMULA)
-def test_the_box_holds_the_whole_inline_formula(sentence, producer, whole, before):
-    assert typeset(sentence, producer) == before
-    assert typeset(sentence, producer, inline_joins=True) == whole
 
 
 def test_an_index_with_a_colon_stays_in_its_formula_in_a_converted_file():

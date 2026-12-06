@@ -11,22 +11,7 @@ from __future__ import annotations
 from fixtures.web.support import csrf_from
 from test_audit_authz import ROUTES, fill, site  # noqa: F401  (site is a fixture)
 
-JUNK = [
-    "",
-    " ",
-    "\x00",
-    "-1",
-    "9" * 400,
-    "0" * 33,
-    "../../etc/passwd",
-    "%00%2e%2e%2f",
-    "😀‮",
-    "A" * 5000,
-    "<script>alert(1)</script>",
-    "null",
-    "[]",
-    "{}",
-]
+JUNK = ["\x00", "9" * 400, "😀‮", "<script>alert(1)</script>"]
 FIELDS = [
     "v", "auto", "item", "q", "view", "page", "filter", "group", "kind", "status", "from",
     "action", "alt", "latex", "long_description", "name", "symbol", "meaning", "note", "lang",

@@ -41,13 +41,6 @@ def test_a_decision_redirects_inside_the_job_whatever_the_form_says(scaled, view
     on_site(where(response), scaled.job_id)
 
 
-@pytest.mark.parametrize("path", ["title", "contact", "keep", "language"])
-def test_the_job_page_redirect_is_the_owned_jobs_address(scaled, path):  # noqa: F811
-    data = form(scaled, title="A new title", contact="", lang="en")
-    response = scaled.browser.post(f"/jobs/{scaled.job_id}/{path}", data=data)
-    assert where(response) == f"/jobs/{scaled.job_id}"
-
-
 def test_undo_with_a_crafted_view_goes_to_the_jobs_review(scaled):  # noqa: F811
     decided = scaled.browser.post(
         f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",

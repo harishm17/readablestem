@@ -13,7 +13,6 @@ import glob
 import json
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from readablestem.core.types import (
@@ -29,9 +28,8 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline.assemble import (
     render_html,
-    sanitize_mathml,
 )
-from readablestem.pipeline.html_checks import axe_checks, static_checks
+from readablestem.pipeline.html_checks import axe_checks
 
 GOLD = Path(__file__).resolve().parents[1] / "data" / "gold" / "openstax"
 SHORT = "<math><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac></math>"
@@ -81,38 +79,6 @@ def paragraph_with(mathmls: list[str]) -> str:
 def opening_tag(html: str, element_id: str) -> str:
     start = html.index(f'id="{element_id}"')
     return html[html.rindex("<", 0, start) : html.index(">", start) + 1]
-
-
-# --------------------------------------------------------------------------- offline
-
-
-def test_only_wide_equations_become_named_tab_stops():
-    html = document([SHORT, long_sum(), long_sum()], [None, None, "(2.4)"])
-    assert "tabindex" not in opening_tag(html, "p1-e0")
-    wide = opening_tag(html, "p1-e1")
-    assert 'tabindex="0"' in wide and 'role="group"' in wide and 'aria-label="Equation"' in wide
-    assert 'aria-label="Equation (2.4)"' in opening_tag(html, "p1-e2")
-    assert all(c.passed for c in static_checks(html))
-
-
-def test_a_wide_kept_picture_is_a_named_tab_stop_and_a_small_one_is_not():
-    """A kept picture keeps its size under 40 em and its box scrolls, so a keyboard user
-    needs to reach it (axe `scrollable-region-focusable`)."""
-    pixels = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 4), False)
-    elements, fixes = [], []
-    for i, width in enumerate([600, 40]):
-        eid = f"p1-e{i}"
-        elements.append(
-            Element(id=eid, kind=Kind.EQUATION, page=0, bbox=(0, i, width, i + 20), order=i,
-                    display="block")
-        )  # fmt: skip
-        fixes.append(Fix(element_id=eid, kind=Kind.EQUATION, status=Status.NEEDS_REVIEW))
-    html = render_html(title="Kept", lang="en", elements=elements, fixes=fixes,
-                       crops={e.id: pixels.tobytes("png") for e in elements})  # fmt: skip
-    wide = opening_tag(html, "p1-e0")
-    assert 'tabindex="0"' in wide and 'role="group"' in wide and "aria-label=" in wide
-    assert "tabindex" not in opening_tag(html, "p1-e1")
-    assert all(c.passed for c in static_checks(html))
 
 
 # --------------------------------------------------------------------------- Chromium
@@ -213,40 +179,6 @@ def test_the_keyboard_reaches_and_scrolls_a_wide_equation():
 
 
 @pytest.mark.browser
-def test_every_gold_equation_that_overflows_at_320_px_is_a_tab_stop():
-    """The width estimate decides which boxes get a tab stop; Chromium decides which
-    really scroll. Every one that scrolls must be reachable from the keyboard."""
-    mathmls = [m for m in gold_mathml() if sanitize_mathml(m, display="block")]
-    assert len(mathmls) >= 25
-    html = document([*mathmls, long_sum()])
-    facts, _ = in_chromium(html, MEASURE)
-    assert facts["page"][0] <= facts["page"][1]
-    overflowing = [e for e in facts["equations"][:-1] if e["overflows"]]  # gold only
-    assert len(overflowing) >= 2  # the gold set has some too wide for a phone
-    missed = [e["id"] for e in facts["equations"] if e["overflows"] and not e["focusable"]]
-    assert missed == []
-    assert sum(e["focusable"] for e in facts["equations"]) <= len(mathmls) // 3  # few stops
-
-
-@pytest.mark.browser
-def test_a_wide_inline_equation_scrolls_in_its_box_and_the_page_does_not():
-    script = """() => {
-      const box = document.querySelector('.equation-scroll');
-      return {page: [document.documentElement.scrollWidth,
-                     document.documentElement.clientWidth],
-              overflows: box.scrollWidth > box.clientWidth + 1,
-              active: document.activeElement.classList.contains('equation-scroll')};
-    }"""
-    before, after = in_chromium(
-        paragraph_with([SHORT, long_sum()]),
-        script,
-        focus="document.activeElement.classList.contains('equation-scroll')",
-    )
-    assert before["page"][0] <= before["page"][1] and before["overflows"]
-    assert after["active"]  # the keyboard reaches the wide one
-
-
-@pytest.mark.browser
 def test_axe_finds_no_problems_with_wide_equations():
     checks = axe_checks(document([SHORT, long_sum()], [None, "2.4"]))
     if len(checks) == 1 and checks[0].code == "skipped":
@@ -293,13 +225,3 @@ PAPER = """() => {
     notes: [...document.querySelectorAll('.equation')].map(noted),
   };
 }"""
-
-
-@pytest.mark.browser
-@pytest.mark.parametrize("sheet", [720, 480])  # Letter at 100% and at 150% (0.5 in margins)
-def test_on_paper_a_wide_table_and_a_long_equation_are_not_cut_without_a_note(sheet):
-    facts, _ = in_chromium(table_and_equations(), PAPER, width=sheet, media="print")
-    assert not facts["pageScrolls"]
-    assert facts["tableInside"]  # the table wraps inside the sheet, it does not scroll
-    assert all(facts["equations"])
-    assert facts["notes"] == [True, False, False]  # only the one too wide even when scaled

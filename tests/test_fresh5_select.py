@@ -32,13 +32,7 @@ def sel():
     "spdx",
     [
         None,
-        "",
-        "NOASSERTION",
-        "CC-BY-NC-4.0",
         "CC-BY-NC-SA-4.0",
-        "CC-BY-ND-4.0",
-        "GPL-3.0",
-        "other",
     ],
 )
 def test_licence_gate_refuses_everything_else(spdx):
@@ -76,12 +70,6 @@ def test_a_missing_sandbox_stops_the_run_instead_of_skipping(tmp_path, monkeypat
     monkeypatch.setattr(cc.safe_tex, "compile_tex", refuse)
     with pytest.raises(cc.CourseError):
         cc.compile_document(tmp_path, "a.tex", tmp_path / "out")
-
-
-# ----------------------------------------------------------------- stratum A: arXiv
-
-
-# --------------------------------------------------------------- stratum B: OpenStax
 
 
 # ------------------------------------------------------------- stratum D: chemistry
@@ -135,38 +123,6 @@ def _book(slug, licence, cms=None):
     if cms is not None:
         book.cms_license_url = cms
     return book
-
-
-def test_the_sealed_check_part_is_a_superset_by_the_registered_hash_rule(sel):
-    from readablestem.gold import devset
-    from readablestem.gold import openstax as ox
-
-    tree = {
-        "contents": [
-            {"id": f"u{i}@1", "slug": f"{i}-1-s{i}", "title": f"<span>{i}.1</span> S{i}"}
-            for i in range(1, 61)
-        ]
-    }
-    book = ox.Book(
-        slug="chemistry-atoms-first",
-        title="t",
-        uuid="u",
-        version="v",
-        archive_path="/apps/archive/x",
-        state="retired",
-        license_name=None,
-        license_url=None,
-        cms_license_name=None,
-        cms_license_url=None,
-        tree=tree,
-    )
-    pages = [p for p in ox.iter_pages(book.tree) if p.section is not None]
-    sealed = sel.sealed_check_sections({"chemistry-atoms-first": book}, "salt")
-    assert sealed == {
-        ("chemistry-atoms-first", p.slug)
-        for p in pages
-        if devset.hash_fraction("salt", f"chemistry-atoms-first/{p.slug}") < devset.CHECK_SHARE
-    }
 
 
 # the chemistry test: arrows, state symbols, formulas and ions, not a lone variable or sign

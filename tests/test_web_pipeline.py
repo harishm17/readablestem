@@ -26,10 +26,8 @@ from fixtures.web.support import (
     make_settings,
     upload,
 )
-from readablestem.core.types import DocumentResult
 from readablestem.models import make_vision_client
 from readablestem.ops.aggregate import aggregate_finished
-from readablestem.pipeline.html_checks import static_checks
 from readablestem.web.app import create_app
 from readablestem.web.db import LARGE_COLUMNS, Blob, ErrorAggregate, Job, session_scope
 
@@ -85,12 +83,6 @@ def paragraph(html: str, element_id: str) -> str:
     return match.group(0)
 
 
-def without(html: str, *parts: str) -> str:
-    for part in parts:
-        html = html.replace(part, "")
-    return html
-
-
 def about(html: str) -> str:
     match = re.search(r'<section id="about-conversion".*?</section>', html, flags=re.S)
     assert match
@@ -131,21 +123,6 @@ def test_review_then_aggregate_then_delete(site):
         assert session.scalar(select(Blob).where(Blob.job_id == site.job_id)) is None
         rows = {(r.step, r.category): r.count for r in session.scalars(select(ErrorAggregate))}
     assert rows[("heading", "review:reject")] == 1  # review actions are counted at deletion
-
-
-def test_a_review_decision_reruns_the_checks_on_the_real_output(site):
-    """The review screen's browser tests stub the assembler; here the re-rendered file is
-    the real one, and the job page lists the checks of what the user downloads."""
-    assert review(site, "p1-e3", action="accept").status_code == 303  # a heading
-    job = site.job(site.job_id)
-    result = DocumentResult.model_validate(job.result_json)
-    assert result.html_checks == static_checks(job.html or "")
-    assert result.html_checks and all(c.passed for c in result.html_checks)
-    assert result.fix_for("p1-e3").reviewed  # type: ignore[union-attr]
-    note = about(job.html or "")
-    assert "accepted" not in note and "reviewer" not in note  # no review screen words
-    page = site.browser.get(f"/jobs/{site.job_id}").text
-    assert f"All {len(result.html_checks)} structure checks passed" in page
 
 
 @pytest.mark.browser

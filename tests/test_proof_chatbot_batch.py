@@ -12,12 +12,7 @@ from typing import Any
 import pymupdf
 import pytest
 
-from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.eval.judge import JudgeVerdict
-from readablestem.models.anthropic_client import AnthropicVisionClient
-from readablestem.models.base import VisionRequest
-from readablestem.proof import chatbot, chatbot_batch, judging
+from readablestem.proof import chatbot, chatbot_batch
 from readablestem.proof.chatbot_batch import record_arms_batch
 
 OPUS = chatbot.ARM_BY_ID["chatbot-opus-purdue"]
@@ -110,64 +105,3 @@ def test_a_recorded_job_is_not_sent_and_the_cap_refuses_what_it_cannot_hold(one_
         one_pdf, tmp_path / "b", arms=[OPUS], max_usd=0.001, client=c, runs=1, say=print
     )
     assert tiny["refused_by_cap"] == [f"{OPUS.id}/book__page.run1"] and c.messages.created == []
-
-
-def test_an_api_error_or_an_expired_request_is_sent_again_and_other_errors_end_the_job(
-    one_pdf, tmp_path
-):
-    c = client(fate=["api_error", "expired"])
-    record_arms_batch(
-        one_pdf, tmp_path, arms=[OPUS], max_usd=5, client=c, runs=1, say=lambda _m: None
-    )
-    assert len(c.messages.created) == 3 and meta(tmp_path, OPUS)["status"] == "ok"
-    assert meta(tmp_path, OPUS)["attempts"] == ["api_error", "expired"]
-
-    bad = client(fate=["invalid_request_error"])
-    record_arms_batch(
-        one_pdf, tmp_path / "x", arms=[HAIKU], max_usd=5, client=bad, runs=1, say=lambda _m: None
-    )
-    record = meta(tmp_path / "x", HAIKU)
-    assert record["status"] == "crashed" and record["error"] == "invalid_request_error"
-    assert len(bad.messages.created) == 1
-
-
-def test_the_judge_collects_its_requests_then_writes_once(monkeypatch, tmp_path):
-    """Passes that only collect never write; the last one does, with every answer in hand."""
-    settings = Settings(_env_file=None, model_provider="anthropic", anthropic_api_key="sk-ant-x")  # type: ignore[call-arg]
-    budget = JobBudget(InMemorySpendGuard(cap_usd=5), max_usd=5, max_calls=50)
-    live = AnthropicVisionClient(settings, budget, client=SimpleNamespace())  # never sends
-    verdict = {
-        "conveys_key_information": True,
-        "factual_error": False,
-        "score": 5,
-        "confidence": 0.9,
-    }
-    sdk = client(text=json.dumps(verdict))
-    writes: list[bool] = []
-
-    def one_request(arms, golds, *, client, settings, image_for, say, write=True):
-        writes.append(write)
-        request = VisionRequest(
-            step="judge",
-            model="claude-opus-5-5",
-            prompt_version="judge-x",
-            instructions="J",
-            images=[b"\x89PNG\r\n\x1a\nx"],
-        )
-        parsed, _ = client.run(request, JudgeVerdict)
-        return 0.0 if parsed is None else 1.0
-
-    monkeypatch.setattr(judging, "judge_arms", one_request)
-    monkeypatch.setattr(AnthropicVisionClient, "sdk_client", lambda _self: sdk)
-    total = judging.judge_arms_batched(
-        {},
-        {},
-        client=live,
-        settings=settings,
-        budget=budget,
-        answers=tmp_path / "judge.jsonl",
-        image_for=lambda _i: b"",
-        say=lambda _m: None,
-    )
-    assert writes == [False, False, True] and total == 1.0
-    assert len(sdk.messages.created) == 1

@@ -7,7 +7,10 @@ that stops says so with a "not finished" fact (`core.types.NotFinished`). Three 
 - a step that leaves something out because its clock ran is named, unless it said it
   stopped;
 - the whole corpus, replayed once as it is and once held back to a quarter of the time,
-  gives the same documents (a `workflow` test: it converts every corpus file twice).
+  gives the same documents. It converts every corpus file twice (about 17 minutes on a CI
+  runner), so it is a `slow` test, run by hand before a release:
+  `uv run pytest -m slow tests/test_determinism.py`. CI keeps the first two checks, which
+  hold the cause: no clock may decide what a document contains unless the step says so.
 """
 
 from __future__ import annotations
@@ -262,7 +265,7 @@ KNOWN: dict[str, str] = {}
 SHARE = 0.25
 
 
-@pytest.mark.workflow
+@pytest.mark.slow
 def test_the_corpus_held_back_to_a_quarter_of_the_time_gives_the_same_documents() -> None:
     uploads = [u for u in measure.every_upload() if not measure.cannot_replay(u.entry)]
     if not uploads:

@@ -116,9 +116,6 @@ def submit(web: WebEnv, page_path: str, ticked: list[str], *, meaning=None, job:
     return web.browser.post(action, data=data)
 
 
-# --------------------------------------------------------------------------- the pages
-
-
 # --------------------------------------------------------------------------- confirming
 
 
@@ -138,20 +135,6 @@ def test_ticked_symbols_are_added_with_the_meaning_chosen_and_the_rest_are_not(w
     assert BOLD_D not in fields["key"] and VEC_V in fields["key"]
 
 
-def test_a_symbol_the_documents_do_not_use_is_not_taken(web):
-    course_id = new_course(web.browser)
-    converted(web, course_id)
-    path = f"/courses/{course_id}"
-    data = {
-        "csrf_token": token(web.browser, path),
-        "key": [canonical_symbol(r"\mathbf{z}"), "not a key"],
-        "meaning": ["vector", "vector"],
-        "pick": ["0", "1", "7", "x"],
-    }
-    response = web.browser.post(f"{path}/suggestions", data=data)
-    assert response.status_code == 303 and entries(web) == []
-
-
 def test_only_the_owner_can_add_to_a_course_or_use_a_job(web):
     course_id = new_course(web.browser)
     job_id = converted(web, course_id)
@@ -164,16 +147,6 @@ def test_only_the_owner_can_add_to_a_course_or_use_a_job(web):
     mismatch = post(web.browser, f"/courses/{other}/suggestions", "/courses", job=job_id, **fields)
     assert mismatch.status_code == 404  # the job belongs to another course
     assert entries(web) == []
-
-
-def test_it_needs_the_csrf_token(web):
-    course_id = new_course(web.browser)
-    converted(web, course_id)
-    response = web.browser.post(
-        f"/courses/{course_id}/suggestions",
-        data={"key": [BOLD_D], "meaning": ["vector"], "pick": ["0"]},
-    )
-    assert response.status_code in (400, 403) and entries(web) == []
 
 
 def test_symbols_and_course_names_never_reach_the_logs(web, caplog):

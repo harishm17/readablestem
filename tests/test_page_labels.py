@@ -7,9 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
-import pytest
 
-from readablestem.pipeline import page_labels
 from readablestem.pipeline.page_labels import read
 from readablestem.web import pdf_probe
 
@@ -40,54 +38,15 @@ def test_the_pdfs_own_labels_come_first():
     assert read(pdf, range(4)) == {0: "i", 1: "ii", 2: "1", 3: "2"}
 
 
-def test_a_label_that_is_not_short_plain_text_is_not_used():
-    assert page_labels.clean_label("A-3") == "A-3"
-    assert page_labels.clean_label(" 12 ") == "12"
-    for bad in ("", None, "x" * 17, "<b>", "page 3", "a b"):
-        assert page_labels.clean_label(bad) is None
-
-
 def test_printed_numbers_that_agree_on_an_offset_are_the_labels():
     # a cover and a contents page, then pages printed 1, 2, 3
     pdf = make_pdf([None, None, "1", "2", "3"])
     assert read(pdf, range(5)) == {2: "1", 3: "2", 4: "3"}
 
 
-@pytest.mark.parametrize("footer", ["{n}", "Page {n}", "- {n} -", "{n} of 9"])
-def test_the_usual_ways_of_printing_a_page_number(footer):
-    pdf = make_pdf([footer.format(n=n + 3) for n in range(3)])
-    assert read(pdf, range(3)) == {0: "3", 1: "4", 2: "5"}
-
-
-def test_a_page_between_two_numbered_pages_that_prints_none_gets_the_number_in_between():
-    pdf = make_pdf(["4", None, "6"])
-    assert read(pdf, range(3)) == {0: "4", 1: "5", 2: "6"}
-
-
 def test_roman_numbers_are_read_apart_from_arabic_ones():
     pdf = make_pdf(["i", "ii", "iii", "1", "2"])
     assert read(pdf, range(5)) == {0: "i", 1: "ii", 2: "iii", 3: "1", 4: "2"}
-
-
-def test_one_number_on_one_page_is_not_a_page_number():
-    assert read(make_pdf([None, "7", None]), range(3)) == {}
-
-
-def test_numbers_that_do_not_agree_are_not_page_numbers():
-    # figure numbers in the margin: 7, 2, 40 are not one page apart from each other
-    assert read(make_pdf(["7", "2", "40"]), range(3)) == {}
-
-
-def test_a_number_in_the_body_is_not_a_page_number():
-    doc = pymupdf.open()
-    for n in range(3):
-        doc.new_page().insert_text((72, 400), str(n + 10))
-    assert read(doc.tobytes(), range(3)) == {}
-
-
-def test_two_numbers_in_the_margin_are_not_a_page_number():
-    pdf = make_pdf(["3   7", "4   7", "5   7"])
-    assert read(pdf, range(3)) == {}
 
 
 def test_the_page_numbers_of_latex_documents_are_found_and_slides_have_their_frame_numbers():

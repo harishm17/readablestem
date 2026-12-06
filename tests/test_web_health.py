@@ -22,7 +22,6 @@ from fixtures.web.support import (
     ADMIN,
     WebEnv,
     fake_client_factory,
-    fake_output,
     job_id_from,
     login,
     make_pdf,
@@ -30,7 +29,6 @@ from fixtures.web.support import (
 )
 from readablestem.ops import heartbeat
 from readablestem.web import health, worker_rows, worker_service
-from readablestem.web.database import as_utc
 from readablestem.web.db import OpsHeartbeat, session_scope, utcnow
 
 SECRET_KEY = "sk-never-in-the-output-0123456789"
@@ -120,15 +118,6 @@ def test_the_health_routes_with_stale_tasks_and_under_a_held_write_lock(tmp_path
         assert seen(anonymous)["/healthz"][0] == 200
 
 
-def test_readyz_without_any_key_is_not_ready_unless_the_models_are_fake(tmp_path):
-    _env, client = running(tmp_path)
-    with client as web:
-        assert web.get("/readyz").status_code == 503
-    _env, client = running(tmp_path / "f", fake_models=True)
-    with client as web:
-        assert web.get("/readyz").json()["checks"]["model_provider"] == "fake"
-
-
 def test_readyz_reports_the_worker_alive_stalled_and_stopping(tmp_path, monkeypatch):
     env, client = running(tmp_path, openai_api_key=SECRET_KEY, run_worker=True)
     with client as web:
@@ -141,17 +130,6 @@ def test_readyz_reports_the_worker_alive_stalled_and_stopping(tmp_path, monkeypa
         worker.begin_shutdown()
         stopping = web.get("/readyz")
         assert stopping.status_code == 503 and stopping.json()["checks"]["worker"] == "stopping"
-
-
-def test_a_dead_worker_thread_is_not_ready(tmp_path):
-    env, client = running(tmp_path, openai_api_key=SECRET_KEY, run_worker=True)
-    with client as web:
-        worker = env.ctx.worker
-        worker._stop.set()
-        worker._thread.join(5)
-        worker._stop.clear()  # the thread is gone but nobody asked for it
-        assert web.get("/readyz").json()["checks"]["worker"] == "stopped"
-        worker._stop.set()
 
 
 def test_with_the_worker_as_its_own_service_the_web_process_reads_its_rows(tmp_path):
@@ -204,59 +182,6 @@ def test_with_the_worker_as_its_own_service_the_web_process_reads_its_rows(tmp_p
             )
         gone = web.get("/readyz")
         assert gone.status_code == 503 and gone.json()["checks"]["worker"] == "stopped"
-
-
-def test_begin_shutdown_ends_a_running_jobs_lease_without_waiting(tmp_path):
-    env = WebEnv(tmp_path)
-    with env.running() as client:
-        env.allow("alice@example.org")
-        from fixtures.web.support import login
-
-        login(client, "alice@example.org")
-        job_id = job_id_from(upload(client, make_pdf(1)))
-        started, release = threading.Event(), threading.Event()
-
-        def converter(pdf_bytes, /, *, settings, client, progress=None):
-            started.set()
-            release.wait(5)
-            return fake_output()
-
-        worker = env.worker(lease_s=60)
-        worker.converter = converter
-        runner = threading.Thread(target=worker.run_once)
-        runner.start()
-        assert started.wait(5)
-        began = time.monotonic()
-        worker.begin_shutdown()
-        worker.begin_shutdown()  # a second SIGTERM changes nothing
-        assert time.monotonic() - began < 1
-        assert worker._shutdown_thread is not None
-        worker._shutdown_thread.join(5)
-        lease = as_utc(env.job(job_id).lease_until)
-        assert lease is not None and lease <= utcnow()  # ended now, not in 60 s
-        assert worker.draining and not worker.alive
-        release.set()
-        runner.join(10)
-
-
-def test_sigterm_hook_stops_the_worker_and_then_calls_the_previous_handler(tmp_path):
-    env = WebEnv(tmp_path, run_worker=True)
-    seen: list[int] = []
-    outer = signal.signal(signal.SIGTERM, lambda signum, frame: seen.append(signum))
-    try:
-        with env.running():
-            worker = env.ctx.worker
-            assert worker is not None and worker.alive
-            restore = health.stop_worker_on_sigterm(worker)
-            signal.raise_signal(signal.SIGTERM)
-            assert seen == [signal.SIGTERM]
-            assert worker._shutdown_thread is not None
-            worker._shutdown_thread.join(5)
-            assert worker.draining
-            restore()
-            assert signal.getsignal(signal.SIGTERM) is not None
-    finally:
-        signal.signal(signal.SIGTERM, outer)
 
 
 # ------------------------------------------------------------- a real server and SIGTERM

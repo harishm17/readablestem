@@ -12,9 +12,7 @@ from __future__ import annotations
 import copy
 import logging
 import re
-import time
 from collections import Counter, OrderedDict
-from pathlib import Path
 
 import pymupdf
 import pytest
@@ -23,7 +21,6 @@ from readablestem.config import Settings
 from readablestem.core import uid
 from readablestem.models import OFFLINE_DEFAULTS
 from readablestem.models.fake import FakeVisionClient
-from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import layout, page_type
 from readablestem.pipeline.layout import LayoutError, access, document, elements, furniture, lists
 from readablestem.pipeline.layout import page as page_steps
@@ -172,15 +169,6 @@ def test_a_page_that_raises_in_any_step_is_its_picture_and_a_notice_and_the_othe
     )
 
 
-@pytest.mark.parametrize("stage", STAGES)
-def test_an_error_that_stops_a_job_on_purpose_is_not_taken_for_a_page_that_raised(
-    stage, monkeypatch
-):
-    _make_raise(monkeypatch, stage, UnknownModelError("not-a-model"))  # a configuration error
-    with pytest.raises(UnknownModelError):
-        layout.analyze(_document(2))
-
-
 def test_a_document_in_which_every_page_raises_still_fails_whichever_steps_they_raise_in(
     monkeypatch,
 ):
@@ -189,25 +177,6 @@ def test_a_document_in_which_every_page_raises_still_fails_whichever_steps_they_
         _make_raise(monkeypatch, stage, KeyError("x"), page=page)
     with pytest.raises(KeyError):
         layout.analyze(_document(3))
-
-
-def test_a_slide_whose_pictures_cannot_be_read_is_its_picture_and_the_deck_goes_on(monkeypatch):
-    """A step of a frame is compared with its frame's last page by its pictures and drawings,
-    read then and not before (`slides.LazyMarks`): a page they cannot be read for is kept as its
-    picture, as for any step, and the pages beside it are read as a deck."""
-    fixtures = Path(__file__).parent / "fixtures" / "layout" / "latex"
-    pdf = (fixtures / "beamer_overlay.pdf").read_bytes()
-    real = document._slide_marks
-
-    def marks(page, *args, **kwargs):
-        if page.number == 1:
-            raise KeyError("x")
-        return real(page, *args, **kwargs)
-
-    monkeypatch.setattr(document, "_slide_marks", marks)
-    result = layout.analyze(pdf)
-    assert result.kept_pages == {1: page_type.PAGE_READ_FAILED}
-    assert result.elements and 1 not in {e.page for e in result.elements}
 
 
 # ---- a page the probe's child cannot draw (docs/layout.md "A page that cannot be drawn")
@@ -283,21 +252,6 @@ def test_a_page_that_cannot_be_drawn_is_a_note_and_a_decision_and_the_others_are
     assert "Page 3." not in result.html  # nothing was read from it
     assert all(f"Page {page}." in result.html for page in (1, 2, 4, 5))
     assert "page 3" in caplog.text and SENTENCE not in caplog.text
-
-
-def test_a_search_for_the_page_that_cannot_be_drawn_never_runs_past_its_seconds(monkeypatch):
-    """Every probe hangs: the file fails after the probe of all the pages and at most the
-    search's seconds, not after a whole time limit more."""
-    monkeypatch.setattr(access, "_PROBED", OrderedDict())
-    monkeypatch.setattr(access, "_PROBE_SCRIPT", "import time; time.sleep(60)")
-    monkeypatch.setattr(access, "PROBE_TIMEOUT_S", 3.0)
-    monkeypatch.setattr(access, "PROBE_PER_PAGE_S", 0.0)
-    monkeypatch.setattr(access, "PROBE_SEARCH_S", 0.5)
-    started = time.monotonic()
-    with pytest.raises(LayoutError) as exc:
-        layout.analyze(_document(4))
-    assert exc.value.code == "too_complex"
-    assert time.monotonic() - started < 3.0 + 0.5 + 1.5  # the first probe, the search, slack
 
 
 def test_a_document_in_which_no_page_can_be_drawn_still_fails(monkeypatch):

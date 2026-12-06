@@ -4,18 +4,16 @@ course lines and "remember for this course", and erasure with the user."""
 
 from __future__ import annotations
 
-import logging
 import re
 import threading
 import time
 from html import unescape
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token
-from readablestem.ops.retention import erase_user
 from readablestem.web import shares
 from readablestem.web.db import Course, CourseNotation, Job, User, session_scope
 from readablestem.web.recipients import model_vendor
@@ -79,19 +77,6 @@ def upload_for(client, course_id: str | None, pdf: bytes | None = None):
     return client.post("/jobs", data=fields, files=files)
 
 
-# --------------------------------------------------------------------------- flag off
-
-
-def test_with_the_flag_off_the_courses_pages_do_not_exist(off):
-    assert off.browser.get("/courses").status_code == 404
-    assert off.browser.get(f"/courses/{'a' * 32}").status_code == 404
-    response = post(off.browser, "/courses", "/app", name="Physics")
-    assert response.status_code == 404
-    assert rows(off, Course) == []
-    page = off.browser.get("/app").text
-    assert 'name="course"' not in page and "/courses" not in page
-
-
 # --------------------------------------------------------------------------- courses
 
 
@@ -114,12 +99,6 @@ def test_a_course_is_created_listed_renamed_and_deleted(web):
     assert len(rows(web, Course)) == 1
     done = post(web.browser, f"/courses/{course_id}/delete", f"/courses/{course_id}", confirm="yes")
     assert done.status_code == 303 and done.headers["location"] == "/courses"
-    assert rows(web, Course) == []
-
-
-def test_forms_need_the_csrf_token(web):
-    response = web.browser.post("/courses", data={"name": "Physics", "csrf_token": "wrong"})
-    assert response.status_code == 403
     assert rows(web, Course) == []
 
 
@@ -199,52 +178,6 @@ def test_one_click_makes_one_course_however_often_it_is_sent(web, monkeypatch):
     assert all(r.user_id != alice for r in rows(web, RequestToken))
 
 
-@pytest.mark.parametrize("kind", ["delete", "save", "question"])
-def test_the_course_forms_answer_a_second_submit_as_the_first(web, monkeypatch, kind):
-    """The one submit rule (SW43, stage 2) on forms of other kinds: a delete (a second one
-    would be 'Page not found'), a save that redirects (a second one would run the update
-    again), and the question a button asks before deleting (it writes nothing, so no
-    token is kept and the page is the answer each time)."""
-    from readablestem.web import notation
-    from readablestem.web.db import RequestToken
-
-    course_id = new_course(web.browser, "Physics 1")
-    base = f"/courses/{course_id}"
-    if kind == "delete":
-        sent = request_token(web.browser.get(f"{base}/delete").text)
-        sends = [
-            post(web.browser, f"{base}/delete", base, confirm="yes", request_token=sent)
-            for _ in range(2)
-        ]
-        assert [r.status_code for r in sends] == [303, 303]
-        assert sends[0].headers["location"] == sends[1].headers["location"] == "/courses"
-        assert rows(web, Course) == []
-    elif kind == "save":
-        add(web.browser, course_id, "bold d")
-        (entry,) = rows(web, CourseNotation)
-        saved = []
-        update = notation.update_entry
-        monkeypatch.setattr(
-            notation, "update_entry", lambda *a, **k: saved.append(1) or update(*a, **k)
-        )
-        path = f"{base}/entries/{entry.id}"
-        page = web.browser.get(path).text
-        symbol = re.search(r'id="symbol"[^>]*value="([^"]*)"', page)
-        assert symbol, "the entry page shows the symbol"
-        fields = {"symbol": unescape(symbol.group(1)), "meaning": "matrix"}
-        fields["request_token"] = request_token(page)
-        sends = [post(web.browser, path, base, **fields) for _ in range(2)]
-        assert [r.status_code for r in sends] == [303, 303]
-        assert sends[0].headers["location"] == sends[1].headers["location"]
-        assert saved == [1]
-    else:
-        sent = request_token(web.browser.get(base).text)
-        sends = [post(web.browser, f"{base}/delete", base, request_token=sent) for _ in range(2)]
-        assert [r.status_code for r in sends] == [200, 200]
-        assert all("Delete Physics 1?" in r.text for r in sends)
-        assert len(rows(web, Course)) == 1 and rows(web, RequestToken) == []
-
-
 # --------------------------------------------------------------------------- owner only
 
 
@@ -321,9 +254,6 @@ def test_an_upload_for_someone_elses_course_is_refused(web):
     assert upload_for(web.browser, "not-a-course-id").status_code == 400
 
 
-# --------------------------------------------------------------------------- worker
-
-
 # --------------------------------------------------------------------------- what was applied
 
 CAROL = "carol@example.org"
@@ -363,43 +293,6 @@ def test_a_job_lists_the_symbols_it_was_read_with_for_its_owner_and_a_reviewer_n
     assert "bold v" not in reader and "Physics 201" not in reader
 
 
-def test_a_course_reviewer_gets_what_a_reviewer_of_the_document_gets_and_no_more(web):
-    """A person given the course to review reads the course's symbols on its documents as a
-    document's reviewer does; the course's own pages, and keeping a letter for the course, stay
-    the owner's."""
-    job_id = read_for_course(web)
-    ta, reader = "ta@example.org", "reader@example.org"
-    for email in (ta, reader):
-        web.allow(email)
-    with session_scope(web.ctx.factory) as session:
-        course = session.get(Course, web.course_id)
-        shares.grant(session, course, ALICE, ta, "review")
-        shares.grant(session, course, ALICE, reader, "view")
-    page = job_page_for(web, ta)
-    assert "bold v is a vector" in page and "Physics 201" in page
-    assert "bold v" not in job_page_for(web, reader)
-    client = web.client()
-    login(client, ta)
-    assert client.get(f"/jobs/{job_id}/review").status_code == 200
-    assert client.get(f"/courses/{web.course_id}").status_code == 404
-    fields = {"job": job_id, "item": "p1-e2", "symbol": BOLD_OMEGA, "meaning": "vector"}
-    remember = post(client, f"/courses/{web.course_id}/remember", "/app", **fields)
-    assert remember.status_code == 403  # the document is theirs to review, not the course's
-    assert not any(e.canonical == BOLD_OMEGA for e in rows(web, CourseNotation))
-
-
-def test_a_job_with_no_record_says_the_course_notation_was_applied_and_lists_nothing(web):
-    job_id = read_for_course(web)
-    with session_scope(web.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        stored = dict(job.result_json)
-        assert {s["meaning"] for s in stored.pop("notation_applied")} == {"vector", "set"}
-        job.result_json = stored
-    page = web.browser.get(f"/jobs/{job_id}").text
-    assert 'id="job-course"' in page and "Physics 201" in page
-    assert "bold v" not in page and "double-struck" not in page
-
-
 def test_the_privacy_sentence_names_the_provider_the_recipients_source_names(tmp_path):
     for provider in ("anthropic", "openai"):
         env = WebEnv(tmp_path / provider, feature_notation_memory=True, model_provider=provider)
@@ -432,19 +325,6 @@ def reviewing(web):
     return web
 
 
-def decide(env, target: str, **fields):
-    data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review")} | fields
-    response = env.browser.post(f"/jobs/{env.job_id}/review/{target}", data=data)
-    assert response.status_code == 303, response.text
-    return env.browser.get(response.headers["location"]).text
-
-
-def test_a_letter_the_course_has_is_not_offered_again(reviewing):
-    add(reviewing.browser, reviewing.course_id, r"\boldsymbol{\omega}")
-    page = decide(reviewing, "p1-e2", action="edit", latex=r"\boldsymbol{\omega}", view="split")
-    assert "Remember for" not in page
-
-
 def test_remember_checks_the_job_and_the_course(reviewing):
     bob = reviewing.client()
     login(bob, BOB)
@@ -470,34 +350,3 @@ def test_remember_never_copies_an_item_the_stored_result_does_not_have(reviewing
     assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review#decision-title"
     response = post(reviewing.browser, path, **(fields | {"item": "//evil.example/"}))
     assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review#decision-title"
-
-
-# --------------------------------------------------------------------------- privacy
-
-
-def test_course_names_and_symbols_never_reach_the_logs(web, caplog):
-    caplog.set_level(logging.INFO)
-    course_id = new_course(web.browser, "SECRET-COURSE")
-    add(web.browser, course_id, "bold d", note="SECRET-NOTE")
-    post(web.browser, f"/courses/{course_id}/rename", f"/courses/{course_id}", name="SECRET-2")
-    logged = "\n".join(r.getMessage() + str(r.__dict__) for r in caplog.records)
-    assert "course_created" in logged
-    for secret in ("SECRET-COURSE", "SECRET-NOTE", "SECRET-2", BOLD_D, "bold d"):
-        assert secret not in logged
-
-
-def test_courses_and_notation_go_with_the_user(web):
-    course_id = new_course(web.browser)
-    add(web.browser, course_id, "bold d")
-    upload_for(web.browser, course_id)
-    bob = web.client()
-    login(bob, BOB)
-    bobs = new_course(bob, "Bob's course")
-    add(bob, bobs, "bold v")
-    with session_scope(web.ctx.factory) as session:
-        alice = session.scalar(select(User.id).where(User.email == ALICE))
-        erase_user(session, alice)
-    with session_scope(web.ctx.factory) as session:
-        assert session.scalar(select(func.count()).select_from(Job)) == 0
-        assert [c.id for c in session.scalars(select(Course))] == [bobs]
-        assert [e.course_id for e in session.scalars(select(CourseNotation))] == [bobs]

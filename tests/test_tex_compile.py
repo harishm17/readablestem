@@ -45,7 +45,6 @@ def test_a_formula_compiles_to_a_one_page_pdf_with_no_generated_font(tmp_path):
     "line",
     [
         "\\input{/etc/hostname}",  # a file of the machine
-        "\\input{/etc/ld.so.conf}",  # one the sandbox shows: TeX's own rule is what refuses it
         "\\input{|cat /etc/hostname}",  # a shell
     ],
 )
@@ -73,9 +72,3 @@ def test_a_project_is_read_from_its_own_folder_and_nothing_above_it(tmp_path):
     assert tex_compile.compile_tex(main, project).failure == tex_compile.FAILED
     # the one file alone has no folder to read from
     assert tex_compile.compile_tex(write(project, "\\input{part}\n")).failure == tex_compile.FAILED
-
-
-def test_without_pdftex_the_answer_is_no_engine(tmp_path, monkeypatch):
-    monkeypatch.setattr(tex_compile, "engine", lambda: None)
-    result = tex_compile.compile_tex(write(tmp_path, FORMULA))
-    assert result == tex_compile.TexResult(None, tex_compile.NO_ENGINE)

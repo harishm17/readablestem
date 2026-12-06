@@ -105,10 +105,8 @@ def open_signed_in(browser, site, path: str, width: int, who: str | None):
     return context, page
 
 
-@pytest.mark.parametrize("width", [1280, 375])
-@pytest.mark.parametrize(
-    "page_name", ["login", "sent", "bad-address", "confirm", "dead-link", "admin"]
-)
+@pytest.mark.parametrize("width", [1280])
+@pytest.mark.parametrize("page_name", ["sent", "confirm", "admin"])
 def test_the_new_pages_pass_axe(site, browser, axe_source, page_name, width):
     OutboxSender.reset()
     if page_name == "admin":

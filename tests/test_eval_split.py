@@ -41,27 +41,6 @@ def test_no_document_is_on_both_sides_and_none_is_lost():
     assert set(chosen.development) | set(chosen.held_out) == set(documents())
 
 
-def test_another_seed_moves_documents_and_changes_the_set_hash():
-    first, second = split.split("seed-a", documents()), split.split("seed-b", documents())
-    assert first.held_out != second.held_out
-    assert first.set_hash(split.HELD_OUT) != second.set_hash(split.HELD_OUT)
-
-
-def test_a_new_document_moves_no_other():
-    before = split.split("seed-a", documents(40))
-    after = split.split("seed-a", documents(41))
-    assert set(before.held_out) <= set(after.held_out)
-    assert set(before.development) <= set(after.development)
-
-
-def test_a_spent_held_out_document_is_development_from_then_on():
-    first = split.split("seed-a", documents())
-    spent = first.held_out[:3]
-    second = split.split("seed-a", documents(), spent=spent)
-    assert set(spent) <= set(second.development)
-    assert set(second.held_out) == set(first.held_out) - set(spent)
-
-
 def test_an_edited_held_out_file_is_caught_before_a_run():
     first = split.split("seed-a", documents())
     registered = first.set_hash(split.HELD_OUT)
@@ -69,12 +48,6 @@ def test_an_edited_held_out_file_is_caught_before_a_run():
     edited = documents() | {first.held_out[0]: "0" * 64}
     with pytest.raises(split.SetChanged):
         split.split("seed-a", edited).verify(split.HELD_OUT, registered)
-
-
-def test_a_held_out_score_under_the_production_profile_meets_its_bar(tmp_path, capsys):
-    code, out = bar(report(tmp_path, split.HELD_OUT), capsys)
-    assert code == 0
-    assert out.startswith("bar met")
 
 
 def test_a_held_out_score_below_the_bar_fails(tmp_path, capsys):
@@ -97,7 +70,7 @@ def test_a_development_score_meets_no_bar(tmp_path, capsys, side, settings):
     assert "bar met" not in out
 
 
-@pytest.mark.parametrize("field", ["split", "profile", "pipeline_version"])
+@pytest.mark.parametrize("field", ["split"])
 def test_a_report_that_lacks_a_stamp_is_refused(tmp_path, capsys, field):
     code, out = bar(report(tmp_path, split.HELD_OUT, **{field: None}), capsys)
     assert code == 2

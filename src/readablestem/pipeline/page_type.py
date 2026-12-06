@@ -2565,9 +2565,3 @@ def count_image_pages(pages: Iterable[PageType]) -> ImagePageCount:
         elif "ink_not_analysed" in page.reasons:
             unanalysed += 1
     return ImagePageCount(kinds["scanned"], kinds["handwritten"], kinds["unread"], unanalysed)
-
-
-def image_page_count(doc: pymupdf.Document, *, budget_s: float = PROBE_GUARD_S) -> ImagePageCount:
-    """How many pages of an open document the image page pass reads, by kind
-    (`probe_pages`); "at least" when a page's ink was not analysed (`ImagePageCount`)."""
-    return probe_pages(doc, budget_s=budget_s, count=True)[1]

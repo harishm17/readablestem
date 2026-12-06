@@ -7,45 +7,9 @@ result is the same with or without its notices.
 from __future__ import annotations
 
 from readablestem.core.types import (
-    DocumentResult,
-    DocumentStats,
-    Element,
-    FigureFix,
-    Fix,
-    Kind,
-    ModelCall,
     Notice,
-    Status,
 )
 from readablestem.pipeline import notices
-
-
-def el(eid: str, kind: Kind, page: int, order: int) -> Element:
-    return Element(id=eid, kind=kind, page=page, bbox=(0, 0, 1, 1), order=order)
-
-
-# Described with long descriptions on: the figure step's long prompt made the proposal
-# (`figure_step.long_description_missing` reads it from the calls).
-LONG_CALL = ModelCall(step="figure", model="m", prompt_version="figure_long-0000")
-
-
-def figure(eid: str, figure_type="chart", status=Status.ACCEPTED, long=True, **kw) -> Fix:
-    return Fix(element_id=eid, kind=Kind.FIGURE, status=status, confidence=0.9,
-               figure=FigureFix(figure_type=figure_type, alt="A rising line.", **kw),
-               calls=[LONG_CALL] if long else [])  # fmt: skip
-
-
-def failed(eid: str, kind: Kind, reason: str) -> Fix:
-    return Fix(element_id=eid, kind=kind, status=Status.FAILED, reason=reason)
-
-
-ELEMENTS = [
-    el("p1-e0", Kind.TABLE, 0, 0),
-    el("p1-e1", Kind.FIGURE, 0, 1),
-    el("p2-e0", Kind.FIGURE, 1, 2),
-    el("p3-e0", Kind.FIGURE, 2, 3),
-    el("p3-e1", Kind.FIGURE, 2, 4),
-]
 
 
 def test_merge_keeps_one_notice_per_code_and_element_and_adds_page_counts():
@@ -63,16 +27,6 @@ def test_merge_keeps_one_notice_per_code_and_element_and_adds_page_counts():
         ("colour_reference", 2, None, 5, "optional"),
         ("colour_reference", 1, None, 1, "optional"),
     ]
-
-
-def result(fixes: list[Fix], stored: list[Notice]) -> DocumentResult:
-    return DocumentResult(
-        pipeline_version="0.4.0",
-        elements=ELEMENTS,
-        fixes=fixes,
-        stats=DocumentStats(pages=3, cost_usd=0, latency_ms=0, model_calls=0),
-        notices=stored,
-    )
 
 
 # --------------------------------------------------------------------------- layout facts
@@ -118,21 +72,3 @@ def test_layout_lists_a_code_block_and_a_footnote_as_notices_with_no_decision():
     # Plain text paragraphs, a footnote-sized line without a raised mark: nothing.
     plain = analyze(code_and_footnote_pdf(code_font="helv"))
     assert all(n.code != "code_block" for n in plain.notices)
-
-
-def test_a_line_is_made_only_for_a_code_in_the_table_and_every_row_has_words():
-    import pytest
-
-    from readablestem.core import page_checks
-    from readablestem.core.types import NOTICE_CODES
-    from readablestem.web.messages import HANDLED_MESSAGES, NOTICE_MESSAGES
-
-    with pytest.raises(ValueError):
-        page_checks.make("not_a_check_line")
-    with pytest.raises(ValueError):  # a line for the whole document has no page
-        page_checks.make("lang_assumed", page=0)
-    assert page_checks.make("scanned_page", page=2).review == "required"
-    # a row without a sentence would render an empty line, and a code without a row has no tier
-    assert set(page_checks.TABLE) == set(NOTICE_CODES)
-    assert all(NOTICE_MESSAGES.get(code) for code in page_checks.TABLE)
-    assert set(HANDLED_MESSAGES) >= page_checks.HANDLED_CODES

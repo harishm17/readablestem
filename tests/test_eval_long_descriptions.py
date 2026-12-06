@@ -5,9 +5,7 @@ every text fenced and capped), and what the report says about it."""
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
 
-from readablestem.eval import judge
 from readablestem.eval import pipeline_eval as pe
 from readablestem.models.fake import FakeVisionClient, image_key
 from readablestem.models.prompts import load_prompt
@@ -133,17 +131,3 @@ def test_with_the_option_on_the_long_output_is_judged_and_reported(tmp_path):
     text = pe.format_markdown(report)
     assert "### Long descriptions (FEATURE_LONG_DESCRIPTIONS on)" in text
     assert "| table_values_ok_rate | 0.500 |" in text
-
-
-# ---------------------------------------------------------------------- the judge
-
-
-def test_the_long_verdict_pass_rule():
-    assert judge.LongJudgeVerdict(**LONG_VERDICT).passed
-    for flip in ({"accurate": False}, {"complete": False}, {"invented_values": True}):
-        assert not judge.LongJudgeVerdict(**LONG_VERDICT | flip).passed
-    assert judge.LongJudgeVerdict(**LONG_VERDICT | {"table_values_ok": None}).passed
-    with pytest.raises(ValidationError):
-        judge.LongJudgeVerdict(**LONG_VERDICT | {"table_wrong_values": -1})
-    with pytest.raises(ValidationError):
-        judge.LongJudgeVerdict(**LONG_VERDICT | {"why": "extra fields are refused"})

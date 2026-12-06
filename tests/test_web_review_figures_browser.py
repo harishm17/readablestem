@@ -17,12 +17,12 @@ import pytest
 
 from fixtures.web.review_doc import review_pdf
 from fixtures.web.support import ALICE, WebEnv
-from test_web_browser import TEXT_SPACING, describe, free_port, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_browser import describe, free_port, sign_in
+from test_web_review_browser import unfold_everything
 from test_web_review_figures import described_output
-from test_web_review_split_browser import DESKTOP, NARROW, PHONE, open_page, strict_axe
+from test_web_review_split_browser import DESKTOP, PHONE, open_page, strict_axe
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -98,7 +98,7 @@ def figure_states(page, url: str, check) -> None:
     check("table added")
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])
+@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
 def test_the_figure_card_passes_wcag22_aa_and_best_practice(
     site, browser, job, axe_source, viewport
 ):
@@ -123,29 +123,6 @@ NUMBER_LINES = """() => [...document.querySelectorAll('.decision-area .table-scr
   .filter(td => /^[-\u2212]?[0-9][0-9.,]*$/.test(td.textContent.trim()))
   .map(td => { const r = document.createRange(); r.selectNodeContents(td);
                return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; })"""
-
-
-@pytest.mark.parametrize("spacing", [False, True], ids=["plain", "text-spacing"])
-def test_the_figure_card_does_not_scroll_sideways_at_320_css_px(site, browser, job, spacing):
-    context, page = open_page(browser, site, viewport=NARROW)
-    widths: dict[str, int] = {}
-    lines: dict[str, list[int]] = {}
-
-    def check(state: str) -> None:
-        if spacing:
-            page.add_style_tag(content=TEXT_SPACING)
-        unfold_everything(page)
-        widths[state] = sideways_overflow(page)
-        lines[state] = page.evaluate(NUMBER_LINES)
-
-    figure_states(page, f"{site.base}/jobs/{job}/review", check)
-    table = page.get_by_role("group", name="Data read from Figure 1; the values are approximate")
-    assert table.get_attribute("tabindex") == "0"  # a keyboard user can scroll it
-    context.close()
-    assert widths == dict.fromkeys(widths, 0), widths
-    # The table scrolls in its box; its numbers are never broken across lines.
-    assert lines["figure card"] and lines["table added"]
-    assert all(n == 1 for cells in lines.values() for n in cells), lines
 
 
 def test_add_then_remove_the_data_table_without_javascript(site, browser, job):

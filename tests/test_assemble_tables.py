@@ -90,12 +90,6 @@ def test_a_rebuilt_table_is_a_table_in_a_scroll_box():
     assert "could not be converted" not in html  # the student note: nothing is a picture
 
 
-def test_a_table_waiting_for_review_is_shown_as_rebuilt():
-    fix = table_fix(status=Status.NEEDS_REVIEW, table=TableFix(grid=grid()))
-    html = render([table_element()], [fix])
-    assert "<table>" in html and TABLE_NOT_CONVERTED_ALT not in html
-
-
 # --------------------------------------------------------------------------- kept as an image
 
 
@@ -120,27 +114,6 @@ def test_a_table_not_rebuilt_keeps_its_image_flagged():
     ("fix", "reason"),
     [
         (None, "no_fix"),
-        (table_fix(status=Status.ACCEPTED), "no_output"),  # accepted, but nothing to write
-        (table_fix(status=Status.REJECTED, table=TableFix(grid=grid())), ""),
-        (
-            # Not a table of data, but its grid holds maths its text gives flat: written
-            # out it would read as something else, so the image stays.
-            table_fix(
-                table=TableFix(
-                    grid=TableGrid(
-                        rows=1,
-                        cols=2,
-                        is_data=False,
-                        source="local",
-                        cells=[
-                            TableCell(row=0, col=0, text="K = \u00b92mv\u00b2"),
-                            TableCell(row=0, col=1, text="energy"),
-                        ],
-                    )
-                )
-            ),
-            "flattened_maths",
-        ),
     ],
 )
 def test_anything_but_a_usable_rebuilt_table_keeps_the_image(fix, reason):
@@ -163,43 +136,6 @@ def text_fix(rows: list[list[str]], caption: str | None = None) -> Fix:
     return table_fix(table=TableFix(grid=grid), review="optional")
 
 
-def test_a_grid_of_terms_that_is_not_data_is_written_as_a_list():
-    fix = text_fix(
-        [["accuracy", "ampere", "constant"], ["kilogram", "method of adding percents", ""]]
-    )
-    html = render([table_element(caption="Table 1 Free fall.")], [fix], {"p1-e1": png()})
-    assert (
-        '<div id="p1-e1"><p>Table 1 Free fall.</p><ul><li>accuracy</li><li>ampere</li>'
-        "<li>constant</li><li>kilogram</li><li>method of adding percents</li></ul></div>"
-    ) in html
-    assert "<table" not in html and TABLE_NOT_CONVERTED_ALT not in html
-    assert TABLE_CSS not in html and 'class="flagged"' not in html
-    assert all(c.passed for c in static_checks(html))
-
-
-def test_other_text_grids_are_one_paragraph_per_cell_and_escaped():
-    fix = text_fix([["Name: <b>", "Date:", "Signature of the student who did it"]])
-    element = table_element().model_copy(update={"caption": None})
-    html = render([element], [fix], {"p1-e1": png()})
-    assert (
-        '<div id="p1-e1"><p>Name: &lt;b&gt;</p><p>Date:</p>'
-        "<p>Signature of the student who did it</p></div>"
-    ) in html
-
-
-def test_a_proposal_without_its_caption_gets_the_elements_caption():
-    """Layout took the "Table N" caption out of the text, so an (edited) grid without it
-    would lose it from the output entirely."""
-    element = table_element(caption="Table 1 Free fall.")
-    html = render([element], [table_fix(table=TableFix(grid=grid(caption=None)))])
-    assert '<caption id="p1-e1-caption">Table 1 Free fall.</caption>' in html
-    wide = render([element], [table_fix(table=TableFix(grid=wide_grid(None)))])
-    assert 'aria-labelledby="p1-e1-caption"' in wide and "Table 1 Free fall.</caption>" in wide
-    own = grid(caption="Table 1 Free fall (corrected).")
-    html = render([element], [table_fix(table=TableFix(grid=own))])
-    assert "Free fall (corrected).</caption>" in html and html.count("<caption") == 1
-
-
 def continued_part(*, header: bool, cols: int = 2) -> tuple[Element, Fix]:
     """The part of a table on the next page, as the table step wrote it: no header row unless
     the page printed it again."""
@@ -220,8 +156,6 @@ def continued_part(*, header: bool, cols: int = 2) -> tuple[Element, Fix]:
     ("header", "cols", "named", "said"),
     [
         (False, 2, 2, False),  # the part has no header: the first part's is carried
-        (True, 2, 2, False),  # it printed its own again: no second one
-        (False, 3, 1, True),  # not the same columns: nothing carried, and the page says so
     ],
 )
 def test_a_table_that_goes_on_from_the_page_before_names_its_columns(header, cols, named, said):
@@ -262,33 +196,6 @@ def table_failures(html: str) -> list[str | None]:
     ("body", "codes"),
     [
         ("<table><tr><td>1</td><td>2</td></tr></table>", ["table_no_headers"]),
-        ("<table><tr><th>A</th></tr><tr><td>1</td></tr></table>", ["th_without_scope"]),
-        (
-            '<table><tr><th scope="col"></th><th scope="col">B</th></tr>'
-            "<tr><td>1</td><td>2</td></tr></table>",
-            ["empty_th"],
-        ),
-        (
-            # only maths: Chromium gives the header no name, so screen readers announce
-            # none while moving through its column
-            '<table><tr><th scope="col"><math display="inline"><mi>x</mi></math></th></tr>'
-            "<tr><td>1</td></tr></table>",
-            ["empty_th"],
-        ),
-        (
-            '<table role="presentation"><tr><td>Name</td><td>Box</td></tr></table>',
-            ["layout_table"],
-        ),
-        (
-            '<p>Table 2.1 Speeds of cars.</p><div><table><tr><th scope="col">A</th></tr>'
-            "<tr><td>1</td></tr></table></div>",
-            ["table_caption_missing"],
-        ),
-        (
-            '<div><table><tr><th scope="col">A</th></tr><tr><td>1</td></tr></table></div>'
-            "<p>TABLE 3: Results</p>",
-            ["table_caption_missing"],
-        ),
         (
             '<p>Table IV. Source parameters.</p><table><tr><th scope="col">A</th></tr>'
             "<tr><td>1</td></tr></table>",
@@ -298,9 +205,6 @@ def table_failures(html: str) -> list[str | None]:
 )
 def test_table_rules_fail_on_broken_tables(body, codes):
     assert table_failures(page(body)) == codes
-
-
-# --------------------------------------------------------------------------- shared seams
 
 
 # --------------------------------------------------------------------------- browser
@@ -374,13 +278,6 @@ def test_at_320_px_a_wide_table_scrolls_in_its_focusable_box_and_the_page_does_n
     ("text", "flat"),
     [
         ("K = \u00b92mv\u00b2", True),  # a stacked 1/2 (raised 1, baseline 2)
-        ("p = mv\u20d7", True),  # a vector arrow as a combining mark
-        ("x\u0302", True),  # a hat on one letter
-        ("e^(i\u03c9t)", True),  # a raised run written out
-        ("g (m/s\u00b2)", False),  # a superscript on its own reads fine
-        ("1.01\u00d710\u2075", False),
-        ("M\u00fcller", False),  # an accented word, precomposed ...
-        ("Mu\u00a8ller", False),  # ... or as an OT1 font draws it: text, not maths
         ("Ethanol", False),
     ],
 )

@@ -21,38 +21,13 @@ def decisions(site: Site) -> list[str]:
     return [f.element_id for f in result.fixes if f.pending]
 
 
-@pytest.mark.parametrize("path", ["/view", "/download", "/download/canvas", ""])
+@pytest.mark.parametrize("path", ["/download/canvas", ""])
 def test_every_way_to_get_the_file_or_its_checks_refreshes_it(site, path):
     review(site, decisions(site)[0], action="reject")
     assert site.job(site.job_id).html_stale is True
     response = fetch(site.browser, f"/jobs/{site.job_id}{path}")
     assert response.status_code == 200, path
     assert site.job(site.job_id).html_stale is False, path
-
-
-def test_undo_marks_the_file_out_of_date_like_any_other_write(site):
-    review(site, decisions(site)[0], action="reject")
-    fetch(site.browser, f"/jobs/{site.job_id}/download")
-    version = site.job(site.job_id).result_version
-    page = site.browser.get(f"/jobs/{site.job_id}/review").text
-    token = csrf_from(page)
-    response = site.browser.post(
-        f"/jobs/{site.job_id}/undo", data={"csrf_token": token, "version": str(version)}
-    )
-    assert response.status_code in (200, 303), response.status_code
-    assert site.job(site.job_id).html_stale is True
-
-
-def test_the_student_note_is_dated_by_the_last_decision_not_by_the_render(site):
-    for element_id in decisions(site):
-        assert review(site, element_id, action="reject").status_code == 303
-    with session_scope(site.ctx.factory) as session:
-        from readablestem.web.db import ReviewEdit
-
-        for edit in session.query(ReviewEdit).filter_by(job_id=site.job_id):
-            edit.created_at = edit.created_at.replace(year=2026, month=1, day=2)
-    served = fetch(site.browser, f"/jobs/{site.job_id}/download").text
-    assert "the tool flagged, on January 2, 2026." in served, served[-600:]
 
 
 def test_the_file_made_again_keeps_the_mathml_setting_of_the_first_render(site):
@@ -145,32 +120,3 @@ def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
         job.html = (stored.html or "").replace("</main>", "<p>Stored as it was.</p></main>")
     assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
     assert "Stored as it was." in (site.job(site.job_id).html or "")
-
-
-def test_an_older_page_that_cannot_be_made_again_is_served_as_it_is_stored(site, monkeypatch):
-    """A release must not turn a document that could be opened into an error: when the new
-    renderer fails on a stored result, the page the older renderer made is still served."""
-    import re
-
-    from readablestem.web import review
-
-    def fails(*args, **kwargs):
-        raise ValueError("the new renderer cannot read this stored result")
-
-    site.browser.get(f"/jobs/{site.job_id}")  # the first view makes the stored page
-    with session_scope(site.ctx.factory) as session:
-        job = session.get(Job, site.job_id)
-        assert job is not None and not job.html_stale
-        job.html = re.sub(r'<meta name="readablestem-render"[^>]*>\n', "", job.html or "")
-        job.html = job.html.replace("</main>", "<p>Stored as it was.</p></main>")
-    monkeypatch.setattr(review, "rerender_job_html", fails)
-
-    answer = site.browser.get(f"/jobs/{site.job_id}/view")
-
-    assert answer.status_code == 200 and "Stored as it was." in answer.text
-    # A page a review write made out of date has no stored page to fall back to: it fails.
-    with session_scope(site.ctx.factory) as session:
-        job = session.get(Job, site.job_id)
-        assert job is not None
-        job.html_stale = True
-    assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 500

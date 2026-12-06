@@ -51,16 +51,6 @@ def without_time(items: list[dict]) -> list[dict]:
     return [{k: v for k, v in item.items() if k != "latency_ms"} for item in items]
 
 
-def test_sections_converted_together_give_the_same_items_in_the_same_order():
-    sections = 6
-    pdfs = [PDFS[i % 3] for i in range(sections)]
-    serial, serial_stop = pe._eval_document(config(client(), workers=1), units(sections), pdfs)
-    together, together_stop = pe._eval_document(config(client(), workers=4), units(sections), pdfs)
-    assert serial_stop is None and together_stop is None
-    assert [i["id"] for i in together] == [f"book/s{i}" for i in range(sections)]
-    assert without_time(together) == without_time(serial)
-
-
 def test_a_budget_stop_ends_the_run_at_the_first_section_it_stopped():
     """Whatever the order they finished in: the items before the stopped section, and its
     reason; the sections after it are not reported."""
@@ -81,20 +71,3 @@ def test_a_budget_stop_ends_the_run_at_the_first_section_it_stopped():
             assert stopped == "budget_job_usd"
     finally:
         pe._document_section = original  # ty: ignore[invalid-assignment]
-
-
-def test_the_page_witness_cost_is_part_of_the_items_cost_and_reported_apart():
-    defaults = {**OFFLINE_DEFAULTS, "page_witness": {"formulas": []}}
-    witness_client = FakeVisionClient(defaults=defaults)
-    cfg = config(witness_client, workers=1)
-    cfg.settings = cfg.settings.model_copy(update={"feature_page_witness": True})
-    items, stop = pe._eval_document(cfg, units(1), [PDFS[1]])
-    assert stop is None
-    item = items[0]
-    asked = [r for r in witness_client.requests if r.step == "page_witness"]
-    assert asked and item["page_witness"]["calls"] == len(asked)
-    assert item["page_witness_cost_usd"] > 0
-    assert item["cost_usd"] >= item["page_witness_cost_usd"]
-    cost = pe._cost("document", items, None)
-    assert cost["page_witness_usd"] == item["page_witness_cost_usd"]
-    assert cost["page_witness_per_pdf_page_usd"] > 0

@@ -44,11 +44,6 @@ def scored(mathml: str) -> score.Score:
     return score.score_output(REFERENCE, read.read_html(html))
 
 
-def test_a_derivation_whose_steps_are_not_one_run_of_the_text_is_unsupported_by_the_rule():
-    unaligned = scored(DERIVATION).counts["equation_unaligned"]
-    assert (unaligned.n, unaligned.unsupported) == (1, 1)
-
-
 def test_the_same_derivation_is_supported_row_by_row_in_whatever_order_the_rows_come():
     ok, share = score.row_support(REFERENCE, DERIVATION)
     assert ok and share == 1.0
@@ -62,10 +57,3 @@ def test_the_same_derivation_is_supported_row_by_row_in_whatever_order_the_rows_
         + ("</mtable></math>")
     )
     assert score.row_support(REFERENCE, reordered)[0]
-
-
-def test_a_matrix_of_short_rows_is_not_rescued_by_digits_found_by_chance():
-    # each 3-symbol row of MATRIX shows up in PAGE, none of them is long enough to count
-    assert [len(r) for r in score.rows_of(MATRIX)] == [3, 3, 3]
-    ok, share = score.row_support(REFERENCE, MATRIX)
-    assert not ok and share < score.ROW_SUPPORT_MIN

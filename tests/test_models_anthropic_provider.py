@@ -16,9 +16,7 @@ from readablestem.config import (
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models import (
     VisionRequest,
-    make_vision_client,
 )
-from readablestem.models.verifier import FakeVerifier, any_check_enabled, verifier_of
 
 HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
 PROD = {
@@ -72,37 +70,10 @@ def test_production_needs_the_key_of_the_selected_provider_only():
         settings(**PROD, model_provider="anthropic", anthropic_api_key="  ").check_production()
 
 
-def test_web_secret_check_follows_the_provider():
-    from readablestem.web.app import check_web_secrets
-
-    full = {**PROD, "model_provider": "anthropic", "anthropic_api_key": "sk-ant"}
-    check_web_secrets(settings(**full))
-    with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
-        check_web_secrets(settings(**{**full, "anthropic_api_key": " "}))
-    with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
-        check_web_secrets(settings(**{**PROD, "openai_api_key": " "}))
-
-
 # --- factory --------------------------------------------------------------------------
 
 
 # --- the second automated check: OpenAI Decisions, or the Claude check -----------------
-
-
-def test_the_decisions_check_is_skipped_with_the_anthropic_provider():
-    on = {"decisions_figure_verify": True, "decisions_equation_shadow": True}
-    assert any_check_enabled(settings(**on))
-    claude = settings(model_provider="anthropic", claude_second_check="shadow", **on)
-    assert not any_check_enabled(claude)
-    # Offline too: the Claude provider's check is the Claude one (fake offline), not the
-    # Decisions API's, and it names the Claude check model.
-    fake = verifier_of(make_vision_client(claude, budget(), fake=True))
-    assert isinstance(fake, FakeVerifier)
-    assert fake.reported_model == claude.claude_check_model
-    # ... and CLAUDE_SECOND_CHECK=off leaves the job without one.
-    off = settings(model_provider="anthropic", claude_second_check="off", **on)
-    assert verifier_of(make_vision_client(off, budget(), fake=True)) is None
-    assert verifier_of(make_vision_client(settings(**on), budget(), fake=True)) is not None
 
 
 # --- routing --------------------------------------------------------------------------

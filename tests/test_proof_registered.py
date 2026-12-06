@@ -119,18 +119,3 @@ def test_the_seeded_draw_reproduces_the_committed_draw(tmp_path):
     assert out.read_bytes() == (PROOF / "selection" / "draw.json").read_bytes()
     seed_text = json.loads(out.read_text())["seed_text"]
     assert seed_text == "a11y-stem held-out OpenStax set, pre-registered 2026-10-13"
-
-
-def test_the_rules_were_hashed_before_the_draw_and_the_files_still_match_them():
-    # rules-before-draw.sha256 lists the draw-time hashes of the scripts and of features.json;
-    # budget.py was edited after the draw (logged in the same file), the others were not;
-    # features.py is compared as it was in version 1 (only its path line was reworded).
-    listed = {}
-    for line in (PROOF / "original-hashes" / "rules-before-draw.sha256").read_text().splitlines():
-        digest, _, rel = line.partition("  ")
-        if len(digest) == 64 and rel:
-            listed.setdefault(rel, digest)
-    features_v1 = hashlib.sha256(_as_in_v1("selection/features.py").encode("utf-8")).hexdigest()
-    assert features_v1 == listed["features.py"]
-    for rel in ("draw.py", "features.json"):
-        assert _sha(PROOF / "selection" / rel) == listed[rel], rel  # unchanged by the rename

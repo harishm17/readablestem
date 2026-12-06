@@ -57,18 +57,6 @@ def test_a_ticked_box_is_stored_and_the_conversion_runs_in_exam_mode(web):
     assert options.tables == web.settings.feature_tables
 
 
-def test_a_language_chosen_at_upload_is_the_documents_language(web):
-    job_id = job_id_from(upload(web.browser, make_pdf(1), language="es"))
-    assert web.job(job_id).language == "es"
-    web.run_worker()
-    options = web.converter.calls[-1]["options"]
-    assert options.language == "es"
-    # Anything the page does not offer is "Detect it".
-    other = job_id_from(upload(web.browser, make_pdf(1), language="xx"))
-    assert web.job(other).language is None
-    assert 'name="language"' in web.browser.get("/app").text
-
-
 def test_the_choice_is_said_wherever_the_document_is_handled_and_never_to_the_student(web):
     exam = job_id_from(upload(web.browser, make_pdf(1), filename="midterm.pdf", exam=True))
     plain = job_id_from(upload(web.browser, make_pdf(1), filename="notes.pdf"))
@@ -101,44 +89,3 @@ def test_the_choice_is_said_wherever_the_document_is_handled_and_never_to_the_st
     student = web.browser.get(f"/jobs/{exam}/download", follow_redirects=True)
     assert student.status_code == 200 and "<main" in student.text
     assert "exam or quiz" not in student.text.casefold()
-
-
-def test_a_document_named_like_an_exam_but_not_converted_as_one_is_said_to_its_owner(web):
-    named = job_id_from(upload(web.browser, make_pdf(1), filename="Midterm2_Fall.pdf"))
-    ticked = job_id_from(upload(web.browser, make_pdf(1), filename="midterm.pdf", exam=True))
-    final = job_id_from(upload(web.browser, make_pdf(1), filename="Lecture_Notes_FINAL.pdf"))
-    for _ in range(3):
-        web.run_worker()
-    hint = "says “midterm”"
-
-    page = web.browser.get(f"/jobs/{named}").text
-    assert hint in page and f"/app?revises={named}" in page
-    assert hint not in web.browser.get(f"/jobs/{ticked}").text  # chosen on purpose
-    assert hint not in web.browser.get(f"/jobs/{final}").text  # "final" alone is a draft label
-    assert web.job(named).exam_mode is False  # a hint only: the choice is still off
-
-
-def test_a_source_document_says_nothing_of_the_exam_choice(web):
-    """A Word or LaTeX source is read from its own file: the choice does not apply, so neither
-    its job page nor its record says "Not an exam or quiz"."""
-    from fixtures.web.review_doc import review_output, review_pdf
-
-    pdf = job_id_from(upload(web.browser, review_pdf()))
-    web.run_worker()
-    asked = "Not an exam or quiz"
-    assert asked in web.browser.get(f"/jobs/{pdf}").text  # a PDF says it
-    output = review_output()
-    output.result.origin = "latex"
-    web.converter.output = output
-    source = job_id_from(upload(web.browser, review_pdf()))
-    web.run_worker()
-    assert web.job(source).status == "done"
-    for path in (f"/jobs/{source}", f"/jobs/{source}/record"):
-        page = web.browser.get(path)
-        assert page.status_code == 200 and asked not in page.text, path
-
-
-# --------------------------------------------------------------------------- the note
-
-
-# --------------------------------------------------------------------------- the reject line

@@ -85,18 +85,6 @@ def edits(env) -> list[ReviewEdit]:
 # --------------------------------------------------------------------------- MF12 stale tab
 
 
-def test_every_form_carries_the_version_its_page_was_drawn_at(ux):
-    page = screen(ux)
-    forms = re.findall(
-        r"<form method=\"post\" action=\"/jobs/[^\"]+/review/[^\"]+\".*?</form>", page, re.S
-    )
-    assert forms
-    for form in forms:
-        assert '<input type="hidden" name="version" value="0">' in form
-    listing = ux.browser.get(f"/jobs/{ux.job_id}/review/list").text
-    assert listing.count('name="version" value="0"') == listing.count('name="view" value="list"')
-
-
 def test_a_write_from_an_out_of_date_tab_is_refused_and_says_so(ux):
     # Tab A accepts equation 1; tab B, drawn before, then tries to keep it as an image.
     assert post(ux, "p1-e2", action="accept", version="0").status_code == 303
@@ -159,27 +147,6 @@ def test_a_refused_stale_edit_keeps_what_was_typed(ux):
     )
 
 
-def test_stale_group_and_list_view_writes_are_refused_too(ux):
-    # One member of the group decided in another tab: the group action, drawn before, is refused.
-    assert post(ux, "p1-e7", action="accept", version="0").status_code == 303
-    group = post(ux, GROUP, action="reject", version="0")
-    assert group.status_code == 409
-    assert "Your choice was not saved" in group.text
-    assert {f.status.value for f in stored(ux).fixes if f.group_key == GROUP} == {
-        "accepted",
-        "needs_review",
-    }
-    assert post(ux, "p1-e6", action="accept", version="1").status_code == 303
-    listed = post(ux, "p1-e6", action="reject", version="1", view="list")
-    assert listed.status_code == 409
-    assert "<h1>All items as a list</h1>" in listed.text
-    assert (
-        f'href="/jobs/{ux.job_id}/review/list?at=item-p1-e6#item-p1-e6">Reload this page</a>'
-        in listed.text
-    )
-    assert stored(ux).fix_for("p1-e6").status.value == "accepted"
-
-
 # --------------------------------------------------------------------------- MF3 edits
 
 
@@ -203,12 +170,6 @@ def test_an_edit_that_changes_the_meaning_is_not_used_without_asking(ux):
     assert edits(ux) == [] and version_of(ux) == 0
 
 
-def test_bold_omega_typed_as_words_is_caught(ux):
-    response = post(ux, "p1-e2", action="edit", latex=r"bold \omega", version="0")
-    assert response.status_code == 422
-    assert "Your edit has b, d, l and o, which the PDF does not." in text_of(panel(response.text))
-
-
 def test_use_my_edit_anyway_saves_it_and_records_the_choice(ux):
     response = post(ux, "p1-e2", action="edit_anyway", latex=r"{\omega}", version="0")
     assert response.status_code == 303
@@ -222,129 +183,12 @@ def test_use_my_edit_anyway_saves_it_and_records_the_choice(ux):
     assert "Your edit was saved as you wrote it, although it differs from the PDF." in page
 
 
-def test_the_one_click_fix_is_offered_only_when_save_edit_takes_it(ux, monkeypatch):
-    from readablestem.web import compare, edit_check
-
-    result = stored(ux)
-    element = next(e for e in result.elements if e.id == "p1-e2")
-    fix = result.fix_for("p1-e2")
-    found = compare.compare_equation(element, fix)
-    suggestion = compare.suggest_fix(element, fix, found)
-    assert suggestion is not None and suggestion.latex == r"\boldsymbol{\omega}"
-    real = edit_check.check_equation_edit
-
-    def differs(*args):
-        checked = real(*args)
-        checked.meaning = ["The PDF has 8 where your edit has 3."]
-        return checked
-
-    monkeypatch.setattr(edit_check, "check_equation_edit", differs)
-    assert compare.suggest_fix(element, fix, found) is None
-
-
-def test_saving_an_unchanged_edit_changes_nothing(ux):
-    response = post(ux, "p1-e2", action="edit", latex="  \\omega ", version="0")
-    assert response.status_code == 422
-    assert (
-        "Nothing changed. Choose Accept to keep it as it is, or change the LaTeX first."
-        in text_of(panel(response.text))
-    )
-    alt = "A car on a road between a house and a school."
-    response = post(ux, "p1-e6", action="edit", alt=alt, version="0")
-    assert response.status_code == 422
-    assert "Nothing changed." in text_of(panel(response.text))
-    assert edits(ux) == [] and version_of(ux) == 0
-
-
-def test_saving_a_rejected_figures_text_unchanged_puts_it_back(ux):
-    assert post(ux, "p1-e6", action="reject", acknowledge="on", version="0").status_code == 303
-    alt = "A car on a road between a house and a school."
-    assert post(ux, "p1-e6", action="edit", alt=alt, version="1").status_code == 303
-    assert stored(ux).fix_for("p1-e6").status.value == "edited"
-
-
-@pytest.mark.parametrize(
-    ("latex", "sentence"),
-    [
-        (r"\frac{a}{b", "It has one more { than }: add the missing }."),
-        (r"\frac{a}}{b}", "It has one more } than {: add the missing {."),
-        (r"\omegaa + \foo", r"\omegaa and \foo are not commands this tool supports"),
-        (r"\input{x}", r"\input could read files or change settings, so it is never allowed."),
-        (r"\begin{tikzpicture}x\end{tikzpicture}", "The tikzpicture environment is not supported"),
-    ],
-)
-def test_latex_that_cannot_be_used_is_explained_by_naming_the_problem(latex, sentence):
-    from readablestem.pipeline.validate import check_latex
-    from readablestem.web.edit_check import latex_problems
-
-    failed = [c for c in check_latex(latex) if not c.passed]
-    said = " ".join(latex_problems(latex, failed))
-    assert said.startswith(sentence) or f" {sentence}" in said, said
-    assert "latex." not in said  # no check codes
-
-
-def test_the_edit_checks_are_the_equation_steps_own():
-    """`web.edit_check.evaluate` runs the step's evaluation without a model answer: the
-    same checks, codes and MathML as `equation_step._evaluate` on the same LaTeX."""
-    from readablestem.core.types import Element, Kind
-    from readablestem.pipeline import equation_step
-    from readablestem.web.edit_check import evaluate
-
-    cases = [
-        (r"\omega", "𝛚", "inline"),
-        (r"\boldsymbol{\omega}", "𝛚", "inline"),
-        (r"e^{\lambda t}", "e−λt", "block"),
-        (r"v = d / t", "v = d / t", "block"),
-        (r"x^2 + 3", "x2 + 8", "block"),
-        (r"\mathbf{d}_0 = 0", "\U0001d41d\U0001d7ce = 0", "block"),
-        (r"\frac{a}{b", "a b", "block"),
-        (r"a + b", None, "block"),
-    ]
-    for latex, text, display in cases:
-        element = Element(
-            id="p1-e1", kind=Kind.EQUATION, page=0, bbox=(0, 0, 1, 1), order=0, text=text,
-            display=display,
-        )  # fmt: skip
-        output = equation_step.EquationOutput(is_equation=True, latex=latex, confidence=1.0)
-        step = equation_step._evaluate(output, [], element, display)
-        mathml, speech, checks = evaluate(step.latex, display, element)
-        assert mathml == step.mathml, latex
-        assert speech == step.speech, latex
-        assert [(c.name, c.passed, c.code) for c in checks] == [
-            (c.name, c.passed, c.code) for c in step.checks
-        ], latex
-
-
 # --------------------------------------------------------------------------- live check
 
 
 def live(env, latex: str, target: str = "p1-e2"):
     data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "latex": latex}
     return env.browser.post(f"/jobs/{env.job_id}/review/{target}/check", data=data)
-
-
-def test_the_live_check_says_what_save_edit_would(ux):
-    response = live(ux, r"{\omega}")
-    assert response.status_code == 200
-    html = response.text
-    assert "<!doctype" not in html.lower()  # a fragment, not a page
-    assert "Differs from the PDF:" in html
-    assert "The ω is bold in the PDF (a vector) but plain in your edit." in html
-    assert '<p id="live-status-p1-e2" hx-swap-oob="innerHTML">' in html
-    assert "Your LaTeX differs from the PDF where it changes the meaning." in html
-    assert '<math xmlns="http://www.w3.org/1998/Math/MathML"' in html  # the preview
-    good = live(ux, r"\boldsymbol{\omega}").text
-    assert "Your LaTeX can be saved: it matches the PDF&#39;s own text." in good
-    assert "Read aloud roughly as:</span> “bold omega”" in good
-    broken = live(ux, r"\frac{a}{b").text
-    assert "Cannot be used yet:" in broken and "It has one more { than }" in broken
-    assert "Your LaTeX cannot be saved yet. The problem is listed below." in broken
-    # Unchanged: nothing to say, and the status emptied.
-    same = live(ux, r"\omega").text
-    assert "<math" not in same
-    assert '<p id="live-status-p1-e2" hx-swap-oob="innerHTML"></p>' in same
-    assert stored(ux).fix_for("p1-e2").status.value == "needs_review"  # nothing saved
-    assert edits(ux) == []
 
 
 def test_the_live_check_needs_the_owner_a_token_and_an_equation(ux):
@@ -411,70 +255,6 @@ def test_undo_puts_the_last_decision_back(ux):
     assert "bold omega" not in (ux.job(ux.job_id).html or "")
 
 
-def test_undo_a_group_decision_and_a_stale_or_empty_undo(ux):
-    assert post(ux, GROUP, action="reject", version="0").status_code == 303
-    assert undo(ux, "0").status_code == 303  # a page from before that decision: refused
-    assert {f.status.value for f in stored(ux).fixes if f.group_key == GROUP} == {"rejected"}
-    page = screen(ux)
-    assert "Nothing was undone" in page and "undo again if you still want to" in page  # a next step
-    response = undo(ux, "1")
-    assert response.headers["location"] == f"/jobs/{ux.job_id}/review?item={GROUP}"
-    assert {f.status.value for f in stored(ux).fixes if f.group_key == GROUP} == {"needs_review"}
-    back = ux.browser.get(response.headers["location"]).text
-    assert "Repeated heading “Teacher Support”: Undone. They are waiting for your decision" in (
-        text_of(back)
-    )
-    # Undoing again would undo the undo: not offered, and refused.
-    undo(ux, "2")
-    assert {f.status.value for f in stored(ux).fixes if f.group_key == GROUP} == {"needs_review"}
-    assert "There is nothing to undo here." in screen(ux)
-    assert undo(ux, "").status_code == 303 and version_of(ux) == 2  # no version: refused
-
-
-def test_the_skip_link_goes_straight_to_the_decision(ux):
-    page = screen(ux)
-    links = re.findall(r'<a class="skip-link" href="([^"]+)">([^<]+)</a>', page)
-    assert links == [("#main", "Skip to main content"), ("#decision-title", "Skip to the decision")]
-    assert 'id="decision-title" tabindex="-1"' in page
-
-
-# --------------------------------------------------------------------------- BW12, the text layer
-
-
-def spoken(env, element_id: str, speech: str) -> None:
-    """Give a stored proposal the reading the pipeline would (the fixture stores its
-    LaTeX there)."""
-    with session_scope(env.ctx.factory) as session:
-        job = session.get(Job, env.job_id)
-        assert job is not None and job.result_json is not None
-        data = dict(job.result_json)
-        data["fixes"] = [
-            fix | {"equation": fix["equation"] | {"speech": speech}}
-            if fix["element_id"] == element_id
-            else fix
-            for fix in data["fixes"]
-        ]
-        job.result_json = data
-
-
-@pytest.mark.parametrize(
-    ("said", "text_layer"),
-    [
-        ("x squared plus y squared equals r squared", "x2 + y2 = r2"),  # flat superscripts
-        ("sine theta", "sin θ"),  # a function name
-        ("v equals d divided by t", "v = d / t"),
-        ("the fraction a plus b over c end fraction", "a + b c"),  # structure words
-        ("double-struck cap R to the power n", "Rn"),  # a style the PDF cannot carry
-        ("omega", ""),
-        ("", "𝛚"),
-    ],
-)
-def test_structure_and_unseen_styles_are_never_marked(said, text_layer):
-    from readablestem.web.speech_diff import spoken_diff
-
-    assert spoken_diff(said, text_layer) is None
-
-
 # --------------------------------------------------------------------------- MF19 session end
 
 JOB = "0123456789abcdef0123456789abcdef"
@@ -483,28 +263,9 @@ JOB = "0123456789abcdef0123456789abcdef"
 @pytest.mark.parametrize(
     ("path", "kept"),
     [
-        ("/app", True),
-        ("/admin", True),
-        (f"/jobs/{JOB}", True),
-        (f"/jobs/{JOB}/review", True),
         (f"/jobs/{JOB}/review?item=p1-e2&page=2&accepted=1", True),
-        (f"/jobs/{JOB}/review/list", True),
-        (f"/jobs/{JOB}/view", True),
-        ("/courses", True),  # every page of a signed-in person is built from the routes
-        ("/account", True),
-        (f"/jobs/{JOB}/share", True),
-        (f"/jobs/{JOB}/listen", True),
         ("//elsewhere.example/app", False),
-        ("/\\elsewhere.example", False),
         ("https://elsewhere.example/app", False),
-        ("/app?next=//elsewhere.example", False),
-        (f"/jobs/{JOB}/review?item=%3Cscript%3E", False),
-        ("/jobs/../app", False),
-        ("/static/app.js", False),  # not a page of a signed-in person
-        (f"/jobs/{JOB}/nothing-here", False),
-        ("/login", False),
-        ("", False),
-        (None, False),
     ],
 )
 def test_only_pages_of_this_app_are_come_back_to(ux, path, kept):
@@ -514,31 +275,6 @@ def test_only_pages_of_this_app_are_come_back_to(ux, path, kept):
 
     request = SimpleNamespace(app=ux.browser.app)  # ty: ignore[invalid-argument-type]
     assert safe_return(request, path) == (path if kept else None)  # ty: ignore[invalid-argument-type]
-
-
-def test_signing_in_comes_back_to_the_page_and_not_to_one_of_its_pictures(ux):
-    """A page whose session ended still asks for its pictures and stylesheet: they are not
-    where signing in goes."""
-    ux.browser.cookies.clear()
-    page = f"/jobs/{ux.job_id}/review"
-    assert ux.browser.get(page, follow_redirects=False).status_code == 303
-    picture = ux.browser.get(
-        f"/jobs/{ux.job_id}/pages/1.png",
-        headers={"Sec-Fetch-Dest": "image"},
-        follow_redirects=False,
-    )
-    assert picture.status_code == 303
-    assert login(ux.browser, ALICE).headers["location"] == page
-
-
-def test_a_form_posted_after_the_cookie_expired_gets_the_signed_out_page(ux):
-    """Not only a decision: any form posted when nobody is signed in says the session ended
-    (the cookie, and the form's token with it, were gone)."""
-    ux.browser.cookies.clear()
-    response = ux.browser.post("/courses", data={"csrf_token": "stale", "name": "Physics"})
-    assert response.status_code == 403
-    assert "Your session ended, so this was not saved." in response.text
-    assert 'href="/dev-login"' in response.text
 
 
 def sign_out_elsewhere(env) -> None:

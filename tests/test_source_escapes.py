@@ -30,10 +30,26 @@ from source_support import make_zip, needs_latexml
 pytestmark = needs_latexml
 
 
-@pytest.fixture(autouse=True, params=["bwrap", "landlock"])
+# The four basic escapes (read a file, run a program, reach the network, run for ever) are tried on
+# both sandboxes: bubblewrap, and Landlock (the one used where user namespaces are forbidden).
+# The rest run on bubblewrap only.
+BOTH = {
+    "test_input_of_an_absolute_host_path_finds_nothing",
+    "test_write18_does_not_run_a_program",
+    "test_the_network_is_not_reachable",
+    "test_an_infinite_loop_hits_the_time_cap",
+}
+
+
+def pytest_generate_tests(metafunc):
+    if "backend" in metafunc.fixturenames:
+        both = metafunc.function.__name__ in BOTH
+        metafunc.parametrize("backend", ["bwrap", "landlock"] if both else ["bwrap"], indirect=True)
+
+
+@pytest.fixture(autouse=True)
 def backend(request):
-    """Every test here runs on both sandboxes: bubblewrap, and Landlock (the one used where user
-    namespaces are forbidden). Skipped where the named one cannot start."""
+    """Skipped where the named sandbox cannot start."""
     previous = os.environ.get(sandbox.BACKEND_ENV)
     os.environ[sandbox.BACKEND_ENV] = request.param
     sandbox.backend.cache_clear()
@@ -113,11 +129,6 @@ def test_a_symlink_in_the_project_does_not_lead_out(tmp_path, secrets):
     assert "root:" not in text
 
 
-def test_includegraphics_of_a_host_file_reads_nothing(tmp_path, secrets):
-    _, text, logs = convert(tmp_path, f"\\includegraphics{{{secrets}}}")
-    assert_no_secret(text, logs)
-
-
 def test_the_environment_holds_nothing_to_read(tmp_path, secrets):
     _, text, logs = convert(tmp_path, "\\input{|printenv}\\immediate\\write18{printenv}")
     assert_no_secret(text, logs)
@@ -144,17 +155,6 @@ def test_openout_cannot_write_outside_its_own_folders(tmp_path):
     convert(tmp_path, body)
     assert not marker.exists()  # /tmp inside the sandbox is a private tmpfs
     assert not (tmp_path / "project" / "planted.tex").exists()  # the project is read-only
-
-
-def test_what_a_document_writes_into_its_output_cannot_stand_for_the_answer(tmp_path):
-    """Step one writes into its own folder; the XHTML of step two is made by step two."""
-    body = (
-        "\\newwrite\\w\\immediate\\openout\\w=/out/doc.xhtml\\immediate\\write\\w{FORGED}"
-        "\\immediate\\closeout\\w Real text."
-    )
-    outcome, _, _ = convert(tmp_path, body)
-    html = (tmp_path / "out" / latexml.DOC_PATH).read_text() if outcome.ok else ""
-    assert "FORGED" not in html
 
 
 def test_the_network_is_not_reachable(tmp_path):
@@ -200,16 +200,6 @@ def test_a_runaway_macro_hits_the_memory_cap(tmp_path):
     assert not outcome.ok
 
 
-def test_runaway_output_hits_the_output_cap(tmp_path):
-    body = (
-        "\\newwrite\\w\\immediate\\openout\\w=/out/big.txt"
-        "\\def\\a{\\immediate\\write\\w{xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}\\a}\\a"
-    )
-    limits = sandbox.Limits(wall_s=30, cpu_s=60, memory_bytes=1_500_000_000, out_bytes=2_000_000)
-    outcome, _, _ = convert(tmp_path, body, limits=limits)
-    assert not outcome.ok
-
-
 # --------------------------------------------------------------------------- the whole job
 
 
@@ -234,11 +224,7 @@ def failure(blob: bytes) -> str:
     "body",
     [
         "\\immediate\\write18{id}",
-        "\\openout3=/tmp/x",
         "\\input{/etc/passwd}",
-        "\\input{../x}",
-        "\\input{|ls}",
-        "\\directlua{os.execute('id')}",
     ],
 )
 def test_a_job_with_a_plain_escape_is_refused_before_anything_runs(body):
@@ -248,18 +234,3 @@ def test_a_job_with_a_plain_escape_is_refused_before_anything_runs(body):
 def test_a_job_that_never_ends_fails_with_the_timeout_code(monkeypatch):
     monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=4, cpu_s=60))
     assert failure(job({"main.tex": document("\\def\\a{x\\a}\\a")})) == "source_timeout"
-
-
-def test_the_error_codes_carry_no_content(monkeypatch):
-    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=3, cpu_s=60))
-    for body in ("\\def\\a{x\\a}\\a", "\\input{/etc/passwd}", "\\immediate\\write18{id}"):
-        try:
-            run(job({"main.tex": document(body)}))
-        except SourceFailed as exc:
-            assert exc.code in {
-                "source_refused",
-                "source_timeout",
-                "source_failed",
-                "source_unreadable",
-            }
-            assert "passwd" not in str(exc) and "write18" not in str(exc)

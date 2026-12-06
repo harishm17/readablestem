@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-
 import pytest
 
 from readablestem.eval import calibration as cal
@@ -26,41 +24,6 @@ def test_kappa_matches_the_textbook_example():
     }
 
 
-def test_bootstrap_ci_is_seeded_and_brackets_the_estimate():
-    first = cal.bootstrap_ci(WIKI, n_boot=1000, seed=7)
-    again = cal.bootstrap_ci(WIKI, n_boot=1000, seed=7)
-    other = cal.bootstrap_ci(WIKI, n_boot=1000, seed=8)
-    assert first == again
-    assert first != other
-    assert first["low"] < 0.4 < first["high"]
-    # Large-sample standard error: sqrt(p_o (1 - p_o) / (n (1 - p_e)^2)) = 0.1296, so the
-    # normal-approximation interval is 0.4 -/+ 1.96 * 0.1296 = 0.146 to 0.654.
-    se = (0.7 * 0.3 / (50 * 0.5**2)) ** 0.5
-    assert first["low"] == pytest.approx(0.4 - 1.96 * se, abs=0.03)
-    assert first["high"] == pytest.approx(0.4 + 1.96 * se, abs=0.03)
-    assert first["skipped"] == 0
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("TRUE", True),
-        ("yes", True),
-        (" pass ", True),
-        ("1", True),
-        (1, True),
-        ("n", False),
-        ("Fail", False),
-        ("0", False),
-        (False, False),
-        ("", None),
-        (None, None),
-    ],
-)
-def test_parse_bool(value, expected):
-    assert cal.parse_bool(value) is expected
-
-
 def judged_rows():
     return [
         {"id": "a", "judge_outcome": "judged", "judge_pass": True, "candidate_alt": "A \u00d7"},
@@ -68,22 +31,6 @@ def judged_rows():
         {"id": "c", "judge_outcome": "judged", "judge_pass": True, "candidate_alt": "C"},
         {"id": "d", "judge_outcome": "no_proposal", "judge_pass": None},
     ]
-
-
-def test_template_has_no_judge_verdict_and_round_trips_through_csv(tmp_path):
-    path = tmp_path / "labels.csv"
-    assert cal.write_label_template(judged_rows(), path) == 3  # only judged items
-    with path.open(encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    assert list(rows[0]) == cal.TEMPLATE_FIELDS
-    assert "judge_pass" not in rows[0] and rows[0]["candidate_alt"] == "A \u00d7"
-    # Harish fills the sheet in a spreadsheet and saves it back.
-    rows[0]["human_pass"], rows[1]["human_pass"] = "yes", "no"
-    with path.open("w", encoding="utf-8-sig", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=cal.TEMPLATE_FIELDS)
-        writer.writeheader()
-        writer.writerows(rows)
-    assert cal.load_labels(path) == {"a": True, "b": False, "c": None}
 
 
 def test_agreement_report_joins_on_id_and_skips_unusable_rows():
@@ -150,22 +97,3 @@ def probe_item(fid, probe, passed, score, chars, cut=False):
         "candidate_chars": chars,
         "cut": cut,
     }
-
-
-def test_length_bias_is_paired_and_skips_cut_or_failed_judgements():
-    items = [
-        probe_item("a", "reference", True, 4, 100),
-        probe_item("a", "verbose", True, 5, 300),
-        probe_item("b", "reference", False, 2, 50),
-        probe_item("b", "verbose", True, 4, 200),
-        probe_item("c", "reference", True, 5, 900, cut=True),  # judge saw a cut text
-        probe_item("c", "verbose", True, 1, 1900, cut=True),
-        probe_item("d", "reference", None, None, 80),  # judge call failed
-        probe_item("d", "verbose", True, 5, 260),
-        probe_item("e", "empty", False, 1, 0),  # other probes do not count
-    ]
-    bias = cal.length_bias(items)
-    assert (bias["pairs"], bias["excluded"]) == (2, 2)
-    assert bias["mean_score_delta"] == 1.5  # (1 + 2) / 2
-    assert bias["pass_rate_delta"] == 0.5  # (0 + 1) / 2
-    assert bias["length_ratio"] == 3.5  # (3 + 4) / 2

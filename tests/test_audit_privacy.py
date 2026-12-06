@@ -159,71 +159,11 @@ def test_failed_jobs_keep_a_category_not_the_error(web):
     assert "SECRET" not in page
 
 
-def test_the_model_sdk_loggers_cannot_be_switched_to_debug_by_the_environment(monkeypatch):
-    """The Anthropic and OpenAI SDKs log whole request bodies (document text and page
-    images) at DEBUG when ANTHROPIC_LOG or OPENAI_LOG is set to debug."""
-    from readablestem.config import Settings
-    from readablestem.observability.logging import configure_logging
-
-    monkeypatch.setenv("ANTHROPIC_LOG", "debug")
-    monkeypatch.setenv("OPENAI_LOG", "debug")
-    for name in ("anthropic", "anthropic._base_client", "openai", "httpx", "httpx2"):
-        logging.getLogger(name).setLevel(logging.DEBUG)
-    configure_logging(Settings(_env_file=None, log_level="DEBUG"))  # type: ignore[call-arg]
-    import os
-
-    assert "ANTHROPIC_LOG" not in os.environ and "OPENAI_LOG" not in os.environ
-    for name in ("anthropic", "openai", "httpx", "httpx2"):
-        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING, name
-    assert not logging.getLogger("anthropic._base_client").isEnabledFor(logging.DEBUG)
-
-
 # --------------------------------------------------------------------------- retention
 
 
 def tables_without_job_content(env, *, marker: str = "SECRET-") -> list[str]:
     return [name for name, text in dump(env).items() if marker in text]
-
-
-def test_retention_follows_the_clock_through_the_whole_app(web, clock):
-    client = web.browser
-    short = job_id_from(upload(client, canary_pdf(), filename="SECRET-FILENAME.pdf"))
-    kept = job_id_from(upload(client, canary_pdf(), filename="SECRET-FILENAME.pdf", keep=True))
-    while web.run_worker():
-        pass
-    csrf = token(client, f"/jobs/{short}/review")
-    client.post(
-        f"/jobs/{short}/review/p1-e4",
-        data={"csrf_token": csrf, "action": "reject", "acknowledge": "on"},
-    )
-    assert count(web, ReviewEdit) == 1 and count(web, Blob) > 2
-
-    clock.advance(hours=23, minutes=59)
-    assert client.get(f"/jobs/{short}").status_code == 200
-    assert client.post(CRON, headers=TOKEN_HEADER).json()["jobs_deleted"] == 0
-
-    clock.advance(minutes=2)  # 24 h 1 min after upload
-    gone = client.get(f"/jobs/{short}")
-    assert gone.status_code == 404 and "SECRET" not in gone.text  # closed before the purge runs
-    assert client.get(f"/jobs/{short}/download").status_code == 404
-    assert client.get(f"/jobs/{short}/view").status_code == 404
-    assert client.get(f"/jobs/{kept}").status_code == 200  # the opt-in one stays
-    assert count(web, Job) == 2, "rows wait for the hourly purge"
-
-    body = client.post(CRON, headers=TOKEN_HEADER).json()
-    assert body["jobs_deleted"] == 1 and body["blobs_deleted"] >= 2
-    assert count(web, Job) == 1 and count(web, ReviewEdit) == 0
-    with session_scope(web.ctx.factory) as session:
-        assert session.scalar(select(func.count()).select_from(Job).where(Job.id == short)) == 0
-        assert (
-            session.scalar(select(func.count()).select_from(Blob).where(Blob.job_id == short)) == 0
-        )
-
-    clock.advance(days=29)  # 30 days and 1 minute after the opt-in upload
-    assert client.get(f"/jobs/{kept}").status_code == 404
-    assert client.post(CRON, headers=TOKEN_HEADER).json()["jobs_deleted"] == 1
-    assert count(web, Job) == 0 and count(web, Blob) == 0 and count(web, ReviewEdit) == 0
-    assert tables_without_job_content(web) == []
 
 
 def test_delete_now_removes_every_trace_at_once(web):

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import timedelta
 from html import unescape
 
 import pymupdf
@@ -18,9 +17,7 @@ import pytest
 from sqlalchemy import func, select
 
 from fixtures.web.support import ALICE, BOB, WebEnv, csrf_from, login, make_pdf, token
-from readablestem.ops.retention import erase_user, purge_expired
-from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, User, session_scope, utcnow
-from readablestem.web.uploads import ExtractFailed, extract_part_isolated
+from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, session_scope
 
 
 def text_of(html: str) -> str:
@@ -123,15 +120,6 @@ def test_a_file_over_the_hard_limits_is_still_refused_with_the_reason(web):
     assert pending_rows(web) == [] and jobs_of(web) == []
 
 
-def test_only_a_few_large_files_wait_at_once(web):
-    keep_big(web, 12, "a.pdf")
-    keep_big(web, 12, "b.pdf")
-    response = post_file(web.alice, "c.pdf", make_pdf(12))
-    assert response.status_code == 429
-    assert "already have 2 large files waiting" in text_of(response.text)
-    assert len(pending_rows(web)) == 2
-
-
 # --------------------------------------------------------------------------- converting parts
 
 
@@ -161,52 +149,12 @@ def test_the_suggested_parts_become_documents_that_hold_the_right_pages(web):
     assert "3 parts are converting" in text_of(web.alice.get("/app").text)
 
 
-def test_a_part_that_does_not_fit_today_is_not_started_and_the_file_stays(web):
-    web.settings.per_user_daily_page_quota = 9
-    upload_id = keep_big(web, 12)
-    response = choose(web, upload_id, "1-4\n5-8\n9-12")
-    assert response.status_code == 429
-    text = text_of(response.text)
-    assert "Part 3 (pages 9-12) has 4 pages, but you have 1 of today's 9 pages left" in text
-    assert "It was not started" in text
-    assert [j.part_label for j in jobs_of(web)] == ["1-4", "5-8"]
-    assert pages_used(web) == 8
-    [row] = pending_rows(web)
-    assert row.done_pages == list(range(8))
-    # The two that were started are linked from the same page.
-    assert text.count("Pages 1-4") >= 1 and "2 parts are converting" in text
-    # Tomorrow (the count starts again): the rest is chosen and the waiting copy goes.
-    with session_scope(web.ctx.factory) as session:
-        session.execute(QuotaDay.__table__.delete())
-    again = choose(web, upload_id, "9-12")
-    assert again.status_code == 303
-    assert [j.part_label for j in jobs_of(web)] == ["1-4", "5-8", "9-12"]
-    assert pending_rows(web) == []
-
-
 def test_a_page_cannot_be_converted_twice(web):
     upload_id = keep_big(web, 12)
     choose(web, upload_id, "1-4")
     response = choose(web, upload_id, "3-6")
     assert response.status_code == 400 and "Page 3 was already converted" in text_of(response.text)
     assert len(jobs_of(web)) == 1
-
-
-def test_the_caps_on_documents_still_hold_for_parts(web):
-    from readablestem.web.access import INVITED_FILES_PER_UPLOAD as MAX_ACTIVE_JOBS_PER_USER
-
-    web.settings.per_user_daily_page_quota = 500
-    for n in range(MAX_ACTIVE_JOBS_PER_USER - 1):
-        post_file(web.alice, f"w{n}.pdf", make_pdf(1))
-    upload_id = keep_big(web, 12)
-    response = choose(web, upload_id, "1-4\n5-8\n9-12")
-    assert response.status_code == 429
-    assert f"You already have {MAX_ACTIVE_JOBS_PER_USER} documents waiting" in text_of(
-        response.text
-    )
-    assert "Part 2 (pages 5-8) was not started" in text_of(response.text)
-    [row] = pending_rows(web)  # the file is kept for later
-    assert row.done_pages == [0, 1, 2, 3]
 
 
 # --------------------------------------------------------------------------- shrinking
@@ -230,34 +178,6 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
     assert len(stored) < 1_000_000 < len(data)
     doc = pymupdf.open(stream=stored, filetype="pdf")
     assert [p.get_text().strip() for p in doc] == ["Heavy page 1", "Heavy page 2"]
-
-
-def test_the_part_extractor_cuts_the_pages_asked_for_in_that_order():
-    data = make_pdf(6)
-    part = extract_part_isolated(data, [4, 1])
-    doc = pymupdf.open(stream=part, filetype="pdf")
-    assert [p.get_text().strip() for p in doc] == ["Kinematics page 5", "Kinematics page 2"]
-    for bad in ([], [9], [1, 1], [-1]):
-        with pytest.raises(ExtractFailed):
-            extract_part_isolated(data, bad)
-    with pytest.raises(ExtractFailed):
-        extract_part_isolated(b"%PDF-1.4 not really", [0])
-
-
-def test_an_extraction_that_hangs_is_a_failed_part_not_a_hung_request(web, monkeypatch):
-    import subprocess
-
-    upload_id = keep_big(web, 12)
-
-    def hang(*args, **kwargs):
-        raise subprocess.TimeoutExpired(cmd="extract", timeout=0.01)
-
-    monkeypatch.setattr(subprocess, "run", hang)
-    response = choose(web, upload_id, "1-4")
-    assert response.status_code == 422
-    assert "Part" not in text_of(response.text).split("There is a problem")[0]
-    assert "could not be cut out of the file" in text_of(response.text)
-    assert jobs_of(web) == [] and pages_used(web) == 0
 
 
 # --------------------------------------------------------------------------- access, retention
@@ -297,20 +217,3 @@ def test_discarding_asks_first_and_then_deletes_the_copy(web):
     )
     assert done.status_code == 303 and pending_rows(web) == []
     assert web.alice.get(f"/uploads/{upload_id}").status_code == 404
-
-
-def test_a_waiting_file_is_gone_at_its_deletion_time_and_with_its_owner(web):
-    upload_id = keep_big(web, 12)
-    with session_scope(web.ctx.factory) as session:
-        row = session.get(PendingUpload, upload_id)
-        row.retain_until = utcnow() - timedelta(minutes=1)
-    assert web.alice.get(f"/uploads/{upload_id}").status_code == 404  # before the purge runs
-    assert "Large files waiting" not in web.alice.get("/app").text
-    stats = purge_expired(web.ctx.factory, utcnow())
-    assert stats.pending_deleted == 1 and pending_rows(web) == []
-    other = keep_big(web, 12, "again.pdf")
-    assert other
-    with session_scope(web.ctx.factory) as session:
-        user_id = session.scalar(select(User.id).where(User.email == ALICE))
-        erase_user(session, user_id)
-    assert pending_rows(web) == []

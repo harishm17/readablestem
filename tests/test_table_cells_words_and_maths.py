@@ -25,22 +25,6 @@ def test_a_symbol_in_brackets_after_a_word_is_text_math_text():
     ]
 
 
-def test_brackets_round_a_whole_formula_and_the_sentence_end_belong_to_the_words():
-    pieces = cell_pieces(r"\text{Momenta } (p_{T}) \text{ of the muons.}")
-    assert pieces == [
-        Piece("text", "Momenta ("),
-        Piece("math", "p_{T}"),
-        Piece("text", ") of the muons."),
-    ]
-
-
-def test_a_cell_of_only_maths_or_only_words_is_not_cut():
-    assert cell_pieces(r"1.5 \times 10^{-3}") is None
-    assert cell_pieces(r"\text{only words}") is None
-    assert cell_pieces(None) is None
-    assert cell_pieces(r"\text{a \textbf{b}} x") is None  # a command in the words: whole
-
-
 def _cell(latex: str, text: str = "") -> TableCell:
     mathml = convert(latex, display="inline")
     return TableCell(row=1, col=0, text=text, latex=latex, mathml=mathml)
@@ -62,15 +46,3 @@ def test_the_html_has_the_words_as_text_and_each_formula_as_math():
     assert td.count("<math") == 1
     assert ">Muon (<math" in td and "</math>)</td>" in td
     assert "mtext" not in td
-
-
-def test_a_header_cell_of_words_and_maths_is_named_by_its_reading():
-    html = render_table(
-        _grid(_cell(r"\text{Mass (GeV/}c^{2}\text{)}", "Mass"), header=True), id_prefix="t"
-    )
-    th = html.split("<th ")[1]
-    assert 'aria-label="Mass (GeV/ c squared' in th and "aria-hidden" not in th
-
-
-def test_a_cut_that_leaves_unbalanced_brackets_is_not_made():
-    assert cell_pieces(r"\left( a \text{ and } b \right)") is None

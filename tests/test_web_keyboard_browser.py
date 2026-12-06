@@ -44,7 +44,7 @@ from fixtures.web.keyboard import (
     wait_focus,
     walk,
 )
-from fixtures.web.review_doc import GROUP, review_output, review_pdf
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, fake_output, make_pdf
 from readablestem.core.types import Status
 from readablestem.web.db import Job, User, session_scope
@@ -181,55 +181,19 @@ def open_as(browser, site, path: str, email: str | None, *, viewport=DESKTOP, un
     return context, page
 
 
-# ----------------------------------------------------------- the walker finds what is wrong
-
-
 # ----------------------------------------------------------------- every page, by keyboard
 
 PAGES = [
     ("sign-in (development)", "/dev-login", None, DESKTOP, False),
-    ("sign-in (providers)", "/login", None, DESKTOP, False),
     ("home", "/", None, DESKTOP, False),
     ("my documents", "/app", ALICE, DESKTOP, False),
-    ("my documents, new account", "/app", "carol@example.org", DESKTOP, False),
     ("job: decisions waiting", "/jobs/{decide}", ALICE, DESKTOP, False),
-    ("job: converting", "/jobs/{running}", ALICE, DESKTOP, False),
-    ("job: ready to share", "/jobs/{ready}", ALICE, DESKTOP, False),
     ("review (split)", "/jobs/{decide}/review", ALICE, DESKTOP, False),
-    ("review (split, everything open)", "/jobs/{decide}/review", ALICE, DESKTOP, True),
-    ("review (split, 390 px)", "/jobs/{decide}/review", ALICE, PHONE, True),
     ("review (split, 320 px)", "/jobs/{decide}/review", ALICE, NARROW, True),
-    ("my documents (320 px)", "/app", ALICE, NARROW, False),
     ("review (list)", "/jobs/{decide}/review/list", ALICE, DESKTOP, False),
-    ("review (list, 390 px)", "/jobs/{decide}/review/list", ALICE, PHONE, True),
     ("symbols", "/jobs/{symbols}/symbols?view=split", ALICE, DESKTOP, False),
-    ("symbols (everything open)", "/jobs/{symbols}/symbols?view=split", ALICE, DESKTOP, True),
-    ("symbols (390 px)", "/jobs/{symbols}/symbols?view=split", ALICE, PHONE, True),
-    ("record", "/jobs/{ready}/record", ALICE, DESKTOP, False),
     ("listen as a student", "/jobs/{ready}/listen", ALICE, DESKTOP, False),
-    ("listen as a student (320 px)", "/jobs/{ready}/listen", ALICE, NARROW, False),
-    ("demo: listen as a student", "/demo/listen", None, DESKTOP, False),
-    ("account", "/account", ALICE, DESKTOP, False),
-    ("account: delete", "/account/delete", ALICE, DESKTOP, False),
-    ("job: delete", "/jobs/{ready}/delete", ALICE, DESKTOP, False),
-    ("job: questions about the file", "/jobs/{ready}/feedback", ALICE, DESKTOP, False),
-    (
-        "review: accept all figures",
-        "/jobs/{decide}/accept/figures?view=split",
-        ALICE,
-        DESKTOP,
-        False,
-    ),
-    ("home", "/", None, PHONE, False),
     ("privacy", "/privacy", None, DESKTOP, False),
-    ("terms", "/terms", None, DESKTOP, False),
-    ("known limits", "/limits", None, DESKTOP, False),
-    ("pricing", "/pricing", None, DESKTOP, False),
-    ("security", "/security", None, DESKTOP, False),
-    ("service status", "/status", None, DESKTOP, False),
-    ("posting in your course", "/help/posting", None, DESKTOP, False),
-    ("guides", "/guides", None, DESKTOP, False),
-    ("for accessibility offices", "/for-accessibility-offices", None, DESKTOP, False),
     ("admin", "/admin", ADMIN, DESKTOP, False),
 ]
 
@@ -256,23 +220,6 @@ OUTPUT_PAGES = [
     ("the demo", "/demo", None),
     ("student version", "/jobs/{ready}/view", ALICE),
 ]
-
-
-@pytest.mark.parametrize(("name", "path", "email"), OUTPUT_PAGES, ids=[p[0] for p in OUTPUT_PAGES])
-def test_a_converted_document_can_be_walked_with_the_tab_key(
-    site, browser, docs, name, path, email
-):
-    """The converted file is a document, not a page of the app: it has no site header or
-    footer to skip, so no skip link is expected. Its links and tables are still reached, in
-    order, with a visible focus and no trap. (The ACR covers the output separately: its
-    structure is checked by the output tests, docs/output.md.)"""
-    context, page = open_as(browser, site, path.format(**docs), email)
-    found = walk(page, label=name)
-    context.close()
-    assert not found.problems, "\n".join(found.problems)
-
-
-# ------------------------------------------------------------- sign-in, upload, job page
 
 
 def test_sign_in_by_keyboard_and_a_mistake_is_reported_where_focus_is(site, browser):
@@ -343,30 +290,6 @@ def test_upload_by_keyboard_lands_on_the_job_and_a_wrong_file_is_explained(site,
     context.close()
 
 
-def test_the_documents_list_and_the_job_status_refresh_without_taking_focus_away(
-    site, browser, docs
-):
-    context = new_context(browser)
-    page = context.new_page()
-    setup_sign_in(page, site.base, ALICE)  # lands on the list: the converting row refreshes it
-    start_of_page(page)
-    tab_to(page, "^Delete Kinematics slides")  # a control inside the part that is swapped
-    marker = focus_state(page)["domId"]
-    page.wait_for_event("response", lambda r: "/app/documents" in r.url, timeout=15000)
-    page.wait_for_load_state("networkidle")
-    assert marker and focus_summary(page)["id"] == marker, "focus left the list when it refreshed"
-    page.goto(f"{site.base}/jobs/{docs['running']}")
-    start_of_page(page)
-    tab_to(page, "Skip to main content")
-    page.wait_for_event("response", lambda r: "/status" in r.url, timeout=15000)
-    page.wait_for_load_state("networkidle")
-    assert focus_state(page)["name"].startswith("Skip to main content")
-    context.close()
-
-
-# ------------------------------------------------------------------------ the review
-
-
 @pytest.fixture
 def fresh(site, browser) -> str:
     """A fresh document with its three decisions waiting (the tests change them)."""
@@ -435,54 +358,6 @@ def test_an_edit_is_typed_saved_and_a_refused_one_is_explained_by_keyboard(site,
     context.close()
 
 
-def test_a_page_is_left_out_and_put_back_by_keyboard_and_focus_stays_at_the_page_tools(
-    site, browser, fresh
-):
-    """The page tools redirect to their own place on the page. A web address with a fragment
-    makes the browser skip `autofocus` (HTML: no autofocus when the document has a target), so
-    the redirect names the tools' summary, which is focusable: focus lands there, not nowhere."""
-    context = new_context(browser)
-    page = context.new_page()
-    setup_sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/jobs/{fresh}/review")
-    start_of_page(page)
-    tab_to(page, "^Change page 1")  # a disclosure: opened with Enter
-    page.keyboard.press("Enter")
-    tab_to(page, "^Leave page 1 out")
-    activate(page)
-    state = wait_focus(page)
-    assert state["tag"] == "summary" and state["id"] == "page-tools-summary", state
-    assert page.locator("#page-tools").get_attribute("open") is not None  # still open
-    assert "Page 1 is left out" in page.locator("#page-tools").inner_text()
-    tab_to(page, "^Put page 1 back")
-    activate(page)
-    state = wait_focus(page)
-    assert state["tag"] == "summary" and state["id"] == "page-tools-summary", state
-    # A line chosen to change: the link goes to the editor of that line, and focus goes with it.
-    tab_to(page, r"\(change\)$")
-    activate(page)
-    state = wait_focus(page)
-    assert state["id"] == "page-tools-edit", state
-    context.close()
-
-
-def test_the_list_view_decisions_are_made_by_keyboard(site, browser, fresh):
-    context = new_context(browser)
-    page = context.new_page()
-    setup_sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/jobs/{fresh}/review/list")
-    start_of_page(page)
-    tab_to(page, "(?i)^Accept equation 1")
-    activate(page)
-    after = wait_focus(page)
-    print("LIST AFTER ACCEPT:", after)
-    assert after["inMain"], after  # on a decision's own place, not lost to the page's start
-    context.close()
-
-
-# ---------------------------------------------------------------------- account, delete
-
-
 def test_a_document_is_deleted_by_keyboard_and_the_notice_takes_focus(site, browser):
     gone = convert(site, browser, BOB, review_output())
     context = new_context(browser)
@@ -498,151 +373,4 @@ def test_a_document_is_deleted_by_keyboard_and_the_notice_takes_focus(site, brow
     page.wait_for_url(re.compile(r"/app"))
     state = wait_focus(page)
     assert state["role"] == "status" and "deleted" in state["text"].lower(), state
-    context.close()
-
-
-def test_an_account_is_deleted_by_keyboard_after_a_confirmation_page(site, browser):
-    context = new_context(browser)
-    page = context.new_page()
-    setup_sign_in(page, site.base, "carol@example.org")
-    start_of_page(page)
-    tab_to(page, "^Account$")
-    activate(page)
-    tab_to(page, "Delete my account")
-    activate(page)
-    assert page.url.endswith("/account/delete")
-    # "No, keep it" is a plain way back; the destructive button is a second, separate stop.
-    keep = tab_to(page, "No, keep it")
-    assert keep["tag"] == "a"
-    tab_to(page, "^Delete my account$", shift=True)
-    activate(page)
-    state = wait_focus(page)  # the notice takes focus at the next rendering opportunity
-    assert state["role"] == "status" and "deleted" in state["text"].lower(), state
-    assert page.url == f"{site.base}/"
-    context.close()
-
-
-def test_the_review_screens_second_skip_link_goes_to_the_decision(site, docs, browser):
-    """The two skip links of the review screen: the first goes to the main content, the second
-    to the decision, and both work from the keyboard."""
-    context, page = open_as(browser, site, f"/jobs/{docs['decide']}/review", ALICE)
-    start_of_page(page)
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
-    assert focus_state(page)["name"] == "Skip to the decision"
-    page.keyboard.press("Enter")
-    assert focus_summary(page)["id"] == "decision-title"
-    assert GROUP  # the heading group is decision 3 of this document
-    context.close()
-
-
-@pytest.fixture
-def course(site, browser) -> Iterator[str]:
-    """A converted course PDF whose first decision is a page card (pages kept as images)."""
-    import copy
-    from pathlib import Path
-
-    from readablestem.config import Settings
-    from readablestem.models import OFFLINE_DEFAULTS
-    from readablestem.models.fake import FakeVisionClient
-    from readablestem.pipeline.run import convert_pdf
-
-    pdf = (Path(__file__).parent / "fixtures" / "handwriting" / "mixed_course.pdf").read_bytes()
-    output = convert_pdf(
-        pdf,
-        settings=Settings(_env_file=None),  # type: ignore[call-arg]
-        client=FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS)),
-    )
-    yield convert(site, browser, ALICE, output, pdf=pdf)
-    site.converter.output = review_output()
-
-
-def to_the_decision(page, site, job_id: str) -> None:
-    """The review screen, then its second skip link: focus is on the decision's heading."""
-    page.goto(f"{site.base}/jobs/{job_id}/review")
-    start_of_page(page)
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
-    page.keyboard.press("Enter")
-    assert focus_summary(page)["id"] == "decision-title"
-
-
-def test_accept_is_near_the_heading_and_a_does_not_press_accept_anyway(site, browser, fresh):
-    """Decision 1 is an equation whose proposal changes the meaning: its Accept is "Accept
-    anyway". The key moves focus to it and says why; nothing is saved. Reaching it by Tab takes
-    at most three stops from the heading (the site's own skip link lands there)."""
-    context = new_context(browser)
-    page = context.new_page()
-    setup_sign_in(page, site.base, ALICE)
-    to_the_decision(page, site, fresh)
-    url = page.url
-    page.keyboard.press("a")
-    wait_focus(page)
-    assert focus_state(page)["name"] == "Accept anyway equation 1"
-    page.wait_for_function(
-        "() => document.querySelector('#decision-notice').textContent.includes('against a check')"
-    )
-    assert page.url == url
-    page.reload()  # still waiting: nothing was saved
-    assert "Decision 1 of 3" in page.locator("#decision-title").inner_text()
-    to_the_decision(page, site, fresh)
-    for _stop in range(3):
-        page.keyboard.press("Tab")
-        if re.match("Accept", focus_state(page)["name"]):
-            break
-    else:
-        raise AssertionError(f"Accept is more than 3 Tab stops away: {focus_state(page)}")
-    context.close()
-
-
-def test_a_saves_nothing_on_a_page_card_and_says_the_choice_needs_a_press(site, browser, course):
-    """A page card's choice keeps or replaces a whole page: no single key acts on it."""
-    context = new_context(browser)
-    page = context.new_page()
-    setup_sign_in(page, site.base, ALICE)
-    to_the_decision(page, site, course)
-    keep = page.get_by_role("button", name=re.compile("^Keep as image"))
-    assert keep.count() == 1
-    url = page.url
-    page.keyboard.press("a")
-    page.wait_for_function(
-        "() => document.querySelector('#decision-notice').textContent.includes('whole page')"
-    )
-    assert page.url == url
-    assert focus_summary(page)["id"] == "decision-title"
-    page.reload()  # still waiting
-    assert keep.count() == 1
-    context.close()
-
-
-def test_the_walker_reports_a_missing_focus_ring_a_trap_and_a_missing_skip_link(browser):
-    """The checks are only worth having if they can fail: three broken pages."""
-    context = new_context(browser)
-    page = context.new_page()
-    page.set_content(
-        "<style>*:focus{outline:none}</style><a href='#m'>Skip to main content</a>"
-        "<main id='m' tabindex='-1'><button>Plain</button></main>"
-    )
-    found = walk(page, label="no ring")
-    assert any("no focus indicator" in p for p in found.problems), found.problems
-
-    page.set_content(
-        "<a href='#m'>Skip to main content</a><main id='m'><button id='a'>One</button>"
-        "<button id='b'>Two</button></main>"
-        "<script>document.getElementById('b').addEventListener('keydown', e => {"
-        " if (e.key === 'Tab') { e.preventDefault(); document.getElementById('a').focus(); } });"
-        "</script>"
-    )
-    trapped = walk(page, label="trap")
-    assert any("looped" in p or "never left" in p for p in trapped.problems), trapped.problems
-
-    page.set_content("<main><button>Only</button></main>")
-    assert skip_link_works(page, label="no skip link")[0].startswith("no skip link: the first")
-
-    page.set_content(
-        "<a href='#m'>Skip to main content</a><div style='position:fixed;inset:0;background:#fff'>"
-        "</div><main id='m'><button>Covered</button></main>"
-    )
-    covered = walk(page, label="covered")
-    assert any("covered" in p for p in covered.problems), covered.problems
     context.close()

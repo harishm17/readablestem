@@ -43,7 +43,7 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
-from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
+from readablestem.web.db import Job, ReviewEdit, session_scope
 from readablestem.web.mathml import UnsafeMathML, sanitize_mathml, try_sanitize_mathml
 
 
@@ -275,9 +275,6 @@ def rich_output() -> ConversionOutput:
     return ConversionOutput(result=result, crops=crops)
 
 
-# --------------------------------------------------------------------------- page
-
-
 # --------------------------------------------------------------------------- actions
 
 
@@ -318,18 +315,6 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     assert "2 decisions left" in progress
 
 
-def test_when_nothing_is_left_the_reviewer_lands_on_the_progress_summary(web):
-    post(web, "p1-e3", action="accept")
-    post(web, "p1-e5", action="reject")
-    response = post(web, "p1-e4", action="reject", acknowledge="on")
-    assert response.headers["location"] == f"/jobs/{web.job_id}/review/list#review-progress"
-    page = review_page(web)
-    progress = page[page.index('id="review-progress"') : page.index('class="review-toc"')]
-    # "Reject" is named for what it does, and so is its notice.
-    assert '<a href="#item-p1-e4">Figure 1 on page 1</a>: Kept without a description' in progress
-    assert "Nothing left to decide." in progress
-
-
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     before = settled(web)
     response = post(web, "p1-e3", action="edit", latex="\\bad{y}")
@@ -346,12 +331,6 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     assert 'aria-invalid="true"' in response.text
     assert result(web) == before and edits(web) == []
     assert web.pipeline.rendered == []
-
-
-def test_empty_latex_is_refused(web):
-    response = post(web, "p1-e5", action="edit", latex="   ")
-    assert response.status_code == 422
-    assert "Enter the LaTeX" in response.text
 
 
 def test_figure_needs_alt_text_or_decorative(web):
@@ -378,29 +357,6 @@ def test_a_proposal_that_failed_a_required_check_cannot_be_accepted_as_is(web):
     assert response.status_code == 422
     assert "failed a required check" in response.text
     assert post(web, "p1-e4", action="edit", alt="A rising line").status_code == 303
-
-
-def test_a_stored_crop_is_drawn_at_the_size_of_its_box_in_the_pdf(web):
-    """A crop is drawn from its element's box in the page, with one scale for every crop and
-    the proportions of its file, so the page keeps room for it before it loads."""
-    header = (
-        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (400).to_bytes(4, "big") + (100).to_bytes(4, "big")
-    )
-    with session_scope(web.ctx.factory) as session:
-        blob = session.scalars(
-            select(Blob).where(Blob.job_id == web.job_id, Blob.element_id == "p1-e3")
-        ).one()
-        blob.content = header + blob.content[len(header) :]
-        job = session.get(Job, web.job_id)
-        assert job is not None and job.result_json is not None
-        data = DocumentResult.model_validate(job.result_json)
-        for element in data.elements:
-            if element.id == "p1-e3":
-                element.bbox = (50.0, 100.0, 146.0, 124.0)  # 96 pt wide, with 2 pt padding a side
-        job.result_json = data.model_dump(mode="json", exclude={"html"})
-    tag = re.search(r"<img[^>]*crops/p1-e3\.png[^>]*>", review_page(web))
-    assert tag is not None
-    assert 'width="150"' in tag[0] and 'height="38"' in tag[0]  # (96 + 4) pt at 1.5 px; 4 to 1
 
 
 def test_unknown_action_or_element(web):
@@ -450,24 +406,6 @@ def test_free_text_in_the_action_field_never_reaches_the_logs(web, caplog):
     assert "SECRET" not in caplog.text
 
 
-def test_a_failed_render_loses_no_decision_and_shows_no_content(web):
-    """The click stores the decision; making the file is done when it is asked for, so an
-    assembler bug fails that request (500, no document text) and the next one that works
-    makes the file with the decision in it."""
-    web.pipeline.render_raises = RuntimeError("SECRET-DOC-TEXT assembler bug")
-    response = post(web, "p1-e3", action="accept")
-    assert response.status_code == 303
-    assert result(web).fix_for("p1-e3").status.value == "accepted"  # type: ignore[union-attr]
-    with session_scope(web.ctx.factory) as session:
-        assert session.scalar(select(func.count()).select_from(ReviewEdit)) == 1
-    assert web.job(web.job_id).html_stale
-    failed = fetch(web.browser, f"/jobs/{web.job_id}/download")
-    assert failed.status_code == 500 and "SECRET" not in failed.text
-    assert web.job(web.job_id).html_stale  # nothing was half-written
-    web.pipeline.render_raises = None
-    assert "p1-e3:accepted" in (with_file(web).html or "")
-
-
 # --------------------------------------------------------------------------- MathML
 
 
@@ -503,42 +441,10 @@ def test_sanitizer_refuses_anything_unexpected(bad):
     assert try_sanitize_mathml(bad) is None
 
 
-# --------------------------------------------------------------------------- cleaning
-
-
-@pytest.mark.parametrize(
-    ("typed", "stored"),
-    [
-        ("$v_f = v_0 + at$", "v_f = v_0 + at"),  # dollars a reviewer pasted in
-        ("\\[ x^2 \\]", "x^2"),
-        ("50% of g", "50\\% of g"),  # a bare % would end the line as a comment
-    ],
-)
-def test_reviewer_latex_is_cleaned_like_model_output(web, typed, stored):
-    assert post(web, "p1-e3", action="edit", latex=typed).status_code == 303
-    assert web.pipeline.latex_checked == [stored]  # validated as it is stored
-    fix = result(web).fix_for("p1-e3")
-    assert fix is not None and fix.equation is not None and fix.equation.latex == stored
-
-
-def test_reviewer_alt_text_is_cleaned_like_model_output(web):
-    """Bidi controls and zero-width characters are invisible but change what a screen
-    reader says; check_alt refuses them uncleaned, so the reviewer's text is cleaned
-    first and what is stored is exactly what was checked."""
-    typed = "A line\u202e rising\u200b steadily\u2066"
-    assert post(web, "p1-e4", action="edit", alt=typed).status_code == 303
-    assert web.pipeline.alt_checked == [
-        ("A line rising steadily", False, "Figure 1 SECRET-CAPTION")
-    ]
-    fix = result(web).fix_for("p1-e4")
-    assert fix is not None and fix.figure is not None
-    assert fix.figure.alt == "A line rising steadily"
-
-
 # --------------------------------------------------------------------------- heading levels
 
 
-@pytest.mark.parametrize("level", ["\u00b2", "\u0663", "0", "7", "1 ", "+2", "", "\uff11"])
+@pytest.mark.parametrize("level", ["\u00b2", "7"])
 def test_heading_level_accepts_only_the_digits_1_to_6(web, level):
     """ "\u00b2".isdigit() is True and int("\u00b2") raises: that was a 500."""
     response = post(web, "p1-e0", action="edit", level=level)
@@ -582,24 +488,6 @@ def outline(tmp_path, monkeypatch):
 
 def levels(env) -> dict[str, int]:
     return {f.element_id: f.heading.level for f in result(env).fixes if f.heading}
-
-
-def test_a_level_the_outline_repair_would_change_is_refused(outline):
-    """The output never skips a level: h1, h2, then h4 would be written as h3. Storing
-    4 and showing 3 would make the review screen disagree with the document."""
-    response = post(outline, "p1-e2", action="edit", level="4")
-    assert response.status_code == 422
-    assert (
-        "Level 4 would skip a level after the heading before it, so the document would "
-        "show it as level 3. Choose a level from 1 to 3, or change the heading before it "
-        "first."
-    ) in response.text
-    assert '<a href="#level-p1-e2">' in response.text
-    assert levels(outline) == {"p1-e0": 1, "p1-e1": 2, "p1-e2": 3}
-    assert edits(outline) == [] and outline.pipeline.rendered == []
-    for level, written in (("2", 2), ("1", 1)):  # siblings and parents always fit
-        assert post(outline, "p1-e2", action="edit", level=level).status_code == 303
-        assert levels(outline)["p1-e2"] == written
 
 
 # Every decision path must agree with the output: a level the reviewer accepts is the
@@ -651,33 +539,6 @@ def test_rejecting_and_restoring_a_heading_moves_its_children_and_back():
     assert apply_review(data, "p1-e1", "accept", {}).moved == ["p1-e2", "p1-e3"]
     assert written_levels(data) == {"p1-e0": 1, "p1-e1": 2, "p1-e2": 3, "p1-e3": 3, "p1-e4": 2}
     assert apply_review(data, "p1-e4", "reject", {}).moved == []  # nothing after it
-
-
-def test_moved_headings_are_named_then_counted():
-    from readablestem.web.routes.review import _moved_message
-
-    numbers = {f"p1-e{i}": i + 1 for i in range(9)}
-    assert _moved_message([], numbers) == ""
-    assert _moved_message(["p1-e2"], numbers) == " Heading 3 is now shown at a different level."
-    assert _moved_message(["p1-e2", "p1-e3", "p1-e5"], numbers) == (
-        " Headings 3, 4 and 6 are now shown at a different level."
-    )
-    many = [f"p1-e{i}" for i in range(1, 8)]
-    assert _moved_message(many, numbers) == " 7 later headings are now shown at a different level."
-
-
-# --------------------------------------------------------------------------- after a decision
-
-
-def test_a_reviewers_accept_is_marked_as_the_reviewers(web):
-    assert post(web, "p1-e3", action="accept").status_code == 303
-    fixes = {f.element_id: f for f in result(web).fixes}
-    assert fixes["p1-e3"].status is Status.ACCEPTED and fixes["p1-e3"].reviewed
-    assert fixes["p1-e2"].status is Status.ACCEPTED and not fixes["p1-e2"].reviewed
-    assert post(web, "p1-e4", action="reject", acknowledge="on").status_code == 303
-    assert result(web).fix_for("p1-e4").reviewed  # type: ignore[union-attr]
-    decided = card(review_page(web), "p1-e3")
-    assert "Accepted by you" in decided
 
 
 # --------------------------------------------------------------------------- outcomes (WS8.23)

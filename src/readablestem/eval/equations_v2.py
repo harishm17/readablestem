@@ -308,10 +308,6 @@ def stream_of(source: str | ET.Element) -> list[str]:
     return _join_decimals(_linearise(root))
 
 
-def stream_of_latex(latex: str) -> list[str]:
-    return stream_of(latex_to_mathml(latex))
-
-
 def edit_distance(a: Sequence[str], b: Sequence[str]) -> int:
     """Levenshtein distance between two streams, in atoms."""
     if not a:

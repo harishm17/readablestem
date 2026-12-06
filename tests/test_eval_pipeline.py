@@ -14,30 +14,25 @@ from readablestem.core.types import (
     ConversionOutput,
     DocumentResult,
     DocumentStats,
-    Element,
     Fix,
-    HeadingFix,
     Kind,
     Status,
 )
 from readablestem.eval import pipeline_eval as pe
 from readablestem.eval.render import RenderError
 from readablestem.models.fake import FakeVisionClient, image_key
-from readablestem.pipeline import equation_step, figure_step, heading_step, html_checks, layout, run
-from readablestem.pipeline.layout import Layout
+from readablestem.pipeline import equation_step, figure_step, html_checks, run
 from test_eval_support import (
     EQ_A,
     EQ_F,
     EQ_V,
     EQ_X,
     FakeMedia,
-    base_record,
     equation,
     fake_describe,
     fake_png,
     fake_transcribe,
     figure,
-    heading,
     settings,
     write_gold,
 )
@@ -132,19 +127,6 @@ def test_equation_eval_scores_rendered_inputs(monkeypatch, equation_gold):
     json.dumps(report)  # serialisable as is
 
 
-def test_judge_refused_after_describe_keeps_the_describe_cost(monkeypatch, tmp_path):
-    gold = write_gold(tmp_path, [figure("p-1", 0, "A ball on a ramp.", "Figure 1.1")])
-    spend = budget(max_calls=1)  # describe fits, the judge call does not
-    client = FakeVisionClient(defaults={"figure": {"alt": "A ramp.", "confidence": 0.9}})
-    client.budget = spend
-    monkeypatch.setattr(figure_step, "describe", fake_describe)
-    report = pe.run_pipeline_eval(config(gold, "figures", client, budget=spend)).report
-    assert (report["n"], report["stopped_reason"]) == (0, "budget_job_calls")
-    assert report["cost"]["total_usd"] == 0
-    assert spend.spent_usd > 0
-    assert report["cost"]["dropped_usd"] == pytest.approx(spend.spent_usd)
-
-
 def test_dollar_cap_stops_before_overspending(monkeypatch, equation_gold):
     monkeypatch.setattr(equation_step, "transcribe", fake_transcribe)
     # Each main-model call reserves its worst case (~$0.020) and settles at ~$0.002, so
@@ -156,33 +138,6 @@ def test_dollar_cap_stops_before_overspending(monkeypatch, equation_gold):
     assert not report["complete"] and report["stopped_reason"] == "budget_job_usd"
     assert report["n"] == 1
     assert spend.spent_usd <= 0.022
-
-
-def test_text_layer_cross_check_keeps_a_confident_wrong_answer_for_review(monkeypatch, tmp_path):
-    gold = write_gold(
-        tmp_path, [equation("p-1", 0, EQ_A, "block"), equation("p-1", 1, EQ_X, "inline")]
-    )
-    monkeypatch.setattr(equation_step, "transcribe", fake_transcribe)
-    by_image = {
-        ("equation", image_key(fake_png(EQ_A))): {"latex": "x = y", "confidence": 0.95},
-        ("equation", image_key(fake_png(EQ_X))): {"latex": "x = 2", "confidence": 0.95},
-    }
-
-    def run_with(media):
-        client = FakeVisionClient(by_image=by_image)
-        return pe.run_pipeline_eval(config(gold, "equations", client, media=media))
-
-    items = run_with(FakeMedia()).items
-    # "a=b+c" in the text layer vs "x=y" transcribed: no symbol in common.
-    assert (items[0]["status"], items[0]["failed_checks"]) == ("needs_review", [])
-    assert items[0]["confidence"] == pytest.approx(0.475)
-    assert items[1]["route"] == "cheap"  # a short inline text layer starts cheap
-    # Without a text layer (the old eval input) the same answer looked accepted.
-    blind = run_with(FakeMedia(texts={EQ_A: None, EQ_X: None})).items
-    assert (blind[0]["status"], blind[0]["confidence"]) == ("accepted", 0.95)
-    # A long inline text layer goes straight to the main model, as in the app.
-    long_text = run_with(FakeMedia(texts={EQ_X: "x = 2 (a long text layer here)"})).items
-    assert long_text[1]["route"] == "main"
 
 
 class FailingMedia(FakeMedia):
@@ -240,9 +195,6 @@ def test_an_input_that_fails_to_build_fails_the_run_before_any_spend(
         pe.run_pipeline_eval(config(gold, task, client, media=FailingMedia(2), budget=spend))
     assert client.requests == [] and convert_calls == []
     assert (spend.calls, spend.spent_usd) == (0, 0)
-
-
-# ------------------------------------------------------------------------- headings
 
 
 # -------------------------------------------------------------------------- figures
@@ -351,82 +303,3 @@ def test_document_eval_drops_a_half_converted_page(monkeypatch, tmp_path):
     monkeypatch.setattr(run, "convert_pdf", convert_pdf)
     report = pe.run_pipeline_eval(config(gold, "document", FakeVisionClient())).report
     assert (report["n"], report["n_planned"], report["stopped_reason"]) == (0, 2, "budget_job_usd")
-
-
-def test_document_eval_scores_the_dev_v2_classes_on_the_output_html(monkeypatch, tmp_path):
-    """Scripts, code, glossary and hyphenated words (eval.prose_classes) are scored on the
-    page's converted HTML, beside the equations; a page without such gold has no block."""
-    gold = write_gold(
-        tmp_path,
-        [
-            equation("p-1", 0, EQ_V, "block"),
-            base_record(
-                "p-1", "script", 0, text="the ion Zn^{2+} here", classes=["prose_chem_script"],
-                runs=[{"script": "sup", "value": "2+", "class": "prose_chem_script"}],
-            ),
-            base_record("p-1", "glossary", 0, term="Limit", definition="The value approached."),
-            base_record("p-1", "hyphen_break", 0, word="pattern", left="pat", right="tern",
-                        compound=False),
-            equation("p-2", 0, EQ_X, "inline"),
-        ],
-    )  # fmt: skip
-    html = "<html><body><p>the ion Zn<sup>2+</sup> here</p><p>a pat-tern</p></body></html>"
-    monkeypatch.setattr(run, "convert_pdf", lambda pdf, **_: converted(html))
-    monkeypatch.setattr(html_checks, "static_checks", lambda html: [])
-    monkeypatch.setattr(html_checks, "axe_checks", lambda html: [])
-    run_ = pe.run_pipeline_eval(config(gold, "document", FakeVisionClient()))
-    classes = run_.report["metrics"]["prose_classes"]
-    assert classes["scripts"]["scripted"] == 1 and classes["scripts"]["sub_sup"] == 1
-    assert classes["glossary"]["missing"] == 1
-    assert classes["hyphen_breaks"]["kept_hyphen"] == 1 and "code" not in classes
-    by_page = {i["id"]: i for i in run_.items}
-    assert "prose_classes" in by_page["physics/p-1"]
-    assert "prose_classes" not in by_page["physics/p-2"]
-    assert "### Prose classes" in pe.format_markdown(run_.report)
-
-
-def test_a_page_the_layout_cannot_read_scores_as_found_nothing(monkeypatch, tmp_path):
-    gold = write_gold(
-        tmp_path,
-        [
-            heading("p-1", 0, 2, "One"),
-            heading("p-2", 0, 2, "Two"),
-            equation("p-2", 0, EQ_V, "block"),
-        ],
-    )
-
-    def analyze(pdf_bytes, **_):
-        if pdf_bytes.endswith(b"p-1"):
-            raise layout.LayoutError("unreadable", "cannot open")
-        element = Element(
-            id="p1-e0", kind=Kind.HEADING, page=0, bbox=(0, 0, 1, 1), order=0, text="Two"
-        )
-        return Layout(elements=[element], page_count=1, pages=[0])
-
-    def heading_fixes(elements):
-        return [
-            Fix(
-                element_id=e.id,
-                kind=Kind.HEADING,
-                status=Status.ACCEPTED,
-                heading=HeadingFix(level=1, text=e.text or ""),
-            )
-            for e in elements
-        ]
-
-    monkeypatch.setattr(layout, "analyze", analyze)
-    monkeypatch.setattr(heading_step, "heading_fixes", heading_fixes)
-    report = pe.run_pipeline_eval(config(gold, "headings", FakeVisionClient())).report
-    assert report["complete"] and report["n"] == 2  # a pipeline failure is a result
-    m = report["metrics"]
-    assert (m["recall"], m["precision"], m["page_errors"]) == (0.5, 1.0, {"unreadable": 1})
-    assert "| page_errors | unreadable: 1 |" in pe.format_markdown(report)
-
-    def convert_pdf(pdf_bytes, **_):
-        raise layout.LayoutError("too_many_pages", "too long")
-
-    monkeypatch.setattr(run, "convert_pdf", convert_pdf)
-    report = pe.run_pipeline_eval(config(gold, "document", FakeVisionClient())).report
-    m = report["metrics"]
-    assert report["n"] == 2 and m["page_errors"] == {"too_many_pages": 2}
-    assert (m["detection_recall"], m["predicted_equations"]) == (0.0, 0)

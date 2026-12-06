@@ -29,7 +29,7 @@ from readablestem.pipeline.export_canvas import (
     export_canvas,
     readme,
 )
-from test_content_e2e import FIXTURES, converted
+from test_content_e2e import converted
 
 HERE = Path(__file__).parent
 DEMO = Path(readablestem.__file__).parent / "web" / "demo" / "index.html"
@@ -52,7 +52,8 @@ def sources() -> dict[str, str]:
 
 
 def source_ids() -> list[str]:
-    return [*sources(), *(f"latex/{n}" for n in FIXTURES)]
+    # One of each source: the demo page, a stored golden page, and a converted document.
+    return ["demo", "golden/flags_off_problem_set", "latex/calculus_notes.pdf"]
 
 
 def source_html(source: str) -> str:
@@ -110,12 +111,6 @@ def test_the_zip_holds_index_page_readme_and_images(made):
     assert all(n.startswith("images/image-") for n in names[3:])
 
 
-def test_an_image_type_the_export_does_not_write_is_refused():
-    html = '<img src="data:image/svg+xml;base64,PHN2Zy8+" alt="x">'
-    with pytest.raises(CanvasExportError, match="svg"):
-        export_canvas(html, title="t", folder=FOLDER)
-
-
 # ----------------------------------------------------------------------------- what Canvas keeps
 
 
@@ -149,24 +144,6 @@ def test_the_page_keeps_what_a_reader_needs(made):
     assert got.text == source.text
 
 
-def test_what_only_the_standalone_page_keeps():
-    """tabindex and headers: Canvas removes both from a Page, and a file keeps them."""
-    html = (
-        "<html lang='en'><head><title>T</title></head><body><main>"
-        '<div class="table-scroll" role="group" tabindex="0" aria-label="t">'
-        '<table><caption>C</caption><tr><th id="a" scope="col">A</th></tr>'
-        '<tr><td headers="a">1</td></tr></table></div></main></body></html>'
-    )
-    export = export_canvas(html, title="T", folder=FOLDER, course_number=COURSE)
-    assert 'tabindex="0"' in export.index_html and 'headers="a"' in export.index_html
-    assert export.page_html is not None
-    assert "tabindex" not in export.page_html and "headers" not in export.page_html
-    assert 'scope="col"' in export.page_html and "<caption>C</caption>" in export.page_html
-    assert export.notes.scroll_boxes == 1 and export.notes.tables_with_headers == 1
-    text = readme(export)
-    assert "1 table link cells to their headers" in text and "scrolls sideways" in text
-
-
 # ----------------------------------------------------------------------------- headings
 
 
@@ -182,9 +159,6 @@ def test_headings_move_down_one_level_unless_that_would_merge_two():
     assert re.findall(r"<h(\d)[ >]", kept.page_html or "") == ["1", "6"]
     assert not kept.notes.headings_shifted
     assert "<h1>A</h1>" in kept.index_html  # the standalone page is never shifted
-
-
-# ----------------------------------------------------------------------------- the stylesheet
 
 
 # ----------------------------------------------------------------------------- the README

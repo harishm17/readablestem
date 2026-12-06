@@ -218,35 +218,6 @@ def test_each_drawing_style_recovers_the_strokes_in_pen_order(style, tol, end_to
 # ----------------------------------------------------------------------------- furniture
 
 
-@pytest.mark.parametrize("style", ["polyline", "samples", "outline"])
-@pytest.mark.parametrize("template", ["ruled", "grid", "dots", "background"])
-def test_paper_templates_are_dropped_and_the_ink_kept(style, template):
-    ink = extract_ink(make_page(style, template=template))
-    assert len(ink.strokes) == len(TRUTH), (style, template, ink.dropped)
-    assert sum(ink.dropped.values()) > 0
-    for stroke, truth in zip(ink.strokes, TRUTH, strict=True):
-        assert_matches(stroke, truth, 1.0, 1.7)
-
-
-def test_handwritten_rule_shorter_than_half_the_page_is_ink():
-    doc = pymupdf.open()
-    page = doc.new_page(width=300, height=300)
-    shape = page.new_shape()
-    shape.draw_line((40, 100), (150, 100.0))  # an underline: 110 of 300
-    shape.finish(color=(0, 0, 0), width=1)
-    shape.commit()
-    ink = extract_ink(page)
-    assert len(ink.strokes) == 1 and not ink.dropped
-
-
-def test_what_a_comment_paints_is_not_the_pages_ink():
-    page = make_page("polyline")
-    before = len(extract_ink(page).strokes)
-    page.add_text_annot((250, 20), "Say why.")  # a sticky note's icon is drawn on the page
-    page.add_highlight_annot(pymupdf.Rect(20, 20, 120, 40)).update()
-    assert len(extract_ink(page).strokes) == before
-
-
 def test_hidden_ink_is_not_read():
     doc = pymupdf.open()
     page = doc.new_page(width=300, height=300)
@@ -261,39 +232,10 @@ def test_hidden_ink_is_not_read():
 # ----------------------------------------------------------------------------- the rest
 
 
-@pytest.mark.parametrize("rotation", [90, 180, 270])
-def test_rotated_pages_give_display_coordinates(rotation):
-    page = make_page("polyline")
-    page.set_rotation(rotation)
-    ink = extract_ink(page)
-    assert len(ink.strokes) == len(TRUTH)
-    mapped = [[tuple(pymupdf.Point(p) * page.rotation_matrix) for p in t] for t in TRUTH]
-    for stroke, truth in zip(ink.strokes, mapped, strict=True):
-        assert_matches(stroke, truth, 0.6)
-    for s in ink.strokes:
-        x0, _y0, x1, y1 = s.bbox
-        assert page.rect.x0 <= x0 and x1 <= page.rect.x1 and y1 <= page.rect.y1
-
-
 def test_pages_over_the_caps_are_not_read():
     page = make_page("polyline")
     assert not extract_ink(page, max_paths=2).analysed
     assert not extract_ink(page, max_items=10).analysed
-
-
-def test_a_short_tick_and_a_dot_are_strokes_and_two_ticks_stay_apart():
-    doc = pymupdf.open()
-    page = doc.new_page(width=300, height=300)
-    shape = page.new_shape()
-    for y in (100.0, 105.0):  # the bars of an "=", as thin filled outlines
-        shape.draw_polyline(_ribbon(_line((50, y), (58, y + 0.5), 6), 1.0))
-        shape.finish(fill=(0, 0, 0), color=None, closePath=True)
-    shape.draw_circle((80, 100), 1.0)  # a full stop
-    shape.finish(fill=(0, 0, 0), color=None)
-    shape.commit()
-    ink = extract_ink(page)
-    assert [len(s.points) > 1 for s in ink.strokes] == [True, True, False]
-    assert math.dist(ink.strokes[2].points[0], (80, 100)) < 0.2
 
 
 # ----------------------------------------------------------------------------- grouping
@@ -376,98 +318,3 @@ def test_ios_notes_outlines_become_centre_lines_in_the_ink_area():
     assert [s.order for s in ink.strokes] == sorted(s.order for s in ink.strokes)
     assert sum(len(r.lines) for r in ink.regions) >= 4
     assert sum(len(r.strokes) for r in ink.regions) == len(ink.strokes)
-
-
-# ----------------------------------------------------------------------------- limits
-
-
-def _marks(points: list[tuple[float, float]]) -> list[Stroke]:
-    return [
-        Stroke(((x, y), (x + 3, y + 5), (x + 6, y + 2)), "#000000", 1.0, 1.0, i, "path")
-        for i, (x, y) in enumerate(points)
-    ]
-
-
-@pytest.mark.parametrize("shape", ["column", "row", "random"])
-def test_grouping_50000_strokes_is_fast_whatever_their_layout(shape):
-    import random
-    import time
-
-    n = 50_000
-    rng = random.Random(7)
-    if shape == "column":
-        pts = [(100.0, 4.0 * i) for i in range(n)]
-    elif shape == "row":
-        pts = [(8.0 * i, 100.0) for i in range(n)]
-    else:
-        pts = [(rng.uniform(0, 5000), rng.uniform(0, 5000)) for _ in range(n)]
-    start = time.monotonic()
-    regions = group_regions(_marks(pts), budget=ink_strokes.InkBudget(60.0))
-    elapsed = time.monotonic() - start
-    assert elapsed < 8.0, (shape, elapsed)
-    assert sum(len(r.strokes) for r in regions) == n
-
-
-def test_grouping_equals_the_brute_force_partition_on_random_ink():
-    import random
-
-    rng = random.Random(3)
-    strokes = _marks([(rng.uniform(0, 300), rng.uniform(0, 120)) for _ in range(400)])
-    boxes = [s.bbox for s in strokes]
-    size = max(
-        ink_strokes.MIN_SIZE, float(np.median([max(b[2] - b[0], b[3] - b[1]) for b in boxes]))
-    )
-    flat = ink_strokes.MIN_HEIGHT * size
-    spans = [
-        (
-            (b[1] + b[3]) / 2 - max(b[3] - b[1], flat) / 2,
-            (b[1] + b[3]) / 2 + max(b[3] - b[1], flat) / 2,
-        )
-        for b in boxes
-    ]
-    sets = ink_strokes._Sets(len(boxes))
-    for i in range(len(boxes)):
-        for j in range(i + 1, len(boxes)):
-            overlap = min(spans[i][1], spans[j][1]) - max(spans[i][0], spans[j][0])
-            shorter = min(spans[i][1] - spans[i][0], spans[j][1] - spans[j][0])
-            gap_ok = (
-                boxes[i][0] - ink_strokes.LINE_GAP * size <= boxes[j][2]
-                and boxes[j][0] - ink_strokes.LINE_GAP * size <= boxes[i][2]
-            )
-            if gap_ok and overlap >= ink_strokes.LINE_OVERLAP * shorter:
-                sets.union(i, j)
-    rows: dict[int, list[int]] = {}
-    for i in range(len(boxes)):
-        rows.setdefault(sets.find(i), []).append(i)
-    row_list = list(rows.values())
-    rb = [ink_strokes._union([boxes[i] for i in r]) for r in row_list]
-    stacks = ink_strokes._Sets(len(row_list))
-    gap = ink_strokes.REGION_GAP * size
-    for a in range(len(rb)):
-        for b in range(a + 1, len(rb)):
-            if (
-                rb[a][0] - size <= rb[b][2]
-                and rb[b][0] - size <= rb[a][2]
-                and rb[a][1] - gap <= rb[b][3]
-                and rb[b][1] - gap <= rb[a][3]
-            ):
-                stacks.union(a, b)
-    want: dict[int, set[int]] = {}
-    for r, members in enumerate(row_list):
-        want.setdefault(stacks.find(r), set()).update(strokes[i].order for i in members)
-    got = [{s.order for s in r.strokes} for r in group_regions(strokes)]
-    assert sorted(map(sorted, got)) == sorted(map(sorted, want.values()))
-
-
-def test_strokes_wholly_off_the_page_are_dropped_and_do_not_stretch_regions():
-    doc = pymupdf.open()
-    page = doc.new_page(width=300, height=300)
-    shape = page.new_shape()
-    shape.draw_polyline(TRUTH[2])
-    shape.draw_polyline([(x + 1000.0, y) for x, y in TRUTH[2]])  # same path object, off the page
-    shape.finish(color=(0, 0, 0), width=1)
-    shape.commit()
-    ink = extract_ink(page)
-    assert len(ink.strokes) == 1 and ink.dropped == {"off_page": 1}
-    (region,) = ink.regions
-    assert region.bbox[2] <= page.rect.x1

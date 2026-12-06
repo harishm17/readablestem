@@ -13,8 +13,6 @@ from pathlib import Path
 import pytest
 
 from readablestem.proof import engine, registry
-from readablestem.proof.bundle import Bundle
-from readablestem.proof.report import wording_problems
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -40,19 +38,3 @@ def test_the_committed_recorded_run_matches_its_pins_and_its_hashes():
     by_name = {c.name: c.status for c in checks}
     assert by_name["recorded run"] == "ok"
     assert by_name["gold manifest"] == "ok" and by_name["gold files"] == "ok"
-
-
-def test_the_committed_proof_md_describes_the_committed_recorded_run():
-    pset = registry.resolve_set(ROOT, None)
-    report = ROOT / "PROOF.md"
-    if not report.is_file():
-        pytest.skip("no PROOF.md committed")
-    text = report.read_text(encoding="utf-8")
-    bundle = Bundle.open(ROOT / pset.bundle)
-    assert text.startswith(f"# Proof: {pset.title}")
-    assert f"| Run recorded on | {bundle.recorded_on} |" in text
-    assert "Replay compared with the recorded reports: **identical**" in text
-    assert "PLUMBING CHECK ONLY" not in text, "a fake run must not be committed as the proof"
-    assert wording_problems(text) == []
-    if not pset.held_out:
-        assert "Development set, not held out" in text

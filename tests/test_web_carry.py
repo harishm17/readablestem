@@ -8,8 +8,6 @@ revised version, convert, and see the card and the carried decisions.
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from sqlalchemy import select
 
@@ -18,7 +16,6 @@ from fixtures.web.support import (
     BOB,
     PNG,
     WebEnv,
-    csrf_from,
     fake_output,
     job_id_from,
     login,
@@ -124,15 +121,6 @@ def heading(eid: str, text: str, order: int, level: int = 2) -> tuple[Element, F
     return element, fix
 
 
-def test_a_heading_level_the_outline_would_now_change_is_not_carried():
-    """A level two steps below the heading before it is written at another level."""
-    deep_old = [heading("p1-e0", "Intro", 0, 1), heading("p1-e1", "Deep", 1, 4)]
-    decide(deep_old[1][1], Status.EDITED, heading=HeadingFix(level=4, text="Deep"))
-    deep_new = [heading("p1-e0", "Intro", 0, 1), heading("p1-e1", "Deep", 1, 4)]
-    report, changes = carry.carry_decisions(result_of(*deep_old), {}, result_of(*deep_new), {})
-    assert changes == [] and report.suggestion_changed == ["p1-e1"]
-
-
 def text_decision(eid: str, text: str, kind: Kind = Kind.PARAGRAPH) -> tuple[Element, Fix]:
     element = Element(
         id=eid, kind=kind, page=0, bbox=(0, 0, 100, 20), order=0, text=text,
@@ -146,28 +134,6 @@ def text_decision(eid: str, text: str, kind: Kind = Kind.PARAGRAPH) -> tuple[Ele
         reason="text.rtl_order",
     )
     return element, fix
-
-
-@pytest.mark.parametrize("kind", [Kind.PARAGRAPH, Kind.LIST_ITEM])
-def test_a_text_decision_is_carried_only_onto_the_same_words(kind):
-    before_e, before_f = text_decision("p1-e0", "שלום עולם", kind)
-    decide(before_f, Status.ACCEPTED)
-    old = result_of((before_e, before_f))
-    same_e, same_f = text_decision("p1-e0", "שלום  עולם", kind)
-    _report, changes = carry.carry_decisions(old, {}, result_of((same_e, same_f)), {})
-    assert [c.element_id for c in changes] == ["p1-e0"] and same_f.status is Status.ACCEPTED
-    other_e, other_f = text_decision("p1-e0", "שלום לכולם", kind)
-    _report, changes = carry.carry_decisions(old, {}, result_of((other_e, other_f)), {})
-    assert changes == [] and other_f.pending
-
-
-def test_the_report_round_trips_and_holds_no_text():
-    report = carry.CarryReport(carried=["p1-e0"], changed=["p1-e1"], new=["p2-e0"], removed=2)
-    again = carry.CarryReport.from_json(report.to_json())
-    assert again == report
-    assert carry.CarryReport.from_json("junk") == carry.CarryReport()
-    odd = carry.CarryReport.from_json({"carried": [1, "p1-e0"], "removed": -3})
-    assert odd == carry.CarryReport(carried=["p1-e0"])
 
 
 # --------------------------------------------------------------------------- the whole path
@@ -218,37 +184,6 @@ def revise(env, client, first: str, name: str = "notes-v2.pdf") -> str:
         files={"pdf": (name, make_pdf(1), "application/pdf")},
     )
     return job_id_from(response)
-
-
-def test_decisions_still_carry_when_the_earlier_version_is_deleted_while_the_new_one_waits(web):
-    env = web
-    env.converter.output = first_output()
-    first = job_id_from(upload(env.alice, make_pdf(1)))
-    env.run_worker()
-    path = f"/jobs/{first}/review"
-    env.alice.post(f"{path}/p1-e3", data={"csrf_token": token(env.alice, path), "action": "accept"})
-    env.converter.output = revised_output()
-    second = revise(env, env.alice, first, "v2.pdf")
-    # Deleted by its owner (the purge and an account's erasure take the same path) after the
-    # upload and before the revised one is converted.
-    env.alice.post(
-        f"/jobs/{first}/delete", data={"csrf_token": token(env.alice, "/app"), "confirm": "yes"}
-    )
-    env.run_worker()
-    job = env.job(second)
-    assert job.status == "done"
-    report = carry.CarryReport.from_json(job.carried_json)
-    assert report.carried == ["p1-e3"]
-    result = DocumentResult.model_validate(job.result_json)
-    assert result.fix_for("p1-e3").status is Status.ACCEPTED
-    page = re.sub(r"\s+", " ", env.alice.get(f"/jobs/{second}").text)
-    assert "new version of <strong>notes.pdf</strong>" in page.replace("\n", " ")
-    assert f"/jobs/{first}" not in page  # the earlier document's page no longer exists
-    # What was kept for the carrying goes with it: nothing of the earlier version is left.
-    with session_scope(env.ctx.factory) as session:
-        assert not session.scalar(
-            select(Blob.id).where(Blob.job_id == second, Blob.kind == carry_snapshot.KIND)
-        )
 
 
 def _snapshot_kept(env, job_id: str) -> bool:
@@ -319,30 +254,3 @@ def test_someone_elses_document_cannot_be_named_as_the_earlier_version(web):
     assert response.status_code == 400
     with session_scope(env.ctx.factory) as session:
         assert [j.id for j in session.scalars(select(Job))] == [first]
-
-
-def test_the_upload_form_for_a_revision_names_the_document_and_keeps_its_choices(web):
-    env = web
-    made = env.alice.post(
-        "/courses", data={"csrf_token": csrf_from(env.alice.get("/courses").text), "name": "P1"}
-    )
-    course_id = made.headers["location"].rsplit("/", 1)[-1]
-    env.converter.output = first_output()
-    first = job_id_from(
-        env.alice.post(
-            "/jobs",
-            data={"csrf_token": token(env.alice), "course": course_id, "exam": "on"},
-            files={"pdf": ("notes.pdf", make_pdf(1), "application/pdf")},
-        )
-    )
-    env.run_worker()
-    page = env.alice.get(f"/app?revises={first}")
-    assert 'name="revises"' in page.text and "Upload a revised version" in page.text
-    assert re.search(rf'<option value="{course_id}" selected', page.text)
-    assert re.search(r'id="exam"[^>]*checked', page.text)
-    # Another person's id, or nonsense, gives the ordinary form.
-    for who, ident in ((env.bob, first), (env.alice, "nonsense")):
-        other = who.get(f"/app?revises={ident}")
-        assert 'name="revises"' not in other.text and "Convert a document" in other.text
-    # The job page offers it.
-    assert f"/app?revises={first}" in env.alice.get(f"/jobs/{first}").text

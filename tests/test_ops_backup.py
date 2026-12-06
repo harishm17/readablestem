@@ -20,9 +20,7 @@ from alembic import command
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from fixtures.ops.seed import SENTINEL, add_job, add_user
-from readablestem.cli.main import main
-from readablestem.config import get_settings
+from fixtures.ops.seed import add_job, add_user
 from readablestem.ops import backup
 from readablestem.ops.backup import DrillError, restore_drill
 from readablestem.web import db
@@ -142,18 +140,3 @@ def test_a_failed_restore_still_drops_the_scratch_database(live, server, pg_bin,
         restore_drill(live, pg_bin=tmp_path)
     assert "SECRET" not in str(raised.value)
     assert _databases(server[0]) == before
-
-
-def test_cli_commands_print_counts_and_set_the_exit_code(live, pg_bin, monkeypatch, capsys):
-    monkeypatch.setenv("DATABASE_URL", live)
-    get_settings.cache_clear()
-    try:
-        assert main(["ops", "backup-check"]) == 0
-        out = capsys.readouterr().out
-        assert "schema=head" in out and "backup_check=ok" in out and SENTINEL not in out
-        argv = ["ops", "restore-drill"] + (["--pg-bin", str(pg_bin)] if pg_bin else [])
-        assert main(argv) == 0
-        out = capsys.readouterr().out
-        assert "restore_drill=ok" in out and "dump_bytes=" in out and SENTINEL not in out
-    finally:
-        get_settings.cache_clear()

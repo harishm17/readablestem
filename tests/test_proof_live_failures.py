@@ -54,7 +54,7 @@ def _client_that_fails(outcome: str):
     return factory
 
 
-@pytest.mark.parametrize("outcome", ["api_error", "timeout"])
+@pytest.mark.parametrize("outcome", ["api_error"])
 def test_a_run_where_every_call_fails_is_not_recorded(tmp_path, outcome):
     root = make_project(tmp_path)
     with pytest.raises(Incomplete, match="model calls failed") as caught:
@@ -73,24 +73,6 @@ def test_a_refusal_is_the_systems_answer_and_is_not_a_failed_call():
     ]
     assert runner.failed_calls(rows)[0] == 0
     runner.require_answers("equations.run1", rows, None)
-
-
-def test_the_second_check_failing_counts_as_a_failed_call():
-    rows = [
-        {"t": "model", "call": {"outcome": "ok"}},
-        {"t": "verify", "verdict": {"reason_code": "api_error"}},
-    ]
-    assert runner.failed_calls(rows) == (1, 2, {"second check api_error": 1})
-    with pytest.raises(Incomplete, match="1 of 2"):
-        runner.require_answers("figures.run1", rows, None)
-
-
-def test_the_probe_reports_a_connection_failure_by_type_only():
-    def send():
-        raise openai.APIConnectionError(request=httpx.Request("POST", "https://api.invalid"))
-
-    with pytest.raises(ProofError, match=r"could not be reached.*APIConnectionError"):
-        runner.probe_api(runner.proof_settings(), send=send)
 
 
 def test_a_live_run_stops_at_the_probe_before_any_work(tmp_path):

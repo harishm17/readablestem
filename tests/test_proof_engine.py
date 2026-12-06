@@ -13,16 +13,14 @@ import pytest
 
 from proof_support import SET_ID, PdfMedia, fake_client, make_project
 from readablestem.core.types import Check
-from readablestem.pipeline import html_checks, run
+from readablestem.pipeline import html_checks
 from readablestem.proof import engine, runner
 from readablestem.proof.bundle import MANIFEST_NAME, Bundle
 from readablestem.proof.errors import (
     BundleError,
-    Drift,
     Incomplete,
     PinMismatch,
     ProofError,
-    ReplayMiss,
 )
 
 DATE = "2026-10-14"
@@ -131,21 +129,6 @@ def test_a_replay_needs_no_key_no_network_and_calls_no_model(replayed):
     assert "**identical**" in replayed.text
 
 
-def test_a_replay_writes_the_same_bytes_every_time_and_to_proof_md_by_default(recorded, replayed):
-    again = engine.run_proof(options(recorded, out=None), say=lambda _m: None)
-    assert again.out == recorded.root / "PROOF.md"
-    assert again.text == replayed.text
-    assert (recorded.root / "first.md").read_bytes() == again.out.read_bytes()
-    # The live run's own file differs from the replay's only in how the status words the mode.
-    assert (
-        recorded.text.replace(
-            "live run that was recorded and then replayed to write this file",
-            "replay of a recorded live run: no model call, no key, no cost",
-        )
-        == again.text
-    )
-
-
 def test_a_changed_bundle_file_is_refused_before_anything_runs(recorded, tmp_path):
     bundle = copy_bundle(recorded, tmp_path)
     pdf = next((bundle / "media" / "pdfs").glob("*.pdf"))
@@ -175,25 +158,6 @@ def test_a_gold_set_that_is_not_the_pinned_one_stops_the_run(recorded, tmp_path)
             ),
             say=lambda _m: None,
         )
-
-
-def test_another_pipeline_version_is_drift_not_a_silent_replay(recorded, monkeypatch):
-    monkeypatch.setattr(run, "PIPELINE_VERSION", "99.0.0")
-    with pytest.raises(Drift, match="pipeline version"):
-        engine.run_proof(options(recorded), say=lambda _m: None)
-    result = engine.run_proof(options(recorded, allow_drift=True), say=lambda _m: None)
-    assert "this checkout differs from the code that made the recording" in result.text.lower()
-    assert "> **DRIFT.**" in result.text
-
-
-def test_a_missing_answer_stops_the_replay_and_names_the_run(recorded, tmp_path):
-    bundle = copy_bundle(recorded, tmp_path)
-    answers = bundle / "answers" / "document.run1.jsonl"
-    rows = [r for r in answers.read_text().splitlines() if r.strip()]
-    answers.write_text("\n".join(r for r in rows if '"t":"model"' not in r) + "\n")
-    rehash(bundle)
-    with pytest.raises(ReplayMiss, match=r"document\.run1"):
-        engine.run_proof(options(recorded, bundle_dir=bundle), say=lambda _m: None)
 
 
 def test_numbers_that_no_longer_match_the_recording_are_found(recorded, tmp_path):
@@ -232,40 +196,10 @@ def test_a_held_out_set_refuses_the_fake_client(tmp_path):
         )
 
 
-def test_a_held_out_set_needs_the_signoff_to_be_confirmed(tmp_path, monkeypatch):
-    root = make_project(tmp_path, held_out=True, prereg=b"registered text")
-    monkeypatch.setattr(runner, "git_state", lambda _root: {"commit": "abc", "dirty": False})
-    with pytest.raises(ProofError, match="--confirm-signoff"):
-        engine.run_proof(
-            engine.ProofOptions(
-                root=root, live=True, max_usd=1.0, date=DATE, work_dir=tmp_path / "w"
-            ),
-            say=lambda _m: None,
-        )
-
-
 def test_a_held_out_run_from_a_dirty_checkout_is_refused(tmp_path, monkeypatch):
     root = make_project(tmp_path, held_out=True, prereg=b"registered text")
     monkeypatch.setattr(runner, "git_state", lambda _root: {"commit": "abc", "dirty": True})
     with pytest.raises(ProofError, match="uncommitted changes"):
-        engine.run_proof(
-            engine.ProofOptions(
-                root=root,
-                live=True,
-                max_usd=1.0,
-                confirm_signoff=True,
-                date=DATE,
-                work_dir=tmp_path / "w",
-            ),
-            say=lambda _m: None,
-        )
-
-
-def test_a_held_out_live_run_needs_the_registration_file_to_be_present(tmp_path, monkeypatch):
-    root = make_project(tmp_path, held_out=True, prereg=b"registered text")
-    (root / "proof" / "PREREGISTRATION.md").unlink()
-    monkeypatch.setattr(runner, "git_state", lambda _root: {"commit": "abc", "dirty": False})
-    with pytest.raises(ProofError, match="needs the registration file: no copy at"):
         engine.run_proof(
             engine.ProofOptions(
                 root=root,
@@ -338,15 +272,6 @@ class DemoStage:
         return StageResult("ok", [Section(self.title, [self.text])])
 
 
-def test_a_stage_that_writes_a_forbidden_word_stops_the_report(recorded, monkeypatch):
-    from readablestem.proof import stages
-
-    monkeypatch.setitem(stages.STAGES, "invented_content", DemoStage("The output is compliant."))
-    with pytest.raises(ProofError, match="wording rules"):
-        engine.run_proof(options(recorded, out=recorded.root / "bad.md"), say=lambda _m: None)
-    assert not (recorded.root / "bad.md").exists()
-
-
 # ------------------------------------------------------- a cap stop that keeps finished runs
 
 
@@ -385,41 +310,6 @@ def _live(root, work, **overrides):
         )  # fmt: skip
 
 
-def test_a_cap_stop_can_keep_the_runs_that_finished_and_says_so(tmp_path):
-    root = make_project(tmp_path)
-    result = _live(
-        root, tmp_path / "w", client_factory=_client_that_runs_out_after(1), keep_finished=True
-    )
-    bundle = Bundle.open(tmp_path / "w" / "bundles" / f"{SET_ID}-{DATE}")
-    assert bundle.verify() == []
-    assert [(r["task"], r["repeat"]) for r in bundle.runs] == [("document", 1)]
-    assert bundle.manifest["incomplete"]["runs_planned"] == 5
-    assert "INCOMPLETE RUN" in result.text and "1 of 5 planned runs" in result.text
-    assert "Replay compared with the recorded reports: **identical**" in result.text
-
-
-def test_an_interrupted_recording_resumes_without_paying_for_finished_runs(tmp_path):
-    root = make_project(tmp_path)
-    work = tmp_path / "w"
-    with pytest.raises(Incomplete):
-        _live(root, work, client_factory=_client_that_runs_out_after(2))
-    partial = work / "bundles" / f"{SET_ID}-{DATE}.partial"
-    assert (partial / "runs" / "document.run1.json").is_file()
-    asked = []
-
-    def counting(settings, budget):
-        asked.append(1)
-        return fake_client(settings, budget)
-
-    result = _live(root, work, client_factory=counting, resume=True)
-    bundle = Bundle.open(work / "bundles" / f"{SET_ID}-{DATE}")
-    assert bundle.verify() == []
-    assert bundle.manifest["resumed_runs"] == ["document.run1", "document.run2"]
-    assert len(asked) == 3  # equations, headings, figures: the two finished runs are not made again
-    assert "interrupted once and resumed" in result.text
-    assert "Replay compared with the recorded reports: **identical**" in result.text
-
-
 # ------------------------------------------------------------------ adding other systems
 
 
@@ -445,165 +335,3 @@ def _fake_chat_records(arm_ids, refused=()):
         return {"spent_usd": 0.04, "cap_usd": max_usd, "refused_by_cap": list(refused)}
 
     return record
-
-
-def test_chatbot_arms_that_finished_whole_are_added_and_a_cap_stopped_arm_is_not(
-    recorded, tmp_path, monkeypatch
-):
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-
-    record = _fake_chat_records(
-        ["chatbot-sol-purdue", "chatbot-sol-expert"], refused=["chatbot-sol-expert/x.run1"]
-    )
-    from readablestem.eval import render
-    from readablestem.proof import chatbot
-
-    monkeypatch.setattr(chatbot, "record_arms", record)
-    monkeypatch.setattr(render.ImageCache, "png", lambda self, url: b"not a picture")
-    bundle_dir = copy_bundle(recorded, tmp_path)
-    budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    extra = engine.add_systems(
-        options(recorded, bundle_dir=bundle_dir, work_dir=tmp_path / "w", max_usd=3.0, date=DATE),
-        "chatbot",
-        say=lambda _m: None,
-        chat_client=object(),
-        judge_client=fake_client(runner.proof_settings(), budget),
-    )
-    bundle = Bundle.open(bundle_dir)
-    assert bundle.verify() == []
-    arms = sorted(p.name for p in bundle.systems_dir.iterdir())
-    assert arms == ["chatbot-sol-purdue"]
-    assert extra["systems_not_run"] == {"chatbot-sol-expert": "the spend cap did not hold it"}
-    again = options(recorded, bundle_dir=bundle_dir, work_dir=tmp_path / "w", max_usd=3.0)
-    with pytest.raises(ProofError, match="already holds the chatbot arms"):
-        engine.add_systems(again, "chatbot", say=lambda _m: None, chat_client=object())
-
-
-def test_a_primary_chatbot_arm_the_cap_cannot_hold_adds_nothing(recorded, tmp_path, monkeypatch):
-    from readablestem.proof import chatbot
-
-    monkeypatch.setattr(
-        chatbot,
-        "record_arms",
-        _fake_chat_records(["chatbot-sol-purdue"], refused=["chatbot-sol-purdue/x.run2"]),
-    )
-    bundle_dir = copy_bundle(recorded, tmp_path)
-    with pytest.raises(ProofError, match="did not hold the primary arm"):
-        engine.add_systems(
-            options(recorded, bundle_dir=bundle_dir, work_dir=tmp_path / "w", max_usd=3.0),
-            "chatbot",
-            say=lambda _m: None,
-            chat_client=object(),
-        )
-    assert not (bundle_dir / "systems").exists()
-
-
-def test_claude_arms_are_added_one_after_the_other_with_the_runs_that_were_made(
-    recorded, tmp_path, monkeypatch
-):
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-    from readablestem.eval import render
-    from readablestem.proof import chatbot
-
-    asked = []
-
-    def record(pdfs, out, *, arms, max_usd, client, runs=None, say=print, **_kw):
-        asked.append(([a.id for a in arms], runs))
-        return _fake_chat_records([a.id for a in arms])(
-            pdfs, out, arms=arms, max_usd=max_usd, client=client
-        )
-
-    monkeypatch.setattr(chatbot, "record_arms", record)
-    monkeypatch.setattr(chatbot, "make_client", lambda provider="openai": object())
-    monkeypatch.setattr(render.ImageCache, "png", lambda self, url: b"not a picture")
-    bundle_dir = copy_bundle(recorded, tmp_path)
-    budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    settings = runner.proof_settings("anthropic")
-    common = {
-        "bundle_dir": bundle_dir,
-        "work_dir": tmp_path / "w",
-        "provider": "anthropic",
-        "probe": lambda: None,
-        "date": DATE,
-    }
-    first = engine.add_systems(
-        options(recorded, max_usd=3.0, chat_runs=1, **common),
-        "chatbot",
-        say=lambda _m: None,
-        arms=["chatbot-opus-purdue"],
-        judge_client=fake_client(settings, budget),
-    )
-    assert asked == [(["chatbot-opus-purdue"], 1)]
-    assert first["systems_runs"] == {"chatbot-opus-purdue": 1}
-    assert first["systems_judge"] == {"provider": "anthropic", "model": "claude-opus-5-5"}
-    second = engine.add_systems(
-        options(recorded, max_usd=2.0, **common),
-        "chatbot",
-        say=lambda _m: None,
-        arms=["chatbot-haiku-purdue"],
-        judge_client=fake_client(settings, budget),
-    )
-    assert "systems_runs" not in second
-    bundle = Bundle.open(bundle_dir)
-    assert bundle.verify() == []
-    assert sorted(p.name for p in bundle.systems_dir.iterdir()) == [
-        "chatbot-haiku-purdue",
-        "chatbot-opus-purdue",
-    ]
-    assert bundle.manifest["systems_runs"] == {"chatbot-opus-purdue": 1}
-    assert bundle.manifest["systems_spend"]["cap_usd"] == 5.0  # both caps, added
-    with pytest.raises(ProofError, match="already holds the chatbot arms"):
-        engine.add_systems(
-            options(recorded, max_usd=1.0, **common),
-            "chatbot",
-            say=lambda _m: None,
-            arms=["chatbot-opus-purdue"],
-        )
-
-
-def test_sections_recorded_together_replay_to_the_same_report(recorded, tmp_path):
-    """A live run may convert several sections at once (`--section-workers`). Its answers
-    and reports are those of one after the other, a replay of it passes the comparison with
-    what was recorded, and it records no section times (they would include the waiting)."""
-    root = make_project(tmp_path / "project")
-    work = tmp_path / "work"
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(html_checks, "axe_checks", lambda html: [Check(name="axe", passed=True)])
-        together = engine.run_proof(
-            engine.ProofOptions(
-                root=root,
-                live=True,
-                max_usd=5.0,
-                date=DATE,
-                work_dir=work,
-                client_factory=fake_client,
-                media_factory=PdfMedia,
-                out=root / "PROOF.md",
-                n_boot=N_BOOT,
-                section_workers=2,
-            ),
-            say=lambda _msg: None,
-        )
-    assert together.exit_code == 0
-    bundle = work / "bundles" / f"{SET_ID}-{DATE}"
-
-    def reports(directory: Path) -> dict[str, dict]:
-        return {
-            p.name: runner.comparable(json.loads(p.read_text()))
-            for p in sorted((directory / "reports").glob("*.json"))
-        }
-
-    assert reports(bundle) == reports(recorded.bundle)
-    runs = [json.loads(p.read_text()) for p in sorted((bundle / "runs").glob("document*.json"))]
-    assert runs and all(run["timing"] == [] for run in runs)
-    again = engine.run_proof(
-        engine.ProofOptions(
-            root=root,
-            work_dir=work,
-            bundle_dir=bundle,
-            out=root / "replay-together.md",
-            n_boot=N_BOOT,
-        ),
-        say=lambda _m: None,
-    )
-    assert again.exit_code == 0

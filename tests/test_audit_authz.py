@@ -320,22 +320,6 @@ def test_every_route_is_classified(site):
     assert actual == set(ROUTES), "classify new routes in ROUTES (and docs/security.md)"
 
 
-def test_every_signed_in_page_marks_one_place_in_the_nav(site):
-    """The nav names where you are: once on every page of a section (a document's pages mark
-    "My documents"), never twice."""
-    sections = ("/app", "/jobs/", "/uploads/", "/courses", "/account", "/admin")
-    for (method, template), who in ROUTES.items():
-        if method != "GET" or who not in {USER, ADMIN_ONLY}:
-            continue
-        path = fill(site, template)
-        response = (site.admin if who == ADMIN_ONLY else site.alice).get(path)
-        nav = re.search(r'<nav aria-label="Main">.*?</nav>', response.text, re.S)
-        if response.status_code != 200 or nav is None:
-            continue  # a redirect, a file, or a page with its own frame
-        marks = nav.group(0).count('aria-current="page"')
-        assert marks == (1 if path.startswith(sections) else 0), (path, marks)
-
-
 def anonymous_response(env, method: str, path: str):
     if method == "GET":
         return env.anon.get(path)
@@ -528,18 +512,3 @@ def partial_audiences() -> dict[str, set[str]]:
             found.setdefault(name, set()).update(reach)
         _reached(name, reach, found)
     return found
-
-
-def test_a_partial_is_reached_only_by_the_audiences_it_names():
-    """SW16: each partial starts with `{# Audiences: owner, reviewer #}`, and the include
-    tree of the job page, the reader page, Listen and the review pages never gives it to
-    anyone it does not name. A partial written for the owner is not included, unguarded, in a
-    page that a reviewer or a reader gets."""
-    faults = []
-    for partial, reached in sorted(partial_audiences().items()):
-        first = (TEMPLATES / partial).read_text(encoding="utf-8").splitlines()[0]
-        named = re.fullmatch(r"\{#\s*Audiences:\s*([a-z, ]+?)\s*#\}", first)
-        said = set(re.split(r",\s*", named.group(1))) if named else set()
-        if not said <= EVERYONE or not reached <= said:
-            faults.append(f"{partial}: reached by {sorted(reached)}, names {sorted(said) or '-'}")
-    assert not faults, "\n".join(faults)

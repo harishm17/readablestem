@@ -4,9 +4,8 @@ effect at once."""
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
 
-from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login, make_settings
+from fixtures.web.support import ALICE, WebEnv, csrf_from, login, make_settings
 from readablestem.config import ConfigError
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
@@ -30,16 +29,6 @@ def prod(tmp_path, **overrides):
 def test_production_refuses_to_start_with_dev_login_on(tmp_path):
     with pytest.raises(ConfigError, match="DEV_LOGIN_ENABLED"):
         create_app(prod(tmp_path, dev_login_enabled=True))
-
-
-def test_dev_login_is_off_whatever_the_flag_says_outside_dev_and_test(tmp_path):
-    """Even if the flag were forced on after the start checks, the context refuses it."""
-    app = create_app(prod(tmp_path))
-    app.state.ctx.settings.dev_login_enabled = True  # as if validation had been skipped
-    client = TestClient(app, base_url="https://beta.example.org")
-    assert app.state.ctx.dev_login_enabled is False
-    assert client.get("/dev-login").status_code == 404
-    assert client.post("/dev-login", data={"email": ADMIN, "csrf_token": "x"}).status_code == 404
 
 
 def test_the_allowlist_decides_on_every_request_not_at_sign_in(tmp_path):

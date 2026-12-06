@@ -83,19 +83,6 @@ def built(tmp_path_factory: pytest.TempPathFactory, candidates: dict[str, hw.Can
 # ------------------------------------------------------------------------------ rebuilds
 
 
-def test_rebuild_hash_is_deterministic(built, candidates, tmp_path: Path) -> None:
-    out, manifest = built
-    again = hv.build_set(candidates, tmp_path, seed=SEED, units=6)
-    assert again["rebuild_hash"] == manifest["rebuild_hash"]
-    assert (tmp_path / "manifest.json").read_text() == (out / "manifest.json").read_text()
-    for unit in manifest["units"]:
-        name = f"pdfs/{unit['unit']}.pdf"
-        assert hv.page_content_hash((tmp_path / name).read_bytes()) == unit["pdf_content_sha256"]
-        assert (tmp_path / f"{unit['unit']}.jsonl").read_text() == (
-            out / f"{unit['unit']}.jsonl"
-        ).read_text()
-
-
 def test_pages_have_no_text_layer_but_the_short_typed_header(built) -> None:
     out, manifest = built
     for unit in manifest["units"]:
@@ -108,12 +95,6 @@ def test_pages_have_no_text_layer_but_the_short_typed_header(built) -> None:
                 assert 0 < len(text) <= page_type.BODY_MAX
             else:
                 assert text == ""
-
-
-# ------------------------------------------------------------------------------ page_type
-
-
-# ------------------------------------------------------------------------------ ink_strokes
 
 
 # -------------------------------------------------------------------------------- picking

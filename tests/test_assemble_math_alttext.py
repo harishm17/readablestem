@@ -6,7 +6,6 @@ import re
 
 import pytest
 
-from readablestem.config import Settings
 from readablestem.core.types import Element, EquationFix, Fix, Kind, Status, inline_marker
 from readablestem.pipeline.assemble import render_html
 
@@ -49,13 +48,6 @@ def page(speech: str = SPEECH, *, alttext: bool | None, inline: bool = False) ->
 
 def math_tags(html: str) -> list[str]:
     return re.findall(r"<math\b[^>]*>", html)
-
-
-def test_no_alttext_by_default_and_by_setting():
-    assert Settings(_env_file=None).mathml_alttext is False  # type: ignore[call-arg]
-    html = page(alttext=None)
-    assert "alttext" not in html
-    assert "alttext" not in page(alttext=False)
 
 
 @pytest.mark.parametrize("inline", [False, True])

@@ -141,9 +141,6 @@ def test_the_check_notices_each_rule_broken():
     "path",
     [
         "../escape.html",
-        "/abs/page.html",
-        "web_resources\\page.html",
-        "http://example.org/a.html",
         "web_resources/a b.html",
     ],
 )

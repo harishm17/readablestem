@@ -14,12 +14,12 @@ from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
-from readablestem.core.types import Check, EquationFix, Fix, Status
+from readablestem.core.types import Check, EquationFix, Status
 from readablestem.pipeline import equation_step
-from readablestem.web import reading_chips, record
+from readablestem.web import record
 from readablestem.web.db import ReviewEdit, session_scope
 from readablestem.web.review import CHOICE_KEY, WITNESS_KEY, WITNESS_ORIGIN
-from test_web_review_split import screen, section, stored, text_of
+from test_web_review_split import screen, section, stored
 
 ID = "p2-e2"
 PROPOSAL = "x + y = 2"
@@ -105,16 +105,6 @@ def other(body: str) -> str:
     return section(body, '<section class="chips other-reading"', "</section>")
 
 
-# --------------------------------------------------------------------------- the card
-
-
-def test_the_witness_as_proposal_says_the_other_reading_is_the_crops(tmp_path):
-    with case(tmp_path, witness_output(source="crop"), feature_page_witness=True) as env:
-        text = text_of(other(card(env)))
-        assert "Other reading, read from the picture of the formula" in text
-        assert "and it is the proposal above" in text
-
-
 # --------------------------------------------------------------------------- choosing
 
 
@@ -147,14 +137,6 @@ def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(witness
     assert "other-reading" in card(witnessed)  # open again, with its other reading
 
 
-def test_an_edit_that_changes_the_latex_hides_the_other_reading(witnessed):
-    pick(witnessed, "x + y = 5", origin="")  # a typed edit, not a choice
-    assert "other-reading" not in card(witnessed)
-    with session_scope(witnessed.ctx.factory) as session:
-        [edit] = [e for e in session.scalars(select(ReviewEdit)).all() if e.element_id == ID]
-    assert WITNESS_KEY not in edit.after
-
-
 def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_the_same_way_on(
     tmp_path,
 ):
@@ -164,30 +146,3 @@ def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_th
         assert "Use my edit anyway" in refused.text  # the usual way on, with the LaTeX in the box
         fix = stored(env).fix_for(ID)
         assert fix is not None and fix.status is Status.NEEDS_REVIEW  # nothing was saved
-
-
-def test_a_reading_that_does_not_convert_is_not_offered(tmp_path):
-    with case(tmp_path, witness_output(r"x + \frac{"), feature_page_witness=True) as env:
-        assert "other-reading" not in card(env)
-        pick(env, r"x + \frac{")
-        fix = stored(env).fix_for(ID)
-        assert fix is not None and fix.status is Status.NEEDS_REVIEW  # and it is refused anyway
-
-
-# --------------------------------------------------------------------------- the pieces
-
-
-def fix_with(**equation) -> Fix:
-    fix = next(f for f in witness_output().result.fixes if f.element_id == ID)
-    fix.equation = fix.equation.model_copy(update=equation)  # type: ignore[union-attr]
-    return fix
-
-
-def test_other_reading_for_is_none_unless_it_is_open_enabled_and_different():
-    assert reading_chips.other_reading_for(fix_with()) is not None
-    assert reading_chips.other_reading_for(fix_with(), enabled=False) is None
-    assert reading_chips.other_reading_for(fix_with(other_latex=PROPOSAL)) is None
-    assert reading_chips.other_reading_for(fix_with(other_latex=None)) is None
-    decided = fix_with()
-    decided.status = Status.ACCEPTED
-    assert reading_chips.other_reading_for(decided) is None

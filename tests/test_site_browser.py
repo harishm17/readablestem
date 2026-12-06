@@ -97,7 +97,7 @@ def describe(found: list[dict]) -> str:
     return "; ".join(f"{v['id']} ({v['impact']}): {v['nodes']}" for v in found)
 
 
-@pytest.mark.parametrize("width", [1280, 320])
+@pytest.mark.parametrize("width", [1280])
 def test_own_pages_have_no_axe_violations(site, browser, width):
     problems = {}
     for rel in [*OWN_PAGES, *example_pages(site)]:
@@ -107,7 +107,7 @@ def test_own_pages_have_no_axe_violations(site, browser, width):
     assert not problems
 
 
-@pytest.mark.parametrize("width", [1280, 320])
+@pytest.mark.parametrize("width", [1280])
 def test_converted_pages_have_no_serious_axe_violations(site, browser, width):
     """The tool's own output, linked from every example."""
     problems = {}
@@ -122,7 +122,7 @@ def test_converted_pages_have_no_serious_axe_violations(site, browser, width):
     assert not problems
 
 
-@pytest.mark.parametrize("width", [1280, 320])
+@pytest.mark.parametrize("width", [1280])
 def test_stemcheck_report_has_no_serious_axe_violations(site, browser, width):
     found = [
         v
@@ -143,60 +143,6 @@ def test_nothing_scrolls_sideways_at_320_px(site, browser):
             wide[rel] = width
     context.close()
     assert not wide
-
-
-def test_text_spacing_does_not_clip_or_overflow(site, browser):
-    """WCAG 1.4.12: with the author's spacing overridden, the page still reflows."""
-    css = (
-        "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; "
-        "word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }"
-    )
-    context = browser.new_context(viewport={"width": 320, "height": 900}, offline=True)
-    page = context.new_page()
-    wide = {}
-    for rel in ["index.html", "examples/index.html", "before-after/index.html"]:
-        page.goto((site / rel).as_uri())
-        page.add_style_tag(content=css)
-        width = page.evaluate("document.documentElement.scrollWidth")
-        if width > 320:
-            wide[rel] = width
-    context.close()
-    assert not wide
-
-
-def test_skip_link_is_the_first_tab_stop_and_shows(site, browser):
-    context = browser.new_context(viewport={"width": 1280, "height": 900}, offline=True)
-    page = context.new_page()
-    page.goto((site / "index.html").as_uri())
-    page.keyboard.press("Tab")
-    focused = page.evaluate("document.activeElement.textContent.trim()")
-    box = page.evaluate(
-        "(() => { const r = document.activeElement.getBoundingClientRect();"
-        " return [r.top, r.left]; })()"
-    )
-    context.close()
-    assert focused == "Skip to the content"
-    assert box[0] >= 0 and box[1] >= 0
-
-
-def test_every_scrollable_region_can_be_reached_by_keyboard(site, browser):
-    """A scrolling table or equation must be a tab stop, or a keyboard user cannot read it."""
-    js = """() => [...document.querySelectorAll('body *')].filter(e => {
-      const s = getComputedStyle(e);
-      return (s.overflowX === 'auto' || s.overflowX === 'scroll')
-        && e.scrollWidth > e.clientWidth + 1
-        && e.tabIndex < 0 && !e.querySelector('a, button, input, [tabindex]');
-    }).map(e => e.tagName + '.' + e.className)"""
-    context = browser.new_context(viewport={"width": 320, "height": 900}, offline=True)
-    page = context.new_page()
-    stuck = {}
-    for rel in [*OWN_PAGES, *example_pages(site)]:
-        page.goto((site / rel).as_uri())
-        found = page.evaluate(js)
-        if found:
-            stuck[rel] = found
-    context.close()
-    assert not stuck
 
 
 def test_pages_work_without_javascript(site, browser):

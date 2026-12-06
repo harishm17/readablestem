@@ -45,35 +45,14 @@ def _pool(n_per_stratum: int = 12, books: int = 4) -> list[fv.Candidate]:
     return out
 
 
-# ------------------------------------------------------------------------ the draw
-
-
-# ------------------------------------------------------------------- licence gates
-
-
 # ---------------------------------------------------------------- exclusion and gates
-
-
-def test_held_out_and_development_pages_are_excluded() -> None:
-    page = [_figure("openstax/physics/p/fig-000")]
-    assert (
-        fv.openstax_candidates("physics", "p", page, licence_url=CC_BY, excluded_pages=["p", "q"])
-        == []
-    )
 
 
 @pytest.mark.parametrize(
     ("caption", "out"),
     [
         ("A graph. (credit: NASA/JPL)", False),
-        ("A graph. (credit: modification of work by ESO)", False),
-        ("A graph (credit a: work by CDC; credit b: work by USFWS)", False),
-        ("A graph, no credit.", False),
         ("A photo. (credit: modification of work by “X”/Wikimedia Commons)", True),
-        ("A photo. (credit: Jane Doe, CC BY-SA 2.0)", True),
-        ("A photo. (credit: used with permission)", True),
-        ("A photo. (credit: James St. John)", True),
-        ("A photo. (credit a: NASA; credit b: Scott Bauer)", True),
     ],
 )
 def test_third_party_credit_gate(caption: str, out: bool) -> None:

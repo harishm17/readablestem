@@ -535,8 +535,7 @@ relative `#` links, and removes `<main>` and `tabindex`; `tests/test_navigation_
 
 An LMS that removes more (Moodle's purifier is not documented to keep `role` or `aria-*`;
 not verified) leaves the page numbers, the contents entries, the notes' marks and "Back to the
-text" as visible text and working `#` links: `test_if_an_lms_strips_roles_and_labels...`
-removes roles, aria attributes, classes, styles and `hr` and checks that.
+text" as visible text and working `#` links.
 
 ## Combining the parts of a long source
 

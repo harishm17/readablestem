@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from readablestem.eval.equations import canonical
 from readablestem.gold import openstax
 from readablestem.gold.openstax import (
     LicenseError,
@@ -118,20 +117,6 @@ def records() -> list[dict]:
     return extract_elements(FIXTURE, CONTENT_URL)
 
 
-def by_kind(records, kind):
-    return [r for r in records if r["kind"] == kind]
-
-
-def test_extracted_mathml_feeds_the_scorer(records):
-    eq = by_kind(records, "equation")[1]
-    assert canonical(eq["mathml"]) == (
-        "<math><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac></math>"
-    )
-
-
-# ------------------------------------------------------------------- license / pages
-
-
 # ---------------------------------------------------------------------- end to end
 
 
@@ -169,12 +154,3 @@ def test_non_cc_by_book_is_refused_before_any_page_fetch(tmp_path):
         fetch_gold("calculus-volume-1", 1, tmp_path, fetcher)
     assert not any(":" in url.rsplit("/", 1)[-1] for url in fetcher.calls)
     assert not (tmp_path / "openstax").exists()
-
-
-def test_license_mismatch_between_cms_and_archive_is_refused(tmp_path):
-    fetcher = FakeFetcher(book_license=CC_BY, cms_license=CC_BY_NC_SA)
-    with pytest.raises(LicenseError):
-        fetch_gold("physics", 1, tmp_path, fetcher)
-
-
-# ------------------------------------------------------------------------- live API

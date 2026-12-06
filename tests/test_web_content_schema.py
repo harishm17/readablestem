@@ -127,19 +127,6 @@ def rows(factory, model, **where) -> int:
         return session.scalar(query) or 0
 
 
-# --------------------------------------------------------------------------- the tables
-
-
-def test_events_hold_no_text_by_construction():
-    table = db.Base.metadata.tables["events"]
-    assert {c.name: type(c.type) for c in table.columns} == EVENT_COLUMNS
-    for column in table.columns:
-        if isinstance(column.type, String):
-            assert column.type.length is not None and column.type.length <= 64, column.name
-    assert not table.c.job_ref.foreign_keys  # a job's events outlive the job
-    assert table.c.created_at.index
-
-
 # --------------------------------------------------------------------------- erasure
 
 

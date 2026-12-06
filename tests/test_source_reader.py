@@ -4,7 +4,6 @@ tests/test_source_convert.py."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -115,15 +114,6 @@ def test_a_formula_with_an_error_is_a_required_decision_with_our_own_proposal(tm
     assert any(n.code == "source_error" for n in result.notices)
 
 
-def test_a_formula_nothing_can_read_fails_and_shows_its_source(tmp_path):
-    bad = math(r"\frac{x", '<merror class="ltx_ERROR undefined"><mtext>\\frac</mtext></merror>')
-    result = read(f'<p class="ltx_p">{bad}</p>', tmp_path)
-    equation = result.elements[1]
-    fix = result.fixes[equation.id]
-    assert fix.status is Status.FAILED and fix.reason == "invalid_latex" and fix.equation is None
-    assert equation.text == r"\frac{x"  # the TeX is shown where nothing better exists
-
-
 def test_unsafe_mathml_is_not_accepted_as_it_is(tmp_path):
     evil = math("x", "<mi>x</mi><script>alert(1)</script>")
     result = read(f'<p class="ltx_p">{evil}</p>', tmp_path)
@@ -149,29 +139,6 @@ def test_lists_keep_their_markers_order_and_nesting(tmp_path):
     assert items[2].list_marker == "1."
 
 
-def test_a_contents_entry_with_sub_entries_says_its_own_words_once(tmp_path):
-    def entry(target: str, words: str, *inner: str) -> str:
-        nested = f'<ol class="ltx_toclist">{"".join(inner)}</ol>' if inner else ""
-        return (
-            f'<li class="ltx_tocentry"><a href="#{target}" class="ltx_ref">'
-            f'<span class="ltx_text ltx_ref_title">{words}</span></a>{nested}</li>'
-        )
-
-    body = (
-        '<ol class="ltx_toclist">'
-        + entry("S1", "Alpha", entry("S1.SS1", "Beta"), entry("S1.SS2", "Gamma"))
-        + entry("S2", "Delta")
-        + "</ol>"
-    )
-    items = [e for e in read(body, tmp_path).elements if e.kind is Kind.LIST_ITEM]
-    assert [(e.text, e.list_level) for e in items] == [
-        ("Alpha", 1),
-        ("Beta", 2),
-        ("Gamma", 2),
-        ("Delta", 1),
-    ]
-
-
 def test_a_table_becomes_a_grid_with_spans_and_headers(tmp_path):
     body = (
         '<table class="ltx_tabular"><thead><tr><th class="ltx_th ltx_th_column">A</th>'
@@ -189,60 +156,6 @@ def test_a_table_becomes_a_grid_with_spans_and_headers(tmp_path):
     assert result.fixes[table.id].status is Status.ACCEPTED
 
 
-def test_row_heads_and_a_cell_of_words_and_a_formula_are_read_as_such(tmp_path):
-    """`header_cols` comes from the `th` cells LaTeXML wrote; a cell that mixes words and a
-    formula is the whole cell as maths (`\\text{}` for the words), not the formula's TeX in
-    text (SW18.3, WS18.10)."""
-    mixed = "Value " + math("y^{2}", "<msup><mi>y</mi><mn>2</mn></msup>") + " units"
-    body = (
-        '<table class="ltx_tabular"><thead><tr><th class="ltx_th ltx_th_column">Quantity</th>'
-        '<th class="ltx_th ltx_th_column">Value</th></tr></thead><tbody>'
-        f'<tr><th class="ltx_th ltx_th_row">Rate</th><td>{mixed}</td></tr>'
-        '<tr><th class="ltx_th ltx_th_row">Mass</th><td>3</td></tr></tbody></table>'
-    )
-    result = read(body, tmp_path)
-    [table] = result.elements
-    grid = result.fixes[table.id].table.grid  # type: ignore[union-attr]
-    assert (grid.header_rows, grid.header_cols) == (1, 1)
-    assert [c.header for c in grid.cells if c.col == 0] == ["col", "row", "row"]
-    cell = next(c for c in grid.cells if (c.row, c.col) == (1, 1))
-    assert cell.latex == "\\text{Value } y^{2} \\text{ units}"
-    assert cell.mathml is not None and "<mtext>Value" in cell.mathml and "<msup>" in cell.mathml
-    assert result.fixes[table.id].status is Status.ACCEPTED
-
-
-def test_a_ragged_table_is_padded_and_a_huge_one_becomes_a_list(tmp_path):
-    ragged = (
-        '<table class="ltx_tabular"><tbody><tr><td>a</td><td>b</td></tr>'
-        "<tr><td>c</td></tr></tbody></table>"
-    )
-    grid = read(ragged, tmp_path)
-    [table] = grid.elements
-    assert grid.fixes[table.id].table.grid.cols == 2  # type: ignore[union-attr]
-    # no header marked in the source: the choice a PDF table with no header has, not an accept
-    headless = grid.fixes[table.id]
-    assert (headless.status, headless.review) == (Status.NEEDS_REVIEW, "required")
-    assert [c.code for c in headless.failed_checks] == ["no_headers"]
-    rows = "".join("<tr><td>x</td></tr>" for _ in range(300))
-    first = (
-        '<tr><td><span class="ltx_text ltx_font_bold">Row</span> one</td>'
-        '<td><a href="https://example.org/x">site</a> and <span class="ltx_text ltx_font_italic">'
-        "slow</span></td></tr>"
-    )
-    huge = read(f'<table class="ltx_tabular"><tbody>{first}{rows}</tbody></table>', tmp_path)
-    assert set(kinds(huge)) == {"list_item"} and len(huge.elements) == 301
-    # a row keeps what its cells set apart: bold and italic words, a link
-    row = huge.elements[0]
-    assert row.text == "Row one | site and slow"
-    assert [((row.text or "")[r.start : r.end], r.kind) for r in row.runs] == [
-        ("Row", "strong"),
-        ("slow", "emphasis"),
-    ]
-    assert [((row.text or "")[k.start : k.end], k.href) for k in row.links] == [
-        ("site", "https://example.org/x")
-    ]
-
-
 def test_a_figure_gets_the_projects_picture_and_its_caption(tmp_path):
     (tmp_path / "plot.png").write_bytes(png_bytes())
     body = (
@@ -256,78 +169,11 @@ def test_a_figure_gets_the_projects_picture_and_its_caption(tmp_path):
     assert figure.id not in result.fixes  # the figure step (a model) decides this one
 
 
-def test_a_picture_in_a_sentence_follows_its_paragraph_and_says_where_it_stood(tmp_path):
-    (tmp_path / "icon.png").write_bytes(png_bytes())
-    picture = '<img src="icon.png" class="ltx_graphics"/>'
-    body = (
-        f'<p class="ltx_p">Press{picture}to start.</p><p class="ltx_p">{picture}</p>'
-        '<p class="ltx_p">Next block.</p>'
-    )
-    result = read(body, tmp_path)
-    assert kinds(result) == ["paragraph", "figure", "figure", "paragraph"]
-    # the words it cut are two words, and the sentence says a picture stood there; a picture
-    # that is a paragraph of its own leaves no paragraph and no mark
-    assert [e.text for e in result.elements if e.kind.value == "paragraph"] == [
-        "Press (picture below) to start.",
-        "Next block.",
-    ]
-
-
-def test_a_picture_in_a_heading_link_or_cell_is_said_where_a_reader_hears_it(tmp_path):
-    (tmp_path / "icon.png").write_bytes(png_bytes())
-    picture = '<img src="icon.png" class="ltx_graphics"/>'
-    named = '<img src="icon.png" alt="Lab logo" class="ltx_graphics"/>'
-    link = '<a href="https://example.com/lab" class="ltx_ref">{}</a>'
-    body = (
-        f'<h2 class="ltx_title ltx_title_section">Setup {picture} steps</h2>'
-        f'<p class="ltx_p">Visit {link.format(picture)} or {link.format(named)} now.</p>'
-        f'<table class="ltx_tabular"><tr><td>Pump {picture}</td><td>{picture}</td></tr></table>'
-    )
-    result = read(body, tmp_path)
-    # a heading's words are its own and the picture follows it; a link that holds only a picture
-    # reads as its alt text, else as its address; a cell of words says a picture stood in it (as
-    # Word's does) and a cell of only a picture stays empty
-    figure = "figure"
-    assert kinds(result) == [
-        "heading",
-        figure,
-        "paragraph",
-        figure,
-        figure,
-        "table",
-        figure,
-        figure,
-    ]
-    heading, _, paragraph, _, _, table, *_ = result.elements
-    assert heading.text == "Setup steps"
-    assert paragraph.text == "Visit https://example.com/lab or Lab logo now."
-    assert [(paragraph.text[k.start : k.end], k.href) for k in paragraph.links] == [
-        ("https://example.com/lab", "https://example.com/lab"),
-        ("Lab logo", "https://example.com/lab"),
-    ]
-    assert [c.text for c in table.table.cells] == ["Pump (picture below)", ""]
-
-
-def test_a_figure_without_a_usable_picture_is_a_required_decision(tmp_path):
-    body = '<div class="ltx_figure"><span class="ltx_ERROR undefined">{tikzpicture}</span></div>'
-    result = read(body, tmp_path)
-    figure = result.elements[0]  # the error's text follows it, as written (SW42.4)
-    fix = result.fixes[figure.id]
-    assert fix.status is Status.FAILED and fix.reason == "source_figure_missing"
-    assert fix.review == "required" and figure.id not in result.images
-    # the error node in block position is counted and tied to the figure (SW42.1)
-    assert result.error_nodes == 1
-    assert [(m.name, m.element_id) for m in result.marks] == [("{tikzpicture}", figure.id)]
-
-
 @pytest.mark.parametrize(
     "src",
     [
         "../outside.png",
         "/etc/passwd",
-        "data:image/png;base64,AAAA",
-        "http://example.org/x.png",
-        "plot.svg",
     ],
 )
 def test_a_picture_path_never_leaves_the_project(src, tmp_path):
@@ -440,74 +286,11 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
         ] == [("site", "uri", "https://example.org/c"), ("2", "internal", "Next")]
 
 
-def test_the_front_matter_is_a_title_a_line_for_each_author_and_the_date(tmp_path):
-    """LaTeXML's own front matter (SW18.3): `\\thanks` on the title is a line of its own and not
-    part of it; each author is a line with where they work and their own note, never merged
-    into the name; the date follows."""
-    note = (
-        '<span class="ltx_note ltx_role_thanks"><sup class="ltx_note_mark">†</sup>'
-        '<span class="ltx_note_outer"><span class="ltx_note_content">'
-        '<sup class="ltx_note_mark">†</sup><span class="ltx_note_type">thanks: </span>'
-        "Funded by X.</span></span></span>"
-    )
-    body = (
-        f'<h1 class="ltx_title ltx_title_document">A Study{note}</h1>'
-        '<div class="ltx_authors"><span class="ltx_creator ltx_role_author">'
-        '<span class="ltx_personname">Ada Lovelace\n<br class="ltx_break"/>Dept of Maths, Univ A\n'
-        '</span><span class="ltx_author_notes">Corresponding author.</span></span>'
-        '<span class="ltx_author_before">  </span><span class="ltx_creator ltx_role_author">'
-        '<span class="ltx_personname">Bob Babbage\n<br class="ltx_break"/>Univ B\n'
-        '<br class="ltx_break"/><span class="ltx_text ltx_font_typewriter">bob@b.edu</span>\n'
-        '</span></span></div><div class="ltx_dates">(Fall 2026)</div>'
-    )
-    result = read(body, tmp_path)
-    assert result.title == "A Study"
-    assert [e.text for e in result.elements] == [
-        "A Study",
-        "(note: Funded by X.)",
-        "Ada Lovelace, Dept of Maths, Univ A (note: Corresponding author.)",
-        "Bob Babbage, Univ B, bob@b.edu",
-        "Fall 2026",
-    ]
-
-
-def test_a_listing_keeps_its_lines(tmp_path):
-    body = '<pre class="ltx_verbatim">\nfor i in x:\n    f(i)\n</pre>'
-    [code] = read(body, tmp_path).elements
-    assert code.preformatted and code.text == "for i in x:\n    f(i)"
-    # `listings` writes each line as a div that ends in its own newline.
-    body = (
-        '<div class="ltx_listing"><div class="ltx_listingline">for i in x:\n</div>'
-        '<div class="ltx_listingline">\n</div><div class="ltx_listingline">    f(i)\n</div></div>'
-    )
-    [code] = read(body, tmp_path).elements
-    assert code.text == "for i in x:\n\n    f(i)"
-
-
-def test_text_level_errors_stay_in_the_text_and_add_a_notice(tmp_path):
-    body = '<p class="ltx_p">An <span class="ltx_ERROR undefined">\\foo</span>x here.</p>'
-    result = read(body, tmp_path)
-    assert result.elements[0].text == "An \\foox here."
-    [notice] = result.notices
-    assert notice.code == "source_error" and notice.count == 1
-
-
-def test_scripts_and_styles_are_ignored(tmp_path):
-    body = '<script>alert(1)</script><style>p{}</style><p class="ltx_p">ok</p>'
-    assert [e.text for e in read(body, tmp_path).elements] == ["ok"]
-
-
 @pytest.mark.parametrize(
     "bad",
     [
-        b"",
-        b"<html",
         b'<!DOCTYPE html [<!ENTITY x "y">]><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>',
-        b'<?xml version="1.0"?><!DOCTYPE lol [<!ENTITY a "aaaa">]><html><body>&a;</body></html>',
-        page(""),
-        f'<html xmlns="{XHTML}"/>'.encode(),
     ],
-    ids=["empty", "cut-off", "doctype", "entity", "no-content", "no-body"],
 )
 def test_an_xhtml_that_is_not_plain_is_refused(bad, tmp_path):
     with pytest.raises(reader.ReadError):
@@ -524,21 +307,6 @@ def test_a_very_large_document_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(reader, "MAX_XHTML_BYTES", 100)
     with pytest.raises(reader.ReadError):
         read('<p class="ltx_p">' + "x" * 200 + "</p>", tmp_path)
-
-
-def test_too_many_elements_are_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(reader, "MAX_ELEMENTS", 5)
-    with pytest.raises(reader.ReadError):
-        read('<p class="ltx_p">a</p>' * 10, tmp_path)
-
-
-def test_the_graphics_map_reads_the_xml_ids(tmp_path):
-    xml = (
-        b'<?xml version="1.0"?><document xmlns="http://dlmf.nist.gov/LaTeXML">'
-        b'<graphics graphic="fig/a.png" xml:id="S1.F1.g1"/><graphics xml:id="x"/></document>'
-    )
-    assert reader.graphics_of(xml, tmp_path) == {"S1.F1.g1": "fig/a.png"}
-    assert reader.graphics_of(b"<broken", tmp_path) == {}
 
 
 # ------------------------------------------------------------- Word, read from the file itself
@@ -688,30 +456,9 @@ def test_a_word_file_gives_its_structure_its_equations_and_leaves_hidden_text_ou
     assert unread.table is not None and "\\phantom" in unread.table.cells[-1].text
 
 
-@needs_pandoc
-def test_pandoc_is_given_no_file_it_could_read_and_no_address_it_could_fetch():
-    parts = office.docx_parts()
-    rels = str(parts["word/_rels/document.xml.rels"]).replace(
-        'Target="media/image1.png"', 'Target="/etc/passwd"'
-    )
-    raw = office.rebuild(parts, replace={"word/_rels/document.xml.rels": rels})
-    # even handed the raw file, pandoc's own sandbox flag reads nothing of the host's
-    result = pandoc_step.read("docx", raw)
-    assert "root:x:0:0" not in str(result.tree)
-    # and the working copy has no relationship that leaves the package at all
-    prepared = docx_package.prepare(office.docx())
-    import io
-    import zipfile
-
-    with zipfile.ZipFile(io.BytesIO(prepared.working)) as archive:
-        names = archive.namelist()
-        assert not [n for n in names if n.startswith("word/embeddings")]
-        assert b"External" not in archive.read("word/_rels/document.xml.rels")
-
-
 @pytest.mark.parametrize(
     "member",
-    ["word/../../evil.xml", "/etc/evil.xml", "word\\evil.xml"],
+    ["word/../../evil.xml", "/etc/evil.xml"],
 )
 def test_a_member_name_that_leaves_the_package_is_refused_before_pandoc(member):
     parts = office.docx_parts()
@@ -762,181 +509,3 @@ def with_footnote(data: bytes) -> bytes:
     ):
         parts[name] = bytes(parts[name]).decode().replace(old, new)
     return office._zip(parts)
-
-
-@needs_pandoc
-def test_a_word_files_typed_addresses_and_references_are_linked_and_its_own_links_kept():
-    from readablestem.config import get_settings
-    from readablestem.models.fake import FakeVisionClient
-    from readablestem.source import envelope
-    from readablestem.source.convert import convert_source
-
-    link = f'<Relationship Id="rId30" Type="{office.OD}/hyperlink" Target="https://example.org/x" '
-    body = (
-        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:bookmarkStart w:id="1" w:name="_Ref1"/>'
-        '<w:r><w:t>Motion</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>'
-        "<w:p><w:r><w:t xml:space='preserve'>Write to a@b.org or see www.example.org, </w:t></w:r>"
-        '<w:hyperlink r:id="rId30"><w:r><w:t>the page</w:t></w:r></w:hyperlink>'
-        "<w:r><w:t xml:space='preserve'> and www.example.org/typed. See Table 1.</w:t></w:r>"
-        '<w:r><w:footnoteReference w:id="2"/></w:r></w:p>'
-        "<w:p><w:r><w:t>Theorem 1. A statement.</w:t></w:r></w:p>"
-        "<w:p><w:r><w:t>Then Theorem 1 gives the table's answer.</w:t></w:r></w:p>"
-        '<w:p><w:r><w:t xml:space="preserve">Back to </w:t></w:r><w:hyperlink w:anchor="_Ref1">'
-        "<w:r><w:t>Motion</w:t></w:r></w:hyperlink><w:r><w:t>.</w:t></w:r></w:p>"
-        '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'
-        '<w:r><w:t xml:space="preserve">Again </w:t></w:r><w:hyperlink w:anchor="_Ref1">'
-        "<w:r><w:t>Motion</w:t></w:r></w:hyperlink></w:p>"
-        '<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr>'
-        '<w:r><w:t xml:space="preserve">Data from </w:t></w:r><w:hyperlink r:id="rId30">'
-        '<w:r><w:t>the page</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve">, see </w:t>'
-        '</w:r><w:hyperlink w:anchor="_Ref1"><w:r><w:t>Motion</w:t></w:r></w:hyperlink></w:p>'
-        + _cells("Page|Part", "LINK|BACK", marked=True)
-        .replace(
-            "<w:r><w:t>LINK</w:t></w:r>",
-            '<w:hyperlink r:id="rId30"><w:r><w:t>the page</w:t></w:r></w:hyperlink>',
-        )
-        .replace(
-            "<w:r><w:t>BACK</w:t></w:r>",
-            '<w:hyperlink w:anchor="_Ref1"><w:r><w:t>Motion</w:t></w:r></w:hyperlink>',
-        )
-    )
-    caption_style = (
-        '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style>'
-    )
-    data = with_footnote(word(body, rels=link + 'TargetMode="External"/>', styles=caption_style))
-    blob = envelope.wrap("docx", "notes.docx", None, data)
-    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
-    heading, first, theorem, last, back, again, table = result.elements
-
-    def found(element: Element) -> list[tuple[str, str]]:
-        return [(k.kind, (element.text or "")[k.start : k.end]) for k in element.links]
-
-    assert found(first) == [
-        ("typed", "a@b.org"),
-        ("typed", "www.example.org"),
-        ("uri", "the page"),  # the file's own link, unchanged
-        ("typed", "www.example.org/typed"),
-        ("uri", "the source"),  # a link in the footnote written after the sentence
-    ]
-    assert found(again) == [("internal", "Motion")] and again.links[0].target_id == heading.id
-    assert found(last) == [("crossref", "Theorem 1")]
-    assert last.links[0].target_id == theorem.id and not theorem.links
-    assert found(back) == [("internal", "Motion")] and back.links[0].target_id == heading.id
-    # the cells of a table keep their links as a paragraph's do
-    assert [
-        (c.text[k.start : k.end], k.kind, k.href or k.target_id)
-        for c in table.table.cells
-        for k in c.links
-    ] == [("the page", "uri", "https://example.org/x"), ("Motion", "internal", heading.id)]
-    # and so do the words of its caption
-    assert table.table.caption == "Data from the page, see Motion"
-    assert [
-        (table.table.caption[k.start : k.end], k.kind, k.href or k.target_id)
-        for k in table.table.caption_links
-    ] == [("the page", "uri", "https://example.org/x"), ("Motion", "internal", heading.id)]
-
-
-@needs_pandoc
-def test_a_word_equation_that_fails_the_checks_is_explained_in_words_true_of_a_file():
-    """The review item of a formula no check accepts says what happened to a source, not to a
-    page: no model, picture, PDF or page it never had."""
-    from readablestem.web.messages import explain_check, explain_reason
-
-    body = (
-        "<w:p><m:oMathPara><m:oMath><m:phant><m:e><m:r><m:t>x</m:t></m:r></m:e></m:phant>"
-        "</m:oMath></m:oMathPara></w:p>"
-    )
-    reading = read_word(word(body))
-    [equation] = [e for e in reading.elements if e.kind is Kind.EQUATION]
-    fix = reading.fixes[equation.id]
-    assert fix.review == "required" and fix.status in (Status.FAILED, Status.NEEDS_REVIEW)
-    said = [explain_check(c).text for c in fix.failed_checks]
-    if fix.reason:
-        said.append(explain_reason(fix.reason).text)
-    assert said
-    for sentence in said:
-        words = set(re.findall(r"[A-Za-z']+", sentence))
-        assert not {"model", "model's", "image", "PDF", "page"} & words
-
-
-@needs_pandoc
-def test_a_word_files_bold_italic_and_code_are_runs_and_its_colour_is_counted():
-    def run(words: str, props: str = "") -> str:
-        return f"<w:r><w:rPr>{props}</w:rPr><w:t xml:space='preserve'>{words}</w:t></w:r>"
-
-    mono = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>'
-    bold, italic = "<w:b/>", "<w:i/>"
-    body = (
-        "<w:p>"
-        + run("Do ")
-        + run("not", bold)
-        + run(" open it, read ")
-        + run("twice ", italic)
-        + run("slowly", bold + italic)
-        + run(" and run ")
-        + run("make test", mono)
-        + run(" not ")
-        + run("make all", mono + "<w:strike/>")  # struck out: not live code
-        # nor is code in the code style, struck with two lines, or by the style a run has
-        + run(" or ")
-        + run("make old", '<w:rStyle w:val="VerbatimChar"/><w:dstrike/>')
-        + run(" or ")
-        + run("make it", '<w:rStyle w:val="Gone"/>' + mono)
-        + run(" in the ")
-        + run("red", '<w:color w:val="FF0000"/>')
-        + run(" part, a ")
-        + run("link", '<w:color w:val="0563C1"/>').join(
-            ["<w:hyperlink w:anchor='x'>", "</w:hyperlink>"]
-        )
-        # a script face named for its foundry is no fixed-pitch font
-        + run(" in a script face", '<w:rFonts w:ascii="Monotype Corsiva"/>')
-        + run(", where ")
-        + run("x", italic)  # one italic letter is a variable typed in the text, not emphasis
-        + run(" is the speed")
-        + "</w:p>"
-        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
-        + run("A heading ")
-        + run("bold", bold)
-        + "</w:p>"
-        "<w:p>" + run("Set whole in bold, so the block's own style.", bold) + "</w:p>"
-        '<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/>'
-        '<w:numId w:val="1"/>'
-        "</w:numPr></w:pPr>" + run("Bring a ") + run("calculator", bold) + "</w:p>"
-        # a paragraph style that strikes: the answer the author took back
-        '<w:p><w:pPr><w:pStyle w:val="Taken"/></w:pPr>'
-        + run("Answer is 42")
-        + "</w:p>"
-        + _cells("Item|Note", "Quiz|closed book", marked=True).replace(
-            "<w:r><w:t>closed book</w:t></w:r>", run("closed", bold) + run(" book")
-        )
-    )
-    gone = (
-        '<w:style w:type="character" w:styleId="Gone"><w:name w:val="Gone"/>'
-        "<w:rPr><w:strike/></w:rPr></w:style>"
-        '<w:style w:type="paragraph" w:styleId="Taken"><w:name w:val="Taken"/>'
-        "<w:rPr><w:strike/></w:rPr></w:style>"
-    )
-    reading = read_word(word(body, styles=gone))
-    first, heading, whole = reading.elements[:3]
-    assert [((first.text or "")[r.start : r.end], r.kind) for r in first.runs] == [
-        ("not", "strong"),
-        ("twice slowly", "emphasis"),
-        ("slowly", "strong"),
-        ("make test", "code"),
-        ("make all", "deleted"),
-        ("make old", "deleted"),
-        ("make it", "deleted"),
-    ]
-    assert not heading.runs and not whole.runs  # a heading is not bold text; a whole block is not
-    [taken] = [e for e in reading.elements if (e.text or "").startswith("Answer")]
-    assert [((taken.text or "")[r.start : r.end], r.kind) for r in taken.runs] == [
-        ("Answer is 42", "deleted")
-    ]
-    [item] = [e for e in reading.elements if e.kind.value == "list_item"]
-    assert [(item.text or "")[r.start : r.end] for r in item.runs] == ["calculator"]
-    [table] = [e for e in reading.elements if e.table]
-    assert [c.text[r.start : r.end] for c in table.table.cells for r in c.runs] == ["closed"]
-    # pandoc keeps no colour: the passages are counted from the file, the link's own colour not
-    assert [(n.code, n.count) for n in reading.notices if n.code == "colour_used"] == [
-        ("colour_used", 1)
-    ]

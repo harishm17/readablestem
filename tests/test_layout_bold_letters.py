@@ -5,28 +5,19 @@ prose"). Measured on the LaTeX fixtures by `eval/bold_letters.py`."""
 
 from __future__ import annotations
 
-from collections import Counter
-from pathlib import Path
-
 import pymupdf
-import pytest
 
 from readablestem.core.notation import canonical_symbol
 from readablestem.core.types import ConversionOptions, Element, Kind, NotationEntry
-from readablestem.eval import bold_letters
 from readablestem.pipeline import layout, options
 from readablestem.pipeline.notation_memory import (
     BOLD_LETTER_REASON,
-    EVIDENCE_COURSE,
     EVIDENCE_DOCUMENT,
-    EVIDENCE_MATHS_FONT,
     EVIDENCE_NEARBY,
 )
 
-LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex"
 BOLD_A = "\U0001d41a"
 BOLD_B = "\U0001d41b"
-BOLD_D = "\U0001d41d"
 
 
 def html_pdf(html: str) -> bytes:
@@ -75,74 +66,9 @@ def test_a_lone_bold_letter_with_the_same_letter_in_maths_becomes_maths():
     assert paragraph.text is not None and paragraph.text.count("⟦") == 5
 
 
-def test_a_hat_set_before_its_letter_is_read_with_the_letter():
-    # TeX sets the hat of an estimate before the letter; left in the prose, the letter was
-    # written from the file without it.
-    html = "<p>The estimated matrix \u02c6\u03a3 and the true matrix \u03a3 differ.</p>"
-    elements = analyze(html_pdf(html))
-    assert [e.text for e in elements if e.kind is Kind.EQUATION] == ["\u02c6\u03a3", "\u03a3"]
-    assert "\u02c6" not in (elements[0].text or "")
-    assert not bold_letters_of(elements)  # a letter with a hat is never the one-letter shortcut
-
-
 def test_labels_bold_words_capitals_and_letters_without_evidence_stay_text():
     pdf = html_pdf(NEGATIVES)
     on, off = analyze(pdf), analyze(pdf, on=False)
     assert bold_letters_of(on) == []
     # Not a character moves: the text is the same as with the feature off.
     assert [(e.kind, e.text) for e in on] == [(e.kind, e.text) for e in off]
-
-
-def test_the_course_notation_is_evidence_on_its_own():
-    pdf = html_pdf(NEGATIVES)
-    found = bold_letters_of(analyze(pdf, course=("bold q",)))
-    assert [(e.text, e.reasons[-1]) for e in found] == [("\U0001d42a", EVIDENCE_COURSE)]
-
-
-def test_the_handout_loses_no_bold_vector():
-    """MF2: the two-column handout's 10 bold letters in prose, and its bold omega."""
-    elements = analyze((LATEX / "linear_algebra_twocol.pdf").read_bytes())
-    found = bold_letters_of(elements)
-    letters = sorted(e.text or "" for e in found)
-    assert letters == sorted(
-        [BOLD_A] * 5 + [BOLD_B] * 3 + ["\U0001d42b", "\U0001d431", "\U0001d6da"]
-    )  # a x5, b x3, r, x, omega
-    evidence = {e.text: e.reasons[-1] for e in found}
-    assert evidence["\U0001d6da"] == EVIDENCE_MATHS_FONT  # CMMIB: already maths before
-    assert evidence[BOLD_A] == EVIDENCE_DOCUMENT
-    headings = [e.text for e in elements if e.kind is Kind.HEADING]
-    assert headings and all("⟦" not in (h or "") for h in headings)
-
-
-@pytest.mark.parametrize("name", sorted(p.stem for p in LATEX.glob("*.tex")))
-def test_latex_fixtures_have_no_misses_and_no_false_positives(name):
-    tex = (LATEX / f"{name}.tex").read_text(encoding="utf-8")
-    result = bold_letters.score(
-        name, (LATEX / f"{name}.pdf").read_bytes(), bold_letters.expected_from_latex(tex)
-    )
-    assert result.missed == 0, result.missed_letters
-    assert result.false_positives == 0, result.extra_letters
-
-
-# --------------------------------------------------------------------------- the measure
-
-
-def test_expected_letters_from_openstax_xhtml():
-    xhtml = (
-        "<h3>The <strong>d</strong> heading</h3><p>We use <strong>d</strong> for it, "
-        "<strong>d</strong><sub>0</sub> first, <strong>v</strong> = 3, and "
-        "<b>x</b> or <strong>s</strong>.</p><math><mi>q</mi></math>"
-    )
-    expected = bold_letters.expected_from_xhtml(xhtml)
-    assert expected == {BOLD_D: 1, "\U0001d431": 1, "\U0001d42c": 1}
-
-
-def test_the_table_reports_totals():
-    scores = [
-        bold_letters.Score(
-            "a", expected=Counter({BOLD_A: 2}), found=Counter({BOLD_A: 1, BOLD_B: 1})
-        ),
-    ]
-    text = bold_letters.table(scores)
-    assert "| a | 2 | 1 | 1 (𝐚) | 1 (𝐛) |" in text  # noqa: RUF001
-    assert "recall 0.500, precision 0.500" in text

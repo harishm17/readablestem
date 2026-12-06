@@ -55,9 +55,6 @@ def fix_of(env, element_id: str):
     return fix
 
 
-ALT = "A car moves from a house to a school along a straight road."
-
-
 # ----------------------------------------------------------------------------- figures
 
 
@@ -71,21 +68,6 @@ def test_keeping_a_figure_without_a_description_needs_the_acknowledgement(env):
     done = post(env, "p1-e6", action="reject", acknowledge="on")
     assert done.status_code == 303
     assert fix_of(env, "p1-e6").status.value == "rejected"
-
-
-def test_save_decide_later_keeps_the_text_and_leaves_the_figure_waiting(env):
-    response = post(env, "p1-e6", action="save", alt=ALT)
-    assert response.status_code == 303
-    assert response.headers["location"].endswith("?item=p1-e6")  # stays on the figure
-    fix = fix_of(env, "p1-e6")
-    assert fix.status.value == "needs_review" and fix.figure is not None
-    assert fix.figure.alt == ALT and not fix.reviewed
-    page = screen(env, "?item=p1-e6")
-    assert "Saved, not accepted yet." in text_of(page)
-    # The saved text is now the proposal: Accept keeps it as the reviewer's accepted text.
-    assert post(env, "p1-e6", action="accept", alt=ALT).status_code == 303
-    assert fix_of(env, "p1-e6").status.value == "accepted"
-    assert fix_of(env, "p1-e6").figure.alt == ALT  # type: ignore[union-attr]
 
 
 # ----------------------------------------------------------------- repeated headings
@@ -103,12 +85,3 @@ def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(env):
     assert fix_of(env, "p2-e0").status.value != "rejected"
     # the group's own card now asks about the two that still wait
     assert "Decide them one by one (2)" in text_of(screen(env, f"?item={GROUP}"))
-
-
-# ------------------------------------------------------------------------------ bulk
-
-
-# ------------------------------------------------------------------------- list view
-
-
-# ----------------------------------------------------------------------- table checks

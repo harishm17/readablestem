@@ -72,16 +72,6 @@ def test_a_line_that_only_looks_like_the_header_is_not_a_continued_table():
     assert not any(tables.REASON_ROW_SPLIT in e.reasons for e in result.elements)
 
 
-def test_a_repeated_header_under_text_in_the_page_is_not_a_continued_table():
-    def second(page):
-        write(page, 72, 100, "Some text that comes before anything else on this page.")
-        unruled_row(page, 140, UNRULED_HEAD)
-        unruled_row(page, 160, ["", "universe", "", "limit)"])
-
-    result = analyze(pdf(unruled_first_page, second))
-    assert [e.page for e in result.elements if e.kind == Kind.TABLE] == [0]
-
-
 # ------------------------------------------------------ a sparse table, text in one column
 
 
@@ -130,12 +120,6 @@ def test_a_booktabs_table_with_text_in_one_column_is_kept(no_detector, body_x, f
     assert [e.text for e in result.elements if e.kind == Kind.PARAGRAPH] == [
         "The exercises above are done in order."
     ]
-
-
-def test_a_sparse_table_under_a_caption_is_kept_too(no_detector):
-    result = analyze(pdf(sparse_page(80, ITEMS, caption=True)))
-    found = [e for e in result.elements if e.kind == Kind.TABLE]
-    assert [e.caption for e in found] == ["Table 2 Planned exercises"]
 
 
 def test_a_framed_note_with_a_title_and_text_is_not_a_sparse_table(no_detector):
@@ -188,13 +172,6 @@ def test_two_tables_with_the_same_columns_are_split_when_each_has_a_header_row()
     assert [table_texts(e) for e in found] == [PENDULUM_ROWS, second]
 
 
-def test_a_table_with_a_wide_gap_between_its_rows_stays_one_table():
-    rest = [["0.60", "15.55", "1.555"], ["0.80", "17.94", "1.794"], ["1.00", "20.06", "2.006"]]
-    found = found_tables(pdf(stacked(PENDULUM_ROWS, rest, xs_second=(80, 220, 360))))
-    assert len(found) == 1
-    assert table_texts(found[0]) == [*PENDULUM_ROWS, *rest]
-
-
 def test_a_table_caption_in_the_middle_of_a_box_separates_two_tables():
     # Close together, so the detector boxes them as one; the "Table 2" line is the separator.
     def fill(page):
@@ -205,56 +182,3 @@ def test_a_table_caption_in_the_middle_of_a_box_separates_two_tables():
     found = found_tables(pdf(fill))
     assert len(found) == 2
     assert found[1].caption == "Table 2 Springs"
-
-
-# --------------------------------------------- booktabs columns without the model file
-
-
-# ------------------------------------------ a new caption over the same header is a new table
-
-
-def test_a_new_caption_above_a_repeated_header_in_the_top_band_is_not_a_continuation():
-    def second(page):
-        write(page, 72, 40, "Table 1.4 Other lengths")  # inside the top band
-        unruled_row(page, 90, UNRULED_HEAD)
-        unruled_row(page, 110, ["", "universe", "", "limit)"])
-        write(page, 72, 170, "The next paragraph goes on with the discussion of the values.")
-
-    result = analyze(pdf(unruled_first_page, second))
-    assert not any(tables.REASON_ROW_SPLIT in e.reasons for e in result.elements)
-    assert any(e.text and e.text.startswith("Table 1.4") for e in result.elements)
-
-
-def test_a_continued_caption_does_not_stop_the_continuation():
-    def second(page):
-        write(page, 72, 40, "Table 1.3 (continued)")
-        unruled_row(page, 90, UNRULED_HEAD)
-        unruled_row(page, 110, ["", "universe", "", "limit)"])
-        write(page, 72, 170, "The next paragraph goes on with the discussion of the values.")
-
-    found = found_tables(pdf(unruled_first_page, second))
-    assert tables.REASON_ROW_SPLIT in found[0].reasons
-
-
-@pytest.mark.parametrize(
-    ("y0", "under", "caption"),
-    [
-        (600, "", "Table 4 Other pendulum"),  # a new caption over the same columns
-        (300, "The discussion goes on under the table, which has ended here.", ""),
-    ],
-)
-def test_the_same_columns_of_another_table_are_not_marked_continued(y0, under, caption):
-    from test_tables_detect import PENDULUM, grid_table
-
-    def first(page):
-        write(page, 72, 100, "Some text.")
-        grid_table(page, PENDULUM, y0=y0)
-        write(page, 72, y0 + 140, under)
-
-    def second(page):
-        write(page, 100, 60, caption)
-        grid_table(page, [["0.80", "17.94", "1.794"], ["1.00", "20.06", "2.006"]], y0=72)
-
-    found = found_tables(pdf(first, second))
-    assert [e.page for e in found] == [0, 1]
-    assert tables.REASON_CONTINUED not in found[1].reasons

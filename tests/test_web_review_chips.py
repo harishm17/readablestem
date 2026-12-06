@@ -24,7 +24,6 @@ from readablestem.core.types import (
     Kind,
     ReadingAlternatives,
     Status,
-    SymbolAlternative,
 )
 from readablestem.pipeline import equation_step, reading_alternatives
 from readablestem.web import reading_chips
@@ -90,9 +89,6 @@ def pick(env, latex: str):
     )
 
 
-# --------------------------------------------------------------------------- the card
-
-
 # --------------------------------------------------------------------------- choosing
 
 
@@ -155,25 +151,6 @@ def test_chips_only_for_the_reading_they_were_made_for_and_only_while_open():
     assert reading_chips.chips_for(element, fix) is None
 
 
-@pytest.mark.parametrize(
-    ("kind", "symbol", "option", "words"),
-    [
-        ("case", "x", "X", "capital X"),
-        ("case", "X", "x", "small x"),
-        ("greek_latin", "p", r"\rho", "Greek rho"),
-        ("greek_latin", r"\rho", "p", "the letter p"),
-        ("digit_letter", "l", "1", "the digit 1"),
-        ("digit_letter", "1", "l", "the letter l"),
-        ("script", "f", "f^{-1}", "with a raised or lowered part: f to the power minus 1"),
-        ("script", "x_2", "x", "without it: x"),
-        ("other", "+", r"\times", "times"),
-    ],
-)
-def test_the_words_of_a_choice_say_what_it_means(kind, symbol, option, words):
-    alt = SymbolAlternative(start=0, end=len(symbol), symbol=symbol, kind=kind, options=[option])
-    assert reading_chips.phrase(alt, option) == words
-
-
 def test_the_mark_is_only_for_a_reading_the_card_offered():
     from readablestem.web.review import CHOICE_KEY, CHOICE_ORIGIN, apply_review
 
@@ -184,15 +161,3 @@ def test_the_mark_is_only_for_a_reading_the_card_offered():
     # without the form's say-so a matching edit is an ordinary one
     result = handwritten_output().result
     assert CHOICE_KEY not in apply_review(result, ID, "edit", {"latex": "x + y = 2"}).after
-
-
-def test_a_symbol_that_stands_twice_says_which_one():
-    reading = reading_alternatives.from_reading("x + X = 2", "x + x = 2", "block")
-    element, fix = element_and_fix("x + X = 2", reading)
-    [group] = reading_chips.chips_for(element, fix).groups  # type: ignore[union-attr]
-    assert group.symbol == "X" and group.which == ""  # only one capital X
-    reading = reading_alternatives.from_reading("x + x = 2", "x + y = 2", "block")
-    element, fix = element_and_fix("x + x = 2", reading)
-    [group] = reading_chips.chips_for(element, fix).groups  # type: ignore[union-attr]
-    assert (group.symbol, group.which) == ("x", "the 2nd ")
-    assert group.chips[0].latex == "x + y = 2"

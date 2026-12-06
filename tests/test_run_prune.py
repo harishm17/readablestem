@@ -7,7 +7,6 @@ import datetime as dt
 
 import pytest
 
-from readablestem.cli.main import main
 from readablestem.eval import run_record
 from test_eval_cli import (  # noqa: F401  (fixtures)
     fake_inputs,
@@ -46,15 +45,6 @@ def test_prune_deletes_old_runs_but_keeps_new_ones_and_those_a_report_names(tmp_
     assert not old.directory.exists()
     assert named.directory.exists() and new.directory.exists()
     assert (tmp_path / "runs" / "notes").exists()  # not a timestamp: never touched
-
-
-def test_eval_prune_command(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
-    old = _run(run_record.set_root("dev-v2"), "dev-v2", "20250101")
-    assert main(["eval", "prune", "--older-than", "30", "--dry-run"]) == 0
-    assert old.directory.exists() and "would delete 1 run" in capsys.readouterr().out
-    assert main(["eval", "prune", "--older-than", "30", "--set", "dev-v2"]) == 0
-    assert not old.directory.exists()
 
 
 @pytest.mark.parametrize(

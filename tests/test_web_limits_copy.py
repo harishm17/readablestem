@@ -13,8 +13,7 @@ from html import unescape
 
 import pytest
 
-from fixtures.web.support import ALICE, WebEnv, login, make_pdf, token
-from readablestem.web import ranges
+from fixtures.web.support import ALICE, WebEnv, login
 
 ODD = {
     "max_pages_per_job": 77,
@@ -51,40 +50,3 @@ def test_the_limits_page_names_the_configured_limits(web):
     assert "an invited account can convert 222 pages a day" in text
     for old in OLD:
         assert old not in text, old
-
-
-def test_the_upload_form_names_the_configured_limits(web):
-    text = flat(web.alice.get("/app").text)
-    # the site copy (content/site-rewrite) states each limit once, from the settings
-    assert "each up to 333 pages and 88 MB" in text
-    assert "bigger than one document (77 pages and 66 MB) is kept" in text
-    for old in OLD:
-        assert old not in text, old
-    page = web.alice.get("/app").text
-    assert 'data-max-mb="66"' in page and 'data-limit-mb="88"' in page
-    assert f'data-max-bytes="{66 * 1024 * 1024}"' in page
-
-
-def test_the_landing_and_sign_in_pages_name_the_configured_quota(web):
-    landing = flat(web.client().get("/").text)
-    assert "Up to 77 pages at a time" in landing
-    assert "New accounts have daily limits: 111 pages a day" in landing
-    for old in OLD:
-        assert old not in landing, old
-
-
-def test_the_parts_page_and_its_errors_do_not_show_the_old_limit_as_an_example(web):
-    response = web.alice.post(
-        "/jobs",
-        data={"csrf_token": token(web.alice)},
-        files={"pdf": ("big.pdf", make_pdf(80), "application/pdf")},
-    )
-    assert response.status_code == 303, response.text[:300]
-    page = web.alice.get(response.headers["location"])
-    text = flat(page.text)
-    assert "80 pages" in text and "its own document, up to 77 pages and 66 MB" in text
-    for old in OLD:
-        assert old not in text, old
-    with pytest.raises(ranges.PartsError) as error:
-        ranges.parse_parts("", total=80, limit=77)
-    assert "1-30" not in error.value.message

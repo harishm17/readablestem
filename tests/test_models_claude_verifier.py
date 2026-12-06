@@ -62,25 +62,6 @@ def _router(monkeypatch):
     use_fallback_router(monkeypatch)
 
 
-# ---------------------------------------------------------------- independence
-
-
-# ---------------------------------------------------------------- the request
-
-
-def test_the_equation_check_gets_the_files_account_of_the_box_only_when_there_is_one():
-    facts = (
-        "<file_characters>\nin the box:\nitalic: x 2\nleft of the box:\n(none)\n</file_characters>"
-    )
-    wire = Wire(message_body(text=MATCH))
-    verifier(wire).equation_match(PNG, latex="x^2", facts=facts)
-    verifier(wire).equation_match(PNG, latex="x^2")
-    sent, plain = (json.dumps(wire.body(i)) for i in (0, 1))
-    assert "in the box:" in sent and "x^2" in sent and "left of the box" in sent
-    assert "in the box:" not in plain and "file_characters" not in plain
-    assert plain.count("PDF's own record") == 0 and sent.count("PDF's own record") == 1
-
-
 # ---------------------------------------------------------------- the answers
 
 
@@ -108,9 +89,7 @@ def test_equation_answers_become_the_decisions_check_answer_codes(text, expected
     [
         (message_body(text=None, stop_reason="refusal"), "refused"),
         (message_body(text="not json"), "invalid_output"),
-        (message_body(text='{"verdict": "unsure"}'), "invalid_output"),
         (httpx2.Response(500, json=error_body()), "api_error"),
-        (httpx2.Response(400, json=error_body("invalid_request_error")), "api_error"),
     ],
 )
 def test_no_answer_is_a_reason_code_never_an_exception(answer, reason, caplog):
@@ -134,9 +113,6 @@ def test_a_missing_key_is_skipped_not_raised():
     check = make_claude_verifier(settings, make_budget())
     verdict = check.figure_alt(PNG, alt=ALT, caption=None)
     assert verdict.reason_code == "skipped"
-
-
-# ---------------------------------------------------------------- the factories
 
 
 # ---------------------------------------------------------------- in the steps

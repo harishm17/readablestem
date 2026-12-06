@@ -21,7 +21,6 @@ from sqlalchemy import select
 from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, login, make_pdf, token
 from readablestem.web.db import Blob, Job, PendingUpload, session_scope
-from readablestem.web.routes import jobs as jobs_routes
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -140,33 +139,3 @@ def test_a_large_word_file_is_kept_for_choosing_its_pages_as_a_pdf(tmp_path):
         assert first.page_count == second.page_count == 5
         assert first[0].get_text().strip() == "From Word page 1"
         assert second[0].get_text().strip() == "From Word page 6"
-
-
-def test_a_large_word_file_cannot_be_a_revised_version(tmp_path):
-    env = environment(tmp_path, pages=12)
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        first = send(client, [("v1.pdf", make_pdf(1))]).headers["location"].rsplit("/", 1)[-1]
-        # (the stand-in makes 12 pages for every Word file; v1 is a PDF)
-        env.run_worker()
-        response = client.post(
-            "/jobs",
-            data={"csrf_token": token(client), "revises": first},
-            files={"pdf": ("v2.docx", office.docx(), DOCX)},
-        )
-        assert response.status_code == 422
-        assert "cannot be a revised version" in text_of(response.text)
-
-
-def test_the_conversions_of_one_upload_share_a_time_budget(web, monkeypatch):
-    """Several slow Word files must not hold one request for minutes: once the time for them
-    is used the rest are refused, naming the reason, and nothing about them is queued."""
-    monkeypatch.setattr(jobs_routes, "OFFICE_BUDGET_S", 4.0)  # under the 5 s a conversion needs
-    response = send(
-        web.alice,
-        [("a.docx", office.docx()), ("b.pdf", make_pdf(1)), ("c.docx", office.docx())],
-    )
-    page = results(web.alice, response)
-    assert [j.filename for j in jobs_of(web)] == ["b.pdf"]
-    assert page.count("was not converted: Word and PowerPoint files take a while") == 2

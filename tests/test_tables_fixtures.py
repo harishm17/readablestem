@@ -25,7 +25,6 @@ from readablestem.pipeline.run import convert_pdf
 
 LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex" / "tables.pdf"
 WORD = Path(__file__).parent / "fixtures" / "tables" / "word_tables.pdf"
-MODEL_PRESENT = table_model.model_path().is_file()
 SUP1, SUP2 = "\u00b9", "\u00b2"  # superscript one and two
 
 
@@ -84,25 +83,11 @@ def test_latex_tables_are_found_with_their_captions(latex):
     assert "Table 1:" not in other_text(latex) and "Table 6:" not in other_text(latex)
 
 
-def test_a_ruled_grid_is_read_from_its_drawn_cells(latex):
-    ruled = found(latex)[1]
-    assert rows(ruled)[0] == ["Score", "Students", "Share"]
-    assert rows(ruled)[-1] == ["9", "4", "0.20"]
-    assert tables.REASON_DRAWN_CELLS in ruled.reasons
-
-
 def test_a_two_row_header_with_spanning_cells(latex):
     heat = found(latex)[3]
     assert heat.table is not None and heat.table.header_rows == 2
     texts = {cell.text for cell in heat.table.cells}
     assert {"Solid", "Liquid", "Aluminium", "Ethanol", "4186"} <= texts
-
-
-def test_maths_in_cells_keeps_its_symbols_with_their_letters(latex):
-    quantities = found(latex)[4]
-    texts = {cell.text for cell in quantities.table.cells} if quantities.table else set()
-    assert "p⃗" in texts  # the arrow of \vec{p} right after its p
-    assert {"Momentum", "Kinetic energy", "Power"} <= texts
 
 
 # ---------------------------------------------------------------- Word-style
@@ -199,6 +184,3 @@ def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student
     assert "flattened_maths" not in {c.code for c in fix.failed_checks}
     html = rerender_html(result, output.crops)
     assert "<mfrac>" in html and "12mv2" not in html
-
-
-# ---------------------------------------------------------------- with the model

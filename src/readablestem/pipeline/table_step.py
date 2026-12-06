@@ -525,16 +525,6 @@ def is_numeric(cell: TableCell) -> bool:
     return first.isdigit()
 
 
-def apply_header_policy(grid: TableGrid) -> TableGrid:
-    """Header flags as the output writes them (see the module docstring): header rows
-    from the top, row headers only for columns of distinct labels, full-width header
-    cells in the body as section headings, no flag on an empty cell.
-
-    A row of one full-width header cell is a header row only above the column labels
-    (a group label over every column); below them it starts a section of the body."""
-    return _header_policy(grid)[0]
-
-
 def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int], bool]:
     """The columns whose body cells the model marked as row headers and that are labels
     (non-empty, not numbers, all different), and whether a marked label column had to

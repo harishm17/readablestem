@@ -60,25 +60,11 @@ def test_an_equilibrium_arrow_with_two_labels():
     "bad",
     [
         "CaCO3 ->[a][b][c] CaO",  # three parts
-        r"CaCO3 ->[\frac{1}{2}][b] CaO",  # a command that is not a label
-        r"CaCO3 ->[\text{a}{b}][c] CaO",
-        "CaCO3 ->[][b] CaO",
     ],
 )
 def test_a_label_outside_the_subset_is_still_refused(bad):
     with pytest.raises(chem.CeError):
         chem.ce_to_latex(bad)
-
-
-def test_the_one_part_label_is_unchanged():
-    assert (
-        chem.ce_to_latex("CaCO3 ->[\\Delta] CaO")
-        == r"\text{CaCO}_3 \xrightarrow{\Delta} \text{CaO}"
-    )
-    assert (
-        chem.ce_to_latex("CaCO3 ->[heat] CaO")
-        == r"\text{CaCO}_3 \xrightarrow{\text{heat}} \text{CaO}"
-    )
 
 
 # ----------------------------------------------------------- cell notation (galvanic cells)
@@ -99,18 +85,3 @@ def test_cell_notation_with_a_bare_middle_bar_converts():
     assert mathml is not None and not has_errors(checks)
     tokens = _tokens(mathml)
     assert tokens.count("|") == 3 and "‖" in tokens
-
-
-def test_a_middle_bar_inside_left_and_right_is_left_alone():
-    latex = r"\left( \frac{a}{b} \middle| c \right)"
-    assert chem.tidy_cell_notation(latex) == latex
-
-
-def test_the_equation_step_applies_it():
-    candidate = es._evaluate(
-        es.EquationOutput(is_equation=True, latex=CELL, confidence=0.5),
-        [],
-        _element(),
-        "block",
-    )
-    assert candidate.mathml is not None

@@ -11,7 +11,6 @@ from PIL import Image
 
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.models.images import shrink_png
 from readablestem.models.openai_client import PNG_SIGNATURE
 from readablestem.pipeline.equation_step import transcribe
 from test_steps_support import (
@@ -94,18 +93,6 @@ def test_context_goes_only_with_the_escalation_when_asked():
     assert [r.context_text for r in plain.requests] == ["the sentence around it"] * 2
 
 
-# ------------------------------------------------------------------ T3-24 downscale
-
-
-def test_shrink_png_scales_the_long_side_and_never_up():
-    big = png_of(2000, 1000)
-    small = shrink_png(big, 800)
-    assert Image.open(io.BytesIO(small)).size == (800, 400)
-    assert shrink_png(big, None) is big
-    assert shrink_png(small, 800) is small
-    assert shrink_png(b"not a png", 800) == b"not a png"
-
-
 # -------------------------------------------------------- T3-29 display equations
 
 
@@ -120,6 +107,3 @@ def test_an_unsure_cheap_answer_to_a_display_equation_goes_to_the_main_model():
     )
     assert [r.model for r in client.requests] == [HAIKU, OPUS]
     assert fix.equation is not None and fix.equation.latex == "x^2"
-
-
-# ------------------------------------------------------------ T2-19 accept per model

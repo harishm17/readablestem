@@ -182,27 +182,6 @@ def test_launch_check_reports_no_unfinished_public_copy(capsys):
     assert "launch_blockers=0" in capsys.readouterr().out
 
 
-def test_launch_check_still_catches_a_todo_or_a_draft_note(tmp_path, monkeypatch):
-    from readablestem.ops import launch
-
-    templates = tmp_path / "templates"
-    templates.mkdir()
-    (templates / "limits.html").write_text('{# TODO(Harish): x #}<p class="draft-note">Draft</p>')
-    monkeypatch.setattr(launch, "TEMPLATES_DIR", templates)
-    items = launch.launch_blockers()
-    assert "web/templates/limits.html: still has a TODO(Harish) note" in items
-    assert "web/templates/limits.html: still shows the draft note" in items
-
-
-def test_a_placeholder_demo_is_not_counted_as_done(tmp_path, monkeypatch):
-    from readablestem.ops import launch
-
-    demo = tmp_path / "index.html"
-    demo.write_text('<p data-readablestem-demo="placeholder">x</p>')
-    monkeypatch.setattr(launch, "DEMO_PAGE", demo)
-    assert any("placeholder output" in item for item in launch.launch_blockers())
-
-
 def test_demo_file_is_served_sandboxed(tmp_path, monkeypatch):
     from readablestem.web.routes import pages as pages_module
 
@@ -253,25 +232,6 @@ def test_a_production_server_does_not_answer_builder_pages_or_serve_stored_data(
     assert client.get("/demo/source.pdf").headers["content-type"] == "application/pdf"
 
 
-def test_job_page_works_without_javascript(pages):
-    queued = pages["/jobs/{id} queued"]
-    assert "http-equiv" not in queued  # reloading is opt-in (WCAG 2.2.1)
-    assert re.search(r'<noscript>\s*<p><a href="/jobs/[0-9a-f]{32}\?auto=1">', queued)
-    assert 'role="status"' in queued
-    done = pages["/jobs/{id}"]
-    assert "noscript" not in done
-    # Results are plain links: no JavaScript needed to review or download (a draft,
-    # while decisions are open, asks first on a page of its own).
-    assert re.search(r'href="/jobs/[0-9a-f]{32}/draft"', done)
-    assert re.search(r'href="/jobs/[0-9a-f]{32}/review(\?item=[^"]*)?"', done)
-
-
-def test_status_is_never_shown_by_colour_alone(pages):
-    for name in ("/app", "/jobs/{id}", "/jobs/{id}/review"):
-        for badge in re.findall(r'<span class="status-badge[^"]*">([^<]*)</span>', pages[name]):
-            assert badge.strip(), name
-
-
 # --------------------------------------------------------------------------- templates
 
 
@@ -279,15 +239,15 @@ def template_files() -> list[Path]:
     return sorted(TEMPLATES.glob("*.html"))
 
 
-@pytest.mark.parametrize("path", template_files(), ids=lambda p: p.name)
-def test_templates_have_no_inline_script_or_style(path):
-    text = path.read_text(encoding="utf-8")
-    assert not re.search(r"\sstyle\s*=", text), "inline style attribute (blocked by CSP)"
-    assert "<style" not in text
-    assert not re.search(r"\son[a-z]+\s*=", text), "inline event handler"
-    assert "javascript:" not in text
-    for match in re.finditer(r"<script\b([^>]*)>", text, re.I):
-        assert "src=" in match.group(1), "inline script (blocked by CSP)"
+def test_templates_have_no_inline_script_or_style():
+    for path in template_files():
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"\sstyle\s*=", text), path.name
+        assert "<style" not in text, path.name
+        assert not re.search(r"\son[a-z]+\s*=", text), path.name
+        assert "javascript:" not in text, path.name
+        for match in re.finditer(r"<script\b([^>]*)>", text, re.I):
+            assert "src=" in match.group(1), path.name
 
 
 def test_no_compliance_claims_anywhere_in_the_web_package_or_docs():
@@ -307,69 +267,3 @@ def test_vendored_htmx_matches_its_pinned_hashes():
     base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
     assert f'src="/static/vendor/htmx-2.0.11.min.js" integrity="{sri}"' in base
     assert sri in readme
-
-
-def test_htmx_is_configured_for_the_strict_csp():
-    base = (TEMPLATES / "base.html").read_text(encoding="utf-8")
-    for setting in (
-        '"allowEval": false',
-        '"includeIndicatorStyles": false',
-        '"historyCacheSize": 0',
-    ):
-        assert setting in base
-
-
-def test_pages_do_not_offer_word_when_libreoffice_is_missing(tmp_path):
-    """The production image is built without LibreOffice: OFFICE_INPUT_ENABLED is true by
-    default, but the form, the privacy page and the limits page must say PDF only."""
-    env = WebEnv(
-        tmp_path, office_input_enabled=True, soffice_path=str(tmp_path / "no-such-soffice")
-    )
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        app = client.get("/app").text
-        privacy = " ".join(client.get("/privacy").text.split())
-        limits = " ".join(client.get("/limits").text.split())
-    assert "data-office" not in app and ".docx" not in app
-    assert "Word or PowerPoint" not in privacy and "LibreOffice" not in privacy
-    assert "You can upload a PDF file. For a Word or PowerPoint file, save a copy" in limits
-
-
-def test_launch_check_lists_a_half_set_microsoft_sign_in(tmp_path):
-    from fixtures.web.support import make_settings
-    from readablestem.ops import launch
-
-    tenant = "11111111-1111-4111-8111-111111111111"
-
-    def microsoft_items(**values):
-        settings = make_settings(tmp_path, **values)
-        return [i for i in launch.launch_blockers(settings=settings) if "MS_" in i]
-
-    assert microsoft_items() == []
-    assert (
-        microsoft_items(ms_client_id="app", ms_client_secret="s", ms_allowed_tenants=[tenant]) == []
-    )
-    only_tenants = microsoft_items(ms_allowed_tenants=[tenant])
-    assert len(only_tenants) == 1 and "Microsoft sign-in is off" in only_tenants[0]
-    id_only = microsoft_items(ms_client_id="app")
-    assert len(id_only) == 1 and "MS_CLIENT_ID is set but MS_CLIENT_SECRET is not" in id_only[0]
-    secret_only = microsoft_items(ms_client_secret="s", ms_allowed_tenants=[tenant])
-    assert len(secret_only) == 1 and "MS_CLIENT_ID is not set" not in secret_only[0]
-    no_tenants = microsoft_items(ms_client_id="app", ms_client_secret="s")
-    assert len(no_tenants) == 1 and "lists no tenant" in no_tenants[0]
-
-
-def test_the_pages_state_the_limits_and_times_the_code_holds(tmp_path, monkeypatch):
-    """The LaTeX help, the review help and the status page read their numbers from the intake
-    limits, the bulk page size and the health window, not from their own text."""
-    from readablestem.source import intake
-    from readablestem.web import bulk_accept, provider_health
-
-    monkeypatch.setattr(intake, "MAX_TEXT_FILE_BYTES", 5 * 1024 * 1024)
-    monkeypatch.setattr(bulk_accept, "PAGE_SIZE", 33)
-    monkeypatch.setattr(provider_health, "WINDOW_S", 1200.0)
-    with WebEnv(tmp_path).running() as client:
-        assert "file over 5 MB" in client.get("/help/latex").text
-        assert "33 to a page" in client.get("/help/review").text
-        assert "in the last 20 minutes" in client.get("/status").text

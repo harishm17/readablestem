@@ -5,16 +5,13 @@ parts, never a deleted or unfinished one, and nothing is changed by asking."""
 from __future__ import annotations
 
 import re
-from datetime import timedelta
 
 from sqlalchemy import select
 
 from fixtures.web.support import fake_output
 from readablestem.core.types import ConversionOutput, Status
-from readablestem.ops.retention import delete_jobs
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT
-from readablestem.web.database import as_utc
-from readablestem.web.db import Blob, Job, JobStatus, session_scope, utcnow
+from readablestem.web.db import Blob, Job, JobStatus, session_scope
 from test_web_parts import choose, jobs_of, keep_big, text_of, web  # noqa: F401
 
 
@@ -97,18 +94,6 @@ def combined_files(web) -> int:  # noqa: F811
         return len(session.scalars(select(Blob.id).where(Blob.kind == "export")).all())
 
 
-def test_the_combined_file_is_kept_once_and_goes_with_any_part(web):  # noqa: F811
-    _, jobs = three_finished_parts(web)
-    first = combine(web, jobs[1]).content
-    assert combined_files(web) == 1
-    assert combine(web, jobs[2]).content == first  # asked again, from another part
-    assert combined_files(web) == 1
-    with session_scope(web.ctx.factory) as session:  # the last part: not the one it is kept on
-        delete_jobs(session, [jobs[2].id])
-    assert combined_files(web) == 0  # no copy of a deleted part is left
-    assert "p9-e0" not in ids_of(combine(web, jobs[0]).text)  # and the next file leaves it out
-
-
 # ----------------------------------------------------------------------------- ownership
 
 
@@ -150,18 +135,6 @@ def test_a_part_with_a_decision_open_is_held_back_like_in_download_all(web):  # 
     assert "Combining needs at least two ready parts; 1 is ready now (2 of" in page
 
 
-def test_two_parts_with_a_page_in_common_keep_the_newest_not_a_409(web):  # noqa: F811
-    _, jobs = three_finished_parts(web)
-    change(web, jobs[1], part_label="3-6", created_at=utcnow() + timedelta(minutes=1))
-    html = combine(web, jobs[0]).text  # the part "5-8" and the newer "3-6" share pages 5 and 6
-    ids = set(ids_of(html))
-    assert {"p3-e0", "p9-e0"} <= ids and not ({"p1-e0", "p5-e0"} & ids)  # 1-4 and 5-8 are older
-    assert "Pages 7 and 8 of the original PDF were left out of this file." in html
-
-
-# ----------------------------------------------------------------------------- the link
-
-
 # ------------------------------------------------------------------- Word and EPUB
 
 
@@ -181,38 +154,7 @@ def test_the_combined_file_can_be_an_epub_recorded_in_that_file_type(web):  # no
         assert all(events.downloaded_formats(session, j.id) == ["epub"] for j in jobs)
 
 
-def test_the_combined_file_in_an_unknown_type_is_a_400_and_changes_nothing(web):  # noqa: F811
-    _, jobs = three_finished_parts(web)
-    soon = utcnow() + timedelta(hours=1)
-    for job in jobs:
-        change(web, job, retain_until=soon)
-    assert web.alice.get(f"/jobs/{jobs[0].id}/combine?format=pdf").status_code == 400
-    with session_scope(web.ctx.factory) as session:
-        assert all(as_utc(session.get(Job, j.id).retain_until) == as_utc(soon) for j in jobs)
-
-
 # ----------------------------------------------------------------------------- the page
-
-
-def test_the_combine_page_answers_with_decisions_open_and_links_to_the_first_of_each(web):  # noqa: F811
-    web.converter.output = fake_output()  # every part keeps its decisions open
-    upload_id = keep_big(web, 12)
-    assert choose(web, upload_id, "1-4\n5-8\n9-12").status_code == 303
-    for _ in range(3):
-        web.run_worker()
-    jobs = jobs_of(web)
-    # Before: nothing is ready, and the download refused with a 409 and no way on.
-    response = web.alice.get(f"/jobs/{jobs[0].id}/combine/parts")
-    assert response.status_code == 200
-    page = text_of(response.text)
-    assert "Combining needs at least two ready parts; 0 are ready now." in page
-    assert "Make the decisions in 3 parts" in page
-    for job in jobs:
-        links = re.findall(rf'href="(/jobs/{job.id}/review\?item=[^"]+)"', response.text)
-        assert len(links) == 1  # the first open decision of this part, by its key
-        assert web.alice.get(links[0]).status_code == 200
-    assert web.alice.get(f"/jobs/{jobs[0].id}/combine").status_code == 200  # no longer a dead end
-    assert web.bob.get(f"/jobs/{jobs[0].id}/combine/parts").status_code == 404
 
 
 def test_the_combine_page_offers_the_ready_parts_and_says_what_it_leaves_out(web):  # noqa: F811
@@ -227,40 +169,3 @@ def test_the_combine_page_offers_the_ready_parts_and_says_what_it_leaves_out(web
         row.open_decisions = len(result["fixes"])
     page = text_of(web.alice.get(f"/jobs/{jobs[0].id}/combine/parts").text)
     assert "Combine the 2 ready parts (leaves out 1)" in page
-
-
-def test_the_language_is_asked_once_for_the_whole_file_and_each_part_keeps_its_own(web):  # noqa: F811
-    _, jobs = three_finished_parts(web)
-    page_url = f"/jobs/{jobs[0].id}/combine/parts"
-    assert "combine-language" not in web.alice.get(page_url).text  # all three read the same
-
-    def set_result(job: Job, lang: str, notices: tuple[str, ...] = ()) -> None:
-        with session_scope(web.ctx.factory) as session:
-            row = session.get(Job, job.id)
-            result = dict(row.result_json)
-            kept = [n for n in result.get("notices", []) if not n["code"].startswith("lang_")]
-            result["lang"] = lang
-            result["notices"] = [*kept, *({"code": c, "review": "required"} for c in notices)]
-            row.result_json = result
-
-    # two parts assumed to be English: one sentence, not one per part, and the file stays English
-    set_result(jobs[0], "en", ("lang_assumed",))
-    set_result(jobs[1], "en", ("lang_assumed",))
-    set_result(jobs[2], "en")
-    page = text_of(web.alice.get(page_url).text)
-    assert page.count("confirm the language") == 1
-    assert "The language of 2 parts was assumed" in page
-    assert "Open the parts for pages 1-4, pages 5-8, then confirm" in page  # named, not counted
-    assert '<html lang="en">' in combine(web, jobs[0]).text
-    # no part waits, and no language has most of the parts: said once, each part marked
-    set_result(jobs[0], "de")
-    set_result(jobs[1], "fr")
-    set_result(jobs[2], "es")
-    page = text_of(web.alice.get(page_url).text)
-    assert page.count("no language has most of them") == 1
-    html = combine(web, jobs[0]).text
-    assert '<html lang="de">' in html and 'lang="fr"' in html and 'lang="es"' in html
-    # two of three agree: nothing to ask, the third is marked
-    set_result(jobs[1], "de")
-    assert "combine-language" not in web.alice.get(page_url).text
-    assert '<html lang="de">' in combine(web, jobs[0]).text

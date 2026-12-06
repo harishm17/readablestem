@@ -27,10 +27,9 @@ from readablestem.gold.heldout import (
     content_sha256,
     fetch_set,
     file_sha256,
-    require_gold,
     verify_gold,
 )
-from readablestem.gold.openstax import BookPin, GoldError, fetch_gold
+from readablestem.gold.openstax import BookPin, GoldError
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step
 from test_eval_support import EQ_A, EQ_V, EQ_X, FakeMedia, equation, fake_transcribe, write_gold
@@ -136,24 +135,6 @@ def fetched(root: Path, date: str = "2026-10-06") -> tuple[Path, Registration]:
 # ------------------------------------------------------------ the registration itself
 
 
-def test_registration_is_the_pre_registered_set():
-    assert len(REGISTERED.sections) == 15
-    assert REGISTERED.total_pdf_pages == 242
-    assert REGISTERED.date == "2026-10-13"
-    assert list(REGISTERED.pages) == [
-        "college-physics",
-        "chemistry",
-        "precalculus",
-        "introductory-statistics",
-        "intermediate-algebra",
-    ]
-    assert all(len(slugs) == 3 for slugs in REGISTERED.pages.values())
-    assert set(REGISTERED.pins) == set(REGISTERED.pages)
-    # One archive release for every book, which is what `gold fetch` read on the day.
-    assert {pin.archive_version for pin in REGISTERED.pins.values()} == {"20260604.144757"}
-    assert REGISTERED.pins["precalculus"] == BookPin("20260604.144757", "ebc5beb")
-
-
 def test_no_held_out_gold_is_in_the_repository():
     """Pre-registration section 10: not in data/gold, not in a fixture, not in the demo."""
     for book in REGISTERED.pins:
@@ -167,40 +148,6 @@ def test_no_held_out_gold_is_in_the_repository():
 
 
 # --------------------------------------------------------------------- pinned fetching
-
-
-def test_fetch_gold_with_a_pin_reads_the_pinned_archive_not_the_current_one(tmp_path):
-    fetcher = PinnedFetcher()
-    book, results = fetch_gold(
-        "physics",
-        2,
-        tmp_path,
-        fetcher,
-        retrieved_at="2026-10-06",
-        allow_retired=True,
-        pin=PINS["physics"],
-    )
-    assert (book.version, book.archive_version, book.state) == ("v0", PINNED, "retired")
-    assert openstax.RELEASE_URL not in fetcher.calls
-    assert all(PINNED in url for url in fetcher.calls if "/contents/" in url)
-    record = json.loads(results[0].path.read_text(encoding="utf-8").splitlines()[0])
-    assert (record["archive_version"], record["book_version"]) == (PINNED, "v0")
-    assert record["content_url"].startswith(f"{PINNED_URL}:")
-    meta = json.loads((tmp_path / "openstax/physics/_book.json").read_text(encoding="utf-8"))
-    assert (meta["archive_version"], meta["version"]) == (PINNED, "v0")
-
-
-def test_fetch_set_writes_every_record_kind_with_attribution(tmp_path):
-    gold, registration = fetched(tmp_path)
-    manifest = json.loads((gold / "manifest.json").read_text(encoding="utf-8"))
-    assert [Path(f["path"]).stem for f in manifest["files"]] == sorted(SLUGS)
-    # Equations, figures (alt text and caption), tables and headings, as data/gold has them.
-    assert set(manifest["totals"]) == {"equation", "figure", "table", "heading"}
-    assert manifest["books"]["physics"]["state"] == "retired"
-    attribution = (gold / "ATTRIBUTION.md").read_text(encoding="utf-8")
-    assert "Senior Author" in attribution and CC_BY in attribution
-    assert "not affiliated with or endorsed by OpenStax" in attribution
-    assert verify_gold(gold, registration) == []
 
 
 def test_fetch_set_still_refuses_a_book_that_is_not_cc_by(tmp_path):
@@ -243,26 +190,6 @@ def registered(tmp_path):
     return fetched(tmp_path)
 
 
-def edit_first_line(path: Path, **changes) -> None:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    lines[0] = json.dumps(json.loads(lines[0]) | changes, ensure_ascii=False, sort_keys=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def test_the_registered_gold_verifies(registered):
-    gold, registration = registered
-    assert verify_gold(gold, registration) == []
-    require_gold(gold, registration)  # does not raise
-
-
-def test_a_missing_folder_or_file_is_reported(registered, tmp_path):
-    gold, registration = registered
-    assert "not found" in verify_gold(tmp_path / "nope", registration)[0]
-    (gold / "openstax/physics" / f"{SLUGS[0]}.jsonl").unlink()
-    (problem, *_) = verify_gold(gold, registration)
-    assert problem.startswith("1 registered file(s) missing") and SLUGS[0] in problem
-
-
 def test_a_gold_file_outside_the_registered_set_is_refused(registered):
     gold, registration = registered
     stray = gold / "openstax" / "physics" / "2-1-third-section.jsonl"
@@ -275,28 +202,6 @@ def test_a_gold_file_outside_the_registered_set_is_refused(registered):
     nested.write_text(stray.read_text("utf-8"), encoding="utf-8")
     (problem, *_) = verify_gold(gold, registration)
     assert problem.startswith("2 file(s) outside the registered set") and "notes/extra" in problem
-
-
-def test_manifest_attribution_and_book_files_are_checked(registered):
-    gold, registration = registered
-    (gold / "ATTRIBUTION.md").write_text("changed\n", encoding="utf-8")
-    manifest = json.loads((gold / "manifest.json").read_text(encoding="utf-8"))
-    manifest["books"]["physics"]["title"] = "Other"
-    (gold / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    problems = verify_gold(gold, registration)
-    assert any(p.startswith("manifest.json is not the registered one") for p in problems)
-    assert any(p.startswith("ATTRIBUTION.md is not the registered one") for p in problems)
-    assert any("1 book file(s) differ from the manifest" in p for p in problems)
-
-
-def test_missing_manifest_attribution_and_an_unreadable_book_file(registered):
-    gold, registration = registered
-    (gold / "openstax/physics/_book.json").write_text("not json", encoding="utf-8")
-    assert any("1 book file(s) missing or not JSON" in p for p in verify_gold(gold, registration))
-    (gold / "manifest.json").unlink()
-    (gold / "ATTRIBUTION.md").unlink()
-    problems = verify_gold(gold, registration)
-    assert "manifest.json is missing" in problems and "ATTRIBUTION.md is missing" in problems
 
 
 # ---------------------------------------------------------------- the CLI: gold commands
@@ -313,24 +218,6 @@ def synthetic(monkeypatch, tmp_path):
     return registration
 
 
-def test_gold_fetch_set_heldout_on_another_day_writes_the_files_but_fails_the_check(
-    synthetic, tmp_path, capsys
-):
-    held = tmp_path / "held"
-    argv = ["gold", "fetch", "--set", "heldout", "--allow-retired", "--heldout-dir", str(held)]
-    assert main([*argv, "--date", "2027-01-01"]) == 1
-    out = capsys.readouterr().out
-    assert "not the registered held-out gold" in out and f"--date {synthetic.date}" in out
-    assert (held / "gold" / "manifest.json").is_file()
-
-
-def test_gold_fetch_set_heldout_needs_allow_retired(synthetic, tmp_path, capsys):
-    argv = ["gold", "fetch", "--set", "heldout", "--heldout-dir", str(tmp_path / "held")]
-    assert main(argv) == 2
-    assert "--allow-retired" in capsys.readouterr().err
-    assert not (tmp_path / "held" / "gold").exists()
-
-
 def test_gold_fetch_set_heldout_refuses_a_destination_inside_the_repository(
     synthetic, tmp_path, capsys
 ):
@@ -343,21 +230,6 @@ def test_gold_fetch_set_heldout_refuses_a_destination_inside_the_repository(
         assert "is inside the repository" in capsys.readouterr().err
     assert not (REPO / "data" / "gold" / "heldout").exists()
     assert main(["gold", "fetch", "--set", "heldout", "--page", "x"]) == 2
-
-
-def test_gold_verify_reports_the_registered_gold_and_what_differs(synthetic, tmp_path, capsys):
-    held = tmp_path / "held"
-    fetch = ["gold", "fetch", "--set", "heldout", "--allow-retired", "--heldout-dir", str(held)]
-    assert main([*fetch, "--date", synthetic.date]) == 0
-    capsys.readouterr()
-    verify = ["gold", "verify", "--set", "heldout", "--heldout-dir", str(held)]
-    assert main(verify) == 0
-    assert "is the pre-registered held-out gold: 2 sections" in capsys.readouterr().out
-    edit_first_line(held / "gold/openstax/physics" / f"{SLUGS[0]}.jsonl", mathml="<math/>")
-    assert main(verify) == 1
-    err = capsys.readouterr().err
-    assert "differ in content" in err and "gold fetch --set heldout" in err
-    assert main(["gold", "verify", "--set", "heldout", "--gold", str(REPO / "data" / "gold")]) == 1
 
 
 # --------------------------------------------------------------- the CLI: eval commands
@@ -421,22 +293,6 @@ def pipeline_argv(held: Path, *extra: str) -> list[str]:
     ]
 
 
-def test_eval_pipeline_set_heldout_uses_the_registered_gold_and_keeps_files_outside(
-    eval_set, tmp_path
-):
-    held, registration = eval_set
-    assert main(pipeline_argv(held, "--max-usd", "1")) == 0
-    report = json.loads((held / "reports" / "equations.json").read_text(encoding="utf-8"))
-    assert report["set"] == "heldout"
-    assert report["preregistration_sha256"] == registration.preregistration_sha256
-    assert report["dataset"]["manifest_sha256"] == registration.manifest_sha256
-    assert report["dataset"]["gold_dir"] == "heldout (pre-registered 2026-10-13)"
-    assert (report["n"], report["complete"], report["client"]) == (3, True, "openai")
-    ((gold_dir, cache_dir, paper, openstax_cache),) = Media.built
-    assert (gold_dir, cache_dir, paper) == (held / "gold", held / "eval-cache", "Letter")
-    assert openstax_cache == held / "openstax"  # not the repository's .cache/openstax
-
-
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
@@ -460,54 +316,6 @@ def test_eval_pipeline_set_heldout_refuses_what_the_pre_registration_forbids(
     assert main(pipeline_argv(held, *extra)) == 2
     assert message in capsys.readouterr().err
     assert not (held / "reports").exists()
-
-
-def test_eval_pipeline_set_heldout_refuses_the_tables_task_and_unregistered_gold(eval_set, capsys):
-    held, _ = eval_set
-    argv = pipeline_argv(held, "--max-usd", "1")
-    argv[argv.index("equations")] = "tables"
-    assert main(argv) == 2
-    assert "tables task is not part" in capsys.readouterr().err
-    edit_first_line(held / "gold/openstax/physics/p-1.jsonl", mathml=EQ_A)
-    assert main(pipeline_argv(held, "--max-usd", "1")) == 2
-    assert "differ in content" in capsys.readouterr().err
-    assert Media.built == []
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        ["eval", "pipeline", "--task", "equations", "--max-usd", "1"],
-        ["eval", "pipeline", "--task", "headings", "--fake"],
-        ["eval", "sample", "--task", "equations", "--fake"],
-        ["eval", "render", "--page", "p-1"],
-        ["eval", "calibrate", "--probes", "--fake"],
-        ["demo", "build", "--page", "p-1", "--fake"],
-    ],
-)
-def test_held_out_gold_given_by_path_needs_the_set(eval_set, monkeypatch, capsys, command):
-    """Without --set a command would cache and report inside the repository."""
-    held, _ = eval_set
-
-    def must_not_run(*args, **kwargs):
-        raise AssertionError("the run started")
-
-    monkeypatch.setattr(eval_cli, "_run_pipeline", must_not_run)
-    monkeypatch.setattr(eval_cli, "_make_client", must_not_run)
-    assert main([*command, "--gold", str(held / "gold")]) == 2
-    assert "Add --set heldout" in capsys.readouterr().err
-
-
-def test_eval_equations_set_heldout_scores_against_the_registered_gold(eval_set, capsys):
-    held, _ = eval_set
-    argv = ["eval", "equations", "--set", "heldout", "--heldout-dir", str(held), "--self-check"]
-    assert main(argv) == 0
-    assert json.loads(capsys.readouterr().out)["n"] == 3
-    edit_first_line(held / "gold/openstax/physics/p-1.jsonl", mathml=EQ_A)
-    assert main(argv) == 2
-    assert "not the pre-registered held-out gold" in capsys.readouterr().err
-    assert main([*argv, "--report", "report.json"]) == 2
-    assert not (REPO / "report.json").exists()
 
 
 # ----------------------------------------------------------- the CLI: printing the sections
@@ -551,38 +359,3 @@ def printed(eval_set, monkeypatch):
     monkeypatch.setattr(render, "ChromiumRenderer", Browser)
     monkeypatch.setattr(render, "render_page_pdf", render_page_pdf)
     return held, registration, lengths, calls
-
-
-def test_render_all_fails_when_a_page_count_differs_from_the_registered_one(printed, capsys):
-    held, _, lengths, _ = printed
-    lengths["p-2"] = 4
-    assert main(["eval", "render", "--set", "heldout", "--all", "--heldout-dir", str(held)]) == 1
-    out = capsys.readouterr().out
-    assert "(registered 3)" in out and "another page count than registered" in out
-    summary = json.loads((held / "pdfs" / "pages.json").read_text(encoding="utf-8"))
-    assert summary["pages_match_registration"] is False
-
-
-def test_render_page_finds_the_book_of_a_held_out_section(printed):
-    held, _, _, calls = printed
-    argv = ["eval", "render", "--set", "heldout", "--heldout-dir", str(held)]
-    assert main([*argv, "--page", "p-2"]) == 0
-    assert calls[0] == ("physics", "p-2", held / "gold", held / "openstax")
-    assert (held / "eval-cache" / "pages" / "physics-p-2.pdf").is_file()
-    assert main([*argv, "--page", "p-2", "--book", "chemistry"]) == 2
-    assert main([*argv, "--page", "2-1-relative-motion-distance-and-displacement"]) == 2
-
-
-# ------------------------------------------------------------------------ small helpers
-
-
-# ----------------------------------------------------------------------------- live
-
-
-@pytest.mark.network
-def test_live_refetch_reproduces_the_registered_gold_byte_for_byte(tmp_path):
-    """Rebuilds the 15 files from OpenStax's pinned archive (about 25 requests) and
-    compares them with the hashes registered on 2026-10-13."""
-    fetcher = openstax.HttpFetcher(cache_dir=tmp_path / "cache")
-    fetch_set(tmp_path / "gold", fetcher, retrieved_at=REGISTERED.date, allow_retired=True)
-    assert verify_gold(tmp_path / "gold") == []

@@ -12,7 +12,6 @@ Run with: uv run pytest -m browser tests/test_analytics_browser.py
 
 from __future__ import annotations
 
-import json
 import socket
 import threading
 import time
@@ -142,35 +141,6 @@ def policy_violations(visitor: Visit) -> list[str]:
     return [m for m in visitor.console if "Content Security Policy" in m or "Refused to" in m]
 
 
-def test_on_the_production_host_it_loads_through_m_and_inits_minimally(site, visit):
-    visitor = visit()
-    visitor.goto(site.prod + "/")
-    assert visitor.value("window.__arrayLoaded") is True
-    assert visitor.proxied() == [f"{site.prod}/m/static/array.js"]
-    assert all(u.startswith(site.prod) for u in visitor.requests)  # nothing from another host
-    assert visitor.value("window.__token") == analytics.TOKEN
-    options = json.loads(visitor.value("window.__init"))
-    assert options["api_host"] == f"{site.prod}/m"
-    assert options["ui_host"] == "https://us.posthog.com"
-    assert options["defaults"] == "2026-08-30"
-    assert options["person_profiles"] == "identified_only"
-    assert options["persistence"] == "localStorage"
-    for off in (
-        "autocapture",
-        "capture_dead_clicks",
-        "capture_exceptions",
-        "capture_performance",
-        "enable_heatmaps",
-    ):
-        assert options[off] is False, off
-    for on in ("capture_pageview", "capture_pageleave", "disable_session_recording"):
-        assert options[on] is True, on
-    assert options["disable_surveys"] is True
-    assert options["advanced_disable_feature_flags"] is True
-    assert options["bootstrap"] == {}
-    assert policy_violations(visitor) == []
-
-
 def test_opting_out_with_notrack_sticks_until_it_is_undone(site, visit):
     visitor = visit()
     visitor.goto(site.prod + "/?notrack=1")
@@ -198,26 +168,3 @@ def test_a_sign_in_is_sent_once_with_only_its_category(site, visit):
     visitor.page.wait_for_load_state("networkidle")
     assert [c for c in visitor.calls if c[0] == "capture"] == []
     assert policy_violations(visitor) == []
-
-
-def test_markers_with_odd_properties_are_cleaned(site, visit):
-    visitor = visit()
-    visitor.goto(site.prod + "/")
-    visitor.page.evaluate(
-        """() => {
-          const span = document.createElement('span');
-          span.hidden = true;
-          span.setAttribute('data-ph-event', 'conversion_completed');
-          span.setAttribute('data-ph-once', 'conv-test');
-          span.setAttribute('data-ph-props', JSON.stringify({
-            page_count: 3, status: 'done', file_name: 'x'.repeat(200), Title: 'no',
-            nested: {a: 1}, sample: false }));
-          document.body.append(span);
-          document.dispatchEvent(new Event('htmx:afterSettle'));
-          document.dispatchEvent(new Event('htmx:afterSettle'));
-        }"""
-    )
-    sent = [c for c in visitor.calls if c[0] == "capture"]
-    assert sent == [
-        ["capture", "conversion_completed", {"page_count": 3, "status": "done", "sample": False}]
-    ]

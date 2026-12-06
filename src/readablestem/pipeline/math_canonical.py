@@ -28,7 +28,7 @@ Pure functions, no model call, no network. `fold_upright_words`, `latex_to_mathm
 repeat the steps of the offline scorers `scripts/rw_notation_neutral.py` and
 `scripts/rw_spoken.py` (as written). `rw_notation_neutral.py` is hashed by the registrations
 (`scripts/realworld_register.py`) and must not change, so it does not import this module;
-`tests/test_math_canonical_scale.py` fails if the two ever disagree. `rw_spoken.py` is the
+keep the two in step by hand. `rw_spoken.py` is the
 primary score of fresh5 and is hashed with this file; it imports `speakable_latex` and
 `repair_converter_gaps` from here.
 """

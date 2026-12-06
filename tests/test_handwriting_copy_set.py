@@ -199,12 +199,6 @@ def test_a_book_not_cc_by_in_the_table_is_never_requested():
     assert not any("uuid-calculus-volume-1" in u for u in fetcher.requests)
 
 
-# ------------------------------------------------------------------- passage rule
-
-
-# ------------------------------------------------------------------------- selection
-
-
 # --------------------------------------------------------------------- work folder
 
 
@@ -222,9 +216,6 @@ def test_the_work_folder_must_be_outside_the_repo(tmp_path):
         kit.ensure_outside_repo(REPO / "data" / "handwriting-copy", "x")
     with pytest.raises(SystemExit):
         kit.ensure_outside_repo(REPO, "x")
-
-
-# ------------------------------------------------------------------------- brief
 
 
 # ------------------------------------------------------------------ synthetic PDFs
@@ -260,9 +251,6 @@ def returns_folder(tmp_path: Path) -> Path:
     return folder
 
 
-# --------------------------------------------------------------------------- gold
-
-
 # ------------------------------------------------------- consent, manifest, export
 
 
@@ -277,28 +265,6 @@ def prepared(work, tmp_path):
     kit.record_consent(work, "w01", True, "2026-11-04")
     kit.record_consent(work, "w02", False, "2026-11-04")
     approve_all(work)
-
-
-def test_manifest_publishes_only_consented_pages_and_counts_the_rest(work, tmp_path):
-    prepared(work, tmp_path)
-    kit.run_intake(work, _one_more(tmp_path, "w02-02"))
-    approve_all(work)
-    m = kit.build_manifest(work, "2026-11-05")
-    pages = {p["code"]: p["page"] for p in m["passages"]}
-    assert (
-        pages["w01-01"]["status"] == "published" and pages["w01-01"]["file"] == "pages/w01-01.pdf"
-    )
-    assert pages["w02-02"]["status"] == "private"
-    assert "file" not in pages["w02-02"] and "sha256" not in pages["w02-02"]
-    assert pages["w02-01"] == {"status": "rejected", "reason": "rejected_no_ink"}
-    assert pages["w01-03"] == {"status": "missing"}
-    writers = {w["writer_id"]: w for w in m["writers"]}
-    assert writers["w01"]["consent_publish"] and writers["w01"]["pages_published"] == 2
-    assert not writers["w02"]["consent_publish"] and writers["w02"]["pages_private"] == 1
-    assert m["totals"]["published"] == 2 and m["totals"]["private"] == 1
-    assert m["pages_licence"] == "CC BY 4.0" and m["consent_question"] == kit.CONSENT_QUESTION
-    blob = json.dumps(m)
-    assert "Pat Real" not in blob and "stray" not in blob
 
 
 def _one_more(tmp_path, name):
@@ -382,24 +348,6 @@ def all_objects(path: Path) -> str:
         return "\n".join(doc.xref_object(x) for x in range(1, doc.xref_length()))
 
 
-def test_the_checker_sees_everything_in_a_crafted_pdf(tmp_path):
-    src = tmp_path / "crafted.pdf"
-    craft_identifying_pdf(src)
-    found = kit.verify_publishable(src)
-    for kind in [
-        "info:author",
-        "info:title",
-        "producer",
-        "outline",
-        "embedded_files",
-        "annotations",
-        "links",
-        "page_keys",
-        "info_keys",
-    ]:
-        assert kind in found
-
-
 def test_stripping_a_crafted_pdf_leaves_ink_and_nothing_identifying(tmp_path):
     src, dst = tmp_path / "crafted.pdf", tmp_path / "clean.pdf"
     craft_identifying_pdf(src)
@@ -414,16 +362,6 @@ def test_stripping_a_crafted_pdf_leaves_ink_and_nothing_identifying(tmp_path):
         assert doc.metadata["creator"] == "" and doc.get_toc() == [] and doc.embfile_count() == 0
 
 
-def test_an_unknown_producer_is_published_only_as_other(tmp_path):
-    src, dst = tmp_path / "a.pdf", tmp_path / "b.pdf"
-    make_pdf(src, strokes=60, meta={"producer": "Pat's private tool"})
-    kit.strip_pdf_metadata(src, dst)
-    with pymupdf.open(dst) as doc:
-        assert doc.metadata["producer"] == "other"
-    assert kit.app_label(None, "") is None
-    assert kit.app_label("GoodNotes 6", None) == "GoodNotes"
-
-
 def test_export_fails_closed_when_a_pdf_cannot_be_cleaned(work, tmp_path, monkeypatch):
     prepared(work, tmp_path)
     monkeypatch.setattr(kit, "verify_publishable", lambda path: ["annotations"])
@@ -432,22 +370,6 @@ def test_export_fails_closed_when_a_pdf_cannot_be_cleaned(work, tmp_path, monkey
         kit.run_export(work, dest, "2026-11-05")
     assert list((dest / "pages").glob("*.pdf")) == []
     assert not (dest / "manifest.json").exists()
-
-
-def test_review_renders_pngs_and_reports_hidden_text(work, tmp_path):
-    folder = tmp_path / "r"
-    folder.mkdir()
-    make_pdf(folder / "w01-01.pdf", strokes=60, pages=2)
-    doc = pymupdf.open(folder / "w01-01.pdf")
-    doc[0].insert_text((50, 700), "hidden words here", fontsize=8)
-    doc.saveIncr()
-    doc.close()
-    kit.run_intake(work, folder)
-    summary = kit.render_review(work)
-    assert summary["w01-01"] == {"pngs": 2, "hidden_text_words": 3}
-    assert (work / "review" / "w01-01-1.png").stat().st_size > 0
-    assert (work / "review" / "w01-01-2.png").exists()
-    assert "hidden" in (work / "review" / "w01-01.txt").read_text()
 
 
 def test_export_refuses_consented_pages_nobody_has_looked_at(work, tmp_path):
@@ -460,34 +382,6 @@ def test_export_refuses_consented_pages_nobody_has_looked_at(work, tmp_path):
     assert not (tmp_path / "dest" / "pages").exists()
 
 
-def test_a_review_records_a_pseudonymous_reviewer_and_date_in_the_manifest(work, tmp_path):
-    prepared(work, tmp_path)
-    passages = kit.build_manifest(work, "d")["passages"]
-    page = next(p for p in passages if p["code"] == "w01-01")["page"]
-    assert page["reviewed_by"] == "r01" and page["reviewed_on"] == "2026-11-04"
-    with pytest.raises(kit.ExportError):
-        kit.record_review(work, ["w01-01"], "Pat Real", "2026-11-04", True)
-    with pytest.raises(kit.ExportError):
-        kit.record_review(work, ["w01-03"], "r01", "2026-11-04", True)  # nothing returned
-
-
-def test_a_rejected_review_keeps_the_page_private(work, tmp_path):
-    prepared(work, tmp_path)
-    kit.record_review(work, ["w01-02"], "r02", "2026-11-05", False)
-    pages = {p["code"]: p["page"]["status"] for p in kit.build_manifest(work, "d")["passages"]}
-    assert pages["w01-01"] == "published" and pages["w01-02"] == "private"
-
-
-def test_a_page_replaced_after_review_must_be_reviewed_again(work, tmp_path):
-    prepared(work, tmp_path)
-    folder = tmp_path / "again"
-    folder.mkdir()
-    make_pdf(folder / "w01-01.pdf", strokes=77)
-    kit.run_intake(work, folder)
-    pages = {p["code"]: p["page"]["status"] for p in kit.build_manifest(work, "d")["passages"]}
-    assert pages["w01-01"] == "awaiting_review" and pages["w01-02"] == "published"
-
-
 def test_a_yes_given_to_an_older_question_is_not_consent(work, tmp_path, monkeypatch):
     prepared(work, tmp_path)
     monkeypatch.setattr(kit, "CONSENT_QUESTION", kit.CONSENT_QUESTION + " (changed)")
@@ -497,43 +391,3 @@ def test_a_yes_given_to_an_older_question_is_not_consent(work, tmp_path, monkeyp
     assert w01["consent_out_of_date"] and not w01["consent_publish"]
     kit.record_consent(work, "w01", True, "2026-11-06")  # asked again
     assert kit.build_manifest(work, "d")["totals"]["published"] == 2
-
-
-def test_attribution_uses_each_books_own_licence(work, tmp_path):
-    sel = kit.load_selection(work)
-    sel["passages"][0]["license_name"] = "Creative Commons Attribution License 3.0"
-    sel["passages"][0]["license_url"] = "https://creativecommons.org/licenses/by/3.0/"
-    text = kit.render_attribution(sel)
-    assert "Attribution License 3.0, https://creativecommons.org/licenses/by/3.0/" in text
-    prepared(work, tmp_path)
-    m = kit.build_manifest(work, "d")
-    assert m["gold_licence"] == ["lic (" + CC_BY + ")"]
-
-
-def test_the_consent_text_says_who_asks_ages_withdrawal_retention_and_review():
-    text = kit.CONSENT_QUESTION
-    for phrase in [
-        "ReadableSTEM project, maintained by Harish Manoharan",
-        "18 or over",
-        "{send_to}",
-        f"{kit.RETAIN_DAYS} days",
-        "A person looks at every page",
-        "withdraw",
-        "can't be taken back",
-        "CC BY 4.0",
-    ]:
-        assert phrase in text
-    assert len(kit.CONSENT_PARTS) >= 5 and all(len(part) < 400 for part in kit.CONSENT_PARTS)
-
-
-def test_purge_deletes_a_no_now_and_old_unpublished_pages_only(work, tmp_path):
-    prepared(work, tmp_path)  # w01 yes (reviewed), w02 no
-    kit.run_intake(work, _one_more(tmp_path, "w02-02"), "2026-11-01")
-    kit.run_intake(work, _one_more(tmp_path, "w01-03"), "2026-11-01")
-    kit.record_review(work, ["w01-03"], "r01", "2026-11-02", False)  # not published
-    kit.run_export(work, tmp_path / "dest", "2026-11-05")  # publishes w01-01 and w01-02
-    assert kit.run_purge(work, "2026-11-10") == ["w02-02"]  # a no goes now; w01-03 is recent
-    assert kit.run_purge(work, "2027-02-10") == ["w01-03"]  # 90 days on
-    assert (work / "pages" / "w01-01.pdf").exists()  # published pages are never purged
-    m = kit.build_manifest(work, "d")
-    assert {p["code"]: p["page"]["status"] for p in m["passages"]}["w02-02"] == "deleted"

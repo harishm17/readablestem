@@ -64,15 +64,6 @@ class Finding:
         return f"{self.severity}: {self.text}"
 
 
-def source_kind_limit(
-    kind: str, settings: Settings, records: dict[str, tuple[int, int]] | None = None
-) -> int:
-    """The most units of a `kind` source one job may hold: the measured limit of the kind,
-    or the PDF page limit for a kind that has no measurement."""
-    measured = (SOURCE_KIND_LIMITS if records is None else records).get(kind)
-    return settings.max_pages_per_job if measured is None else measured[0]
-
-
 def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) -> float:
     """Worst-case cost of the dearest single call the enabled steps can make: equations
     and figures always; long descriptions and tables when their flags are on and
@@ -142,12 +133,6 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 ),
             )
     return largest
-
-
-def in_flight_usd(settings: Settings) -> float:
-    """Most that can be held at once by one conversion: every concurrent step
-    (`Settings.model_concurrency`) at the dearest reservation."""
-    return settings.model_concurrency * largest_reservation_usd(settings)
 
 
 def affordable_concurrency(

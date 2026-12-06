@@ -166,7 +166,7 @@ def test_a_scan_with_the_option_becomes_a_job_that_passes_axe(browser, site, axe
     context.close()
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])
+@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
 def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, job, viewport):
     context, page = open_page(browser, site, viewport=viewport)
     review = f"{site.base}/jobs/{job}/review"

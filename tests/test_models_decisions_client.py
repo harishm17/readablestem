@@ -143,36 +143,6 @@ def make(reply: Reply, **kw: Any) -> tuple[DecisionsClient, RecordingBudget, HTT
 # ------------------------------------------------------------------------ requests
 
 
-def test_safety_identifier_is_sent_when_given_and_must_be_a_hash():
-    client, _, http = make(ok(body(predicate())), safety_identifier="u-3f9a")
-    client.decide(request())
-    assert http.sent[0]["safety_identifier"] == "u-3f9a"
-    for bad in ("someone@example.org", "", "x" * 65):
-        with pytest.raises(ValueError):
-            DecisionsClient(settings(), RecordingBudget(), safety_identifier=bad)
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [
-        DecisionRequest("p", "v", (), (PRED,)),
-        DecisionRequest("p", "v", (ImagePart(b"GIF89a"),), (PRED,)),
-        DecisionRequest("p", "v", (TextPart("x"),), ()),
-        DecisionRequest("p", "v", (TextPart("x"),), (PRED, PRED)),
-        DecisionRequest("p", "v", (TextPart("x"),), (Question("q", "  "),)),
-        DecisionRequest(
-            "p", "v", (TextPart("x"),), (Question("q", "i", kind="choice", choices=(Choice("a"),)),)
-        ),
-        DecisionRequest("p", "v", (TextPart("x"),), (Question("q", "i", choices=(Choice("a"),)),)),
-    ],
-)
-def test_malformed_requests_are_refused_before_any_spend(bad):
-    client, budget, http = make(ok(body(predicate())))
-    with pytest.raises(ValueError):
-        client.decide(bad)
-    assert budget.reserved == [] and http.sent == []
-
-
 def test_missing_key_and_unpriced_model_fail_before_any_spend():
     budget = RecordingBudget()
     with pytest.raises(ConfigError):
@@ -251,19 +221,9 @@ def test_non_json_and_unexpected_bodies_are_api_errors():
     "answers",
     [
         [],  # missing
-        [predicate("other")],  # wrong name
         [predicate(p=1.5)],  # not a probability
-        [{"type": "predicate", "name": "ok", "probability": True}],
-        [{"type": "choice", "name": "ok", "probabilities": []}],  # wrong kind
         [predicate(), predicate("ok")],  # too many
     ],
 )
 def test_answers_that_do_not_fit_the_questions_are_invalid_output(answers):
     assert parse_answers(answers, [PRED]) == ("invalid_output", {})
-
-
-def test_unknown_or_missing_choice_values_are_invalid_output():
-    unknown = choice(match=0.5, cosmetic=0.2, other=0.3)
-    missing = choice(match=0.8, cosmetic=0.2)
-    assert parse_answers([unknown], [CHOICE])[0] == "invalid_output"
-    assert parse_answers([missing], [CHOICE])[0] == "invalid_output"

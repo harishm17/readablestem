@@ -19,7 +19,7 @@ modified; the Greek files are only fetched by a page that has Greek letters, thr
 loads about 59 KB of fonts. `tests/test_design_tokens.py` keeps the set under 120 KB. The
 Reserved Font Name clause of the OFL does not apply to unmodified files.
 
-`tests/test_hero_assets.py` checks the hero font's SHA-256 against `static/hero/hero.json`. It is a
+`static/hero/hero.json` records the hero font's SHA-256. It is a
 derived font, so a new glyph set needs a new file name (the files here are immutable).
 
 Integrity (checked by `tests/test_web_pages.py`):

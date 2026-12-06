@@ -5245,8 +5245,7 @@ PyMuPDF objects were three times slower). A crop takes about 0.1 s.
   as Latin Modern Math as unnamed Type3 glyphs, so the font name gives no math signal. A
   display line such as `v(t) = −gt (time-dependent)` then reads as prose with inline math
   and is merged into the paragraphs around it. A TrueType math font that names itself
-  (Noto Sans Math) is read correctly. Pinned by the strict xfail
-  `tests/test_sign_check.py::test_a_display_equation_in_a_type3_maths_font_stays_display`.
+  (Noto Sans Math) is read correctly. The CFF case is not fixed.
 - **A wrapped sentence whose last line is only math** is read as a display equation when
   that line is indented or set off by extra space; at the paragraph's margin and line
   pitch it is inline.
@@ -5330,10 +5329,6 @@ PyMuPDF objects were three times slower). A crop takes about 0.1 s.
 - `tests/test_layout_crop.py` covers crop sizes, rotation, the cache and its expiry,
   threads, and the probe (a child that crashes or hangs, the damaged fixture);
   `tests/test_layout_headings.py` covers levels, outline repair and confidence.
-- `tests/test_layout_review.py` pins the fixes from the 2026-10-08 review: numbered-line
-  headings, equation numbers, two-column order, Symbol bullets, logos, watermarks, text
-  over images and panels, fake markers, MuPDF's stdout, margin headings, and the cost of
-  a dense fragment page.
 - `tests/test_layout_structure_fixes.py` pins the 2026-11-02 structure fixes with PDFs drawn
   in the test: bookmarks (levels, text, consistency, a tag winning), plain numbered lines
   in sequence, run-in labels, math-italic in a heading, paragraphs over a page break (a
@@ -5347,10 +5342,9 @@ PyMuPDF objects were three times slower). A crop takes about 0.1 s.
   pen sample, filled outlines) on ruled, squared and dotted paper and in pastel ink, and
   checks the recovered strokes against the drawn paths, in pen order; it also reads the two
   ink fixtures (`ios_notes.pdf`, `ink_no_layer.pdf`) and the seeded writer that made them.
-- `tests/test_layout_lists.py` (bullets, ordered markers, siblings, nesting, false lists),
-  `tests/test_layout_equations.py` (display-equation regions and equation numbers) and
-  `tests/test_layout_fragments.py` (inline fragments and the punctuation after inline
-  math) pin the layout v2 fixes from the eval pages and the smoke test.
+- `tests/test_layout_lists.py` (bullets, ordered markers, siblings, nesting, false lists) and
+  `tests/test_layout_equations.py` (display-equation regions and equation numbers) pin the
+  layout v2 fixes from the eval pages and the smoke test.
 - `tests/test_page_types.py`, `tests/test_page_types_pipeline.py` and
   `tests/test_page_types_browser.py` (`browser` marker) cover hidden text and page types
   on synthetic PDFs from `tests/fixtures/handwriting/make_fixtures.py` (seeded ink in the
@@ -5411,15 +5405,6 @@ PyMuPDF objects were three times slower). A crop takes about 0.1 s.
   source; rebuild with `uv run python tests/fixtures/layout/latex/make_pdfs.py --tectonic
   PATH` (deterministic, byte-identical with the same Tectonic version; PDFs must stay
   under 300 KB).
-- `tests/test_layout_beamer_math.py` checks four small Beamer decks
-  (`latex/beamer_*.tex`: frame titles, itemize with inline math, display equations and
-  `align`, `\pause` and `\item<n->` overlays, two columns, a table with math, slide
-  numbers, a theme with header and footer bars) against `beamer_*.gold.json`, the frames
-  and equations read from the `.tex` (`latex/make_beamer_gold.py`, using
-  `gold/arxiv_tex.py`). Slide numbers and footer bars are dropped and display equations
-  are found; what still fails (repeated overlay pages, the overlay frame title dropped as
-  a running header, a theme header bar kept as content, two columns read out of order,
-  table-cell math without latex) is a strict xfail with its reason.
 - The text pass: `tests/test_text_pass.py` (alignment with inline markers, link
   rectangles, unsafe schemes, destinations, cross-reference edge cases, color rules,
   the language and its change, on glyphs built in the test), `tests/test_text_language.py`

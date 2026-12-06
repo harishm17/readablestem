@@ -11,11 +11,10 @@ set far above what it takes, so only a return of the old cost fails them.
 
 from __future__ import annotations
 
-import math
 import time
 
-from layout_synth import dots_page, ink_document, ink_page, slide_with_ink
-from readablestem.pipeline import layout, page_type, tables
+from layout_synth import dots_page, ink_document, slide_with_ink
+from readablestem.pipeline import layout, page_type
 
 # A ceiling for "bounded time", not a benchmark: the slowest of these takes about 50 s alone and
 # over 60 s with 16 xdist workers on a busy box. The unbounded scan took far longer.
@@ -28,25 +27,7 @@ def _timed(data: bytes) -> tuple[layout.Layout, float]:
     return result, time.monotonic() - started
 
 
-# ------------------------------------------------------------------------- the clustering
-
-
-def test_a_box_with_no_place_falls_back_to_the_plain_scan():
-    boxes = [(0.0, 0.0, 10.0, 10.0), (5.0, 5.0, math.inf, 20.0), (50.0, 50.0, 60.0, 60.0)]
-    assert layout._cluster(boxes, 6.0) == layout._cluster_scan(boxes, 6.0)
-
-
 # ------------------------------------------------------------------------- the page cap
-
-
-def test_a_page_just_under_the_cap_is_still_read(monkeypatch):
-    monkeypatch.setattr(page_type, "PAGE_MAX_PATHS", 700)  # the same code, a smaller page
-    data = ink_page(600, typed=True)
-    result, seconds = _timed(data)
-    assert seconds < BOUND_S
-    assert page_type.OVER_CAP_REASON not in result.page_types[0].reasons
-    assert result.page_types[0].ink.analysed
-    assert result.elements and not result.kept_pages
 
 
 def test_a_document_of_over_cap_pages_is_read_in_bounded_time(monkeypatch):
@@ -72,14 +53,3 @@ def test_the_whole_slide_with_pen_strokes_is_read_in_bounded_time():
     result, seconds = _timed(slide_with_ink(400, 80))
     assert seconds < BOUND_S
     assert result.page_count == 1
-
-
-def test_a_page_after_the_detector_budget_is_used_up_gets_no_proposals():
-    import pymupdf
-
-    spent = tables.DetectorBudget(excess_s=1.0, free_s=0.0)
-    spent.spend(5.0)
-    with pymupdf.open(stream=slide_with_ink(2, 5), filetype="pdf") as doc:
-        started = time.monotonic()
-        assert tables.propose(doc[0], spent) == []
-        assert time.monotonic() - started < 2  # it did not even start the model

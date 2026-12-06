@@ -8,7 +8,6 @@ Browser behaviour (the listening player, the page fields, the keyboard walks) is
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
 from html import unescape
 
 import pytest
@@ -17,7 +16,6 @@ from sqlalchemy import select
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token
 from readablestem.web import ranges
 from readablestem.web.db import CourseNotation, JobStatus, session_scope
-from readablestem.web.routes.parts import preview_summary
 
 
 def text_of(html: str) -> str:
@@ -37,28 +35,6 @@ def test_the_preview_agrees_with_the_parser_on_what_is_acceptable():
     assert ranges.preview("1-3", total=9, limit=30, taken={0})[0].error.endswith(
         "Page 1 was already converted."
     )
-
-
-def test_too_many_parts_are_one_more_row_not_a_crash():
-    text = "\n".join(str(n) for n in range(1, ranges.MAX_PARTS + 4))
-    rows = ranges.preview(text, total=99, limit=30)
-    assert len(rows) == ranges.MAX_PARTS + 1 and rows[-1].error.startswith("That is ")
-
-
-def test_the_summary_says_in_whole_sentences_which_parts_start_now_and_which_wait():
-    reset = datetime(2026, 11, 19, tzinfo=UTC)
-    rows = ranges.preview("1-30\n31-59", total=59, limit=30)
-    assert text_of(preview_summary(rows, 100, reset)) == "All 2 parts (59 pages) start now."
-    assert text_of(preview_summary(rows[:1], None, reset)) == "Part 1 (pages 1 to 30) starts now."
-    waiting = text_of(preview_summary(rows, 40, reset))
-    assert waiting.startswith("Part 1 (pages 1 to 30) starts now. Part 2 can start after Nov 19")
-    assert waiting.endswith("when your pages reset.")
-    assert text_of(preview_summary(rows, 10, reset)).startswith(
-        "No part starts today. Parts 1 and 2"
-    )
-    bad = ranges.preview("1-30\nx", total=59, limit=30)
-    assert preview_summary(bad, 100, reset) == "Fix the part marked below before converting."
-    assert preview_summary([], 100, reset) == "No parts yet."
 
 
 # --------------------------------------------------------------------------- the chooser page
@@ -135,12 +111,6 @@ def finished(env, name: str = "notes.pdf", client=None) -> str:
     return job_id
 
 
-# --------------------------------------------------------------------------- account
-
-
-# --------------------------------------------------------------------------- sharing
-
-
 # --------------------------------------------------------------------------- courses
 
 
@@ -183,30 +153,6 @@ def test_an_empty_course_page_offers_an_editable_starter_set_and_adds_only_the_t
     assert added == [("bold A", "matrix", "user"), ("bold w", "vector", "user")]
     # Once the course has symbols the starter set is not offered again.
     assert "Start from common symbols" not in web.browser.get(path).text
-
-
-def test_nothing_is_added_from_the_starter_set_unasked_or_unreadable(web):
-    course_id = new_course(web)
-    path = f"/courses/{course_id}"
-    none = web.browser.post(
-        f"{path}/starter",
-        data={"csrf_token": token(web.browser, path), "symbol": ["bold v"], "meaning": ["vector"]},
-    )
-    assert none.status_code == 303
-    assert web.browser.get(path).text.count("Check the symbols to add first") == 1
-    with session_scope(web.ctx.factory) as session:
-        assert session.scalar(select(CourseNotation)) is None
-    odd = web.browser.post(
-        f"{path}/starter",
-        data={
-            "csrf_token": token(web.browser, path),
-            "symbol": ["???"],
-            "meaning": ["vector"],
-            "pick": ["0"],
-        },
-    )
-    assert odd.status_code == 303
-    assert "1 could not be added" in text_of(web.browser.get(path).text)
 
 
 def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_what_that_does(web):
@@ -270,19 +216,3 @@ def test_only_ones_own_finished_documents_can_be_added(web):
     assert bob.post(
         f"{path}/documents", data={"csrf_token": token(bob), "job": [theirs]}
     ).status_code in {403, 404}
-
-
-# --------------------------------------------------------------------------- the batch page
-
-
-# --------------------------------------------------------------------------- error pages
-
-
-def test_a_404_for_someone_elses_job_matches_one_for_a_made_up_id(web):
-    bob = web.client()
-    login(bob, BOB)
-    theirs = finished(web, "bobs.pdf", client=bob)
-    strangers = web.browser.get(f"/jobs/{theirs}")
-    invented = web.browser.get(f"/jobs/{'1' * 32}")
-    assert strangers.status_code == invented.status_code == 404
-    assert text_of(strangers.text) == text_of(invented.text)

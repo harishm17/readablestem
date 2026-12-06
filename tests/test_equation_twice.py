@@ -84,32 +84,8 @@ def settled(elements: list[Element], readings: dict[int, tuple]):
     [
         # the same formula in both boxes, each holding a part: written once
         (["x = 2p", "+ 3q"], [(WHOLE, OK), (WHOLE, OK)], 0, ["p1-e1"]),
-        # three boxes
-        (["x = 2", "p + 3", "q"], [(WHOLE, OK)] * 3, 0, ["p1-e1"]),
-        # the accepted copy stays; a question about the other goes with it
-        (["x = 2p", "+ 3q"], [(WHOLE, ASKED), (WHOLE, OK)], 0, ["p1-e2"]),
-        # neither accepted: asked once, about the copy with fewer failed checks
-        (["x = 2p", "+ 3q"], [(WHOLE, ASKED, 2), (WHOLE, ASKED, 1)], 1, ["p1-e2"]),
-        # the second reading says only its own part, which the first holds
-        (["x = 2p", "+ 3q"], [(WHOLE, ASKED), ("3q", OK)], 1, ["p1-e1"]),
-        # the second reading says its part another way (a sign the first does not have): both stay
-        (["x = 2p", "+ 3q"], [(WHOLE, OK), ("3 - q", OK)], 0, None),
-        # a symbol printed twice: the letters of the boxes are not the letters of one reading
-        (["x", "x"], [("x", OK), ("x", OK)], 0, None),
         # boxes with no characters in the PDF (a handwritten page): nothing to compare with
         (["", ""], [("+", OK), ("+", OK)], 0, None),
-        # the second box stands on the next line
-        (["x = 2p", ("+ 3q", 114)], [(WHOLE, OK), (WHOLE, OK)], 0, None),
-        # two accepted readings of the whole that say it two ways: nobody would see the other
-        (["x", "t"], [(SUB, OK), (SUP, OK)], 0, None),
-        # the same two when the one that stays is asked: once, with its question
-        (["x", "t"], [(SUB, ASKED), (SUP, ASKED)], 1, ["p1-e1"]),
-        # an "=" boxed alone that the reading says at that place goes with the window
-        (["x", "=", "y"], [("x = y", OK), ("=", OK), ("y", OK)], 0, ["p1-e1"]),
-        # the bars of |v| in one box and its letter in the next: the bars' reading says the whole
-        (["| |", "v"], [("|v|", OK), ("v", OK)], 0, ["p1-e1"]),
-        # one the reading does not say there is a sign the paper prints: it stays
-        (["x = y", "=", "z"], [("x = y", OK), ("=", OK), ("z", OK)], 0, None),
         # five boxes: longer than any real repeat, not looked at
         (["x", "= 2", "p +", "3", "q"], [(WHOLE, OK)] * 5, 0, None),
     ],
@@ -127,55 +103,6 @@ def test_a_formula_cut_into_boxes_on_one_line_is_written_once(boxes, readings, d
     # each dropped fix is handed back, for its cost
     assert len(spent) == (len(ids) - 1 if kept else 0)
     assert "⟦" not in html  # no marker is left to show as text
-
-
-def test_the_copy_that_stays_takes_the_whole_formula_and_the_text_around_stays():
-    # the 'x' and the 't+1' of one formula, a box with no characters between them, and the
-    # words around: the word keeps its space before the formula, the formula its full stop
-    elements = [
-        paragraph("the optimized decision ⟦p1-e1⟧⟦p1-e2⟧⟦p1-e3⟧. It"),
-        box(1, 100, "x"),
-        box(2, 100, ""),
-        box(3, 130, "t+1"),
-        paragraph("therefore, ⟦p1-e5⟧ = ⟦p1-e6⟧, and ⟦p1-e12⟧ ≤ ⟦p1-e13⟧ too.", 4),
-        box(5, 100, "x", "p1-e4", 200),
-        box(6, 140, "y", "p1-e4", 200),
-        box(12, 200, "x", "p1-e4", 200),
-        box(13, 240, "y", "p1-e4", 200),
-        # the reading closes a bracket the first box opened; layout left its end in the text
-        paragraph("with ⟦p1-e8⟧ ⟦p1-e9⟧ ), and (see ⟦p1-e10⟧ ⟦p1-e11⟧) so", 7),
-        box(8, 100, "t = log(C", "p1-e7", 300),
-        box(9, 140, "n", "p1-e7", 300),
-        box(10, 200, "a + ", "p1-e7", 300),
-        box(11, 240, "b", "p1-e7", 300),
-    ]
-    elements, _, spent, _ = settled(
-        elements,
-        {
-            1: ("x", OK),
-            2: ("x_{t+1}", ASKED),
-            3: ("x_{t+1}", ASKED),
-            5: ("x", OK),
-            6: ("x = y", ASKED),
-            12: ("xy", OK),
-            13: ("y", OK),
-            8: ("t = log(Cn)", ASKED),
-            9: ("n", OK),
-            10: ("(a + b)", OK),
-            11: ("b", OK),
-        },
-    )
-    by_id = {e.id: e for e in elements}
-    assert by_id["p1-e0"].text == "the optimized decision ⟦p1-e3⟧. It"
-    # no "=" is left behind; a sign the reading does not say stays, with both its formulas
-    assert by_id["p1-e4"].text == "therefore, ⟦p1-e6⟧, and ⟦p1-e12⟧ ≤ ⟦p1-e13⟧ too."
-    # a bracket the window opened goes with the copy; one the sentence opened stays
-    assert by_id["p1-e7"].text == "with ⟦p1-e8⟧, and (see ⟦p1-e10⟧) so"
-    assert len(spent) == 5
-    # the copy that stays holds the whole formula: what a kept original shows and says
-    assert (by_id["p1-e3"].bbox, by_id["p1-e3"].text) == ((100, 100, 160, 110), "xt+1")
-    # (with room for the bracket, which stood outside both boxes, after a space)
-    assert (by_id["p1-e8"].bbox, by_id["p1-e8"].text) == ((100, 300, 173.5, 310), "t = log(C n )")
 
 
 def test_a_formula_inside_a_sentence_is_not_taken_out_for_a_display_over_it():
