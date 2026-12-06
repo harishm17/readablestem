@@ -505,7 +505,9 @@ def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] |
     start, end = _run_bounds(kids, i)
     if start != i or end - start < 2:
         return None
-    if not all(_upright_letter(k) and _text(k).isupper() for k in kids[start:end]):
+    if not all(
+        _upright_letter(k) and _text(k).isascii() and _text(k).isupper() for k in kids[start:end]
+    ):  # a Greek capital (`\Delta`) keeps its name ("cap delta")
         return None
     return [" ".join(_text(k) for k in kids[start:end])], end - start
 
