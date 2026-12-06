@@ -408,6 +408,12 @@ class PageTable:
     # The same for the table of the next page that went on from this one and was taken in
     # (`join_split_row`): (its page, its characters). They are on that page; this table holds them.
     claimed_later: list[tuple[int, list[Any]]] = field(default_factory=list)
+    # The page the table is on (0-based; -1 until `layout._claim_tables` sets it): where
+    # `join_split_row` says the characters it moves to the table before are.
+    page: int = -1
+    # The characters of the header rows (and the caption) this table printed again from the table
+    # before, when `join_split_row` left it nothing else: no element says them again.
+    repeated_header: list[Any] = field(default_factory=list)
 
 
 # ============================================================================ the detector
@@ -3979,6 +3985,25 @@ def _joined_text(start: str, rest: str) -> str:
     return f"{start} {rest}"
 
 
+def cell_owners(grid: TableGrid, glyphs: Sequence[Any]) -> list[int | None]:
+    """For each glyph (anything with `x0 y0 x1 y1`), the index of the one cell of `grid` it
+    belongs to, or None. Cell boxes of a detected grid overlap by a few points, so a glyph whose
+    centre is in two goes to the cell it overlaps most, and never to both."""
+    boxes = [(i, c.bbox) for i, c in enumerate(grid.cells) if c.bbox is not None]
+    owners: list[int | None] = []
+    for g in glyphs:
+        cx, cy = (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2
+        best, best_area = None, 0.0
+        for i, (x0, y0, x1, y1) in boxes:
+            if not (x0 <= cx <= x1 and y0 <= cy <= y1):
+                continue
+            area = max(0.0, min(g.x1, x1) - max(g.x0, x0)) * max(0.0, min(g.y1, y1) - max(g.y0, y0))
+            if best is None or area > best_area:
+                best, best_area = i, area
+        owners.append(best)
+    return owners
+
+
 def join_split_row(previous: PageTable, table: PageTable) -> bool:
     """A table row broken by a page break (Word and browsers break a tall row across
     pages): `table` goes on from `previous` (`continues`), and its first row after any
@@ -3993,7 +4018,13 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     when `table` has nothing left but the repeated header rows: layout then drops it,
     its "Table N" caption going to `previous` if that has none. Changes nothing and
     returns False when the rows do not look like that, or when the result would not be
-    a valid grid."""
+    a valid grid.
+
+    The characters of the row's end move with its text, whatever it returns: those of
+    `table.claimed` in the cells of the moved row go to `previous.claimed_later` (on
+    `table.page`), and when `table` is left with nothing else, the header rows it printed
+    again (and a "Table N" caption `previous` does not take) are `table.repeated_header`,
+    which no element says. What `table.claimed` keeps is what the table still holds."""
     before, after = previous.grid, table.grid
     if before.cols != after.cols or before.rows < 1:
         return False
@@ -4037,6 +4068,30 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     previous.reasons.append(REASON_ROW_SPLIT)
     table.grid = shrunk
     table.reasons.append(REASON_ROW_CONTINUED)
+    # A cell that is one formula keeps its place: the rows under the one taken out move up.
+    table.cell_maths = {
+        (r - (r > repeated), c): inline
+        for (r, c), inline in table.cell_maths.items()
+        if r != repeated
+    }
+    says_caption = left or previous.caption is None  # else a caption is not said again
+    moved: list[Any] = []
+    again: list[Any] = []
+    kept: list[Any] = []
+    for char, owner in zip(table.claimed, cell_owners(after, table.claimed), strict=True):
+        row = None if owner is None else after.cells[owner].row
+        if row == repeated:
+            moved.append(char)
+        elif left or (row is None and says_caption):
+            kept.append(char)
+        elif row is None or row < repeated:
+            again.append(char)
+        else:
+            kept.append(char)
+    if moved:
+        previous.claimed_later.append((table.page, moved))
+    table.claimed = kept
+    table.repeated_header = again
     if left:
         return False
     if previous.caption is None:

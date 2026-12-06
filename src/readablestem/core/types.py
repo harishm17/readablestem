@@ -811,6 +811,7 @@ GLYPH_REASONS = (
     "page_kept",  # the page is kept whole as its picture: nothing on it is read
     "page_failed",  # the page could not be read (a step raised on it)
     "furniture",  # a running head or foot, a page number, a watermark (`furniture._MarginFilter`)
+    "repeated_header",  # a continued table's header rows (and caption) printed again, unsaid
 )
 
 

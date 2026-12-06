@@ -365,7 +365,12 @@ def test_every_glyph_of_the_text_layer_is_held_by_one_element_or_has_a_reason(na
     _assert_every_glyph_accounted_for(load(name))
 
 
-def test_the_row_of_a_table_that_goes_on_to_the_next_page_keeps_its_glyphs():
+@pytest.mark.parametrize("later_rows", [[], [["delta", "4.0", "fourth"]]], ids=["dropped", "kept"])
+def test_the_row_of_a_table_that_goes_on_to_the_next_page_keeps_its_glyphs(later_rows):
+    """The end of a row a page break split moves to the table of the page before, and the glyphs
+    of exactly those words with it: whether the next page's table has nothing else left (and is
+    dropped, its repeated header said by nobody) or goes on with more rows."""
+
     def grid(page: pymupdf.Page, rows: list[list[str]]) -> None:
         xs = [72, 200, 330, 460]
         ys = [72 + 24 * i for i in range(len(rows) + 1)]
@@ -391,10 +396,34 @@ def test_the_row_of_a_table_that_goes_on_to_the_next_page_keeps_its_glyphs():
             ["gamma", "3.0", "the edges of the known"],
         ],
     )
-    grid(doc.new_page(), [head, ["", "", "universe"]])
-    layout = analyze(doc.tobytes())
-    assert any("continues on the next page" in r for e in layout.elements for r in e.reasons)
+    grid(doc.new_page(), [head, ["", "", "universe"], *later_rows])
+    pdf = doc.tobytes()
+    layout = analyze(pdf)
     _assert_every_glyph_accounted_for(layout)
+
+    # The words each element holds on the second page, read from the page itself.
+    page = pymupdf.open(stream=pdf, filetype="pdf")[1]
+    letters = [
+        ch["c"]
+        for block in page.get_text("rawdict")["blocks"]
+        for line in block["lines"]
+        for span in line["spans"]
+        for ch in span["chars"]
+        if not ch["c"].isspace()
+    ]
+    holds = {
+        e.id: "".join(letters[g] for n, a, z in e.owned_glyphs if n == 1 for g in range(a, z))
+        for e in layout.elements
+        if e.kind == Kind.TABLE
+    }
+    earlier, *rest = (e for e in layout.elements if e.kind == Kind.TABLE)
+    assert (earlier.text or "").endswith("the known universe")
+    assert holds[earlier.id] == "universe"  # held where the words are said
+    if later_rows:
+        assert holds[rest[0].id] == "NameValueNotedelta4.0fourth"  # and not held a second time
+    else:
+        assert not rest  # the repeated header is on the page's record, not held
+        assert set(layout.glyphs[1].lost) == {"repeated_header"}
 
 
 # ---------------------------------------------------------------- the files themselves

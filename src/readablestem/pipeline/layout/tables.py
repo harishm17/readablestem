@@ -108,15 +108,19 @@ def _claim_tables(
             table.grid, [frags[number][i] for i in sorted(table.lines)], document=document
         )
         table.claimed = [c for i in sorted(table.lines) for c in frags[number][i].chars]
+        table.page = number
     frags[number] = [f for i, f in enumerate(frags[number]) if i not in lines]
     paths[number] = [p for i, p in enumerate(paths[number]) if i not in drawn]
     if previous and tables.continues(previous[-1], found[0], page.rect.width):
         found[0].reasons.append(tables.REASON_CONTINUED)
-        # A row the page break split: its end goes back to the table it belongs to; a
-        # table left with only its repeated header rows is no table (its lines stay
-        # claimed: they were the header again and the end of that row).
+        # A row the page break split: its end, and its characters (`join_split_row` moves
+        # them to `claimed_later`), go back to the table it belongs to; a table left with only
+        # its repeated header rows is no table: the header it printed again is no element's.
         if tables.join_split_row(previous[-1], found[0]):
             previous[-1].claimed_later.append((number, found[0].claimed))
+            document.ledger(number).drop(
+                "repeated_header", (c.gid for c in found[0].repeated_header)
+            )
             found = found[1:]
     return found
 
@@ -174,25 +178,6 @@ def _symbol_glyphs_only(ink: Sequence[_Char]) -> bool:
     return True
 
 
-def _cell_owners(grid: TableGrid, glyphs: Sequence[_Char]) -> list[int | None]:
-    """For each glyph, the index of the one cell it belongs to, or None. Cell boxes of a detected
-    grid overlap by a few points, so a glyph whose centre is in two goes to the cell it overlaps
-    most, and never to both."""
-    boxes = [(i, c.bbox) for i, c in enumerate(grid.cells) if c.bbox is not None]
-    owners: list[int | None] = []
-    for g in glyphs:
-        cx, cy = (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2
-        best, best_area = None, 0.0
-        for i, (x0, y0, x1, y1) in boxes:
-            if not (x0 <= cx <= x1 and y0 <= cy <= y1):
-                continue
-            area = max(0.0, min(g.x1, x1) - max(g.x0, x0)) * max(0.0, min(g.y1, y1) - max(g.y0, y0))
-            if best is None or area > best_area:
-                best, best_area = i, area
-        owners.append(best)
-    return owners
-
-
 def _cell_maths(
     grid: TableGrid, rows: Sequence[_Row], *, document: _Document = _PLAIN
 ) -> dict[tuple[int, int], _Inline]:
@@ -211,7 +196,7 @@ def _cell_maths(
     glyphs = [c for row in rows if not row.vertical and not row.diagonal for c in row.chars]
     if not glyphs or len(grid.cells) * len(glyphs) > _CELL_SCAN_LIMIT:
         return {}
-    owned = _cell_owners(grid, glyphs)
+    owned = tables.cell_owners(grid, glyphs)
     found: dict[tuple[int, int], _Inline] = {}
     for index, cell in enumerate(grid.cells):
         if cell.bbox is None or not cell.text.strip():
