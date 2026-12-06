@@ -419,15 +419,34 @@ def _in_measurement(before: list[ET.Element]) -> bool:
     return len(before) >= 2 and _is_space(before[-1]) and _is_number(before[-2])
 
 
+def _is_element_name(node: ET.Element) -> bool:
+    """Is `node` a name that is also an element symbol (`Re`, `Pr`, `Si`), alone or as the base
+    of a script or limit (`\\Pr_x`)?"""
+    return (_name_base(node).text or "") in ELEMENTS
+
+
 def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
-    """Is `name`, a name that is also an element symbol (`Pr`), an element in `row`? The
-    chemistry reader decides, as it reads a row (`speech_chem.is_chem_row`): a state symbol after
-    it (`\\mathrm{Pr}(s)`), a bracketed formula with a count (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`)
-    or other species in the row make the row chemistry."""
-    if (_name_base(name).text or "") not in ELEMENTS:
+    """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
+    The one rule: it is only where the row is chemistry on evidence other than element names
+    (`speech_chem.is_chem_row`): a second species, a charge, an arrow between species, a
+    formula with a count (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself,
+    and neither is another occurrence of it (`\\Pr(A)+\\Pr(B)`) or any other name the markup
+    writes as an operator (`\\operatorname{Re}(s)+\\operatorname{Si}(z)`): such a name is a
+    function and says so, and a state symbol after it (`(s)`) is the argument of one.
+
+    Speech reads the answer from the page's marker (`mark_function_names`), so there is no
+    second decision to keep in step with this one."""
+    if not _is_element_name(name):
         return False
+    text = _name_base(name).text
     math = ET.Element("math")
-    math.extend(copy.deepcopy(node) for node in row)
+    for node in row:
+        node = copy.deepcopy(node)
+        base = _name_base(node)
+        if (base.text or "") == text or (_local(base) == "mo" and _is_element_name(base)):
+            node = ET.Element(_as_identifier(node))  # no symbol: it is not evidence
+            node.text = "\u2205"
+        math.append(node)
     return speech_chem.is_chem_row(list(normalize(math)))
 
 

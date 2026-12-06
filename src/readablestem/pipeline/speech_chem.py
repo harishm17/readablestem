@@ -266,22 +266,6 @@ def _tight_coefficient(kids: list[ET.Element], i: int) -> bool:
         and not kids[i].get(SPACED)
         and i + 1 < len(kids)
         and is_element(kids[i + 1])
-        and not _takes_argument(kids, i + 1)
-    )
-
-
-def _takes_argument(kids: list[ET.Element], i: int) -> bool:
-    """`Pr`, the one element that is also a function name, followed by what a function is
-    applied to (`2\\Pr(x)`, `2\\Pr x`) and not by more species: the name, not praseodymium."""
-    if _text(kids[i]) != "Pr" or i + 1 >= len(kids):
-        return False
-    after = kids[i + 1]
-    if after.tag == "mo" and _text(after) in {"(", "["}:
-        after = kids[i + 2] if i + 2 < len(kids) else None
-    return (
-        after is not None
-        and after.tag in {"mi", "mn"}
-        and not (_species_like(after) or is_element(after))
     )
 
 
@@ -437,11 +421,14 @@ def _split_bracket(kids: list[ET.Element], i: int) -> ET.Element | None:
 
 def is_chem_row(kids: list[ET.Element]) -> bool:
     """Does this row of siblings read as chemistry (see the module docstring)? It needs
-    evidence a formula has: two species, a charge or a formula or group with a count, a state
-    symbol, a reaction arrow between species, a bracket around a species, or a whole number
-    tight against a symbol. One upright capital with a plain script (`\\mathrm{C}_1`), or an
-    upright `e` with a power, is a constant or Euler's number: not evidence."""
+    evidence a formula has: two species, a charge or a formula or group with a count, `(aq)` or
+    two different state symbols, a reaction arrow between species, a bracket around a species, or
+    a whole number tight against a symbol. One upright capital with a plain script
+    (`\\mathrm{C}_1`), an upright `e` with a power, and one `(s)`, `(l)` or `(g)` after a symbol
+    are not evidence: `\\mathrm{Re}(s)` and `\\mathrm{G}(s)` are functions of s as often as a solid.
+    A species must be unambiguous to be said as one (docs/mathml-alttext.md)."""
     species = 0
+    states: set[str] = set()
     for i, node in enumerate(kids):
         if _is_strong_scripted(node) or _bracketed(kids, i) or _split_bracket(kids, i) is not None:
             return True
@@ -454,8 +441,11 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
             species += _is_species_token(node) or _is_strong_scripted(node)
             if i > 0 and _species_like(kids[i - 1]):
                 return True
-        if _state_at(kids, i) is not None and i > 0 and _ends_species(kids[i - 1]):
-            return True
+        state = _state_at(kids, i)
+        if state is not None and i > 0 and _ends_species(kids[i - 1]):
+            if state[0].startswith("aqueous"):
+                return True
+            states.add(state[0].split(",")[0])
         if (
             _arrow_words(node) is not None
             and 0 < i < len(kids) - 1
@@ -467,7 +457,7 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
             and (starts_species(kids, i + 1) or _starts_nuclide(kids[i + 1]))
         ):
             return True
-    return species >= 2
+    return species >= 2 or len(states) >= 2
 
 
 def _is_charge_script(node: ET.Element) -> bool:

@@ -162,8 +162,14 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
     # a name inside a chemical formula is an element symbol, never a function
     for formula in (r"Pr(s) + O2(g) -> Pr2O3(s)", r"Pr2O3(s)"):
         assert "probability" not in mathml_to_speech(convert(ce_to_latex(formula)))
-    assert "probability" not in speech(r"\mathrm{Pr}(s)")
     assert speech(r"\Pr(A)").startswith("probability")
+    # a name the markup writes as an operator is a function unless the row has chemistry evidence
+    # other than the name: a state symbol after it, or the name twice, is not
+    assert "\u2061" in convert(r"\operatorname{Re}(s) > 0")
+    assert speech(r"\operatorname{Re}(s) > 0").startswith("Re open parenthesis s")
+    assert "solid" not in speech(r"\mathrm{Re}(s) > 0") + speech(r"\text{Re}(s) > 0")
+    assert speech(r"\Pr(A)+\Pr(B)").count("probability") == 2
+    assert convert(r"\Pr(A)+\Pr(B)").count("\u2061") == 2
 
 
 @pytest.mark.parametrize(
