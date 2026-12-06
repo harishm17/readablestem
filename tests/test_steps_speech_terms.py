@@ -199,6 +199,8 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         # a token that is an element and a unit: the unit when spaced, the element when tight
         (r"2\,\mathrm{C}", "2 coulombs"),
         (r"n\,\mathrm{mol}", "n moles"),
+        # after a variable one upright letter is a letter (the Faraday constant), not a unit
+        (r"-n\,\mathrm{F}\,E", "minus n cap F cap E"),
         (r"2\pi\,\mathrm{rad}", "2 pi radians"),
         (r"\frac{2\,\mathrm{m}}{\mathrm{s}}", "2 meters per second"),
         (

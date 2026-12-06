@@ -1284,9 +1284,20 @@ def _quantity(kids: list[ET.Element], i: int) -> str | None:
     return "" if variable and letter.isalpha() and prev.get(SPACED) else None
 
 
+def _is_unit_word(node: ET.Element) -> bool:
+    """Does the unit at `node` start with a word of two letters or more (`mol`, `kg`, `Hz`, the
+    `cm` of `\\mathrm{cm}^2`)? After a variable that is all that says a unit: one upright letter
+    is as likely a constant (`n\\,\\mathrm{F}\\,E` is the Faraday constant, `p\\,\\mathrm{V}` a
+    product), so it is read as a letter."""
+    while node.tag in _SCRIPTS | {"mrow"} and len(node):
+        node = node[0]
+    return node.tag in {"mi", "mtext"} and sum(ch.isalpha() for ch in _text_of(node)) >= 2
+
+
 def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     """A unit at kids[i] after a quantity (`_quantity`), the words and the siblings it covers.
     Units are whole tokens (`\\mathrm{mol}` is one `mi`), so "Fe" is never an F and an e.
+    After a number any unit is one; after a variable only a word of two letters or more is.
 
     A token that is an element symbol too (`C`, `K`, `Pa`, `Mg`) is the unit when a space
     separates it from the quantity (`2\\,\\mathrm{C}` is two coulombs) and chemistry when it is
@@ -1296,6 +1307,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     count = _quantity(kids, i)
     if count is None or (kids[i].tag == "mo" and _text_of(kids[i]) in {"(", "["}):
         return None  # a bracket round the unit (`g\\ (\\text{m/s}^2)`) is read, not dropped
+    if not count and not _is_unit_word(kids[i]):
+        return None  # after a variable only a word of a unit is one: `-n\\,\\mathrm{F}\\,E`
     found = _unit_run(kids, i, count)
     if found is None:
         return None
