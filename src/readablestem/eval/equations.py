@@ -51,7 +51,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
-from readablestem.core.mathchars import is_name_text
+from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text
 from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -64,7 +64,11 @@ TRANSPARENT_TAGS = {"mstyle", "mpadded", "merror"}
 # Removed entirely (with their content).
 DROP_TAGS = {"annotation", "annotation-xml", "mspace", "mphantom", "maligngroup", "malignmark"}
 KEEP_ATTRS = {"mathvariant", "linethickness", "notation", "rowspan", "columnspan"}
-INVISIBLE_OPERATORS = {"\u2061", "\u2062", "\u2063", "\u2064"}  # function app, times, sep, plus
+INVISIBLE_OPERATORS = {FUNCTION_APPLICATION, "\u2062", "\u2063", "\u2064"}  # app, times, sep, plus
+# Set on the token (or script) a function application followed, when `normalize` is asked to
+# keep it (`keep_application`): the speech reads it, so a name applied to an argument is not
+# read as a unit.
+APPLIED = "applied"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -254,10 +258,25 @@ def _is_empty_token(elem: ET.Element) -> bool:
     return elem.tag in TOKEN_TAGS and not elem.text
 
 
-def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> ET.Element | None:
+def _is_application(elem: ET.Element) -> bool:
+    return elem.tag == "mo" and (elem.text or "").strip() == FUNCTION_APPLICATION
+
+
+def _mark_applied(node: ET.Element) -> None:
+    """Set `APPLIED` on the token a function application follows (inside a plain `mrow`)."""
+    while node.tag == "mrow" and len(node) and not node.attrib:
+        node = node[-1]
+    node.set(APPLIED, "true")
+
+
+def _normalize_node(
+    elem: ET.Element, inherited_variant: str | None = None, keep_application: bool = False
+) -> ET.Element | None:
     """Return a normalised copy of `elem`, or None when it should be dropped.
 
     `inherited_variant` is the nearest ancestor's `mathvariant` (e.g. from `mstyle`).
+    `keep_application`: a function application is dropped like every invisible operator, but
+    the sibling before it is marked `APPLIED`.
     """
     tag = elem.tag
     if tag in DROP_TAGS:
@@ -265,12 +284,12 @@ def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> E
     if tag == "semantics":
         for child in elem:
             if child.tag not in {"annotation", "annotation-xml"}:
-                return _normalize_node(child, inherited_variant)
+                return _normalize_node(child, inherited_variant, keep_application)
         return None
     if tag == "mfenced":
-        return _normalize_node(_fenced_to_mrow(elem), inherited_variant)
+        return _normalize_node(_fenced_to_mrow(elem), inherited_variant, keep_application)
     if tag == "mmultiscripts" and len(elem):
-        return _normalize_node(_multiscripts_to_row(elem), inherited_variant)
+        return _normalize_node(_multiscripts_to_row(elem), inherited_variant, keep_application)
 
     attrs = _normalize_attrs(elem)
 
@@ -307,9 +326,13 @@ def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> E
         tag, attrs = "mrow", {}
     out = ET.Element(tag, attrs)
 
-    children = [
-        c for c in (_normalize_node(child, inherited_variant) for child in elem) if c is not None
-    ]
+    children: list[ET.Element] = []
+    for child in elem:
+        kept = _normalize_node(child, inherited_variant, keep_application)
+        if kept is not None:
+            children.append(kept)
+        elif keep_application and children and _is_application(child):
+            _mark_applied(children[-1])
 
     if tag in INFERRED_MROW_TAGS:
         flat: list[ET.Element] = []
@@ -358,9 +381,13 @@ def _apply_lenient(root: ET.Element) -> None:
     _strip_trailing_punctuation(root)
 
 
-def normalize(source: str | ET.Element, *, lenient: bool = False) -> ET.Element:
-    """Return a normalised MathML tree rooted at <math> (see module docstring)."""
-    root = _normalize_node(parse_mathml(source))
+def normalize(
+    source: str | ET.Element, *, lenient: bool = False, keep_application: bool = False
+) -> ET.Element:
+    """Return a normalised MathML tree rooted at <math> (see module docstring).
+    `keep_application` marks the token a function application follows (`APPLIED`); the scores
+    never set it, so the application changes no comparison."""
+    root = _normalize_node(parse_mathml(source), None, keep_application)
     if root is None:  # pragma: no cover - parse_mathml always returns <math>
         root = ET.Element("math")
     if lenient:

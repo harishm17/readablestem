@@ -98,6 +98,16 @@ def test_a_function_name_is_one_token_and_is_spoken_as_the_function() -> None:
     assert "natural log" in speech(r"\mathrm{ln} x")
 
 
+def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
+    # a name the markup made an operator and applied to an argument is a function; a unit
+    # written as a unit (letters, text) is still a unit
+    for latex in (r"2\min(a,b)", r"2\operatorname{min}(a,b)", r"x = 2\min\{a,b\}"):
+        assert "minimum" in speech(latex) and "minutes" not in speech(latex), latex
+        assert "\u2061" in convert(latex)  # the function application, where the argument starts
+    assert speech(r"5\,\mathrm{min}") == speech(r"5\,\text{min}") == "5 minutes"
+    assert speech(r"3\,\mathrm{mol}") == "3 moles"
+
+
 @pytest.mark.parametrize(
     ("latex", "word"),
     [
@@ -131,7 +141,7 @@ def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
 @pytest.mark.parametrize(
     ("latex", "left_alone"),
     [
-        (r"\\operatorname{rank}", "operatorname"),  # `\\` is a line break, not the command
+        (r"\\operatorname{rank}", "operatornamerank"),  # `\\` is a line break, not the command
         (r"\text{zqnmza} + \operatorname{Cov}(X)", "zqnmza"),
         (r"\verb|\operatorname{x}| + \operatorname{tr}A", r"\operatorname{x}"),
         (r"\text{use \operatorname{rank}} A", r"\operatorname{rank"),  # text ends at the first `}`
@@ -171,6 +181,7 @@ def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_pag
         '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>s</mi><mo>⁢</mo><mi>i</mi>'
         '<mo>⁢</mo><mi>n</mi></mrow><mn mathvariant="bold">3</mn><mn>𝟏𝟎</mn>'
         '<mo mathvariant="bold">⋅</mo><msup><mi>f</mi><mi>′</mi></msup>'
+        "<mo>max</mo><mo>(</mo><mi>x</mi><mo>)</mo>"
         "<mo>Cov</mo><mo>T</mo><mo>d</mo><mo>mod</mo><mo>iff</mo></math>"
     )
     page = sanitize_mathml(old, display="inline")
@@ -180,6 +191,8 @@ def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_pag
     # a name of several letters written as an `mo` is an `mi`; one letter and a word that joins
     # two things (`mod`, `iff`) stay operators
     assert "<mi>Cov</mi>" in page and "<mo>T</mo><mo>d</mo><mo>mod</mo><mo>iff</mo>" in page
+    # a name that opens an argument carries the function application, once
+    assert "<mi>max</mi><mo>\u2061</mo><mo>(</mo>" in page and page.count("\u2061") == 1
     assert sanitize_mathml(page, display="inline") == page  # writing it again changes nothing
 
 

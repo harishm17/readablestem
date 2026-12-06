@@ -61,7 +61,13 @@ from __future__ import annotations
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from readablestem.core.mathchars import base_char, char_variant, is_name_text, styled_char
+from readablestem.core.mathchars import (
+    FUNCTION_APPLICATION,
+    base_char,
+    char_variant,
+    is_name_text,
+    styled_char,
+)
 from readablestem.pipeline.speech import FUNCTIONS, LIMIT_OPERATORS
 
 RING = "∘"
@@ -283,6 +289,68 @@ def _is_name(node: ET.Element) -> bool:
     return not len(node) and is_name_text(node.text or "")
 
 
+# An `mo` that opens an argument (`\min(a,b)`, `\min\{a,b\}`). Any other `mo` after a name
+# (a relation, a comma, a closing fence, a sign) does not: the name stands alone.
+_ARGUMENT_OPENERS = frozenset("([{⟨⌊⌈")
+_NAME_SCRIPTS = _SCRIPTS | _OVER_UNDER
+# The elements whose children are a row (`eval.equations.INFERRED_MROW_TAGS` and the wrappers it
+# folds into one): a function application can stand between two of their children.
+_ROW_PARENTS = frozenset({"math", "mrow", "msqrt", "mtd", "menclose", "mstyle", "mpadded"})
+
+
+def _name_token(node: ET.Element) -> bool:
+    """Is `node` a name written as an operator (`\\min`, `\\operatorname{rank}`), or a script
+    or limit on one (`\\max_x`)?"""
+    if _local(node) in _NAME_SCRIPTS and len(node):
+        node = node[0]
+    return _local(node) == "mo" and _is_name(node)
+
+
+def _applied_to_argument(following: list[ET.Element]) -> bool:
+    """Does an argument start at the first of `following` (spacing skipped)?"""
+    for node in following:
+        tag = _local(node)
+        if tag == "mspace":
+            continue
+        if tag == "mo":
+            return (node.text or "").strip() in _ARGUMENT_OPENERS
+        return tag != "mtext"
+    return False
+
+
+def _mark_function_names(parent: ET.Element) -> None:
+    """A name the markup made an operator, followed by its argument, gets the function
+    application MathML puts there (`<mo>&#x2061;</mo>`), unless the markup has it already.
+    This is how the normal form tells `2\\min(a,b)` (a function) from `5\\,\\mathrm{min}` (a unit:
+    letters, no operator): the speech never reads a marked name as a unit."""
+    if _local(parent) not in _ROW_PARENTS:  # a slot of a fixed number of children has no row
+        return
+    kids = list(parent)
+    out: list[ET.Element] = []
+    for index, kid in enumerate(kids):
+        out.append(kid)
+        following = kids[index + 1 :]
+        if (
+            _name_token(kid)
+            and following
+            and not _is_application(following[0])
+            and _applied_to_argument(following)
+        ):
+            out.append(_application_like(kid))
+    if len(out) != len(kids):
+        parent[:] = out
+
+
+def _is_application(node: ET.Element) -> bool:
+    return _local(node) == "mo" and (node.text or "").strip() == FUNCTION_APPLICATION
+
+
+def _application_like(node: ET.Element) -> ET.Element:
+    mark = ET.Element(_as_operator(node))
+    mark.text = FUNCTION_APPLICATION
+    return mark
+
+
 def _as_identifier(node: ET.Element) -> str:
     return node.tag[: len(node.tag) - len(_local(node))] + "mi"
 
@@ -321,6 +389,8 @@ def normal_form(root: ET.Element) -> None:
     _bake_bold(root)
     for node in list(root.iter()):
         _join_function_names(node)
+    for node in list(root.iter()):
+        _mark_function_names(node)
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":

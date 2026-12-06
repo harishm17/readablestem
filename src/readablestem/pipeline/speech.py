@@ -72,7 +72,7 @@ import defusedxml.ElementTree as DET
 from readablestem.core.mathml_intent import ALLOWED_INTENTS
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import normalize
+from readablestem.eval.equations import APPLIED, normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
 from readablestem.pipeline.speech_units import unit_words
@@ -89,7 +89,11 @@ MAX_DEPTH = 64
 # 4: a bar before an absolute value in set braces is "such that"; a double bar with a script
 #    (`\\|A\\|_F`) is a norm; bars around a cross of two things that are not numbers keep
 #    "vertical bar".
-SPEECH_VERSION = 4
+# 5: a name of two letters or more that the markup made an operator (`\\operatorname{..}`,
+#    `\\det`, and an `<mo>` of a source) is one name, so a name that is also a unit symbol
+#    (`eV`, `Hz`, `mol`, `Pa`, `rad`) after a number is read as the unit's words, and a name
+#    applied to an argument (`2\\min(a,b)`, marked by the normal form) is never a unit.
+SPEECH_VERSION = 5
 
 
 class SpeechError(ValueError):
@@ -226,7 +230,7 @@ def _parse(mathml: str) -> ET.Element:
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
     _join_italic_words(root)
-    return normalize(root)
+    return normalize(root, keep_application=True)
 
 
 def _drop_trailing_punctuation(node: ET.Element) -> None:
@@ -1033,7 +1037,10 @@ _UNIT_CHARS = frozenset("/·⋅*()")
 
 def _unit_string(node: ET.Element, *, first: bool) -> str | None:
     """`node` as a piece of a unit string ("kg", "/", "s^2"), or None if it cannot be one.
-    Italic single letters are variables, so only upright letters and text count."""
+    Italic single letters are variables, so only upright letters and text count. A name the
+    markup applied to an argument (`2\\min(a,b)`) is a function, never a unit."""
+    if node.get(APPLIED):
+        return None
     tag, text = node.tag, _text_of(node)
     if tag == "mi":
         upright = node.get("mathvariant") == "normal" or len(text) > 1

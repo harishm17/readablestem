@@ -162,6 +162,13 @@ WORD_OPERATORS = frozenset(
 )
 
 
+# The function application MathML puts after a function name that is applied to an argument
+# (`<mi>max</mi><mo>&#x2061;</mo><mo>(</mo>`). The normal form (`pipeline/mathml_shape`) writes
+# it after every name the markup made an operator (`\min`, `\max`, `\operatorname{..}`), so a
+# reader of the MathML, the speech included, can tell `2\min(a,b)` from `5\,\mathrm{min}`.
+FUNCTION_APPLICATION = "⁡"
+
+
 def is_name_text(text: str) -> bool:
     """Is the text of an `<mo>` a name (see above)?"""
     return text not in WORD_OPERATORS and _NAME_TEXT.fullmatch(text) is not None
