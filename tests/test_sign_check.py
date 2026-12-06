@@ -260,11 +260,12 @@ def test_a_dropped_minus_before_a_chromium_vector_arrow_is_caught():
 
 def test_a_cheap_answer_with_a_minus_before_a_vector_arrow_is_accepted():
     # Review 2026-10-08: the right cheap answer used to be flagged, so it escalated and a
-    # main answer that dropped the minus was accepted. Now the right one is accepted as it is.
+    # main answer that dropped the minus was accepted. Now the right one is not flagged: the main
+    # model reads it once (a lone cheap reading is confirmed) and agrees.
     element = equation_element(display="inline", text="→𝑄= −→𝑎")
-    client = by_model(cheap=out(r"\vec{Q} = -\vec{a}", 0.99), main=out(r"\vec{Q} = \vec{a}"))
+    client = by_model(cheap=out(r"\vec{Q} = -\vec{a}", 0.99), main=out(r"\vec{Q} = -\vec{a}"))
     fix = run(client, element)
-    assert [r.model for r in client.requests] == [CHEAP_MODEL]
+    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert fix.equation is not None and fix.equation.latex == r"\vec{Q} = -\vec{a}"
     # The wrong cheap answer escalates, and the right main answer wins.
