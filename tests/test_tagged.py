@@ -6,6 +6,7 @@ auto-generated one, none)."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pymupdf
@@ -150,10 +151,11 @@ def test_a_tagged_heading_set_with_a_ligature_code_still_matches_the_layout_text
     assert {e.text: e.kind for e in elements}["Our effects"] is Kind.HEADING
 
 
-def _figure_pdf(*, tree: bool = True, listed: bool = True) -> bytes:
+def _figure_pdf(*, tree: bool = True, listed: bool = True, marked: bool = True) -> bytes:
     """A tagged page: a paragraph, a Figure holding three thin rules and the character x, a
-    paragraph. `tree=False` leaves the content marked but the structure tree out; `listed=False`
-    leaves the Figure out of its parent's kids, so the file's tree and the page disagree."""
+    paragraph. `tree=False` leaves the content marked but the structure tree out; `marked=False`
+    leaves the marks out too (a file that states nothing); `listed=False` leaves the Figure out
+    of its parent's kids, so the file's tree and the page disagree."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), "Before")
@@ -164,6 +166,8 @@ def _figure_pdf(*, tree: bool = True, listed: bool = True) -> bytes:
         f"100 580 20 0.6 re f BT /{font} 11 Tf 130 600 Td (x) Tj ET EMC\n"
         f"/P << /MCID 2 >> BDC BT /{font} 11 Tf 72 540 Td (After the figure) Tj ET EMC\n"
     )
+    if not marked:
+        stream = re.sub(r"/\w+ << /MCID \d >> BDC |EMC", "", stream)
     doc.update_stream(page.get_contents()[0], stream.encode())
     if tree:
         root, top, first, figure, last, parents = (doc.get_new_xref() for _ in range(6))
@@ -197,23 +201,160 @@ def test_the_figure_the_file_states_is_a_group_of_its_own_drawings_and_character
     statement = stated.read_page(page)
     assert (statement.level, statement.why) == (stated.TREE, "")
     figure = next(g for g in statement.groups if g.standard == "Figure")
-    assert figure.paths == (0, 1, 2)  # indices into the page's get_cdrawings()
-    assert [statement.chars[i][1] for i in figure.chars] == ["x"]
+    assert len(figure.paths) == 3 and _text(statement, figure) == "x"
     assert figure.figure is not None
     assert (figure.figure.alt, figure.figure.placement) == ("A neutral formula", "Block")
-    # the paragraphs around it hold the other characters, not the figure's
-    assert not {*figure.chars} & {i for g in statement.groups if g is not figure for i in g.chars}
+    # the paragraphs around it hold the other characters and none of the figure's drawings
+    others = [g for g in statement.groups if g is not figure]
+    assert not {*figure.chars} & {i for g in others for i in g.chars}
+    assert not {*figure.paths} & {i for g in others for i in g.paths}
     assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A neutral formula")]
 
-    # the same content without its tree: the order level, one run of the three drawings
-    bare = stated.read_page(pymupdf.open(stream=_figure_pdf(tree=False))[0])
+    # the same content without its tree: the marks still say where the figure is
+    marks = stated.read_page(pymupdf.open(stream=_figure_pdf(tree=False))[0])
+    assert (marks.level, marks.why) == (stated.MARKED, stated.NO_TREE)
+    mark = next(g for g in marks.groups if g.standard == "Figure")
+    assert len(mark.paths) == 3 and _text(marks, mark) == "x"
+
+    # and without the marks: one run of the drawings in the file's order
+    bare = stated.read_page(pymupdf.open(stream=_figure_pdf(tree=False, marked=False))[0])
     assert (bare.level, bare.why) == (stated.ORDER, stated.NO_TREE)
-    assert [g.paths for g in bare.groups] == [(0, 1, 2)]
+    assert [len(g.paths) for g in bare.groups] == [3]
 
     # a tree that leaves out an element the page paints fails conservation, and says why
     torn = stated.read_page(pymupdf.open(stream=_figure_pdf(listed=False))[0])
-    assert (torn.level, torn.why) == (stated.ORDER, stated.TREE_MISMATCH)
-    assert [g.paths for g in torn.groups] == [(0, 1, 2)]
+    assert (torn.level, torn.why) == (stated.MARKED, stated.TREE_MISMATCH)
+
+
+def _text(statement, group) -> str:
+    return "".join(statement.chars[i][1] for i in group.chars)
+
+
+def _marked_page(
+    content,
+    kids: list[tuple[str, int, str]],
+    *,
+    depth: int = 0,
+    resolves: bool = True,
+    unlisted: tuple[int, ...] = (),
+    above: str = "Div",
+) -> pymupdf.Page:
+    """One page whose content stream is `content(font)`; `kids` are the (type, MCID, alt text)
+    elements of one Document element, in order, which sits `depth` levels below the tree's root.
+    With `resolves=False` the number tree gives the page nothing; the `unlisted` kids (by MCID)
+    are in the number tree but not in their parent's `/K`; the `depth` elements above are of type
+    `above`. Nothing else is in the file."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "x")
+    font = next(iter(page.get_fonts()))[4]
+    doc.update_stream(page.get_contents()[0], content(font).encode())
+    root, top, parents = (doc.get_new_xref() for _ in range(3))
+    levels = [doc.get_new_xref() for _ in range(depth)]
+    for i, div in enumerate(levels):
+        up = root if i == 0 else levels[i - 1]
+        down = levels[i + 1] if i + 1 < depth else top
+        doc.update_object(div, f"<< /Type /StructElem /S /{above} /P {up} 0 R /K [{down} 0 R] >>")
+    made, listed = [], []
+    for kind, mcid, alt in kids:
+        element = doc.get_new_xref()
+        alt_entry = f" /Alt ({alt})" if alt else ""
+        doc.update_object(
+            element,
+            f"<< /Type /StructElem /S /{kind} /P {top} 0 R /Pg {page.xref} 0 R /K {mcid}"
+            f"{alt_entry} >>",
+        )
+        made.append(f"{element} 0 R")
+        if mcid not in unlisted:
+            listed.append(f"{element} 0 R")
+    doc.update_object(
+        top,
+        f"<< /Type /StructElem /S /Document /P {levels[-1] if levels else root} 0 R "
+        f"/K [{' '.join(listed)}] >>",
+    )
+    entry = f"0 [{' '.join(made)}]" if resolves else ""
+    doc.update_object(parents, f"<< /Nums [{entry}] >>")
+    first = levels[0] if levels else top
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {first} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return pymupdf.open(stream=doc.tobytes())[0]
+
+
+def test_what_is_painted_after_an_element_is_not_the_elements_unless_it_is_marked_as_its_own():
+    # A figure without alt text, then an artifact (a footer rule and a page number), between
+    # two paragraphs: the figure and the first paragraph keep only what their own content paints.
+    def content(f):
+        return (
+            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
+            "/Figure << /MCID 1 >> BDC 0 g 100 600 20 0.6 re f EMC\n"
+            f"/Artifact BMC BT /{f} 11 Tf 300 50 Td (77) Tj ET 50 50 400 0.5 re f EMC\n"
+            f"/P << /MCID 2 >> BDC BT /{f} 11 Tf 72 500 Td (BBBB) Tj ET EMC\n"
+        )
+
+    statement = stated.read_page(
+        _marked_page(content, [("P", 0, ""), ("Figure", 1, ""), ("P", 2, "")])
+    )
+    assert (statement.level, statement.why) == (stated.TREE, "")
+    figure = next(g for g in statement.groups if g.standard == "Figure")
+    assert len(figure.paths) == 1 and figure.chars == ()
+    assert [_text(statement, g) for g in statement.groups if g.standard == "P"] == ["AAAA", "BBBB"]
+
+
+def test_an_artifact_that_is_given_an_mcid_is_still_an_artifact():
+    # Some producers number their artifacts and give them an element of type Artifact that the
+    # tree does not list under its parent.
+    def content(f):
+        return (
+            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
+            f"/Artifact << /MCID 1 >> BDC BT /{f} 11 Tf 300 50 Td (77) Tj ET EMC\n"
+            f"/P << /MCID 2 >> BDC BT /{f} 11 Tf 72 500 Td (BBBB) Tj ET EMC\n"
+        )
+
+    statement = stated.read_page(
+        _marked_page(content, [("P", 0, ""), ("Artifact", 1, ""), ("P", 2, "")], unlisted=(1,))
+    )
+    assert (statement.level, statement.why) == (stated.TREE, "")
+    assert [_text(statement, g) for g in statement.groups if g.standard == "P"] == ["AAAA", "BBBB"]
+    assert len(statement.artifact.chars) == 2
+
+
+def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree():
+    # A type that is neither standard nor in the RoleMap is one MuPDF does not report, so the
+    # chains it gives for the elements below it are one level short of the tree's.
+    def content(f):
+        return (
+            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
+            f"/Figure << /MCID 1 >> BDC 0 g 100 600 20 0.6 re f EMC\n"
+        )
+
+    page = _marked_page(
+        content, [("P", 0, ""), ("Figure", 1, "A neutral figure")], depth=1, above="Lbody"
+    )
+    statement = stated.read_page(page)
+    assert (statement.level, statement.why) == (stated.TREE, "")
+    assert [f.alt for f in stated.figures(page)] == ["A neutral figure"]
+    assert [_text(statement, g) for g in statement.groups if g.standard == "P"] == ["AAAA"]
+
+
+def test_text_after_text_that_also_clips_is_in_its_own_element():
+    # Render mode 4 paints and clips. The characters after it were counted one call late
+    # and went to the element before theirs.
+    def content(f):
+        return (
+            f"/P << /MCID 0 >> BDC q BT 4 Tr /{f} 11 Tf 72 700 Td (AAAA) Tj ET Q EMC\n"
+            f"/H1 << /MCID 1 >> BDC BT /{f} 11 Tf 72 500 Td (BBBB) Tj ET EMC\n"
+            f"/H2 << /MCID 2 >> BDC BT /{f} 11 Tf 72 400 Td (DDDD) Tj ET EMC\n"
+        )
+
+    statement = stated.read_page(
+        _marked_page(content, [("P", 0, ""), ("H1", 1, ""), ("H2", 2, "")])
+    )
+    assert (statement.level, statement.why) == (stated.TREE, "")
+    texts = {g.standard: _text(statement, g) for g in statement.groups if g.chars}
+    assert (texts["H1"], texts["H2"]) == ("BBBB", "DDDD")
+    assert set(texts["P"]) == {"A"}  # the text layer reads the clipping text again: still the P's
 
 
 # ----------------------------------------------------------------- the figure step
