@@ -553,6 +553,18 @@ def _rewrite_bold_letters(latex: str) -> str:
     return sub_outside_text(_BOLD_LETTER, r"\1\\mathbf{\2}", latex)
 
 
+# latex2mathml writes `\mathrm{h}` (one letter in braces) as a plain `<mi>h</mi>`: the upright
+# style is lost, and an upright `h` (hours), `s`, `m` or `d` is then an italic variable. Without
+# the braces it keeps `mathvariant="normal"`, so the letter gets a group of its own
+# (`\mathrm{h}e` is not `\mathrm he`).
+_UPRIGHT_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\mathrm\s*\{\s*([A-Za-z])\s*\}")
+
+
+def _rewrite_upright_letters(latex: str) -> str:
+    r"""`\mathrm{h}` -> `{\mathrm h}` for one letter, outside text, so it stays upright."""
+    return sub_outside_text(_UPRIGHT_LETTER, r"\1{\\mathrm \2}", latex)
+
+
 def rewrite_alignment_environments(latex: str) -> str:
     r"""`aligned`/`align`/`align*`/`split`/`gathered` -> `\begin{array}{rl...}`.
 
@@ -680,7 +692,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         marked, names = mark_names(_rewrite_operator_names(latex))
         source = _escape_raw_text(
             group_delimited_scripts(
-                rewrite_alignment_environments(fill_empty_last_cells(_rewrite_bold_letters(marked)))
+                rewrite_alignment_environments(
+                    fill_empty_last_cells(_rewrite_upright_letters(_rewrite_bold_letters(marked)))
+                )
             )
         )
         raw = _latex2mathml_convert(source, display=display)

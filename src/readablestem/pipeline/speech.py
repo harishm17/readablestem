@@ -78,7 +78,7 @@ from readablestem.core.tex_functions import (
     TEX_LIMIT_FUNCTIONS,
 )
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import APPLIED, normalize
+from readablestem.eval.equations import APPLIED, SPACED, normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.mathml_shape import mark_function_names
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
@@ -250,7 +250,7 @@ def _parse(mathml: str) -> ET.Element:
     # rule the normal form writes into the MathML (`mathml_shape.applies_to_argument`): stored
     # MathML, a table's, Listen's and a book's have no function application until it is asked.
     mark_function_names(root)
-    return normalize(root, keep_application=True)
+    return normalize(root, for_speech=True)
 
 
 def _drop_trailing_punctuation(node: ET.Element) -> None:
@@ -1084,12 +1084,13 @@ def _unit_string(node: ET.Element, *, first: bool) -> str | None:
     if node.get(APPLIED):
         return None
     tag, text = node.tag, _text_of(node)
+    gap = " " if node.get(SPACED) else ""  # a space after a unit is a product ("kg m")
     if tag == "mi":
         upright = node.get("mathvariant") == "normal" or len(text) > 1
-        return text if upright and text.replace("°", "").isalpha() else None
+        return text + gap if upright and text.replace("°", "").isalpha() else None
     if tag == "mtext":
         allowed = all(ch.isalpha() or ch in _UNIT_CHARS or ch in "° -−" for ch in text)
-        return text if text and allowed else None
+        return text + gap if text and allowed else None
     if tag == "mo":
         return text if text in _UNIT_CHARS and not (first and text != "(") else None
     if tag == "msup" and len(node) == 2:
@@ -1172,15 +1173,20 @@ def _degrees(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
 
 
 def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
-    """In a row that is chemistry, a unit after a decimal number ("0.0592 V": V is also
-    vanadium, C carbon, K potassium) is a unit when it is not the start of a formula: a
-    species symbol, a count or a charge follows it. A whole number stays a coefficient
-    ("2 K")."""
+    """In a row that is chemistry, a unit after a number is a unit when the row is not chemistry
+    without it. After a decimal number ("0.0592 V": V is also vanadium, C carbon, K potassium)
+    it is a unit when it is not the start of a formula: a species symbol, a count or a charge
+    follows it. After a whole number the unit's own letters are not the evidence: "2 Pa", "2 eV"
+    are units, "2 K + 2 H2O" stays a coefficient because the rest of the row is chemistry."""
     count = _after_number(kids[i - 1]) if i > 0 else None
-    if count is None or "." not in count:
+    if count is None:
         return None
     found = _unit_run(kids, i, count)
-    if found is None or found[1] != 1:
+    if found is None:
+        return None
+    if "." not in count:
+        return None if _chem_row(kids[:i] + kids[i + found[1] :]) else found
+    if found[1] != 1:
         return None
     if len(speech_chem.formula_symbols(kids[i]) or []) > 1:
         return None  # "GeV" also parses as two element symbols: left to read as it is today
@@ -1532,6 +1538,8 @@ def _speak_children(node: ET.Element) -> list[str]:
         found = _fenced_table(kids, i) or _nuclide(kids, i) or _degrees(kids, i)
         if found is None and chemistry:
             found = _measured_unit(kids, i)
+        if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
+            found = _speak(kids[i]), 1  # the number of a measurement is not a coefficient
         if found is None and chemistry:
             found = speech_chem.read_at(kids, i, _speak)
         if found is None and i > 0:

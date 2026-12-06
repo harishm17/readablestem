@@ -66,9 +66,12 @@ DROP_TAGS = {"annotation", "annotation-xml", "mspace", "mphantom", "maligngroup"
 KEEP_ATTRS = {"mathvariant", "linethickness", "notation", "rowspan", "columnspan"}
 INVISIBLE_OPERATORS = {FUNCTION_APPLICATION, "\u2062", "\u2063", "\u2064"}  # app, times, sep, plus
 # Set on the token (or script) a function application followed, when `normalize` is asked to
-# keep it (`keep_application`): the speech reads it, so a name applied to an argument is not
+# keep it (`for_speech`): the speech reads it, so a name applied to an argument is not
 # read as a unit.
 APPLIED = "applied"
+# Set, under `for_speech`, on the token a thin or wider space (`\,`, `\quad`) follows:
+# between two units it is a product ("kg m").
+SPACED = "spaced"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -269,13 +272,28 @@ def _mark_applied(node: ET.Element) -> None:
     node.set(APPLIED, "true")
 
 
+def _is_space(elem: ET.Element) -> bool:
+    """An `mspace` with a positive width (a negative one pulls two tokens together)."""
+    if elem.tag != "mspace":
+        return False
+    width = (elem.get("width") or "").strip()
+    match = re.match(r"-?\d*\.?\d+", width)
+    return bool(match) and not width.startswith("-") and float(match.group()) > 0
+
+
+def _mark_spaced(node: ET.Element) -> None:
+    while node.tag == "mrow" and len(node) and not node.attrib:
+        node = node[-1]
+    node.set(SPACED, "true")
+
+
 def _normalize_node(
-    elem: ET.Element, inherited_variant: str | None = None, keep_application: bool = False
+    elem: ET.Element, inherited_variant: str | None = None, for_speech: bool = False
 ) -> ET.Element | None:
     """Return a normalised copy of `elem`, or None when it should be dropped.
 
     `inherited_variant` is the nearest ancestor's `mathvariant` (e.g. from `mstyle`).
-    `keep_application`: a function application is dropped like every invisible operator, but
+    `for_speech`: a function application is dropped like every invisible operator, but
     the sibling before it is marked `APPLIED`.
     """
     tag = elem.tag
@@ -284,12 +302,12 @@ def _normalize_node(
     if tag == "semantics":
         for child in elem:
             if child.tag not in {"annotation", "annotation-xml"}:
-                return _normalize_node(child, inherited_variant, keep_application)
+                return _normalize_node(child, inherited_variant, for_speech)
         return None
     if tag == "mfenced":
-        return _normalize_node(_fenced_to_mrow(elem), inherited_variant, keep_application)
+        return _normalize_node(_fenced_to_mrow(elem), inherited_variant, for_speech)
     if tag == "mmultiscripts" and len(elem):
-        return _normalize_node(_multiscripts_to_row(elem), inherited_variant, keep_application)
+        return _normalize_node(_multiscripts_to_row(elem), inherited_variant, for_speech)
 
     attrs = _normalize_attrs(elem)
 
@@ -328,11 +346,13 @@ def _normalize_node(
 
     children: list[ET.Element] = []
     for child in elem:
-        kept = _normalize_node(child, inherited_variant, keep_application)
+        kept = _normalize_node(child, inherited_variant, for_speech)
         if kept is not None:
             children.append(kept)
-        elif keep_application and children and _is_application(child):
+        elif for_speech and children and _is_application(child):
             _mark_applied(children[-1])
+        elif for_speech and children and _is_space(child):
+            _mark_spaced(children[-1])
 
     if tag in INFERRED_MROW_TAGS:
         flat: list[ET.Element] = []
@@ -382,12 +402,12 @@ def _apply_lenient(root: ET.Element) -> None:
 
 
 def normalize(
-    source: str | ET.Element, *, lenient: bool = False, keep_application: bool = False
+    source: str | ET.Element, *, lenient: bool = False, for_speech: bool = False
 ) -> ET.Element:
     """Return a normalised MathML tree rooted at <math> (see module docstring).
-    `keep_application` marks the token a function application follows (`APPLIED`); the scores
+    `for_speech` marks the token a function application follows (`APPLIED`); the scores
     never set it, so the application changes no comparison."""
-    root = _normalize_node(parse_mathml(source), None, keep_application)
+    root = _normalize_node(parse_mathml(source), None, for_speech)
     if root is None:  # pragma: no cover - parse_mathml always returns <math>
         root = ET.Element("math")
     if lenient:

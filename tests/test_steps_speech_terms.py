@@ -133,6 +133,13 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"25\,\text{°C}", "25 degrees Celsius"),
         (r"30^\circ", "30 degrees"),
         (r"\frac{150\ \text{km}}{3\ \text{h}}", "150 kilometers over 3 hours"),
+        # upright single letters (kept upright by the converter), and letters chemistry also uses
+        (r"2\,\mathrm{h}", "2 hours"),
+        (r"2\,\mathrm{s}", "2 seconds"),
+        (r"2\,\mathrm{Pa}", "2 pascals"),
+        (r"2\,\mathrm{eV}", "2 electron volts"),
+        # a space between two units is a product
+        (r"2\,\mathrm{kg\,m/s^2}", "2 kilogram meters per second squared"),
         # not units: a variable, a differential, an ambiguous division, a word
         (r"2 m", "2 m"),
         (r"2x", "2 x"),
