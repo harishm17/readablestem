@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -130,11 +131,17 @@ def _drop_gone_annotations(doc: pymupdf.Document, steps: int) -> None:
     root = m.pdf_dict_get(
         m.pdf_dict_get(m.pdf_trailer(pdf), m.PDF_ENUM_NAME_Root), m.PDF_ENUM_NAME_StructTreeRoot
     )
-    on_pages = {
-        int(m.pdf_to_num(annot))
-        for number in range(doc.page_count)
-        for annot in _annots_of(m, m.pdf_lookup_page_obj(pdf, number))
-    }
+    spent = [steps]
+
+    def step(n: int) -> None:
+        spent[0] += n
+        if spent[0] > MAX_STEPS:
+            raise _TooMuch
+
+    on_pages = _annotations_of(
+        m, [m.pdf_lookup_page_obj(pdf, number) for number in range(doc.page_count)], step
+    )
+    steps = spent[0]
     seen: set[int] = set()
     stack = [root]
     while stack:
@@ -154,7 +161,7 @@ def _drop_gone_annotations(doc: pymupdf.Document, steps: int) -> None:
                 if _is_element_object(m, kid):
                     _visit(m, kid, seen, stack)
             if len(kept) < count:
-                m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, array_of(m, pdf, kept))
+                put_array(m, pdf, element, m.PDF_ENUM_NAME_K, kept)
         elif _gone(m, raw, on_pages):
             m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, m.pdf_new_array(pdf, 0))
         elif _is_element_object(m, raw):
@@ -170,6 +177,19 @@ def array_of(m: Any, pdf: Any, items: list[Any]) -> Any:
         number = int(m.pdf_to_num(item))
         m.pdf_array_push(array, m.pdf_new_indirect(pdf, number, 0) if number else item)
     return array
+
+
+def put_array(m: Any, pdf: Any, owner: Any, key: Any, items: list[Any]) -> None:
+    """`owner[key]` becomes an array of `items` (`array_of`). Where the key's value is an object
+    of its own (an `/Annots` or a `/K` that other dictionaries may share), that object is
+    rewritten in place, so every holder of it reads the new array: a new array put only into
+    `owner` would leave the others with the old one, whose entries the cut has deleted."""
+    array = array_of(m, pdf, items)
+    current = m.pdf_dict_get(owner, key)
+    if m.pdf_is_indirect(current):
+        m.pdf_update_object(pdf, int(m.pdf_to_num(current)), array)
+    else:
+        m.pdf_dict_put(owner, key, array)
 
 
 def _visit(m: Any, element: Any, seen: set[int], stack: list[Any]) -> None:
@@ -431,9 +451,7 @@ class _Cutter:
     def run(self) -> int:
         """Prune; return how many kept pages resolve. Raises `_TooMuch`."""
         m = self.m
-        self.annots = {
-            int(m.pdf_to_num(a)) for page in self.page_objects for a in _annots_of(m, page)
-        }
+        self.annots = _annotations_of(m, self.page_objects, self._step)
         keys = self._keys()
         values: dict[int, Any] = {}
         for key in keys:
@@ -487,12 +505,25 @@ class _Cutter:
         return self._ref(value)
 
 
-def _annots_of(m: Any, page: Any) -> list[Any]:
-    annots = m.pdf_dict_get(page, m.PDF_ENUM_NAME_Annots)
-    if not m.pdf_is_array(annots):
-        return []
-    return [
-        a
-        for a in (m.pdf_array_get(annots, i) for i in range(m.pdf_array_len(annots)))
-        if m.pdf_is_dict(a)
-    ]
+def _annotations_of(m: Any, pages: list[Any], step: Callable[[int], None]) -> set[int]:
+    """The object numbers of the annotations on `pages`. `step(n)` is called with the length of
+    each array before it is read (and raises where the work is over its bound); an `/Annots`
+    that is an object of its own and is the array of several pages is read once."""
+    found: set[int] = set()
+    read: set[int] = set()
+    for page in pages:
+        annots = m.pdf_dict_get(page, m.PDF_ENUM_NAME_Annots)
+        if not m.pdf_is_array(annots):
+            continue
+        number = int(m.pdf_to_num(annots))
+        if number:
+            if number in read:
+                continue
+            read.add(number)
+        count = int(m.pdf_array_len(annots))
+        step(count)
+        for i in range(count):
+            annot = m.pdf_array_get(annots, i)
+            if m.pdf_is_dict(annot):
+                found.add(int(m.pdf_to_num(annot)))
+    return found

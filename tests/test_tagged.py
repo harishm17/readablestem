@@ -16,7 +16,7 @@ import pytest
 
 from readablestem.core.types import Kind, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import figure_step, source_facts, tagged, text_pass
+from readablestem.pipeline import figure_step, page_links, source_facts, tagged, text_pass
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
@@ -534,6 +534,36 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     assert source_facts.measure(part, pages=[0, 1], elements=[], fixes=[]).links == 8000
     assert len(text_pass.read_pdf(part, [0, 1]).links[0]) == 8000
     assert time.monotonic() - start < 2
+    # an /Annots that is an object of its own is the array of every page that names it: the cut
+    # rewrites it once, so each kept page keeps the links to kept pages and none holds a null for
+    # one it took out, and thousands of entries are not read again for each page
+    share = pymupdf.open()
+    for number in range(21):
+        share.new_page().insert_text((72, 72), f"page {number}")
+    away = share.get_new_xref()
+    share.update_object(
+        away,
+        f"<< /Type /Annot /Subtype /Link /Rect [72 80 90 90] /Border [0 0 0] "
+        f"/Dest [{share[20].xref} 0 R /Fit] >>",
+    )
+    near = share.get_new_xref()
+    share.update_object(
+        near,
+        f"<< /Type /Annot /Subtype /Link /Rect [72 100 90 110] /Border [0 0 0] "
+        f"/Dest [{share[1].xref} 0 R /Fit] >>",
+    )
+    array = share.get_new_xref()
+    share.update_object(array, f"[{' '.join(f'{away} 0 R {near} 0 R' for _ in range(10_000))}]")
+    for number in range(20):
+        share.xref_set_key(share[number].xref, "Annots", f"{array} 0 R")
+    start = time.monotonic()
+    shared = pymupdf.open(stream=pdf_probe.extract(share.tobytes(), list(range(20))))
+    assert time.monotonic() - start < 2
+    for page in shared:
+        kind, value = shared.xref_get_key(page.xref, "Annots")
+        assert kind == "xref"
+        assert "null" not in shared.xref_object(int(value.split()[0]))
+    assert [len(page_links.links_of(page)) for page in (shared[0], shared[19])] == [10_000] * 2
 
 
 def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():

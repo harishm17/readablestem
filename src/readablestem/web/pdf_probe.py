@@ -589,7 +589,11 @@ def _drop_outside_links(doc: pymupdf.Document, pages: list[int]) -> None:
     `/Annots` and taken out of it in one pass: `Page.get_links` finds each link's object number
     by listing the page's annotations again, and `Page.delete_link` moves the rest of the array
     and reads the links again, so a page of 2,000 links took 5 s and one of 8,000 would take
-    the whole time an upload's cut may have."""
+    the whole time an upload's cut may have. An `/Annots` that is an object of its own may be
+    the array of many pages: it is read and rewritten once, in place (`tagged_cut.put_array`),
+    and each annotation's destination is looked at once however many times it is listed, so
+    the work is that of the distinct entries (about 3 us each), not of the pages times the
+    entries (50 pages of one array of 100,000 entries took 44 s)."""
     import pymupdf
 
     m = pymupdf.mupdf
@@ -597,30 +601,40 @@ def _drop_outside_links(doc: pymupdf.Document, pages: list[int]) -> None:
     keep = {doc.page_xref(n) for n in pages}
     index = {doc.page_xref(n): n for n in range(doc.page_count)}
     names: dict[str, dict] | None = None  # the named destinations, read where a link names one
+    done: set[int] = set()  # the `/Annots` objects already cut
+    outside: dict[int, bool] = {}  # annotation number -> its destination is a page not kept
     for number in pages:
         page = m.pdf_lookup_page_obj(pdf, number)
         annots = m.pdf_dict_get(page, m.PDF_ENUM_NAME_Annots)
         if not m.pdf_is_array(annots):
             continue
+        shared = int(m.pdf_to_num(annots))  # 0 where the array is written into the page
+        if shared in done:
+            continue
+        if shared:
+            done.add(shared)
         entries = [m.pdf_array_get(annots, i) for i in range(m.pdf_array_len(annots))]
         gone: set[int] = set()
         for annot in entries:
             if not m.pdf_is_dict(annot) or int(m.pdf_to_num(annot)) == 0:
                 continue
-            dest = _goto_dest(m, annot)
-            target = -1
-            if m.pdf_is_array(dest):
-                target = int(m.pdf_to_num(m.pdf_array_get(dest, 0)))
-            elif m.pdf_is_name(dest) or m.pdf_is_string(dest):
-                if names is None:
-                    names = _named_destinations(doc)
-                found = names.get(m.pdf_to_text_string(dest))
-                target = doc.page_xref(found["page"]) if found and found["page"] >= 0 else -1
-            if target in index and target not in keep:
-                gone.add(int(m.pdf_to_num(annot)))
+            numbered = int(m.pdf_to_num(annot))
+            if numbered not in outside:
+                dest = _goto_dest(m, annot)
+                target = -1
+                if m.pdf_is_array(dest):
+                    target = int(m.pdf_to_num(m.pdf_array_get(dest, 0)))
+                elif m.pdf_is_name(dest) or m.pdf_is_string(dest):
+                    if names is None:
+                        names = _named_destinations(doc)
+                    found = names.get(m.pdf_to_text_string(dest))
+                    target = doc.page_xref(found["page"]) if found and found["page"] >= 0 else -1
+                outside[numbered] = target in index and target not in keep
+            if outside[numbered]:
+                gone.add(numbered)
         if gone:
             kept = [a for a in entries if int(m.pdf_to_num(a)) not in gone]
-            m.pdf_dict_put(page, m.PDF_ENUM_NAME_Annots, tagged_cut.array_of(m, pdf, kept))
+            tagged_cut.put_array(m, pdf, page, m.PDF_ENUM_NAME_Annots, kept)
             for xref in gone:
                 m.pdf_delete_object(pdf, xref)
 
