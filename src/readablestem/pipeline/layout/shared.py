@@ -716,6 +716,15 @@ class _Inline:
     # order of the row: `text` is made from them, and `outlines.edge_marks` takes a bracket that
     # is the sentence's off an edge of them as it does off a picture's.
     typed: tuple[_Char, ...] = ()
+    # The typed characters of the halves of a formula that wrapped from one row to the next
+    # (`blocks._wrapped_inline`): the element holds them (`Element.owned_glyphs`) but the outline
+    # decode does not read them, so a joined formula decodes as it always did.
+    wrapped: tuple[_Char, ...] = ()
+
+    @property
+    def own(self) -> tuple[_Char, ...]:
+        """The characters of the element made from this formula (`Element.owned_glyphs`)."""
+        return self.typed + self.wrapped
 
 
 CHEM_WORD_GAP = 0.25  # x glyph size: a wider gap between two glyphs of a row ends a word
@@ -883,6 +892,7 @@ class _Figure:
     # or a raised run.
     caption_pieces: list[str | _Inline] | None = None
     caption_size: float | None = None
+    caption_chars: tuple[_Char, ...] = ()  # the characters of the caption block it took
     xref: int = 0  # the image of a figure that is one raster image (0: inline, or several)
     flat_scripts: bool = False  # its caption has raised or lowered text, written flat
     equation: bool = False  # a picture of an equation (`_equation_pictures`)
@@ -1019,6 +1029,9 @@ class _Block:
     joined: bool = False
     # Display equations drawn as pictures: the pictures the element is made from.
     pictures: tuple[_Figure, ...] = ()
+    # The characters this block holds that are in none of its rows (`ownership`): a display
+    # equation's number, the lines a table claimed, the labels and the caption of a figure.
+    taken: tuple[_Char, ...] = ()
 
 
 def _lead_end(row: _Row) -> tuple[int, Callable[[_Char], bool]] | None:

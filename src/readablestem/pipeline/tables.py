@@ -402,6 +402,9 @@ class PageTable:
     # Cells whose whole content layout read as one formula from its glyphs, by (row, col)
     # (`layout._cell_maths`); each value is layout's inline-equation record of the cell.
     cell_maths: dict[tuple[int, int], Any] = field(default_factory=dict)
+    # The characters of the lines it claimed (layout's `_Char`s, in the order of `lines`): what the
+    # table element holds (`layout.ownership`). Set by `layout._claim_tables`.
+    claimed: list[Any] = field(default_factory=list)
 
 
 # ============================================================================ the detector

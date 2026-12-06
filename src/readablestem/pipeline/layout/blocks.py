@@ -2853,6 +2853,7 @@ def _equation_block(
         regular=_regular_letters(ink),
         page_latex=region.latex if region is not None else None,
         page_status=region.page_pass if region is not None else None,
+        taken=tuple(c for r in labels for c in r.chars),
     )
 
 
@@ -3547,18 +3548,29 @@ def _strip_teacher_tags(pieces: list[str | _Inline]) -> list[str | _Inline]:
     return [stripped, *rest] if stripped else rest
 
 
-def _leave_out_teacher_tags(source: say_once.PageSource, block: _Block) -> None:
-    """Tell the say-once measure which words `_strip_teacher_tags` took off the start of
-    `block`: the tags are no words of the lesson, so no element says them."""
+def _teacher_tag_chars(block: _Block) -> list[_Char]:
+    """The characters `_strip_teacher_tags` took off the start of `block` (none when it took
+    none): the tags are no words of the lesson, so no element says them."""
     if not block.rows or not isinstance(block.pieces[0] if block.pieces else None, str):
-        return
+        return []
     chars = block.rows[0].chars[(block.marker.end if block.marker is not None else 0) :]
     found = _TEACHER_TAGS.match("".join(c.c for c in chars))
     if found and not _TEACHER_TAGS.match(str(block.pieces[0])):
-        source.leave_out_at(
-            "teacher_tag",
-            [(c.x0, c.y0, c.x1, c.y1) for c in chars[: found.end()] if not c.blank],
-        )
+        return [c for c in chars[: found.end()] if not c.blank]
+    return []
+
+
+def _leave_out_teacher_tags(source: say_once.PageSource, block: _Block) -> None:
+    """Tell the say-once measure which words `_strip_teacher_tags` took off the start of
+    `block`."""
+    chars = _teacher_tag_chars(block)
+    if chars:
+        source.leave_out_at("teacher_tag", [(c.x0, c.y0, c.x1, c.y1) for c in chars])
+
+
+def _teacher_tag_gids(block: _Block) -> list[int]:
+    """The glyph ids of the characters `_strip_teacher_tags` took off `block`."""
+    return [c.gid for c in _teacher_tag_chars(block)]
 
 
 def _clear_of_punctuation(box: BBox, row: _Row, end: int) -> BBox:
@@ -3659,6 +3671,7 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             None,
             first.page,
             first.pictures + second.pictures,
+            wrapped=first.own + second.own,
         )
     ]
     pieces.extend(row_pieces[start + 1 :])
@@ -3752,6 +3765,7 @@ def _attach_captions(blocks: list[_Block], figures: list[_Figure], *, document: 
         if c_index in used_captions or figures[f_index].caption is not None:
             continue
         figures[f_index].caption = blocks[c_index].text
+        figures[f_index].caption_chars = tuple(c for r in blocks[c_index].rows for c in r.chars)
         # A raised run is written in superscript characters (`Element.caption_marked`, as a
         # table caption's is); `caption` stays the flat text the figure step is sent. A lowered
         # run has no such form: it stays flat, and the notice says so.

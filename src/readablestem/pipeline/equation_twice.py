@@ -63,6 +63,7 @@ from readablestem.core.types import (
     inline_marker,
 )
 from readablestem.pipeline import text_layer_compare
+from readablestem.pipeline.layout import ownership
 
 # The share of the shorter box's height that two boxes of one line share.
 SAME_LINE = 0.5
@@ -410,7 +411,16 @@ def settle(
         # The glyphs kept with the element were read under its own box: they are not the
         # whole formula's, and no check reads them after this step.
         whole = merge.keep.element.model_copy(
-            update={"bbox": merge.bbox, "text": merge.text, "glyphs": None}
+            update={
+                "bbox": merge.bbox,
+                "text": merge.text,
+                "glyphs": None,
+                # the printed characters of the equations it takes in are its own now
+                "owned_glyphs": ownership.union(
+                    merge.keep.element.owned_glyphs,
+                    *(d.element.owned_glyphs for d in merge.dropped),
+                ),
+            }
         )
         by_id[whole.id] = whole
         widened.append(whole)

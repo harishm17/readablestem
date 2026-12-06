@@ -107,6 +107,7 @@ def _claim_tables(
         table.cell_maths = _cell_maths(
             table.grid, [frags[number][i] for i in sorted(table.lines)], document=document
         )
+        table.claimed = [c for i in sorted(table.lines) for c in frags[number][i].chars]
     frags[number] = [f for i, f in enumerate(frags[number]) if i not in lines]
     paths[number] = [p for i, p in enumerate(paths[number]) if i not in drawn]
     if previous and tables.continues(previous[-1], found[0], page.rect.width):
@@ -286,6 +287,7 @@ def _table_blocks(page_tables: Sequence[tables.PageTable]) -> list[_Block]:
                 table=grid,
                 cell_inlines=dict(found.cell_maths),
                 flat_scripts=LOWERED_CELL_REASON in found.reasons,
+                taken=tuple(found.claimed),
             )
         )
     return blocks
@@ -303,12 +305,34 @@ def _term_items(blocks: list[_Block]) -> list[_Block]:
         if block.kind != Kind.TABLE or grid is None or grid.is_data:
             out.append(block)
             continue
+        items = []
         for cell in tables.term_list(grid):
             text = _clean(cell.text)
             if text:
                 bbox = cell.bbox or block.bbox
-                out.append(_Block(Kind.LIST_ITEM, bbox, text=text, pieces=[text]))
+                items.append(_Block(Kind.LIST_ITEM, bbox, text=text, pieces=[text]))
+        # the grid's characters go to the item whose box holds them, else the nearest one
+        owned: list[list[_Char]] = [[] for _ in items]
+        for char in block.taken:
+            if items:
+                owned[_nearest_item(items, char)].append(char)
+        for item, chars in zip(items, owned, strict=True):
+            item.taken = tuple(chars)
+        out.extend(items)
     return out
+
+
+def _nearest_item(items: Sequence[_Block], char: _Char) -> int:
+    """The index of the item whose box holds the centre of `char`, else of the item whose box
+    is nearest to it."""
+    cx, cy = (char.x0 + char.x1) / 2, (char.y0 + char.y1) / 2
+
+    def away(box: BBox) -> float:
+        dx = max(box[0] - cx, 0.0, cx - box[2])
+        dy = max(box[1] - cy, 0.0, cy - box[3])
+        return dx * dx + dy * dy
+
+    return min(range(len(items)), key=lambda i: away(items[i].bbox))
 
 
 KEY_TERMS_HEADING = re.compile(r"\bkey\s+terms?\s*$", re.IGNORECASE)
@@ -339,16 +363,20 @@ def _key_term_lines(blocks: list[_Block]) -> list[_Block]:
         ):
             terms = _term_pieces(block.rows)
             if terms:
-                out.extend(_Block(Kind.LIST_ITEM, box, text=t, pieces=[t]) for box, t in terms)
+                out.extend(
+                    _Block(Kind.LIST_ITEM, box, text=t, pieces=[t], taken=tuple(chars))
+                    for box, t, chars in terms
+                )
                 continue
         out.append(block)
     return out
 
 
-def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str]]:
-    """(box, text) of each piece of the rows' lines, or [] unless they are a line of terms
-    (`_key_term_lines`)."""
-    found: list[tuple[BBox, str]] = []
+def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str, list[_Char]]]:
+    """(box, text, characters) of each piece of the rows' lines, or [] unless they are a line
+    of terms (`_key_term_lines`). The characters are those between the piece's first and last
+    (its words and the blanks among them), so the pieces hold every character of the rows."""
+    found: list[tuple[BBox, str, list[_Char]]] = []
     spread = False
     for row in rows:
         if row.vertical:
@@ -367,5 +395,6 @@ def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str]]:
             text = _clean("".join(c.c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0))
             if not text or len(text.split()) > MAX_TERM_WORDS:
                 return []
-            found.append((_union((c.x0, c.y0, c.x1, c.y1) for c in chars), text))
+            held = [c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0]
+            found.append((_union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
     return found if spread else []

@@ -24,6 +24,7 @@ from readablestem.pipeline.layout.context import _Document, _PageGuard
 from readablestem.pipeline.layout.glyphs import _rounded
 from readablestem.pipeline.layout.lists import _list_levels
 from readablestem.pipeline.layout.notices import _FootnoteMark
+from readablestem.pipeline.layout.ownership import held, hold, release
 from readablestem.pipeline.layout.shared import _Block, _Context, _Inline, _PageBlocks
 
 # On a paragraph (or list item): its text goes on over a page break and the element holds
@@ -191,6 +192,22 @@ def _whole_pieces(block: _Block, *, document: _Document) -> list[str | _Inline]:
     return [*pieces[:kept], *_tidy(pieces[kept:])]
 
 
+def _block_glyphs(block: _Block, page: int) -> dict[int, set[int]]:
+    """The glyphs a block holds, by page: the characters of its rows, those it took that are in
+    no row (`_Block.taken`) and, for a paragraph that goes on over a page break, the rows of its
+    later parts, each on its own page. They are what is left on the page when the block's
+    elements are made: the glyphs of its inline equations are taken off by the caller."""
+    mine: dict[int, set[int]] = {}
+    for row in block.rows:
+        hold(mine, page, row.chars)
+    hold(mine, page, block.taken)
+    for number, part in block.parts:
+        for row in part.rows:
+            hold(mine, number, row.chars)
+        hold(mine, number, part.taken)
+    return mine
+
+
 def _to_elements(
     pages: list[_PageBlocks],
     ctx: _Context,
@@ -255,6 +272,11 @@ def _page_elements(
                 if number == block.term_pieces:
                     # offsets are into the text without the script marks
                     term_length = len(script_marks.strip_marks("".join(parts)))
+            mine = _block_glyphs(block, page.number)
+            if page.number in mine and page.number in document.glyphs:  # (tags its text omits)
+                mine[page.number] -= document.glyphs[page.number].lost.get("teacher_tag", set())
+            for _, inline, _ in children:
+                release(mine, page.number if inline.page is None else inline.page, inline.own)
             joined = "".join(parts)
             plain = script_marks.strip_marks(joined)
             line_ends: list[int] = []
@@ -293,6 +315,7 @@ def _page_elements(
                     script_runs=script_runs,
                     runs=[Run(start=at, end=at + 1, kind="break") for at in line_ends],
                     last_page=block.parts[-1][0] if block.parts else None,
+                    owned_glyphs=held(mine),
                 )
             )
             for child_id, inline, taken in children:
@@ -320,6 +343,9 @@ def _page_elements(
                     parts.append(_text_after(piece, after))
                     after = ""
             caption_marked = " ".join(script_marks.as_characters("".join(parts)).split())
+        mine = _block_glyphs(block, page.number)
+        for _, inline, _ in caption_children:
+            release(mine, page.number, inline.own)
         table = block.table if kind is Kind.TABLE else None
         if table is not None and block.cell_inlines:
             # A cell that is one formula is an inline equation of the table: its id goes
@@ -361,6 +387,7 @@ def _page_elements(
                 page_status=block.page_status if kind == Kind.EQUATION else None,
                 table=table,
                 outline=outlines.decode_of(block.pictures) if block.pictures else None,
+                owned_glyphs=held(mine),
             )
         )
         for child_id, inline, taken in caption_children:
@@ -450,6 +477,8 @@ def _inline_element(
 ) -> Element:
     """The equation element of an inline formula of `parent_id` (a paragraph or a caption);
     `taken`: the marks of its pictures that are the parent's text's (`_sentence_marks_off`)."""
+    own: dict[int, set[int]] = {}
+    hold(own, page, inline.own)
     return Element(
         id=child_id,
         kind=Kind.EQUATION,
@@ -466,4 +495,5 @@ def _inline_element(
         page_latex=inline.page_latex,
         page_status=inline.page_status,
         outline=outlines.decode_of(inline.pictures, taken) if inline.pictures else None,
+        owned_glyphs=held(own),
     )
