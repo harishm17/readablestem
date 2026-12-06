@@ -1,8 +1,9 @@
 r"""Equation scoring: MathML normalisation, exact match and tree-edit-distance similarity.
 
 Ground truth is OpenStax presentation MathML. Predictions are either MathML or LaTeX
-(converted with latex2mathml). Both sides go through the same `normalize()` so that
-differences in markup style do not count as errors, while differences in the maths do.
+(converted by the product's converter, `validate.safe_latex_to_mathml`). Both sides go
+through the same `normalize()` so that differences in markup style do not count as errors,
+while differences in the maths do.
 
 Normalisation (strict, the default):
 1. Drop namespaces, `semantics` wrappers, `annotation`/`annotation-xml`, and
@@ -50,11 +51,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
-from latex2mathml.converter import convert as _latex2mathml_convert
-
 from readablestem.core.mathchars import is_name_text
 from readablestem.eval.ted import Node, tree_edit_distance
-from readablestem.pipeline.operator_names import mark_names, restore_names_in_text
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -144,17 +142,16 @@ def parse_mathml(source: str | ET.Element) -> ET.Element:
 
 
 def latex_to_mathml(latex: str, display: str = "inline") -> str:
-    """Convert LaTeX to presentation MathML with latex2mathml. A name marked with
-    `\\operatorname` is converted as the writer converts it (`pipeline/operator_names`).
-    This is not the writer's converter (`validate.safe_latex_to_mathml`): the authored
-    development gold stores its MathML as this function makes it, under the release's seal,
-    so a prediction is converted the same way. `docs/steps.md` says what differs."""
+    """LaTeX -> MathML by the product's converter (`validate.safe_latex_to_mathml`), so a
+    prediction in LaTeX is scored as the student receives it. Raises `MathMLError` when the
+    product's converter refuses the input. The import is inside the function because
+    `pipeline.speech` imports this module."""
+    from readablestem.pipeline.validate import safe_latex_to_mathml
+
     try:
-        marked, names = mark_names(latex)
-        raw = _latex2mathml_convert(marked, display=display)
-        return restore_names_in_text(raw, names)
-    except Exception as exc:  # latex2mathml raises several exception types
-        raise MathMLError(f"latex2mathml could not convert {latex!r}: {exc}") from exc
+        return safe_latex_to_mathml(latex, display)
+    except Exception as exc:  # LatexConversionError, and a bad `display`
+        raise MathMLError(f"could not convert {latex!r}: {exc}") from exc
 
 
 # ------------------------------------------------------------------ normalisation

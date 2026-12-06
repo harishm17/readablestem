@@ -12,7 +12,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from readablestem.eval import equations_v2 as v2
-from readablestem.eval.equations import EquationScore, score_latex, score_mathml, summarize
+from readablestem.eval.equations import (
+    EquationScore,
+    MathMLError,
+    latex_to_mathml,
+    score_latex,
+    score_mathml,
+    summarize,
+)
 
 UNKNOWN_IDS_SHOWN = 5
 
@@ -38,6 +45,22 @@ def _in_nested_set(file: Path, root: Path) -> bool:
     return False
 
 
+def as_scored(record: dict) -> dict:
+    """The record as the scorers read it. An authored equation's gold is its LaTeX: its stored
+    MathML was made from that LaTeX by an older converter and stays as it is on disk (the
+    manifest and the seal pin its hash), so the MathML is made again from the LaTeX by the
+    product's converter. Any other record (OpenStax MathML, an arXiv paper's equation made by
+    the product's converter) is returned as it is."""
+    if record.get("kind") != "equation" or record.get("source") != "authored":
+        return record
+    if not record.get("latex") or record.get("display") not in ("inline", "block"):
+        return record
+    try:
+        return {**record, "mathml": latex_to_mathml(record["latex"], record["display"])}
+    except MathMLError:
+        raise ValueError(f"{record.get('id')}: the gold LaTeX does not convert") from None
+
+
 def iter_gold_records(path: Path, kind: str | None = None) -> Iterator[dict]:
     """Yield records from one JSONL file or every *.jsonl under a directory.
 
@@ -53,7 +76,7 @@ def iter_gold_records(path: Path, kind: str | None = None) -> Iterator[dict]:
         with file.open(encoding="utf-8") as fh:
             for number, line in enumerate(fh, 1):
                 if line.strip():
-                    record = _load_json_line(file, number, line)
+                    record = as_scored(_load_json_line(file, number, line))
                     if kind is None or record.get("kind") == kind:
                         yield record
 

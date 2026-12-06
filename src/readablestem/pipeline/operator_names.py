@@ -60,7 +60,6 @@ _NAME = re.compile(r"(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 _PREFIX = "qzxjkvwq"
 _PLACEHOLDER = re.compile(f"{_PREFIX}([a-z]+)")
 _MARKED = re.compile(r"\\operatorname\*?\{" + _PREFIX + r"([a-z]+)\}")
-_IN_TEXT = re.compile(f"(<mo(?:\\s[^>]*)?>){_PREFIX}([a-z]+)(</mo>)")
 
 
 class NamesLostError(ValueError):
@@ -183,22 +182,3 @@ def _no_placeholder_left(root: ET.Element) -> None:
     for elem in root.iter():
         if _PREFIX in (elem.text or "") + (elem.tail or "") + "".join(elem.attrib.values()):
             raise NamesLostError("a placeholder is left in the output")
-
-
-def restore_names_in_text(mathml: str, names: list[str]) -> str:
-    """The same for converted MathML that is still text (the scorers' converter). A name is
-    letters, digits and hyphens, so it needs no escaping. Raises `NamesLostError` unless each
-    name came back once into an `mo` and no placeholder is left."""
-    seen: list[int] = []
-
-    def put(match: re.Match[str]) -> str:
-        index = _index(match.group(2))
-        if index >= len(names):
-            return match.group(0)
-        seen.append(index)
-        return f"{match.group(1)}{names[index]}{match.group(3)}"
-
-    restored = _IN_TEXT.sub(put, mathml)
-    if sorted(seen) != list(range(len(names))) or _PREFIX in restored:
-        raise NamesLostError("a marked name was not written back")
-    return restored
