@@ -27,6 +27,7 @@ import readablestem
 from readablestem.core import triage
 from readablestem.core.types import Check, Kind
 from readablestem.observability.logging import job_log_context
+from readablestem.web import notation
 from readablestem.web.messages import (
     explain_check,
 )
@@ -334,7 +335,9 @@ def test_every_decision_a_step_opens_is_a_row_that_asks_for_the_kind_it_opens_it
     )
 
 
-def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_it(rendered_logs):
+def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_it(
+    rendered_logs, monkeypatch
+):
     # The list is closed, and a code a step makes up (or a kind it was never listed for) must not
     # take a job down: the decision is opened, and the error is in the log for a developer.
     assert triage.required("grid_size_differs", Kind.TABLE) == "required"
@@ -368,6 +371,13 @@ def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_
         assert table_still_open([check], "p2-t1")
     [line] = rendered_logs()
     assert "p2-t1" in line["message"] and line["job_id"] == "j3"
+    # ... and so does a step the web process runs for a job (a re-read, a decision's checks): it
+    # is inside the job's notation scope, which binds the job's id.
+    monkeypatch.setattr(notation, "conversion_options", lambda *_: None)
+    with notation.in_force(None, None, "j4"):  # type: ignore[arg-type]
+        assert triage.asks(Kind.EQUATION, "a_code_a_reread_made_up", element_id="p1-e1")
+    [line] = rendered_logs()
+    assert "p1-e1" in line["message"] and line["job_id"] == "j4"
 
 
 # --------------------------------------------------------------------------- fallbacks
