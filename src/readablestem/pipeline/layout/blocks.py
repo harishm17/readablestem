@@ -12,7 +12,7 @@ import statistics
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
@@ -3623,6 +3623,25 @@ def _wraps_here(first: str, second: str, connector: str) -> bool:
     )
 
 
+def _connector_chars(first: _Inline, second: _Inline, connector: str) -> tuple[_Char, ...]:
+    """The operator characters between the two halves of a formula that wrapped, as characters
+    of the formula (`_Inline.wrapped`): the glyphs with ids between the last of the first half
+    and the first of the second are the connector's, as many as it has characters. The text of
+    the formula says the connector, so the formula holds its glyphs (`Element.owned_glyphs`);
+    only the id and the character are the glyph's, the rest is copied from the half before."""
+    before = [c.gid for c in first.own if c.gid >= 0]
+    after = [c.gid for c in second.own if c.gid >= 0]
+    if not (before and after and connector):
+        return ()
+    between = range(max(before) + 1, min(after))
+    if len(between) != len(connector):
+        return ()
+    template = next(c for c in reversed(first.own) if c.gid >= 0)
+    return tuple(
+        replace(template, c=ch, gid=gid) for gid, ch in zip(between, connector, strict=True)
+    )
+
+
 def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]) -> bool:
     """Is the inline equation that starts the next row the rest of the one that ends this
     row? Then they are one equation (in place) and the next row's pieces go on after it.
@@ -3671,7 +3690,7 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             None,
             first.page,
             first.pictures + second.pictures,
-            wrapped=first.own + second.own,
+            wrapped=first.own + _connector_chars(first, second, connector) + second.own,
         )
     ]
     pieces.extend(row_pieces[start + 1 :])
