@@ -974,8 +974,8 @@ def _lined_row_words(cells: list[ET.Element], bars: set[int], where: dict) -> li
 
 
 def _speak_mtable(node: ET.Element) -> list[str]:
-    """Rows as "row N: ..." (only when there are several). Cells of an aligned equation
-    (some cell starts with a relation) read as one line; matrix cells are comma-separated.
+    """Rows as "row N: ..." (only when there are several). Cells of the rows of one equation
+    (`_aligned`: the converter's record) read as one line; matrix cells are comma-separated.
     """
     cells_by_row = _table_cells(node)
     aligned = _aligned(node)
