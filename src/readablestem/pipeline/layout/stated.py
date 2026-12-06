@@ -40,16 +40,17 @@ in block, line, span, character order, before layout's own changes (`font_codes`
 drawing fonts taken out, hidden or covered text left out). Each is given with its `origin_key`,
 the key layout already matches covered characters by.
 
-How the page is read. MuPDF is run on the page twice. Its device reports every call that
-paints, in the order PyMuPDF numbers them (`seqno` of a drawing, of a text-trace span), and the
-structure elements it reaches; its content-stream processor reports the marked-content
-operators and the painting operators that produced those calls. The device runs the page's
-contents, its annotations and its widgets one after the other, and the processor only the
-contents. The painting operators are turned into the calls MuPDF makes for them (a filled and
-stroked path is two, text shown between two operators that flush it is one) and the device's
-calls for the contents, soft-mask content left out, must be that list in length and kind. A page
-where they are not is read at the order level with `ALIGN` as the cause: the reader never
-guesses where an element ends.
+How the page is read. MuPDF is run on the page twice. Its content-stream processor reports the
+marked-content operators and the painting operators that produced the calls, and counts the
+changes of the marked element (the walk MuPDF makes for each is charged before the device runs
+the page). Its device reports every call that paints, in the order PyMuPDF numbers them
+(`seqno` of a drawing, of a text-trace span), and the structure elements it reaches. The device
+runs the page's contents, its annotations and its widgets one after the other, and the processor
+only the contents. The painting operators are turned into the calls MuPDF makes for them (a
+filled and stroked path is two, text shown between two operators that flush it is one) and the
+device's calls for the contents, soft-mask content left out, must be that list in length and
+kind. A page where they are not is read at the order level with `ALIGN` as the cause: the reader
+never guesses where an element ends.
 
 What a level states, it states for the whole page. The tree and marked levels are stated only
 when every character and every painting call of the page is matched to exactly one owner, by
@@ -91,14 +92,17 @@ read gives the order level and a reason; it never raises and it never fails a co
 
 Work is bounded. Every walk over what the file controls (the tree and what an element lists,
 the `ParentTree`, a page's resources, the processor's operators, MuPDF's calls, MuPDF's own walk
-of the siblings of an element) counts every entry it looks at against a budget, in units of
-about a microsecond (the constants say what each kind of step costs and what was measured), and
-charges a listing before it reads it; what an element lists is indexed once for the document, so
-an object the file lists in many places is read once and charged once. One that runs out ends
+of the siblings of an element at each change of the marked element) counts every entry it looks
+at against a budget, in units of about a microsecond (the constants say what each kind of step
+costs and what was measured), and charges a listing before it reads it; what an element lists
+is indexed once for the document, so an object the file lists in many places is read once and
+charged once. One that runs out ends
 the page in `LIMIT`. The budget of a page is `MAX_TREE_WORK` for the tree and `MAX_CALLS`,
 `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH` for the page's own parts; that of a document, kept by its
 tree reader over every page asked for, is `MAX_DOC_WORK`: the pages after it runs out say `LIMIT`
-at once. MuPDF's own walk is charged before MuPDF runs the page (`_Tree.charge_walk`).
+at once. MuPDF's own walk is charged before MuPDF runs the page: the processor counts the
+changes of the marked element, and each is charged the walk that finds its element again
+(`_Tree.charge_walk`).
 
 Not counted: the fixed cost of a page (turning it, the text layer, MuPDF running the content,
 about 5 to 13 ms for a page of a textbook), the parse of the file's own bytes, `pdf_objcmp` of
@@ -207,13 +211,14 @@ DRAWING_COST = 8  # a drawing the page reports: 3.6 plain, 7.3 inside marked con
 # pages (the job's limit).
 MAX_TREE_WORK = 3_000_000  # units of looking at the file's tree and what it names, on one page
 MAX_DOC_WORK = 10_000_000  # units on a whole document, over every page the reader is asked for
-# MuPDF's own walk of the structure tree. For each element it reports it walks the siblings
-# before it in its parent's `/K` and before each ancestor in theirs, 7 to 10 ns a sibling, inside
-# the one call that runs the page (`fz_run_page_contents`, and the text layer's with the
-# structure collected), so no budget of ours can stop it once it has begun: a parent with 20,000
-# elements costs 2 s a page and one with a million repeats of one element, 30 s for 200
-# figures. `_Tree.charge_walk` charges it before the run, from the sum of the indexes of the
-# elements the page's `ParentTree` entries and its pictures and forms name (`SIBLINGS_PER_UNIT`).
+# MuPDF's own walk of the structure tree. Each time the marked element changes, MuPDF finds the
+# element again: it walks the siblings before it in its parent's `/K` and before each ancestor
+# in theirs (7 to 10 ns a sibling), inside the one call that runs the page (`fz_run_page_contents`,
+# and the text layer's with the structure collected, and a render's), so no budget of ours can stop
+# it once it has begun. A sequence that repeats the one before costs nothing; alternating between
+# two figures costs a whole walk each time (a parent with 100,000 elements and 10,000 changes:
+# 8 to 15 s a page); an element its parent does not list costs the parent's whole `/K` at every
+# change. `_Tree.charge_walk` charges every change `climb` of its element, before the run.
 SKIPPED_DEPTH = 4  # levels of skipped elements `_below_skipped` looks through
 
 # The calls that paint, in the classes the alignment tells apart.
@@ -338,7 +343,7 @@ class _Tree:
         self.listed: dict[int, dict[Link, Any]] = {}  # `_children`, by object number
         self.slots: dict[int, dict[int, int]] = {}  # parent number -> kid number -> index in /K
         self.climbed: dict[int, int] = {}  # element number -> its and its ancestors' indexes
-        self.walks: dict[int, int] = {}  # `ParentTree` key -> `climb` summed over its elements
+        self.walked: dict[int, int] = {}  # page number -> the units its walk was charged
         self.page_work = 0  # steps taken on this page, and on the document so far
         self.doc_work = 0
         self.limited: set[int] = set()  # pages (their numbers) that `figures` ended in `LIMIT`
@@ -417,7 +422,8 @@ class _Tree:
         """What MuPDF's walk looks at to report `element`: its index in its parent's `/K` and
         those of its ancestors, up to the root, found by the `/P` links (what is above an
         element is summed once, by object number). Raises `_Failed(LIMIT)` where indexing takes
-        more work than a page or a document may."""
+        more work than a page or a document may, and for a chain deeper than `MAX_DEPTH` (the
+        reader reads none: a sum that stopped short would leave the rest of the walk uncharged)."""
         path: list[tuple[int, int]] = []
         base = 0
         node = element
@@ -433,6 +439,8 @@ class _Tree:
             if _same(up, self.root):
                 break
             node = up
+        else:
+            raise _Failed(LIMIT)
         total = base
         for number, index in reversed(path):
             total += index
@@ -440,66 +448,26 @@ class _Tree:
                 self.climbed[number] = total
         return total
 
-    def walk_of(self, key: int) -> int:
-        """The sibling steps MuPDF takes for the elements the `ParentTree` gives under `key`
-        (one walk for each entry, however often an element is listed), kept for the document."""
-        if key not in self.walks:
-            value = self.parent_value(key)
-            entries: list[Any] = []
-            if value is not None and mupdf.pdf_is_array(value):
-                count = mupdf.pdf_array_len(value)
-                self.spend(count)
-                entries = [mupdf.pdf_array_get(value, i) for i in range(count)]
-            elif value is not None:
-                entries = [value]
-            self.walks[key] = sum(self.climb(e) for e in entries if mupdf.pdf_is_dict(e))
-        return self.walks[key]
-
-    def keys_of(self, pdf_page: Any) -> list[int]:
-        """The `ParentTree` keys of what the page can ask MuPDF to report: its own
-        `/StructParents`, the `/StructParent` of each picture and the `/StructParents` of each
-        form among its resources (and those of the forms' own, down `MAX_DEPTH` levels). Every
-        entry of a table of resources is charged, for each page that has it."""
-        keys = [_page_key(pdf_page)]
-        stack: list[tuple[Any, int]] = [(mupdf.pdf_page_resources(pdf_page), 0)]
-        seen: set[int] = set()
-        while stack:
-            resources, depth = stack.pop()
-            table = (
-                mupdf.pdf_dict_gets(resources, "XObject") if mupdf.pdf_is_dict(resources) else None
-            )
-            if table is None or not mupdf.pdf_is_dict(table):
-                continue
-            count = mupdf.pdf_dict_len(table)
-            self.spend(count)
-            for i in range(count):
-                xobject = mupdf.pdf_dict_get_val(table, i)
-                number = int(mupdf.pdf_to_num(xobject))
-                if number and number in seen:
-                    continue
-                seen.add(number)
-                subtype = mupdf.pdf_to_name(
-                    mupdf.pdf_dict_get(xobject, mupdf.PDF_ENUM_NAME_Subtype)
-                )
-                name = "StructParent" if subtype == "Image" else "StructParents"
-                value = mupdf.pdf_dict_gets(xobject, name) if subtype in ("Image", "Form") else None
-                if value is not None and mupdf.pdf_is_int(value):
-                    keys.append(int(mupdf.pdf_to_int(value)))
-                if subtype == "Form" and depth < MAX_DEPTH:
-                    stack.append((mupdf.pdf_dict_gets(xobject, "Resources"), depth + 1))
-        return [key for key in dict.fromkeys(keys) if key >= 0]
-
-    def charge_walk(self, page: pymupdf.Page) -> None:
-        """Charge MuPDF's walk of the structure tree for one run of `page` (every run of the page
-        that collects the structure is one: `_scan`, the headings). Raises `_Failed(LIMIT)`
-        before MuPDF runs where it is more than the page or the document may spend."""
-        if self.parents is None:
-            return
-        pdf_page = mupdf.pdf_page_from_fz_page(page.this)
-        keys = self.keys_of(pdf_page)
-        self.spend(len(keys))
-        steps = sum(self.walk_of(key) for key in keys)
-        self.spend(-(-steps // SIBLINGS_PER_UNIT), 1)
+    def charge_walk(self, switches: dict[tuple[int, int], int]) -> int:
+        """Charge MuPDF's walk of the structure tree for one run of a page that collects the
+        structure, before it runs. MuPDF finds the element of a marked-content sequence again at
+        every change of the marked element (a sequence with the same `MCID` as the one before
+        costs nothing; going back to an element after another costs the whole walk again), by
+        looking at the siblings before it in its parent's `/K` and before each ancestor in
+        theirs. `switches` is what the processor counted (`_Marks.switches`): for each
+        `(ParentTree key, MCID)`, or `(key, -1)` for a picture the element holds, how often the
+        marked element changed to it. Each change is charged `climb` of its element, the most a
+        report can walk. Returns the units charged; raises `_Failed(LIMIT)` where that is more
+        than the page or the document may spend."""
+        steps = 0
+        for (key, mcid), times in switches.items():
+            self.spend()
+            element = self.element_at(key, mcid) if mcid >= 0 else self.element_of(key)
+            if element is not None:
+                steps += times * self.climb(element)
+        units = -(-steps // SIBLINGS_PER_UNIT)
+        self.spend(units, 1)
+        return units
 
     def object_of(self, chain: Chain) -> Any:
         """The element `chain` names, or None when the file's tree has none there. Raises
@@ -904,11 +872,12 @@ _FLUSH_OPS = (
 _PAINT_OPS = {"f": (_FILL,), "F": (_FILL,), "fstar": (_FILL,), "S": (_STROKE,), "s": (_STROKE,),
               "B": (_FILL, _STROKE), "Bstar": (_FILL, _STROKE), "b": (_FILL, _STROKE),
               "bstar": (_FILL, _STROKE)}  # fmt: skip
-_LITE_OPS = ("cm", "q", "Q", "Do_image", "Do_form")
+# `lite` looks at the pictures and counts the changes of the marked element (`_Marks._switch`).
+_LITE_OPS = ("cm", "q", "Q", "Do_image", "Do_form", "BDC")
 _PROBE_OPS = ("BDC", "BMC", "Do_form")
 _FULL_OPS = (
-    *_LITE_OPS, *_FLUSH_OPS, *_PAINT_OPS, "BDC", "BMC", "EMC", "Tj", "TJ", "squote", "dquote",
-    "Tr", "sh", "BI",
+    *_LITE_OPS, *_FLUSH_OPS, *_PAINT_OPS, "BMC", "EMC", "Tj", "TJ", "squote", "dquote", "Tr", "sh",
+    "BI",
 )  # fmt: skip
 
 _Matrix = tuple[float, float, float, float, float, float]
@@ -931,7 +900,8 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     """Runs the page's content streams (and the forms they draw) as operators. It records the
     marked-content sequences, the painting each one holds as the list of calls MuPDF makes for
     it (`kinds`, with the sequence it is in: `seqs_of`), and the pictures that are an element's
-    content by reference (`objrs`: key, box in user space). `lite` looks at pictures only."""
+    content by reference (`objrs`: key, box in user space). Whatever the mode, it counts the
+    times the marked element changes (`switches`). `lite` looks at pictures and that count only."""
 
     def __init__(
         self, doc: Any, tree: _Tree, page_key: int, *, lite: bool, probe: bool = False
@@ -941,6 +911,14 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
             getattr(self, "use_virtual_op_" + name)()
         self.probe = probe  # only whether there is a marked-content operator (`_has_marks`)
         self.found = False
+        # How often MuPDF has to find an element again: for each (ParentTree key, MCID), or
+        # (picture's key, -1), the number of times the marked element changed to it. MuPDF
+        # reports an element lazily, when a sequence names one other than the last it reported,
+        # so a sequence that repeats the one before it, an artifact and the end of a sequence
+        # change nothing.
+        self.switches: dict[tuple[int, int], int] = {}
+        self.switched = 0
+        self.last: tuple[int, int] | None = None
         self.doc = doc
         self.tree = tree
         self.lite = lite
@@ -989,6 +967,17 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
 
     def _inner(self) -> int:
         return self.open[-1] if self.open else -1
+
+    def _switch(self, key: int, mcid: int) -> None:
+        """The marked element is now (`key`, `mcid`). More changes than a page may be charged
+        for end the run (`MAX_TREE_WORK` at the least a step each)."""
+        if (key, mcid) == self.last:
+            return
+        self.last = (key, mcid)
+        self.switches[key, mcid] = self.switches.get((key, mcid), 0) + 1
+        self.switched += 1
+        if self.switched > MAX_TREE_WORK // STEP_COST:
+            self._stop()
 
     # -- text: MuPDF holds the text it is shown and paints it when something flushes it
     def _flush(self, *_a: Any) -> None:
@@ -1130,6 +1119,7 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
                 if mupdf.pdf_is_int(key):
                     picture = int(mupdf.pdf_to_int(key))
         if picture >= 0:
+            self._switch(picture, -1)
             m = self.ctm
             xs = (m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2])
             ys = (m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3])
@@ -1185,7 +1175,9 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
             self.found = True
             self._stop()
             return
-        if self.over or len(self.seqs) >= MAX_SEQUENCES or len(self.open) >= MAX_DEPTH:
+        if self.over or (
+            not self.lite and (len(self.seqs) >= MAX_SEQUENCES or len(self.open) >= MAX_DEPTH)
+        ):
             self._stop()
             return
         mcid, alt = -1, ""
@@ -1194,10 +1186,15 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
                 value = mupdf.ll_pdf_dict_gets(props, "MCID")
                 if mupdf.ll_pdf_is_int(value):
                     mcid = int(mupdf.ll_pdf_to_int(value))
-            with contextlib.suppress(Exception):
-                value = mupdf.ll_pdf_dict_gets(props, "Alt")
-                if mupdf.ll_pdf_is_string(value):
-                    alt = str(mupdf.ll_pdf_to_text_string(value))
+            if not self.lite:
+                with contextlib.suppress(Exception):
+                    value = mupdf.ll_pdf_dict_gets(props, "Alt")
+                    if mupdf.ll_pdf_is_string(value):
+                        alt = str(mupdf.ll_pdf_to_text_string(value))
+        if mcid >= 0:
+            self._switch(self.keys[-1], mcid)
+        if self.lite:  # no EMC is read: no sequences are kept
+            return
         self.seqs.append(_Seq(tag, mcid, self.keys[-1], alt, self._inner()))
         self.open.append(len(self.seqs) - 1)
 
@@ -1273,30 +1270,9 @@ def _device_cost(device: _Device) -> int:
     return len(device.kinds) * CALL_COST + len(device.links) * ELEMENT_COST
 
 
-def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
-    """Run the page, once through MuPDF's device and once through its content-stream processor.
-    Raises `_Failed(LIMIT)` where either takes more than a page may, MuPDF's walk of the tree
-    (`_Tree.charge_walk`) before it runs the page."""
-    tree.charge_walk(page)
-    device = _Device(lite=lite)
-    try:
-        # What `fz_run_page` does, in its three parts: only the contents have operators.
-        for phase, run_part in enumerate(
-            (mupdf.fz_run_page_contents, mupdf.fz_run_page_annots, mupdf.fz_run_page_widgets)
-        ):
-            device.phase = phase
-            run_part(page.this, device, mupdf.FzMatrix(), device.cookie)
-        mupdf.fz_close_device(device)
-    except Exception:
-        tree.charge(_device_cost(device))
-        if device.over:
-            raise _Failed(LIMIT) from None
-        raise
-    tree.charge(_device_cost(device))
-    if device.over:
-        raise _Failed(LIMIT)
-    if device.stack:
-        device.balanced = False
+def _run_marks(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Marks:
+    """Run the page's content streams through MuPDF's content-stream processor (and the forms
+    they draw). Raises `_Failed(LIMIT)` where that takes more than a page may."""
     doc = mupdf.pdf_document_from_fz_document(cast("pymupdf.Document", page.parent).this)
     pdf_page = mupdf.pdf_page_from_fz_page(page.this)
     marks = _Marks(doc, tree, _page_key(pdf_page), lite=lite)
@@ -1318,6 +1294,46 @@ def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
         tree.charge(marks.ops * OP_COST)
     if marks.over:
         raise _Failed(LIMIT)
+    return marks
+
+
+def _count_walk(page: pymupdf.Page, tree: _Tree) -> int:
+    """The units MuPDF's walk of the structure tree costs one run of `page` that collects the
+    structure, charged to the tree's budget and kept (`_Tree.walked`). The processor counts
+    the changes of the marked element first, so the charge is made before MuPDF runs the page:
+    a walk is inside one call (`fz_run_page_contents`) that no budget of ours can stop once it
+    has begun. Raises `_Failed(LIMIT)` where it is more than the page or the document may
+    spend."""
+    marks = _run_marks(page, tree, lite=True)
+    units = tree.walked[page.number] = tree.charge_walk(marks.switches)
+    return units
+
+
+def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
+    """Run the page, once through MuPDF's content-stream processor and once through its device.
+    Raises `_Failed(LIMIT)` where either takes more than a page may. The processor goes first,
+    so MuPDF's walk of the tree (`_Tree.charge_walk`) is charged before the device runs."""
+    marks = _run_marks(page, tree, lite=lite)
+    tree.walked[page.number] = tree.charge_walk(marks.switches)
+    device = _Device(lite=lite)
+    try:
+        # What `fz_run_page` does, in its three parts: only the contents have operators.
+        for phase, run_part in enumerate(
+            (mupdf.fz_run_page_contents, mupdf.fz_run_page_annots, mupdf.fz_run_page_widgets)
+        ):
+            device.phase = phase
+            run_part(page.this, device, mupdf.FzMatrix(), device.cookie)
+        mupdf.fz_close_device(device)
+    except Exception:
+        tree.charge(_device_cost(device))
+        if device.over:
+            raise _Failed(LIMIT) from None
+        raise
+    tree.charge(_device_cost(device))
+    if device.over:
+        raise _Failed(LIMIT)
+    if device.stack:
+        device.balanced = False
     return _Run(device, marks)
 
 
@@ -1379,12 +1395,17 @@ def may_run(page: pymupdf.Page) -> bool:
     """Whether MuPDF may be run on the page once more with its structure collected (the text
     layer's `TEXT_COLLECT_STRUCTURE`): False, with the page marked as given up on, where the
     walk of the file's tree that run makes is more than the page or the document may spend
-    (`_Tree.charge_walk`). Never raises."""
+    (`_Tree.charge_walk`). A page `_scan` has run is charged what it was charged then. Never
+    raises."""
     try:
         tree = _tree_of(page)
         if tree.root is None:
             return True
-        tree.charge_walk(page)
+        tree.begin_page()
+        if page.number in tree.walked:
+            tree.spend(tree.walked[page.number], 1)
+        else:
+            _count_walk(page, tree)
         return True
     except _Failed as failure:
         log.warning("stated: a page was not run again: %s", failure.why)

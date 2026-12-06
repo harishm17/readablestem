@@ -725,7 +725,8 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     start = time.monotonic()
     found = tagged.read(tagged_file(doc, root, parents, d), [0])
     assert time.monotonic() - start < 5
-    assert [x.alt for x in found.figures] in ([], ["pic"])
+    assert [x.alt for x in found.figures] == ["pic"]  # not read as none, and not left unmarked
+    assert found.alt_count == 1
 
     # And MuPDF's own walk, which no step of the reader sees: to report each Figure of three
     # pages it walks the siblings before it in the Document's `/K`, which starts with a million
@@ -756,6 +757,29 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     found = tagged.read(data, range(3))
     assert time.monotonic() - start < 5  # 9 s with the walk uncharged
     assert found.alt_count is None  # pages the reader gave up on are said, not counted as empty
+
+    # MuPDF walks again at every change of the marked element, not once for each element: a page
+    # that alternates between two Figures 10,000 times, behind 100,000 listings of one small
+    # element, costs it 15 s, with no more than 100,000 elements and 10,000 changes to be counted.
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 100), "x")
+    marks = "".join(f"/Figure <</MCID {i % 2}>> BDC 72 600 5 5 re f EMC\n" for i in range(10_000))
+    doc.update_stream(doc[0].get_contents()[0], marks.encode())
+    root, d, y, parents, f0, f1 = (doc.get_new_xref() for _ in range(6))
+    for i, f in enumerate((f0, f1)):
+        doc.update_object(f, f"<< /S /Figure /P {d} 0 R /Pg {doc[0].xref} 0 R /K {i} /Alt (pic) >>")
+    doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
+    kids = " ".join([f"{y} 0 R"] * 100_000 + [f"{f0} 0 R", f"{f1} 0 R"])
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
+    doc.update_object(parents, f"<< /Nums [0 [{f0} 0 R {f1} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(doc[0].xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    start = time.monotonic()
+    found = tagged.read(doc.tobytes(deflate=True, use_objstms=1, garbage=1), [0])
+    assert time.monotonic() - start < 5  # 16 s with each change charged as one element
+    assert found.alt_count is None
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
