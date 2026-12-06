@@ -145,7 +145,10 @@ def parse_mathml(source: str | ET.Element) -> ET.Element:
 
 def latex_to_mathml(latex: str, display: str = "inline") -> str:
     """Convert LaTeX to presentation MathML with latex2mathml. A name marked with
-    `\\operatorname` is converted as the writer converts it (`pipeline/operator_names`)."""
+    `\\operatorname` is converted as the writer converts it (`pipeline/operator_names`).
+    This is not the writer's converter (`validate.safe_latex_to_mathml`): the authored
+    development gold stores its MathML as this function makes it, under the release's seal,
+    so a prediction is converted the same way. `docs/steps.md` says what differs."""
     try:
         marked, names = mark_names(latex)
         raw = _latex2mathml_convert(marked, display=display)

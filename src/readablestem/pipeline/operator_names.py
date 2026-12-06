@@ -176,7 +176,8 @@ def _no_placeholder_left(root: ET.Element) -> None:
 
 def restore_names_in_text(mathml: str, names: list[str]) -> str:
     """The same for converted MathML that is still text (the scorers' converter). A name is
-    letters, digits and hyphens, so it needs no escaping."""
+    letters, digits and hyphens, so it needs no escaping. Raises `NamesLostError` unless each
+    name came back once into an `mo` and no placeholder is left."""
     seen: list[int] = []
 
     def put(match: re.Match[str]) -> str:
