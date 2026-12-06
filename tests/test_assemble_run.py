@@ -657,6 +657,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
             box(3, None, "block"),
             box(4, "A → B ⊕ C", "block"),
             box(5, "A B C D E", "block"),  # spaced single letters: a drawing's labels
+            box(6, "F1 F2 m g θ", "block"),  # mixed labels: no word, however they are set
         ],
         page_count=1,
         pages=[0],
@@ -681,8 +682,8 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
     result = convert_pdf(b"%PDF-", settings=settings(), client=client).result
     assert "so then holds" in result.html  # a word in its line, where its mark was
     assert "Where speed is small" in result.html  # a display of words: a paragraph
-    # no characters; labels with symbols; spaced single letters
-    assert result.html.count("A bar chart of three values.") == 3
+    # no characters; labels with symbols; spaced single letters; mixed labels
+    assert result.html.count("A bar chart of three values.") == 4
     assert "<math" not in result.html and "⟦" not in result.html
     assert result.stats.required_decisions == 0
     assert {f.kind for f in result.fixes} == {Kind.FIGURE}

@@ -105,11 +105,13 @@ def _symbol(char: str) -> bool:
 
 def is_prose(element: Element) -> bool:
     """Are the typed characters under the box prose, words a student can hear as running text?
-    Word-like letter runs (most of its letters in runs of two or more; a box of one run, a letter
-    or a word, is one), not mostly symbols, not a row of single letters or symbols set apart by
-    spaces (a drawing's labels: taking the spaces out would make them one word), and not a
-    scatter of many short lines layout merged (`N lines merged`: from three on, at least
-    `PROSE_MIN_LINE` characters a line). False for no characters at all. One rule, stated here:
+    Word-like letter runs (most of its letters in runs of two or more, counted inside each
+    space-separated token, so neighbouring labels never join into a word: `F1 F2 m g θ` and
+    `A B C AB BC` are a drawing's labels; a box of one run, a letter or a word, is one), not
+    mostly symbols, not a row of single letters or symbols set apart by spaces (a drawing's
+    labels: taking the spaces out would make them one word), and not a scatter of many short
+    lines layout merged (`N lines merged`: from three on, at least `PROSE_MIN_LINE` characters
+    a line). False for no characters at all. One rule, stated here:
     `settle` and `to_figure` both ask it."""
     words = typed_words(element).split()
     compact = "".join(words)
@@ -118,15 +120,16 @@ def is_prose(element: Element) -> bool:
     if len(words) >= 2 and all(len(w) == 1 for w in words):
         return False
     runs: list[int] = []
-    run = 0
-    for char in compact:
-        if _letter(char):
-            run += 1
-        elif run:
+    for word in words:
+        run = 0
+        for char in word:
+            if _letter(char):
+                run += 1
+            elif run:
+                runs.append(run)
+                run = 0
+        if run:
             runs.append(run)
-            run = 0
-    if run:
-        runs.append(run)
     letters = sum(runs)
     if not letters:
         return False
