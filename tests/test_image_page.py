@@ -213,8 +213,9 @@ def stepped(status: Status, reason: str | None = None) -> tuple[Element, Fix]:
     [
         # the crop reader answered and disagrees with the page reader: two readers, a decision
         (Status.ABSTAINED, "not_equation", (Status.NEEDS_REVIEW, "required")),
-        (Status.ABSTAINED, "low_confidence", (Status.NEEDS_REVIEW, "required")),
-        # the crop could not be read at all: the page reader's reading stands, with its notes
+        # the crop reader gave up or could not be read at all: it disagrees with nobody, so the
+        # page reader's reading stands, with its notes
+        (Status.ABSTAINED, "low_confidence", (Status.ACCEPTED, "optional")),
         (Status.FAILED, "model_refused", (Status.ACCEPTED, "optional")),
     ],
 )
