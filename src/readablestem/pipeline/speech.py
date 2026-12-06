@@ -1822,6 +1822,8 @@ def _speak_children(node: ET.Element) -> list[str]:
             found = _speak(kids[i]), 1  # the number of a measurement is not a coefficient
         if found is None and chemistry:
             found = speech_chem.read_at(kids, i, _speak)
+        elif found is None:
+            found = speech_chem.capital_run_words(kids, i)
         if found is None:
             words += _speak(kids[i])
             i += 1

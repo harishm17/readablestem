@@ -493,6 +493,19 @@ def _capital_run(kids: list[ET.Element], i: int) -> bool:
     return bool(spelled) and _is_capitals(spelled)
 
 
+def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
+    """The reading of a run of upright single capitals that starts at kids[i] in a row that is no
+    chemistry (`\\mathrm{BC}`: boron and carbon as often as two letters of a name). The letters
+    are said as the letters of one word, with no "cap", so it reads as `\\mathrm{AB}` does and
+    `AB = BC` reads alike on both sides. None when kids[i] does not start such a run."""
+    start, end = _run_bounds(kids, i)
+    if start != i or end - start < 2:
+        return None
+    if not all(_upright_letter(k) and _text(k).isupper() for k in kids[start:end]):
+        return None
+    return [" ".join(_text(k) for k in kids[start:end])], end - start
+
+
 def _has_coefficient(kids: list[ET.Element], i: int) -> bool:
     """A number in front of the run kids[i] is part of (`2NO`): its own count."""
     start, _ = _run_bounds(kids, i)
