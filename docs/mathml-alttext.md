@@ -42,6 +42,20 @@ Which of these happens is a property of the reader and its settings, so it has t
 checked, not assumed. Our readings are also not yet reviewed by a math-fluent screen-reader
 user (T2-23 improved matrices, cases, nuclides and units).
 
+## The principle: a word only when the expression itself says it
+
+The speech says an interpreting word (a function, a unit, an element, "the concentration of",
+"cases", a name as a word) only when the expression itself makes that reading unambiguous.
+Otherwise it reads the symbols as written ("cap F", "R e", "A B"). A spelled reading is safe, a
+confident wrong word is the worst result, so a rule that would interpret on weaker evidence is
+narrowed or deleted. What counts as the expression's own evidence: a group right after a
+function name; a number and a space (or a decimal) before a unit word of two letters or more; a
+count, a charge, two species, a reaction arrow, `(aq)` or two states, or a bracket round a
+species for chemistry; a condition word or sign in a later column for cases; a joined upright
+token that is a function name, a unit or a lowercase word. A lone `(s)` after a letter, a bare
+`(x)` after an element name, one upright capital after a variable and a joined token of capitals
+(`AB`, `HA`, `CPI`) are not evidence.
+
 ## Shape for screen readers
 
 What a student's reader says depends on the MathML as much as on `alttext`, and `alttext` is off
@@ -105,17 +119,21 @@ LaTeXML source MathML at ingest:
   TeX's list, `core.tex_functions`) only when a group follows it closely: a bracket, `\left(`,
   `|x|`, `\|x\|`, an `mfenced`, a script on a group. A space before the group, or a number and a
   space before the name, says what the letters say: `5\,\mathrm{min}\,(\text{approx})` is "5
-  minutes (approx)", `2\mathrm{min}(a,b)` is "2 minimum of ...". `Pr`, the one name that is also
-  an element, is the element where the chemistry reader reads its row as chemistry
-  (`\mathrm{Pr}(s)`, `\mathrm{Pr}(\mathrm{NO}_3)_3`: no function application on the page) and the
-  function elsewhere. The speech never reads a marked name as a unit. The scorers drop the
+  minutes (approx)", `2\mathrm{min}(a,b)` is "2 minimum open parenthesis ...". A name that is
+  also an element (`Pr`, `Re`) keeps its function marker and its word unless the row has
+  chemistry evidence other than the name itself and its own brackets
+  (`\mathrm{Pr}(\mathrm{NO}_3)_3`: the element, no function application on the page;
+  `\mathrm{Pr}(s)` and `\Pr(A)+\Pr(B)`: the function), and a name the markup writes as letters
+  with no group after it is spelled (`\mathrm{Re}` alone is "R e"). The speech never reads a marked name as a unit. The scorers drop the
   marker with the other invisible operators (`eval.equations.normalize`, which keeps it only
   with `for_speech=True`). Speech Rule Engine reads it as a function application: ClearSpeak says
   "of" between the name and its group (`rank A` is "rank of A"), MathSpeak says nothing for it.
 - A unit written upright after a quantity is a unit, whole: the token is the unit when it is one
   (`\mathrm{mol}`, `\mathrm{Hz}`; "Fe" is never an F and an e). A quantity is a number
   (`2\,\mathrm{h}`), a number times a constant (`2\pi\,\mathrm{rad}`) or a variable after a
-  space (`n\,\mathrm{mol}`); a measurement over a unit is one measurement
+  space when the token is a unit word of two letters or more (`n\,\mathrm{mol}`; one letter
+  after a variable is a letter: `n\,\mathrm{F}\,E` is "n cap F cap E"), and a spaced run after a
+  decimal reads whole (`9.8\,\mathrm{N/kg}`); a measurement over a unit is one measurement
   (`\frac{2\,\mathrm{m}}{\mathrm{s}}` is "2 meters per second"); a thin space between units is
   a product (`kg\,m/s^2`). A token that is an element symbol too (`C`, `H`, `K`, `S`, `Pa`,
   `Cd`) is the unit when a space separates it from the number (`2\,\mathrm{C}` is two
@@ -123,12 +141,14 @@ LaTeXML source MathML at ingest:
   carbon); a pure element (`Fe`, `Na`, `Mg`) is never a unit. A script on a name that takes
   limits is said (`\max^2 f`: "the maximum squared of f").
 - A row is chemistry only with evidence: two or more species, a reaction arrow between species,
-  a state symbol after a species, a charge, `\ce`, or the chemistry intent. One upright capital
+  `(aq)` or two different state symbols after species (one `(s)`, `(l)` or `(g)` is not
+  evidence), a charge, `\ce`, or the chemistry intent. One upright capital
   with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
   constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as
   the capital with its subscript or the letter. "The concentration of" is decided once for an
   expression: when any bracket holds a species, every bracketed upright letter or formula in it
-  is a concentration (`[A][B]/[C]`), otherwise none is.
+  is a concentration (`[A][B]/[C]`), otherwise none is; a bracket round a charged letter, a
+  count or a formula counts (`K_a=[\mathrm{H}^+][\mathrm{A}^-]/[\mathrm{HA}]`: all three are concentrations).
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the
   name pass, the canonical form, the layout's maths words, the slide text rule, the allowed

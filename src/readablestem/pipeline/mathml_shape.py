@@ -46,11 +46,12 @@ way. It is idempotent and changes no stored record.
    an italic run (`sin x` typed in maths) only for a lower-case name of three letters or
    more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
    `Pr` is a name like the others: `\\Pr`, `\\operatorname{Pr}` and `\\mathrm{Pr}` are one
-   `<mi>Pr</mi>`, read "probability". A name applied to an argument gets the function
-   application U+2061 after it (`mark_function_names`, decided by `applies_to_argument`, which
-   the speech asks again of the MathML it is given): one the markup made an operator (`\\min`)
-   before any argument, one written as letters (`\\mathrm{min}`, `\\mathit{min}`) only when a
-   group opens after it (a bracket, a `\\left(` group, a bar: `2\\mathrm{min}(a,b)`), so
+   `<mi>Pr</mi>`; the speech reads it as the function when it is applied or written as an
+   operator, and spells it ("P r") when nothing says function or element. A name applied to
+   an argument gets the function application U+2061 after it (`mark_function_names`, decided by
+   `applies_to_argument`, which the speech asks again of the MathML it is given): one the
+   markup made an operator (`\\min`) before any argument, one written as letters
+   (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it (a bracket, a `\\left(` group, a bar: `2\\mathrm{min}(a,b)`), so
    `5\\,\\mathrm{min}` stays minutes. A chemical formula (`intent`) has none.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
@@ -498,8 +499,10 @@ def applies_to_argument(
       follows it closely (`2\\mathrm{min}(a,b)`, `2\\mathrm{min}|x|`). A space before the group
       (`5\\,\\mathrm{min}\\,(\\text{approx})`), or a number and a space before the name
       (`5\\,\\mathrm{min}(x)`), says it is what its letters say: the unit.
-    - `Pr`, the one name that is also an element, is the element where the chemistry reader
-      reads its row as chemistry (`\\mathrm{Pr}(s)`, `\\mathrm{Pr}(\\mathrm{NO}_3)_3`).
+    - A name that is also an element (`Pr`, `Re`) is the element only where the chemistry
+      reader reads its row as chemistry on evidence other than the name and its own brackets
+      (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`), and the function elsewhere (`\\mathrm{Pr}(s)`,
+      `\\Pr(A)+\\Pr(B)`). The same rule for a name written as an operator or as letters.
 
     The normal form writes the answer into the MathML (the function application, in
     `mark_function_names`), and the speech runs the normal form on the MathML it is given

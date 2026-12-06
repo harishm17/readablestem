@@ -89,12 +89,12 @@
   a group follows it: a bracket, `\left(`, `|x|`, `\|x\|`, a bracketed row, an `mfenced`, or a
   script on a group. A space before the group, or a number and a space before the name, says
   what the letters say: `5\,\mathrm{min}\,(\text{approx})` reads "5 minutes (approx)" and
-  `2\mathrm{min}(a,b)` "2 minimum ...". Inside a chemical formula or equation no name is
-  applied, and `Pr`, the one name that is also an element, is the element where the chemistry
-  reads its row as chemistry (`\ce{Pr(s)}`, `\mathrm{Pr}(s)`: "P r solid";
-  `\mathrm{Pr}(\mathrm{NO}_3)_3`, which carries no function application on the page) and the
-  function anywhere else (`\Pr(A)`, `\mathrm{Pr}[A]`, `2\Pr_x f`: "probability", with no comma
-  after the 2). The speech never reads a marked name as a unit, and it runs the page's normal
+  `2\mathrm{min}(a,b)` "2 minimum open parenthesis ...". Inside a chemical formula or equation no
+  name is applied, and a name that is also an element (`Pr`, `Re`) keeps its function marker and
+  its word unless the row has chemistry evidence other than the name and its own brackets
+  (`\ce{Pr(s)}`: "P r solid"; `\mathrm{Pr}(\mathrm{NO}_3)_3`, which carries no function
+  application on the page); `\mathrm{Pr}(s)`, `\Pr(A)+\Pr(B)`, `\mathrm{Pr}[A]` and
+  `2\Pr_x f` are "probability", with no comma after the 2. The speech never reads a marked name as a unit, and it runs the page's normal
   form on any MathML it is given, so a stored reading, a table's, Listen's and a book's read as
   the page does. The scorers drop the marker with the other
   invisible operators and `normalize(..., for_speech=True)` keeps it for the speech only, so a
@@ -110,7 +110,8 @@
   were plain `<mi>`, which reads as a variable), a thin space between two units is a product
   (`2\,\mathrm{kg\,m/s^2}` is "2 kilogram meters per second squared"), and a quantity is a
   number, a number times a constant (`2\pi\,\mathrm{rad}`: "2 pi radians") or a variable after a
-  space (`n\,\mathrm{mol}`: "n moles"); a measurement over a unit is one measurement
+  space when the token is a unit word of two letters or more (`n\,\mathrm{mol}`: "n moles";
+  `n\,\mathrm{F}\,E` is "n cap F cap E"); a measurement over a unit is one measurement
   (`\frac{2\,\mathrm{m}}{\mathrm{s}}`: "2 meters per second"). A token that is an element
   symbol too (`C`, `H`, `K`, `S`, `Pa`, `Cd`) is the unit when a space follows the number
   (`2\,\mathrm{C}` is "2 coulombs") and the element when it is tight (`2\mathrm{C}`: "2, C";
@@ -191,7 +192,8 @@
   as a unit or an element; the page is its own normal form; the alt text of the page equals the
   alt text of the raw MathML); 8 synthetic readings of a spelled name that no group follows
   (`2\mathrm{Pr}x`, `2\mathrm{min}_x f`, `2\mathrm{Pr}\,(x)`) are read as the word, with no
-  function application on the page.
+  function application on the page, except a name that is also an element (`2\mathrm{Pr}x` is
+  "2, P r x": spelled, since nothing in the expression says probability).
 - `scripts/eval_guard.py` follows a constant or helper a request takes from another module of
   the product one step (`from m import NAME`, `m.name()`), as `m.NAME`, and reads a module that
   imports a changed one.

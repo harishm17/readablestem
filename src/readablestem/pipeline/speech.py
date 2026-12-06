@@ -100,12 +100,16 @@ MAX_DEPTH = 64
 #    normal form on the MathML it is given (`mathml_shape.normal_form`), so stored, table and
 #    book MathML read as the page does; a name applied to an argument (`2\\min(a,b)`,
 #    `2\\mathrm{min}\\left(a,b\\right)`; `mathml_shape.applies_to_argument`) is never a unit, and
-#    `Pr` is the element where the chemistry reader reads its row as chemistry; a unit after a
-#    quantity is the unit, an element symbol that is a unit too (`C`, `K`, `Pa`) when a space
-#    follows the number (`2\\,\\mathrm{C}`) and the element when tight (`2\\mathrm{C}`); a row is
-#    chemistry only with evidence (`speech_chem.is_chem_row`), and "the concentration of" is
-#    decided once per expression; a sized null delimiter (`\\Big.`, `\\middle.`) says nothing; a
-#    cell the writer left empty in an entry table (`data-typed-empty`) is "blank", book
+#    a name that is also an element (`Pr`) is the element only where the chemistry reader reads
+#    its row as chemistry on other evidence; a unit after a quantity is the unit when it is a unit
+#    word of two letters or more after a variable, an element symbol that is a unit too (`C`, `K`,
+#    `Pa`) when a space follows the number (`2\\,\\mathrm{C}`) and the element when tight
+#    (`2\\mathrm{C}`); a row is chemistry only with evidence (`speech_chem.is_chem_row`), and "the
+#    concentration of" is decided once per expression (a bracket round any species counts for
+#    all); a joined upright token is said as a word only when known (function name, unit,
+#    lowercase word), otherwise spelled (`AB`, `HA`, `pH`); a brace round aligned rows is a
+#    system, round plain values a matrix; a sized null delimiter (`\\Big.`, `\\middle.`) says
+#    nothing; a cell the writer left empty in an entry table (`data-typed-empty`) is "blank", book
 #    spacing is not said; a table is aligned rows when the converter recorded it
 #    (`data-aligned-rows`); a determinant that is not square is a matrix; an augmented matrix
 #    says its bar, a ruled table does not.

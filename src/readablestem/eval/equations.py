@@ -271,6 +271,8 @@ def _mark_applied(node: ET.Element) -> None:
     while node.tag == "mrow" and len(node) and not node.attrib:
         node = node[-1]
     node.set(APPLIED, "true")
+    if node.tag in {"msub", "msup", "msubsup", "munder", "mover", "munderover"} and len(node):
+        _mark_applied(node[0])  # `\Pr_x f`: the name under the script is the applied one
 
 
 def _is_space(elem: ET.Element) -> bool:

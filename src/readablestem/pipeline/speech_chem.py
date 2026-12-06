@@ -3,8 +3,8 @@ reaction arrows and concentrations, read the way a chemistry teacher says them.
 
 `pipeline.speech` hands a row of MathML siblings to `read_at` before it reads one sibling
 at a time. The row counts as chemistry (`is_chem_row`) only with evidence a formula has: two
-or more species, a charge, a formula or bracketed group with a count (`SO_4`, `(NO_3)_3`), a
-state symbol after a species, a reaction arrow between species, a bracket around one species
+or more species, a charge, a formula or bracketed group with a count (`SO_4`, `(NO_3)_3`), `(aq)`
+or two different state symbols, a reaction arrow between species, a bracket around one species
 (`[NO]`), or a whole number written tight against an element symbol (`3\\mathrm{Fe}`). One upright
 capital with a plain script (`\\mathrm{C}_1`), an upright `e` with a power, or a lone `H` or `O`
 is not chemistry, so a constant or a variable that happens to be upright is never "H". "The
@@ -109,7 +109,7 @@ def is_element(node: ET.Element) -> bool:
     longer than one letter) and names an element, an `mrow` of the two letters of one (what
     carries a charge or a count, `group_element_symbols`), or an `mtext` that does. Italic
     letters are variables. A name the markup applied to an argument is a function, not a symbol
-    (`2\\Pr_x f`: `Pr` is also praseodymium)."""
+    (`2\\Pr_x f`: `Pr` is also praseodymium); the mark is on the name under a script too."""
     if node.get(APPLIED):
         return False
     if node.get(CONCENTRATION):

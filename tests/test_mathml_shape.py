@@ -147,6 +147,7 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
     assert mathml_to_speech(wrap.format("<mn>5</mn><mi>min</mi>")) == "5 minutes"
     # a coefficient before a function that is also an element (Pr) is not a chemistry coefficient
     assert "," not in speech(r"2\Pr_x f") and "," not in speech(r"2\max_x f")
+    assert speech(r"\Pr_x f").startswith("probability sub x")  # the name under a script is applied
     assert speech(r"3\,\mathrm{mol}") == "3 moles"
     # `Pr` before a bracketed formula with a count is the element, on the page and in the speech
     assert "\u2061" not in convert(r"\mathrm{Pr}(\mathrm{NO}_3)_3")
