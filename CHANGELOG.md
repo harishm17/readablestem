@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: layout says which element holds each printed character
+
+- `Element.owned_glyphs` (page and id ranges, left out of the dump when empty) and
+  `DocumentResult.page_glyphs` (per page: the glyph count and the ranges no element holds, by
+  reason) are new. Each glyph of a page's text layer is in one element's ranges or on the page's
+  record with one reason (docs/layout.md "Glyph ownership"; `scripts/glyph_ownership.py` checks
+  it). Nothing else changes: the elements, notices, page records and HTML are the same, and a
+  stored result without the fields loads as before.
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is

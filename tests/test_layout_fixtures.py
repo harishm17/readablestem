@@ -342,6 +342,26 @@ def test_a_page_whose_script_needs_actualtext_keeps_it(name):
     assert sum("\u0900" <= c <= "\u097f" or "\u4e00" <= c <= "\u9fff" for c in text) > 20
 
 
+# ---------------------------------------------------------------- glyph ownership
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_glyph_of_the_text_layer_is_held_by_one_element_or_has_a_reason(name):
+    layout = load(name)
+    held: dict[int, list[int]] = {}
+    for element in layout.elements:
+        for page, first, stop in element.owned_glyphs:
+            held.setdefault(page, []).extend(range(first, stop))
+    assert layout.glyphs
+    for page, ledger in layout.glyphs.items():
+        left_out = {g for ids in ledger.lost.values() for g in ids}
+        ids = held.get(page, [])
+        assert len(ids) == len(set(ids))  # no glyph in two elements
+        assert not left_out & set(ids)  # no glyph both held and left out
+        assert set(ids) | left_out == set(range(ledger.total))  # every glyph accounted for
+        assert ledger.record(page).glyphs == ledger.total
+
+
 # ---------------------------------------------------------------- the files themselves
 
 
