@@ -64,17 +64,6 @@ LaTeXML source MathML at ingest:
 - A function name is one identifier: `sin`, `cos`, `max` and `gcd` are one `mi` (a limit
   operator such as `lim` is one `mo`), never `s` `⁢` `i` `⁢` `n`, which a reader spells. An italic
   run such as `Pr` stays letters (the Prandtl number is not the probability).
-- A name a command sets upright is one identifier too: `\mathrm{Cov}`, `\mathrm{Re}`,
-  `\mathrm{NFAtoGNFA}`, `\mathsf{Var}` and `\mathbf{rref}` are one `mi` with the word (the
-  converter writes one `mi` per letter, which a reader spells "C o v"). The command's whole
-  argument must be letters. Upright, sans-serif and monospace need a lower-case letter, so an
-  acronym or a pair of matrices (`\mathrm{AB}`) is still spelled; bold needs three letters or a
-  function name (`\mathbf{Pr}`), so `\mathbf{ab}` stays two vectors. Letters with no command
-  (`Cov`, `\mathit{rank}`) are variables and stay separate. A run of element symbols
-  (`\mathrm{Cl}`, `\mathrm{He}`, `\mathrm{CO}`) stays letters, since the chemistry and nuclide
-  readings own it; `Re` is the exception, as the real part. It runs before the chemistry shaping,
-  which would otherwise take the `At` of `\mathrm{NFAtoGNFA}` for astatine
-  (`mathml_shape.join_names`).
 - Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
   symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).

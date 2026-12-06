@@ -66,7 +66,7 @@ from readablestem.core.mathml_intent import intent_allowed
 from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
-from readablestem.pipeline.mathml_shape import join_names, normal_form, shape_general
+from readablestem.pipeline.mathml_shape import normal_form, shape_general
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -579,7 +579,6 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)
-    join_names(root)  # before chemistry, which would take the `At` in `\mathrm{NFAtoGNFA}`
     shape_chemistry(root)
     normal_form(root)
     try:

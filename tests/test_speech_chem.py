@@ -130,7 +130,7 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
     ("latex", "speech"),
     [
         (r"\mathrm{H}", "cap H"),  # one upright letter is not chemistry
-        (r"\mathrm{Hz}", "Hz"),  # a name is one token and adds no word
+        (r"\mathrm{Hz}", "H z"),  # the letters of a name add no word
         (r"e^{-kt}", "e to the power minus k t end power"),
         (r"x^2 + 1", "x squared plus 1"),
         (r"[x]^2", "open bracket x close bracket squared"),
