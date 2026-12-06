@@ -34,7 +34,7 @@ The differences that are by design, each read as said (`_said`):
                        (`INLINE_MARKER`, no glyph); the equation element holds the formula's;
   table formula        a table's text says the text of a cell that is one formula; the cell's
                        equation holds its glyphs (`Cell.equation_id`);
-  drawn list marker    a list item's marker that is a drawn bullet has no glyph;
+  drawn list marker    a list item's marker that is a drawn bullet (a symbol) has no glyph;
   hyphen               a hyphen at a line's end that a join takes out of the text, or a dash
                        that is a cell by itself, is held and not said;
   script marks         the `^`, `_` and brackets the text writes for raised and lowered text;
@@ -96,7 +96,9 @@ def _said(element: Any) -> Counter[str]:
     if "slide_step" in element.reasons:  # the deck step writes " (step 1 of 2)" after the title
         text = SLIDE_STEP.sub("", text)
     said = _letters(text)
-    for extra in (element.list_marker, element.caption, element.equation_label):
+    # a caption with formulas in it is said with their markers (the formulas' glyphs are theirs)
+    caption = getattr(element, "caption_marked", None) or element.caption
+    for extra in (element.list_marker, caption, element.equation_label):
         said += _letters(extra)
     if element.table is not None:  # a cell that is one formula: the cell's equation holds it
         for cell in element.table.cells:
@@ -113,7 +115,7 @@ def _by_design(kind: str, extra: Counter[str], absent: Counter[str]) -> tuple[st
     held, said = "".join(sorted(extra.elements())), "".join(sorted(absent.elements()))
     if set(held) <= {"-"}:
         held = ""
-    if kind == "list_item" and set(said) <= {"\u2022"}:
+    if kind == "list_item" and all(unicodedata.category(c)[0] in "SP" for c in said):
         said = ""
     if set(said) <= set("^_()") and set(said) & set("^_"):
         said = ""
