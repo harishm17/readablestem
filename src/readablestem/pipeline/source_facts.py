@@ -39,6 +39,7 @@ from xml.etree.ElementTree import Element as XmlElement
 import defusedxml.ElementTree as SafeET
 import pymupdf
 
+from readablestem.core import structure_bound
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
@@ -49,7 +50,7 @@ from readablestem.core.types import (
     SourceFacts,
 )
 from readablestem.pipeline import font_codes, layout, page_type, text_pass
-from readablestem.pipeline.notices import CUT_OFF, REPAIRED
+from readablestem.pipeline.notices import CUT_OFF, REPAIRED, STRUCTURE_IGNORED
 
 log = logging.getLogger(__name__)
 
@@ -364,6 +365,30 @@ def _repair_state(pdf_bytes: bytes) -> tuple[bool, int] | None:
         except Exception as exc:
             log.warning("repair check: the PDF could not be opened: %s", type(exc).__name__)
             return None
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store can quote the PDF
+
+
+def structure_notices(pdf_bytes: bytes) -> list[Notice]:
+    """`structure_ignored` (optional, one for the document) for a PDF whose structure tree was
+    dropped when it was uploaded because MuPDF's walk of it costs more than a conversion may
+    spend (`pdf_probe.bound_structure` leaves `structure_bound.IGNORED_KEY` in the catalog; every
+    part cut from the file keeps it). Holds layout's lock like `measure`. Never raises: a file it
+    cannot judge says nothing."""
+    lock = getattr(layout, "_LOCK", None)
+    with lock if lock is not None else contextlib.nullcontext():
+        pymupdf.TOOLS.mupdf_display_errors(False)
+        pymupdf.TOOLS.mupdf_display_warnings(False)
+        try:
+            doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+            try:
+                kind, value = doc.xref_get_key(doc.pdf_catalog(), structure_bound.IGNORED_KEY)
+                return [make(STRUCTURE_IGNORED)] if kind == "bool" and value == "true" else []
+            finally:
+                doc.close()
+        except Exception as exc:
+            log.warning("structure check: the PDF could not be read: %s", type(exc).__name__)
+            return []
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store can quote the PDF
 

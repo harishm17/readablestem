@@ -679,6 +679,24 @@ same way before any step reads them, so a job, `readablestem convert` and the ev
 with the same code whatever the file passed before, and a PDF figure of a LaTeX project over
 the page budget is left without a picture (`source/figures.py`).
 
+**What a file's links and structure tree may cost** (`core/structure_bound.py`, bounded once
+per upload by the probe, before any pass reads a page). MuPDF reads a page's `/Annots` when it
+loads the page, and an array that is an object of its own and shared by many pages is read again
+for each of them; it walks the structure tree inside calls no budget of ours can stop (a render,
+the text layer with its structure collected, the stated-content reader), at every change of the
+marked element, over the siblings before it in its parent's `/K`. Both are counted from what the
+file says, with MuPDF's device never run. A page that lists more than 5,000 annotations, or the
+100 largest pages together more than 50,000 (a shared array counted for each page that names
+it), is refused with `too_many_links` (422), before a page is loaded; a real course file had at
+most 165 on a page and 22,844 in a document (321 of the 400 census files, 2026-12-05). A file
+whose walk of the tree would cost a pass over 100 pages more than 2,000,000 units (about two
+seconds; 13 times the largest of the 321 census files and five textbook parts, 154,963) is read
+without its tree, as an untagged file, and the conversion says so (`structure_ignored`,
+optional, one line for the document): the probe's second child (`pdf_probe untag`) drops
+`/StructTreeRoot` and `/MarkInfo` and leaves a catalog key every part cut from the file keeps.
+A render and a structure text pass of the 100,000-listing, 4,000-change hostile page took 3.9 s
+and 4.4 s with the tree, 0.01 s each without it.
+
 **A real paper over the page budget** (measured 2026-11-19 on a public 23-page, 11.8 MB paper
 from the development set, the one real file the corpus work found refused by it). One page
 inflates to 71.5 MiB (the next largest 2.9 MiB; the document 77.5 MiB, under its budget). The

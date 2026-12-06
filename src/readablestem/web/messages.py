@@ -547,6 +547,10 @@ NOTICE_MESSAGES: dict[str, str] = {
     "file_repaired": "This PDF was damaged, and the tool had to repair it to open it. Compare the "
     "converted file with the original: a page that is empty in the PDF may have "
     "lost its content.",
+    "structure_ignored": "This PDF's tags (its own record of headings, pictures and their "
+    "descriptions) were not used: reading them would take more time than a conversion may "
+    "use. It was read like an untagged file, so a description the PDF gives a picture is not "
+    "carried over. Compare the converted file with the original.",
     "code_block": "Program code is kept as a code block with its line breaks and "
     "indentation, without highlighting.",
     "footnote": "A footnote is kept where it falls in the text; its mark in the text links "

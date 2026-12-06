@@ -2706,6 +2706,7 @@ def _convert(
         # student note says so, and so does the job page until the owner answers.
         repaired = pdf_facts.repair_notices(pdf_bytes, getattr(doc, "page_types", None) or {})
         cut_off = notice_rules.cut_off_pages(repaired)
+        repaired += pdf_facts.structure_notices(pdf_bytes)
         with _span(tracer, "assemble", elements=len(elements), fixes=len(ordered)):
             _send(stage_progress, "assemble")
 

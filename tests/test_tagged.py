@@ -564,6 +564,26 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
         assert kind == "xref"
         assert "null" not in shared.xref_object(int(value.split()[0]))
     assert [len(page_links.links_of(page)) for page in (shared[0], shared[19])] == [10_000] * 2
+    # The upload probe counts that array once for each page that names it, before it loads a
+    # page: 20 pages of 20,000 entries is 400,000 (a real course file has at most 165 on a page
+    # and 22,844 in all), as does a page that lists 5,001. A small shared array is accepted.
+    with pytest.raises(pdf_probe.ProbeRejected) as refused:
+        pdf_probe.probe(share.tobytes(), max_pages=50)
+    assert refused.value.code == "too_many_links"
+    one = pymupdf.open()
+    one.new_page().insert_text((72, 72), "x")
+    one.xref_set_key(one[0].xref, "Annots", f"[{' '.join(f'{near} 0 R' for _ in range(5_001))}]")
+    with pytest.raises(pdf_probe.ProbeRejected) as refused:
+        pdf_probe.probe(one.tobytes(), max_pages=50)
+    assert refused.value.code == "too_many_links"
+    small = pymupdf.open()
+    for number in range(21):
+        small.new_page().insert_text((72, 72), f"page {number}")
+    list_of = small.get_new_xref()
+    small.update_object(list_of, f"[{' '.join(f'{near} 0 R' for _ in range(100))}]")
+    for number in range(21):
+        small.xref_set_key(small[number].xref, "Annots", f"{list_of} 0 R")
+    assert pdf_probe.probe(small.tobytes(), max_pages=50) == 21
 
 
 def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
@@ -776,10 +796,33 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     doc.xref_set_key(doc[0].xref, "StructParents", "0")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    hostile = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
     start = time.monotonic()
-    found = tagged.read(doc.tobytes(deflate=True, use_objstms=1, garbage=1), [0])
+    found = tagged.read(hostile, [0])
     assert time.monotonic() - start < 5  # 16 s with each change charged as one element
     assert found.alt_count is None
+
+    # A render and the text layer with its structure pay that walk inside MuPDF too (4 s each
+    # here, 100 s for a few more changes), so the upload bounds it once: the file is read
+    # without its tree, as an untagged one, and the conversion says so. A tagged file whose walk
+    # is what a course document's is (the book of the cut tests) is left as it is.
+    start = time.monotonic()
+    untagged = pdf_probe.bound_structure(hostile)
+    assert untagged is not None
+    assert time.monotonic() - start < 5
+    plain = pymupdf.open(stream=untagged)
+    start = time.monotonic()
+    plain[0].get_pixmap(dpi=72)
+    plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
+    assert time.monotonic() - start < 1
+    assert not tagged.read(untagged, [0])
+    assert [n.code for n in source_facts.structure_notices(untagged)] == ["structure_ignored"]
+    assert source_facts.structure_notices(hostile) == []
+    assert pdf_probe.bound_structure(_book(8)) is None
+    # and a part cut from it keeps the fact
+    assert [n.code for n in source_facts.structure_notices(pdf_probe.extract(untagged, [0]))] == [
+        "structure_ignored"
+    ]
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():

@@ -138,6 +138,7 @@ from readablestem.web.uploads import (
     max_upload_bytes,
     one_file,
     read_upload_form,
+    settle_structure,
     zip_limits,
 )
 from readablestem.web.views import JobView, combine_view, job_view, last_decision
@@ -307,6 +308,9 @@ def upload_error_message(
         "content_too_large": f"{name} is too large to read: a page of it, or the file as a "
         "whole, holds far more drawing instructions than a course document does. Save it as a "
         "PDF again (Print to PDF makes a simpler file), or split it into parts, and upload that.",
+        "too_many_links": f"{name} has far more link annotations than a course document "
+        "does, too many to read safely. Save it as a PDF again (Print to PDF makes a simpler "
+        "file), or split it into parts, and upload that.",
         # Every page handwritten or scanned (pipeline.page_type.refusal_code). Never "run
         # OCR first": that makes exactly the files refused here. One sentence for what
         # happened (the error summary's link), then why and what to do (the field's
@@ -1249,6 +1253,12 @@ def _place_files(
                 pages = inspect_pdf_isolated(data, max_pages=s.source_page_limit, timeout_s=limit_s)
                 found, may_have = ImagePageCount(), False
             convert_images = image_pages and may_have
+            # MuPDF's walk of the structure tree costs a pass what the file says, inside calls
+            # no budget stops: bounded once here, by reading the file without a tree that costs
+            # more than a course document's ever has (the conversion says so).
+            data = settle_structure(
+                data, timeout_s=min(INSPECT_TIMEOUT_S, max(deadline - time.monotonic(), 1.0))
+            )
             if len(data) > s.upload_limit_bytes:  # the PDF made from a Word file can be big
                 raise UploadRejected("too_large")
         except UploadRejected as exc:

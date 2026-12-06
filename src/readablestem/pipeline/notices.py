@@ -140,6 +140,9 @@ LANGUAGE_CODES = NOT_HANDLED_CODES
 # (`checked.cut_off_of`). `file_repaired`: damaged and repaired, content on every page.
 CUT_OFF = "file_cut_off"
 REPAIRED = "file_repaired"
+# A tagged PDF read as an untagged one: its tree was dropped when it was uploaded because MuPDF's
+# walk of it costs more than a conversion may spend (`web.pdf_probe.bound_structure`).
+STRUCTURE_IGNORED = "structure_ignored"
 
 
 def cut_off_pages(notices: Iterable[Notice], *, open_only: bool = False) -> list[int]:

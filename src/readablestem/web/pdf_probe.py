@@ -20,6 +20,10 @@ Besides counting pages it refuses, before any quota is spent:
   them again, and a 260 KB file can inflate to 256 MB. They are counted before anything
   parses a page, through decoders that stop at the budget; the object streams are counted
   the same way before the page count is read, since reading it loads them.
+- pages that list more annotations than a course file does ("too_many_links",
+  `core.structure_bound`): MuPDF reads a page's `/Annots` when it loads the page, and an array
+  shared by many pages is read for each of them. They are counted from the page objects, before
+  any page is loaded: 5,000 on a page, 50,000 over the 100 largest pages.
 - PDFs with nothing to convert (`pipeline.page_type.probe_pages`): every page
   handwritten ("handwritten", or "handwritten_no_text" without a hidden recognition
   layer), a scanned image ("scanned", or "scanned_ocr" with a hidden OCR layer), or
@@ -57,6 +61,12 @@ The review screen uses the same child, with the same memory cap, for two more th
   right has none and does not say it is tagged. The bookmarks and named destinations that
   land on the part's pages are kept, and the links to pages it does not hold are removed. On
   any failure it writes nothing and exits with status 2.
+- `python -m readablestem.web.pdf_probe untag` reads a PDF from stdin and, where MuPDF's walk of
+  its structure tree would cost a pass more than `core.structure_bound` allows (a render, the
+  text layer with its structure, the reader: `stated.walk_cost`, counted from the tree and the
+  pages' operators, MuPDF's own walk never run), writes the PDF without its tree to stdout, with
+  the catalog key `structure_bound.IGNORED_KEY` that makes the conversion say so. Exit status
+  `UNCHANGED` and no output where the walk is within bounds or the file has no tree; 2 on failure.
 - `python -m readablestem.web.pdf_probe outline` prints {"ok": true, "starts": [P, ...]}: the
   0-based pages where the PDF's top-level bookmarks point (chapter starts), for suggesting
   where to cut a large file in parts.
@@ -72,13 +82,14 @@ exits after one answer.
 
 from __future__ import annotations
 
+import heapq
 import json
 import logging
 import sys
 import unicodedata
 from typing import TYPE_CHECKING, Any
 
-from readablestem.core import content_budget
+from readablestem.core import content_budget, structure_bound
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
 from readablestem.web import tagged_cut
 
@@ -167,12 +178,37 @@ def inspect(
             raise ProbeRejected("damaged" if doc.is_repaired else "no_pages")
         if pages > max_pages:
             raise ProbeRejected("too_many_pages", pages=pages)
+        _check_links(doc)  # before any page is loaded: loading one reads its /Annots
         image_pages = _check_pages(
             doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
         )
     finally:
         doc.close()
     return pages, image_pages
+
+
+def _check_links(doc: pymupdf.Document) -> None:
+    """Refuse a file whose pages list more annotations than a course file does
+    (`structure_bound`), counted from the page objects without loading a page. An `/Annots` that
+    is an object of its own and shared by many pages is counted for each page that names it:
+    MuPDF reads it again with each page it loads."""
+    import pymupdf
+
+    m = pymupdf.mupdf
+    try:
+        pdf = pymupdf._as_pdf_document(doc)
+        counts: list[int] = []
+        for number in range(doc.page_count):
+            annots = m.pdf_dict_get(m.pdf_lookup_page_obj(pdf, number), m.PDF_ENUM_NAME_Annots)
+            counts.append(int(m.pdf_array_len(annots)) if m.pdf_is_array(annots) else 0)
+    except Exception:  # a page tree MuPDF cannot read fails the checks after this one
+        return
+    if (
+        max(counts, default=0) > structure_bound.MAX_ANNOTS_PAGE
+        or sum(heapq.nlargest(structure_bound.WINDOW_PAGES, counts))
+        > structure_bound.MAX_ANNOTS_JOB
+    ):
+        raise ProbeRejected("too_many_links")
 
 
 def _largest_image_pixels(doc: pymupdf.Document, number: int) -> int:
@@ -497,8 +533,9 @@ SHRINK_QUALITY = 80
 def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
     """The catalog keys of the source that the part keeps (`Document.select` drops them):
     `/Lang`, a fact about the document that the conversion reads (the language of the text, of
-    a short text it cannot detect, and what the job page tells an instructor), and `/MarkInfo`
-    (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`).
+    a short text it cannot detect, and what the job page tells an instructor), `/MarkInfo`
+    (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`)
+    and the key that says the file's tree was dropped for its cost (`bound_structure`).
     The rest of what `select` drops is read from no part: `/ViewerPreferences`, `/Metadata`,
     `/OutputIntents`, `/PageMode`, `/OpenAction` and `/AcroForm` (a form's fields are the
     widgets on the page, which `select` leaves). `/Outlines` and the named destinations are cut
@@ -512,6 +549,9 @@ def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
         kind, value = doc.xref_get_key(catalog, "MarkInfo/Marked")
         if kind == "bool" and value.strip() == "true":
             keys["MarkInfo"] = "<< /Marked true >>"
+        kind, value = doc.xref_get_key(catalog, structure_bound.IGNORED_KEY)
+        if kind == "bool" and value.strip() == "true":  # its tree was dropped for its cost
+            keys[structure_bound.IGNORED_KEY] = "true"
         kind, value = doc.xref_get_key(catalog, "Lang")
         if kind == "string":
             keys["Lang"] = pymupdf.get_pdf_str(value)
@@ -661,6 +701,37 @@ def _named_destinations(doc: pymupdf.Document) -> dict[str, dict]:
         return {}
 
 
+UNCHANGED = 3  # exit status of `untag` when the file is left as it is
+
+
+def bound_structure(data: bytes) -> bytes | None:
+    """The PDF without its structure tree where MuPDF's walk of it would cost a pass over
+    `structure_bound.WINDOW_PAGES` pages more than `structure_bound.MAX_STRUCTURE_WALK`, or
+    cannot be bounded, with the catalog key that says so; None where the file is left as it is.
+    A render, the text layer with its structure and the reader pay that walk inside MuPDF
+    where no budget can stop it, so it is bounded here once, from the tree and the pages'
+    operators (`stated.walk_cost`). Without `/StructTreeRoot` MuPDF does not walk at all, the
+    way the product reads an untagged file. Raises ProbeRejected."""
+    doc = _open(data)
+    try:
+        catalog = doc.pdf_catalog()
+        if doc.xref_get_key(catalog, "StructTreeRoot")[0] == "null":
+            return None  # nothing to walk: the stated-content reader is never imported
+        from readablestem.pipeline.layout import stated
+
+        cost = stated.walk_cost(
+            doc, window=structure_bound.WINDOW_PAGES, limit=structure_bound.MAX_STRUCTURE_WALK
+        )
+        if cost is not None and cost <= structure_bound.MAX_STRUCTURE_WALK:
+            return None
+        doc.xref_set_key(catalog, "StructTreeRoot", "null")
+        doc.xref_set_key(catalog, "MarkInfo", "null")
+        doc.xref_set_key(catalog, structure_bound.IGNORED_KEY, "true")
+        return doc.tobytes(garbage=2, deflate=True)
+    finally:
+        doc.close()
+
+
 def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
     """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected.
     The part is a small PDF of its pages: its structure tree is cut to them (`tagged_cut`) or,
@@ -768,6 +839,16 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:  # ProbeRejected, bad arguments, anything MuPDF raises
             return RENDER_FAILED
         sys.stdout.buffer.write(part)
+        return 0
+    if args and args[0] == "untag":
+        data = sys.stdin.buffer.read()
+        try:
+            stripped = bound_structure(data)
+        except Exception:  # ProbeRejected, anything MuPDF raises
+            return RENDER_FAILED
+        if stripped is None:
+            return UNCHANGED
+        sys.stdout.buffer.write(stripped)
         return 0
     if args and args[0] in {"render", "sizes", "text", "outline"}:
         data = sys.stdin.buffer.read()

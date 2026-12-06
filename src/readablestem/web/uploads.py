@@ -52,7 +52,7 @@ from starlette.requests import Request
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
-from readablestem.web.pdf_probe import ProbeRejected, looks_like_pdf, probe
+from readablestem.web.pdf_probe import UNCHANGED, ProbeRejected, looks_like_pdf, probe
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -80,6 +80,7 @@ REJECTION_STATUS = {
     "page_too_large": 422,
     "image_too_large": 422,
     "content_too_large": 422,
+    "too_many_links": 422,
     "scanned": 422,
     "scanned_ocr": 422,
     "handwritten": 422,
@@ -425,6 +426,34 @@ def extract_part_isolated(
         raise ExtractFailed from None
     if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
         raise ExtractFailed
+    return completed.stdout
+
+
+UNTAG_TIMEOUT_S = 30.0
+
+
+def settle_structure(data: bytes, *, timeout_s: float = UNTAG_TIMEOUT_S) -> bytes:
+    """`data`, or where MuPDF's walk of its structure tree would cost a pass more than
+    `core.structure_bound` allows (a render, the text layer with its structure, the reader pay
+    it inside MuPDF, where no budget can stop it), the PDF without that tree and with the
+    catalog key that makes the conversion say so (`pdf_probe.bound_structure`, a child process
+    like the probe). Once per upload, after the probe. Raises `UploadRejected("unreadable")`
+    where the walk could not be counted in time: a file that cannot be bounded is not read."""
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "readablestem.web.pdf_probe", "untag"],
+            input=data,
+            capture_output=True,
+            timeout=timeout_s,
+            check=False,
+            env=child_env(),
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        raise UploadRejected("unreadable") from None
+    if completed.returncode == UNCHANGED:
+        return data
+    if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
+        raise UploadRejected("unreadable")
     return completed.stdout
 
 
