@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ModelCall
+from readablestem.core.types import ModelCall, answered_by
 from readablestem.models import router
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
@@ -176,6 +176,9 @@ class PagePlan:
     stats: PageStats = field(default_factory=PageStats)
     calls: list[ModelCall] = field(default_factory=list)
     failed: str | None = None  # outcome code when the page pass gave nothing
+    # The model that answered the page's one request (`Element.page_model` of its readings),
+    # recorded when the request returned; None: unknown.
+    model: str | None = None
 
 
 @dataclass
@@ -419,9 +422,11 @@ def run_page(
         client, request, PageMathOutput, settings=settings, retry_on=router.PAGE_RETRYABLE
     )
     if parsed is None:
-        return PagePlan(list(rows), [], calls=calls, failed=calls[-1].outcome)
+        return PagePlan(
+            list(rows), [], calls=calls, failed=calls[-1].outcome, model=answered_by(calls)
+        )
     spans, stats = verify(parsed, offered)
-    return PagePlan(list(rows), spans, stats, calls)
+    return PagePlan(list(rows), spans, stats, calls, model=answered_by(calls))
 
 
 @dataclass

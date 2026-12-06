@@ -161,6 +161,36 @@ def test_a_page_only_the_fallback_model_read_asks_on_every_fix():
         for f in equations
     )
 
+    # The main model failing only the page request and answering a recovery request for a left-out
+    # stretch does not make the page's own reading the main model's: what the cheap model read
+    # still asks, and the recovered stretch (read by the main model) carries its own reader.
+    main = Settings().main_model
+
+    class DownForThePage(FakeVisionClient):
+        def run(self, request, schema, *, is_fallback=False):
+            asked = [r for r in self.requests if r.step == "image_page"]
+            self.fail_models = (
+                {main: "api_error"} if request.step == "image_page" and not asked else {}
+            )
+            return super().run(request, schema, is_fallback=is_fallback)
+
+    def answer(request: Any) -> dict[str, Any]:
+        asked = sum(r.step == "image_page" for r in recovering.requests)
+        words = "Scanned 0 on 0" if asked <= 2 else "Recovered line"  # the page, then its recovery
+        return {"blocks": [block("paragraph", runs=[text(words)], x0=100, x1=500, y0=100, y1=160)]}
+
+    recovering = DownForThePage(
+        responders={"image_page": answer},
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),
+    )
+    result = convert(scan_pdf(), fake=recovering)
+    models = [r.model for r in recovering.requests if r.step == "image_page"]
+    assert models[0] == main and models[-1] == main and len(models) == 3  # page, fallback, recovery
+    texts = {e.id: e.text for e in result.elements}
+    by_text = {texts[f.element_id]: f for f in result.fixes if f.kind is Kind.PARAGRAPH}
+    assert "fallback_not_reread" in {c.code for c in by_text["Scanned 0 on 0"].failed_checks}
+    assert "fallback_not_reread" not in {c.code for c in by_text["Recovered line"].failed_checks}
+
 
 def test_the_output_page_has_the_notice_and_the_original_page_to_open():
     result = convert(scan_pdf())

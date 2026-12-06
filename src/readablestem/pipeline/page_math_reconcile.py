@@ -35,7 +35,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from readablestem.core.types import Element, answered_by
+from readablestem.core.types import Element
 from readablestem.pipeline import equation_step, layout
 from readablestem.pipeline.page_math import MathPlan, PageRow, Segment, Span
 from readablestem.pipeline.validate import LatexConversionError, safe_latex_to_mathml
@@ -540,11 +540,12 @@ def _region_beside(label: Any, regions: list[Any]) -> Any | None:
 
 def with_models(elements: list[Element], plan: MathPlan | None) -> list[Element]:
     """`elements`, each one the page pass read (`page_latex`) carrying the model that answered
-    for its page (`Element.page_model`), taken from that page's calls: the pass runs with
-    fallback, so in an outage the cheap model made the reading, whatever the settings name."""
+    for its page (`Element.page_model`), recorded when the page's request returned: the pass
+    runs with fallback, so in an outage the cheap model made the reading, whatever the
+    settings name."""
     if plan is None:
         return elements
-    models = {number: answered_by(page.calls) for number, page in plan.pages.items()}
+    models = {number: page.model for number, page in plan.pages.items()}
     return [
         e.model_copy(update={"page_model": models[e.page]})
         if e.page_latex and e.page_model is None and models.get(e.page)

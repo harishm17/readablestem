@@ -252,6 +252,13 @@ class PageRead:
     # The page's pen strokes when its ink is vector (`image_page_vector`): the pictures of lines
     # are drawn from them and the omission check reads them. None: the page's picture only.
     vector: image_page_vector.VectorPage | None = None
+    # The model that answered the page's own request, recorded when it returned (`read_page`),
+    # never taken later from `calls`: that list also holds the omission recovery requests and
+    # the second readings, each answered by whichever model served it. None: unknown.
+    model: str | None = None
+    # The model that answered the request each of `output.blocks` came from, in the same order
+    # (a block read again by recovery has its own request's model). Empty: no block read.
+    block_models: list[str | None] = field(default_factory=list)
 
 
 @dataclass
@@ -276,11 +283,31 @@ def build_request(settings: Settings, png: bytes) -> VisionRequest:
     )
 
 
+@dataclass(frozen=True)
+class Reader:
+    """Who read one block of a page: the model that answered the request it came from, and
+    whether that was not the configured page model (the router's fallback answered after a
+    refusal, a timeout or an API error, or the server re-ran a refused request on another
+    model). A block read so stands with nobody else's reading."""
+
+    model: str | None
+    fallback: bool
+
+
+def reader_of(model: str | None, settings: Settings) -> Reader:
+    """The reader of a reading made by `model`; an unknown model counts as not the configured
+    one (fail closed: the reading asks)."""
+    return Reader(model, model != (settings.image_pages_model or settings.main_model))
+
+
 def read_by_fallback(read: PageRead, settings: Settings) -> bool:
-    """Was the page's last reader not the configured page model (the router's fallback answered
-    after a refusal, a timeout or an API error)? Its reading then stands with nobody else's."""
-    configured = settings.image_pages_model or settings.main_model
-    return bool(read.calls) and answered_by(read.calls) != configured
+    """Was the page's own request answered by another model than the configured page model?"""
+    return bool(read.calls) and reader_of(read.model, settings).fallback
+
+
+def block_readers(read: PageRead, settings: Settings) -> list[Reader]:
+    """The reader of each block of the page's output, in order."""
+    return [reader_of(model, settings) for model in read.block_models]
 
 
 def fallback_check() -> Check:
@@ -299,7 +326,9 @@ def read_page(client: VisionClient, settings: Settings, page: int, png: bytes) -
         settings=settings,
         retry_on=router.PAGE_RETRYABLE,
     )
-    return PageRead(page, parsed, calls, calls[-1].outcome, png)
+    model = answered_by(calls)  # these calls are this one request's (and its fallback's)
+    blocks = [] if parsed is None else [model] * len(parsed.blocks)
+    return PageRead(page, parsed, calls, calls[-1].outcome, png, model=model, block_models=blocks)
 
 
 def run(
@@ -485,17 +514,26 @@ def recover_omissions(
     concurrency: int = DEFAULT_CONCURRENCY,
 ) -> None:
     """Read the stretches of ink the first reading left out, from a picture of each (in place:
-    each read's `output`, `recovered` and `calls`, and `result.stopped`). The blocks that come
-    back are joined to the page in reading order, so the omission check no longer flags what
-    was read; a stretch that gives nothing stays flagged. At most `omission.PARAMS.max_regions`
-    requests a page, none for a page read completely."""
+    each read's `output`, `block_models`, `recovered` and `calls`, and `result.stopped`). The
+    blocks that come back are joined to the page in reading order, so the omission check no
+    longer flags what was read; a stretch that gives nothing stays flagged. Each recovered
+    block carries the model that answered its own request, not the page's. At most
+    `omission.PARAMS.max_regions` requests a page, none for a page read completely."""
 
     def one(
         number: int,
-    ) -> tuple[int, ImagePageOutput | None, list[ModelCall], int, Exception | None]:
+    ) -> tuple[
+        int,
+        ImagePageOutput | None,
+        list[str | None],
+        list[ModelCall],
+        int,
+        Exception | None,
+    ]:
         read = result.reads[number]
         assert read.output is not None and read.png is not None
         blocks = list(read.output.blocks[:MAX_BLOCKS])
+        models = [*read.block_models[: len(blocks)], *[None] * len(blocks)][: len(blocks)]
         calls: list[ModelCall] = []
         added = 0
         try:
@@ -533,14 +571,17 @@ def recover_omissions(
                         continue
                     shifted = _shifted(new, grown)
                     above = [i for i, b in enumerate(blocks) if b.y0 <= shifted.y0]
-                    blocks.insert((above[-1] if above else -1) + 1, shifted)
+                    at = (above[-1] if above else -1) + 1
+                    blocks.insert(at, shifted)
+                    models.insert(at, call.served_model)  # this request's own model
                     added += 1
         except (BudgetExceeded, ConfigError, UnknownModelError) as exc:
-            return number, None, calls, 0, exc
+            return number, None, models, calls, 0, exc
         except Exception as exc:  # a failed recovery leaves the page as it was read
             log.warning("image page recovery failed: %s", type(exc).__name__)
-            return number, None, calls, 0, None
-        return number, ImagePageOutput(blocks=blocks) if added else None, calls, added, None
+            return number, None, models, calls, 0, None
+        output = ImagePageOutput(blocks=blocks) if added else None
+        return number, output, models, calls, added, None
 
     work = [
         number
@@ -551,11 +592,11 @@ def recover_omissions(
         max_workers=max(1, concurrency), thread_name_prefix="imagepage3"
     ) as pool:
         outcomes = list(pool.map(one, work))
-    for number, output, calls, added, error in outcomes:
+    for number, output, models, calls, added, error in outcomes:
         read = result.reads[number]
         read.calls.extend(calls)
         if output is not None:
-            read.output, read.recovered = output, added
+            read.output, read.block_models, read.recovered = output, models, added
         if isinstance(error, (ConfigError, UnknownModelError)):
             raise error
         if isinstance(error, BudgetExceeded):
@@ -715,10 +756,13 @@ class _Builder:
     illegible: int = 0
     low_confidence: int = 0
     omitted: int = 0
-    # the page was read by the router's fallback model, not the configured page model
+    # Who read the block being built: whether a model other than the configured page model did
+    # (its elements say so, `FALLBACK_REASON`), and which (`Element.page_model` of its
+    # equations). `build` sets them for each block.
     fallback: bool = False
-    # the model that gave the page's reading (`Element.page_model` of its equations)
     model: str | None = None
+    # The fixes made from a block a fallback model read: each asks (`fallback_check`).
+    fallback_fixes: set[str] = field(default_factory=set)
 
     def new_id(self) -> str:
         eid = f"p{self.page + 1}-e{self.next_index}"
@@ -1281,6 +1325,7 @@ def build(
     typed: Sequence[Element] = (),
     fallback: bool = False,
     model: str | None = None,
+    readers: Sequence[Reader] | None = None,
 ) -> Built | None:
     """The elements and decided fixes of one page, or None when nothing on it was usable.
 
@@ -1293,13 +1338,14 @@ def build(
 
     `box` is the page's frame in points (layout's), `png` the picture the model read (its
     ink trims the boxes and is compared with them; None leaves them as given and skips the
-    comparison), `check_omission` turns the comparison off. `fallback`: the page was read by the
-    router's fallback model (`read_by_fallback`; `model` is the model that answered, which its
-    equations carry as `page_model`): every fix made from the reading carries
-    `fallback_not_reread` and asks, and its elements say so (`FALLBACK_REASON`) for the headings
-    and the display equations the later steps make. `verdicts` are the second readings
-    of blocks (by index in `output.blocks`); a reading that differs is a decision, one that
-    agrees is a note at most (`core.triage.REASONS`)."""
+    comparison), `check_omission` turns the comparison off. `readers` says who read each block
+    (`block_readers`: the model that answered the request the block came from, and whether it
+    was a fallback model); without it every block was read by `model`, a fallback when
+    `fallback`. Every fix made from a block a fallback model read carries `fallback_not_reread`
+    and asks, and its elements say so (`FALLBACK_REASON`) for the headings and the display
+    equations the later steps make; a block's equations carry its model as `page_model`.
+    `verdicts` are the second readings of blocks (by index in `output.blocks`); a reading that
+    differs is a decision, one that agrees is a note at most (`core.triage.REASONS`)."""
     try:
         ink = Ink(png) if png else None
     except Exception as exc:  # an unreadable picture only costs the trimming
@@ -1312,8 +1358,12 @@ def build(
     for element in kept_typed:
         builder.add(element.model_copy(update={"id": builder.new_id()}))
     by_kind: dict[str, int] = {}
+    page_reader = Reader(model, fallback)
     for index, block in enumerate(output.blocks[:MAX_BLOCKS]):
         before = len(builder.elements)
+        made = set(builder.fixes)
+        reader = readers[index] if readers is not None and index < len(readers) else page_reader
+        builder.model, builder.fallback = reader.model, reader.fallback
         lone = lone_formula(block)
         if lone is not None:
             _add_equation(lone, builder, skip_marker=bool(block.marker.strip()))
@@ -1328,17 +1378,26 @@ def build(
             _add_figure(block, builder)
         if len(builder.elements) > before:
             by_kind[block.kind] = by_kind.get(block.kind, 0) + 1
+        if reader.fallback:
+            builder.fallback_fixes |= set(builder.fixes) - made
+    builder.model, builder.fallback = page_reader.model, page_reader.fallback
     blocks = sum(by_kind.values())
     if blocks == 0:
         return None
     if check_omission:
+        made = set(builder.fixes)
         try:
             _add_omissions(builder, output.blocks[:MAX_BLOCKS], page_ink)
         except Exception as exc:  # the check only adds; a failure leaves the page as read
             log.warning("image page omission check failed: %s", type(exc).__name__)
-    if fallback:
+        if fallback:  # a stretch the page's own reading left out
+            builder.fallback_fixes |= set(builder.fixes) - made
+    if builder.fallback_fixes:
         for fix in builder.fixes.values():
-            if fix.status in (Status.ACCEPTED, Status.NEEDS_REVIEW):
+            if fix.element_id in builder.fallback_fixes and fix.status in (
+                Status.ACCEPTED,
+                Status.NEEDS_REVIEW,
+            ):
                 fix.checks = [*fix.checks, fallback_check()]
                 triage.ask_if_checked(fix)
     required = sum(1 for f in builder.fixes.values() if f.review == "required")
@@ -1562,7 +1621,7 @@ def kept_reads(kept: Mapping[int, str], types: Mapping[int, PageTypeResult]) -> 
 
 def record_of(read: PageRead, settings: Settings, built: Built | None) -> ImagePageRecord:
     """The page's record: `built.record` with its calls' cost, or why the page stayed an image."""
-    model = answered_by(read.calls) or settings.image_pages_model or settings.main_model
+    model = read.model or settings.image_pages_model or settings.main_model
     cost = round(sum(c.cost_usd for c in read.calls), 8)
     if built is not None:
         base = built.record

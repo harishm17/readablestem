@@ -245,9 +245,7 @@ def test_an_inline_span_makes_a_lone_variable_an_inline_equation_with_its_readin
     assert hook.stats.inline == 2
     # each reading carries the model that answered for its page, not the one that was asked
     assert hook.plan is not None
-    hook.plan.pages[0].calls = [
-        ModelCall(step="page_math", model="asked", prompt_version="v", served_by="served")
-    ]
+    hook.plan.pages[0].model = "served"
     stamped = reconcile.with_models(elements, hook.plan)
     assert {e.page_model for e in stamped if e.page_latex} == {"served"}
     assert {e.page_model for e in stamped if not e.page_latex} == {None}
