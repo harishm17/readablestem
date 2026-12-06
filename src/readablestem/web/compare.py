@@ -616,7 +616,7 @@ def suggest_fix(element: Element | None, fix: Fix, compare: EquationCompare) -> 
         mathml = validate.safe_latex_to_mathml(latex, fix.equation.display)
     except ValueError:
         return None
-    if any(not c.passed and c.severity == "error" for c in validate.check_mathml(mathml)):
+    if any(not c.passed and c.severity == "error" for c in validate.check_mathml(mathml, latex)):
         return None
     changed = fix.model_copy(
         update={"equation": fix.equation.model_copy(update={"latex": latex, "mathml": mathml})}

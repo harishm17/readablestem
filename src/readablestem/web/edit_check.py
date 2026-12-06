@@ -210,7 +210,7 @@ def evaluate(
     except ValueError:  # LatexConversionError and latex2mathml's own errors
         failed = Check(name="latex.converts", passed=False, code="conversion_failed")
         return None, "", [*checks, failed]
-    mathml_checks = list(validate.check_mathml(mathml))
+    mathml_checks = list(validate.check_mathml(mathml, latex))
     checks = [*checks, Check(name="latex.converts", passed=True), *mathml_checks]
     if validate.has_errors(mathml_checks):
         return None, "", checks

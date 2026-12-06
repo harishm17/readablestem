@@ -294,7 +294,7 @@ def bold_letter_fix(element: Element, *, spoken: Mapping[str, str] | None = None
         mathml = safe_latex_to_mathml(latex, display)
     except LatexConversionError:
         return None
-    checks += [Check(name="latex.converts", passed=True), *check_mathml(mathml)]
+    checks += [Check(name="latex.converts", passed=True), *check_mathml(mathml, latex)]
     if has_errors(checks):
         return None
     try:

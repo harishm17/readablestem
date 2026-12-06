@@ -54,6 +54,7 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from typing import Literal
 
 import defusedxml
@@ -411,6 +412,117 @@ def _max_columns(body: str) -> int:
     return widest
 
 
+_HLINE = re.compile(r"\\hline(?![A-Za-z])")
+
+
+@dataclass
+class _Frame:
+    """An open group in `_row_groups`: `kind` is `rows` (an environment or `\\substack` with
+    rows and cells), `other` (any other environment), `brace` or `spec` (an `array`'s columns)."""
+
+    kind: str
+    body: int = 0  # where the body starts
+    breaks: list[tuple[int, int]] = field(default_factory=list)  # the `\\` of the body
+    amps: list[int] = field(default_factory=list)
+    index: int = -1  # the place of a `rows` group among the groups, by where it opens
+    environment: bool = False  # closed by `\end`, not by `}`
+
+
+def _row_groups(latex: str) -> tuple[list[int], list[int]]:
+    r"""The constructs of `latex` with rows and cells (an environment of `ALLOWED_ENVIRONMENTS`,
+    `\substack`): the number of rows of each, in the order they open, and where a `{}` goes to
+    give an empty last cell something to hold.
+
+    latex2mathml drops a row whose last cell is empty (`3&` before `\end{pmatrix}`, a `\\`, or
+    `\end{cases}`) and says nothing; a `{}` after the `&` that ends a row keeps it. A row is what
+    stands between two `\\`, as TeX reads it; what follows the last `\\` counts only when it is
+    not empty (or `\hline`). Braces and nested constructs keep their own rows and cells."""
+    rows: list[int] = []
+    frames: list[_Frame] = []
+    inserts: list[int] = []
+    skip = comment = -1
+    columns = substack = False
+
+    def finish(frame: _Frame, body_end: int) -> None:
+        starts = [frame.body, *(end for _, end in frame.breaks)]
+        stops = [*(begin for begin, _ in frame.breaks), body_end]
+        count = 0
+        for start, stop in zip(starts, stops, strict=True):
+            amps = [p for p in frame.amps if start <= p < stop]
+            blank = not amps and not _HLINE.sub("", latex[start:stop]).strip()
+            count += 0 if blank and stop == body_end else 1
+            if amps and not latex[amps[-1] + 1 : stop].strip():
+                inserts.append(amps[-1] + 1)
+        rows[frame.index] = count
+
+    for kind, value, end in _tokens(latex):
+        if end <= max(skip, comment):
+            continue
+        top = frames[-1] if frames else None
+        if kind == "percent":
+            comment = latex.find("\n", end)
+            if comment < 0:
+                break
+        elif kind == "word" and value in ENVIRONMENT_COMMANDS:
+            match = _ENV_NAME.match(latex, end)
+            skip = match.end() if match else end
+            if value == "begin":
+                name = match.group(1) if match else ""
+                frame = _Frame("other", body=skip, environment=True)
+                if name in ALLOWED_ENVIRONMENTS:
+                    frame.kind, frame.index = "rows", len(rows)
+                    rows.append(0)
+                    columns = name == "array"
+                frames.append(frame)
+            else:
+                while frames and not frames[-1].environment:
+                    frames.pop()
+                if frames:
+                    done = frames.pop()
+                    if done.kind == "rows":
+                        finish(done, end - len("\\end"))
+        elif kind == "word" and value == "substack":
+            substack = True
+        elif kind == "open":
+            if columns:  # the column spec of an `array` is not a cell
+                frames.append(_Frame("spec"))
+                columns = False
+            elif substack:
+                frames.append(_Frame("rows", body=end, index=len(rows)))
+                rows.append(0)
+                substack = False
+            else:
+                frames.append(_Frame("brace"))
+        elif kind == "close" and top is not None and not top.environment:
+            frames.pop()
+            if top.kind == "spec" and frames:
+                frames[-1].body = end
+            elif top.kind == "rows":
+                finish(top, end - 1)
+        elif kind == "amp" and top is not None and top.kind == "rows":
+            top.amps.append(end - 1)
+        elif kind == "symbol" and value == "\\" and top is not None and top.kind == "rows":
+            top.breaks.append((end - 2, end))
+    return rows, sorted(inserts)
+
+
+def fill_empty_last_cells(latex: str) -> str:
+    r"""`latex` with `{}` after an `&` that ends a row (`\begin{pmatrix}1&2\\3&\end{pmatrix}`), in
+    every environment and `\substack`, so the converter keeps the row."""
+    for index in reversed(_row_groups(latex)[1]):
+        latex = latex[:index] + "{}" + latex[index:]
+    return latex
+
+
+def mathml_row_counts(root: ET.Element) -> list[int]:
+    """The number of rows of each `mtable`, in document order."""
+    return [
+        sum(_local_name(row.tag) in {"mtr", "mlabeledtr"} for row in table)
+        for table in root.iter()
+        if _local_name(table.tag) == "mtable"
+    ]
+
+
 _ALIGN_BEGIN = re.compile(r"\\begin\s*\{\s*(aligned|align\*?|split|gathered)\s*\}(\s*\[[tcb]\])?")
 
 
@@ -559,7 +671,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     try:
         marked, names = mark_names(_rewrite_operator_names(latex))
         source = _escape_raw_text(
-            group_delimited_scripts(rewrite_alignment_environments(_rewrite_bold_letters(marked)))
+            group_delimited_scripts(
+                rewrite_alignment_environments(fill_empty_last_cells(_rewrite_bold_letters(marked)))
+            )
         )
         raw = _latex2mathml_convert(source, display=display)
     except Exception as exc:  # latex2mathml raises many exception types
@@ -773,9 +887,12 @@ def _is_leftover(elem: ET.Element, name: str) -> bool:
     return bool(_LATEX_LEFTOVER.search(text)) or (name == "mi" and text.strip() == "&")
 
 
-def check_mathml(mathml: str) -> list[Check]:
+def check_mathml(mathml: str, latex: str | None = None) -> list[Check]:
     """Well-formed (defusedxml), <math> root in the MathML namespace, known elements and
-    attributes only, text-only tokens, sane structure, no LaTeX leftovers."""
+    attributes only, text-only tokens, sane structure, no LaTeX leftovers. With the `latex`
+    the MathML was made from: every table has as many rows as the LaTeX wrote (`lost_row`;
+    latex2mathml loses a row without a word, `fill_empty_last_cells` is the fix for the one
+    case known, this the net for any other)."""
     if len(mathml) > MAX_MATHML_CHARS:
         return [_check("mathml.size", "too_large")]
     try:
@@ -799,6 +916,8 @@ def check_mathml(mathml: str) -> list[Check]:
             arity_code = arity_code or "empty_argument"
         if _is_leftover(elem, name):
             leftover_code = "unconverted_command"
+    if latex is not None and _row_groups(latex)[0] != mathml_row_counts(root):
+        arity_code = arity_code or "lost_row"
     too_large = len(elements) > MAX_MATHML_ELEMENTS
     return [
         _check("mathml.size", "too_large" if too_large else None),
