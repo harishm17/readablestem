@@ -56,6 +56,7 @@ from readablestem.pipeline.layout.glyphs import (
     glyph_style,
     mark_greek_words,
 )
+from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.layout.shared import (
     _CHEM_DASHES,
     _MATH_WORDS,
@@ -362,10 +363,46 @@ def table_words(pdf_bytes: bytes, element: Element, png: bytes) -> list[tables.P
     ]
 
 
+def number_glyphs(blocks: list[dict]) -> int:
+    """Give each glyph of a page's raw text dictionary its id (`ch["gid"]`) and return how many
+    there are. This is the one place that defines the numbering.
+
+    A glyph is one character of the dictionary `_text_blocks` returns for the page, whole page and
+    no clip, that is not whitespace (`str.isspace`, as `_Char.blank`): every character of every
+    line of every text block, in the dictionary's order, counted from 0. So it covers a hidden
+    span's characters and a covered character's (layout drops them later, and says so), the
+    characters of a ligature (one each: MuPDF gives a ligature several characters), a character
+    whose cleaned text is empty (a soft hyphen, a zero-width space), and a character of a
+    picture-only or off-page span. It leaves out blanks (no ink: layout makes and removes them
+    from the gaps between glyphs), the glyphs of drawing fonts that `glyph_strokes.take` took out
+    as strokes (they are drawn marks, read as figures), and what MuPDF clips off the MediaBox
+    (`TEXT_FLAGS`), which never reaches the dictionary."""
+    n = 0
+    for block in blocks:
+        if block.get("type") != 0:
+            continue
+        for line in block["lines"]:
+            for span in line["spans"]:
+                for ch in span["chars"]:
+                    if ch["c"].isspace():
+                        ch["gid"] = -1
+                    else:
+                        ch["gid"] = n
+                        n += 1
+    return n
+
+
+def raw_glyphs(page: pymupdf.Page) -> tuple[list[dict], int]:
+    """The page's raw text dictionary with its glyphs numbered, and how many there are
+    (`number_glyphs`): the one text extraction layout makes per page, shared by the rows and
+    the page type (`pipeline.page_type`)."""
+    blocks = _text_blocks(page)
+    return blocks, number_glyphs(blocks)
+
+
 def _raw_blocks(page: pymupdf.Page) -> list[dict]:
-    """The page's raw text dictionary: the one text extraction layout makes per page,
-    shared by the rows and the page type (`pipeline.page_type`)."""
-    return _text_blocks(page)
+    """The page's raw text dictionary with its glyphs numbered (`raw_glyphs`)."""
+    return raw_glyphs(page)[0]
 
 
 def _text_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict]:
@@ -553,13 +590,15 @@ def _page_rows(
     page: pymupdf.Page,
     raw: list[dict] | None = None,
     covered: set[tuple[int, int]] | frozenset[tuple[int, int]] = frozenset(),
+    ledger: PageLedger | None = None,
 ) -> list[_Row]:
     """One row per PyMuPDF line (not yet merged), in display coordinates.
 
     Only text a reader can see: a span in render mode 3 or at 5 % opacity or less
     (`page_type.span_hidden`, what iPad notes apps and OCR programs write), and a
     character painted over afterwards by an image or a filled shape (`covered`, origins
-    from `page_type.text_stats`), are never content."""
+    from `page_type.text_stats`), are never content. `ledger` is told the glyphs so left out,
+    with the reason."""
     display = _Display.of(page)
     rows: list[_Row] = []
     for block in raw if raw is not None else _raw_blocks(page):
@@ -570,11 +609,15 @@ def _page_rows(
             chars: list[_Char] = []
             for span in line["spans"]:
                 if page_type.span_hidden(span):
+                    if ledger is not None:
+                        ledger.drop("hidden", (ch.get("gid", -1) for ch in span["chars"]))
                     continue
                 size, font, flags = float(span["size"]), span["font"], int(span["flags"])
                 colour = int(span.get("color") or 0)
                 for ch in span["chars"]:
                     if covered and page_type.origin_key(ch["origin"]) in covered:
+                        if ledger is not None:
+                            ledger.drop("covered", (ch.get("gid", -1),))
                         continue
                     box = display.box(ch["bbox"])
                     origin = display.point(*ch["origin"])
@@ -587,6 +630,7 @@ def _page_rows(
                             font=font,
                             flags=flags,
                             colour=colour,
+                            gid=ch.get("gid", -1),
                         )
                     )
             if any(not c.blank for c in chars):

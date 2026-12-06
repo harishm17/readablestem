@@ -792,6 +792,39 @@ class OutlineDecode(BaseModel):
     causes: list[OutlineCause] = Field(default_factory=list)
 
 
+# A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
+# `stop` (docs/layout.md "Glyph ownership"). A glyph is one inked character of the page's text
+# layer, numbered per page as layout first reads it (`layout.rows.number_glyphs`).
+GlyphRange = tuple[int, int, int]
+
+# Why layout let go of glyphs on purpose (`PageGlyphs.left_out`). Closed: each is recorded at the
+# place that drops, and a glyph that is neither held by an element nor on the page's record with
+# one of these is a fault (scripts/glyph_ownership.py lists them).
+GLYPH_REASONS = (
+    "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt, flat
+    "covered",  # painted over afterwards by an image or a filled shape
+    "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
+    "teacher_tag",  # a tag at the start of a paragraph that no reader says (`_strip_teacher_tags`)
+    "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
+    "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
+    "image_page",  # read by the image page pass in place of what layout read (`pipeline.run`)
+    "page_kept",  # the page is kept whole as its picture: nothing on it is read
+    "page_failed",  # the page could not be read (a step raised on it)
+    "furniture",  # a running head or foot, a page number, a watermark (`furniture._MarginFilter`)
+)
+
+
+class PageGlyphs(BaseModel):
+    """The glyphs of one analysed page and what layout let go of: how many glyphs the page has
+    and, for each reason in `GLYPH_REASONS`, the id ranges ([first, stop) pairs) dropped for it.
+    Every other glyph is held by an element (`Element.owned_glyphs`). Content-free: ids and
+    counts, never text."""
+
+    page: int = Field(ge=0)  # 0-based
+    glyphs: int = Field(ge=0)
+    left_out: dict[str, list[tuple[int, int]]] = Field(default_factory=dict)
+
+
 class Element(BaseModel):
     """Something on a page, in document reading order."""
 
@@ -898,6 +931,12 @@ class Element(BaseModel):
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None
+    # The glyphs of the page's text layer this element holds (docs/layout.md "Glyph ownership"):
+    # ranges with the page of each (a paragraph joined across a page break holds glyphs of two
+    # pages). An inline equation holds its own glyphs and the paragraph around it the rest. Set by
+    # layout; empty on an element that holds none (a picture) and on every element of a result
+    # stored before it existed, and left out of the JSON then.
+    owned_glyphs: list[GlyphRange] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("lang")
     @classmethod
@@ -1527,6 +1566,9 @@ class DocumentResult(BaseModel):
     # One record per analysed page (`PageType`), in page order. Empty in results stored
     # before page types existed.
     page_types: list[PageType] = Field(default_factory=list)
+    # One record per analysed page of what layout let go of (`PageGlyphs`), in page order. Left
+    # out of the JSON when empty: every result stored before it existed reads the same.
+    page_glyphs: list[PageGlyphs] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Pages the reviewer left out (`OmittedPage`); empty for every result before the
     # option existed, and left out of the JSON then.
     omitted: list[OmittedPage] = Field(default_factory=list, exclude_if=lambda v: not v)

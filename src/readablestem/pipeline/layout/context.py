@@ -17,6 +17,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import BBox, Element, Notice, PageStageFact
 from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import page_type, say_once, tables
+from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.step_facts import PageTrace
 
 log = logging.getLogger("readablestem.pipeline.layout")
@@ -79,6 +80,15 @@ class _Document:
     # Pages the table detector cannot read where they are (`access.hunt_failures`), each
     # with what it may read instead (`tables.DetectorSource`: "copy" or "none").
     detector_sources: Mapping[int, tables.DetectorSource] = field(default_factory=dict)
+    # What layout let go of on each page, written where it does (`ownership.PageLedger`).
+    glyphs: dict[int, PageLedger] = field(default_factory=dict)
+
+    def ledger(self, page: int) -> PageLedger:
+        """The page's ledger of dropped glyphs. `_PLAIN` keeps none: a step run on it (a caller
+        outside `analyze`) gets a ledger nobody reads."""
+        if self is _PLAIN:
+            return PageLedger()
+        return self.glyphs.setdefault(page, PageLedger())
 
 
 _PLAIN = _Document()  # never changed: the document of a caller that has none
@@ -209,6 +219,9 @@ class Layout:
     # The trace of the outline decode: how many picture equations were decoded, completely or
     # not, and the marks it named and refused (`outlines.count`).
     outlines: OutlineCounts = field(default_factory=OutlineCounts)
+    # Per analysed page whose text was read, the glyphs of its text layer and what layout let go of
+    # (`ownership.PageLedger`): `Element.owned_glyphs` holds the rest.
+    glyphs: dict[int, PageLedger] = field(default_factory=dict)
 
 
 def _log_page_failure(number: int, exc: Exception) -> None:
