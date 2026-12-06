@@ -96,7 +96,9 @@ EQUATION_INSTRUCTIONS = (
     "commands, brace style, and \\text versus \\mathrm on a plain word (if, for, otherwise). "
     "The weight or font of a real name written \\operatorname is not a difference. A name of "
     "several letters (Cov, rank) is written \\operatorname{Cov} or \\text{Cov}; the same name "
-    "written as plain letters (Cov) or as \\mathrm{Cov} is a name written as separate letters. "
+    "written as plain letters (Cov) or as \\mathrm{Cov} is a name written as separate letters "
+    "(but \\mathrm{max} and \\mathrm{sin} are the function names \\max and \\sin, not separate "
+    "letters). "
     "That, and separate symbols written as one name, is a change of meaning."
 )
 EQUATION_CHOICES = (
