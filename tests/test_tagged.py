@@ -484,6 +484,25 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     assert "null" not in held
     facts = source_facts.measure(part, pages=[0, 1], elements=[], fixes=[])
     assert (facts.tagged, facts.has_lang) == (True, True)
+    # a page of thousands of links to pages the part drops is cut in one pass, not in the time an
+    # upload's cut may take (one delete for each link took 5 s for 2,000)
+    many = pymupdf.open()
+    for number in range(3):
+        many.new_page().insert_text((72, 72), f"page {number}")
+    links = []
+    for i in range(3000):
+        link = many.get_new_xref()
+        many.update_object(
+            link,
+            f"<< /Type /Annot /Subtype /Link /Rect [72 {80 + i % 500} 80 {82 + i % 500}] "
+            f"/Border [0 0 0] /Dest [{many[2].xref} 0 R /XYZ 0 0 0] >>",
+        )
+        links.append(f"{link} 0 R")
+    many.xref_set_key(many[0].xref, "Annots", f"[{' '.join(links)}]")
+    start = time.monotonic()
+    cut = pymupdf.open(stream=pdf_probe.extract(many.tobytes(), [0, 1]))
+    assert time.monotonic() - start < 3
+    assert cut[0].get_links() == []
 
 
 def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():

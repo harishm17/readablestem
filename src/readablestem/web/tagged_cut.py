@@ -34,7 +34,9 @@ book, is a page of the part; no `/Pg` names a page the part does not hold; and t
 content reference resolves to are the ones it resolved to in the book, mapped to the part's.
 
 Every walk is bounded in work and depth (uploads are hostile files): each visits an element once
-and counts against `MAX_STEPS`."""
+and counts against `MAX_STEPS`, the walk that takes out the references to the annotations
+`select` deleted (`TreeCut.attach`) going on from the count the cut ended at, so a cut takes at
+most `MAX_STEPS` in all."""
 
 from __future__ import annotations
 
@@ -65,6 +67,7 @@ class TreeCut:
 
     root: int
     resolved: int
+    steps: int = 0  # the work `prune` took, which `attach` goes on counting from
 
     def attach(self, doc: pymupdf.Document) -> bool:
         """Put the tree back on the (selected) document. True if it resolves for the pages it
@@ -72,7 +75,7 @@ class TreeCut:
         catalog = doc.pdf_catalog()
         try:
             doc.xref_set_key(catalog, "StructTreeRoot", f"{self.root} 0 R")
-            _drop_gone_annotations(doc)
+            _drop_gone_annotations(doc, self.steps)
             if self.resolved > 0 and _resolved_pages(doc) == self.resolved:
                 return True
         except Exception as exc:
@@ -110,14 +113,16 @@ def prune(doc: pymupdf.Document, pages: list[int]) -> TreeCut | None:
     except Exception as exc:
         log.warning("tagged_cut: the structure tree was dropped: %s", type(exc).__name__)
         return None
-    return TreeCut(root_number, resolved) if resolved else None
+    return TreeCut(root_number, resolved, cutter.steps) if resolved else None
 
 
-def _drop_gone_annotations(doc: pymupdf.Document) -> None:
+def _drop_gone_annotations(doc: pymupdf.Document, steps: int) -> None:
     """Take out of the part's tree the object references (`OBJR`) to an annotation that is no
     longer on a page of the part: `Document.select` deletes the links to pages it dropped, and an
-    element that still pointed at one would hold content that is not there. The tree is the part's
-    own, small; each element is visited once and the walk counts against `MAX_STEPS`."""
+    element that still pointed at one would hold content that is not there. Each element is
+    visited once, and the walk goes on counting from the `steps` the cut took (`MAX_STEPS` is
+    the bound of the cut and of this walk together). An element's `/K` is written once, whatever
+    number of its entries go."""
     import pymupdf
 
     m = pymupdf.mupdf
@@ -130,7 +135,6 @@ def _drop_gone_annotations(doc: pymupdf.Document) -> None:
         for number in range(doc.page_count)
         for annot in _annots_of(m, m.pdf_lookup_page_obj(pdf, number))
     }
-    steps = 0
     seen: set[int] = set()
     stack = [root]
     while stack:
@@ -141,16 +145,31 @@ def _drop_gone_annotations(doc: pymupdf.Document) -> None:
             steps += count + 1
             if steps > MAX_STEPS:
                 raise _TooMuch
-            for i in range(count - 1, -1, -1):  # from the end, so a delete leaves the rest in place
+            kept = []
+            for i in range(count):
                 kid = m.pdf_array_get(raw, i)
                 if _gone(m, kid, on_pages):
-                    m.pdf_array_delete(raw, i)
-                elif _is_element_object(m, kid):
+                    continue
+                kept.append(kid)
+                if _is_element_object(m, kid):
                     _visit(m, kid, seen, stack)
+            if len(kept) < count:
+                m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, array_of(m, pdf, kept))
         elif _gone(m, raw, on_pages):
             m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, m.pdf_new_array(pdf, 0))
         elif _is_element_object(m, raw):
             _visit(m, raw, seen, stack)
+
+
+def array_of(m: Any, pdf: Any, items: list[Any]) -> Any:
+    """A new array of `items`, each an object of the file kept as a reference to it. Where entries
+    of a long array go, one array is made once: deleting them one at a time moves the rest each
+    time, so it costs the length of the array for each."""
+    array = m.pdf_new_array(pdf, len(items))
+    for item in items:
+        number = int(m.pdf_to_num(item))
+        m.pdf_array_push(array, m.pdf_new_indirect(pdf, number, 0) if number else item)
+    return array
 
 
 def _visit(m: Any, element: Any, seen: set[int], stack: list[Any]) -> None:

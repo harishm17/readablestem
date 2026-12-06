@@ -585,16 +585,66 @@ def _write_names(doc: pymupdf.Document, names: list[tuple[str, int, float, float
 
 def _drop_outside_links(doc: pymupdf.Document, pages: list[int]) -> None:
     """Delete, on the pages kept, the links whose destination page the part does not hold: they
-    would keep that page, and what it holds, in the part."""
+    would keep that page, and what it holds, in the part. The links of a page are read from its
+    `/Annots` and taken out of it in one pass: `Page.get_links` finds each link's object number
+    by listing the page's annotations again, and `Page.delete_link` moves the rest of the array
+    and reads the links again, so a page of 2,000 links took 5 s and one of 8,000 would take
+    the whole time an upload's cut may have."""
     import pymupdf
 
-    keep = set(pages)
+    m = pymupdf.mupdf
+    pdf = pymupdf._as_pdf_document(doc)
+    keep = {doc.page_xref(n) for n in pages}
+    index = {doc.page_xref(n): n for n in range(doc.page_count)}
+    names: dict[str, dict] | None = None  # the named destinations, read where a link names one
     for number in pages:
-        page = doc[number]
-        for link in page.get_links():
-            target = link.get("page", -1)
-            if link.get("kind") == pymupdf.LINK_GOTO and target >= 0 and target not in keep:
-                page.delete_link(link)
+        page = m.pdf_lookup_page_obj(pdf, number)
+        annots = m.pdf_dict_get(page, m.PDF_ENUM_NAME_Annots)
+        if not m.pdf_is_array(annots):
+            continue
+        entries = [m.pdf_array_get(annots, i) for i in range(m.pdf_array_len(annots))]
+        gone: set[int] = set()
+        for annot in entries:
+            if not m.pdf_is_dict(annot) or int(m.pdf_to_num(annot)) == 0:
+                continue
+            dest = _goto_dest(m, annot)
+            target = -1
+            if m.pdf_is_array(dest):
+                target = int(m.pdf_to_num(m.pdf_array_get(dest, 0)))
+            elif m.pdf_is_name(dest) or m.pdf_is_string(dest):
+                if names is None:
+                    names = _named_destinations(doc)
+                found = names.get(m.pdf_to_text_string(dest))
+                target = doc.page_xref(found["page"]) if found and found["page"] >= 0 else -1
+            if target in index and target not in keep:
+                gone.add(int(m.pdf_to_num(annot)))
+        if gone:
+            kept = [a for a in entries if int(m.pdf_to_num(a)) not in gone]
+            m.pdf_dict_put(page, m.PDF_ENUM_NAME_Annots, tagged_cut.array_of(m, pdf, kept))
+            for xref in gone:
+                m.pdf_delete_object(pdf, xref)
+
+
+def _goto_dest(m: Any, annot: Any) -> Any:
+    """The destination of a link annotation that goes to a place in the file: its `/Dest`, or the
+    `/D` of a `GoTo` action; null for any other annotation."""
+    if m.pdf_to_name(m.pdf_dict_get(annot, m.PDF_ENUM_NAME_Subtype)) != "Link":
+        return m.PdfObj()
+    dest = m.pdf_dict_get(annot, m.PDF_ENUM_NAME_Dest)
+    if dest.m_internal:
+        return dest
+    action = m.pdf_dict_get(annot, m.PDF_ENUM_NAME_A)
+    if m.pdf_is_dict(action) and m.pdf_to_name(m.pdf_dict_get(action, m.PDF_ENUM_NAME_S)) == "GoTo":
+        return m.pdf_dict_get(action, m.PDF_ENUM_NAME_D)
+    return m.PdfObj()
+
+
+def _named_destinations(doc: pymupdf.Document) -> dict[str, dict]:
+    try:
+        return dict(doc.resolve_names())
+    except Exception as exc:  # a broken name tree: no names
+        log.warning("pdf_probe: the named destinations could not be read: %s", type(exc).__name__)
+        return {}
 
 
 def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
