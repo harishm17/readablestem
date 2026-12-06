@@ -398,7 +398,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MIN_SENTENCE_WORDS",
     ),
     "readablestem.pipeline.run": ("CONTEXT_CHARS",),
-    "readablestem.pipeline.flag_policy": ("BIAS", "WEIGHTS", "THRESHOLD"),
     "readablestem.pipeline.notation_memory": (
         "BOLD_LETTER_CONFIDENCE",
         "MAX_CONTEXT_ENTRIES",

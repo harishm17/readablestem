@@ -228,12 +228,6 @@ class Settings(BaseSettings):
     # of their elements change and answers stored for them are asked again. Off: only the two
     # private-use bullets the code used to map by code point are mapped, as before.
     font_code_tables: bool = True
-    # A calibrated rule on top of the checks (`pipeline/flag_policy.py`): an accepted equation
-    # that looks like the readings that turned out wrong (a small logistic model over content-free
-    # features, fitted on the development splits) becomes a required decision. It only adds
-    # decisions. Off by default in code (docs/eval-flag-policy.md); production's value is in
-    # the profile.
-    flag_policy: bool = False
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)

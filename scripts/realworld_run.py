@@ -91,11 +91,10 @@ FRESH5_SETTINGS = {
     "fresh5-control": _FRESH5_COMMON
     | {
         "EQUATION_GLYPH_CHECKS": "false",
-        "FLAG_POLICY": "false",
         "EQUATION_GLYPH_RECONCILE": "false",
     },
     "fresh5-candidate": _FRESH5_COMMON
-    | {"EQUATION_GLYPH_CHECKS": "true", "FLAG_POLICY": "true", "EQUATION_GLYPH_RECONCILE": "true"},
+    | {"EQUATION_GLYPH_CHECKS": "true", "EQUATION_GLYPH_RECONCILE": "true"},
 }
 # What a registered fresh5 run may carry from its environment besides its settings.
 ENV_KEEP = ("PATH", "HOME", "ANTHROPIC_API_KEY", "LANG", "TMPDIR", "UV_CACHE_DIR", "VIRTUAL_ENV")
@@ -337,8 +336,6 @@ def cmd_rs(args: argparse.Namespace) -> int:
         os.environ["EQUATION_GLYPH_CHECKS"] = "true"
     if args.glyph_reconcile:
         os.environ["EQUATION_GLYPH_RECONCILE"] = "true"
-    if args.flag_policy:
-        os.environ["FLAG_POLICY"] = "true"
     if args.no_agreement_lift:
         os.environ["PAGE_MATH_AGREEMENT_LIFT"] = "false"
     if args.page_math_tokens:
@@ -716,7 +713,6 @@ def main() -> int:
             p.add_argument(
                 "--glyph-reconcile", action="store_true", help="EQUATION_GLYPH_RECONCILE on"
             )
-            p.add_argument("--flag-policy", action="store_true", help="FLAG_POLICY on")
             p.add_argument(
                 "--notation-memory", action="store_true", help="FEATURE_NOTATION_MEMORY on"
             )

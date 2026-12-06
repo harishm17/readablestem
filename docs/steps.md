@@ -704,27 +704,14 @@ answers replay. On, the request changes, so a recorded equation answer no longer
   (`eval.measure.with_arm_from_environment`, used by `hashrun.py`, `eval burden` and the workflow
   harness). The production profile names it off; a live run takes it from the settings.
 
-## Flag policy (equations; `FLAG_POLICY`, off in code)
+## Flag policy (withdrawn 2026-12-05)
 
-The checks above find a wrong reading only when it differs from the text layer in letters, digits,
-signs or styles. Most wrong readings nobody is asked about do not (diagnostics D4). `pipeline/flag_policy.py`
-adds one more rule after `_fix`: an accepted equation that is not a decision already becomes a required
-decision when a small logistic model says it looks like the readings that turned out wrong. The
-features are content-free numbers the step has at that point (what the second reading did, the notes
-the checks left, whether the reading reaches past the text layer's span or the span has symbols the
-reading lacks, the number of symbols, which notations it uses); the weights, the bias and the
-threshold are constants in the module, versioned (`VERSION`), fitted on the development splits only
-by `readablestem.eval.flag_features`. There is no model call at run time.
-
-It can only add: a fix that is required, failed, abstained, edited or rejected comes back as it is, and
-nothing is taken off a fix that has a decision. An added decision is `NEEDS_REVIEW` with the proposal
-as it was and a failed warning `equation.flag_policy` (code `flag_policy`), which the review screen says
-in a sentence (`web/messages.py`). A reviewer's edit is checked on its own, as before (the policy
-is not applied to an edit). Measured by replay of recorded runs, with the numbers and the limits, in
-docs/eval-flag-policy.md.
-
-Production runs it off from the 0.5.22 release (2026-11-26): on today's readings it asked about 19 equations of 12
-development papers and none was wrong (docs/eval-flag-policy.md, last section).
+A calibrated rule (`pipeline/flag_policy.py`, setting `FLAG_POLICY`) once turned an accepted equation
+into a required decision when a small logistic model said it looked like the readings that turned out
+wrong. It is gone: on held-out equations it asked about 25 and 4 were wrong, so it spent a mark on
+a reading that was right six times in seven. The code, the setting, its fitted constants and the
+held-out record are deleted. Stored results that carry the check `equation.flag_policy` still load
+and still show its sentence (`web/messages.py`). The history stays in docs/eval.md and the changelog.
 
 ## Sign and relation check (equations)
 

@@ -118,7 +118,6 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import (
     equation_images,
     file_account,
-    flag_policy,
     glyph_reconcile,
     layout,
     notation_memory,
@@ -1942,8 +1941,6 @@ def transcribe(
     outcome = _escalation_outcome(first, reread, skipped)
     if outcome is not None:
         fix = fix.model_copy(update={"escalation": outcome})
-    if settings.flag_policy:
-        fix = flag_policy.apply(fix, text=evidence(element).text)
     if other is not None and fix.equation is not None:
         fix = fix.model_copy(
             update={

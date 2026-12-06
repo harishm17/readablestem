@@ -449,7 +449,7 @@ log = logging.getLogger(__name__)
 # (`assemble.RENDER_VERSION` stays 11). The switch goes back alone with its profile row and the
 # Railway variable of the same name. The roll-back limit stays at 0.5.12.
 # 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). FLAG_POLICY goes
-# back on in the production profile (docs/eval-flag-policy.md, held-out equations), so an
+# back on in the production profile (withdrawn 2026-12-05: docs/decisions/0011-*), so an
 # accepted equation that looks like an old misread is asked about again. A page that carries the
 # model's page order answer can read differently: a block of a question and its options is cut
 # at each printed item, and a note the model names, small and low on the page, is read last. A
