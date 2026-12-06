@@ -717,6 +717,7 @@ def _blank(elem: ET.Element) -> bool:
 
 
 _SCRIPT_ELEMENTS = frozenset({"msub", "msup", "msubsup"})
+_MATHML_SPACE = " \t\n\r"  # the whitespace MathML collapses; a no-break space is not among it
 _OVER_UNDER_ELEMENTS = frozenset({"munder", "mover", "munderover"})
 
 
@@ -744,13 +745,17 @@ def _is_arrow(elem: ET.Element) -> bool:
     return len(text) == 1 and (0x2190 <= ord(text) <= 0x21FF or 0x27F0 <= ord(text) <= 0x27FF)
 
 
-def _is_empty_token(elem: ET.Element, name: str) -> bool:
+def _is_empty_token(elem: ET.Element, name: str, script_base: bool) -> bool:
     """An identifier, number or operator that holds nothing: what a command the converter did
     not take leaves behind (`\\operatorname` with an argument it could not read was an empty
-    `mo` and the argument as letters). `mtext` may hold a space, so it is not checked. A fence
-    or stretchy `mo` is empty on purpose: it is the null delimiter of `\\left.` and `\\right.`
-    (`\\left\\{ ... \\right.`, the braced system the prompts ask for), which draws nothing."""
-    if name not in {"mi", "mn", "mo"} or len(elem) or (elem.text or "").strip():
+    `mo` and the argument as letters). Empty on purpose, so not flagged: a fence or stretchy
+    `mo` (the null delimiter of `\\left.` and `\\right.`, as in `\\left\\{ ... \\right.`, which
+    draws nothing); the empty base of a script (`'`, `^2` and `_a` leave `<mi></mi>` where the
+    base would be, as `_has_empty_argument` also allows); a token of no-break spaces (MathML
+    collapses only the ASCII whitespace). `mtext` may hold a space, so it is not checked."""
+    if name not in {"mi", "mn", "mo"} or len(elem) or (elem.text or "").strip(_MATHML_SPACE):
+        return False
+    if script_base:
         return False
     return not (name == "mo" and "true" in (elem.get("fence"), elem.get("stretchy")))
 
@@ -780,11 +785,12 @@ def check_mathml(mathml: str) -> list[Check]:
     elements = list(root.iter())
     tree = _tree_codes(root)
     arity_code = leftover_code = None
+    bases = {id(e[0]) for e in elements if _local_name(e.tag) in _SCRIPT_ELEMENTS and len(e)}
     for elem in elements:
         name = _local_name(elem.tag)
         if name in FIXED_ARITY and len(elem) != FIXED_ARITY[name]:
             arity_code = "bad_arity"
-        elif _is_empty_token(elem, name):
+        elif _is_empty_token(elem, name, id(elem) in bases):
             arity_code = arity_code or "empty_token"
         elif len(elem) and _has_empty_argument(elem, name):
             arity_code = arity_code or "empty_argument"

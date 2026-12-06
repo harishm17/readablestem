@@ -247,10 +247,12 @@ def test_sample_latex_converts_to_valid_mathml(row):
         r"\left\{ \begin{array}{l}x\\y\end{array}\right.",  # the braced system the prompts ask for
         r"\left. x^2 \right|_0^1",  # an evaluation bar
         r"\left( x \right.",
+        r"' + ^{2}_{1}",  # a script with no base: an empty `mi` where the base would be
     ],
 )
-def test_a_null_delimiter_is_not_an_empty_token(latex):
-    """`\\left.` and `\\right.` are written as an empty fence on purpose: it draws nothing."""
+def test_a_token_empty_on_purpose_is_not_an_empty_token(latex):
+    """`\\left.` and `\\right.` are written as an empty fence on purpose: it draws nothing.
+    A script that carries no base has an empty base. Only a leftover empty token fails."""
     assert all(c.passed for c in check_mathml(safe_latex_to_mathml(latex)))
 
 
