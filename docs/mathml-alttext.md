@@ -131,7 +131,9 @@ LaTeXML source MathML at ingest:
   with `for_speech=True`). Speech Rule Engine reads it as a function application: ClearSpeak says
   "of" between the name and its group (`rank A` is "rank of A"), MathSpeak says nothing for it.
 - A unit written upright after a quantity is a unit, whole: the token is the unit when it is one
-  (`\mathrm{mol}`, `\mathrm{Hz}`; "Fe" is never an F and an e). A quantity is a number
+  (`\mathrm{mol}`, `\mathrm{Hz}`; "Fe" is never an F and an e), and it never ends inside
+  letters typed together (`2\,\mathrm{CO}` is "2, C O", not two coulombs and an O, while
+  `2\,\mathrm{C}` and `500\,\mathrm{MW}` are units). A quantity is a number
   (`2\,\mathrm{h}`), a number times a constant (`2\pi\,\mathrm{rad}`) or a variable after a
   space when the token is a unit word of two letters or more (`n\,\mathrm{mol}`; one letter
   after a variable is a letter: `n\,\mathrm{F}\,E` is "n cap F cap E"), and a spaced run after a

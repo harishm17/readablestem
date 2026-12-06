@@ -273,6 +273,7 @@ def _parse(mathml: str) -> ET.Element:
         for node in normalized.iter():
             node.set(speech_chem.FORMULA, "true")
     # "The concentration of" is decided once for the whole expression, not bracket by bracket.
+    speech_chem.mark_indices(normalized)
     speech_chem.mark_concentrations(normalized)
     return normalized
 

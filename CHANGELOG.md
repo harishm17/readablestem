@@ -17,6 +17,15 @@
   another table is a system, a matrix of plain values, or read as written ("brace, row 1: ...").
   `SPEECH_VERSION` stays 5.
 
+- Review 107, units and indices: a unit after a number never ends inside upright letters typed
+  together (`_unit_run`, `speech_chem.run_bounds`): `2\,\mathrm{CO}`, `3\,\mathrm{HI}` and
+  `2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2` read as before ("2, H I is in
+  equilibrium with ..."), `2\,\mathrm{C}` and `500\,\mathrm{MW}` keep their units. A letter below
+  a run of capitals is an index, a formula's only in a row that is chemistry
+  (`\mathrm{SS}_{\mathrm{B}}`), and a run of capitals with a subscript no formula writes (0, 1, a
+  letter) is indexed wherever it is scripted in the expression (`speech_chem.mark_indices`:
+  `\mathrm{CF}_0+\mathrm{CF}_1+\mathrm{CF}_2`, `\mathrm{CS}_1\rightarrow\mathrm{CS}_2`).
+
 - Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
   `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
   single capitals (`NP`, `PV`, `ON`, `CPU`) is a species only with a coefficient, a count or a

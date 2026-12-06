@@ -177,7 +177,11 @@ or a state of its own (`2NO`, `NO_2`, `NO(g)` in a reaction; two counted letters
 nothing beside it (`CO + NO_2`, `2NO + O_2`). **No:** one upright capital or lowercase letter
 however often it repeats and whatever stands beside it (a state symbol, an arrow, a bracket, a
 number), one element symbol (`Na`, `Re`), a letter with a plain script or a subscript of 1
-(`\mathrm{C}_1`, `\mathrm{Fr}_1`, `\mathrm{Re}_2`, `\mathrm{x}^-`), and a count that an author's
+(`\mathrm{C}_1`, `\mathrm{Fr}_1`, `\mathrm{Re}_2`, `\mathrm{x}^-`), a letter below a run of
+capitals (`\mathrm{SS}_{\mathrm{B}}`: an index, a formula's only in a row that is chemistry), a run of
+capitals any of whose subscripts in the expression is no count (`\mathrm{CF}_0`, `\mathrm{CF}_1`,
+`\mathrm{CF}_2`: indexed everywhere, `speech_chem.mark_indices`; a lone `\mathrm{CF}_2` stays a
+formula), and a count that an author's
 space cuts off (`\mathrm{V}\,\mathrm{I}_2`, `P_2=\mathrm{V}_2\mathrm{I}_2`), because each is the same
 token as a variable, a constant or a name. `\implies` and `\Longrightarrow` are logic and never a
 reaction arrow. A row is chemistry only when it holds at least one such species, so a variable

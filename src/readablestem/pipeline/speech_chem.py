@@ -9,7 +9,9 @@ species with a charge (`H^+`, `SO_4^{2-}`) and anything before `(aq)`. A run of 
 (`NO`, `HI`, `NP`, `CPU`) is one only with a count, a coefficient or a state of its own, or
 beside such a species in the row (`CO + NO_2`): it is an acronym or a product of letters as
 often. No for one upright capital or letter, one element symbol (`Na`, `Fr`), a letter with a
-plain script or a subscript of 1 (`\\mathrm{C}_1`, `\\mathrm{Fr}_1`, `\\mathrm{x}^-`), however
+plain script or a subscript of 1 (`\\mathrm{C}_1`, `\\mathrm{Fr}_1`, `\\mathrm{x}^-`), a letter
+below a run of capitals (`\\mathrm{SS}_{\\mathrm{B}}`) and a run of capitals the expression
+indexes (`mark_indices`: `\\mathrm{CF}_0`, `\\mathrm{CF}_1`, `\\mathrm{CF}_2`), however
 often it repeats and whatever follows it: a state symbol, an arrow, a bracket round it, a
 number before it (`\\mathrm{V}(s)`, `\\mathrm{V}\\rightarrow\\mathrm{W}`, `[\\mathrm{F}]`,
 `2\\mathrm{C}`). A row is chemistry (`is_chem_row`) when it holds one such species, and
@@ -71,6 +73,7 @@ _SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
 _SCRIPTS = {"msub", "msup", "msubsup"}
 CONCENTRATION = "data-concentration"
 FORMULA = "data-formula"  # on every node of a root the converter marked a chemical formula
+INDEXED = "data-indexed"  # on a run of capitals the expression indexes (`CF_0`, `CF_1`, `CF_2`)
 
 Speak = Callable[[ET.Element], list[str]]
 
@@ -198,9 +201,14 @@ def _species_base(node: ET.Element) -> bool:
 
 
 def _scripted_species(node: ET.Element) -> bool:
-    """A subscript or superscript on a species (not on a function name applied to an argument)."""
+    """A subscript or superscript on a species (not on a function name applied to an argument,
+    and not on a run of capitals the expression indexes, `mark_indices`)."""
     return (
-        node.tag in _SCRIPTS and len(node) > 0 and not node.get(APPLIED) and _species_base(node[0])
+        node.tag in _SCRIPTS
+        and len(node) > 0
+        and not node.get(APPLIED)
+        and not node.get(INDEXED)
+        and _species_base(node[0])
     )
 
 
@@ -227,14 +235,14 @@ def _is_weak_scripted(node: ET.Element) -> bool:
 
 
 def _is_chem_script(node: ET.Element) -> bool:
-    """Is the script of a scripted species one a species has: a count or a species below, a
-    charge above (`SO_4`, `Na^+`)? A letter or an expression is not (`\\Pr_x`)."""
+    """Is the script of a scripted species one a species has: a count below, a charge above
+    (`SO_4`, `Na^+`)? A letter or an expression is not (`\\Pr_x`, `\\mathrm{SS}_{\\mathrm{B}}`)."""
     sub = node[1] if node.tag in {"msub", "msubsup"} else None
     sup = {
         "msup": node[1] if len(node) > 1 else None,
         "msubsup": node[2] if len(node) > 2 else None,
     }.get(node.tag)
-    return (sub is None or _is_script_count(sub) or _species_base(sub)) and (
+    return (sub is None or _is_script_count(sub)) and (
         sup is None or _charge_words(sup) is not None
     )
 
@@ -287,6 +295,40 @@ def _bracket_species(inner: ET.Element) -> tuple[ET.Element, bool] | None:
     if upright or (base.tag == "mrow" and len(base) and all(_upright_letter(k) for k in base)):
         return base, is_species([inner], 0)
     return None
+
+
+def _capitals_of(base: ET.Element) -> str:
+    """The letters of a run of two or more upright ASCII capitals (`\\mathrm{CF}`: two `mi`, or
+    one), else ""."""
+    while base.tag == "mrow" and len(base) == 1:
+        base = base[0]
+    if base.tag == "mrow":
+        if not all(_upright_letter(k) for k in base):
+            return ""
+    elif base.tag not in {"mi", "mtext"} or base.get(APPLIED):
+        return ""
+    text = _text(base)
+    return text if len(text) >= 2 and text.isascii() and _is_capitals(text) else ""
+
+
+def mark_indices(root: ET.Element) -> None:
+    """Decide once for the expression whether a run of capitals is indexed: when it has a
+    subscript no formula writes (0, 1, a letter, an expression: `\\mathrm{CF}_0`,
+    `\\mathrm{SS}_{\\mathrm{B}}`), every subscript on that run in the expression is an index too
+    (`\\mathrm{CF}_2` beside `\\mathrm{CF}_1`). A lone `\\mathrm{CF}_2` stays a formula. Marked with
+    `INDEXED`, which `_scripted_species` honours."""
+    scripted: list[tuple[ET.Element, str]] = []
+    indexed: set[str] = set()
+    for node in root.iter():
+        if node.tag in {"msub", "msubsup"} and len(node) >= 2 and not _script_is_charge(node):
+            letters = _capitals_of(node[0])
+            if letters:
+                scripted.append((node, letters))
+                if not _is_script_count(node[1]):
+                    indexed.add(letters)
+    for node, letters in scripted:
+        if letters in indexed:
+            node.set(INDEXED, "true")
 
 
 def mark_concentrations(root: ET.Element) -> None:
@@ -750,8 +792,8 @@ def scripted_words(node: ET.Element, speak: Speak, *, in_row: bool = False) -> l
         sub, sup = None, node[1]
     else:
         sub, sup = node[1], node[2]
-    if sub is not None and not (_is_script_count(sub) or _species_base(sub)):
-        return None
+    if sub is not None and not (_is_script_count(sub) or (in_row and _species_base(sub))):
+        return None  # a letter below is an index, a formula's only in a row that is chemistry
     charge = None
     if sup is not None:
         charge = _charge_words(sup)

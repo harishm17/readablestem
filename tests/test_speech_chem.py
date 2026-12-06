@@ -212,6 +212,16 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
             r"\mathrm{Fr}_1>1\implies\text{supercritical}",
             "F r sub 1 greater than 1 implies supercritical",
         ),
+        # a letter below a run of capitals is an index, in a row that is no chemistry
+        (
+            r"\mathrm{SS}_{\mathrm{T}}=\mathrm{SS}_{\mathrm{B}}+\mathrm{SS}_{\mathrm{W}}",
+            "S S sub cap T equals S S sub cap B end sub plus S S sub cap W",
+        ),
+        # a run of capitals indexed anywhere in the expression is indexed everywhere in it
+        (
+            r"\mathrm{CF}_0+\mathrm{CF}_1+\mathrm{CF}_2",
+            "C F sub 0 end sub plus C F sub 1 end sub plus C F sub 2",
+        ),
         # an author's space ends a formula: the letter before it is not part of `HCl`
         (r"0.1\,\mathrm{M}\ \mathrm{HCl}", "0.1 cap M H C l"),
         # a mass number before a letter with a script is no nuclide, a count no formula
