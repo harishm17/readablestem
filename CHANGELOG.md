@@ -8,21 +8,38 @@
   `\mathbf{uvw}^T` lost its transpose, `\delta_{\mathrm{ij}}` and `\mathrm{dx}` became words). In
   TeX `\mathrm` is a font, and only the page says whether an upright run is one name or
   several symbols. The converter again writes one `mi` per letter for these commands.
-- The prompts that ask a model for LaTeX now say that a name of several letters that is not
-  a standard function is written `\operatorname{...}` whatever its weight or font on the
-  page, and that letters that are separate symbols (a product of variables, an index pair, a
-  differential `dx`) stay separate: `equation.md` and `equation_notation.md` (rule 4),
-  `image_page.md` (rules 3 and 8), `image_page_crops.md`, `table.md`, `table_facts.md`,
-  `page_math.md`, `page_witness.md`, `math_reader.md` and `math_reader_claude.md`
-  (`math_readers.prompt.PROMPT_VERSION` is `math_reader_v2`). The checks (`check_equation.md`
-  and the second check's inline text in `models/verifier.py`) ask for no LaTeX; they now say
-  that bold or upright against `\operatorname` on a name is not a difference. Prompt
-  versions are the file hash, so the cache keys of these requests change. The converter
-  already writes `\operatorname{Cov}`, `\operatorname{rref}`, `\operatorname{Re}` and
-  `\operatorname{NFAtoGNFA}` as one `mo` and `T_{\text{eff}}` as one `mtext`, spoken as words;
-  nothing in the converter or the speech changes, so `SPEECH_VERSION` and the pipeline version
-  are not touched. No reading was re-recorded and no eval report re-made: both are owed
+- The prompts that ask a model for LaTeX now say what the sentence means: a name set upright, bold
+  or sans-serif that is not one of TeX's own function commands is `\operatorname{...}`; italic
+  letters stay separate symbols unless the page plainly writes a word; a chemical formula is not a
+  name; a word, label or unit is `\text{...}`. Files: `equation.md` and `equation_notation.md`
+  (rule 4), `image_page.md` (rules 3 and 8), `image_page_crops.md`, `table.md`, `table_facts.md`,
+  `page_math.md`, `page_witness.md`, `math_reader.md` and `math_reader_claude.md`. The equation
+  checks (`check_equation.md` and the second check's text in `models/verifier.py`) ignore only the
+  weight or font of a real name; separate symbols written as one name, or a name split into
+  letters, change the meaning. Prompt versions are the file hash, so the cache keys of these
+  requests change. `math_readers.prompt.PROMPT_VERSION` is deleted (nothing read it).
+- A name is one `<mi>` whichever way it is written: `\operatorname{...}`, `\operatorname*{...}`
+  and TeX's own `\det`, `\Pr`, `\max` (before, `<mo>`), and a name inside or around a weight
+  command (`\operatorname{\mathbf{rref}}`, `\mathbf{\operatorname{rref}}`). Spacing commands and
+  inner fonts in the argument are dropped; hyphens and digits stay (`SHA-256`, `NFA-to-GNFA`).
+  latex2mathml's tokenizer takes letters only, so it wrote an empty `<mo>` and the argument as
+  letters (`\operatorname*{arg\,max}` was spoken "times a r g maximum"); `pipeline/operator_names`
+  now marks each name before the conversion and puts it back after it, outside the library.
+  `check_mathml` fails an empty token (`empty_token`), and `check_latex` accepts
+  `\operatorname*`. The normal form turns a name found as `<mo>` into `<mi>`, and
+  `eval/equations.normalize` does the same, so a one-token name scores equal against gold whether
+  the gold has `<mi>Cov</mi>` or `<mo>Cov</mo>`. `\operatorname{Pr}` is two upright letters, not the
+  probability: the speech says "probability" only from `\Pr`.
+- The glyph style check (`compare_letter_styles`, on in production) accepts a name the reading
+  marks (`\operatorname`, `\sin`) over upright or bold glyphs; an italic run read as a name still
+  fails it. `eval/equations_printed.exact_printed` does the same, and the compare page words it
+  "upright (a name)".
+- `SPEECH_VERSION` is not changed (the speech rules are the same; a stored `<mo>` name and the
+  `<mi>` the normal form writes are spoken alike). `PIPELINE_VERSION` is not bumped here: what a
+  conversion stores changes (one `<mi>` for a name), so the raise is owed with the wave's at
+  merge. No reading was re-recorded and no eval report re-made: both are owed
   (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
+  `scripts/eval_guard.py` does not watch prompt text written inline in `.py` files.
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 

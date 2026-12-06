@@ -1188,8 +1188,9 @@ and a transposed run of letters (`\boldsymbol{BB}^T`) as one print with `BB^T`. 
 purpose: `ab_2` and `{ab}_2` (the same print), round and square matrix brackets, `\cdot`, `\times` and
 `*` between scalars, `\simeq` and `\approx`, `\implies` and `\Rightarrow`, `5^\circ` and `5\degree`,
 `\mathrm{diff}` and a plain `diff` (upright letters are read one by one: units; a name is
-marked by the reading, not guessed here: `\operatorname{diff}` is one word, and see
-`docs/mathml-alttext.md`).
+marked by the reading, not guessed here: `\operatorname{diff}` is one `mi`, spoken as a word,
+whatever its argument holds (`\operatorname*{arg\,max}`, `SHA-256`, `\operatorname{\mathbf{rref}}`),
+and see `docs/mathml-alttext.md`).
 
 **Stored readings.** What keeps its old words and what takes the new ones, for a document converted
 before a change to these rules:

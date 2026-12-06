@@ -61,20 +61,26 @@ One normal form, `pipeline/mathml_shape.normal_form`, is applied by the LaTeX wr
 writer (`safe_html.sanitize_mathml`, so MathML stored earlier is also written clean) and to the
 LaTeXML source MathML at ingest:
 
-- A function name is one identifier: `sin`, `cos`, `max` and `gcd` are one `mi` (a limit
-  operator such as `lim` is one `mo`), never `s` `⁢` `i` `⁢` `n`, which a reader spells. An italic
-  run such as `Pr` stays letters (the Prandtl number is not the probability).
+- A function name is one identifier, `<mi>`: `sin`, `cos`, `max`, `det`, `gcd` and `lim` are one
+  `mi`, never `s` `⁢` `i` `⁢` `n`, which a reader spells; the limits of `\max_x` and `\lim_{x\to 0}`
+  stay a script on that `mi`. An italic run such as `Pr` stays letters (the Prandtl number is not the
+  probability), and only `\Pr` is read "probability".
 - A name that is not a standard function is marked by the reading, not guessed by the
-  converter. `\mathrm`, `\mathsf`, `\mathtt` and `\mathbf` are fonts: their letters stay one
-  identifier each (`\mathbf{LUx}`, `\mathrm{dx}` and `\delta_{\mathrm{ij}}` are products and
-  pairs of letters, `\mathrm{Cov}` is spelled), because TeX does not say whether an upright
-  run is one name or several symbols. The model that reads the page decides, and the
-  notation rules of the reading prompts (`models/prompts/`, each prompt that asks for LaTeX)
-  tell it to write a name of several letters as `\operatorname{...}`, whatever its weight or
-  font, and a word or label as `\text{...}`. `\operatorname{Cov}`, `\operatorname{rref}` and
-  `\operatorname{NFAtoGNFA}` come out as one `mo` and `T_{\text{eff}}` as one `mtext`; a screen
-  reader says each as a word. The weight is not kept on a marked name (`\operatorname{rref}`
-  is not bold). A name written by an older reading as `\mathrm{Cov}` stays spelled.
+  converter: the reading prompts (`models/prompts/`, each prompt that asks for LaTeX) tell the
+  model to write an upright, bold or sans-serif name as `\operatorname{...}` and a word, label or
+  unit as `\text{...}`, and italic letters stay separate symbols unless the page plainly writes a word.
+- `\operatorname{...}`, `\operatorname*{...}` and a name inside or around a weight command
+  (`\mathbf{\operatorname{rref}}`) are one `mi`, the same as a TeX function name; spacing commands
+  and inner fonts in the argument are dropped, hyphens and digits stay (`SHA-256`,
+  `NFA-to-GNFA`), and the weight is not kept (`pipeline/operator_names`, written around
+  latex2mathml, whose own tokenizer takes letters only and wrote an empty `mo` for the rest).
+- An argument that is not a name (`\operatorname{log_2}`) is set as upright maths, and an empty
+  `mo`, `mi` or `mn` is a failed check (`mathml.structure`, `empty_token`).
+- A name that the converter finds as `<mo>` (LaTeXML or a stored page) is written as `<mi>` too, so
+  the speech, the comparison with a gold MathML and the scorers see one form; `\mathrm{Cov}` and
+  `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether they are a name.
+- `\operatorname{Pr}` is the two upright letters, not the probability function: the speech says
+  "probability" only from `\Pr`.
 - Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
   symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
