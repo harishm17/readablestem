@@ -66,6 +66,10 @@ Each cell has:
    `\vec{...}`.
 4. Words, labels and units use `\text{...}`: `5.2\ \text{m/s}`. Inside `\text{...}`
    write only words, numbers and units; keep `<`, `>` and `&` outside it, as maths.
+   A name of several letters that is not one of the standard functions is written
+   `\operatorname{...}`, however it is set on the page (`\operatorname{rank}(A)`), so that a
+   screen reader says it as one word; letters that are separate symbols, such as a product
+   of variables, a pair of indices or a differential `dx`, stay separate letters.
 5. Write a percent sign as `\%`. A bare `%` starts a comment and hides the rest.
 6. Use braces for any subscript or superscript longer than one character: `x_{10}`,
    `10^{-11}`. Fractions are `\frac{...}{...}`, roots `\sqrt{...}`.

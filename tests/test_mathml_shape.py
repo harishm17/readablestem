@@ -98,6 +98,24 @@ def test_a_function_name_is_one_token_and_is_spoken_as_the_function() -> None:
     assert "natural log" in speech(r"\mathrm{ln} x")
 
 
+@pytest.mark.parametrize(
+    ("latex", "word"),
+    [
+        (r"\operatorname{Cov}(X,Y)", "Cov"),
+        (r"\operatorname{rref}(A)", "rref"),
+        (r"\operatorname{NFAtoGNFA}(M)", "NFAtoGNFA"),
+        (r"T_{\text{eff}}", "eff"),
+    ],
+)
+def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
+    latex: str, word: str
+) -> None:
+    assert word in tokens(convert(latex))
+    assert f" {word}" in f" {speech(latex)}" and " ".join(word) not in speech(latex)
+    # a font command marks nothing: its letters stay letters (TeX does not say they are a name)
+    assert "d x" in speech(r"\mathrm{dx}") and "bold x" in speech(r"\mathbf{LUx}")
+
+
 def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_page() -> None:
     from readablestem.pipeline.safe_html import sanitize_mathml
 

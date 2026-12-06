@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased: the reading marks a name; the converter no longer guesses one
+
+- The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
+  `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is
+  reverted: it could not tell a name from a product (`\mathbf{LUx}` became "bold LUx",
+  `\mathbf{uvw}^T` lost its transpose, `\delta_{\mathrm{ij}}` and `\mathrm{dx}` became words). In
+  TeX `\mathrm` is a font, and only the page says whether an upright run is one name or
+  several symbols. The converter again writes one `mi` per letter for these commands.
+- The prompts that ask a model for LaTeX now say that a name of several letters that is not
+  a standard function is written `\operatorname{...}` whatever its weight or font on the
+  page, and that letters that are separate symbols (a product of variables, an index pair, a
+  differential `dx`) stay separate: `equation.md` and `equation_notation.md` (rule 4),
+  `image_page.md` (rules 3 and 8), `image_page_crops.md`, `table.md`, `table_facts.md`,
+  `page_math.md`, `page_witness.md`, `math_reader.md` and `math_reader_claude.md`
+  (`math_readers.prompt.PROMPT_VERSION` is `math_reader_v2`). The checks (`check_equation.md`
+  and the second check's inline text in `models/verifier.py`) ask for no LaTeX; they now say
+  that bold or upright against `\operatorname` on a name is not a difference. Prompt
+  versions are the file hash, so the cache keys of these requests change. The converter
+  already writes `\operatorname{Cov}`, `\operatorname{rref}`, `\operatorname{Re}` and
+  `\operatorname{NFAtoGNFA}` as one `mo` and `T_{\text{eff}}` as one `mtext`, spoken as words;
+  nothing in the converter or the speech changes, so `SPEECH_VERSION` and the pipeline version
+  are not touched. No reading was re-recorded and no eval report re-made: both are owed
+  (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is

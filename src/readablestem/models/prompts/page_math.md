@@ -121,8 +121,11 @@ around it are not part of it:
   sentence or list item.
 - `role`: as above.
 - `latex`: the mathematics as LaTeX, math mode only (no `$` and no environment wrappers),
-  exactly what the page shows, symbol by symbol. Use `\text{...}` for words and units, `\frac`
-  for fractions, `\mathbf{}` for bold vectors, `\begin{array}{rcl}...\end{array}` for aligned
-  rows and `\left\{ \begin{array}{l}...\end{array} \right.` for a braced system. For
+  exactly what the page shows, symbol by symbol. Use `\text{...}` for words and units and
+  `\operatorname{...}` for a name of several letters that is not one of the standard
+  functions, however the page sets it (`\operatorname{rank}(A)`; a screen reader says it as one
+  word; letters that are separate symbols, such as a product of variables or a differential
+  `dx`, stay separate letters), `\frac` for fractions, `\mathbf{}` for bold vectors,
+  `\begin{array}{rcl}...\end{array}` for aligned rows and `\left\{ \begin{array}{l}...\end{array} \right.` for a braced system. For
   `exercise_or_item_number`, `equation_number` and `not_math_but_looks_like_it` write the
   text itself, not LaTeX.

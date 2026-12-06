@@ -64,6 +64,17 @@ LaTeXML source MathML at ingest:
 - A function name is one identifier: `sin`, `cos`, `max` and `gcd` are one `mi` (a limit
   operator such as `lim` is one `mo`), never `s` `⁢` `i` `⁢` `n`, which a reader spells. An italic
   run such as `Pr` stays letters (the Prandtl number is not the probability).
+- A name that is not a standard function is marked by the reading, not guessed by the
+  converter. `\mathrm`, `\mathsf`, `\mathtt` and `\mathbf` are fonts: their letters stay one
+  identifier each (`\mathbf{LUx}`, `\mathrm{dx}` and `\delta_{\mathrm{ij}}` are products and
+  pairs of letters, `\mathrm{Cov}` is spelled), because TeX does not say whether an upright
+  run is one name or several symbols. The model that reads the page decides, and the
+  notation rules of the reading prompts (`models/prompts/`, each prompt that asks for LaTeX)
+  tell it to write a name of several letters as `\operatorname{...}`, whatever its weight or
+  font, and a word or label as `\text{...}`. `\operatorname{Cov}`, `\operatorname{rref}` and
+  `\operatorname{NFAtoGNFA}` come out as one `mo` and `T_{\text{eff}}` as one `mtext`; a screen
+  reader says each as a word. The weight is not kept on a marked name (`\operatorname{rref}`
+  is not bold). A name written by an older reading as `\mathrm{Cov}` stays spelled.
 - Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
   symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).
