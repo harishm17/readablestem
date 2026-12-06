@@ -26,6 +26,9 @@ thing (docs/mathml-alttext.md, "Shape for screen readers"). Chemistry has its ow
   speech here nor either engine reads them differently; the percent sign is `<mi>` too and
   is drawn and read the same as `<mo>`, so it stays as it is. The prime is an operator
   (`normal_form`, rule 4).
+- **A sized null delimiter.** `\\left.` and `\\right.` are converted to an empty fence, which
+  draws and says nothing. `\\Big.`, `\\bigl.`, `\\Bigr.` and `\\middle.` are converted to an `mo`
+  that holds a period, drawn and read as one ("period"). It is the same empty fence.
 
 **The normal form** (`normal_form`) is the one list of rules every `<math>` of a student page
 follows, whoever wrote it (the LaTeX converter, LaTeXML, the Word reader). It runs where MathML
@@ -135,10 +138,29 @@ def _join_struck_relations(parent: ET.Element) -> None:
         index += 1
 
 
+def _is_sized_null_delimiter(node: ET.Element) -> bool:
+    """The `mo` the converter writes for `\\Big.`, `\\bigl.`, `\\middle.` and the like: a period
+    with a size (`minsize`, `maxsize`) or the fence of a `\\middle`. A period the reader wrote
+    (`x.`, `\\ldotp`) carries none of these."""
+    return (
+        _local(node) == "mo"
+        and (node.text or "").strip() == "."
+        and (
+            "minsize" in node.attrib
+            or "maxsize" in node.attrib
+            or (node.get("fence") == "true" and node.get("stretchy") == "true")
+        )
+    )
+
+
 def shape_general(root: ET.Element) -> None:
     """Apply the fixes above to a converted `math` tree, in place."""
     for node in list(root.iter()):
         _join_struck_relations(node)
+        if _is_sized_null_delimiter(node):
+            node.text = ""
+            node.set("stretchy", "true")
+            node.set("fence", "true")
         if _local(node) == "mi" and (node.text or "") in _OPERATORS_AS_IDENTIFIERS:
             node.tag = _as_operator(node)
     for node in root.iter():

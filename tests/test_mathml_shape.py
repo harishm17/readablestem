@@ -214,6 +214,23 @@ def test_the_product_speech_says_degrees_and_composed_with() -> None:
     assert "composed with" in speech(r"f \circ g")
 
 
+@pytest.mark.parametrize(
+    "latex",
+    [
+        r"\left. x \right|_0",  # the null delimiter of `\left.`: the rule every size follows
+        r"\Big. x \Big|_0",
+        r"\bigl. x \bigr|_0",
+        r"\Bigl. x \Bigr.",
+        r"\left\{ x \middle. y \right.",
+    ],
+)
+def test_a_null_delimiter_of_any_size_draws_and_says_nothing(latex: str) -> None:
+    out = convert(latex)
+    assert "." not in tokens(out) and "period" not in speech(latex)
+    assert not [c for c in check_mathml(out, latex) if not c.passed]
+    assert "." in tokens(convert(r"x. \Big| y"))  # a period the reader wrote stays
+
+
 # ------------------------------------------------------------------- overline and underline
 
 
