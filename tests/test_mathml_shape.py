@@ -92,10 +92,25 @@ def test_a_function_name_is_one_token_and_is_spoken_as_the_function() -> None:
     assert "sine" in speech(r"\mathrm{sin} x") and "s i n" not in speech(r"\mathrm{sin} x")
     assert "cosine theta" in speech(r"cos \theta")
     assert "m a x" not in speech(r"{\rm max}_x f")
-    assert "r" in [n.text for n in _nodes(convert(r"\mathrm{ran}"), "mi")]  # not a function: kept
     assert [n.text for n in _nodes(convert(r"Pr = 2"), "mi")] == ["P", "r"]  # the Prandtl number
     assert [n.text for n in _nodes(convert(r"ln = 6"), "mi")] == ["l", "n"]  # may be a product
     assert "natural log" in speech(r"\mathrm{ln} x")
+
+
+def test_a_name_a_command_sets_upright_is_one_word_and_a_product_of_letters_is_not() -> None:
+    """`\\mathrm{Cov}`, `\\mathsf{Var}` and `\\mathbf{rref}` were one identifier per letter and
+    were spelled out ("C o v"); a name is one token. Letters with no command, an acronym, a
+    product of two bold vectors and a chemical formula stay letters."""
+    assert "Cov open bracket" in speech(r"\mathrm{Cov}[X,Y]")
+    assert [n.text for n in _nodes(convert(r"\mathrm{NFAtoGNFA}(N)"), "mi")] == ["NFAtoGNFA", "N"]
+    assert next(n.text for n in _nodes(convert(r"\mathsf{Gen}_k"), "mi")) == "Gen"
+    assert speech(r"\mathrm{Re}(f)") == "Re open parenthesis f close parenthesis"
+    assert "bold rref" in speech(r"\mathbf{rref}(A)")
+    assert "bold probability" in speech(r"\mathbf{Pr}[X]")
+    assert "C o v" in speech(r"Cov(X)")  # italic letters with no command: a product
+    assert "A B" in speech(r"\mathrm{AB}")
+    assert "bold a bold b" in speech(r"\mathbf{ab}")
+    assert [n.text for n in _nodes(convert(r"\mathrm{CO}_2"), "mi")] == ["C", "O"]
 
 
 def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_page() -> None:

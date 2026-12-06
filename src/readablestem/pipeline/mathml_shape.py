@@ -38,7 +38,11 @@ way. It is idempotent and changes no stored record.
    knows (`sin`, `log`, `lim`, `max`) is the same token `\\sin` or `\\max` writes: `<mi>` for
    a function, `<mo>` for a name that takes limits. An upright run (`\\mathrm{sin}`) always;
    an italic run (`sin x` typed in maths) only for a lower-case name of three letters or
-   more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
+   more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count. Any
+   other name a command sets upright is one identifier too (`join_names`): the whole argument of
+   `\\mathrm`, `\\mathsf`, `\\mathtt` or `\\mathbf` is letters, with a lower-case one (bold: three
+   letters or a function name). Letters with no command, acronyms and runs of element symbols
+   (chemistry's) stay separate.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
@@ -54,11 +58,13 @@ over-scripts (`tests/test_screenreader_shape.py` pins these readings when the en
 
 from __future__ import annotations
 
+import re
 import unicodedata
 import xml.etree.ElementTree as ET
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
 from readablestem.pipeline.speech import FUNCTIONS, LIMIT_OPERATORS
+from readablestem.pipeline.speech_nuclides import ELEMENTS
 
 RING = "∘"
 DEGREE = "°"
@@ -275,6 +281,81 @@ def _join_function_names(parent: ET.Element) -> None:
         parent[:] = out
 
 
+_NAME_STYLES = frozenset({"normal", "sans-serif", "monospace"})
+_ELEMENT_SYMBOL = re.compile(r"[A-Z][a-z]?")
+
+
+def _name_letter(node: ET.Element) -> tuple[str, str] | None:
+    r"""(the letter, its style) of a one-letter identifier that a command set upright
+    (`\mathrm`, `\mathsf`, `\mathtt`, `\mathbf`), else None. A letter with no style is a
+    variable and is never part of a name."""
+    text = node.text or ""
+    if _local(node) != "mi" or len(node) or len(text) != 1:
+        return None
+    variant = node.get("mathvariant")
+    if variant in _NAME_STYLES | {"bold"} and text.isascii() and text.isalpha():
+        return text, variant  # type: ignore[return-value]
+    if variant is None and char_variant(text) == "bold":  # after `_bake_bold`
+        letter = base_char(text)
+        if letter.isascii() and letter.isalpha():
+            return letter, "bold"
+    return None
+
+
+def _spells_formula(word: str) -> bool:
+    """Element symbols and nothing else (`Cl`, `He`, `CO`, `NaCl`): chemistry's and the nuclide
+    reading's, left as letters. `Re` is the exception: upright, it is the real part."""
+    symbols = _ELEMENT_SYMBOL.findall(word)
+    return (
+        word != "Re" and "".join(symbols) == word and all(symbol in ELEMENTS for symbol in symbols)
+    )
+
+
+def _name_of(row: ET.Element) -> ET.Element | None:
+    r"""The one `mi` for an `mrow` that holds nothing but the letters of one name, else None.
+
+    A command's whole argument is a name: `\mathrm{Cov}` is one word, where the italic `Cov`
+    and `\mathrm{C}\mathrm{o}\mathrm{v}` are products of variables. Upright letters need a
+    lower-case one, so an acronym or a pair of matrices (`\mathrm{AB}`) is still spelled out.
+    Bold needs three letters (`\mathbf{ab}` is a product of two vectors) or a function name
+    (`\mathbf{Pr}`)."""
+    if row.attrib or len(row) < 2:
+        return None
+    found = [_name_letter(k) for k in row]
+    letters = [f for f in found if f is not None]
+    styles = {style for _, style in letters}
+    if len(letters) != len(row) or len(styles) != 1:
+        return None
+    (style,) = styles
+    word = "".join(letter for letter, _ in letters)
+    named = word in _FUNCTION_NAMES  # upright ones are `_join_function_names`'s
+    if not any(ch.islower() for ch in word) or (style == "bold" and len(word) < 3 and not named):
+        return None
+    if (named and style != "bold") or (style == "normal" and _spells_formula(word)):
+        return None
+    name = ET.Element(row[0].tag)
+    name.text = "".join(k.text or "" for k in row)
+    variant = row[0].get("mathvariant")
+    if variant in {"sans-serif", "monospace", "bold"}:
+        name.set("mathvariant", variant)  # bold is baked into the letters by `normal_form`
+    return name
+
+
+def join_names(root: ET.Element) -> None:
+    r"""A name a command sets upright is one identifier, in place (normal form, rule 1).
+
+    `\mathrm{Cov}`, `\mathsf{Var}` and `\mathbf{rref}` come out of the converter as one `<mi>`
+    per letter, which a screen reader spells ("C o v"). The `mrow` the command's argument became
+    is one `<mi>` with the word. Function names (`sin`) are `_join_function_names`'s."""
+    for parent in list(root.iter()):
+        for index, child in enumerate(list(parent)):
+            if _local(child) == "mrow":
+                name = _name_of(child)
+                if name is not None:
+                    name.tail = child.tail
+                    parent[index] = name
+
+
 def _plain_digits(text: str) -> str:
     return "".join(
         base_char(ch)
@@ -309,6 +390,7 @@ def normal_form(root: ET.Element) -> None:
     _bake_bold(root)
     for node in list(root.iter()):
         _join_function_names(node)
+    join_names(root)
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":

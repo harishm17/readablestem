@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: a name a command sets upright is one word in the MathML, not one letter at a time
+
+- `\mathrm{Cov}`, `\mathrm{Re}`, `\mathrm{NFAtoGNFA}`, `\mathsf{Var}` and `\mathbf{rref}` were
+  written as one `mi` per letter, so a screen reader spelled them ("C o v"). The converter now
+  writes the name as one `mi` (`mathml_shape.join_names`, rule 1 of the normal form, run before the
+  chemistry shaping, which took the `At` of `\mathrm{NFAtoGNFA}` for an element). Letters with no
+  command, acronyms (`\mathrm{AB}`), two bold letters and runs of element symbols are unchanged.
+  Of 1,757 equation readings in the 28 step 0 reports, 38 change (7 files), all by names; none
+  else. `\mathrm{Hz}` is now spoken "Hz", not "H z".
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is
