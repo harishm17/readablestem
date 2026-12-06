@@ -763,7 +763,8 @@ def _analyze_document(
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
         outlines=outlines.count(elements),
-        glyphs=dict(sorted(document.glyphs.items())),
+        # (a page the margin filter read as a reference, or a deck's earlier step, is no page read)
+        glyphs={n: led for n, led in sorted(document.glyphs.items()) if n in selected},
     )
 
 
