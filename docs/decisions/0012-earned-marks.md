@@ -18,15 +18,19 @@
    `triage.add_source(fix, name, code)`). What is checked where:
    - *At test time* (`tests/test_web_review_messages.py`): every code the pipeline can emit, as a
      check code or a reason, is a row (the test finds the modules that can emit one from what
-     they contain, not from a list), and every call of `required` / `add_source` can only be
-     given a pair that is a row that asks for that kind (`triage.reason_of(kind, code)`). A call
-     that names its kind is read as written; a call whose kind is computed (the fix's own, an
-     element's: `ltx_reader.needs_decision`, `notices`, `table_math`, `decoration`) is covered
-     by the codes it can receive, which the test states, and a new such call fails until it is
-     stated.
-   - *At run time*: a pair the list does not hold, or holds as a note, still asks, and is
-     logged as an error. It never raises out of a step or `source/convert.py`: a job does not
-     fail for a reason a person can decide.
+     they contain, not from a list), and every call of `required` / `add_source` that names its kind
+     (`Kind.EQUATION`, written out) is given a pair that is a row that asks for that kind
+     (`triage.reason_of(kind, code)`, `row.asks`): a note, or a code the list does not hold for
+     that kind, fails the test. A call whose kind is computed (the fix's own, an element's:
+     `ltx_reader.needs_decision`, `notices`, `table_math`, `decoration`) is covered by the codes
+     it can receive, which the test states and checks the same way, and a new such call fails
+     until it is stated.
+   - *At run time*: `required` and `add_source` given a pair the list does not hold, or holds as
+     a note, still ask and log an error; `asks` and `asks_check` given a code the list does not
+     hold for the kind ask and log it (once a process for each element), and a note is a note.
+     Each log carries the kind, the code and the element id and job id where the caller has them
+     (ids and codes only). None of them raises out of a step or `source/convert.py`: a job does
+     not fail for a reason a person can decide.
    A person's own edit (`web/page_edits.py`) is no step: the person is the decision.
 2. **The model's confidence is a reason only for pictures.** For equations, tables and
    image-page readings it decides only whether the answer is read again by the main model.
@@ -53,7 +57,10 @@
    decision.
 6. **The main model reads first, everywhere; a reading only the cheap model made asks.**
    Equations, figures, tables and image pages go to the main model first (a tiny figure at low
-   image detail); nothing asks the cheap model to start, and there is no escalation from it. The
+   image detail); nothing in the marks list asks the cheap model to start, and there is no escalation
+   from it. (The layout page order, `page_order.py`, on in production, is decided by the cheap
+   model alone, outside the marks list: it can drop lines as furniture, bounded by
+   `FURNITURE_SHARE`, and asks nobody.) The
    cheap model reads as the router's fallback when a main call fails, and as a second reader
    (the page math pass, the page witness) and the second check. A reading only the fallback
    model made, which no second reader of another model agrees with (the cheap model agreeing

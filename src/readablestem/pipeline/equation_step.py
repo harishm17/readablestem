@@ -62,7 +62,7 @@ nothing can confirm the reading: it gets the note `equation.no_text_layer`, whic
 (`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
 the main model's verdict then sends the box to the figure step. Because the note asks nobody,
 and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
-made (the main model failed; no page pass or witness reading to agree with it) is owed the main
+made (the main model failed; no page-pass or witness reading made by another model agrees with it) is owed the main
 model's reading (`_owes_main_reading`): it cannot be made, so the answer stands with the check
 `fallback_not_reread`, which asks.
 
@@ -172,14 +172,17 @@ FILE_PROMPT_NAME = "equation_file"
 # reading with it lifts a usable answer whose checks all pass to this confidence. The main
 # model reads every crop first and has no one left to ask, so a reading the page pass contradicts
 # is a required decision. Agreement with the page pass also spares the main reading a fallback
-# answer would otherwise be owed (`_owes_main_reading`).
+# answer would otherwise be owed (`_owes_main_reading`), but only when the page pass's reading was
+# made by another model than the fallback's (`Element.page_model`): by default the page pass is
+# the cheap model too, and the cheap model agreeing with itself is no check.
 PAGE_AGREE_CONFIDENCE = 0.9
 PAGE_READING = "equation.page_reading"
 PAGE_READING_CODE = "page_reading_mismatch"
 # The page witness's reading (`pipeline.witness_reconcile`, `FEATURE_PAGE_WITNESS`). Agreement
 # of a usable fallback answer with it (equal after notation folding, extents within one glyph)
-# spares the main reading it would otherwise be owed (`_owes_main_reading`); the review rules are
-# not changed. A disagreement, a witness extent that is not the element's, and a formula only
+# spares the main reading it would otherwise be owed (`_owes_main_reading`) only when the witness's
+# reading was made by another model than the fallback's (`Element.witness_model`); the review
+# rules are not changed. A disagreement, a witness extent that is not the element's, and a formula only
 # the witness found are required decisions that show both readings.
 WITNESS_READING = "equation.witness_reading"
 WITNESS_MISMATCH_CODE = "witness_mismatch"

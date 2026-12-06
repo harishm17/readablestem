@@ -866,13 +866,15 @@ layout's own decisions (`pipeline/page_math_reconcile.py`, [ADR 0006](decisions/
 and `Element.page_latex` is the page's reading of each span. The equation step reads the crop as
 always and then compares the two readings as symbol streams (letter weight left out):
 
-- they agree and every check but a note passed: the confidence is lifted to 0.9, so a fallback answer
-  that two readings share needs no main-model reading (`equation.page_reading`); a main-model reading
-  is accepted at its own confidence, as without the page pass;
+- they agree and every check but a note passed: the confidence is lifted to 0.9
+  (`equation.page_reading`); a main-model reading is accepted at its own confidence, as without the
+  page pass. A fallback answer is spared the main model's reading only when the page pass's reading
+  was made by another model than the one that gave the fallback answer (`Element.page_model`); by
+  default the page pass is the cheap model too, so a cheap fallback answer it agrees with still asks
+  (`fallback_not_reread`);
 - they disagree: nobody is left to ask, so the fix is a required decision
   (`equation.page_reading` / `page_reading_mismatch`);
-- layout found the span and the page pass did not: unchanged by default
-  (`PAGE_MATH_UNCONFIRMED_FACTOR` 1.0).
+- layout found the span and the page pass did not: unchanged (the confidence is not lowered for it).
 
 Agreement never overrides a text-layer check. The pass fails open: a page it cannot answer is
 layout's. Measurements: [eval-page-math.md](eval-page-math.md).
@@ -906,7 +908,8 @@ out. The equation step then compares its crop reading with the witness's:
 
 - **agree** (equal after `math_canonical` notation folding, extents a `match`): a passed note
   `equation.witness_reading`. Nothing else: no confidence lift, no lower review level, and the main model's
-  second reading is still asked for as it was. The oracle on pooled gold (PR 95, 7,390 equations) found the
+  second reading is still asked for as it was; only a fallback answer that a witness of another model
+  agrees with (`Element.witness_model`) is spared it. The oracle on pooled gold (PR 95, 7,390 equations) found the
   union of the two readings +9.3 points better than ours alone, but P(ours correct | agree and span) = 94.8%
   [92.9, 96.5], below the 97% needed to trust agreement: the two readers' errors are correlated.
 - **disagree**: a required decision. The reading whose symbols are closer to the glyphs of the extent (Dice
