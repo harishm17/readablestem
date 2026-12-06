@@ -502,9 +502,10 @@ jobs:
           run=true
           if [ "$EVENT" = "pull_request" ]; then
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
-            if git diff --name-only "$BASE_SHA" HEAD \
-                | grep -E -v '^src/readablestem/web/' \
-                | grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)'; then
+            # The list is made first: `grep -q` in a pipe stops reading at its first match, the
+            # writer gets SIGPIPE, and under pipefail a match read as "no change" (it did).
+            changed="$(git diff --name-only "$BASE_SHA" HEAD | grep -E -v '^src/readablestem/web/' || true)"
+            if grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)' <<<"$changed"; then
               run=true
             else
               run=false
