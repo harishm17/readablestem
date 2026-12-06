@@ -53,6 +53,31 @@ def say(latex: str) -> str:
             r"\begin{pmatrix} a & \\ & d \end{pmatrix}",
             "the 2 by 2 matrix; row 1: a, blank; row 2: blank, d; end matrix",
         ),
+        # a cell the writer left empty is an entry wherever it is: a lone column, a row, a
+        # determinant, braces, a table with no fence
+        (
+            r"\begin{pmatrix} 1 \\ \\ 3 \end{pmatrix}",
+            "the 3 by 1 column matrix; row 1: 1; row 2: blank; row 3: 3; end matrix",
+        ),
+        (
+            r"\begin{pmatrix} 1 & \\ 0 & \end{pmatrix}",
+            "the 2 by 2 matrix; row 1: 1, blank; row 2: 0, blank; end matrix",
+        ),
+        (
+            r"\begin{vmatrix} a & \\ b & \end{vmatrix}",
+            "the 2 by 2 determinant; row 1: a, blank; row 2: b, blank; end determinant",
+        ),
+        (
+            r"\begin{Bmatrix} 1 & 2 \\ 3 & 4 \end{Bmatrix}",
+            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
+        ),
+        (r"\begin{matrix} 1 & & 3 \end{matrix}", "1, blank, 3"),
+        # the bar of an augmented matrix is said where the column changes
+        (
+            r"\left[\begin{array}{cc|c} 1 & 0 & 5 \\ 0 & 1 & 6 \end{array}\right]",
+            "the 2 by 3 augmented matrix; row 1: 1, 0, vertical line, 5; "
+            "row 2: 0, 1, vertical line, 6; end matrix",
+        ),
         # a column or a row of empty cells is layout spacing (a book's MathML puts one column after
         # every entry): not said, not counted
         (

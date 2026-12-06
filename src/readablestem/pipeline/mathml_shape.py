@@ -72,12 +72,13 @@ import xml.etree.ElementTree as ET
 
 from readablestem.core.mathchars import (
     FUNCTION_APPLICATION,
+    RELATIONS,
     base_char,
     char_variant,
     is_name_text,
     styled_char,
 )
-from readablestem.core.mathml_intent import ALLOWED_INTENTS
+from readablestem.core.mathml_intent import ALLOWED_INTENTS, TYPED_EMPTY_CELL
 from readablestem.core.tex_functions import FUNCTION_NAMES
 
 RING = "∘"
@@ -464,6 +465,46 @@ def _aligned_rows(root: ET.Element) -> ET.Element | None:
         a == ("right" if j % 2 == 0 else "left") for row in rows for j, a in enumerate(row)
     )
     return table if alternating else None
+
+
+def _is_alignment_table(table: ET.Element) -> bool:
+    """The rows of one equation: cells set right, left, right, left (`aligned`, `align`,
+    `split`), or a cell that starts with a relation (`a & = & b` in an `array`). Their empty
+    cells are alignment points, not entries."""
+    rows = [row for row in table if _local(row) == "mtr"]
+    cells = [[c.get("columnalign") for c in row] for row in rows]
+    if cells and all(
+        a == ("right" if j % 2 == 0 else "left") for row in cells for j, a in enumerate(row)
+    ):
+        return True
+    for row in rows:
+        for cell in row:
+            first = cell[0] if len(cell) else cell
+            if _local(first) in {"mo", "mtext"} and (first.text or "").strip() in RELATIONS:
+                return True
+    return False
+
+
+def _has_nothing(cell: ET.Element) -> bool:
+    return all(
+        _local(node) in {"mrow", "mspace"} and not (node.text or "").strip()
+        for node in cell.iter()
+        if node is not cell
+    )
+
+
+def mark_typed_empty_cells(root: ET.Element) -> None:
+    """Mark every empty cell the writer typed in a table (`1&&3`, a row `x&`) as an entry
+    (`TYPED_EMPTY_CELL`), in place. Only the LaTeX converter calls this: it knows the cell was
+    in the source. MathML from elsewhere has the marker only if it was written there, so a
+    book's spacing cells stay spacing. The cells of equation rows (`aligned`) are not marked."""
+    for table in root.iter():
+        if _local(table) != "mtable" or _is_alignment_table(table):
+            continue
+        for row in table:
+            for cell in row:
+                if _local(cell) == "mtd" and not (cell.text or "").strip() and _has_nothing(cell):
+                    cell.set(TYPED_EMPTY_CELL, "true")
 
 
 def normal_form(root: ET.Element) -> None:

@@ -168,6 +168,10 @@ WORD_OPERATORS = frozenset(
 # reader of the MathML, the speech included, can tell `2\min(a,b)` from `5\,\mathrm{min}`.
 FUNCTION_APPLICATION = "⁡"
 
+# Signs a table cell can start with to continue an equation (`& = b`): such a table is the rows
+# of one equation, not a matrix.
+RELATIONS = frozenset({"=", "<", ">", "≤", "≥", "≠", "≈", "≃", "≅", "≡", "∝", "→", "⇒", "⇔", "∼"})
+
 
 def is_name_text(text: str) -> bool:
     """Is the text of an `<mo>` a name (see above)?"""

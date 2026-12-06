@@ -10,6 +10,12 @@ JAWS) switches its chemistry reading on for these two values; a reader that does
 
 from __future__ import annotations
 
+# A table cell the writer left empty in the LaTeX (`1&&3`, a row `x&`). It is an entry, not
+# spacing: the speech says "blank" for it and counts it. A `data-*` attribute is a global
+# attribute in MathML Core, so no renderer or screen reader reads it and none misreads it;
+# the converter writes it, and MathML from elsewhere (a book's spacing cells) has none.
+TYPED_EMPTY_CELL = "data-typed-empty"
+
 FORMULA_INTENT = ":chemical-formula"
 EQUATION_INTENT = ":chemical-equation"
 ALLOWED_INTENTS = frozenset({FORMULA_INTENT, EQUATION_INTENT})

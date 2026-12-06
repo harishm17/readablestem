@@ -68,7 +68,7 @@ from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
-from readablestem.pipeline.mathml_shape import normal_form, shape_general
+from readablestem.pipeline.mathml_shape import mark_typed_empty_cells, normal_form, shape_general
 from readablestem.pipeline.operator_names import (
     NamesLostError,
     mark_names,
@@ -719,6 +719,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     shape_general(root)
     shape_chemistry(root)
     normal_form(root)
+    mark_typed_empty_cells(root)
     try:
         return serialize_mathml(root)
     except UnsafeMathMLError as exc:
@@ -754,7 +755,7 @@ ALLOWED_ATTRIBUTES = _words(
     minsize maxsize linethickness numalign denomalign bevelled width height depth voffset
     linebreak notation columnalign rowalign columnspacing rowspacing columnlines rowlines
     columnwidth frame framespacing equalrows equalcolumns rowspan columnspan open close
-    encoding fontstyle fontweight data-aligned-rows
+    encoding fontstyle fontweight data-aligned-rows data-typed-empty
     """
 )
 # Allowed on the root <math> only (OpenStax sets alttext there; it is the fallback text

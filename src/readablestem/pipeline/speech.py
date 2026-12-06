@@ -69,7 +69,8 @@ from typing import Any
 import defusedxml
 import defusedxml.ElementTree as DET
 
-from readablestem.core.mathml_intent import ALLOWED_INTENTS
+from readablestem.core.mathchars import RELATIONS
+from readablestem.core.mathml_intent import ALLOWED_INTENTS, TYPED_EMPTY_CELL
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.tex_functions import (
     FUNCTION_NAMES,
@@ -223,7 +224,6 @@ VARIANT_PREFIX = {
 
 _TRAILING_PUNCT = ".,;"
 _TOKENS = {"mi", "mn", "mo", "mtext", "ms"}
-_RELATIONS = {"=", "<", ">", "≤", "≥", "≠", "≈", "≃", "≅", "≡", "∝", "→", "⇒", "⇔", "∼"}
 
 
 # ------------------------------------------------------------------------ parsing
@@ -862,14 +862,18 @@ def _speak_menclose(node: ET.Element) -> list[str]:
 
 def _starts_with_relation(cell: ET.Element) -> bool:
     first = cell[0] if len(cell) else cell
-    return first.tag in {"mo", "mtext"} and _text_of(first) in _RELATIONS
+    return first.tag in {"mo", "mtext"} and _text_of(first) in RELATIONS
 
 
 # What an empty cell of a matrix, a table or a case is said as: a listener counts the cells of a
-# row, so `1&&3` is not "1, 3" (the word Speech Rule Engine says in both its styles). A whole
-# row or column of empty cells is layout spacing (book MathML puts one after every entry), so it
-# is neither said nor counted.
+# row, so `1&&3` is not "1, 3" (the word Speech Rule Engine says in both its styles). Whether an
+# empty cell is an entry is in the markup, not guessed from what is left: the LaTeX converter
+# marks every cell the writer left empty (`TYPED_EMPTY_CELL`), and a marked cell is said and
+# counted in any table. An unmarked empty cell (book MathML puts one after every entry) is said
+# only inside the columns that have entries, and a whole row or column of them is spacing: neither
+# said nor counted.
 BLANK = "blank"
+_BAR_WORDS = "vertical line"
 
 
 def _filled(cell: ET.Element) -> bool:
@@ -878,19 +882,42 @@ def _filled(cell: ET.Element) -> bool:
     return bool(_text_of(cell))
 
 
-def _table_cells(node: ET.Element, *, empty: bool = False) -> list[list[ET.Element]]:
-    """The cells of each row of an mtable (a row label is skipped): the non-empty ones, or with
-    `empty=True` every cell except the spacing (a column in which no row has anything).
-    A row with nothing in it is spacing and is left out of both."""
+def _entry(cell: ET.Element) -> bool:
+    """A cell that is an entry of its table: it has something to read, or the writer left it
+    empty on purpose (the converter marked it)."""
+    return _filled(cell) or cell.get(TYPED_EMPTY_CELL) == "true"
+
+
+def _span(cell: ET.Element) -> int:
+    try:
+        return max(1, min(int(cell.get("columnspan", "1")), 64))
+    except ValueError:
+        return 1
+
+
+def _width(cells: list[ET.Element]) -> int:
+    """The columns a row covers: a cell with a `columnspan` covers several."""
+    return sum(_span(cell) for cell in cells)
+
+
+def _table_cells(
+    node: ET.Element, *, empty: bool = False, whole: bool = False
+) -> list[list[ET.Element]]:
+    """The cells of each row of an mtable (a row label is skipped): the entries (filled or
+    marked), or with `empty=True` every cell except the spacing (a column in which no row has an
+    entry); `whole=True` keeps the spacing columns too. A row with no entry is spacing and is
+    left out of all of them."""
     rows = [
         row[1:] if row.tag == "mlabeledtr" else list(row)
         for row in node
         if row.tag in {"mtr", "mlabeledtr"}
     ]
-    rows = [cells for cells in rows if any(_filled(cell) for cell in cells)]
+    rows = [cells for cells in rows if any(_entry(cell) for cell in cells)]
     if not empty:
-        return [[cell for cell in cells if _filled(cell)] for cells in rows]
-    used = {i for cells in rows for i, cell in enumerate(cells) if _filled(cell)}
+        return [[cell for cell in cells if _entry(cell)] for cells in rows]
+    if whole:
+        return rows
+    used = {i for cells in rows for i, cell in enumerate(cells) if _entry(cell)}
     return [[cell for i, cell in enumerate(cells) if i in used] for cells in rows]
 
 
@@ -899,20 +926,49 @@ def _row_words(cells: list[ET.Element]) -> list[str]:
     return [" ".join(_speak(cell)) if _filled(cell) else BLANK for cell in cells]
 
 
+def _column_starts(table: ET.Element) -> dict[int, tuple[int, int]]:
+    """For each cell of the table (by id), the first and last column it covers."""
+    where: dict[int, tuple[int, int]] = {}
+    for row in table:
+        column = 0
+        for cell in row[1:] if row.tag == "mlabeledtr" else row:
+            where[id(cell)] = (column, column + _span(cell) - 1)
+            column += _span(cell)
+    return where
+
+
+def _bars(table: ET.Element) -> set[int]:
+    """The gaps (after column 0, 1, ...) that carry a drawn line (`array{cc|c}`)."""
+    return {
+        gap
+        for gap, line in enumerate(table.get("columnlines", "").split())
+        if line in {"solid", "dashed"}
+    }
+
+
+def _lined_row_words(cells: list[ET.Element], bars: set[int], where: dict) -> list[str]:
+    """The words of a row of a matrix, with the bar of an augmented matrix said where the
+    column changes."""
+    words: list[str] = []
+    for k, (cell, spoken) in enumerate(zip(cells, _row_words(cells), strict=True)):
+        if k and any(g in bars for g in range(where[id(cells[k - 1])][1], where[id(cell)][0])):
+            words.append(_BAR_WORDS)
+        words.append(spoken)
+    return words
+
+
 def _speak_mtable(node: ET.Element) -> list[str]:
     """Rows as "row N: ..." (only when there are several). Cells of an aligned equation
     (some cell starts with a relation) read as one line; matrix cells are comma-separated.
     """
     cells_by_row = _table_cells(node)
     aligned = any(_starts_with_relation(c) for cells in cells_by_row for c in cells)
-    # A table with no fence is layout (a stack of equations, a step and its comment, an
-    # equation number): its empty cells are alignment, not entries, so only a matrix, a
-    # determinant and a case say "blank".
+    bars, where = _bars(node), _column_starts(node)
     spoken_rows = []
     for filled in cells_by_row:
         # A row of half-reaction cells with an arrow in a cell of its own reads as one row.
         row = speech_chem.row_parts(filled, _speak)
-        parts = row if row is not None else _row_words(filled)
+        parts = row if row is not None else _lined_row_words(filled, bars, where)
         spoken_rows.append((" " if aligned else ", ").join(p for p in parts if p))
     if len(spoken_rows) == 1:
         return [spoken_rows[0]] if spoken_rows[0] else []
@@ -922,7 +978,7 @@ def _speak_mtable(node: ET.Element) -> list[str]:
 
 # ------------------------------------------------------------ matrices and cases
 
-_MATRIX_FENCES = {"(": ")", "[": "]", "|": "|", "‖": "‖", "∣": "∣"}
+_MATRIX_FENCES = {"(": ")", "[": "]", "{": "}", "|": "|", "‖": "‖", "∣": "∣"}
 _BARS = {"|", "‖", "∣"}
 _CASE_WORDS = {"if", "for", "when", "otherwise", "else", "elsewhere", "where", "unless"}
 
@@ -933,20 +989,37 @@ def _mo_text(node: ET.Element) -> str | None:
 
 def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     """ "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix" for a fenced table, or
-    None when it is not a matrix (an aligned equation, or a single cell)."""
+    None when it is not a matrix (an aligned equation, or a single cell). An augmented matrix
+    says its bar where the column changes; a determinant is square, so a column of spacing that
+    was dropped is counted back."""
     cells_by_row = _table_cells(table)
     if not cells_by_row or any(_starts_with_relation(c) for r in cells_by_row for c in r):
         return None
     every_cell = _table_cells(table, empty=True)
-    rows, columns = len(every_cell), max(len(r) for r in every_cell)
+    rows, columns = len(every_cell), max(_width(r) for r in every_cell)
+    if fence in _BARS and columns != rows:
+        whole = _table_cells(table, empty=True, whole=True)
+        if max(_width(r) for r in whole) == len(whole):
+            every_cell, columns = whole, len(whole)
     if rows * columns < 2:
         return None
+    bars, where = _bars(table), _column_starts(table)
+    lined = fence not in _BARS and any(
+        g in bars
+        for r in every_cell
+        for k in range(1, len(r))
+        for g in range(where[id(r[k - 1])][1], where[id(r[k])][0])
+    )
     kind = "determinant" if fence in _BARS else "matrix"
     if kind == "matrix" and columns == 1:
         kind = "column matrix"
     elif kind == "matrix" and rows == 1:
         kind = "row matrix"
-    spoken = [", ".join(p for p in _row_words(cells) if p) for cells in every_cell]
+    elif lined:
+        kind = "augmented matrix"
+    spoken = [
+        ", ".join(p for p in _lined_row_words(cells, bars, where) if p) for cells in every_cell
+    ]
     body = "; ".join(f"row {i}: {text}" for i, text in enumerate(spoken, 1))
     end = "end determinant" if kind == "determinant" else "end matrix"
     return [f"the {rows} by {columns} {kind}; {body}; {end}"]
@@ -977,14 +1050,19 @@ def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | Non
     closer = _mo_text(kids[i + 2]) if i + 2 < len(kids) else None
     if opener in _MATRIX_FENCES:
         if closer != _MATRIX_FENCES[opener]:
-            return None
+            return _cases_at(table, opener, closer)
         words = _speak_matrix(table, opener)
         return (words, 3) if words else None
-    if opener == "{" and closer != "}":
-        words = _speak_cases(table)
-        # An empty or "." closing fence belongs to the brace.
-        return (words, 3 if closer in {"", "."} else 2) if words else None
     return None
+
+
+def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[str], int] | None:
+    """Cases: a lone opening brace, then the table (an empty or "." closing fence belongs to
+    the brace)."""
+    if opener != "{":
+        return None
+    words = _speak_cases(table)
+    return (words, 3 if closer in {"", "."} else 2) if words else None
 
 
 # ------------------------------------------------------------- nuclides and units

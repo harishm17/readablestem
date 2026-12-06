@@ -52,6 +52,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
 from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text
+from readablestem.core.mathml_intent import TYPED_EMPTY_CELL
 from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -310,6 +311,10 @@ def _normalize_node(
         return _normalize_node(_multiscripts_to_row(elem), inherited_variant, for_speech)
 
     attrs = _normalize_attrs(elem)
+    if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
+        attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
+    if for_speech and tag == "mtable" and elem.get("columnlines"):
+        attrs["columnlines"] = " ".join(elem.get("columnlines", "").split())  # an augmented bar
 
     if tag in TOKEN_TAGS:
         out = ET.Element(tag, attrs)
