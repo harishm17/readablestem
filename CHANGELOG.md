@@ -10,7 +10,7 @@
   `T:\mathrm{V}\rightarrow\mathrm{W}` and `[\mathrm{M}]\ddot x` are spelled. Deleted:
   `_tight_coefficient`, `_ends_nuclide`, the lone-capital state and arrow evidence and the
   per-rule `SPACED` test. Units: `speech_units.is_unit_symbol` is the only unit-symbol test
-  (`\Delta\,\mathrm{pH}`, `q\,\mathrm{MC}`, `5\,\mathrm{MW}` are spelled), and a unit run stops
+  (`\Delta\,\mathrm{pH}`, `q\,\mathrm{MC}` are spelled), and a unit run stops
   before a bare element symbol after a space (`12.01\,\mathrm{g\,C}` is "12.01 grams C").
   Cases: the converter records a `cases` environment (`data-cases`, from `CASES_MARK`), the
   speech reads it, and `_CONDITION_SIGNS` and the text-only test are deleted; a brace drawn round
@@ -27,6 +27,12 @@
   charged capital as separate bracket evidence, `_letter_run`, `_spells_elements`. A bare
   `[NO]` or `[CO]` with nothing else in the expression is now a bracket, and `[NO]` in a rate
   law reads as a concentration only beside a species that is one by itself.
+
+- Review 106, units: a capital prefix and a one-letter unit (`MW`, `GW`, `MJ`, `MV`, `MN`,
+  `M\Omega`, `MJ/kg`) is a unit after a number (`500\,\mathrm{MW}` "500 megawatts") and an
+  acronym after a variable (`q\,\mathrm{MC}` is spelled); `pH`, `pK` and `pV` are never units.
+  `speech_units.is_unit_symbol` and `unit_words` take the context (a number's text, or an empty
+  one for a variable). Mega and kilo before ohm read "megohm" and "kilohm".
 
 - The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
   `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is

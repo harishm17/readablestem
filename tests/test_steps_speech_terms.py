@@ -225,6 +225,8 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"12.01\,\mathrm{g\,C}", "12.01 grams C"),
         # two letters that happen to be a prefix and a unit are not a unit (pH, an acronym)
         (r"\Delta\,\mathrm{pH}=0.5", "cap delta p H equals 0.5"),
+        # but after a number a capital prefix and a one-letter unit is the unit
+        (r"500\,\mathrm{MW}", "500 megawatts"),
         (r"101\,\text{kPa}", "101 kilopascals"),
         (r"3\times10^8\,\text{m/s}", "3 times 10 to the power 8 end power meters per second"),
         (r"5\,\mathrm{J/(kg\cdot K)}", "5 joules per kilogram kelvin"),
@@ -274,6 +276,8 @@ def test_units_after_a_number_read_as_unit_names(latex, expected):
         ("kg*m/s^2", "1", "kilogram meter per second squared"),
         ("W/(m^2*K)", "4", "watts per meter squared kelvin"),
         ("m/s/s", "2", None),
+        ("MW", "500", "megawatts"),  # an acronym after a variable (count ""), a unit after a number
+        ("MW", "", None),
         ("xyz", "2", None),
         ("", "2", None),
         ("m/", "2", None),
