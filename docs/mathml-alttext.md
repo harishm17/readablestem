@@ -93,6 +93,22 @@ LaTeXML source MathML at ingest:
   `A^T`, `<mo>d</mo>` in a differential), and so do the words that join two things
   (`WORD_OPERATORS`: `mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`,
   `otherwise`), which are one list for the normal form, the scorers and the speech.
+- A function name that is applied to an argument carries the function application, the
+  invisible operator U+2061 (`<mo>&#x2061;</mo>`), right after it: `2\min(a,b)`,
+  `\operatorname{Cov}(X,Y)`, `\max_x f` (`mathml_shape._mark_function_names`). Only a name
+  that was an `<mo>` is marked (`\min`, `\det`, `\operatorname{...}`): `\mathrm{min}` is the
+  same `<mi>min</mi>` as `\min` and is not, so `5\,\mathrm{min}` and `\text{min}` stay the
+  unit. The speech never reads a marked name as a unit (`2\min(a,b)` is "2 minimum of
+  ...", not "2 minutes"). The scorers drop it with the other invisible operators
+  (`eval.equations.normalize`), so a canonical form, a symbol stream and a tree distance are the
+  same with or without it. Speech Rule Engine says nothing for it, and ClearSpeak says "of"
+  between a marked name and its argument (`rank A` is "rank of A").
+- `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the null delimiter `\left.` is: an empty
+  fence, drawn and read as nothing (the converter wrote a period).
+- A table has as many rows as the LaTeX wrote. latex2mathml drops the last row when its final
+  cell is empty (`\begin{pmatrix}1&2\\3&\end{pmatrix}`); the writer puts `{}` in such a cell
+  first, and `check_mathml(mathml, latex)` fails a table with fewer rows than the LaTeX
+  (`lost_row`).
   `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
   they are a name; the equation checks name that case (`check_equation.md`, `verifier.py`): the
   same name written as plain letters or in `\mathrm` is a name written as separate letters, and

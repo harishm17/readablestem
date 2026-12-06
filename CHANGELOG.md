@@ -31,8 +31,10 @@
   one-token name scores equal against gold whether the gold has `<mi>Cov</mi>` or
   `<mo>Cov</mo>`. A single letter (`<mo>T</mo>` in `A^T`) and the words that join two things
   (`mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`, `otherwise`: one list,
-  `core.mathchars.WORD_OPERATORS`) stay operators. Speech of every stored and converted `<mo>`
-  was compared with the speech of 21f6067d: no reading differs, so `SPEECH_VERSION` stays 4.
+  `core.mathchars.WORD_OPERATORS`) stay operators. The speech of the stored and gold
+  MathML and LaTeX is the speech of 21f6067d except where a unit symbol written as an operator
+  follows a number (`5 <mo>eV</mo>` is now "5 electron volts"), so `SPEECH_VERSION` is 5 (the
+  entry on function names below).
 - `Pr` is one name like the others: `\Pr`, `\operatorname{Pr}` and `\mathrm{Pr}` are
   `<mi>Pr</mi>`, read "probability"; an italic `Pr` stays two letters (the Prandtl number). The
   special cases for `Pr` (`PLAIN_NAMES`, the `Pr` exception in `_join_function_names`) are
@@ -68,8 +70,7 @@
   marks (`\operatorname`, `\sin`) over upright or bold glyphs; an italic run read as a name still
   fails it. `eval/equations_printed.exact_printed` does the same, and the compare page words it
   "upright (a name)".
-- `SPEECH_VERSION` is not changed (the speech rules are the same; a stored `<mo>` name and the
-  `<mi>` the normal form writes are spoken alike). `PIPELINE_VERSION` is not bumped here: what a
+- `SPEECH_VERSION` is 5 (the entry on function names below). `PIPELINE_VERSION` is not bumped here: what a
   conversion stores changes (one `<mi>` for a name), so the raise is owed with the wave's at
   merge. No reading was re-recorded and no eval report re-made: both are owed
   (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
@@ -77,6 +78,51 @@
   `pipeline/text_layer_compare.py` (every function and constant is an acceptance rule), any
   pipeline module that makes a `Check`, and prompt text held in a `models/*.py` string constant
   (`verifier.EQUATION_INSTRUCTIONS`), by its text; `docs/eval.md`, "Eval guard".
+- A function name applied to an argument is marked with the function application U+2061
+  (`mathml_shape.normal_form`), on a name that was an `<mo>` (`\min`, `\det`,
+  `\operatorname{..}`), and the speech never reads a marked name as a unit: `2\min(a,b)` is
+  "2 minimum of ...", where it would have been "2 minutes"; `5\,\mathrm{min}`, `\text{min}` and
+  `\mathrm{mol}` are units. The scorers drop it with the other invisible operators, so
+  canonical forms, symbol streams and tree distances are unchanged (`normalize(...,
+  keep_application=True)` is the speech's alone). A name of two letters or more that the markup
+  made an operator is one name, so `5\operatorname{eV}` and `5 <mo>Hz</mo>` read as units.
+  `SPEECH_VERSION` is 5. Speech before and after, over the gold LaTeX and MathML of the
+  development sets, the table gold, the test fixtures, the stored step 0 readings and a
+  synthetic set of units and functions after numbers (6,907 readings): 48 differ, all in the
+  synthetic set or the one table-gold cell that holds `eV`: 35 units read as the unit
+  (`eV`, `Hz`, `Pa`, `mol`, `ft`, ...), 12 the minute (`5\,\mathrm{min}`: "5 minimum" before)
+  and 1 a comma after a number before `Pr`; none in the gold equations, the fixtures or the
+  stored step 0 readings. The earlier claim here that no reading differs came from a set with
+  no number followed by a unit written as an operator. Stored readings are made again from
+  their MathML where shown (`speech.refresh_readings`).
+- The scorers' converter is the page-agreement path of the product: `page_math.latex_stream` ->
+  `equations_symbols.symbols_of_latex` -> `eval.equations.latex_to_mathml` makes the page
+  stream that `equation_step._agrees` compares with the reading's, and `_lift` raises the
+  confidence on. Before this branch that stream came from the library alone and the reading's
+  from the product's converter; now both do. Of the 1,757 stored step 0 equations and 354
+  development gold equations read as both page stream and reading, 6 (all step 0) stopped
+  disagreeing (an `\overline` that the library wrote as a minus and the product as a macron);
+  none began to. Page streams are not stored, so a real page reading is not counted.
+- A table row is no longer lost silently: latex2mathml drops the last row when its final cell
+  is empty, so the writer puts `{}` in such a cell, and `check_mathml(mathml, latex)` fails a
+  table with fewer rows than the LaTeX (`lost_row`; callers with the LaTeX pass it).
+- The name pass and the `validate` rewrites share one text rule (`operator_names.text_spans`),
+  so `\text{\arg}` and `\text{\textbf{F}}` stay as written; an empty `\operatorname{}` is left
+  empty and fails `empty_token`, and the empty-token exemption for a script's base is `mi` only.
+  `plain_names` returns a source that holds the placeholder as it is. The equation check
+  prompt says `\mathrm{max}` and `\mathrm{sin}` are function names, not separate letters.
+- `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the empty fence `\left.` is: they drew and
+  read a period.
+- `scripts/eval_guard.py` now watches the conversion identity (`run._CONVERSION_MODULES`,
+  read from `run.py`), the speech modules, the helpers the deciding modules import (one step)
+  and every text a request is built from, found by what reaches a `VisionRequest`,
+  `DecisionRequest`, `TextPart`, `Question` or `Choice` (nested tuples, f-strings, text built in
+  functions, and the limits that cut it), not by length; `docs/eval.md`, "Eval guard". It
+  overlaps with `w15/earned-marks`, which makes `core/triage.py` and the modules that ask it a
+  rule: both edit the module docstring, `acceptance_rules` and `main`; `core/triage.py` is a
+  helper here whenever a deciding module imports it.
+- Two assertions that compared the product's converter with itself are deleted
+  (`tests/test_devset_authored.py`).
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 

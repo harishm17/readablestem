@@ -1266,12 +1266,30 @@ Two modules decide what is flagged without either and are named in the script
 `pipeline/text_layer_compare.py`, which compares a reading with the page's text layer. In them
 every function and every constant, private ones included, is a rule.
 
-A prompt held in Python is a prompt too. A string constant of 100 characters or more in a
-module of `src/readablestem/models/` (`verifier.EQUATION_INSTRUCTIONS`, `FIGURE_OK`) is
-instruction text a model is sent. It is compared by its text (a re-wrapped line is no change),
-and a change needs the reports of its task: `EQUATION*` the equations report, `FIGURE*` the
-figures report, any other the document report. A prompt built inside a function is not seen;
-keep prompt text in a constant or a `.md` file.
+Three more kinds of module are watched the same way (every function and constant is a rule,
+`watched_paths`): the `eval/` modules `pipeline/run.py` hashes into the identity of a stored fix
+(`_CONVERSION_MODULES`, read from that file: the converter's normal form, the scorers' symbols,
+the tree distance, which are also the page-agreement path); the speech modules
+(`pipeline/speech*.py`); and the helpers the deciding modules import, one step (a module of
+`core/` or `pipeline/` that a module with a rule, above, imports: `mathml_shape`,
+`operator_names`, `core/mathchars`). What a helper itself imports is not followed. The rest of
+the packages `code_identity` hashes (`core`, `models`, `pipeline`, `source`) is not watched
+as a rule: a module that is none of these and builds no request can change what a student is
+given without the guard asking.
+
+Text held in Python and sent to a model is found by what reaches a request, not by its length
+(`model_texts`). In the modules of `core/`, `models/`, `pipeline/` and `source/`, a function
+that makes a `VisionRequest`, `DecisionRequest`, `TextPart`, `Question` or `Choice` is a
+root: what it puts into the request and into the local names that go in is text, and so is
+every module-level constant and helper function that text names, all the way down, with
+the numbers that cut it (`LATEX_LIMIT`). Nested tuples and dicts (`verifier.EQUATION_CHOICES`),
+f-strings and text added together are all compared by their text (a re-wrapped line is no
+change). In a `models/` module every module-level string is also one, whatever its length
+(`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
+and a log message are not text. A change needs the reports of its task: `EQUATION*` the
+equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
+`image_page*`, `page_audit*` or a `math_readers` module that task's reports, any other the
+document report. What is not found: a prompt put together from a helper in another module.
 
 Opt-out, for a change that does not alter what a model is asked, which model answers or what
 is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request, or put a

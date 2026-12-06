@@ -1078,8 +1078,9 @@ applies it to the chatbot arms' recorded LaTeX. See [chemistry.md](chemistry.md)
    (`mathml_shape.shape_general`: the degree sign, overline and underline, labeled arrows;
    `chem_mathml.shape_chemistry`: one `mi` per element symbol, states, nuclides, and
    `intent` on `<math>` for a formula or reaction on its own; docs/chemistry.md, "MathML shape"),
-   then `mathml_shape.normal_form` as the last step: bold letters, function names, plain digits,
-   the prime, the aligned-rows mark (docs/mathml-alttext.md).
+   then `mathml_shape.normal_form` as the last step: bold letters, function names and the
+   function application after one that takes an argument, plain digits, the prime, the
+   aligned-rows mark (docs/mathml-alttext.md).
 6. Re-serialises with `serialize_mathml`, which writes one MathML `xmlns` on the root and
    refuses (`UnsafeMathMLError`, message = the code) any tree that fails the allowlist
    rules of `check_mathml`: an unknown element or attribute, markup inside a token, a
@@ -1099,13 +1100,31 @@ name goes back only into the `<mo>` the library wrote for the command. The place
 `qzxjkvwq` and the name's number in letters. A marked name that does not come back exactly once,
 or a placeholder left anywhere in the output, raises `LatexConversionError`. The same even-run
 rule applies to the rewrites of `\mathbf` letters and of `\operatorname` function names
-(`_BOLD_LETTER`, `_OPERATOR_NAMES`).
+(`_BOLD_LETTER`, `_OPERATOR_NAMES`): `operator_names.text_spans` is the one rule for what is
+text (a comment, `\verb`, the argument of a text command), and `mark_names` and
+`validate._rewrite_*` both use it, so `\text{\arg}` and `\text{\textbf{F}}` stay as written.
+An empty `\operatorname{}` is kept as written, so the library leaves an empty `mo` and
+`empty_token` says so (`\operatorname*{}_x f`).
+
+**Rows.** Before step 2 `fill_empty_last_cells` puts `{}` in a last cell that is empty (after an
+`&` that ends a row, in `matrix`, `cases`, `aligned`, `array` and the rest), because latex2mathml
+drops that row without a word. `check_mathml(mathml, latex)` counts the rows the LaTeX wrote
+(`mathml_row_counts`, from the same scan) against the `mtr` of each `mtable`, in document order,
+and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX passes it
+(`equation_step`, `table_step`, `notation_memory`, `proof/systems`, `web/compare`,
+`web/edit_check`).
 
 **Identity.** The identity of a stored fix does cover the `eval/` modules that conversion and
 speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbols`,
-`equations_v2`, `ted`), and not the scorers beside them.
+`equations_v2`, `ted`), and not the scorers beside them. The same modules are the converter
+of the page-agreement path (`page_math.latex_stream` and `mathml_stream`, which
+`equation_step._agrees` compares and `_lift` acts on), so a change to them can change which
+readings agree with the page; `scripts/eval_guard.py` asks for the replay record when they
+change (docs/eval.md, "Eval guard"). The MathML of a LaTeXML or Word source
+(`web.mathml.sanitize_mathml(normal=True)`) is made again on every conversion and is not a
+stored fix, so `web/mathml.py` is not in the identity.
 
-### `check_mathml(mathml)`
+### `check_mathml(mathml, latex=None)`
 
 | Check name | Code | Fails when |
 |---|---|---|
@@ -1118,6 +1137,7 @@ speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbo
 | `mathml.depth` | `too_deep` | nesting deeper than 64 (measured without recursion) |
 | `mathml.structure` | `bad_arity` | `mfrac`, `mroot`, `msub`, `msup`, `munder`, `mover` without 2 children, or `msubsup`, `munderover` without 3 (latex2mathml turns `\frac{a}` into a one-child `mfrac`) |
 | `mathml.structure` | `empty_token` | an `mi`, `mn` or `mo` with no text (a name the converter dropped; it takes precedence over `empty_argument`). Not empty on purpose: a null delimiter (`\left.`, `\right.`: an `mo` with `fence` or `stretchy` true), the base of a script (`{}^{14}C`, `x'`), and a token that is only no-break spaces (MathML collapses ASCII whitespace only) |
+| `mathml.structure` | `lost_row` | with the `latex` the MathML was made from: a table has fewer rows than the LaTeX wrote (latex2mathml loses the last row when its final cell is empty; the writer fills it first, so this is loud when something else drops one) |
 | `mathml.structure` | `empty_argument` | a fraction, root or script with an empty part (`\frac{}{2}`, `\sqrt{}`, `x^{}`, an empty base): the part of the equation that was read is missing, and a reading of the rest would say a different equation |
 | `mathml.converted` | `unconverted_command` | LaTeX left in a token (`<mi>\foo</mi>`, `<mtext>\textbf{x</mtext>`, `<mtext>a\,b</mtext>`: a backslash followed by a command name or any non-alphanumeric character), any `merror`, or a stray alignment `&` in an `mi` |
 
@@ -1213,7 +1233,7 @@ before a change to these rules:
 
 - The reading stored with an equation (`EquationFix.speech`) is made in the equation step and
   carries the version of the speech rules that made it (`EquationFix.speech_version`, the code's
-  `speech.SPEECH_VERSION`, 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
+  `speech.SPEECH_VERSION`, 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`), and a sized null delimiter reads as nothing; 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
   A stored reading made by older rules and not written by a person is made again from its MathML,
   without a model, where it is read: `speech.refresh_readings` on the result in
   `web.review.rerender_html` (the page, the EPUB's `describedMath` and the Word fallback text),

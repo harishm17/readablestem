@@ -92,7 +92,8 @@ MAX_DEPTH = 64
 # 5: a name of two letters or more that the markup made an operator (`\\operatorname{..}`,
 #    `\\det`, and an `<mo>` of a source) is one name, so a name that is also a unit symbol
 #    (`eV`, `Hz`, `mol`, `Pa`, `rad`) after a number is read as the unit's words, and a name
-#    applied to an argument (`2\\min(a,b)`, marked by the normal form) is never a unit.
+#    applied to an argument (`2\\min(a,b)`, marked by the normal form) is never a unit; a
+#    sized null delimiter (`\\Big.`, `\\middle.`) is empty, as `\\left.` is, and says nothing.
 SPEECH_VERSION = 5
 
 
