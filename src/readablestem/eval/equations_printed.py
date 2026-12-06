@@ -452,6 +452,20 @@ def canon(latex: str, keep_styles: bool = True) -> str:
 
 
 _STYLE_COMMANDS = re.compile(r"\\math(?:bf|cal|bb|frak)|\\boldsymbol")
+# A name the answer marks with `\operatorname{rref}` is one name whether the key sets it upright,
+# bold or sans-serif (the reading does not say the weight); in italic it is not the same name
+# (the same rule as `text_layer_compare.compare_letter_styles`).
+_MARKED_NAME = re.compile(r"\\operatorname\*?\s*\{([A-Za-z]{2,})\}")
+_NAME_SETTING = r"\\(?:mathrm|mathbf|mathsf|textrm|textbf|textsf|text|mbox)\s*\{(%s)\}"
+
+
+def _names_as_marked(pred_latex: str, gold_latex: str) -> str:
+    """`gold_latex` with the words the answer marks as names written the same way."""
+    names = set(_MARKED_NAME.findall(pred_latex))
+    if not names:
+        return gold_latex
+    alternatives = "|".join(re.escape(name) for name in sorted(names))
+    return re.sub(_NAME_SETTING % alternatives, r"\\operatorname{\1}", gold_latex)
 
 
 def exact_printed(pred_latex: str | None, gold_latex: str | None) -> bool:
@@ -463,6 +477,7 @@ def exact_printed(pred_latex: str | None, gold_latex: str | None) -> bool:
     only (a bold letter against a plain one) stays wrong. False when either side has no LaTeX."""
     if not pred_latex or not gold_latex:
         return False
+    gold_latex = _names_as_marked(pred_latex, gold_latex)
     cp, cg = canon(pred_latex), canon(gold_latex)
     if cp == cg:
         return True

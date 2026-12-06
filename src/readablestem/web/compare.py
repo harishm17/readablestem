@@ -269,7 +269,7 @@ def compare_equation(
     return out
 
 
-_STYLE_WORDS = {"bold-italic": "bold italic"}
+_STYLE_WORDS = {"bold-italic": "bold italic", "name": "upright (a name)"}
 
 
 def _glyph_words(counts: tuple[tuple[str, int], ...]) -> str:
