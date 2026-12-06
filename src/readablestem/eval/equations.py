@@ -51,7 +51,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
-from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text
+from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
 from readablestem.core.mathml_intent import TYPED_EMPTY_CELL
 from readablestem.eval.ted import Node, tree_edit_distance
 
@@ -275,11 +275,7 @@ def _mark_applied(node: ET.Element) -> None:
 
 def _is_space(elem: ET.Element) -> bool:
     """An `mspace` with a positive width (a negative one pulls two tokens together)."""
-    if elem.tag != "mspace":
-        return False
-    width = (elem.get("width") or "").strip()
-    match = re.match(r"-?\d*\.?\d+", width)
-    return bool(match) and not width.startswith("-") and float(match.group()) > 0
+    return elem.tag == "mspace" and is_positive_width(elem.get("width"))
 
 
 def _mark_spaced(node: ET.Element) -> None:

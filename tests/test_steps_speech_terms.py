@@ -162,6 +162,15 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"2\,\mathrm{h}", "2 hours"),
         (r"2\,\mathrm{s}", "2 seconds"),
         (r"2\,\mathrm{Pa}", "2 pascals"),
+        # a token that is an element and a unit: the unit when spaced, the element when tight
+        (r"2\,\mathrm{C}", "2 coulombs"),
+        (r"n\,\mathrm{mol}", "n moles"),
+        (r"2\pi\,\mathrm{rad}", "2 pi radians"),
+        (r"\frac{2\,\mathrm{m}}{\mathrm{s}}", "2 meters per second"),
+        (
+            r"5\,\mathrm{min}\,(\text{approx})",
+            "5 minutes open parenthesis approx close parenthesis",
+        ),
         (r"2\,\mathrm{eV}", "2 electron volts"),
         # a space between two units is a product
         (r"2\,\mathrm{kg\,m/s^2}", "2 kilogram meters per second squared"),

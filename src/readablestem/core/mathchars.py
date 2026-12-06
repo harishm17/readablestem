@@ -176,3 +176,14 @@ RELATIONS = frozenset({"=", "<", ">", "≤", "≥", "≠", "≈", "≃", "≅", 
 def is_name_text(text: str) -> bool:
     """Is the text of an `<mo>` a name (see above)?"""
     return text not in WORD_OPERATORS and _NAME_TEXT.fullmatch(text) is not None
+
+
+_WIDTH = re.compile(r"-?\d*\.?\d+")
+
+
+def is_positive_width(width: str | None) -> bool:
+    """Is the `width` of an `mspace` a positive space (`\\,`, `\\quad`)? A negative one pulls
+    two tokens together, and none is no space."""
+    value = (width or "").strip()
+    match = _WIDTH.match(value)
+    return bool(match) and not value.startswith("-") and float(match.group()) > 0

@@ -32,9 +32,9 @@ conventions, kept short:
 - text is read verbatim, except words that are a single maths symbol ("=" -> "equals");
 - a capital letter is said "cap K" (`CAP`; a Greek capital "cap delta"), so a voice does not read
   "capital" before every letter of a formula; the review screen's own sentences still say
-  "capital" (`in_full_words`). An upright run of letters that is a name (`\\mathrm{Var}`: one
-  `mi` per letter) adds no "cap" and no word, and an element symbol in a chemical formula adds
-  none (`speech_chem`);
+  "capital" (`in_full_words`). An upright word (`\\mathrm{Var}`, `\\text{Hz}`) is one `mi` in
+  the normal form (`mathml_shape`) and is read as written, with no "cap"; an element symbol in a
+  chemical formula adds none either (`speech_chem`);
 - the rules carry a version (`SPEECH_VERSION`): a reading stored by older rules, and not written
   by a person, is made again from its MathML when it is shown (`reading_for`, `refresh_readings`);
 - two different prints are never said alike, and one is never the other said up to a trailing
@@ -81,7 +81,7 @@ from readablestem.core.tex_functions import (
 from readablestem.core.types import EquationFix
 from readablestem.eval.equations import APPLIED, SPACED, normalize
 from readablestem.pipeline import speech_chem
-from readablestem.pipeline.mathml_shape import mark_function_names
+from readablestem.pipeline.mathml_shape import normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
 from readablestem.pipeline.speech_units import unit_words
 
@@ -251,11 +251,15 @@ def _parse(mathml: str) -> ET.Element:
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
     _join_italic_words(root)
-    # Which names are applied to an argument is decided here, on the MathML as given, by the
-    # rule the normal form writes into the MathML (`mathml_shape.applies_to_argument`): stored
-    # MathML, a table's, Listen's and a book's have no function application until it is asked.
-    mark_function_names(root)
-    return normalize(root, for_speech=True)
+    # The reading is made from the normal form the page has (words joined into one token, a
+    # name applied to an argument marked, `Pr` the element or the function), whichever way the
+    # MathML arrived: a stored reading, a table's, Listen's and a book's are not in it until it
+    # is asked, so the alt text and the page cannot disagree about a name.
+    normal_form(root)
+    normalized = normalize(root, for_speech=True)
+    # "The concentration of" is decided once for the whole expression, not bracket by bracket.
+    speech_chem.mark_concentrations(normalized)
+    return normalized
 
 
 def _drop_trailing_punctuation(node: ET.Element) -> None:
@@ -599,6 +603,9 @@ def _speak_fraction(node: ET.Element) -> list[str]:
     num, den = node[0], node[1]
     if node.get("linethickness") == "0":
         return [*_speak(num), "choose", *_speak(den)]
+    measured = _unit_fraction(num, den)
+    if measured is not None:
+        return measured
     if _is_simple(num) and _is_simple(den) and id(node) not in _PRECEDED.get():
         end = ["end fraction"] if id(node) in _FOLLOWED.get() else []
         return [*_speak(num), "over", *_speak(den), *end]
@@ -1255,30 +1262,64 @@ def _degrees(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     return ([count or "", unit] if own_number else [unit]), 2
 
 
+def _quantity(kids: list[ET.Element], i: int) -> str | None:
+    """What kids[i-1] says of the quantity a unit at kids[i] measures: a number is its text
+    (the plural follows "1"); a space then a variable or a constant (`n\\,\\mathrm{mol}`,
+    `2\\pi\\,\\mathrm{rad}`) is any amount, "" (plural). Anything else is not a measurement."""
+    if i == 0:
+        return None
+    prev = kids[i - 1]
+    number = _after_number(prev)
+    if number is not None:
+        return number
+    letter = _text_of(prev)
+    variable = prev.tag == "mi" and len(letter) == 1 and prev.get("mathvariant") != "normal"
+    return "" if variable and letter.isalpha() and prev.get(SPACED) else None
+
+
 def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
-    """In a row that is chemistry, a unit after a number is a unit when the row is not chemistry
-    without it. After a decimal number ("0.0592 V": V is also vanadium, C carbon, K potassium)
-    it is a unit when it is not the start of a formula: a species symbol, a count or a charge
-    follows it. After a whole number the unit's own letters are not the evidence: "2 Pa", "2 eV"
-    are units, "2 K + 2 H2O" stays a coefficient because the rest of the row is chemistry."""
-    count = _after_number(kids[i - 1]) if i > 0 else None
+    """A unit at kids[i] after a quantity (`_quantity`), the words and the siblings it covers.
+    Units are whole tokens (`\\mathrm{mol}` is one `mi`), so "Fe" is never an F and an e.
+
+    A token that is an element symbol too (`C`, `K`, `Pa`, `Mg`) is the unit when a space
+    separates it from the quantity (`2\\,\\mathrm{C}` is two coulombs) and chemistry when it is
+    written tight against a whole number (`2\\mathrm{C}` is two carbon, `2K + 2H_2O`); a spaced one
+    in a row that is chemistry without it stays a species. After a decimal number ("0.0592 V")
+    it is a unit unless a formula goes on: a species symbol, a count or a charge follows it."""
+    count = _quantity(kids, i)
     if count is None:
         return None
     found = _unit_run(kids, i, count)
     if found is None:
         return None
+    if not speech_chem.is_element(kids[i]):
+        return found
     if "." not in count:
-        return None if _chem_row(kids[:i] + kids[i + found[1] :]) else found
+        spaced = bool(kids[i - 1].get(SPACED))
+        rest = kids[:i] + kids[i + found[1] :]
+        return found if spaced and not speech_chem.is_chem_row(rest) else None
     if found[1] != 1:
         return None
-    if len(speech_chem.formula_symbols(kids[i]) or []) > 1:
-        return None  # "GeV" also parses as two element symbols: left to read as it is today
     following = kids[i + found[1]] if i + found[1] < len(kids) else None
     if following is not None and (
         following.tag in _SCRIPTS or speech_chem.starts_species(kids, i + found[1])
     ):
         return None
     return found
+
+
+def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
+    """A measurement over a unit (`\\frac{2\\,\\mathrm{m}}{\\mathrm{s}}`) is one measurement:
+    "2 meters per second". None when the numerator is not a number and a unit or the
+    denominator is not a unit."""
+    kids = list(num) if num.tag == "mrow" else [num]
+    count = _after_number(kids[0]) if len(kids) > 1 else None
+    pieces = [_unit_string(kid, first=k == 0) for k, kid in enumerate(kids[1:])]
+    bottom = _unit_string(den, first=True)
+    if count is None or bottom is None or not all(pieces):
+        return None
+    words = unit_words(f"{_join_pieces([p for p in pieces if p])}/({bottom})", count)
+    return [_text_of(kids[0]), words] if words else None
 
 
 # ------------------------------------------------- a sign read for what it does in its row
@@ -1569,67 +1610,35 @@ def _close_bars(root: ET.Element, continued: frozenset[int]) -> None:
             node.set(_MARK, _ABSOLUTE[_mo_text(node) or ""][1] if ends else " ")
 
 
-def _name_letter(node: ET.Element) -> bool:
-    """One upright Latin letter: a letter of a name (`\\mathrm{Var}` is three of them)."""
-    text = node.text or ""
+def _is_unit_letter(kids: list[ET.Element], i: int) -> bool:
+    """A single upright capital straight after a unit read (`kg K`): part of the measurement."""
+    node = kids[i]
     return (
         node.tag == "mi"
-        and not len(node)
         and node.get("mathvariant") == "normal"
-        and len(text) == 1
-        and text.isascii()
-        and text.isalpha()
+        and len(_text_of(node)) == 1
+        and _text_of(node).isupper()
     )
-
-
-def _in_name(kids: list[ET.Element], i: int) -> bool:
-    """Is kids[i] a letter in a run of two or more upright letters? Its case is part of how
-    the name is spelled ("Var"), not a capital variable, so it adds no "cap"."""
-    return _name_letter(kids[i]) and (
-        (i > 0 and _name_letter(kids[i - 1])) or (i + 1 < len(kids) and _name_letter(kids[i + 1]))
-    )
-
-
-def _chem_row(kids: list[ET.Element]) -> bool:
-    """Does the chemistry speech read this row? `Pr` is a function name and an element, so one
-    marked as applied (`Pr(s)`) is judged as the element first: where that makes the row
-    chemistry (a state symbol after it) it is the element, and the mark comes off."""
-    names = [
-        kid
-        for kid in kids
-        if kid.get(APPLIED)
-        and kid.tag == "mi"
-        and _text_of(kid) in ELEMENTS
-        and _text_of(kid) in FUNCTION_NAMES
-    ]
-    for kid in names:
-        del kid.attrib[APPLIED]
-    if speech_chem.is_chem_row(kids):
-        return True
-    for kid in names:
-        kid.set(APPLIED, "true")
-    return False
 
 
 def _speak_children(node: ET.Element) -> list[str]:
     words: list[str] = []
     kids = list(node)
     _mark_row(kids)
-    chemistry = _chem_row(kids)
+    chemistry = speech_chem.is_chem_row(kids)
     i = 0
+    measured_to = -1  # the sibling a unit read just ended before
     while i < len(kids):
         found = _fenced_table(kids, i) or _nuclide(kids, i) or _degrees(kids, i)
-        if found is None and chemistry:
+        if found is None:
             found = _measured_unit(kids, i)
+            measured_to = i + found[1] if found else measured_to
+        if found is None and i == measured_to and _is_unit_letter(kids, i):
+            found = [_text_of(kids[i])], 1  # `5\,\mathrm{J/kg\ K}`: the letter, no "cap"
         if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
             found = _speak(kids[i]), 1  # the number of a measurement is not a coefficient
         if found is None and chemistry:
             found = speech_chem.read_at(kids, i, _speak)
-        if found is None and i > 0:
-            count = _after_number(kids[i - 1])
-            found = _unit_run(kids, i, count) if count is not None else None
-        if found is None and _in_name(kids, i):
-            found = [kids[i].text or ""], 1
         if found is None:
             words += _speak(kids[i])
             i += 1

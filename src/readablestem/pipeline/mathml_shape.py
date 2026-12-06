@@ -67,6 +67,7 @@ over-scripts (`tests/test_screenreader_shape.py` pins these readings when the en
 
 from __future__ import annotations
 
+import copy
 import unicodedata
 import xml.etree.ElementTree as ET
 
@@ -76,10 +77,14 @@ from readablestem.core.mathchars import (
     base_char,
     char_variant,
     is_name_text,
+    is_positive_width,
     styled_char,
 )
 from readablestem.core.mathml_intent import ALLOWED_INTENTS, TYPED_EMPTY_CELL
 from readablestem.core.tex_functions import FUNCTION_NAMES
+from readablestem.eval.equations import normalize
+from readablestem.pipeline import speech_chem
+from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
 
 RING = "∘"
 DEGREE = "°"
@@ -284,7 +289,18 @@ def _function_run(kids: list[ET.Element], start: int) -> tuple[int, str, bool]:
     return end, "".join(letters), upright == {True}
 
 
-def _join_function_names(parent: ET.Element) -> None:
+def _is_formula(word: str) -> bool:
+    """Is `word` two or more element symbols (`CO`, `NaCl`)? Written upright that is a
+    chemical formula, which the chemistry shape keeps one `mi` per symbol."""
+    return len(element_symbols(word) or []) >= 2
+
+
+def _join_names(parent: ET.Element, *, words: bool) -> None:
+    """Join the runs of single letters in `parent`'s row into one `mi` each: a function name
+    (`\\sin`, `\\mathrm{min}`) and, with `words`, any upright word of two letters or more
+    (`\\mathrm{mol}`, `\\mathrm{Fe}`) except a chemical formula. Upright is how a word is written
+    in one `\\mathrm{...}` (the converter's `mrow` per group keeps neighbouring groups apart), and
+    MathML's own convention is that a multi-letter `mi` is upright, so the token needs no style."""
     kids = list(parent)
     out: list[ET.Element] = []
     i = 0
@@ -295,7 +311,8 @@ def _join_function_names(parent: ET.Element) -> None:
             out.append(kids[i])
             i += 1
             continue
-        if word in FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3)):
+        joined = word in FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3))
+        if joined or (words and upright and len(word) >= 2 and not _is_formula(word)):
             first = kids[i]
             name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + "mi")
             name.text = word
@@ -347,7 +364,7 @@ def _written_as_operator(node: ET.Element) -> bool:
 
 def _spelled_name(node: ET.Element) -> ET.Element | None:
     """The token of a function name written as letters (`\\mathrm{min}`, joined to one `mi` by
-    `_join_function_names`), alone or with scripts (`\\mathrm{max}_x`). Only the names of
+    `_join_names`), alone or with scripts (`\\mathrm{max}_x`). Only the names of
     `core.tex_functions` are: any other upright word may be a unit."""
     base = _name_base(node)
     spelled = _local(base) == "mi" and not len(base) and (base.text or "") in FUNCTION_NAMES
@@ -372,22 +389,54 @@ def _opens_group(node: ET.Element) -> bool:
     return False
 
 
-def applies_to_argument(name: ET.Element, following: list[ET.Element]) -> bool:
-    """The one decision of function or unit: is `name` (a token, or a script on one) a function
-    name applied to what `following` holds? Spacing is skipped.
+def _is_space(node: ET.Element) -> bool:
+    """An `mspace` of positive width: a space the writer typed (`\\,`, `\\quad`)."""
+    return _local(node) == "mspace" and is_positive_width(node.get("width"))
+
+
+def _is_number(node: ET.Element) -> bool:
+    """A number, or a script on one (the `10^8` of `3\\times 10^8`)."""
+    while _local(node) in _SCRIPTS and len(node):
+        node = node[0]
+    return _local(node) == "mn"
+
+
+def _in_measurement(before: list[ET.Element]) -> bool:
+    """Does a number and a space stand right before (`5\\,\\mathrm{min}`)? A token written
+    so is the unit."""
+    return len(before) >= 2 and _is_space(before[-1]) and _is_number(before[-2])
+
+
+def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
+    """Is `name`, a name that is also an element symbol (`Pr`), an element in `row`? The
+    chemistry reader decides, as it reads a row (`speech_chem.is_chem_row`): a state symbol after
+    it (`\\mathrm{Pr}(s)`), a bracketed formula with a count (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`)
+    or other species in the row make the row chemistry."""
+    if (_name_base(name).text or "") not in ELEMENTS:
+        return False
+    math = ET.Element("math")
+    math.extend(copy.deepcopy(node) for node in row)
+    return speech_chem.is_chem_row(list(normalize(math)))
+
+
+def applies_to_argument(
+    name: ET.Element, before: list[ET.Element], following: list[ET.Element]
+) -> bool:
+    """The one decision of function, unit or element: is `name` (a token, or a script on one) a
+    function name applied to what `following` holds, given what stands `before` it in its row?
 
     - A name the markup writes as an operator (`\\min`, `\\operatorname{rank}`) is a function when
-      anything it can be applied to follows, a group or an operand (`2\\min x`).
+      anything it can be applied to follows, a group or an operand (`2\\min x`). Spacing is
+      skipped.
     - A name written as letters (`\\mathrm{min}`, an upright `<mi>`) is a function when a group
-      follows (`2\\mathrm{min}(a,b)`, `2\\mathrm{min}|x|`); without one it is what the letters
-      are, and `5\\,\\mathrm{min}` is five minutes.
+      follows it closely (`2\\mathrm{min}(a,b)`, `2\\mathrm{min}|x|`). A space before the group
+      (`5\\,\\mathrm{min}\\,(\\text{approx})`), or a number and a space before the name
+      (`5\\,\\mathrm{min}(x)`), says it is what its letters say: the unit.
+    - `Pr`, the one name that is also an element, is the element where the chemistry reader
+      reads its row as chemistry (`\\mathrm{Pr}(s)`, `\\mathrm{Pr}(\\mathrm{NO}_3)_3`).
 
-    A name is not applied inside a chemical formula or equation (`mark_function_names`), and
-    `Pr`, the one name that is also an element, is read as the element where the chemistry
-    speech reads its row (`speech._chem_row`).
-
-    The normal form writes the answer into the MathML (the function application,
-    `mark_function_names`), and the speech asks again of the MathML it is given
+    The normal form writes the answer into the MathML (the function application, in
+    `mark_function_names`), and the speech runs the normal form on the MathML it is given
     (`speech._parse`), so a reading made from stored MathML, a table's, Listen's or a book's
     says what the page says."""
     nodes = [node for node in following if _local(node) != "mspace"]
@@ -395,30 +444,48 @@ def applies_to_argument(name: ET.Element, following: list[ET.Element]) -> bool:
         return False
     first = nodes[0]
     if _written_as_operator(name):
-        return _opens_group(first) if _local(first) == "mo" else _local(first) != "mtext"
-    token = _spelled_name(name)
-    return token is not None and _opens_group(first)
+        applied = _opens_group(first) if _local(first) == "mo" else _local(first) != "mtext"
+    else:
+        applied = (
+            _spelled_name(name) is not None
+            and _opens_group(first)
+            and not any(_is_space(node) for node in following[: following.index(first)])
+            and not _in_measurement(before)
+        )
+    return applied and not _reads_as_element(name, [*before, name, *following])
 
 
 def _mark_function_names(parent: ET.Element) -> None:
     """A function name applied to an argument (`applies_to_argument`) gets the function
-    application MathML puts after it (`<mo>&#x2061;</mo>`), unless the markup has one already."""
+    application MathML puts after it (`<mo>&#x2061;</mo>`), unless the markup has one already.
+    A name that is an element in a row of chemistry loses one the markup had."""
     if _local(parent) not in _ROW_PARENTS:  # a slot of a fixed number of children has no row
         return
     kids = list(parent)
     out: list[ET.Element] = []
     for index, kid in enumerate(kids):
+        before, after = kids[:index], kids[index + 1 :]
+        if _is_application(kid) and before and _reads_as_element(before[-1], kids):
+            continue
         out.append(kid)
-        if applies_to_argument(kid, kids[index + 1 :]):
+        if applies_to_argument(kid, before, after):
             out.append(_application_like(kid))
     if len(out) != len(kids):
         parent[:] = out
 
 
+def _drop_applications(root: ET.Element) -> None:
+    """A chemical formula or equation has no function names: its names are element symbols."""
+    for node in root.iter():
+        if any(_is_application(kid) for kid in node):
+            node[:] = [kid for kid in node if not _is_application(kid)]
+
+
 def mark_function_names(root: ET.Element) -> None:
     """Write the function application after every name applied to an argument, in place. A
-    chemical formula or equation (`intent`) has none: its names are element symbols."""
+    chemical formula or equation (`intent`) has none."""
     if root.get("intent") in ALLOWED_INTENTS:
+        _drop_applications(root)
         return
     for node in list(root.iter()):
         _mark_function_names(node)
@@ -510,8 +577,9 @@ def mark_typed_empty_cells(root: ET.Element) -> None:
 def normal_form(root: ET.Element) -> None:
     """Write a `math` tree in the normal form (module docstring), in place."""
     _bake_bold(root)
+    words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
-        _join_function_names(node)
+        _join_names(node, words=words)
     mark_function_names(root)
     for node in root.iter():
         tag = _local(node)

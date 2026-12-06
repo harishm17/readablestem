@@ -92,7 +92,7 @@ def test_a_function_name_is_one_token_and_is_spoken_as_the_function() -> None:
     assert "sine" in speech(r"\mathrm{sin} x") and "s i n" not in speech(r"\mathrm{sin} x")
     assert "cosine theta" in speech(r"cos \theta")
     assert "m a x" not in speech(r"{\rm max}_x f")
-    assert "r" in [n.text for n in _nodes(convert(r"\mathrm{ran}"), "mi")]  # not a function: kept
+    assert [n.text for n in _nodes(convert(r"\mathrm{ran}"), "mi")] == ["ran"]  # one word, no name
     assert [n.text for n in _nodes(convert(r"Pr = 2"), "mi")] == ["P", "r"]  # the Prandtl number
     assert [n.text for n in _nodes(convert(r"ln = 6"), "mi")] == ["l", "n"]  # may be a product
     assert "natural log" in speech(r"\mathrm{ln} x")
@@ -133,6 +133,17 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
     # a coefficient before a function that is also an element (Pr) is not a chemistry coefficient
     assert "," not in speech(r"2\Pr_x f") and "," not in speech(r"2\max_x f")
     assert speech(r"3\,\mathrm{mol}") == "3 moles"
+    # `Pr` before a bracketed formula with a count is the element, on the page and in the speech
+    assert "\u2061" not in convert(r"\mathrm{Pr}(\mathrm{NO}_3)_3")
+    assert speech(r"\mathrm{Pr}(\mathrm{NO}_3)_3").startswith("P r open")
+    # a name followed by a space before its group is what its letters say
+    assert speech(r"5\,\mathrm{min}\,(\text{approx})").startswith("5 minutes")
+    # the stored shape (one upright `mi` per letter) reads as the page's one token does
+    stored = wrap.format(
+        '<mi mathvariant="normal">h</mi><mi mathvariant="normal">o</mi>'
+        '<mi mathvariant="normal">m</mi><mo>(</mo><mi>x</mi><mo>)</mo>'
+    )
+    assert mathml_to_speech(stored) == speech(r"\mathrm{hom}(x)")
     # a name inside a chemical formula is an element symbol, never a function
     for formula in (r"Pr(s) + O2(g) -> Pr2O3(s)", r"Pr2O3(s)"):
         assert "probability" not in mathml_to_speech(convert(ce_to_latex(formula)))
@@ -201,7 +212,7 @@ def test_a_placeholder_that_cannot_be_told_from_the_input_is_an_error_not_a_read
 
 def test_a_font_marks_nothing_and_upright_pr_is_the_probability() -> None:
     # a font command marks nothing: its letters stay letters (TeX does not say they are a name)
-    assert "d x" in speech(r"\mathrm{dx}") and "bold x" in speech(r"\mathbf{LUx}")
+    assert speech(r"\mathrm{dx}") == "dx" and "bold x" in speech(r"\mathbf{LUx}")
     # upright `Pr` is the probability however it is written; an italic `Pr` stays two letters
     for latex in (r"\Pr[A]", r"\operatorname{Pr}[A]", r"\mathrm{Pr}[A]", r"\mathrm{Pr}(A\mid B)"):
         assert speech(latex).startswith("probability open"), latex

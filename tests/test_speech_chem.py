@@ -68,6 +68,18 @@ def say(latex: str) -> str:
             "cap K equals the fraction the concentration of N H 3 squared over the"
             " concentration of N 2 the concentration of H 2 cubed end fraction",
         ),
+        # an element written tight against a whole number is a coefficient, a bracketed
+        # formula with a count is a formula, even after a name that is also a function
+        (r"3\mathrm{Fe}", "3, F e"),
+        (r"2\mathrm{Mg}", "2, M g"),
+        (r"2\mathrm{C}", "2, C"),
+        (r"\mathrm{Pr}(\mathrm{NO}_3)_3", "P r open parenthesis N O 3 close parenthesis 3"),
+        # a bracket that holds a species makes every bracketed upright letter a concentration
+        (
+            r"K=\frac{[\mathrm{A}][\mathrm{B}]}{[\mathrm{C}]}",
+            "cap K equals the fraction the concentration of A the concentration of B over"
+            " the concentration of C end fraction",
+        ),
         # nuclides keep their reading
         (r"\ce{^{14}_{6}C}", "carbon 14, atomic number 6"),
         (
@@ -130,11 +142,20 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
     ("latex", "speech"),
     [
         (r"\mathrm{H}", "cap H"),  # one upright letter is not chemistry
-        (r"\mathrm{Hz}", "H z"),  # the letters of a name add no word
+        (r"\mathrm{Hz}", "Hz"),  # one upright word is one token
         (r"e^{-kt}", "e to the power minus k t end power"),
         (r"x^2 + 1", "x squared plus 1"),
         (r"[x]^2", "open bracket x close bracket squared"),
         (r"[A]_0", "open bracket cap A close bracket sub 0"),
+        (r"[\mathrm{A}]", "open bracket cap A close bracket"),  # no species in a bracket
+        # one upright capital with a script, and an upright e with a power, are not formulas
+        (r"\mathrm{B}_0", "cap B sub 0"),
+        (
+            r"y=\mathrm{C}_1 e^{x}+\mathrm{C}_2",
+            "y equals cap C sub 1 end sub e to the power x end power plus cap C sub 2",
+        ),
+        (r"\mathrm{F}_1+\mathrm{F}_2", "cap F sub 1 end sub plus cap F sub 2"),
+        (r"3\mathrm{e}^{i\pi}", "3 e to the power i pi end power"),
         (r"2^{3+}", "2 to the power 3 plus"),
         (r"5\ \mathrm{m/s}", "5 meters per second"),
         (r"a \to b", "a right arrow b"),
