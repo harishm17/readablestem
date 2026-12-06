@@ -49,7 +49,8 @@ text and on display lines"); in short:
 
 - The evidence has to be something only chemistry has: a **lowered count** on an element or a
   bracket (`H2O`, `Al2(SO4)3`), a **raised charge** (`Na+`, `SO4 2-`: digits then a sign, never a
-  sign then digits, which is an exponent), or a **state symbol** (`(aq)`, `(s)`, `(l)`, `(g)`).
+  sign then digits, which is an exponent), or a **state symbol** (`(aq)`, `(s)`, `(l)`, `(g)`; in MathML one `(s)`, `(l)` or `(g)` is
+  not enough, since `\mathrm{Re}(s)` is a function of s: `(aq)` or two state symbols are).
 - Every letter must belong to an element symbol. `cm3`, `m2`, `mol-1`, `Kw`, `Nature1`, `NASA1`,
   `pH` and ordinary words are not formulas.
 - **Scripts are required.** Plain letters and digits that the PDF set at one size (`H2O`) cannot
@@ -162,7 +163,7 @@ and a long arrow is an operator and not an identifier.
 
 `pipeline/speech_chem.py`; the same strings are on the review screen and in `alttext` when
 `MATHML_ALTTEXT` is on. A row of MathML counts as chemistry only with evidence (a lowered count or
-a raised charge on an upright element symbol, a state symbol, two element symbols side by side, a
+a raised charge on an upright element symbol, `(aq)` or two state symbols, two element symbols side by side, a
 bracket around one species), so a variable that is set upright is not "H". Both shapes of MathML
 are read: the converter's (one `mi` per element symbol, see "MathML shape" below) and
 OpenStax's (`mtext` for `HSO` or `2e`, an empty-based charge). A state is read as `(` `aq` `)` or as
