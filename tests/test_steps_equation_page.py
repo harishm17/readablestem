@@ -1,7 +1,7 @@
 """Equation step with the page math pass's second reading (ADR 0006): the main model reads the
-crop first; agreement lifts a fallback reading, a reading the page contradicts is a decision
-(nobody is left to ask); layout-only spans lose a little confidence; with no second reading
-nothing changes."""
+crop first; agreement by another model lifts a fallback reading, a reading the page
+contradicts is a decision (nobody is left to ask); layout-only spans lose a little confidence;
+with no second reading nothing changes."""
 
 from __future__ import annotations
 
@@ -58,13 +58,21 @@ def page_checks(fix) -> dict[str, bool]:
 # --------------------------------------------------------------------------- agreement
 
 
-def test_two_readings_that_agree_lift_a_fallback_answer_over_the_bar_and_it_is_not_owed_a_read():
-    """0.8 alone would be a decision (below the 0.85 accept bar) and the only reading; with the
-    page's reading saying the same, it is accepted, and nobody asks the main model again."""
+def test_a_fallback_answer_is_accepted_only_when_another_model_agrees():
+    """The main model is out and the fallback reads 0.8, below the 0.85 bar. A page reading by
+    the same cheap model is no independent check: a person is asked. A page reading by another
+    model saying the same lifts it, and nobody asks the main model again."""
     client = FakeVisionClient(
         fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x = 5", 0.8)}
     )
     fix = run(client, element(page_latex="x=5"))
+    assert fix.status == Status.NEEDS_REVIEW
+    assert "fallback_not_reread" in {c.code for c in fix.failed_checks}
+    client = FakeVisionClient(
+        fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x = 5", 0.8)}
+    )
+    other = make_settings(page_math_model=MAIN_MODEL)
+    fix = transcribe(element(page_latex="x=5"), PNG, client=client, settings=other)
     assert fix.status == Status.ACCEPTED
     assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
     assert fix.confidence == pytest.approx(equation_step.PAGE_AGREE_CONFIDENCE)

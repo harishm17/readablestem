@@ -1469,7 +1469,13 @@ def _owes_main_reading(
         return False
     if layout.REASON_HALF_FRACTION in element.reasons:
         return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
-    return agrees_with_page is None and element.witness_latex is None
+    # A second reading counts only when another model made it: the page pass reads with the
+    # cheap model unless configured otherwise, and the cheap model agreeing with itself is no check.
+    fallback = candidate.calls[-1].model if candidate.calls else None
+    page_model = settings.page_math_model or settings.cheap_model
+    page_counts = agrees_with_page is not None and page_model != fallback
+    witness_counts = element.witness_latex is not None and settings.page_witness_model != fallback
+    return not page_counts and not witness_counts
 
 
 _SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")

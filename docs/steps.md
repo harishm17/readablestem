@@ -101,8 +101,8 @@ can come back from `cheap_model`. Such an answer is held to what a cheap answer 
 own accept bar and checks) and says so: the check `equation.fallback_reading` /
 `figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
-(`equation_step._owes_main_reading`): the page pass made no reading of the span to compare, the
-witness has none, and the layout does not already ask for it (half a fraction), whether or not
+(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page pass
+or witness reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
 the text layer was compared (that comparison checks symbols, not structure). It is a decision
 too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
 page pass (`_needs_escalation`, kept for the answers the fallback gave): the second reading

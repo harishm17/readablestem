@@ -54,7 +54,8 @@
    image detail); nothing asks the cheap model to start, and there is no escalation from it. The
    cheap model reads as the router's fallback when a main call fails, and as a second reader
    (the page math pass, the page witness) and the second check. A reading only the fallback
-   model made, which no second reader agrees with, carries `fallback_not_reread` and asks
+   model made, which no second reader of another model agrees with (the cheap model agreeing
+   with itself is no check), carries `fallback_not_reread` and asks
    (equations whether or not the text layer was compared: that comparison checks symbols, not
    structure; a figure's, a table's, an image page's whatever its checks say, since nothing on
    the list holds a description, a structure or a page against the file; a "not a data table"
