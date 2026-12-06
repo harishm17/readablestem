@@ -114,6 +114,11 @@ def test_every_gold_equation_has_speech(record):
         (r"\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"),
         (r"\int_0^1 x\,dx", "the integral from 0 to 1 of x d x"),
         (r"\lim_{x \to 0} x", "the limit as x approaches 0 of x"),
+        # a script on a name that takes limits is said, not dropped
+        (r"\max^2 f", "the maximum squared of f"),
+        (r"\max_x^2 f", "the maximum squared over x of f"),
+        (r"\sup^{*} f", "the supremum star of f"),
+        (r"2\mathrm{min}^2(x)", "2 the minimum squared of open parenthesis x close parenthesis"),
         (r"\prod_{k} a_k", "the product over k of a sub k"),
         # operators and relations
         (r"a - b", "a minus b"),

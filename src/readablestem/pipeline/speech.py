@@ -702,6 +702,8 @@ def _with_limits(
     family, name = kind
     if family == "limit":
         words = [f"the {name}"]
+        if upper is not None:  # `\max^2 f`, `\sup^{*} f`: a script on the name is said, not lost
+            words += _power_words(upper, None, followed=True)
         if lower is not None:
             words += ["as" if name == "limit" else "over", *_limit_words(lower)]
         return [*words, "of"]
