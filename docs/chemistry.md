@@ -175,8 +175,12 @@ plain script (`\mathrm{C}_1`, `\mathrm{x}^-`), because each is the same token as
 constant or a name. A row is chemistry only when it holds at least one such species, so a
 variable that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
 `T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow". A bracket around lone capitals
-(`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket, and so is `[\ce{N2}]` once
-the `\ce` is written out as plain LaTeX: spelled is safe, a wrong "concentration of" is not. Both shapes of MathML
+(`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled is safe, a wrong
+"concentration of" is not. "The concentration of" is decided once per expression: when any bracket
+holds a species (`[\mathrm{H}^+]`, `[\mathrm{H_3O^+}]`, `[\mathrm{NH_3}]`) every bracketed upright
+letter or formula in it reads as one (`[\mathrm{N_2}]`, `[\mathrm{HA}]`). One more thing is a species
+inside a bracket and nowhere else: a charge on an upright capital (`[\mathrm{A}^-]`, the generic ion
+of the Henderson-Hasselbalch fraction); outside a bracket `\mathrm{A}^-` reads as written. Both shapes of MathML
 are read: the converter's (one `mi` per element symbol, see "MathML shape" below) and
 OpenStax's (`mtext` for `HSO` or `2e`, an empty-based charge). A state is read as `(` `aq` `)` or as
 one `mtext (aq)`, a nuclide as `mmultiscripts` or as an empty base with its numbers.

@@ -11,7 +11,7 @@ follows it: a state symbol, an arrow, a bracket round it, a number before it (`\
 `\\mathrm{V}\\rightarrow\\mathrm{W}`, `[\\mathrm{F}]`, `2\\mathrm{C}`), nor for a letter with a
 plain script (`\\mathrm{C}_1`, `\\mathrm{x}^-`). A row is chemistry (`is_chem_row`) when it holds
 one such species, and nothing else makes it one: the state symbols, the arrow and "the
-concentration of" read only in a row that is. An arrow reads as a reaction only when each side
+concentration of" read only in a row that is. An arrow reads as a reaction only when a side
 holds a species (`_reacts`). "The concentration of" is decided once per expression
 (`mark_concentrations`): when any bracket holds such a species every bracketed upright letter
 reads as a concentration, otherwise none does.
@@ -276,7 +276,7 @@ def _bracket_species(inner: ET.Element) -> tuple[ET.Element, bool] | None:
             base = base[0]
     upright = base.tag == "mi" and (base.get("mathvariant") == "normal" or len(_text(base)) > 1)
     if upright or (base.tag == "mrow" and len(base) and all(_upright_letter(k) for k in base)):
-        return base, is_species([inner], 0)
+        return base, is_species([inner], 0) or _charged_capital(inner)
     return None
 
 
@@ -286,6 +286,7 @@ def mark_concentrations(root: ET.Element) -> None:
     or charged species in it is a concentration (`[\\mathrm{A}^-]`, `[\\mathrm{HA}]`), otherwise
     none is. Marked with `CONCENTRATION`, which `is_element` honours."""
     held: list[tuple[ET.Element, bool]] = []
+    several = False  # a bracket of several tokens that together are a species (`[H_3O^+]`)
     for parent in root.iter():
         kids = list(parent)
         for i in range(len(kids) - 2):
@@ -298,7 +299,9 @@ def mark_concentrations(root: ET.Element) -> None:
                 found = _bracket_species(kids[i + 1])
                 if found is not None:
                     held.append(found)
-    if any(evidence for _, evidence in held):
+            elif _bracket_end(kids, i) is not None:
+                several = True
+    if several or any(evidence for _, evidence in held):
         for node, _ in held:
             node.set(CONCENTRATION, "true")
 
@@ -437,6 +440,29 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
     return any(is_species(kids, i) for i in range(len(kids)))
 
 
+def _marked(node: ET.Element) -> bool:
+    """Is `node`, or the letter a script hangs on, a bracket `mark_concentrations` marked?"""
+    while node.tag == "mrow" and len(node) == 1:
+        node = node[0]
+    if node.get(CONCENTRATION):
+        return True
+    return node.tag in _SCRIPTS and len(node) > 0 and _marked(node[0])
+
+
+def _charged_capital(node: ET.Element) -> bool:
+    """A charge on one upright capital that is no element symbol (`\\mathrm{A}^-`, `X^{2+}`): the
+    generic ion of an acid or a salt, evidence only inside a bracket (`[\\mathrm{A}^-]`, the
+    Henderson-Hasselbalch fraction), where nothing else can be meant; outside one it reads as
+    written. A lowercase letter is not one (`\\mathrm{x}^-`), and a sign then digits is a power
+    (`\\mathrm{T}^{-2}`)."""
+    if node.tag not in {"msup", "msubsup"} or node.get(APPLIED) or not _script_is_charge(node):
+        return False
+    base = node[0]
+    while base.tag == "mrow" and len(base) == 1:
+        base = base[0]
+    return _upright_letter(base) and _text(base).isupper()
+
+
 def is_species(kids: list[ET.Element], i: int) -> bool:
     """The one test of chemistry evidence: is `kids[i]` a species by itself? Yes for a species
     with a charge (`H^+`, `SO_4^{2-}`) or a formula or group with a count (`SO_4`, `(NO_3)_3`);
@@ -449,7 +475,7 @@ def is_species(kids: list[ET.Element], i: int) -> bool:
     stands beside them (a state symbol other than `(aq)`, an arrow, a bracket, a number): that
     is the same token as a variable, a constant or a name."""
     node = kids[i]
-    if node.get(CONCENTRATION) or _spells_elements(node) or _is_strong_scripted(node):
+    if _marked(node) or _spells_elements(node) or _is_strong_scripted(node):
         return True
     if _starts_nuclide(node) and (node.tag == "mmultiscripts" or i + 1 < len(kids)):
         return True
@@ -616,13 +642,11 @@ def scripted_words(node: ET.Element, speak: Speak, *, in_row: bool = False) -> l
     return [*words, *(charge or [])]
 
 
-def _concentration(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], int] | None:
-    """`[ species ]` as flat siblings: "the concentration of ..." and the siblings used."""
+def _bracket_end(kids: list[ET.Element], i: int) -> int | None:
+    """The `]` of `[ a b ]` at kids[i] when what is inside, several tokens, is a species
+    (`[H_3O^+]`: `is_chem_row`, and every token a species token or a script on one); else None."""
     if not (kids[i].tag == "mo" and _text(kids[i]) == "["):
         return None
-    single = _bracketed(kids, i)
-    if single is not None:
-        return ["the concentration of", *_read_row([kids[i + 1]], speak)], single
     for j in range(i + 2, min(len(kids), i + 9)):
         if kids[j].tag == "mo" and _text(kids[j]) == "]":
             inner = kids[i + 1 : j]
@@ -634,9 +658,22 @@ def _concentration(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[s
                     _is_species_token(k) or _scripted_species(k) or _is_closing(k) for k in inner
                 )
             ):
-                return ["the concentration of", *_read_row(inner, speak)], j - i + 1
+                return j
             return None
     return None
+
+
+def _concentration(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], int] | None:
+    """`[ species ]` as flat siblings: "the concentration of ..." and the siblings used."""
+    if not (kids[i].tag == "mo" and _text(kids[i]) == "["):
+        return None
+    single = _bracketed(kids, i)
+    if single is not None:
+        return ["the concentration of", *_read_row([kids[i + 1]], speak)], single
+    end = _bracket_end(kids, i)
+    if end is None:
+        return None
+    return ["the concentration of", *_read_row(kids[i + 1 : end], speak)], end - i + 1
 
 
 def _arrow_words(node: ET.Element) -> list[str] | None:

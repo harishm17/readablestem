@@ -66,8 +66,8 @@ def say(latex: str) -> str:
         (r"[\ce{NH3}]^2", "the concentration of N H 3 squared"),
         (
             r"K = \frac{[\ce{NH3}]^2}{[\ce{N2}][\ce{H2}]^3}",
-            "cap K equals the fraction the concentration of N H 3 squared over open bracket"
-            " cap N sub 2 close bracket open bracket cap H sub 2 close bracket cubed end fraction",
+            "cap K equals the fraction the concentration of N H 3 squared over the"
+            " concentration of N 2 the concentration of H 2 cubed end fraction",
         ),
         # one element symbol is the same token as a variable or a name: it is spelled, with no
         # pause, whatever count or state or arrow stands beside it

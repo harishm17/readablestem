@@ -1301,7 +1301,8 @@ def _starts_element_after_space(before: str, piece: str) -> bool:
     `mol C`, `g H`) is the unit and then the substance: the coulomb and the henry are not what
     was written. The compound units that read across a space (`N m`, `Pa s`, `kW h`, `V A`,
     `A h`, `W s`, `N s`) all end in a letter that is not an element symbol, so none of them
-    stops here."""
+    stops here. Inside the parentheses of a quotient (`J/(mol K)`, `L atm/(mol K)`) it does
+    not stop: the product of the two is what the parentheses say (`_unit_run`)."""
     return before.endswith(" ") and len(piece.strip()) == 1 and piece.strip() in ELEMENTS
 
 
@@ -1311,7 +1312,10 @@ def _unit_run(kids: list[ET.Element], i: int, count: str) -> tuple[list[str], in
     pieces: list[str] = []
     for k, node in enumerate(kids[i:]):
         piece = _unit_string(node, first=k == 0)
-        if piece is None or (pieces and _starts_element_after_space(pieces[-1], piece)):
+        inside = "".join(pieces).count("(") > "".join(pieces).count(")")  # `J/(mol K)`
+        if piece is None or (
+            pieces and not inside and _starts_element_after_space(pieces[-1], piece)
+        ):
             break
         pieces.append(piece)
     for used in range(len(pieces), 0, -1):
