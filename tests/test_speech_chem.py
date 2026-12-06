@@ -131,6 +131,16 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
         ),
         # the cell notation bars
         ("<mtext>Pt</mtext><mo>│</mo><mtext>Cu</mtext>", "vertical bar"),
+        # a book's space between a number and a unit that is an element symbol too
+        ('<mn>300</mn><mtext> </mtext><mi mathvariant="normal">K</mi>', "300 kelvin"),
+        # a name applied to an argument is not praseodymium after a number
+        ("<mn>2</mn><mi>Pr</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "2 probability"),
+        # a nuclide, its symbol italic as a stored page has it, then the arrow
+        (
+            "<msubsup><mrow /><mn>1</mn><mn>3</mn></msubsup><mi>H</mi><mi>⟶</mi>"
+            "<msubsup><mrow /><mn>2</mn><mn>3</mn></msubsup><mi>H</mi><mi>e</mi>",
+            "hydrogen 3, atomic number 1 reacts to form",
+        ),
     ],
 )
 def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):

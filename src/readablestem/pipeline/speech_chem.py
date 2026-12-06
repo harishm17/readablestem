@@ -257,6 +257,12 @@ def _starts_nuclide(node: ET.Element) -> bool:
     )
 
 
+def _ends_nuclide(kids: list[ET.Element], i: int) -> bool:
+    """The symbol of a nuclide or a particle, whose scripts stand before it (`{}^{3}_{1}H`,
+    `{}^{0}_{-1}e`)."""
+    return i > 0 and _starts_nuclide(kids[i - 1]) and kids[i].tag in {"mi", "mtext", "mrow"}
+
+
 def _tight_coefficient(kids: list[ET.Element], i: int) -> bool:
     """A whole number written tight against an element symbol (`2\\mathrm{C}`, `3\\mathrm{Fe}`):
     a coefficient. With a space (`2\\,\\mathrm{C}`) it is a quantity and a unit."""
@@ -265,6 +271,20 @@ def _tight_coefficient(kids: list[ET.Element], i: int) -> bool:
         and not kids[i].get(SPACED)
         and i + 1 < len(kids)
         and is_element(kids[i + 1])
+        and not _takes_argument(kids, i + 1)
+    )
+
+
+def _takes_argument(kids: list[ET.Element], i: int) -> bool:
+    """`Pr`, the one element that is also a function name, followed by what a function is
+    applied to (`2\\Pr(x)`, `2\\Pr x`) and not by more species: the name, not praseodymium."""
+    if _text(kids[i]) != "Pr" or i + 1 >= len(kids):
+        return False
+    after = kids[i + 1]
+    if after.tag == "mo" and _text(after) in {"(", "["}:
+        after = kids[i + 2] if i + 2 < len(kids) else None
+    return after is not None and after.tag in {"mi", "mn"} and not (
+        _species_like(after) or is_element(after)
     )
 
 
@@ -442,7 +462,11 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
         if (
             _arrow_words(node) is not None
             and 0 < i < len(kids) - 1
-            and (_species_like(kids[i - 1]) or _scripted_species(kids[i - 1]))
+            and (
+                _species_like(kids[i - 1])
+                or _scripted_species(kids[i - 1])
+                or _ends_nuclide(kids, i - 1)
+            )
             and (starts_species(kids, i + 1) or _starts_nuclide(kids[i + 1]))
         ):
             return True

@@ -550,7 +550,9 @@ def _columns_aligned(table: ET.Element) -> bool:
 def _starts_with_relation(table: ET.Element) -> bool:
     for row in table:
         for cell in row:
-            first = cell[0] if len(cell) else cell
+            first = cell
+            while _local(first) in {"mtd", "mrow"} and len(first):
+                first = first[0]  # book MathML wraps every cell in a row
             if _local(first) in {"mo", "mtext"} and (first.text or "").strip() in RELATIONS:
                 return True
     return False

@@ -274,8 +274,11 @@ def _mark_applied(node: ET.Element) -> None:
 
 
 def _is_space(elem: ET.Element) -> bool:
-    """An `mspace` with a positive width (a negative one pulls two tokens together)."""
-    return elem.tag == "mspace" and is_positive_width(elem.get("width"))
+    """An `mspace` with a positive width (a negative one pulls two tokens together), or a
+    token of nothing but a space (`<mtext> </mtext>`, how a book writes `300 K`)."""
+    if elem.tag == "mspace":
+        return is_positive_width(elem.get("width"))
+    return elem.tag in TOKEN_TAGS and not _token_text(elem) and bool("".join(elem.itertext()))
 
 
 def _mark_spaced(node: ET.Element) -> None:
@@ -350,6 +353,8 @@ def _normalize_node(
     children: list[ET.Element] = []
     for child in elem:
         kept = _normalize_node(child, inherited_variant, for_speech)
+        if for_speech and children and kept is not None and _is_space(child):
+            _mark_spaced(children[-1])
         if kept is not None:
             children.append(kept)
         elif for_speech and children and _is_application(child):

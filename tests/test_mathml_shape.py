@@ -254,6 +254,14 @@ def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_pag
     # a name that opens an argument carries the function application, once
     assert "<mi>max</mi><mo>\u2061</mo><mo>(</mo>" in page and page.count("\u2061") == 1
     assert sanitize_mathml(page, display="inline") == page  # writing it again changes nothing
+    # a book's table, with no record from the converter, is the rows of one equation when a cell
+    # starts with a relation, though the book wraps every cell in a row
+    book = (
+        '<math xmlns="http://www.w3.org/1998/Math/MathML"><mtable>'
+        "<mtr><mtd><mrow><mi>x</mi></mrow></mtd><mtd><mrow><mo>=</mo><mn>1</mn></mrow></mtd></mtr>"
+        "<mtr><mtd></mtd><mtd><mrow><mo>=</mo><mn>2</mn></mrow></mtd></mtr></mtable></math>"
+    )
+    assert mathml_to_speech(book) == "row 1: x equals 1; row 2: equals 2"
 
 
 # --------------------------------------------------------------------------- the degree sign
