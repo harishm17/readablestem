@@ -168,17 +168,28 @@ def test_a_bold_symbol_font_code_is_not_a_bold_plain_letter(font, lost):
     assert facts.bold_maths_letters == lost
 
 
+def counted(data: bytes, pages: list[int]):
+    """The facts of the pages as a job gives them: with the count `tagged.read` made of them."""
+    return measure(
+        data,
+        pages=pages,
+        elements=[],
+        fixes=[],
+        figures_with_alt=len(tagged.read(data, pages).figures),
+    )
+
+
 def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
     # Page 1 has a figure with alt text too: a job that analysed page 0 alone does not claim it.
     data = tagged_pdf(alts=["A cart", "A graph"], role_map=True, later=["Another cart"])
-    one = measure(data, pages=[0], elements=[], fixes=[])
+    one = counted(data, [0])
     assert (one.tagged, one.images, one.images_with_alt) == (True, 2, 2)
-    both = measure(data, pages=[0, 1], elements=[], fixes=[])
+    both = counted(data, [0, 1])
     assert (both.images, both.images_with_alt) == (3, 3)
-    bare = measure(
-        tagged_pdf(alts=[None, "A graph"], later=["Another cart"]), pages=[0], elements=[], fixes=[]
-    )
+    bare = counted(tagged_pdf(alts=[None, "A graph"], later=["Another cart"]), [0])
     assert bare.images_with_alt == 1
+    # a caller that has not read the tree makes no claim
+    assert measure(data, pages=[0], elements=[], fixes=[]).images_with_alt is None
 
 
 def picture_both_ways() -> bytes:
@@ -219,5 +230,5 @@ def test_a_picture_the_tree_holds_by_marks_and_by_reference_is_one_picture():
     data = picture_both_ways()
     assert [f.alt for f in stated.figures(pymupdf.open(stream=data)[0])] == ["A cart"]
     assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A cart")]
-    facts = measure(data, pages=[0], elements=[], fixes=[])
+    facts = counted(data, [0])
     assert (facts.images, facts.images_with_alt) == (2, 1)  # not "2 of 2 have alt text"

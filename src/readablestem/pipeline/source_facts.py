@@ -49,7 +49,6 @@ from readablestem.core.types import (
     SourceFacts,
 )
 from readablestem.pipeline import font_codes, layout, page_type, text_pass
-from readablestem.pipeline.layout import stated
 from readablestem.pipeline.notices import CUT_OFF, REPAIRED
 
 log = logging.getLogger(__name__)
@@ -201,17 +200,6 @@ def _has_title(doc) -> bool:
     return layout._meaningful_title((doc.metadata or {}).get("title")) is not None
 
 
-def _figures_with_alt(doc, pages: list[int]) -> int:
-    """`Figure` elements with alt text on the analysed `pages`, as the structure tree states
-    them (`layout.stated`: the reader that also gives the conversion its figure alt text). A
-    file's other pages say nothing about this job's pictures."""
-    count = 0
-    for number in pages:
-        if 0 <= number < doc.page_count:
-            count += sum(1 for figure in stated.figures(doc[number]) if figure.alt.strip())
-    return count
-
-
 def _pictures(page) -> int:
     """Raster images drawn on the page at a readable size (layout's decoration limit)."""
     least = layout.MIN_IMAGE_PT
@@ -306,9 +294,8 @@ def _from_pdf(
             except Exception as exc:  # one unreadable page leaves the others counted
                 log.warning("source facts: a page could not be read: %s", type(exc).__name__)
         update |= {"images": images, "links": links, "bold_maths_letters": bold}
-        if tagged:
-            alt = _figures_with_alt(doc, pages) if figures_with_alt is None else figures_with_alt
-            update["images_with_alt"] = min(alt, images)
+        if tagged and figures_with_alt is not None:
+            update["images_with_alt"] = min(figures_with_alt, images)
         return facts.model_copy(update=update)
     except Exception as exc:
         log.warning("source facts: the PDF could not be read: %s", type(exc).__name__)
@@ -327,8 +314,9 @@ def measure(
 ) -> SourceFacts:
     """The facts for the analysed `pages` (0-based) of this PDF, given what layout found
     (`elements`) and the steps proposed (`fixes`, the first per element). Never raises.
-    `figures_with_alt` is the number of `Figure` elements with alt text on `pages` where the
-    caller has already read them (`tagged.read`); without it the structure tree is read here.
+    `figures_with_alt` is the number of `Figure` elements with alt text on `pages`, as the
+    caller read them (`tagged.read`: the structure tree is read once for a job, there); without
+    it a tagged file's `images_with_alt` is not given.
 
     PyMuPDF is not thread-safe: this holds layout's lock (when it has one), like every
     other PyMuPDF call in the pipeline, and quiets MuPDF's messages, which can quote the
