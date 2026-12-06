@@ -68,6 +68,10 @@ def say(latex: str) -> str:
             r"\mathrm{rate}=k[\mathrm{N}_2\mathrm{O}_5]",
             "rate equals k the concentration of N 2 O 5",
         ),
+        (
+            r"\frac{\Delta[\mathrm{NO}]}{\Delta t}",
+            "the fraction cap delta the concentration of N O over cap delta t end fraction",
+        ),
         # a thin space after a coefficient does not make a letter of the formula a unit
         (
             r"2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2",

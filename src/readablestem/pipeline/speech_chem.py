@@ -418,6 +418,7 @@ def mark_concentrations(root: ET.Element) -> None:
     for parent in root.iter():
         kids = list(parent)
         for i in range(len(kids) - 2):
+            change = i > 0 and _text(kids[i - 1]) in _DELTA  # a change of it: Δ[NO]
             if (
                 kids[i].tag == "mo"
                 and _text(kids[i]) == "["
@@ -426,14 +427,14 @@ def mark_concentrations(root: ET.Element) -> None:
             ):
                 found = _bracket_species(kids[i + 1])
                 if found is not None:
-                    change = i > 0 and _text(kids[i - 1]) in _DELTA  # a change of it: Δ[NO]
                     held.append(
                         found._replace(evidence=found.evidence or (change and found.formula))
                     )
             elif _bracket_end(kids, i) is not None:
                 held.append(_Bracket(kids[i], True, True))  # `[H_3O^+]`: a species of tokens
             elif _bracket_end(kids, i, shape_only=True) is not None:
-                held.append(_Bracket(kids[i], False, True))  # `[N_2O_4]`: beside a species
+                # `[N_2O_4]` beside a species, or `\Delta[\mathrm{NO}]`: a change of a formula
+                held.append(_Bracket(kids[i], change, True))
     formulas = sum(1 for bracket in held if bracket.formula)
     if formulas >= 2 or any(bracket.evidence for bracket in held):
         for bracket in held:
