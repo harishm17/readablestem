@@ -116,6 +116,7 @@ def _claim_tables(
         # table left with only its repeated header rows is no table (its lines stay
         # claimed: they were the header again and the end of that row).
         if tables.join_split_row(previous[-1], found[0]):
+            previous[-1].claimed_later.append((number, found[0].claimed))
             found = found[1:]
     return found
 
@@ -288,6 +289,7 @@ def _table_blocks(page_tables: Sequence[tables.PageTable]) -> list[_Block]:
                 cell_inlines=dict(found.cell_maths),
                 flat_scripts=LOWERED_CELL_REASON in found.reasons,
                 taken=tuple(found.claimed),
+                taken_later=tuple((n, tuple(chars)) for n, chars in found.claimed_later),
             )
         )
     return blocks

@@ -1032,6 +1032,9 @@ class _Block:
     # The characters this block holds that are in none of its rows (`ownership`): a display
     # equation's number, the lines a table claimed, the labels and the caption of a figure.
     taken: tuple[_Char, ...] = ()
+    # The same, on later pages (a table whose end the next page's table went on from, taken in
+    # by `tables.join_split_row`): (page, characters).
+    taken_later: tuple[tuple[int, tuple[_Char, ...]], ...] = ()
 
 
 def _lead_end(row: _Row) -> tuple[int, Callable[[_Char], bool]] | None:

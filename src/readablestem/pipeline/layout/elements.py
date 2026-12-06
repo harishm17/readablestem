@@ -201,6 +201,8 @@ def _block_glyphs(block: _Block, page: int) -> dict[int, set[int]]:
     for row in block.rows:
         hold(mine, page, row.chars)
     hold(mine, page, block.taken)
+    for number, chars in block.taken_later:
+        hold(mine, number, chars)
     for number, part in block.parts:
         for row in part.rows:
             hold(mine, number, row.chars)

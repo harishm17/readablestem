@@ -405,6 +405,9 @@ class PageTable:
     # The characters of the lines it claimed (layout's `_Char`s, in the order of `lines`): what the
     # table element holds (`layout.ownership`). Set by `layout._claim_tables`.
     claimed: list[Any] = field(default_factory=list)
+    # The same for the table of the next page that went on from this one and was taken in
+    # (`join_split_row`): (its page, its characters). They are on that page; this table holds them.
+    claimed_later: list[tuple[int, list[Any]]] = field(default_factory=list)
 
 
 # ============================================================================ the detector

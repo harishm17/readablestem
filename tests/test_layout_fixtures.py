@@ -345,9 +345,7 @@ def test_a_page_whose_script_needs_actualtext_keeps_it(name):
 # ---------------------------------------------------------------- glyph ownership
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_every_glyph_of_the_text_layer_is_held_by_one_element_or_has_a_reason(name):
-    layout = load(name)
+def _assert_every_glyph_accounted_for(layout: Layout) -> None:
     held: dict[int, list[int]] = {}
     for element in layout.elements:
         for page, first, stop in element.owned_glyphs:
@@ -360,6 +358,43 @@ def test_every_glyph_of_the_text_layer_is_held_by_one_element_or_has_a_reason(na
         assert not left_out & set(ids)  # no glyph both held and left out
         assert set(ids) | left_out == set(range(ledger.total))  # every glyph accounted for
         assert ledger.record(page).glyphs == ledger.total
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_glyph_of_the_text_layer_is_held_by_one_element_or_has_a_reason(name):
+    _assert_every_glyph_accounted_for(load(name))
+
+
+def test_the_row_of_a_table_that_goes_on_to_the_next_page_keeps_its_glyphs():
+    def grid(page: pymupdf.Page, rows: list[list[str]]) -> None:
+        xs = [72, 200, 330, 460]
+        ys = [72 + 24 * i for i in range(len(rows) + 1)]
+        for y in ys:
+            page.draw_line((xs[0], y), (xs[-1], y), width=0.8)
+        for x in xs:
+            page.draw_line((x, ys[0]), (x, ys[-1]), width=0.8)
+        for r, row in enumerate(rows):
+            for c, text in enumerate(row):
+                if text:
+                    page.insert_text((xs[c] + 4, ys[r] + 16), text, fontsize=10)
+
+    doc = pymupdf.open()
+    first = doc.new_page()
+    first.insert_text((72, 60), "Table 1 Measured values", fontsize=10)
+    head = ["Name", "Value", "Note"]
+    grid(
+        first,
+        [
+            head,
+            ["alpha", "1.0", "first"],
+            ["beta", "2.0", "second"],
+            ["gamma", "3.0", "the edges of the known"],
+        ],
+    )
+    grid(doc.new_page(), [head, ["", "", "universe"]])
+    layout = analyze(doc.tobytes())
+    assert any("continues on the next page" in r for e in layout.elements for r in e.reasons)
+    _assert_every_glyph_accounted_for(layout)
 
 
 # ---------------------------------------------------------------- the files themselves
