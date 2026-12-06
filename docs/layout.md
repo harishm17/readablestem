@@ -3910,8 +3910,9 @@ holds the characters of its rows, and of the later parts of a paragraph joined o
 paragraph holds the rest; a list marker, a display equation's label, a caption, a table's cells
 and a figure's labels are held by the element that carries them (a block's `taken`, a figure's
 `labels` and `caption_chars`, a table's `claimed`, for the characters that are in no row any
-more). The sets are derived from the rows at the one place the elements are written
-(`elements._page_elements`).
+more; a table that goes on to the next page and takes in the part of that page that carries the
+last row holds those characters too, `claimed_later`). The sets are derived from the rows at the one place the elements are
+written (`elements._page_elements`).
 
 **What a page keeps.** `DocumentResult.page_glyphs` holds one `PageGlyphs` per page whose text
 was looked at: the glyph count, and the id ranges no element holds, for each reason. A reason is
