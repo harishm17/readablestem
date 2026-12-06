@@ -584,8 +584,15 @@ def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_
     part = pymupdf.open(stream=pdf_probe.extract(doc.tobytes(), [0]))
     statement = stated.read_page(part[0])
     assert (statement.level, statement.why) == (stated.TREE, "")
-    # each of the three paragraphs owns the one rectangle its own sequence paints
-    assert [len(g.paths) for g in statement.groups if g.standard == "P"] == [1, 1, 1]
+    # the paragraph of the cut Div keeps the sequence it names and not the bare number, which
+    # in the part would be sequence 0 of the kept page
+    kids = [
+        re.search(r"/K \[(.*?)\]\s*>>\s*$", part.xref_object(xref), re.S).group(1)
+        for xref in range(1, part.xref_length())
+        if "/MCR" in part.xref_object(xref)
+    ]
+    assert len(kids) == 1
+    assert not re.search(r"(?<![\w/])0(?![\w])", re.sub(r"<<.*?>>", "", kids[0], flags=re.S))
 
 
 # ----------------------------------------------------------------- the figure step
