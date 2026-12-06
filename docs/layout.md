@@ -3939,7 +3939,14 @@ page's `PageLedger` (`_Document.ledger`):
 
 A row dropped as furniture or as drawing text that a figure then claims as a label is the
 figure's (`ownership.settle`). Every glyph of a page is in one element's ranges or in one reason:
-`scripts/glyph_ownership.py` checks it on a set of PDFs and lists the exceptions by cause.
+`scripts/glyph_ownership.py` checks it on a set of PDFs: it counts each page's glyphs from the page
+itself, fails a page with text and no record, and compares the characters each element holds with
+the characters of its text. The differences that are by design are named in its docstring (a
+drawn list marker, a hyphen a join takes out, a table cell that is one formula, the marks written
+for raised text, a slide's " (step 1 of 2)", spelling); an image equation holds its number's glyphs,
+a formula that wrapped across lines holds the operator between its halves. Three tables
+(`data/real-tables/2412.19752.pdf` page 2, two tables of one census book) still differ from their
+glyphs, and the script says so.
 Records written before the field existed load as they were (both fields default to empty).
 
 ## Hidden text and page types (`pipeline/page_type.py`, pipeline 0.4.0)

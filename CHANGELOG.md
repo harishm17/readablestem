@@ -15,6 +15,10 @@
   (`image_page`); `scripts/glyph_ownership.py` compares each element's held characters with its
   text and counts the page's glyphs itself. The elements the pass output has are unchanged except
   that a paragraph no longer goes on over a break onto a page the pass reads.
+- The glyph check found three more places where a glyph was on no record or on the wrong
+  element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
+  of an equation (the equation holds it), and the operator between the halves of a formula that
+  wrapped across lines (the formula holds it). No element, text or notice changes.
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
