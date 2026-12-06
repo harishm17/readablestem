@@ -42,30 +42,28 @@ PREFIXES = {
 _TOKEN = re.compile(r"°[CF]|[A-Za-zμµΩ]+|\d+|[*/()^-]|\s+")
 
 
-def _atom_name(symbol: str) -> str | None:
-    if symbol in UNITS:
-        return UNITS[symbol]
-    prefix, rest = symbol[:1], symbol[1:]
-    if prefix in PREFIXES and rest in PREFIXABLE:
-        return PREFIXES[prefix] + UNITS[rest]
-    return None
-
-
-# Two prefix-and-unit spellings that are something else written upright: the acidity and the
-# negative log of a constant (`\\mathrm{pH}`, `\\mathrm{pK}_a`).
-_NOT_UNITS = frozenset({"pH", "pK"})
+# Prefix-and-unit spellings that are something else written upright: the acidity, the negative
+# log of a constant and pressure times volume (`\\mathrm{pH}`, `\\mathrm{pK}_a`, `\\mathrm{pV}`).
+_NOT_UNITS = frozenset({"pH", "pK", "pV"})
 
 
 def is_unit_symbol(text: str) -> bool:
-    """Is `text` a unit symbol standing alone (`mol`, `kg`, `Hz`, `mL`, `MPa`)? Capitals that
+    """Is `text` a unit symbol standing alone (`mol`, `kg`, `Hz`, `mL`, `MPa`)? The one test:
+    the word of an atom (`_atom_name`) is given only to a symbol this accepts. Capitals that
     happen to be a prefix and a one-letter unit (`TC`, `MW`, `GL`) are an acronym as often as a
-    unit, and so are `pH` and `pK`: not units."""
+    unit, and so are `pH`, `pK` and `pV`: not units."""
     if text in UNITS:
         return True
     prefix, rest = text[:1], text[1:]
     if text in _NOT_UNITS or prefix not in PREFIXES or rest not in PREFIXABLE:
         return False
     return prefix.islower() or len(rest) >= 2
+
+
+def _atom_name(symbol: str) -> str | None:
+    if not is_unit_symbol(symbol):
+        return None
+    return UNITS.get(symbol) or PREFIXES[symbol[:1]] + UNITS[symbol[1:]]
 
 
 def _tokens(text: str) -> list[str] | None:

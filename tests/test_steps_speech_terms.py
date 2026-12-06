@@ -198,6 +198,10 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"300\text{ K}", "300 kelvin"),
         (r"9.8\,\mathrm{N/kg}", "9.8 newtons per kilogram"),
         (r"3.0\,\mathrm{N\cdot m}", "3.0 newton meters"),
+        # a unit then the substance it measures: not a product of two units
+        (r"12.01\,\mathrm{g\,C}", "12.01 grams C"),
+        # two letters that happen to be a prefix and a unit are not a unit (pH, an acronym)
+        (r"\Delta\,\mathrm{pH}=0.5", "cap delta p H equals 0.5"),
         (r"101\,\text{kPa}", "101 kilopascals"),
         (r"3\times10^8\,\text{m/s}", "3 times 10 to the power 8 end power meters per second"),
         (r"5\,\mathrm{J/(kg\cdot K)}", "5 joules per kilogram kelvin"),

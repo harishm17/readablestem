@@ -1278,13 +1278,22 @@ def _join_pieces(pieces: list[str]) -> str:
     return out
 
 
+def _starts_element_after_space(before: str, piece: str) -> bool:
+    """Does a unit run stop here? A space then a bare one-letter element symbol (`g C`,
+    `mol C`, `g H`) is the unit and then the substance: the coulomb and the henry are not what
+    was written. The compound units that read across a space (`N m`, `Pa s`, `kW h`, `V A`,
+    `A h`, `W s`, `N s`) all end in a letter that is not an element symbol, so none of them
+    stops here."""
+    return before.endswith(" ") and len(piece.strip()) == 1 and piece.strip() in ELEMENTS
+
+
 def _unit_run(kids: list[ET.Element], i: int, count: str) -> tuple[list[str], int] | None:
     """A unit at kids[i:] after the number `count`: the longest run of siblings that
     reads wholly as one unit ("kg", "·", "m", "/", "s^2"). The words and the siblings."""
     pieces: list[str] = []
     for k, node in enumerate(kids[i:]):
         piece = _unit_string(node, first=k == 0)
-        if piece is None:
+        if piece is None or (pieces and _starts_element_after_space(pieces[-1], piece)):
             break
         pieces.append(piece)
     for used in range(len(pieces), 0, -1):
