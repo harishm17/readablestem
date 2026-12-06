@@ -67,6 +67,7 @@ from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.mathml_shape import normal_form, shape_general
+from readablestem.pipeline.operator_names import mark_names, restore_names
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -180,7 +181,7 @@ ONE_ARG_COMMANDS = _words(
     underbrace sqrt boxed cancel xrightarrow xleftarrow
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
-    operatorname substack
+    operatorname operatorname* substack
     """
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
@@ -556,12 +557,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     if len(latex) > MAX_LATEX_CHARS:  # same limit as check_latex; bounds the work below
         raise LatexConversionError("input too long")
     try:
+        marked, names = mark_names(_rewrite_operator_names(latex))
         source = _escape_raw_text(
-            group_delimited_scripts(
-                rewrite_alignment_environments(
-                    _rewrite_bold_letters(_rewrite_operator_names(latex))
-                )
-            )
+            group_delimited_scripts(rewrite_alignment_environments(_rewrite_bold_letters(marked)))
         )
         raw = _latex2mathml_convert(source, display=display)
     except Exception as exc:  # latex2mathml raises many exception types
@@ -576,6 +574,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         root = wrapper
     root.set("display", display)
     _unescape_text_specials(root)
+    restore_names(root, names)
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)
@@ -745,6 +744,13 @@ def _is_arrow(elem: ET.Element) -> bool:
     return len(text) == 1 and (0x2190 <= ord(text) <= 0x21FF or 0x27F0 <= ord(text) <= 0x27FF)
 
 
+def _is_empty_token(elem: ET.Element, name: str) -> bool:
+    """An identifier, number or operator that holds nothing: what a command the converter did
+    not take leaves behind (`\\operatorname` with an argument it could not read was an empty
+    `mo` and the argument as letters). `mtext` may hold a space, so it is not checked."""
+    return name in {"mi", "mn", "mo"} and not len(elem) and not (elem.text or "").strip()
+
+
 def _is_leftover(elem: ET.Element, name: str) -> bool:
     """Unconverted LaTeX: `\\cmd` text in a token, an merror, or a stray `&` cell mark."""
     if name == "merror":
@@ -774,6 +780,8 @@ def check_mathml(mathml: str) -> list[Check]:
         name = _local_name(elem.tag)
         if name in FIXED_ARITY and len(elem) != FIXED_ARITY[name]:
             arity_code = "bad_arity"
+        elif _is_empty_token(elem, name):
+            arity_code = arity_code or "empty_token"
         elif len(elem) and _has_empty_argument(elem, name):
             arity_code = arity_code or "empty_argument"
         if _is_leftover(elem, name):

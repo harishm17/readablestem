@@ -52,7 +52,9 @@ from dataclasses import asdict, dataclass
 
 from latex2mathml.converter import convert as _latex2mathml_convert
 
+from readablestem.core.mathchars import is_name_text
 from readablestem.eval.ted import Node, tree_edit_distance
+from readablestem.pipeline.operator_names import mark_names, restore_names_in_text
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -142,9 +144,12 @@ def parse_mathml(source: str | ET.Element) -> ET.Element:
 
 
 def latex_to_mathml(latex: str, display: str = "inline") -> str:
-    """Convert LaTeX to presentation MathML with latex2mathml."""
+    """Convert LaTeX to presentation MathML with latex2mathml. A name marked with
+    `\\operatorname` is converted as the writer converts it (`pipeline/operator_names`)."""
     try:
-        return _latex2mathml_convert(latex, display=display)
+        marked, names = mark_names(latex)
+        raw = _latex2mathml_convert(marked, display=display)
+        return restore_names_in_text(raw, names)
     except Exception as exc:  # latex2mathml raises several exception types
         raise MathMLError(f"latex2mathml could not convert {latex!r}: {exc}") from exc
 
@@ -284,6 +289,8 @@ def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> E
                 return None
             text = MO_ASCII_MAP.get(text, text)
         out.text = text
+        if tag == "mo" and "mathvariant" not in out.attrib and is_name_text(text):
+            out.tag = "mi"  # one name, whichever token the key writes it in
         # Drop default mathvariant values.
         mv = out.get("mathvariant")
         if (tag == "mi" and len(text) == 1 and mv == "italic") or (

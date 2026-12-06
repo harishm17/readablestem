@@ -105,15 +105,31 @@ def test_a_function_name_is_one_token_and_is_spoken_as_the_function() -> None:
         (r"\operatorname{rref}(A)", "rref"),
         (r"\operatorname{NFAtoGNFA}(M)", "NFAtoGNFA"),
         (r"T_{\text{eff}}", "eff"),
+        (r"\det(A)", "det"),  # TeX's own function commands are the same token
+        (r"\operatorname*{arg\,max}_x f(x)", "argmax"),  # a star, a spacing command
+        (r"\operatorname{arg\;max}_x f(x)", "argmax"),
+        (r"\operatorname{SHA-256}(m)", "SHA-256"),  # a hyphen, digits
+        (r"\operatorname{NFA-to-GNFA}(M)", "NFA-to-GNFA"),
+        (r"\operatorname{\mathbf{rref}}(A)", "rref"),  # a font inside, or round, the name
+        (r"\mathbf{\operatorname{rref}}(A)", "rref"),
+        (r"\boldsymbol{\operatorname{rref}}(A)", "rref"),
     ],
 )
 def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
     latex: str, word: str
 ) -> None:
-    assert word in tokens(convert(latex))
+    mathml = convert(latex)
+    # one identifier (a word or label: one `mtext`), never an `mo`
+    assert word in [n.text for tag in ("mi", "mtext") for n in _nodes(mathml, tag)]
+    assert not [c for c in check_mathml(mathml) if not c.passed]  # no empty token is left
     assert f" {word}" in f" {speech(latex)}" and " ".join(word) not in speech(latex)
+    assert "times" not in speech(latex)
+
+
+def test_a_font_marks_nothing_and_operatorname_pr_is_not_the_probability() -> None:
     # a font command marks nothing: its letters stay letters (TeX does not say they are a name)
     assert "d x" in speech(r"\mathrm{dx}") and "bold x" in speech(r"\mathbf{LUx}")
+    assert "probability" in speech(r"\Pr[A]") and "probability" not in speech(r"\operatorname{Pr}")
 
 
 def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_page() -> None:

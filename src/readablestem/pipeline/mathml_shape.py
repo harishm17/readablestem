@@ -57,7 +57,7 @@ from __future__ import annotations
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from readablestem.core.mathchars import base_char, char_variant, styled_char
+from readablestem.core.mathchars import base_char, char_variant, is_name_text, styled_char
 from readablestem.pipeline.speech import FUNCTIONS, LIMIT_OPERATORS
 
 RING = "∘"
@@ -256,10 +256,13 @@ def _join_function_names(parent: ET.Element) -> None:
             out.append(kids[i])
             i += 1
             continue
-        if word in _FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3)):
+        if (
+            word in _FUNCTION_NAMES
+            and word != "Pr"
+            and (upright or (word.islower() and len(word) >= 3))
+        ):
             first = kids[i]
-            kind = "mo" if word in LIMIT_OPERATORS else "mi"
-            name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + kind)
+            name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + "mi")
             name.text = word
             last = kids[end - 1]
             if _local(last) in _SCRIPTS:  # `sin^2`: the name takes the script's base place
@@ -273,6 +276,15 @@ def _join_function_names(parent: ET.Element) -> None:
         i = end
     if changed:
         parent[:] = out
+
+
+def _is_name(node: ET.Element) -> bool:
+    """An `mo` that holds a name (`core.mathchars.is_name_text`)."""
+    return not len(node) and is_name_text(node.text or "")
+
+
+def _as_identifier(node: ET.Element) -> str:
+    return node.tag[: len(node.tag) - len(_local(node))] + "mi"
 
 
 def _plain_digits(text: str) -> str:
@@ -318,6 +330,9 @@ def normal_form(root: ET.Element) -> None:
                 del node.attrib["mathvariant"]
         elif tag == "mo":
             node.attrib.pop("mathvariant", None)
+            if _is_name(node):
+                node.tag = _as_identifier(node)
+                node.attrib.clear()
         elif tag in {"msup", "msubsup"} and len(node):
             for token in node[-1].iter():
                 if _local(token) == "mi" and token.text and set(token.text) <= PRIMES:

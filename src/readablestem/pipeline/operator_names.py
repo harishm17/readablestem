@@ -1,0 +1,142 @@
+r"""Names the reading marks with `\operatorname{...}`, written as one MathML token.
+
+latex2mathml's tokenizer takes `\operatorname` only when its argument is letters, spaces and
+stars (`[a-zA-Z\s*]+`). Anything else (`arg\,max`, `SHA-256`, `\mathbf{rref}`) is not matched, so
+the command is dropped with an empty `<mo>` and the argument is converted as ordinary maths:
+`\operatorname*{arg\,max}` was spoken "times a r g maximum". The reading prompts ask for
+`\operatorname{...}` on every name of several letters, so the forms the prompts invite must work.
+
+This runs round the library, never inside it. Before the conversion each marked name is cut out
+and replaced by letters the tokenizer accepts (`mark_names`); after it the placeholder token gets
+the name back (`restore_names`). A name is the argument with its spacing commands (`\,`, `\;`,
+`\ `, `\!`, `~`) and its font commands (`\mathbf`, `\mathrm`, `\boldsymbol`, `\text`, ...) dropped:
+letters, digits and hyphens stay (`SHA-256`, `NFA-to-GNFA`). An argument that is not a name
+(`\operatorname{log_2}`, with a script in it) is set as upright maths, so no empty token is ever
+written. The weight is dropped, as it is for a name the reading marks (`docs/mathml-alttext.md`).
+"""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+
+# `\operatorname`, `\operatorname*` and `\operatornamewithlimits`, then the braced argument.
+_COMMAND = re.compile(r"\\operatorname(?:withlimits|\*)?(?![A-Za-z])\s*\{")
+_SPACING = re.compile(
+    r"\\[,;:!> ]|\\(?:quad|qquad|thinspace|medspace|thickspace|enspace)(?![A-Za-z])|~"
+)
+_FONTS = re.compile(
+    r"\\(?:mathbf|mathrm|mathsf|mathtt|mathit|mathnormal|boldsymbol|bm|text|textrm|textbf|textit"
+    r"|textsf|texttt|textnormal|textup|mbox)(?![A-Za-z])"
+)
+_NAME = re.compile(r"(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+
+# Letters the tokenizer accepts, unlikely in a document: a prefix and the index in letters.
+_PREFIX = "zqnmz"
+# `\Pr` is TeX's probability function. `\operatorname{Pr}` is a name (the Prandtl number), so it is
+# written as its two upright letters, which no reader takes for the probability (`mathml_shape`
+# does not join them either).
+PLAIN_NAMES = frozenset({"Pr"})
+
+
+def _braced(latex: str, start: int) -> int | None:
+    """Index of the `}` closing the group whose `{` is at `start - 1`, or None."""
+    depth = 1
+    i = start
+    while i < len(latex):
+        ch = latex[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return None
+
+
+def _name_of(argument: str) -> str | None:
+    """The name an argument spells, or None when it is more than a name."""
+    name = re.sub(r"[{}\s]", "", _FONTS.sub("", _SPACING.sub("", argument)))
+    return name if _NAME.fullmatch(name) else None
+
+
+def _letters(index: int) -> str:
+    out = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        out = chr(ord("a") + rest) + out
+    return out
+
+
+def mark_names(latex: str) -> tuple[str, list[str]]:
+    r"""`latex` with each `\operatorname` argument that spells a name replaced by a placeholder
+    the tokenizer takes, and the names in order. Other arguments become `\mathrm{...}`; an
+    empty one is dropped."""
+    names: list[str] = []
+
+    def walk(text: str) -> str:
+        parts: list[str] = []
+        pos = 0
+        while (match := _COMMAND.search(text, pos)) is not None:
+            end = _braced(text, match.end())
+            if end is None:
+                break
+            argument = text[match.end() : end]
+            parts.append(text[pos : match.start()])
+            name = _name_of(argument)
+            if name is not None:
+                star = "*" if "*" in match.group(0) or "withlimits" in match.group(0) else ""
+                if name in PLAIN_NAMES:
+                    parts.append(f"{{\\mathrm{{{name}}}}}")
+                else:
+                    parts.append(f"\\operatorname{star}{{{_PREFIX}{_letters(len(names))}}}")
+                    names.append(name)
+            elif argument.strip():
+                parts.append(f"{{\\mathrm{{{walk(argument)}}}}}")
+            pos = end + 1
+        parts.append(text[pos:])
+        return "".join(parts)
+
+    return walk(latex), names
+
+
+def restore_names(root: ET.Element, names: list[str]) -> None:
+    """Put the names back into the placeholder tokens of a converted tree, in place."""
+    if not names:
+        return
+    for elem in root.iter():
+        text = elem.text or ""
+        if not text.startswith(_PREFIX) or len(elem):
+            continue
+        index = _index(text[len(_PREFIX) :])
+        if index is None or index >= len(names):
+            continue
+        elem.text = names[index]
+
+
+def _index(letters: str) -> int | None:
+    if not letters.isalpha() or not letters.islower() or not letters.isascii():
+        return None
+    value = 0
+    for ch in letters:
+        value = value * 26 + (ord(ch) - ord("a") + 1)
+    return value - 1
+
+
+def restore_names_in_text(mathml: str, names: list[str]) -> str:
+    """The same for converted MathML that is still text (the scorers' converter). A name is
+    letters, digits and hyphens, so it needs no escaping."""
+    if not names:
+        return mathml
+    pattern = re.compile(f">{_PREFIX}([a-z]+)<")
+
+    def put(match: re.Match[str]) -> str:
+        index = _index(match.group(1))
+        return f">{names[index]}<" if index is not None and index < len(names) else match.group(0)
+
+    return pattern.sub(put, mathml)

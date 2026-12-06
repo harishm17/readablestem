@@ -10,6 +10,7 @@ the most common transcription error on the OpenStax gold set).
 
 from __future__ import annotations
 
+import re
 import unicodedata
 
 # MathML mathvariant -> the words Unicode uses after "MATHEMATICAL ".
@@ -143,3 +144,18 @@ OVER_ACCENT: dict[str, str] = {
     "´": "acute",
     "`": "grave",
 }
+
+
+# A name written as an operator token: two or more characters of letters, digits and hyphens that
+# starts with a letter (`Cov`, `det`, `max`, `SHA-256`). `\\operatorname` and the function
+# commands that take limits (`\\det`, `\\max`, `\\Pr`) are written `<mo>`; the normal form writes
+# the name as one `<mi>` (`pipeline/mathml_shape`), and so does the scorers' normaliser
+# (`eval/equations`), so a name compares equal whichever the key has. `mod` and the connectives
+# are operators between two things and stay.
+_NAME_TEXT = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+_WORD_OPERATORS = frozenset({"mod", "and", "or", "if", "iff"})
+
+
+def is_name_text(text: str) -> bool:
+    """Is the text of an `<mo>` a name (see above)?"""
+    return text not in _WORD_OPERATORS and _NAME_TEXT.fullmatch(text) is not None

@@ -345,6 +345,7 @@ def test_safe_latex_to_mathml_output_is_always_allowlisted(latex):
         (f"<math {NS}><msubsup><mi>a</mi><mi>b</mi></msubsup></math>", "bad_arity"),
         (f"<math {NS}><mfrac><mrow/><mi>b</mi></mfrac></math>", "empty_argument"),
         (f"<math {NS}><msqrt><mrow/></msqrt></math>", "empty_argument"),
+        (f"<math {NS}><mrow><mo></mo><mi>a</mi></mrow></math>", "empty_token"),
         (f"<math {NS}><msup><mi>x</mi><mrow/></msup></math>", "empty_argument"),
         (
             f"<math {NS}><munderover><mo>∑</mo><mi>i</mi><mrow/></munderover></math>",
