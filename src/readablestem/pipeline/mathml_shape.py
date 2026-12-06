@@ -527,13 +527,18 @@ def _plain_digits(text: str) -> str:
 
 
 def _whole_equation_table(root: ET.Element) -> ET.Element | None:
-    """The `mtable` that is the whole equation (an `mrow` or two around it), or None."""
+    """The `mtable` that is the whole equation (an `mrow` or a `semantics` around it, which
+    the page does not keep), or None."""
     body = root
-    while len(body) == 1 and _local(body[0]) == "mrow":
-        body = body[0]
-    if len(body) != 1 or _local(body[0]) != "mtable":
+    while True:
+        shown = [c for c in body if _local(c) not in {"annotation", "annotation-xml"}]
+        if len(shown) == 1 and _local(shown[0]) in {"mrow", "semantics"}:
+            body = shown[0]
+        else:
+            break
+    if len(shown) != 1 or _local(shown[0]) != "mtable":
         return None
-    return body[0]
+    return shown[0]
 
 
 def _columns_aligned(table: ET.Element) -> bool:

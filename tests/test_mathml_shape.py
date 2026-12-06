@@ -262,6 +262,13 @@ def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_pag
         "<mtr><mtd></mtd><mtd><mrow><mo>=</mo><mn>2</mn></mrow></mtd></mtr></mtable></math>"
     )
     assert mathml_to_speech(book) == "row 1: x equals 1; row 2: equals 2"
+    # a `semantics` wrapper (which the page drops) does not change what the page says it is
+    wrapped = book.replace("<mtable>", "<semantics><mtable>").replace(
+        "</mtable>", "</mtable></semantics>"
+    )
+    page = sanitize_mathml(wrapped, display="block")
+    assert page is not None and 'data-aligned-rows="true"' in page
+    assert sanitize_mathml(page, display="block") == page
 
 
 # --------------------------------------------------------------------------- the degree sign
