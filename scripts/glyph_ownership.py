@@ -31,7 +31,15 @@ The differences that are by design, each read as said (`_said`):
                        text leaves them out;
   display equation     an equation holds the glyphs of its label (`equation_label`);
   inline placeholder   a paragraph's text has a marker where an inline equation stands
-                       (`INLINE_MARKER`, no glyph); the equation element holds the formula's.
+                       (`INLINE_MARKER`, no glyph); the equation element holds the formula's;
+  table formula        a table's text says the text of a cell that is one formula; the cell's
+                       equation holds its glyphs (`Cell.equation_id`);
+  drawn list marker    a list item's marker that is a drawn bullet has no glyph;
+  hyphen               a hyphen at a line's end that a join takes out of the text, or a dash
+                       that is a cell by itself, is held and not said;
+  script marks         the `^`, `_` and brackets the text writes for raised and lowered text;
+  slide step           " (step 1 of 2)", written after a title by the deck step;
+  spelling             decomposed accents, small capitals read as lower case, minus and hyphen.
 
 `report` prints one table row per file, the totals, the gaps by kind and the failing pages.
 The glyphs held twice are reported, not fixed.
@@ -64,22 +72,52 @@ SWITCHES = {
     "matching_under": True,
 }
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
+SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
+HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
 
 
 def _letters(text: str | None) -> Counter[str]:
-    """The characters of `text` as a text layer and an element spell them alike: NFKC, no
-    whitespace, no format character (soft hyphen, zero-width space), no inline marker."""
-    folded = unicodedata.normalize("NFKC", INLINE_MARKERS.sub("", text or ""))
-    return Counter(c for c in folded if not c.isspace() and unicodedata.category(c) != "Cf")
+    """The characters of `text` as a text layer and an element spell them alike: decomposed
+    (a letter and its accent, `=` and the bar through it, are the same either way), case folded
+    (small capitals are read as lower case), every hyphen and minus one hyphen, no whitespace, no
+    format character (soft hyphen, zero-width space), no inline marker."""
+    folded = unicodedata.normalize("NFKD", INLINE_MARKERS.sub("", text or "")).casefold()
+    return Counter(
+        "-" if c in HYPHENS else c
+        for c in folded
+        if not c.isspace() and unicodedata.category(c) != "Cf"
+    )
 
 
 def _said(element: Any) -> Counter[str]:
     """What an element says, for the comparison with the glyphs it holds: its text, plus the
     fields that print what it holds but that its text leaves out (the module docstring)."""
-    said = _letters(element.text)
+    text = element.text or ""
+    if "slide_step" in element.reasons:  # the deck step writes " (step 1 of 2)" after the title
+        text = SLIDE_STEP.sub("", text)
+    said = _letters(text)
     for extra in (element.list_marker, element.caption, element.equation_label):
         said += _letters(extra)
+    if element.table is not None:  # a cell that is one formula: the cell's equation holds it
+        for cell in element.table.cells:
+            if cell.equation_id is not None:
+                said -= _letters(cell.text)
     return said
+
+
+def _by_design(kind: str, extra: Counter[str], absent: Counter[str]) -> tuple[str, str]:
+    """The two sides of a comparison without what is by design (the module docstring):
+    held and not said ("-" only: a hyphen at a line's end that a join takes out, a dash that is
+    a cell by itself); said and not held (a list marker that is drawn, not typed: "\u2022"; the
+    marks the reading writes for raised and lowered text, "^", "_" and their brackets)."""
+    held, said = "".join(sorted(extra.elements())), "".join(sorted(absent.elements()))
+    if set(held) <= {"-"}:
+        held = ""
+    if kind == "list_item" and set(said) <= {"\u2022"}:
+        said = ""
+    if set(said) <= set("^_()") and set(said) & set("^_"):
+        said = ""
+    return held, said
 
 
 def _glyphs_of(page: Any) -> tuple[dict[int, tuple[str, tuple[float, ...]]], int]:
@@ -220,15 +258,15 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
         )
         have = _letters(held)  # as one string: a letter and its accent are one in NFKC
         said = _said(element)
-        extra, absent = have - said, said - have
-        if extra or absent:
+        held_not_said, said_not_held = _by_design(kinds[element.id], have - said, said - have)
+        if held_not_said or said_not_held:
             gaps.append(
                 {
                     "element": element.id,
                     "kind": kinds[element.id],
                     "page": element.page,
-                    "held_not_said": "".join(sorted(extra.elements())),
-                    "said_not_held": "".join(sorted(absent.elements())),
+                    "held_not_said": held_not_said,
+                    "said_not_held": said_not_held,
                 }
             )
     doc.close()

@@ -3932,6 +3932,7 @@ page's `PageLedger` (`_Document.ledger`):
 | `teacher_tag` | `page._page_blocks` | a tag at the start of a paragraph that no reader says |
 | `figure_text` | `page._page_blocks` | text that is part of a drawing and not one of its labels |
 | `deck_furniture` | `document._analyze_document` | what `slides.finish` takes off a slide |
+| `deck_step` | `document._analyze_document` | every glyph of an earlier step of a slide frame (`deck.dropped`): the frame's last page has all of it; the page is no page read, but its record is kept |
 | `image_page` | `pipeline.run` | what layout read on a page the image page pass then read again, except what the pass kept of it (`image_page._kept_typed`); layout does not join a paragraph onto such a page (`analyze(image_pages=True)`), so no element of another page holds a glyph on it |
 | `page_kept` | `document._analyze_document` | a page kept whole as its picture: nothing on it is read |
 | `page_failed` | `document._analyze_document` | a page a step raised on |

@@ -618,6 +618,7 @@ def _page_blocks(
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
                     pictures=(figure,),
+                    taken=figure.number_chars,
                 )
             )
             continue

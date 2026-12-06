@@ -512,6 +512,9 @@ def _analyze_document(
         # again, so it costs no crop, no model call and no line of the output.
         for number in deck.dropped:
             frags.pop(number), paths.pop(number), types.pop(number)
+            if number in document.glyphs:  # on the page's record, as left out, not missing
+                step = document.glyphs[number]
+                step.drop("deck_step", range(step.total))
         selected = [n for n in selected if n not in deck.dropped]
         guard.pages = list(selected)
     # Pages that failed are not neighbours either (`_reference_pages`): they would be read
@@ -775,8 +778,13 @@ def _analyze_document(
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
         outlines=outlines.count(elements),
-        # (a page the margin filter read as a reference, or a deck's earlier step, is no page read)
-        glyphs={n: led for n, led in sorted(document.glyphs.items()) if n in selected},
+        # (a page the margin filter read as a reference is no page read; a deck's earlier step
+        # is no page read either, but its glyphs are on the record, as left out)
+        glyphs={
+            n: led
+            for n, led in sorted(document.glyphs.items())
+            if n in selected or (deck is not None and n in deck.dropped)
+        },
     )
 
 

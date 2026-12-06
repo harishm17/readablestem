@@ -809,6 +809,7 @@ GLYPH_REASONS = (
     "teacher_tag",  # a tag at the start of a paragraph that no reader says (`_strip_teacher_tags`)
     "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
     "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
+    "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it
     "image_page",  # read by the image page pass in place of what layout read (`pipeline.run`)
     "page_kept",  # the page is kept whole as its picture: nothing on it is read
     "page_failed",  # the page could not be read (a step raised on it)

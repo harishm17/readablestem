@@ -524,6 +524,7 @@ def _equation_pictures(
             if number is not None:
                 number.absorbed = True
                 figure.number = number.clean
+                figure.number_chars = tuple(number.chars)
             kept.append(figure)
             continue
         anchor = left or right
