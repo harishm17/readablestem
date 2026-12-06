@@ -38,12 +38,15 @@ from readablestem.web.messages import explain_check
 logger = logging.getLogger(__name__)
 
 # Failed checks that are about the meaning: the edit is not used without the reviewer's
-# explicit "Use my edit anyway". The same codes make a proposal a required decision
-# (`core.triage.REASONS`). A difference of letter style is a note, in an edit as in a proposal.
+# explicit "Use my edit anyway". This is the reviewer's own typing held against the PDF, so it
+# keeps the letter-style codes that a proposal no longer asks about (`core.triage.REASONS` lists
+# those as notes, 2026-12-05): a person who types a plain omega over a bold one is told so.
 MEANING_CODES = frozenset(
     {
         "symbol_mismatch",
         "text_layer_mismatch",
+        "style_mismatch",
+        "glyph_style_mismatch",
         "sign_mismatch",
         "number_mismatch",
         "case_mismatch",
@@ -52,9 +55,10 @@ MEANING_CODES = frozenset(
         "mark_mismatch",
     }
 )
-STYLE_NOTES = frozenset({"style_cosmetic", "style_mismatch", "glyph_style_mismatch"})
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
 _SAID_FOR = {
+    "style_mismatch": ("style",),
+    "glyph_style_mismatch": ("style",),
     "symbol_mismatch": ("symbol",),
     "text_layer_mismatch": ("symbol",),
     "sign_mismatch": ("sign",),
@@ -140,9 +144,8 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
             out.meaning.extend(
                 s for s in found or [explain_check(check).text] if s not in out.meaning
             )
-        elif code in STYLE_NOTES:
-            found = [*said.get("style", []), *said.get("cosmetic", [])]
-            out.notes.extend(found or [explain_check(check).text])
+        elif code == "style_cosmetic":
+            out.notes.extend(said.get("cosmetic", []) or [explain_check(check).text])
         elif check.severity != "error":
             out.notes.append(explain_check(check).text)
     return out
