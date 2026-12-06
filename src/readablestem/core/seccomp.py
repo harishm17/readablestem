@@ -184,6 +184,11 @@ def supported() -> bool:
     return platform.machine() in _AUDIT_ARCH
 
 
+def denied_names(strict: bool = False) -> list[str]:
+    extra = [*_STRICT_DENIED, *(f"{n}(other pid)" for n in _SELF_ONLY), "execveat(AT_EMPTY_PATH)"]
+    return sorted([*_DENIED, *(extra if strict else []), "clone(CLONE_NEW*)", "clone3"])
+
+
 def number(name: str, machine: str | None = None) -> int:
     """The system call number of a denied call on this machine (for tests)."""
     index = 0 if (machine or platform.machine()) == "x86_64" else 1

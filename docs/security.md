@@ -114,6 +114,7 @@ download restarts the deletion clock of the person's own document (`retention.re
 which is the one thing a GET changes. A HEAD request to a download or export route answers with
 the GET's status and content headers and no body, and changes nothing: the file is not built,
 the clock stays and no download is recorded (`routes.jobs.head_reply`).
+`test_get_requests_change_nothing` allows the clock and no other change.
 
 The review edits (T3-5, T3-11, T3-16) are owner-only and CSRF-checked like the decisions, and
 each carries the review version its page was drawn at (a form from an out-of-date tab is

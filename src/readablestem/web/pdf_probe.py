@@ -125,7 +125,7 @@ def inspect(
     data: bytes, *, max_pages: int, allow_image_pages: bool = False, count: bool = False
 ) -> tuple[int, ImagePageCount]:
     """`(pages, image_pages)` or raise ProbeRejected. `image_pages` is how many pages the
-    image page pass reads, by kind (`page_type.image_page_count`, "at least" when some page's
+    image page pass reads, by kind (`page_type.count_image_pages`, "at least" when some page's
     drawings were not analysed). It is counted with `allow_image_pages` (the person asked for
     them to be converted: a document of such pages is not refused, and one with none is not
     refused either, the request just does not apply) and with `count` (the deployment offers

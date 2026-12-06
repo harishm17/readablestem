@@ -3918,7 +3918,7 @@ The decisions in the rules, with the measured values next to each threshold in t
   (`PROBE_MAX_ITEMS`; the corpus's largest, a handwritten upload, has 386,717 on such pages)
   and one deadline of 20 s as the guard (`PROBE_GUARD_S`). A page past either is not analyzed:
   it never refuses the upload, and the count of scanned and handwritten pages
-  (`image_page_count`) says "at least N" (`ImagePageCount`); a request to read such pages
+  (`count_image_pages`) says "at least N" (`ImagePageCount`); a request to read such pages
   then still applies.
 - **Page cap** (`page_type.PAGE_MAX_PATHS` = 50,000 drawings, `PAGE_MAX_ITEMS` = 500,000
   path items): the budget above is checked only after the work that costs most, and one
@@ -4091,7 +4091,7 @@ the read has and the layer lacks are not counted: a layer may lack text and the 
 it (0.19 to 0.20 for a read 30 % longer than the layer, against 0.15 for the noisiest layer: too
 close to separate). When the box is checked the upload probe lets a
 PDF of scans through and counts its scanned and handwritten pages (`pdf_probe MAX_PAGES
-image_pages`, `page_type.image_page_count`), and `worker.result_outcome` does not fail the result for
+image_pages`, `page_type.count_image_pages`), and `worker.result_outcome` does not fail the result for
 being only scans; the job's spend allowance is wider ([web.md](web.md), "Scanned and handwritten
 pages on request").
 

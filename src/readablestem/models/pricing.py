@@ -8,9 +8,8 @@ context). Reasoning tokens are billed as output tokens and are already included 
 The Anthropic rows (`claude-*`) are from the Claude API model and pricing table
 (`ANTHROPIC_PRICES_SOURCE`; first-party API, standard tier, no batch discount), read again
 on `ANTHROPIC_PRICES_CHECKED`; see the block above them for the cache rules. Thinking tokens
-are billed as output tokens and are included in `output_tokens`. A copy of the published
-figures as read that day is `tests/fixtures/models/anthropic_prices.json`: change both from a
-new reading, never one.
+are billed as output tokens and are included in `output_tokens`. Change the rows only from a
+new reading of that table, and update the date with them.
 
 The Decisions API (the second automated check, `models.decisions_client`) has a price
 list of its own, `DECISIONS_PRICES`, at the end of this module.

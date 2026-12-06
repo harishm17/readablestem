@@ -10,6 +10,7 @@ import pytest
 
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
 from readablestem.core import triage
+from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import Fix, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.verifier import EQUATION_CHECK, FakeVerifier
@@ -172,3 +173,33 @@ def test_results_stored_before_the_check_still_load():
     fix = Fix.model_validate(old)
     assert fix.verifications == [] and fix.cost_usd == pytest.approx(0.01)
     assert fix.verifier_cost_usd == 0
+
+
+@pytest.mark.parametrize("max_calls", [4, 5, 7])
+def test_shadow_requests_never_use_the_job_call_cap(max_calls):
+    # Equations transcribed one after another on one job budget, as in a conversion:
+    # with the shadow on, every equation gets exactly the status, tier and calls it gets
+    # with the shadow off, also when the steps' calls run into the cap part way.
+    def run(shadow: bool) -> tuple[list[object], int, float]:
+        job = JobBudget(InMemorySpendGuard(cap_usd=10.0), max_usd=10.0, max_calls=max_calls)
+        verifier = FakeVerifier(equation=ALARM, budget=job) if shadow else None
+        answers = {CHEAP_MODEL: eq_out(confidence=0.6), MAIN_MODEL: eq_out(r"F = m \cdot a")}
+        client = FakeVisionClient(
+            responders={"equation": lambda r: answers[r.model]}, budget=job, verifier=verifier
+        )
+        outcomes: list[object] = []
+        for _ in range(6):
+            element = equation_element(display="inline", text="F = ma")  # escalates
+            try:
+                fix = transcribe(element, PNG, client=client, settings=SETTINGS)
+            except BudgetExceeded as exc:
+                outcomes.append(f"budget_{exc.scope}")
+            else:
+                outcomes.append(fix.model_dump(exclude={"verifications"}))
+        return outcomes, job.calls, job.spent_usd
+
+    plain, plain_calls, plain_usd = run(shadow=False)
+    shadowed, shadow_calls, shadow_usd = run(shadow=True)
+    assert shadowed == plain and shadow_calls == plain_calls <= max_calls
+    assert shadow_usd > plain_usd  # the shadow is paid for, in dollars only
+    assert "budget_job_calls" in plain  # the cap was reached in every case

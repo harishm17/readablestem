@@ -249,7 +249,7 @@ INK_MAX_SEGMENTS = 500_000
 INK_GUARD_S = 60.0
 INK_WORK = "work"
 INK_TIME = "time"
-# The upload probe (`document_refusal`, `image_page_count`) runs inside the upload request, in a
+# The upload probe (`document_refusal`, `count_image_pages`) runs inside the upload request, in a
 # child that is killed after 30 s (`web.uploads.INSPECT_TIMEOUT_S`). What bounds its ink analysis
 # is work, as everywhere here (`InkBudget`): the whole document has an allowance of path items
 # (50,000, a page of dense handwriting has 35,000), and the guard is a clock only against a hang,

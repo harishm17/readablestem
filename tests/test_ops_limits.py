@@ -53,3 +53,13 @@ def test_a_daily_cap_below_the_calls_held_at_once_is_refused_in_production():
         s.check_production()
     # the same cap is fine on OpenAI, whose reservations are a tenth of the size
     settings(**{**PROD, "daily_spend_cap_usd": 1.0}).check_production()
+
+
+def test_a_job_cap_below_one_reservation_for_each_step_at_once_is_refused_when_it_is_set():
+    s = settings(**{**PROD, "model_provider": "anthropic", "max_usd_per_job": 0.2})
+    with pytest.raises(ConfigError, match="MAX_USD_PER_JOB"):
+        s.check_production()
+    # the run cap of a command line is refused the same way, before anything is sent
+    claude = settings(model_provider="anthropic")
+    assert limits.run_cap_problem(claude, 0.2, claude.model_concurrency)
+    assert limits.run_cap_problem(claude, 0.2, 1) is None

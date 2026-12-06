@@ -645,7 +645,7 @@ converted to inline MathML through `validate.check_latex`, `safe_latex_to_mathml
 `check_mathml`; a cell whose LaTeX fails keeps its text. An answer with no rows, more than
 60 columns, more than 300 rows or 5,000 cells is unusable.
 
-### Header policy (`apply_header_policy`)
+### Header policy (`table_step._header_policy`)
 
 Decided once (plan section 4.5): OpenStax marks only column headers, while the models also
 mark an identifying first column as row headers. Both are valid; the rules are:

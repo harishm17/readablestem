@@ -441,3 +441,55 @@ def test_the_class_link_purge_and_cascade_on_postgres(factory):
         session.delete(session.get(db.Job, job_id))  # the foreign key cascades the link row
     with db.session_scope(factory) as session:
         assert session.scalar(select(func.count()).select_from(db.JobLink)) == 0
+
+
+def test_job_cap_on_the_job_row_does_not_overshoot_with_20_threads(factory, tmp_path, monkeypatch):
+    """Every reservation adds its hold to the job's row in one conditional UPDATE, so 20
+    step threads (or a dead attempt plus a retry) cannot pass the job's cap together."""
+    # No call settles here, so a refused one would wait its whole two minutes before it asks
+    # again (`JobBudget.reserve`): 20 threads of them ran past the Postgres job's 15 minutes.
+    monkeypatch.setattr("readablestem.core.budget.SETTLE_WAIT_S", 0.0)
+    [job_id] = queue_jobs(factory, 1)
+    worker = make_worker(factory, tmp_path)
+    worker.guard = DbSpendGuard(factory, 100.0)
+    claim = worker.claim()
+    assert claim is not None
+    attempt = worker._start_attempt(claim, 0.0, 0, 1)
+    max_usd, _ = worker_caps(worker)
+    granted = []
+    lock = threading.Lock()
+
+    def reserve_many() -> None:
+        for _ in range(10):
+            with contextlib.suppress(BudgetExceeded):
+                reservation = attempt.budget.reserve(0.01)
+                with lock:
+                    granted.append(reservation)
+
+    run_threads(20, reserve_many)
+    assert len(granted) == round(max_usd / 0.01)
+    with db.session_scope(factory) as session:
+        job = session.get(db.Job, job_id)
+        assert job is not None
+        assert job.cost_usd == pytest.approx(max_usd)
+        assert job.model_calls == len(granted)
+
+
+def test_the_reread_allowance_does_not_overshoot_with_20_threads(factory):
+    from readablestem.web.quota import rereads_used, try_consume_reread
+
+    user_id = add_user(factory)
+    day = db.utcnow().date()
+    ok = []
+    lock = threading.Lock()
+
+    def consume() -> None:
+        with db.session_scope(factory) as session:
+            if try_consume_reread(session, user_id, allowance=7, day=day):
+                with lock:
+                    ok.append(1)
+
+    run_threads(20, consume)
+    assert len(ok) == 7
+    with db.session_scope(factory) as session:
+        assert rereads_used(session, user_id, day) == 7

@@ -49,7 +49,7 @@ usual, so a model answer that differs anywhere else is still caught.
 The answer becomes a grid (`grid_from_output`): each row's cells placed from the left,
 skipping slots a cell above spans into (as HTML places them), slots no cell covers filled
 with empty cells, whitespace collapsed, and LaTeX kept only for real maths (a cell such as
-`5.2\\ \\text{m/s}` is plain text). Then the header policy (`apply_header_policy`):
+`5.2\\ \\text{m/s}` is plain text). Then the header policy (`_header_policy`):
 
 - the column header rows are the top rows whose cells are all headers (in `<thead>`);
 - row headers only for a column whose body cells the model marks as row headers and
@@ -561,7 +561,7 @@ def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int],
 
 
 def _header_policy(grid: TableGrid) -> tuple[TableGrid, bool]:
-    """`apply_header_policy`, and whether a column the model marked as row-header labels
+    """The header policy, and whether a column the model marked as row-header labels
     was made data (`row_headers_dropped`, a note)."""
     cells = [c.model_copy(update={"header": None}) if c.is_empty else c for c in grid.cells]
     anchored: defaultdict[int, list[TableCell]] = defaultdict(list)

@@ -512,3 +512,18 @@ def partial_audiences() -> dict[str, set[str]]:
             found.setdefault(name, set()).update(reach)
         _reached(name, reach, found)
     return found
+
+
+def test_a_partial_is_reached_only_by_the_audiences_it_names():
+    """SW16: each partial starts with `{# Audiences: owner, reviewer #}`, and the include
+    tree of the job page, the reader page, Listen and the review pages never gives it to
+    anyone it does not name. A partial written for the owner is not included, unguarded, in a
+    page that a reviewer or a reader gets."""
+    faults = []
+    for partial, reached in sorted(partial_audiences().items()):
+        first = (TEMPLATES / partial).read_text(encoding="utf-8").splitlines()[0]
+        named = re.fullmatch(r"\{#\s*Audiences:\s*([a-z, ]+?)\s*#\}", first)
+        said = set(re.split(r",\s*", named.group(1))) if named else set()
+        if not said <= EVERYONE or not reached <= said:
+            faults.append(f"{partial}: reached by {sorted(reached)}, names {sorted(said) or '-'}")
+    assert not faults, "\n".join(faults)

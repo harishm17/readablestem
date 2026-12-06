@@ -234,3 +234,34 @@ def test_a_job_with_a_plain_escape_is_refused_before_anything_runs(body):
 def test_a_job_that_never_ends_fails_with_the_timeout_code(monkeypatch):
     monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=4, cpu_s=60))
     assert failure(job({"main.tex": document("\\def\\a{x\\a}\\a")})) == "source_timeout"
+
+
+def test_includegraphics_of_a_host_file_reads_nothing(tmp_path, secrets):
+    _, text, logs = convert(tmp_path, f"\\includegraphics{{{secrets}}}")
+    assert_no_secret(text, logs)
+
+
+def test_what_a_document_writes_into_its_output_cannot_stand_for_the_answer(tmp_path):
+    """Step one writes into its own folder; the XHTML of step two is made by step two."""
+    body = (
+        "\\newwrite\\w\\immediate\\openout\\w=/out/doc.xhtml\\immediate\\write\\w{FORGED}"
+        "\\immediate\\closeout\\w Real text."
+    )
+    outcome, _, _ = convert(tmp_path, body)
+    html = (tmp_path / "out" / latexml.DOC_PATH).read_text() if outcome.ok else ""
+    assert "FORGED" not in html
+
+
+def test_the_error_codes_carry_no_content(monkeypatch):
+    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=3, cpu_s=60))
+    for body in ("\\def\\a{x\\a}\\a", "\\input{/etc/passwd}", "\\immediate\\write18{id}"):
+        try:
+            run(job({"main.tex": document(body)}))
+        except SourceFailed as exc:
+            assert exc.code in {
+                "source_refused",
+                "source_timeout",
+                "source_failed",
+                "source_unreadable",
+            }
+            assert "passwd" not in str(exc) and "write18" not in str(exc)

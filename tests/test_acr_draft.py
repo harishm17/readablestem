@@ -32,3 +32,51 @@ def test_nothing_claims_conformance():
             before = lowered[max(0, match.start() - 40) : match.start()]
             assert "not " in before or "no " in before or "nothing" in before, phrase
     assert "not a statement that" in lowered and "draft" in lowered
+
+
+def section(start: str, end: str) -> str:
+    return ACR.split(start, 1)[1].split(end, 1)[0]
+
+
+def rows(text: str) -> dict[str, tuple[str, str]]:
+    found: dict[str, tuple[str, str]] = {}
+    for line in text.splitlines():
+        match = re.match(r"\| (\d\.\d\.\d+) [^|]+\| ([^|]+?) \| (.*) \|$", line)
+        if match:
+            assert match.group(1) not in found, f"{match.group(1)} appears twice"
+            found[match.group(1)] = (match.group(2), match.group(3))
+    return found
+
+
+A = rows(section("## 5. WCAG 2.2 Level A", "## 6."))
+
+
+AA = rows(section("## 6. WCAG 2.2 Level AA", "## 7."))
+
+
+ALL = {**A, **AA}
+
+
+def test_a_supports_row_names_a_test_or_the_code_it_rests_on():
+    for criterion, (level, evidence) in ALL.items():
+        if level != "Supports":
+            continue
+        cites = re.findall(r"`([^`]+)`", evidence)
+        assert any(
+            re.search(r"test_|tests/|\.html|\.css|\.js|web/|base\.html", c) for c in cites
+        ) or re.search(r"[Bb]y construction", evidence), (
+            f"{criterion} says Supports with no evidence"
+        )
+
+
+def test_every_test_and_file_a_row_names_exists():
+    tests_text = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("*.py"))
+    for cite in set(re.findall(r"`([^`]+)`", ACR)):
+        if re.fullmatch(r"test_\w+", cite):
+            assert f"def {cite}(" in tests_text, f"no test named {cite}"
+        elif re.fullmatch(r"tests/[\w/.]+\.py", cite):
+            assert (ROOT / cite).is_file(), cite
+        elif re.fullmatch(r"(test_\w+\.py)", cite):
+            assert (ROOT / "tests" / cite).is_file(), cite
+        elif re.fullmatch(r"[\w/]+\.html", cite) and "/" not in cite:
+            assert list((ROOT / "src/readablestem/web/templates").glob(cite)), cite

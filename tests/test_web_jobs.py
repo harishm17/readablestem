@@ -388,3 +388,22 @@ def test_a_fragment_opened_directly_leads_to_the_page_that_holds_it(web, fragmen
     assert direct.status_code == 303 and direct.headers["location"] == page.format(id=job_id)
     polled = web.browser.get(fragment.format(id=job_id), headers={"HX-Request": "true"})
     assert polled.status_code == 200 and "<html" not in polled.text
+
+
+def test_the_worker_purges_expired_jobs_if_the_scheduler_does_not(web, caplog, monkeypatch):
+    import logging
+
+    from readablestem.web import worker as worker_module
+
+    caplog.set_level(logging.INFO)
+    job_id = finished_job(web)
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.retain_until = datetime.now(UTC) - timedelta(hours=2)
+    monkeypatch.setattr(worker_module, "PURGE_FIRST_S", 0.0)
+    worker = web.worker()
+    assert worker.purge_backstop() == 1
+    assert count(web, Job) == 0 and count(web, Blob) == 0
+    assert "purge_backstop_deleted" in caplog.messages
+    assert worker.purge_backstop() is None  # not due again for an hour

@@ -10,6 +10,7 @@ import pytest
 from fixtures.ops.seed import (
     EXPECTED_DONE_COUNTS,
     NOW,
+    SENTINEL,
     add_job,
     add_user,
     aggregate_rows,
@@ -17,6 +18,7 @@ from fixtures.ops.seed import (
     sentinel_result,
 )
 from readablestem.core.types import CallFact, NotFinished, StageFact, StepFacts
+from readablestem.ops import aggregate, retention
 from readablestem.ops.aggregate import aggregate_finished
 from readablestem.ops.retention import PurgeStats, delete_jobs, purge_expired
 from readablestem.web import db, step_facts
@@ -182,3 +184,66 @@ def test_every_delete_path_takes_the_links_and_the_published_copy(factory):
         assert delete_jobs(s, [job_id], NOW).jobs_deleted == 1
     with db.session_scope(factory) as s:
         assert (s.query(db.JobLink).count(), s.query(db.Blob).count()) == (0, 0)
+
+
+def test_purge_deletes_even_when_counting_fails_and_says_so(factory, monkeypatch, capsys):
+    with db.session_scope(factory) as s:
+        user = add_user(s)
+        add_job(s, user, retain_until=EXPIRED, result=sentinel_result(), blobs=1)
+        add_job(s, user, retain_until=EXPIRED, status=db.JobStatus.FAILED, error_code="encrypted")
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError(f"aggregation bug near {SENTINEL}")
+
+    monkeypatch.setattr(aggregate, "job_counts", broken)
+    stats = purge_expired(factory, NOW)
+    assert stats == PurgeStats(jobs_deleted=2, blobs_deleted=1, unaggregated_deleted=2)
+    assert counts(factory)[:3] == (0, 0, 0)
+    with db.session_scope(factory) as s:
+        assert s.query(db.ErrorAggregate).count() == 0  # rolled back with its savepoint
+    out = capsys.readouterr().out
+    assert "aggregate_on_delete_failed" in out and SENTINEL not in out
+
+
+def test_review_count_failure_never_blocks_deletion(factory, monkeypatch, capsys):
+    with db.session_scope(factory) as s:
+        add_job(s, add_user(s), retain_until=EXPIRED, edits=[("p1-e1", "edit")])
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError(f"insert failed for {SENTINEL}")
+
+    monkeypatch.setattr(retention, "upsert_counts", broken)
+    assert purge_expired(factory, NOW).jobs_deleted == 1
+    assert counts(factory)[:3] == (0, 0, 0)
+    out = capsys.readouterr().out
+    assert "review_count_failed" in out and "RuntimeError" in out
+    assert SENTINEL not in out
+
+
+def test_problem_reports_go_on_three_clocks_and_with_their_senders_account(factory):
+    day = timedelta(days=1)
+    with db.session_scope(factory) as s:
+        sender, leaving = add_user(s).id, add_user(s, "leaving@example.org").id
+        s.add_all(
+            [  # (what it is) -> created, closed
+                db.Report(from_user_id=sender, item_ref="open-young", created_at=NOW - 10 * day),
+                db.Report(from_user_id=sender, item_ref="open-old", created_at=NOW - 181 * day),
+                db.Report(
+                    from_user_id=sender, item_ref="closed-recent", status="closed",
+                    created_at=NOW - 60 * day, closed_at=NOW - 29 * day,
+                ),
+                db.Report(
+                    from_user_id=sender, item_ref="closed-old", status="closed",
+                    created_at=NOW - 60 * day, closed_at=NOW - 31 * day,
+                ),
+                db.Report(from_user_id=leaving, item_ref="leaving", created_at=NOW - day),
+            ]
+        )  # fmt: skip
+
+    assert purge_expired(factory, NOW).reports_deleted == 2
+    with db.session_scope(factory) as s:
+        kept = {r.item_ref for r in s.query(db.Report)}
+        assert kept == {"open-young", "closed-recent", "leaving"}
+        retention.erase_user(s, leaving, NOW)
+    with db.session_scope(factory) as s:
+        assert {r.item_ref for r in s.query(db.Report)} == {"open-young", "closed-recent"}

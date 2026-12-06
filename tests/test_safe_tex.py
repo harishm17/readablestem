@@ -204,3 +204,12 @@ def test_output_written_past_the_quota_kills_the_run(tmp_path):
     )
     assert result.over_quota and not result.timed_out
     assert (out / "big").stat().st_size < 100_000_000
+
+
+def test_compile_is_refused_without_bubblewrap(tmp_path, monkeypatch):
+    monkeypatch.setattr(safe_tex.shutil, "which", lambda name: None)
+    with pytest.raises(safe_tex.SandboxUnavailable):
+        safe_tex.run_in_sandbox(
+            ["true"], src=tmp_path, out=tmp_path / "o", cwd_rel="", env={"HOME": "/tmp/h"},
+            bin_dir=None, timeout=5,
+        )  # fmt: skip

@@ -298,3 +298,54 @@ def _shared_job(env) -> str:
         session.flush()
         session.add(JobShare(job_id=job.id, email=ALICE, role="view"))
         return job.id
+
+
+def test_the_same_subject_in_another_tenant_is_another_identity(ms):
+    ms.ctx.settings.ms_allowed_tenants = [TENANT, OTHER_TENANT]
+    ms.allow(ALICE)
+    assert ms_sign_in(ms).status_code == 303
+    ms.fake.claims["tid"] = OTHER_TENANT
+    assert ms_sign_in(ms, ms.client()).status_code == 303
+    assert sorted(row[3] for row in identities(ms)) == sorted([TENANT, OTHER_TENANT])
+
+
+def test_someone_removed_from_the_allowlist_cannot_sign_in_with_a_linked_identity(ms):
+    from readablestem.web.auth import set_allowed
+
+    ms.allow(ALICE)
+    assert ms_sign_in(ms).status_code == 303
+    with session_scope(ms.ctx.factory) as session:
+        set_allowed(session, ALICE, allowed=False)
+    response = ms_sign_in(ms, ms.client())
+    assert response.status_code == 403 and "not on the beta list" in response.text
+
+
+def test_a_key_must_agree_with_its_own_issuer():
+    """Microsoft's keys say which issuer they sign for; a key for one tenant only
+    cannot vouch for another tenant's token."""
+    fake = FakeMicrosoft(ALICE)
+    jwk = fake.key.as_dict(private=False) | {"issuer": issuer(OTHER_TENANT)}
+    checks = {"client_id": CLIENT_ID, "nonce": "n", "allowed_tenants": [TENANT]}
+    with pytest.raises(TokenRefused) as refused:
+        verify_id_token(fake.id_token("n"), jwks={"keys": [jwk]}, now=time.time(), **checks)
+    assert refused.value.reason == "bad_issuer"
+
+
+def test_a_share_applies_only_to_an_address_the_directory_verified(ms):
+    """`xms_edov` true: the token's email is verified, so the share naming it applies. With
+    no `xms_edov` the person still signs in, but the share does not apply."""
+    ms.allow(ALICE)
+    job_id = _shared_job(ms)
+    ms.fake.claims |= {"xms_edov": True}
+    assert ms_sign_in(ms).status_code == 303
+    # 409 = found but not rendered; 404 would be "no access"
+    assert ms.browser.get(f"/jobs/{job_id}/download").status_code == 409
+    assert "Shared with you" in ms.browser.get("/app").text
+    other = ms.client()
+    ms.fake.claims |= {"xms_edov": None}
+    assert ms_sign_in(ms, other).status_code == 303
+    assert other.get("/app").status_code == 200
+    told = other.get(f"/jobs/{job_id}/download")
+    assert told.status_code == 403 and "Sign in again to open this document" in told.text
+    assert "Shared with you" not in other.get("/app").text
+    other.close()

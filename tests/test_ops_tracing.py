@@ -6,7 +6,9 @@ exporter in place of the network one, so they check exactly what would be sent.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import uuid
 
 import pytest
@@ -15,7 +17,12 @@ from structlog.testing import capture_logs
 from readablestem.config import Settings
 from readablestem.observability import tracing
 from readablestem.observability.tracing import (
+    MASKED,
     LangfuseTracer,
+    NoopTracer,
+    exportable_key,
+    make_tracer,
+    mask_payload,
     safe_attributes,
 )
 
@@ -138,3 +145,78 @@ def test_exceptions_are_recorded_by_type_without_the_message(exported):
     assert attrs["langfuse.observation.metadata.error_type"] == "ValueError"
     assert not span.events  # OpenTelemetry's exception event would hold the message
     assert SENTINEL not in dump([span])
+
+
+def test_mask_hook_filters_metadata_and_masks_everything_else():
+    assert mask_payload(data=None) is None
+    assert mask_payload(data={"job_id": "j1", "alt": SENTINEL}) == {"job_id": "j1"}
+    assert mask_payload(data=LATEX) == MASKED
+    assert mask_payload(data=[SENTINEL]) == MASKED
+
+
+def test_tracing_is_off_by_default():
+    assert isinstance(make_tracer(settings()), NoopTracer)
+
+
+def test_langfuse_spans_carry_only_allowlisted_attributes(exported):
+    tracer, _client, read = exported
+    with tracer.span("convert", job_id="3f2a9c", pages=3, text=SENTINEL):
+        with tracer.span(
+            "equation",
+            element_id="p1-e2",
+            model="gpt-6-luna",
+            prompt_version="equation-1a2b3c4d",
+            latex=LATEX,
+        ) as span:
+            span.set(input_tokens=800, output_tokens=60, cost_usd=0.0001, outcome="ok")
+            span.set(alt=SENTINEL, speech=SENTINEL, status=f"{SENTINEL} with spaces")
+        with tracer.span(f"figure {SENTINEL}", element_id="p1-e3"):
+            pass
+
+    spans = {s.name: s for s in read()}
+    assert set(spans) == {"convert", "equation", "span"}
+    for span in spans.values():
+        assert all(exportable_key(k) for k in span.attributes or {}), span.attributes
+        assert not span.events
+    generation = dict(spans["equation"].attributes or {})
+    assert generation["langfuse.observation.type"] == "generation"
+    assert generation["langfuse.observation.model.name"] == "gpt-6-luna"
+    assert json.loads(generation["langfuse.observation.usage_details"]) == {
+        "input": 800,
+        "output": 60,
+    }
+    assert json.loads(generation["langfuse.observation.cost_details"]) == {"total": 0.0001}
+    assert spans["convert"].parent is None
+    assert spans["equation"].parent.span_id == spans["convert"].context.span_id
+    assert SENTINEL not in dump(spans.values())
+
+
+def test_direct_sdk_misuse_cannot_upload_media_or_export_status_and_events(exported):
+    """Channels the attribute hooks cannot see: Langfuse's media upload (base64 data URIs
+    in a payload are uploaded before `mask` runs), the span status description, events
+    and the span name."""
+    from opentelemetry import trace
+    from opentelemetry.trace import StatusCode
+
+    _tracer, client, read = exported
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + SENTINEL.encode() * 8).decode()
+    with client.start_as_current_observation(
+        name=f"direct {SENTINEL}",
+        input={"image": f"data:image/png;base64,{png}"},
+        output=f"data:image/png;base64,{png}",
+    ) as observation:
+        observation.update(level="ERROR", status_message=f"bad LaTeX {LATEX}")
+        try:
+            raise ValueError(SENTINEL)
+        except ValueError as exc:
+            trace.get_current_span().record_exception(exc)
+
+    assert os.environ["LANGFUSE_MEDIA_UPLOAD_ENABLED"] == "false"
+    # SDK internals, checked so an SDK change that ignores the switch fails loudly here.
+    assert client._resources._media_upload_queue.qsize() == 0  # type: ignore[union-attr]
+    (span,) = read()
+    assert span.name == "span"
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description is None
+    assert not span.events
+    assert SENTINEL not in dump([span]) and png[:40] not in dump([span])

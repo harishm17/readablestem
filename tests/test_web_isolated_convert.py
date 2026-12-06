@@ -7,6 +7,7 @@ conversion gives what `convert_pdf` gives, and spends what it spends.
 from __future__ import annotations
 
 import functools
+import json
 import os
 import subprocess
 import sys
@@ -418,3 +419,42 @@ class FatalWhileOthersRun:
 
     def __getattr__(self, name):
         return getattr(self.inner, name)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"step": "rm -rf"},
+        {"image_detail": "ultra"},
+        {"max_output_tokens": 10**9},
+        {"max_output_tokens": True},
+        {"model": 5},
+        {"model": "gpt-not-configured"},
+        {"timeout_s": "soon"},
+        {"schema": "os:system"},
+    ],
+)
+def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
+    sent: list = []
+    c = conversion()
+    c.client = type("Never", (), {"run": lambda *a, **k: sent.append(a)})()  # type: ignore[assignment]
+    replies: list = []
+    c._reply = lambda ident, **kw: replies.append((ident, kw))  # type: ignore[method-assign]
+    c._model({**MODEL_HEADER, **changes}, [])
+    assert not sent
+    assert replies and replies[0][0] == 1 and "error" in replies[0][1]
+
+
+def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
+    release = threading.Event()
+    c = conversion()
+    c.client = type("Slow", (), {"run": lambda *a, **k: release.wait(5)})()  # type: ignore[assignment]
+    c._reply = lambda *a, **k: None  # type: ignore[method-assign]
+    frame = [json.dumps(MODEL_HEADER).encode()]
+    try:
+        for _ in range(c.max_in_flight):
+            c._handle(frame)
+        with pytest.raises(_Protocol, match="flood"):
+            c._handle(frame)
+    finally:
+        release.set()

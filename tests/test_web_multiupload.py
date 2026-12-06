@@ -290,3 +290,22 @@ def test_with_courses_off_the_course_zip_is_a_404(tmp_path):
         env.allow(ALICE)
         login(client, ALICE)
         assert client.get(f"/courses/{'0' * 32}/download").status_code == 404
+
+
+def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path, monkeypatch):
+    from readablestem.web import access
+
+    monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 10)  # 30 would not fit in 15 either
+    env = WebEnv(tmp_path, rate_limits_enabled=True, per_user_daily_page_quota=1000)
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        limit = env.ctx.limiter.rules["upload_user"].limit
+        files = [(f"f{n}.pdf", make_pdf(1)) for n in range(10)]
+        statuses = []
+        for _ in range(3):
+            statuses.append(send(client, files).status_code)
+        # 10 files cost 10 of the 15 allowed uploads: the second request would need 10 more.
+        assert limit == 15
+        assert statuses[0] == 303 and statuses[1] == 429
+        assert len(jobs_of(env)) == 10

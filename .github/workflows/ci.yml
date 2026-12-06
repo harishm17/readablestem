@@ -176,8 +176,6 @@ jobs:
           tests/test_source_escapes.py tests/test_source_child.py tests/test_source_beamer.py
           tests/test_web_source.py
 
-  # One name for branch protection to require instead of each job above: it fails when any
-  # job that ran failed or was cancelled, and passes when the rest were skipped by design.
   # The workflow suite (tests/workflows, `-m workflow`): the corpus's files uploaded to the
   # real app and converted from the recorded model answers, at no cost. Nothing here can
   # reach a model: the answers client is offline, and no key is set.
@@ -247,6 +245,8 @@ jobs:
           READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
         run: uv run pytest -m workflow -n auto --dist loadfile --durations=15 -rs
 
+  # One name for branch protection to require instead of each job above: it fails when any
+  # job that ran failed or was cancelled, and passes when the rest were skipped by design.
   ci-passed:
     name: CI passed
     needs: [static, pytest, shard-coverage, site, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, latex-source, workflows]
@@ -452,7 +452,11 @@ jobs:
           docker run --rm readablestem:ci readablestem --version
           test "$(docker run --rm readablestem:ci id -u)" = "10001"
           docker run --rm readablestem:ci latexml --VERSION
-          docker run --rm readablestem:ci identify -list policy | grep -B1 'pattern: PDF' | grep -q 'rights: None'
+          policy="$(docker run --rm readablestem:ci identify -list policy)"
+          for coder in PS EPS PDF XPS URL HTTP HTTPS FTP MVG MSL; do
+            grep -B1 "pattern: $coder\$" <<<"$policy" | grep -q 'rights: None' || { echo "$coder is not denied"; exit 1; }
+          done
+          grep -A1 'name: memory' <<<"$policy" | grep -q 'value: 256MiB' || { echo "no memory cap"; exit 1; }
           docker images readablestem --format '{{.Tag}} {{.Size}}'
 
   # The eval gate holds the code to numbers the code itself made (docs/eval.md, "The gate
@@ -504,11 +508,12 @@ jobs:
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
             # The list is made first: `grep -q` in a pipe stops reading at its first match, the
             # writer gets SIGPIPE, and under pipefail a match read as "no change" (it did).
-            changed="$(git diff --name-only "$BASE_SHA" HEAD | grep -E -v '^src/readablestem/web/' || true)"
-            if grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)' <<<"$changed"; then
-              run=true
-            else
-              run=false
+            # A diff that cannot be made replays.
+            if names="$(git diff --name-only "$BASE_SHA" HEAD)"; then
+              changed="$(grep -E -v '^src/readablestem/web/' <<<"$names" || true)"
+              if ! grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)' <<<"$changed"; then
+                run=false
+              fi
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"

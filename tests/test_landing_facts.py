@@ -62,3 +62,34 @@ def test_the_landing_page_summarises_without_overclaiming(pages):
     assert "0.735" not in landing and "development set" not in landing.lower()
     for claim in ("compliant", "conforms", "guarantee"):
         assert claim not in landing.lower(), claim
+
+
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+RESULTS = (ROOT / "docs/results.md").read_text(encoding="utf-8")
+
+
+def proof_cell(row_label: str) -> float:
+    """First number after the label in a PROOF.md table row."""
+    match = re.search(rf"^\|[^|]*{re.escape(row_label)}[^|]*\|\s*([0-9.]+)", PROOF, re.M)
+    assert match, row_label
+    return float(match.group(1))
+
+
+def test_limits_remeasurement_matches_the_results_page_and_says_not_blind(pages):
+    row = re.search(
+        r"^\| Equations right, end to end \(primary\) \| ([0-9.]+) [^|]*\| \*\*([0-9.]+)\*\*",
+        RESULTS,
+        re.M,
+    )
+    assert row, "the re-measurement table of docs/results.md changed shape"
+    registered, remeasured = row.groups()
+    assert registered == f"{proof_cell('end_to_end_exact_lenient (all gold equations)'):.3f}"
+    text = squash(pages["/limits"])
+    assert f"{remeasured} of equations exactly right end to end, against {registered}" in text
+    assert "not a blind result" in text
+    assert "not a blind result" in RESULTS.lower() and "not a blind result" in README.lower()
+    anchor = "#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result"
+    assert "/docs/results.md" + anchor in pages["/limits"] and anchor in README
+    assert "## Re-measurement on the same sections, 2026-10-21 (not a blind result)" in RESULTS

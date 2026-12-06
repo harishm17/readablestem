@@ -142,3 +142,56 @@ def test_production_does_not_start_with_the_limits_off(tmp_path):
     )
     with pytest.raises(ConfigError, match="RATE_LIMITS_ENABLED"):
         create_app(settings)
+
+
+def test_memory_is_bounded_when_keys_are_made_up():
+    clock = Clock()
+    limiter = RateLimiter(rules={"r": Rule(5, 60)}, clock=clock, max_keys=100)
+    for n in range(10_000):
+        limiter.check("r", f"key-{n}")
+    assert len(limiter._hits) <= 100
+
+
+def test_ipv6_clients_share_a_limit_per_64_bit_prefix():
+    one = request_with({"x-forwarded-for": "2001:db8:1:2:aaaa::1"})
+    two = request_with({"x-forwarded-for": "2001:db8:1:2:bbbb::9"})
+    other = request_with({"x-forwarded-for": "2001:db8:1:3::1"})
+    assert client_ip(one, 1) == client_ip(two, 1) != client_ip(other, 1)
+
+
+def test_google_and_microsoft_callbacks_are_limited(web):
+    rule = web.ctx.limiter.rules["callback"]
+    codes = [
+        web.browser.get("/auth/callback?code=x&state=y").status_code for _ in range(rule.limit + 2)
+    ]
+    assert codes[-1] == 429 and 429 not in codes[: rule.limit]
+
+
+def test_the_zip_routes_share_one_per_person_allowance(web):
+    """A zip builds every ready document's files, so the four zip routes count against one
+    rule per person: the wait comes back in `Retry-After`, and another person is not held."""
+    login(web.browser, ALICE)
+    rule = web.ctx.limiter.rules["zip_user"]
+    first = [web.browser.get("/app/download").status_code for _ in range(rule.limit - 1)]
+    assert first == [409] * (rule.limit - 1)  # nothing is ready: the build was still asked for
+    assert web.browser.head("/app/download").status_code == 200  # a HEAD builds nothing: free
+    assert web.browser.get("/account/export").status_code == 200  # the last one allowed
+    refused = web.browser.get("/app/download?format=docx")
+    assert refused.status_code == 429
+    assert int(refused.headers["retry-after"]) > 0
+    assert "Too many zip downloads" in refused.text
+    assert web.browser.get("/account/export").status_code == 429
+    bob = web.client()
+    login(bob, BOB)
+    assert bob.get("/app/download").status_code == 409
+    bob.close()
+
+
+def test_the_cron_endpoint_limits_wrong_tokens(web):
+    path = "/internal/cron/aggregate-and-purge"
+    rule = web.ctx.limiter.rules["cron"]
+    codes = [
+        web.browser.post(path, headers={"X-Cron-Token": "guess"}).status_code
+        for _ in range(rule.limit + 2)
+    ]
+    assert codes[: rule.limit] == [403] * rule.limit and codes[-1] == 429

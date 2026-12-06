@@ -10,9 +10,12 @@ import pytest
 import structlog
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
 from readablestem.observability.logging import (
     DENYLIST,
+    MAX_STRING,
+    TRUNCATION_MARK,
     configure_logging,
     exception_codes,
     is_denied_key,
@@ -136,3 +139,58 @@ def test_middleware_logs_route_template_not_path_or_query(capsys):
     assert all(isinstance(r["latency_ms"], int) and r["latency_ms"] >= 0 for r in records)
     assert [r["forwarded_parts"] for r in records] == [2, 0, 0]  # a count, never an address
     assert SENTINEL not in out and "198.51.100" not in out and "203.0.113" not in out
+
+
+def test_values_are_plain_data_truncated_and_scrubbed_when_nested():
+    class Element(BaseModel):
+        text: str
+
+    out = privacy_filter(
+        None,
+        "info",
+        {
+            "event": "y" * 500,
+            "job_id": "j1",
+            "long": "z" * 300,
+            "element": Element(text=SENTINEL),  # its repr would contain the text
+            "nested": {"latex": SENTINEL, "pages": 3, "deeper": [{"email": SENTINEL}]},
+            "_record": "internal",
+        },
+    )
+    assert out["job_id"] == "j1"
+    assert out["long"] == "z" * MAX_STRING + TRUNCATION_MARK
+    assert len(out["event"]) == MAX_STRING + len(TRUNCATION_MARK)
+    assert out["element"] == "<Element>"
+    assert out["nested"] == {"pages": 3, "deeper": [{}]}
+    assert out["_record"] == "internal"
+    assert SENTINEL not in json.dumps(out)
+
+
+@pytest.mark.parametrize("ours_first", [True, False], ids=["ours-first", "uvicorn-first"])
+def test_uvicorn_default_log_config_cannot_bypass_the_chain(capsys, ours_first):
+    """`uvicorn.run` without `log_config=None` runs dictConfig with its own plain-text
+    handlers (full path and query string, tracebacks with messages). Whichever runs
+    last, uvicorn's records must still come out through the privacy chain."""
+    uvicorn = pytest.importorskip("uvicorn")
+
+    async def app(scope, receive, send) -> None:  # never called
+        return None
+
+    if ours_first:
+        configure_logging()
+        uvicorn.Config(app)  # default log_config, as `readablestem serve` uses today
+    else:
+        uvicorn.Config(app)
+        configure_logging()
+    _uvicorn_lines()
+
+    out, err = capsys.readouterr()
+    assert SENTINEL not in out + err
+    assert "callback" not in out + err  # the access log is dropped entirely
+    records = parse(out)
+    assert [r["message"] for r in records] == [
+        "Exception in ASGI application",
+        "Application startup complete.",
+    ]
+    assert records[0]["error_type"] == "builtins.RuntimeError"
+    assert all(r["logger"] == "uvicorn.error" for r in records)

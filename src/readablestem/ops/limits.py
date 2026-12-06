@@ -44,13 +44,6 @@ PLANNING_USD_PER_PAGE = 0.015
 TYPICAL_PAGE_USD = 0.0145
 DENSE_PAGE_USD = (0.034, 0.092)
 
-# The most units (pages, slides, cells: the unit its reader counts in) of a file that is
-# read from its source, for each kind of source: the largest file of the kind whose reader
-# finished inside its sandbox limits and its time budget at the 95th percentile on the
-# held-out files of that kind, with how many files that was measured on. A kind without a
-# row has not been measured and keeps the PDF page limit (`source_kind_limit`).
-SOURCE_KIND_LIMITS: dict[str, tuple[int, int]] = {}  # kind -> (limit, files measured)
-
 # A job cap this many times a full-size normal document is no longer "stops a runaway".
 RUNAWAY_FACTOR = 25
 

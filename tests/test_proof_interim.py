@@ -41,7 +41,7 @@ def _tag_gold_dir() -> Path | None:
 
 
 def _skip_or_fail(reason: str) -> None:
-    if os.environ.get("PROOF_INTERIM_REQUIRE_GOLD"):  # set by .github/workflows/proof-interim.yml
+    if os.environ.get("PROOF_INTERIM_REQUIRE_GOLD"):  # set by .github/workflows/proof.yml
         pytest.fail(reason)
     pytest.skip(reason)
 

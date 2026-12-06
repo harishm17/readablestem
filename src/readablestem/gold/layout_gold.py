@@ -24,7 +24,7 @@ Each block carries
   difference the document keeps, so a document that starts at `h2` is not wrong.
 
 `eval/order.py` scores a reader's output against these pages. The builders (`paper_gold`,
-`textbook_gold`, `generated_gold`) choose pages by rules that look only at the gold's own
+`textbook_gold`) choose pages by rules that look only at the gold's own
 coverage, and `keep_pages` applies the page rules. A set of documents is a folder outside the
 repository (`files/<id>.pdf`, `gold/<id>.json`) and a registry of hashes in the repository
 (`write_registry`, `verify_set`): the text of someone else's document is never committed.

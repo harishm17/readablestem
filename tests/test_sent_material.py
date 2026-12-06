@@ -13,6 +13,7 @@ from __future__ import annotations
 import dataclasses
 import shutil
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -155,3 +156,17 @@ def test_production_refuses_a_storage_statement_that_does_not_match_its_setting(
     monkeypatch.setattr(offices, "BACKUP_DAYS", 9)  # backups kept longer than the page says
     with pytest.raises(ConfigError, match="does not say 'kept for about 9 days'"):
         prod(tmp_path).check_production()
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+SWITCHES = [s for m in MATERIALS for s in m.switches]
+
+
+def test_the_vendor_sheet_and_security_doc_name_every_sending_setting():
+    for doc in ("docs/vendor-information.md", "docs/security.md"):
+        text = (ROOT / doc).read_text(encoding="utf-8")
+        for switch in SWITCHES:
+            assert switch.upper() in text, (doc, switch)
+        assert "never the whole PDF" not in text, doc

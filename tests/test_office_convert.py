@@ -281,3 +281,48 @@ def test_libreoffice_fetches_nothing_even_if_a_check_missed_a_linked_picture():
         assert pdf.startswith(b"%PDF-")
         with pytest.raises(socket.timeout):
             listener.accept()
+
+
+def test_an_old_or_password_protected_file_is_named_as_such():
+    assert refused(office.OLE_HEADER) == "office_old_or_locked"
+
+
+def test_a_target_that_names_an_address_without_saying_external_is_refused_too():
+    parts = office.docx_parts()
+    rels = str(parts["word/_rels/document.xml.rels"]).replace(
+        'Target="media/image1.png"', 'Target="http://example.org/x.png"'
+    )
+    assert (
+        refused(office.rebuild(parts, replace={"word/_rels/document.xml.rels": rels}))
+        == "office_unsafe"
+    )
+
+
+def test_a_pptx_with_a_linked_object_is_refused():
+    parts = office.pptx_parts()
+    rels = str(parts["ppt/slides/_rels/slide2.xml.rels"]).replace(
+        "</Relationships>",
+        f'<Relationship Id="rId5" Type="{office.OD}/oleObject" Target="file:///etc/passwd" '
+        'TargetMode="External"/></Relationships>',
+    )
+    assert (
+        refused(office.rebuild(parts, replace={"ppt/slides/_rels/slide2.xml.rels": rels}))
+        == "office_unsafe"
+    )
+
+
+def test_a_declaration_cannot_hide_across_a_read_boundary():
+    parts = office.docx_parts()
+    for pad in (office_convert._CHUNK - 5, office_convert._CHUNK - 2, office_convert._CHUNK):
+        padded = "<root><!-- " + "x" * pad + " --><!DOCTYPE a></root>"
+        assert (
+            refused(office.rebuild(parts, add={"customXml/item1.xml": padded})) == "office_unsafe"
+        ), pad
+
+
+def test_utf16_xml_is_refused():
+    parts = office.docx_parts()
+    document = str(parts["word/document.xml"]).encode("utf-16")
+    assert (
+        refused(office.rebuild(parts, replace={"word/document.xml": document})) == "office_unsafe"
+    )

@@ -3314,7 +3314,7 @@ frame, or for an equation in a line of text in the page margin on the same line 
 px high and the lines 12 pt apart, so numbers that would cover each other move along their line
 to a free place (`marks._space_tags`: in a margin one of the places one number wide that fit in
 it, nearest first; beside a frame further left; where none fits they stay), at the sizes of the
-smallest page, whatever is decided; `marks.overlapping_tags` reports the ones still covering.
+smallest page, whatever is decided.
 Under the page image the same marks are a text list in reading order (`PageView.listed`), each
 a link to the item its frame opens, with its number, kind and first words. The marks keep their own colors in forced-colors mode
 (`forced-color-adjust: none` on the page frame): the page image stays white whatever the

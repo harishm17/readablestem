@@ -241,3 +241,12 @@ def test_one_address_cannot_be_flooded_with_mail(web):
         response = ask(web, ALICE)
         assert response.status_code == 200 and "Check your email" in response.text
     assert len(OutboxSender.sent) == 3  # the per-address allowance; the page never changes
+
+
+def test_only_a_hash_of_the_token_is_stored(web):
+    ask(web, ALICE)
+    token = emailed_path().split("token=")[1]
+    with session_scope(web.ctx.factory) as session:
+        row = session.scalar(select(LoginLink))
+        assert row is not None and token not in row.token_hash
+        assert row.token_hash == email_login.hash_token(token)

@@ -7,6 +7,7 @@ classification, so a new state-changing route cannot skip these checks.
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 from sqlalchemy import select
 
@@ -82,7 +83,8 @@ def test_every_state_changing_route_refuses_a_request_without_the_session_token(
     for _method, template in STATE_CHANGING:
         for how, response in forged_attempts(site, fill(site, template)):
             if template == "/jobs":
-                continue  # multipart: covered below
+                # multipart: test_web_jobs.py::test_upload_with_a_forged_csrf_token_is_refused
+                continue
             assert response.status_code == 403, (template, how, response.status_code)
     assert snapshot(site) == before
 
@@ -100,3 +102,20 @@ def test_a_session_cookie_cannot_be_forged_or_altered(tmp_path):
             other.cookies.set(good.name, tampered)
             assert other.get("/app").status_code == 303, tampered
             other.close()
+
+
+def test_get_requests_change_nothing(site):  # noqa: F811
+    """GET is not protected by the token, so no GET may change what a person would notice."""
+    before = snapshot(site, clock=False)
+    kept_until = deletion_times(site)
+    for (method, template), who in ROUTES.items():
+        if method != "GET" or who not in {"user", "public"}:
+            continue
+        site.alice.get(fill(site, template))
+    for path in ("/jobs/{job_id}/delete", "/courses/{course_id}/delete"):
+        assert site.alice.get(fill(site, path)).status_code == 200  # asks first
+    assert snapshot(site, clock=False) == before
+    # The one thing a GET may do: a download is activity, so it restarts the deletion
+    # clock of a document (T1-8). Never earlier, and never by more than the new window.
+    for job_id, later in deletion_times(site).items():
+        assert kept_until[job_id] <= later <= kept_until[job_id] + timedelta(minutes=5), job_id

@@ -164,3 +164,52 @@ def test_killing_the_caller_leaves_no_sandboxed_process():
     time.sleep(1)
     survivors = subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout
     assert survivors.strip() == ""
+
+
+@needs_sandbox
+def test_root_is_read_only_and_out_is_writable(tmp_path):
+    _outcome, text = perl(
+        'print((open(W, ">", "/usr/x") ? "usr-writable" : "usr-readonly"), "\\n");'
+        'open(O, ">", "/out/f") or die; print O "hi"; close O; print "out-ok\\n";',
+        tmp_path,
+    )
+    assert "usr-readonly" in text and "out-ok" in text
+    assert (tmp_path / "out" / "f").read_text() == "hi"
+
+
+@needs_sandbox
+def test_input_mount_is_read_only(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "a.tex").write_text("x")
+    out = tmp_path / "out"
+    out.mkdir()
+    log = tmp_path / "log"
+    sandbox.run(
+        [PERL, "-e", 'print((open(W, ">>", "/work/a.tex") ? "writable" : "readonly"));'],
+        ro=((work, "/work"),),
+        rw=((out, "/out"),),
+        log=log,
+    )
+    assert log.read_text() == "readonly"
+    assert (work / "a.tex").read_text() == "x"
+
+
+@needs_sandbox
+@needs_filter
+def test_clone_with_namespace_flags_is_denied_and_clone3_falls_back(tmp_path):
+    clone = seccomp.number("clone")
+    assert _syscall_errno(tmp_path, f"{clone}, 0x40000000, 0, 0, 0") == "EPERM"  # CLONE_NEWNET
+    assert _syscall_errno(tmp_path, f"{seccomp.number('clone3')}, 0, 0") == "ENOSYS"
+    _outcome, text = perl(
+        'my $p = fork(); if ($p == 0) { exit 0 } waitpid($p, 0); print "forked";', tmp_path
+    )
+    assert text == "forked"  # an ordinary fork is a clone without namespace flags
+
+
+def test_the_filter_is_whole_and_unknown_machines_get_none():
+    blob = seccomp.program("x86_64")
+    assert blob is not None and len(blob) % 8 == 0 and len(blob) // 8 < 255
+    assert seccomp.program("aarch64") is not None
+    assert seccomp.program("riscv64") is None
+    assert {"ptrace", "mount", "bpf", "io_uring_setup", "clone3"} <= set(seccomp.denied_names())

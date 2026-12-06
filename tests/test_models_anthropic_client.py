@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
 from typing import Any
 
 import httpx2
@@ -109,9 +108,6 @@ def message_body(
 
 def error_body(kind: str = "api_error", message: str = SECRET) -> dict[str, Any]:
     return {"type": "error", "error": {"type": kind, "message": message}}
-
-
-Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 class Wire:

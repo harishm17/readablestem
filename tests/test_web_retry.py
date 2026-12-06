@@ -394,3 +394,20 @@ def test_trying_again_is_rate_limited_per_person(tmp_path):
             for _ in range(rule.limit + 1)
         ]
         assert answers[-1] == 429 and 429 not in answers[: rule.limit]
+
+
+def test_a_person_with_a_full_queue_cannot_add_to_it_by_trying_again(site, monkeypatch):
+    from readablestem.web import access
+
+    monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 10)  # a smaller queue to fill
+    MAX_ACTIVE_JOBS_PER_USER = 10
+
+    site.state["fatal_after"] = 1
+    stopped = job_id_from(upload(site.browser, PDF.read_bytes()))
+    site.run_worker()
+    site.state["fatal_after"] = None
+    for n in range(MAX_ACTIVE_JOBS_PER_USER):
+        upload(site.browser, PDF.read_bytes(), filename=f"w{n}.pdf")
+    refused = site.post_retry(site.browser, stopped)
+    assert refused.status_code == 429 and "Too many documents in progress" in refused.text
+    assert site.job(stopped).status == "failed" and site.job(stopped).retries == 0

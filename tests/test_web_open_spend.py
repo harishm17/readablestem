@@ -14,6 +14,7 @@ from datetime import date
 
 import pytest
 
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import (
     ALICE,
     BOB,
@@ -21,10 +22,12 @@ from fixtures.web.support import (
     job_id_from,
     login,
     make_pdf,
+    token,
     upload,
 )
 from readablestem.core.budget import BudgetExceeded
-from readablestem.web import db
+from readablestem.models.fake import FakeVisionClient
+from readablestem.web import db, reread
 from readablestem.web.database import utc_today
 from readablestem.web.db import SpendDay, session_scope
 from readablestem.web.spend import DbSpendGuard, PoolExhausted
@@ -177,3 +180,35 @@ def test_the_worker_leaves_jobs_of_new_accounts_waiting_while_the_pool_is_spent(
         with session_scope(env.ctx.factory) as session:
             session.query(SpendDay).delete()
         assert worker.run_once() == opened and env.job(opened).status == "done"
+
+
+def test_a_review_read_for_a_new_account_draws_on_the_pool(tmp_path):
+    env = make_env(tmp_path, open_tier_daily_rereads=10)
+    env.converter.output = review_output()
+    with env.running() as client:
+        env.browser = client
+        login(client, ALICE)
+        env.job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        env.ctx.client_factory = lambda settings, budget: FakeVisionClient(
+            budget=budget,
+            defaults={"equation": {"is_equation": True, "latex": "x^2", "confidence": 0.99}},
+        )
+        before = env.ctx.guard.snapshot().open_spent_usd
+        marked = mark_region(env)
+        assert marked.status_code == 303
+        assert env.ctx.guard.snapshot().open_spent_usd > before
+
+        spend_pool(env, spent=1.0)
+        refused = mark_region(env, {"left": "10", "top": "20", "right": "50", "bottom": "35"})
+        assert refused.status_code == 422
+        text = " ".join(refused.text.split())
+        assert reread.OPEN_POOL_REFUSAL in text.replace("&#39;", "'")
+
+
+def mark_region(env, box=None):
+    box = box or {"left": "10", "top": "55", "right": "50", "bottom": "70"}
+    path = f"/jobs/{env.job_id}/review"
+    version = str(env.job(env.job_id).result_version or 0)
+    data = {"csrf_token": token(env.browser, path), "version": version, "kind": "equation"}
+    return env.browser.post(f"/jobs/{env.job_id}/pages/1/add", data=data | box)
