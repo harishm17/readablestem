@@ -58,6 +58,11 @@ def say(latex: str) -> str:
         ),
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),
         (r"\ce{H2 + I2 <-> 2 HI}", "H 2 plus I 2 left right arrow 2, H I"),
+        # a thin space after a coefficient does not make a letter of the formula a unit
+        (
+            r"2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2",
+            "2, H I is in equilibrium with H 2 plus I 2",
+        ),
         # concentrations
         (
             r"[\ce{H3O+}] = [\ce{OH-}]",

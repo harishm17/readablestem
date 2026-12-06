@@ -502,7 +502,7 @@ def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] |
     chemistry (`\\mathrm{BC}`: boron and carbon as often as two letters of a name). The letters
     are said as the letters of one word, with no "cap", so it reads as `\\mathrm{AB}` does and
     `AB = BC` reads alike on both sides. None when kids[i] does not start such a run."""
-    start, end = _run_bounds(kids, i)
+    start, end = run_bounds(kids, i)
     if start != i or end - start < 2:
         return None
     if not all(
@@ -514,7 +514,7 @@ def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] |
 
 def _has_coefficient(kids: list[ET.Element], i: int) -> bool:
     """A number in front of the run kids[i] is part of (`2NO`): its own count."""
-    start, _ = _run_bounds(kids, i)
+    start, _ = run_bounds(kids, i)
     return start > 0 and _is_coefficient(kids, start - 1)
 
 
@@ -589,7 +589,7 @@ def _symbol(node: ET.Element) -> bool:
     return _upright_letter(node) or (len(_text(node)) == 2 and _text(node) in ELEMENTS)
 
 
-def _run_bounds(kids: list[ET.Element], i: int) -> tuple[int, int]:
+def run_bounds(kids: list[ET.Element], i: int) -> tuple[int, int]:
     """The siblings of the run of upright element symbols around kids[i], as start and end (or
     i and i + 1 when kids[i] is no symbol). One `mi` per element symbol is how the converter
     writes a formula and the speech tree has lost the row round it, so the run is what spells
@@ -619,7 +619,7 @@ def _spelled(kids: list[ET.Element], i: int) -> str:
         symbols = element_symbols(_text(node))
         if symbols is not None and len(symbols) >= 2:
             return _text(node)
-    start, end = _run_bounds(kids, i)
+    start, end = run_bounds(kids, i)
     run = "".join(_text(k) for k in kids[start:end]) if _symbol(node) else ""
     symbols = element_symbols(run)
     if symbols is not None and len(symbols) >= 2:
@@ -671,7 +671,7 @@ def _takes_state(kids: list[ET.Element], j: int) -> bool:
         and len(_text(node)) == 1
         and _text(node).isupper()
         and (node.tag == "mtext" or node.get("mathvariant") == "normal")
-        and sum(_symbol(k) for k in kids[slice(*_run_bounds(kids, j))]) < 2
+        and sum(_symbol(k) for k in kids[slice(*run_bounds(kids, j))]) < 2
     )
     if not lone or is_species(kids, j):
         return True

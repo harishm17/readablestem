@@ -1394,7 +1394,9 @@ def _starts_element_after_space(before: str, piece: str) -> bool:
 
 def _unit_run(kids: list[ET.Element], i: int, count: str) -> tuple[list[str], int] | None:
     """A unit at kids[i:] after the number `count`: the longest run of siblings that
-    reads wholly as one unit ("kg", "·", "m", "/", "s^2"). The words and the siblings."""
+    reads wholly as one unit ("kg", "·", "m", "/", "s^2"). The words and the siblings. A run of
+    upright letters typed together (`speech_chem.run_bounds`: `\\mathrm{CO}` is two `mi`) is a unit
+    whole (`\\mathrm{MW}`) or none of it: a unit never ends inside it."""
     pieces: list[str] = []
     for k, node in enumerate(kids[i:]):
         piece = _unit_string(node, first=k == 0)
@@ -1405,6 +1407,8 @@ def _unit_run(kids: list[ET.Element], i: int, count: str) -> tuple[list[str], in
             break
         pieces.append(piece)
     for used in range(len(pieces), 0, -1):
+        if speech_chem.run_bounds(kids, i + used - 1)[1] > i + used:
+            continue  # the unit would end inside letters typed together: whole or not at all
         words = unit_words(_join_pieces(pieces[:used]), count)
         if words is not None:
             return [words], used
@@ -1464,7 +1468,8 @@ def _is_unit_word(node: ET.Element) -> bool:
 
 def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     """A unit at kids[i] after a quantity (`_quantity`), the words and the siblings it covers.
-    Units are whole tokens (`\\mathrm{mol}` is one `mi`), so "Fe" is never an F and an e.
+    Units are whole tokens (`\\mathrm{mol}` is one `mi`), so "Fe" is never an F and an e, and a
+    unit never ends inside letters typed together (`_unit_run`: `2\\,\\mathrm{CO}` is no coulombs).
     After a number any unit is one; after a variable only a word of two letters or more is.
 
     A token that is an element symbol too (`C`, `K`, `Pa`, `Mg`) is the unit when a space
