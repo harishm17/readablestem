@@ -362,8 +362,11 @@ def _normalize_node(
     children: list[ET.Element] = []
     for child in elem:
         kept = _normalize_node(child, inherited_variant, for_speech)
-        if for_speech and children and kept is not None and (
-            _is_space(child) or _leads_with_space(child)
+        if (
+            for_speech
+            and children
+            and kept is not None
+            and (_is_space(child) or _leads_with_space(child))
         ):
             _mark_spaced(children[-1])
         if kept is not None:

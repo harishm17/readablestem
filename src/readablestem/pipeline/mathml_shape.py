@@ -307,6 +307,41 @@ def _is_formula(word: str) -> bool:
     return len(element_symbols(word) or []) >= 2
 
 
+def _join_italic_words(parent: ET.Element) -> None:
+    """`\\mathit{diff}` arrives as one italic `mi` per letter, which would be spelled out ("d i f
+    f"). Two or more of them in a row are the word, one italic `mi` (a plain `diff` has no style
+    on its letters and is still the product d, i, f, f). A name of TeX's list (`\\mathit{min}`)
+    is then marked as any other (`mark_function_names`)."""
+
+    def italic(node: ET.Element) -> bool:
+        text = node.text or ""
+        return (
+            _local(node) == "mi"
+            and node.get("mathvariant") == "italic"
+            and not len(node)
+            and len(text) == 1
+            and text.isalpha()
+        )
+
+    kids = list(parent)
+    out: list[ET.Element] = []
+    i = 0
+    while i < len(kids):
+        end = i
+        while end < len(kids) and italic(kids[end]):
+            end += 1
+        if end - i >= 2:
+            word = ET.Element(kids[i].tag, {"mathvariant": "italic"})
+            word.text = "".join(k.text or "" for k in kids[i:end])
+            out.append(word)
+            i = end
+        else:
+            out.append(kids[i])
+            i += 1
+    if len(out) != len(kids):
+        parent[:] = out
+
+
 def _join_names(parent: ET.Element, *, words: bool) -> None:
     """Join the runs of single letters in `parent`'s row into one `mi` each: a function name
     (`\\sin`, `\\mathrm{min}`) and, with `words`, any upright word of two letters or more
@@ -697,6 +732,7 @@ def normal_form(root: ET.Element) -> None:
     _bake_bold(root)
     words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
+        _join_italic_words(node)
         _join_names(node, words=words)
     mark_function_names(root)
     for node in root.iter():

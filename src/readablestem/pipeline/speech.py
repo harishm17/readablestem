@@ -82,7 +82,7 @@ from readablestem.eval.equations import APPLIED, SPACED, normalize
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.mathml_shape import normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
-from readablestem.pipeline.speech_units import unit_words
+from readablestem.pipeline.speech_units import is_unit_symbol, unit_words
 
 MAX_DEPTH = 64
 
@@ -252,7 +252,6 @@ def _parse(mathml: str) -> ET.Element:
         stack.extend((child, depth + 1) for child in elem)
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
-    _join_italic_words(root)
     # The reading is made from the normal form the page has (words joined into one token, a
     # name applied to an argument marked, `Pr` the element or the function), whichever way the
     # MathML arrived: a stored reading, a table's, Listen's and a book's are not in it until it
@@ -384,6 +383,31 @@ def _course_reading(text: str, variant: str | None) -> str | None:
     return readings.get(key) if key is not None else None
 
 
+# Two-letter words an upright subscript is (`T_\\mathrm{in}`, `x_\\mathrm{or}`).
+_SHORT_WORDS = frozenset({"if", "in", "on", "or", "of", "to", "at", "by", "is", "as", "an", "no"})
+_SYLLABLES = re.compile(
+    r"[bcdfghjklmnpqrstvwxz]{0,3}[aeiouy]+(?:[bcdfghjklmnpqrstvwxz]{1,3}[aeiouy]+)*"
+    r"[bcdfghjklmnpqrstvwxz]{0,3}"
+)
+
+
+def _is_known_word(node: ET.Element, text: str) -> bool:
+    """Is an upright token of letters a word a voice says the same everywhere: a name applied to
+    an argument, a unit, or a word of lower case (or one capital then lower case) with syllables
+    (`rank`, `Profit`, `if`)? Anything else is the letters it is written with: `AB`, `HA`,
+    `CPI`, `pH`, `sgn`, `aq`, `NFAtoGNFA` are spelled, capitals as capitals, so every engine says
+    them alike and `AB = BC` reads alike on both sides."""
+    if not (text.isascii() and text.isalpha()):
+        return True  # not letters only (`SHA-256`, a Greek name): as written
+    if node.get(APPLIED) or is_unit_symbol(text):
+        return True
+    if not (text.islower() or text.istitle()):
+        return False
+    if len(text) < 3:
+        return text in _SHORT_WORDS
+    return _SYLLABLES.fullmatch(text.lower()) is not None
+
+
 def _speak_mi(node: ET.Element) -> list[str]:
     text = node.text or ""
     if not text:
@@ -393,15 +417,16 @@ def _speak_mi(node: ET.Element) -> list[str]:
     variant = _course_reading(text, node.get("mathvariant")) or VARIANT_PREFIX.get(
         node.get("mathvariant", "")
     )
-    if text in FUNCTIONS:
-        words = FUNCTIONS[text]
+    if text in FUNCTIONS and not (text in ELEMENTS and not node.get(APPLIED)):
+        words = FUNCTIONS[text]  # `Pr` is the Prandtl number or an element until it has an argument
     elif text in LIMIT_OPERATORS:
         words = LIMIT_OPERATORS[text]
     elif len(text) == 1:
         words = _char_words(text)
     else:
         symbol = _symbol_text(text)
-        words = symbol if symbol is not None else text
+        spelled = symbol is None and not _is_known_word(node, text)
+        words = symbol if symbol is not None else " ".join(text) if spelled else text
     return [variant, words] if variant else [words]
 
 
@@ -1084,9 +1109,7 @@ def _states_a_condition(table: ET.Element) -> bool:
     for cells in _table_cells(table, empty=True):
         for cell in cells[1:]:
             tokens = [node for node in cell.iter() if node.tag in {"mo", "mtext"}]
-            if any(
-                node.tag == "mtext" or _text_of(node) in _CONDITION_SIGNS for node in tokens
-            ):
+            if any(node.tag == "mtext" or _text_of(node) in _CONDITION_SIGNS for node in tokens):
                 return True
     return False
 
@@ -1743,35 +1766,6 @@ def _retag_operator_glyphs(root: ET.Element) -> None:
         local = node.tag.rsplit("}", 1)[-1]
         if local == "mi" and len(node) == 0 and (node.text or "") in _OPERATOR_GLYPHS:
             node.tag = node.tag[: -len("mi")] + "mo"
-
-
-def _join_italic_words(root: ET.Element) -> None:
-    r"""`\mathit{diff}` arrives as one italic `mi` per letter, which would be spelled out ("d i f
-    f"). Two or more of them in a row are the word. (A plain `diff` has no style on its letters and
-    is still the product d, i, f, f.)"""
-
-    def letter(node: ET.Element) -> bool:
-        text = node.text or ""
-        local = node.tag.rsplit("}", 1)[-1]
-        italic = node.get("mathvariant") == "italic"
-        return local == "mi" and italic and not len(node) and len(text) == 1 and text.isalpha()
-
-    for parent in list(root.iter()):
-        kids, rebuilt, i = list(parent), [], 0
-        while i < len(kids):
-            end = i
-            while end < len(kids) and letter(kids[end]):
-                end += 1
-            if end - i >= 2:
-                word = ET.Element(kids[i].tag, {"mathvariant": "italic"})
-                word.text = "".join(k.text or "" for k in kids[i:end])
-                rebuilt.append(word)
-                i = end
-            else:
-                rebuilt.append(kids[i])
-                i += 1
-        if len(rebuilt) != len(kids):
-            parent[:] = rebuilt
 
 
 def course_readings(applied: Iterable[Any] | None) -> dict[str, str]:

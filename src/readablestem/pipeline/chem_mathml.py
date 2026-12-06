@@ -363,8 +363,29 @@ def _with_base(script: ET.Element, base: ET.Element) -> ET.Element:
     return copy
 
 
+def _whole_words(kids: list[ET.Element]) -> list[ET.Element]:
+    """A run of upright letters that does not spell element symbols all the way through
+    (`\\mathrm{NFAtoGNFA}`, `\\mathrm{AB}`) is a word, one token as the page keeps it: the
+    grouping of symbols never splits it (an `At` out of its `A` and `t`)."""
+    out: list[ET.Element] = []
+    i = 0
+    while i < len(kids):
+        end = i
+        while end < len(kids) and _upright_letter(kids[end]):
+            end += 1
+        word = "".join(k.text or "" for k in kids[i:end])
+        if end - i >= 2 and _split_symbols(word) is None:
+            out.append(_like(kids[i], "mi", word))
+            i = end
+        else:
+            out.append(kids[i])
+            i += 1
+    return out
+
+
 def _merge_letter_pairs(kids: list[ET.Element]) -> list[ET.Element]:
     """`N` `a` (two upright letters in a row, as `\\mathrm{NaCl}` is written) as one `Na`."""
+    kids = _whole_words(kids)
     out: list[ET.Element] = []
     i = 0
     while i < len(kids):

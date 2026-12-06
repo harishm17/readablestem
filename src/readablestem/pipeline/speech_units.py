@@ -51,6 +51,23 @@ def _atom_name(symbol: str) -> str | None:
     return None
 
 
+# Two prefix-and-unit spellings that are something else written upright: the acidity and the
+# negative log of a constant (`\\mathrm{pH}`, `\\mathrm{pK}_a`).
+_NOT_UNITS = frozenset({"pH", "pK"})
+
+
+def is_unit_symbol(text: str) -> bool:
+    """Is `text` a unit symbol standing alone (`mol`, `kg`, `Hz`, `mL`, `MPa`)? Capitals that
+    happen to be a prefix and a one-letter unit (`TC`, `MW`, `GL`) are an acronym as often as a
+    unit, and so are `pH` and `pK`: not units."""
+    if text in UNITS:
+        return True
+    prefix, rest = text[:1], text[1:]
+    if text in _NOT_UNITS or prefix not in PREFIXES or rest not in PREFIXABLE:
+        return False
+    return prefix.islower() or len(rest) >= 2
+
+
 def _tokens(text: str) -> list[str] | None:
     text = text.replace("·", "*").replace("⋅", "*").replace("−", "-").replace("∕", "/")
     tokens: list[str] = []

@@ -233,7 +233,19 @@ def test_a_placeholder_that_cannot_be_told_from_the_input_is_an_error_not_a_read
 
 def test_a_font_marks_nothing_and_upright_pr_is_the_probability() -> None:
     # a font command marks nothing: its letters stay letters (TeX does not say they are a name)
-    assert speech(r"\mathrm{dx}") == "dx" and "bold x" in speech(r"\mathbf{LUx}")
+    assert speech(r"\mathrm{dx}") == "d x" and "bold x" in speech(r"\mathbf{LUx}")
+    # an upright token is one token on the page; a voice says it as a word only when it is a known
+    # word (a function name, a unit, a word of syllables), otherwise its letters, capitals as
+    # capitals, so the two sides of `AB = BC` read alike and the chemistry grouping never splits it
+    assert speech(r"\mathrm{AB} = \mathrm{BC}") == "A B equals B C"
+    assert speech(r"\mathrm{pH}") == "p H" and speech(r"K_a=[\mathrm{HA}]").endswith(
+        "H A close bracket"
+    )
+    assert speech(r"\mathrm{rank}(A)").startswith("rank open") and speech(r"\mathrm{Hz}") == "Hz"
+    assert [n.text for n in _nodes(convert(r"\mathrm{NFAtoGNFA}"), "mi")] == ["NFAtoGNFA"]
+    # the page and the speech join an italic name alike: `\mathit{min}` is one token and a function
+    assert [n.text for n in _nodes(convert(r"\mathit{min}(a,b)"), "mi")][:1] == ["min"]
+    assert "\u2061" in convert(r"\mathit{min}(a,b)")
     # upright `Pr` is the probability however it is written; an italic `Pr` stays two letters
     for latex in (r"\Pr[A]", r"\operatorname{Pr}[A]", r"\mathrm{Pr}[A]", r"\mathrm{Pr}(A\mid B)"):
         assert speech(latex).startswith("probability open"), latex
