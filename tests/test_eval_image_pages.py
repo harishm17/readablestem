@@ -24,7 +24,7 @@ PAGE = {
 }
 
 
-def converted(equation: str = "v = \\frac{d}{t}", maths_required: bool = False):
+def converted(equation: str = "v = \\frac{d}{t}"):
     client = FakeVisionClient(
         responders={
             "image_page": lambda r: PAGE,
@@ -35,7 +35,6 @@ def converted(equation: str = "v = \\frac{d}{t}", maths_required: bool = False):
         _env_file=None,
         feature_image_pages=True,
         image_pages_recover_omissions=False,
-        image_pages_maths_always_required=maths_required,
     )
     return run.convert_pdf(scan_pdf(), settings=settings, client=client).result
 

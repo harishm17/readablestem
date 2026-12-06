@@ -130,7 +130,6 @@ ORIGINAL_REASON = types.IMAGE_PAGE_ORIGINAL_REASON
 NO_BOX_REASON = types.IMAGE_PAGE_NO_BOX_REASON
 NO_CROP_REASON = types.IMAGE_PAGE_NO_CROP_REASON
 ILLEGIBLE = "[illegible]"
-INLINE_MARKER = re.compile(r"⟦[^⟧]*⟧")  # where an inline formula stands in a block's text
 
 # The page picture: 200 dpi, long side at most the size at which Claude stops scaling a picture
 # down (`pricing.IMAGE_MAX_EDGE_PX`), so small subscripts stay legible.
@@ -839,16 +838,6 @@ def _tier_checks(
 AGREED_CONFIDENCE = 0.85
 
 
-def _maths_check() -> Check:
-    """Why a block that would be an optional note is a decision: it holds maths."""
-    return Check(
-        name="image_page.maths_always_checked",
-        passed=False,
-        severity="warning",
-        code="maths_checked",
-    )
-
-
 def _prose_fix(
     element: Element,
     block: Block,
@@ -856,8 +845,6 @@ def _prose_fix(
     invalid_inline: int,
     verdict: second.Verdict | None = None,
     accept_agreed: bool = False,
-    has_maths: bool = False,
-    maths_required: bool = False,
 ) -> Fix:
     checks, required = _tier_checks(block.confidence, illegible, invalid_inline)
     confidence = CONFIDENCE_VALUE[block.confidence]
@@ -885,11 +872,6 @@ def _prose_fix(
             and not invalid_inline
         ):
             required, confidence = False, AGREED_CONFIDENCE
-    if maths_required and has_maths and not required:
-        # The policy (`Settings.image_pages_maths_always_required`): a block with maths is
-        # checked whatever the reader's confidence and whatever a second reading says.
-        checks.append(_maths_check())
-        required = True
     return Fix(
         element_id=element.id,
         kind=Kind.PARAGRAPH,
@@ -905,7 +887,6 @@ def _add_text_block(
     builder: _Builder,
     verdict: second.Verdict | None = None,
     accept_agreed: bool = False,
-    maths_required: bool = False,
 ) -> None:
     kind = {
         "heading": Kind.HEADING,
@@ -954,8 +935,6 @@ def _add_text_block(
             invalid,
             verdict,
             accept_agreed,
-            has_maths=bool(inline) or invalid > 0,
-            maths_required=maths_required,
         )
 
 
@@ -1292,7 +1271,6 @@ def build(
     check_omission: bool = True,
     verdicts: Mapping[int, second.Verdict] | None = None,
     accept_agreed: bool = False,
-    maths_required: bool = False,
     page_ink: image_page_vector.VectorPage | None = None,
     typed: Sequence[Element] = (),
 ) -> Built | None:
@@ -1329,9 +1307,7 @@ def build(
             _add_equation(lone, builder, skip_marker=bool(block.marker.strip()))
             block = lone
         elif block.kind in {"heading", "paragraph", "list_item"}:
-            _add_text_block(
-                block, builder, (verdicts or {}).get(index), accept_agreed, maths_required
-            )
+            _add_text_block(block, builder, (verdicts or {}).get(index), accept_agreed)
         elif block.kind == "equation":
             _add_equation(block, builder)
         elif block.kind == "table":
@@ -1368,9 +1344,7 @@ def build(
 # ------------------------------------------------------------------------ the headings
 
 
-def tier_headings(
-    fixes: Sequence[Fix], elements: Sequence[Element], *, maths_required: bool = False
-) -> None:
+def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
     """Apply the image page tier to the heading fixes of elements read from an image (in
     place): never below an optional note; required when the page reader was not sure of the
     block or the text carries an `[illegible]` marker. A heading the heading step already
@@ -1383,9 +1357,6 @@ def tier_headings(
         confidence: Confidence = element.image_confidence
         text = element.text or ""
         checks, required = _tier_checks(confidence, count_illegible(text))
-        if maths_required and not required and INLINE_MARKER.search(text):
-            checks.append(_maths_check())  # a heading with a formula in it: see `_prose_fix`
-            required = True
         fix.checks = [*fix.checks, *checks]
         if fix.status is Status.ACCEPTED and required:
             fix.status = Status.NEEDS_REVIEW
@@ -1605,48 +1576,6 @@ def final_counts(
         mine = [f for f in fixes if page_of.get(f.element_id) == record.page]
         record.required = len(triage.units(f for f in mine if triage.tier_for(f) == "required"))
         record.optional = sum(1 for f in mine if f.review == "optional")
-
-
-def maths_unasked(elements: Sequence[Element], fixes: Mapping[str, Fix]) -> list[str]:
-    """Ids of the elements read from an image whose maths no person is asked about. The
-    owner's rule (ADR 0007, point 12): maths read from handwriting or a scan is always a
-    required decision. An equation is asked about through its own fix, an inline one
-    through its paragraph's, list item's or heading's; a table (its cells may hold
-    formulas) through its own. Asked means the governing fix waits (`pending`) and is
-    "required". A governing fix that is missing counts as not asked."""
-    found = []
-    for element in elements:
-        if IMAGE_PAGE_REASON not in element.reasons or element.kind not in {
-            Kind.EQUATION,
-            Kind.TABLE,
-        }:
-            continue
-        fix = fixes.get(element.parent_id or element.id)
-        if fix is None or not (fix.pending and fix.review == "required"):
-            found.append(element.id)
-    return found
-
-
-def enforce_maths_required(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
-    """The last word on the rule above, after every step (the page reader's tiers, the
-    equation step, the heading step, a second reading, a cached answer): a governing fix that
-    was accepted without a person becomes a required decision that says why (in place).
-    Returns how many it lifted; 0 is the normal case, this is the guard for a path that
-    forgot the rule."""
-    by_id = {e.id: e for e in elements}
-    lifted = 0
-    for element_id in maths_unasked(elements, fixes):
-        element = by_id[element_id]
-        fix = fixes.get(element.parent_id or element.id)
-        if fix is None:
-            continue
-        if fix.status is Status.ACCEPTED and not fix.reviewed:
-            fix.status = Status.NEEDS_REVIEW
-        fix.review = "required"
-        if not any(c.code == "maths_checked" for c in fix.checks):
-            fix.checks = [*fix.checks, _maths_check()]
-        lifted += 1
-    return lifted
 
 
 def notices(built: Mapping[int, Built]) -> list[Notice]:

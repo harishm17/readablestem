@@ -113,10 +113,9 @@ def settle(
     *,
     kept: Iterable[str] = (),
 ) -> int:
-    """The rule on every figure's fix, in place, after every step (as
-    `image_page.enforce_maths_required` is). `kept`: fix reasons of pictures kept as what
-    they are (a scanned page, handwriting), which have their own words and are left alone.
-    A person's decision is never changed. Returns how many fixes changed."""
+    """The rule on every figure's fix, in place, after every step. `kept`: fix reasons of
+    pictures kept as what they are (a scanned page, handwriting), which have their own words and
+    are left alone. A person's decision is never changed. Returns how many fixes changed."""
     elements = list(elements)
     repeated = repeated_ids(elements, crops)
     kept = set(kept)

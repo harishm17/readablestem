@@ -441,7 +441,7 @@ The handwriting measurement found the reader's `high` untrustworthy (the fresh s
 equations were `high` blocks) and the owner decided ([ADR 0007](decisions/0007-image-pages.md), point 12;
 [eval-handwriting.md](eval-handwriting.md), "Math always required"): on a page read from an image, every
 block that holds math is a required decision whatever the model's confidence
-(`IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on). Typed born-digital pages and the typed equation step are not
+(`IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on; withdrawn 2026-12-05, ADR 0007 point 12). Typed born-digital pages and the typed equation step are not
 touched, and plain prose blocks keep their tiers. This is where the cost lands. Replayed at $0 from the
 recorded answers (`--answers-offline`, nothing sent), off and on:
 
@@ -461,4 +461,4 @@ page. That is what "you check every item" costs on printed pages the reader read
 the earlier load back switches the setting off, and then the silent wrong equations above are back. The
 papers' recording is the first run's (image page prompt `image_page-632b4d29`, the equation step's recorded
 answers for an older prompt, recovery not asked): its primary is not comparable with the tables above,
-only between its two arms, which are equal (`scripts/image_page_maths_replay.py`).
+only between its two arms, which are equal (the replay script was deleted with the rule).

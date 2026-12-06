@@ -111,9 +111,8 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     assert by_reason[heading.id].review == "optional"
     paragraphs = [e for e in result.elements if e.kind is Kind.PARAGRAPH]
     sure, unsure = (by_reason[p.id] for p in paragraphs)
-    # the sure paragraph holds a formula: required whatever the reader's confidence (ADR 0007, 12)
-    assert (sure.status, sure.review) == (Status.NEEDS_REVIEW, "required")
-    assert {c.code for c in sure.failed_checks} >= {"maths_checked"}
+    # the sure paragraph holds a formula and nothing failed: a note, not a decision
+    assert (sure.status, sure.review) == (Status.ACCEPTED, "optional")
     assert (unsure.status, unsure.review) == (Status.NEEDS_REVIEW, "required")
     [table] = [e for e in result.elements if e.kind is Kind.TABLE]
     assert (by_reason[table.id].status, by_reason[table.id].review) == (
@@ -122,17 +121,17 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     )
     figure = [e for e in result.elements if e.kind is Kind.FIGURE][1]
     assert by_reason[figure.id].review == "optional"
-    # What a person must decide: the equation, both paragraphs (one holds maths) and the table.
-    assert result.stats.required_decisions == 4
-    assert result.stats.by_review["required"] == 4
-    # Every counter says the same four. The command's summary, the eval's review load and
+    # What a person must decide: the equation, the unsure paragraph and the table.
+    assert result.stats.required_decisions == 3
+    assert result.stats.by_review["required"] == 3
+    # Every counter says the same three. The command's summary, the eval's review load and
     # the weekly report once left out a page's paragraphs, which the review screen counts.
     load = triage.review_load(result.fixes)
-    assert load.required_decisions == triage.required_decisions(result.fixes) == 4
-    assert load.required_by_kind["paragraph"] == 2
+    assert load.required_decisions == triage.required_decisions(result.fixes) == 3
+    assert load.required_by_kind["paragraph"] == 1
     counts = {(kind, "decisions:required"): n for kind, n in load.required_by_kind.items()}
     weekly = render_report(counts | {("job", "pages"): 1}, since=DAY, until=DAY)
-    assert "4 (4.00 per page)" in weekly
+    assert "3 (3.00 per page)" in weekly
 
 
 def test_the_output_page_has_the_notice_and_the_original_page_to_open():

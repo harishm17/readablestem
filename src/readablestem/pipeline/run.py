@@ -1203,9 +1203,7 @@ def _heading_fixes(elements: list[Element], tracer: Tracer, settings: Settings) 
     with _span(tracer, "headings", count=len(headings)) as span:
         try:
             fixes = list(heading_step.heading_fixes(elements))
-            image_page.tier_headings(
-                fixes, elements, maths_required=settings.image_pages_maths_always_required
-            )
+            image_page.tier_headings(fixes, elements)
         except Exception as exc:
             log.warning("heading step failed: %s", type(exc).__name__)
             fixes = [_failed(e, "internal_error") for e in headings]
@@ -2329,7 +2327,6 @@ def _image_pages_pass(
                     check_omission=settings.image_pages_omission_check,
                     verdicts=read.verdicts,
                     accept_agreed=settings.image_pages_accept_agreed,
-                    maths_required=settings.image_pages_maths_always_required,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
                 )
@@ -2654,8 +2651,6 @@ def _convert(
                         cost_usd=reconciled.cost_usd,
                     )
         watch.stage("assemble")
-        if settings.image_pages_maths_always_required and image_built:
-            image_page.enforce_maths_required(elements, run.fixes)
         elements, run.fixes = table_math.settle(elements, run.fixes)
         # One formula that layout cut into two boxes, read twice, is written once.
         # The copy that stays holds the whole formula's box: its picture is cut again.

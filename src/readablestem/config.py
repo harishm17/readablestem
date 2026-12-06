@@ -658,12 +658,6 @@ class Settings(BaseSettings):
     # Compare each converted page's ink with the regions its blocks account for, and make
     # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
     image_pages_omission_check: bool = True
-    # On a page read from an image, every block that holds maths (a display equation, or a
-    # paragraph, list item or heading with a formula in it) is a required decision whatever
-    # the page reader's confidence: its `high` is not trustworthy on handwriting
-    # (docs/eval-handwriting.md), and the option's promise is that every item is checked.
-    # Typed pages and prose-only blocks are not affected.
-    image_pages_maths_always_required: bool = True
     # ... and read the stretch from a picture of just that part, so that what the first reading
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
@@ -999,16 +993,6 @@ class Settings(BaseSettings):
             raise ConfigError("MODEL_ANSWERS_FILE must be unset in production")
         if not self.rate_limits_enabled:
             raise ConfigError("RATE_LIMITS_ENABLED must be true in production")
-        if (self.feature_image_pages or self.image_pages_accept_agreed) and (
-            not self.image_pages_maths_always_required
-        ):
-            # ADR 0007 point 12: maths read from an image is always a decision. The switch
-            # exists for the eval's A/B replay; with it off, a block with maths can be an
-            # optional note (and an agreed second reading can lift it out).
-            raise ConfigError(
-                "IMAGE_PAGES_MATHS_ALWAYS_REQUIRED must be true in production when "
-                "FEATURE_IMAGE_PAGES or IMAGE_PAGES_ACCEPT_AGREED is on"
-            )
         if self.database_url.startswith("sqlite"):
             raise ConfigError("production needs Postgres (DATABASE_URL=postgresql+psycopg://...)")
         if not self.base_url.startswith("https://"):

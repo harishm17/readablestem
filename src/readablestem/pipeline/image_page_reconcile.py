@@ -7,9 +7,9 @@ of model, so they tend to misread the same symbol the same way. With
 (the local one, or another model) reads the crop, and this module compares the two:
 
 - they agree (`math_canonical`: the same notation or the same words when spoken): a note on the
-  fix, `second_reader_agrees`, that the person is not shown. Nothing else changes: handwritten
-  maths is always a decision (`image_page.enforce_maths_required`), and two readers of the same
-  ink can be wrong the same way (docs/eval-handwriting.md);
+  fix, `second_reader_agrees`, that the person is not shown. Nothing else changes: two readers
+  of the same ink can be wrong the same way (docs/eval-handwriting.md), so agreement does not
+  accept the item;
 - they differ: the note `second_reader_differs`, and where the difference is a few symbols,
   `Element.alternatives` (`reading_alternatives.from_reading`): each differing stretch of the
   page's reading with the other reading's LaTeX as a choice, only choices that convert, at most

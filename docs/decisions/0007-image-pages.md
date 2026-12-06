@@ -152,8 +152,8 @@ its image exactly as before.
     removes about one decision in 140 and no silent wrong equation, and is off. This does not change the
     consequence in point 5: agreement of two readings by one model lowers no tier.
 
-12. **Math always required** (decided by the owner 2026-10-22,
-    `Settings.image_pages_maths_always_required` / `IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on). On a page read
+12. **Math always required** (decided by the owner 2026-10-22; **withdrawn 2026-12-05**, see the note
+    below; the rule was `Settings.image_pages_maths_always_required` / `IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on). On a page read
     from an image, every block that holds math is a required decision whatever the page reader's
     confidence: a display equation (always, point 3), and a paragraph, list item or heading with any
     formula in it. The option's promise is "you check every item", and the reader's `high` is not
@@ -169,6 +169,16 @@ its image exactly as before.
     ([eval-image-pages.md](../eval-image-pages.md), "Update: math always required"). It settles the open
     question of the "Consequences" about inline formulas riding with their paragraph.
 
+    *Withdrawn 2026-12-05.* A block is no longer a required decision because it holds math. Joined to the
+    faults independent readers found in 28 real course files (step 0 of wave 15), the rule's request
+    ("This was read from an image and holds math ...") had a fault behind it on 0 of 28 items: it asked
+    about every such block and told the person nothing about any of them. A decision is now asked only for a
+    reason that was checked (`core.triage.REASONS`); a page read from an image keeps the reasons of its own
+    (a block the reader could not read, a formula that does not convert, a stretch of ink no block accounts
+    for, the checks of the file's own marks). The setting, the check `image_page.maths_always_checked`
+    (code `maths_checked`) and `image_page.enforce_maths_required` are deleted. A result stored before this
+    change that names the code still loads and shows its words.
+
 13. **A text layer that does not cover the page does not make it typed** (2026-11-03,
     `page_type.TEXT_NOT_COVERING`, classifier page-type-v5.5; [layout.md](../layout.md), "Hidden text and
     page types"). Three of five real photographed notebook pages carried a watermark text layer, were
@@ -182,9 +192,7 @@ its image exactly as before.
     *visible* layer that covers the picture is the page's text. The image pass cannot read a region of
     a page: a typed page with a photograph of handwriting that covers less than 75 % of it stays typed,
     with the photograph as a figure. A page that stays an image says why on the review screen
-    (`reading_note`). After every step, `image_page.enforce_maths_required` lifts any equation or table
-    read from an image whose governing decision is not a required one (a no-op when the rule of point 12
-    held on every path; `tests/test_image_page_maths_required.py`).
+    (`reading_note`).
 
 ## Measuring it
 
