@@ -19,11 +19,15 @@ that decides whether a reading is taken as it stands or goes to a person. That i
 acceptance rule, and it needs the run record of the replay (`REPLAY_RECORD`, made at no cost
 by `readablestem eval burden` from the recorded answers; the CI eval gate re-makes it and
 fails on a difference). What counts (`rule_changes`) is read from the code, not from a list
-of modules or lines: in a module of `src/readablestem/pipeline/` with a function that sets
-`Status.ACCEPTED` or `Status.NEEDS_REVIEW`, every module-level constant (an ALL_CAPS name)
-and every such function, by parsed value; and a setting of `config.py` with "accept" in its
-name (the confidence a reading must reach). A module that decides nothing of this kind, and
-a comment, a docstring or the formatting of any, is not a change.
+of modules or lines: in a module of `src/readablestem/pipeline/` or `src/readablestem/source/`
+with a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, or that asks the closed
+list of reasons which tier a reading gets (a call of `triage.asks`, `asks_check`, `tier_for`,
+`ask_if_checked`, `required` or `add_source`), every module-level constant (an ALL_CAPS name)
+and every such function, by parsed value; the closed list itself, `src/readablestem/core/
+triage.py`, all of it (its rows say which readings ask a person, so a row moved is a rule
+moved); and a setting of `config.py` with "accept" in its name (the confidence a reading must
+reach). A module that decides nothing of this kind, and a comment, a docstring or the
+formatting of any, is not a change.
 
 Opt-out for a change that does not alter what a model is asked or which model answers (a
 rename, a comment, a typo that is not in the prompt text the model sees): the label
@@ -48,6 +52,9 @@ from pathlib import Path
 CONFIG = "src/readablestem/config.py"
 PROMPTS_DIR = "src/readablestem/models/prompts/"
 PIPELINE_DIR = "src/readablestem/pipeline/"
+# Where a module that decides a reading's tier lives, and the closed list it asks.
+RULE_DIRS = (PIPELINE_DIR, "src/readablestem/source/")
+TRIAGE = "src/readablestem/core/triage.py"
 # The run record of the $0 replay that CI's eval gate re-makes and compares
 # (`readablestem eval burden --against data/eval/burden-corpus.json --same`).
 REPLAY_RECORD = "burden-corpus.json"
@@ -78,6 +85,10 @@ ANSWER_SETTINGS = frozenset(
 _ACCEPT_SETTING = re.compile(r"\w*accept\w*")
 _DECIDES = frozenset({"ACCEPTED", "NEEDS_REVIEW"})  # the `Status` members that settle a reading
 _CONSTANT = re.compile(r"[A-Z][A-Z0-9_]*")
+# What a module calls on `core.triage` to find which tier a reading gets.
+_TIER_CALLS = frozenset(
+    {"asks", "asks_check", "tier_for", "ask_if_checked", "required", "add_source"}
+)
 _ANSWER_PATTERNS = (
     re.compile(r"anthropic_effort_\w+"),
     re.compile(r"\w*max_output_tokens\w*"),
@@ -198,19 +209,36 @@ def changed_model_names(
 
 
 def _decides(node: ast.stmt) -> bool:
-    return isinstance(node, ast.FunctionDef) and any(
-        isinstance(part, ast.Attribute) and part.attr in _DECIDES for part in ast.walk(node)
-    )
+    """A function that sets the status of a reading, or asks the closed list which tier it gets."""
+    if not isinstance(node, ast.FunctionDef):
+        return False
+    for part in ast.walk(node):
+        if isinstance(part, ast.Attribute) and part.attr in _DECIDES:
+            return True
+        if (
+            isinstance(part, ast.Call)
+            and isinstance(part.func, ast.Attribute)
+            and part.func.attr in _TIER_CALLS
+            and isinstance(part.func.value, ast.Name)
+            and part.func.value.id == "triage"
+        ):
+            return True
+    return False
 
 
-def acceptance_rules(source: str) -> dict[str, str]:
-    """Rule name -> parsed value, for a pipeline module that decides whether a reading is
-    accepted (it has a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`): its
-    module-level constants and those functions. A function is its arguments and its body
-    without the docstring, so a comment, a docstring or the formatting is not a change. A
-    module that decides nothing has no rules."""
+def acceptance_rules(source: str, whole: bool = False) -> dict[str, str]:
+    """Rule name -> parsed value, for a module that decides whether a reading is accepted (it
+    has a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, or asks `triage`
+    which tier a reading gets): its module-level constants and those functions. `whole`: the
+    module is the closed list itself, so every function counts, not only those that decide.
+    A function is its arguments and its body without the docstring, so a comment, a docstring
+    or the formatting is not a change. A module that decides nothing has no rules."""
     tree = ast.parse(source)
-    deciders = [node for node in tree.body if isinstance(node, ast.FunctionDef) and _decides(node)]
+    deciders = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and (whole or _decides(node))
+    ]
     if not deciders:
         return {}
     rules: dict[str, str] = {}
@@ -232,9 +260,10 @@ def acceptance_rules(source: str) -> dict[str, str]:
     return rules
 
 
-def rule_changes(base_source: str, head_source: str) -> list[str]:
-    """Names of the acceptance rules of a pipeline module added, removed or changed."""
-    before, after = acceptance_rules(base_source), acceptance_rules(head_source)
+def rule_changes(base_source: str, head_source: str, whole: bool = False) -> list[str]:
+    """Names of the acceptance rules of a module added, removed or changed."""
+    before = acceptance_rules(base_source, whole)
+    after = acceptance_rules(head_source, whole)
     return sorted(
         name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
     )
@@ -386,8 +415,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     rules = [
         f"{path.removeprefix('src/readablestem/')}: {name}"
         for path in sorted(set(changed))
-        if path.startswith(PIPELINE_DIR) and path.endswith(".py")
-        for name in rule_changes(_show(base, path), _show(args.head, path))
+        if (path.startswith(RULE_DIRS) or path == TRIAGE) and path.endswith(".py")
+        for name in rule_changes(_show(base, path), _show(args.head, path), path == TRIAGE)
     ]
     code, lines = check(
         changed, _show(base, config_path), _show(args.head, CONFIG), labels, messages, rules

@@ -27,6 +27,24 @@ PROMPT = "src/readablestem/models/prompts/equation.md"
 CFG = "src/readablestem/config.py"
 STEP = "src/readablestem/pipeline/equation_step.py"
 RECORD = "data/eval/burden-corpus.json"
+TRIAGE = "src/readablestem/core/triage.py"
+RECONCILE = "src/readablestem/pipeline/image_page_reconcile.py"
+TRIAGE_SOURCE = """
+REASONS = ("cell_text", "style_mismatch")
+
+
+def asks(kind, code):
+    return code in REASONS
+"""
+RECONCILE_SOURCE = """
+from readablestem.core import triage
+
+BAR = 0.5
+
+
+def tier(fix):
+    return triage.asks_check(fix.kind, fix)
+"""
 STEP_SOURCE = '''
 """Reads an equation."""
 SKIP_ESCALATION_FROM = 0.80
@@ -132,6 +150,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("data/eval/latest-equations.json", "{}"),
         (STEP, STEP_SOURCE),
         (RECORD, "{}"),
+        (TRIAGE, TRIAGE_SOURCE),
+        (RECONCILE, RECONCILE_SOURCE),
     )
     for rel, text in files:
         path = tmp_path / rel
@@ -179,3 +199,23 @@ def test_a_comment_a_docstring_or_a_module_that_decides_nothing_is_no_rule(repo:
     plain.write_text("GAP = 4\n")
     _git(repo, "commit", "-qam", "tune it")
     assert guard.main(["--base", "HEAD~2"]) == 0
+
+
+def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Path) -> None:
+    """A row of `core/triage.py` moves what a person is asked to decide, and so does a module
+    that only calls `triage` for a tier: both need the replay record; a comment in them does not."""
+    (repo / TRIAGE).write_text("# a comment\n" + TRIAGE_SOURCE)
+    (repo / RECONCILE).write_text(RECONCILE_SOURCE + "\n# only a comment\n")
+    _git(repo, "commit", "-qam", "comments")
+    assert guard.main(["--base", "main"]) == 0
+
+    (repo / TRIAGE).write_text(TRIAGE_SOURCE.replace('"style_mismatch"', ""))
+    _git(repo, "commit", "-qam", "one reason no longer asks")
+    assert guard.main(["--base", "main"]) == 1
+    (repo / RECORD).write_text('{"made": "again"}')
+    _git(repo, "commit", "-qam", "re-make the record")
+    assert guard.main(["--base", "main"]) == 0
+
+    (repo / RECONCILE).write_text(RECONCILE_SOURCE.replace("0.5", "0.6"))
+    _git(repo, "commit", "-qam", "a bar of a module that asks the list")
+    assert guard.main(["--base", "HEAD~1"]) == 1
