@@ -242,6 +242,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
     "the smaller model read this equation, and a check wanted a second reading from the main "
     "model that could not be made: compare it with the image symbol by symbol.",
+    ("equation.not_equation", "not_equation_unconfirmed"): "The smaller model judged that this "
+    "is not an equation, and the main model could not be asked to confirm it: look at the image.",
     # Alt text (pipeline.validate.check_alt)
     ("alt.decorative", "decorative_with_text"): "A decorative figure must have empty alt "
     "text, so clear the text or uncheck Decorative.",
@@ -431,6 +433,9 @@ REASON_MESSAGES: dict[str, str] = {
     # Equation and figure steps
     "low_confidence": "The model was not sure enough to make a proposal, so write one "
     "yourself or keep the original.",
+    # (A box the main model judged is no equation goes back to the PDF's words, or to a
+    # figure, with nobody asked; this is what is left: a table's cell, a mark inside a line
+    # with no characters, a cheap model's verdict the main model could not confirm.)
     "not_equation": "The model judged that this is not an equation: if it is, type the LaTeX, "
     f"and if not, choose “{strings.KEEP_AS_IMAGE}”.",
     # An equation read from a PDF, and a formula of a LaTeX or Word source that could not be

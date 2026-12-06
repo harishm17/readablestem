@@ -298,6 +298,29 @@ def test_not_an_equation_abstains():
     fix = run(by_model(main=out("", 0.9, is_eq=False)))
     assert fix.status == Status.ABSTAINED and fix.reason == "not_equation"
     assert fix.equation is None and fix.confidence == pytest.approx(0.9)
+    assert "not_equation_unconfirmed" not in codes(fix)  # the main model said it: it counts
+
+
+def test_a_cheap_not_an_equation_counts_only_when_the_main_model_says_it_too():
+    element = equation_element(display="inline", text="x")
+    both = by_model(cheap=out("", 0.95, is_eq=False), main=out("", 0.9, is_eq=False))
+    fix = run(both, element)
+    assert models(both) == [CHEAP_MODEL, MAIN_MODEL]
+    assert fix.reason == "not_equation" and "not_equation_unconfirmed" not in codes(fix)
+    # the main model reads an equation where the cheap one saw none: the main model wins
+    differ = by_model(cheap=out("", 0.95, is_eq=False), main=out("x", 0.97))
+    fix = run(differ, element)
+    assert models(differ) == [CHEAP_MODEL, MAIN_MODEL] and fix.status == Status.ACCEPTED
+
+
+def test_a_cheap_not_an_equation_the_main_model_could_not_confirm_is_a_decision():
+    client = FakeVisionClient(
+        fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("", 0.95, is_eq=False)}
+    )
+    fix = run(client, equation_element(display="inline", text="x"))
+    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
+    assert fix.status == Status.ABSTAINED and fix.reason == "not_equation"
+    assert "not_equation_unconfirmed" in codes(fix)
 
 
 def test_a_valid_reading_is_delivered_whatever_the_model_says_of_itself():

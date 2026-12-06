@@ -63,7 +63,7 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
 (`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
-the picture stays in the output, flagged.
+the main model's verdict then sends the box to the figure step.
 
 What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
 model's own confidence is not on it. A valid reading from the main model that fails no check on
@@ -73,7 +73,10 @@ with the check `fallback_not_reread`, which asks.
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
-2. the model says it is not an equation -> ABSTAINED "not_equation";
+2. the model says it is not an equation -> ABSTAINED "not_equation" (a cheap model's answer is
+   read again by the main one; the main model's verdict is no decision, `pipeline.not_equation`
+   puts the box back as words or gives it to the figure step; one the main model could not
+   confirm has the check `not_equation_unconfirmed`, which asks);
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
 4. LaTeX that fails an error-level check after escalation -> FAILED "invalid_latex";
@@ -123,6 +126,7 @@ from readablestem.pipeline import (
     file_account,
     glyph_reconcile,
     layout,
+    not_equation,
     notation_memory,
     page_math,
     witness_reconcile,
@@ -1459,6 +1463,8 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
         return False  # the router already tried the other model as the fallback
     if candidate.calls and candidate.calls[-1].model == settings.main_model:
         return False  # the fallback was the main model: nothing better to ask
+    if candidate.output is not None and not candidate.output.is_equation:
+        return True  # "not an equation" counts only from the main model (`pipeline.not_equation`)
     if _band_only(candidate, settings):
         return False
     disagrees = any(
@@ -1712,6 +1718,18 @@ def _fix(
         outcome = calls[-1].outcome if calls else "skipped"
         return make(Status.FAILED, f"model_{outcome}")
     if not output.is_equation:
+        # The verdict counts when the main model gave it: the box goes back to what the PDF has
+        # there (`pipeline.not_equation`). A cheap model's alone (the main one could not be
+        # asked again) is a decision.
+        if not candidate.calls or candidate.calls[-1].model != settings.main_model:
+            candidate.checks.append(
+                Check(
+                    name="equation.not_equation",
+                    passed=False,
+                    severity="warning",
+                    code=not_equation.UNCONFIRMED_CODE,
+                )
+            )
         return make(Status.ABSTAINED, "not_equation")
     if not candidate.latex and confidence < settings.abstain_confidence:
         return make(Status.ABSTAINED, "low_confidence")

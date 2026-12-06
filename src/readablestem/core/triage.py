@@ -200,6 +200,7 @@ REASONS: tuple[Reason, ...] = (
         "witness_added",
         "fallback_not_reread",
         "second_reader_differs",
+        "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"
     ),
     *_rows(GEOMETRY, _E, "half_fraction"),
     # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
@@ -320,6 +321,9 @@ REASONS: tuple[Reason, ...] = (
         "invalid_table",
         "table_not_rebuilt",
         "not_data_table",
+        # The main model's "not an equation" goes back to the PDF's words or a figure and asks
+        # nobody (`pipeline.not_equation`); a fix with this reason that is left asks: a table's
+        # cell, a mark inside a line with no characters, a verdict only the cheap model gave.
         "not_equation",
         "low_confidence",  # an abstained answer with nothing in it
         "crop_error",

@@ -156,6 +156,7 @@ from readablestem.pipeline import (
     image_page_reconcile,
     image_page_vector,
     layout,
+    not_equation,
     output_audit,
     page_labels,
     page_math,
@@ -1063,6 +1064,8 @@ class _Task:
     # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
     # empty when the setting is off or the PDF prints none in the box.
     words: tuple[tables.PrintedWord, ...] = ()
+    # The equation is a table's cell (`table_math.tied_ids`): it is never made a picture.
+    tied: bool = False
 
 
 @dataclass(frozen=True)
@@ -1133,6 +1136,21 @@ def _run_step(
                 context_text=task.context_text,
                 **extra,
             )
+            if (
+                element.kind is Kind.EQUATION
+                and isinstance(fix, Fix)
+                and not_equation.is_picture(fix, element, tied=task.tied)
+            ):
+                # The main model says there is no equation and the PDF has no characters
+                # there: it is a picture, and the figure step describes it as any other.
+                element = not_equation.as_figure(element)
+                fix = figure_step.describe(
+                    element,
+                    task.png,
+                    client=recorder,
+                    settings=settings,
+                    context_text=task.context_text,
+                )
         except BudgetExceeded as exc:
             stop.trip(exc.scope)
             fix = _failed(element, f"budget_{exc.scope}", recorder.calls)
@@ -1363,6 +1381,10 @@ class _Run:
     vector: dict[int, image_page_vector.VectorPage] = field(default_factory=dict)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
+    # The equations that are a table's cells, and the boxes the main model said are no equation
+    # that became a figure (`not_equation.is_picture`), by id.
+    tied: frozenset[str] = frozenset()
+    became: dict[str, Element] = field(default_factory=dict)
     # The time of each page's crops (`PageTrace`).
     trace: step_facts.PageTrace = field(default_factory=lambda: step_facts.PageTrace(enabled=False))
 
@@ -1371,6 +1393,7 @@ class _Run:
         scanned page) as done."""
         self.eq_scale = equation_scale.scaler(elements)
         self.parents = {e.id: e for e in elements if e.kind is not Kind.EQUATION}
+        self.tied = table_math.tied_ids(elements)
         for kind, stage in _STAGE_OF.items():
             # (a converted page's own picture is cropped, not sent anywhere)
             members = [e.id for e in elements if e.kind is kind and not image_page.is_original(e)]
@@ -1527,14 +1550,24 @@ class _Run:
                 self.settings,
                 words,
             )
-            if (kept := self.cache.lookup(element, key)) is not None:
+            kept = self.cache.lookup(element, key)
+            if kept is not None and not not_equation.is_picture(
+                kept, element, tied=element.id in self.tied
+            ):
                 self.fixes[element.id] = kept  # finished in an earlier run: no model call
                 self.step_done(element)
                 return
             self.keys[element.id] = key
         work = partial(
             _run_step,
-            _Task(element, png, self.contexts.get(element.id), line_png, words),
+            _Task(
+                element,
+                png,
+                self.contexts.get(element.id),
+                line_png,
+                words,
+                tied=element.id in self.tied,
+            ),
             client=self.client,
             settings=self.settings,
             stop=self.stop,
@@ -1613,7 +1646,11 @@ class _Run:
             done = future.result()  # re-raises a FATAL_ERRORS from the worker
             self.fixes[element.id] = done.fix
             self.page_ms[element.page] += done.elapsed_ms
-            if self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix):
+            if done.element.kind is not element.kind:
+                self.became[element.id] = done.element  # a box that was not an equation
+            elif (
+                self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix)
+            ):
                 self.cache.store(element, key, done.fix)
         self.pages.finished(element.page)
         self.step_done(element)
@@ -2652,9 +2689,14 @@ def _convert(
                     )
         watch.stage("assemble")
         elements, run.fixes = table_math.settle(elements, run.fixes)
+        # A box the main model says is no equation goes back to what the PDF has there: words
+        # (typed characters) or a figure (a picture, described in its step); nobody decides it.
+        elements = [run.became.get(e.id, e) for e in elements]
+        elements, run.fixes, said = not_equation.settle(elements, run.fixes)
         # One formula that layout cut into two boxes, read twice, is written once.
         # The copy that stays holds the whole formula's box: its picture is cut again.
         elements, run.fixes, repeated, whole = equation_twice.settle(elements, run.fixes)
+        repeated = [*said, *repeated]  # (both took a fix out that was paid for)
         for _, fix in repeated:
             run.crops.pop(fix.element_id, None)
         for element in whole:
@@ -2754,7 +2796,7 @@ def _convert(
         )
         wall_ms = round((time.perf_counter() - started) * 1000)
         stats = _stats(page_list, elements, ordered, run.page_ms, wall_ms)
-        if repeated:  # the formulas written once were read twice: that was spent
+        if repeated:  # a fix taken out (a formula read twice, a verdict) was paid for
             spent: dict[int, float] = {}
             for page, fix in repeated:
                 spent[page] = spent.get(page, 0.0) + fix.cost_usd

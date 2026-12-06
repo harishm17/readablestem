@@ -34,6 +34,7 @@ SRC = Path(readablestem.__file__).resolve().parent
 PIPELINE_MODULES = (
     "validate",
     "equation_step",
+    "not_equation",
     "glyph_reconcile",
     "figure_step",
     "heading_step",

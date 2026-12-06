@@ -19,11 +19,9 @@ from __future__ import annotations
 
 import math
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher
 from itertools import count, pairwise
 from typing import Any
 
@@ -45,8 +43,10 @@ from readablestem.core.types import (
     Status,
     inline_marker,
 )
+from readablestem.pipeline import not_equation
 from readablestem.pipeline.layout.lists import marker_readings
 from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, TEXT_NOTICE_OF
+from readablestem.pipeline.text_words import CONTROL, clean_text, remap_spans
 from readablestem.web.review import (
     STRUCTURE_KEY,
     FieldError,
@@ -304,9 +304,6 @@ def restore_page(result: DocumentResult, page: int) -> StructureChange:
 
 MAX_TEXT_CHARS = 6000
 TEXT_KINDS = (Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING)
-# Characters a PDF or a pasted text can carry that mean nothing to a reader (controls,
-# NUL: Postgres refuses it in JSON); newline and tab stay for program code.
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _TOKEN = re.compile(r"\[equation (\d+)\]")
 NOTHING_CHANGED = "Nothing changed: this is the text it already has."
 MARK_LEFT_OUT = "Keep the mark {token} in the text, or remove the equation as well."
@@ -350,57 +347,6 @@ def friendly_text(result: DocumentResult, element: Element, fix: Fix | None = No
         text = fix.heading.text or text
     to_token, _ = equation_tokens(result, element)
     return INLINE_MARKER_RE.sub(lambda m: to_token.get(m.group(1), m.group(0)), text)
-
-
-def clean_text(typed: str, *, preformatted: bool) -> str:
-    """Typed words as they are stored: controls and invisible format characters out. Whitespace
-    collapsed to single spaces, as the PDF's text is; program code keeps its lines and
-    indentation (trailing blanks off)."""
-    from readablestem.pipeline import validate
-
-    text = _CONTROL.sub("", typed.replace("\r\n", "\n").replace("\r", "\n"))
-    if not preformatted:
-        return validate.clean_alt(text)
-    kept = "".join(c for c in text if unicodedata.category(c) != "Cf")
-    return "\n".join(line.rstrip() for line in kept.split("\n")).strip("\n")
-
-
-def _char_map(old: str, new: str) -> list[int | None]:
-    """For each character of `old`, where it is in `new` when the two texts agree there."""
-    mapping: list[int | None] = [None] * len(old)
-    for tag, i1, i2, j1, _ in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
-        if tag == "equal":
-            for n in range(i2 - i1):
-                mapping[i1 + n] = j1 + n
-    return mapping
-
-
-def _moved(mapping: list[int | None], start: int, end: int) -> tuple[int, int] | None:
-    """A span [start, end) of the old text in the new one: only when every character of it
-    is still there, side by side."""
-    if not 0 <= start < end <= len(mapping):
-        return None
-    first, last = mapping[start], mapping[end - 1]
-    if first is None or last is None or last - first != end - 1 - start:
-        return None
-    if any(mapping[i] != first + i - start for i in range(start, end)):
-        return None
-    return first, last + 1
-
-
-def remap_spans(old: str, new: str, element: Element) -> tuple[dict[str, Any], Counter[str]]:
-    """The element's spans (links, colour, raised and lowered runs, struck text:
-    `core.inline`) and glossary term, moved to where their words are in the new text. A
-    span whose words were changed is dropped (it would cover other words). Returns (fields
-    to update, how many spans were dropped, by kind: "link", "deleted", ...)."""
-    mapping = _char_map(old, new)
-    update, dropped = inline.moved(element, lambda start, end: _moved(mapping, start, end))
-    if element.term_end is not None:
-        # The glossary term stays a term only while its own words are unchanged; then the
-        # definition may change freely.
-        end = element.term_end
-        update["term_end"] = end if new[:end] == old[:end] else None
-    return update, dropped
 
 
 def _taken_off(dropped: Counter[str]) -> str:
@@ -873,7 +819,7 @@ def split_block(result: DocumentResult, element_id: str, typed: str) -> Structur
         raise ReviewInvalid([FieldError(fid, blocked)], values)
     if len(typed) > MAX_TEXT_CHARS * 2:
         raise ReviewInvalid([FieldError(fid, f"Keep the text under {MAX_TEXT_CHARS} characters.")])
-    cleaned = _CONTROL.sub("", typed.replace("\r\n", "\n").replace("\r", "\n"))
+    cleaned = CONTROL.sub("", typed.replace("\r\n", "\n").replace("\r", "\n"))
     lines = [line.split() for line in cleaned.split("\n") if line.strip()]
     text = element.text or ""
     spans = list(_WORD.finditer(text))
@@ -1260,30 +1206,14 @@ def read_again(
     )
 
 
-# What an element keeps when it stops being an equation: where it is, how it is drawn and its
-# words. Everything the equation step and the equation checks put on it goes.
-_EQUATION_ONLY = {
-    "score": None,
-    "reasons": [],
-    "display": None,
-    "parent_id": None,
-    "equation_label": None,
-    "regular_letters": None,
-    "glyphs": None,
-    "page_latex": None,
-    "page_status": None,
-    "witness_latex": None,
-    "witness_status": None,
-    "alternatives": None,
-}
-
-
 def not_an_equation(result: DocumentResult, element_id: str) -> StructureChange:
-    """ "Not an equation": the glyphs the PDF has under the box go back to the text as words. A
-    display equation becomes a paragraph where it stands (its printed number, if it has one, is
-    written after it); one inside a line is put back into the paragraph it was cut from, in
-    the place of its mark. The equation's fix goes (nobody has to decide it), the item keeps its
-    id and its crop, and Undo puts back the element, the paragraph and the fix as they were.
+    """ "Not an equation": the glyphs the PDF has under the box go back to the text as words
+    (`pipeline.not_equation.to_text`, the function the pipeline uses for the main model's
+    verdict). A display equation becomes a paragraph where it stands (its printed number, if it
+    has one, is written after it); one inside a line is put back into the paragraph it was cut
+    from, in the place of its mark. The equation's fix goes (nobody has to decide it), the item
+    keeps its id and its crop, and Undo puts back the element, the paragraph and the fix as they
+    were.
     Refused, with nothing changed, for an item that does not wait, one with no text from the
     PDF, a table's cell or text that is not there any more. Raises ReviewInvalid and
     LookupError."""
@@ -1292,27 +1222,16 @@ def not_an_equation(result: DocumentResult, element_id: str) -> StructureChange:
     fid = field_id("actions", element_id)
     if fix is None or fix.kind is not Kind.EQUATION or not fix.pending:
         raise LookupError(element_id)
-    glyphs = clean_text(element.text or "", preformatted=False)
-    if not glyphs:
-        raise ReviewInvalid([FieldError(fid, NOT_AN_EQUATION_NO_TEXT)])
-    from readablestem.pipeline import table_math
-
-    if table_math.tie_of(result.elements, element_id) is not None:
-        raise ReviewInvalid([FieldError(fid, NOT_AN_EQUATION_IN_TABLE)])
-    parent = (
-        next((e for e in result.elements if e.id == element.parent_id), None)
-        if element.display == "inline"
-        else None
-    )
     inline = element.display == "inline"
-    marker = inline_marker(element_id)
-    if inline and (
-        parent is None
-        or parent.kind not in {Kind.PARAGRAPH, Kind.LIST_ITEM}
-        or (parent.text or "").count(marker) != 1
-    ):
-        raise ReviewInvalid([FieldError(fid, NOT_AN_EQUATION_WHERE)])
-    touched = [element_id, parent.id] if parent is not None else [element_id]
+    try:
+        changed, touched = not_equation.to_text(result.elements, element_id)
+    except not_equation.NotPossible as refused:
+        message = {
+            not_equation.NO_TEXT: NOT_AN_EQUATION_NO_TEXT,
+            not_equation.IN_TABLE: NOT_AN_EQUATION_IN_TABLE,
+            not_equation.NOT_WHERE: NOT_AN_EQUATION_WHERE,
+        }[refused.code]
+        raise ReviewInvalid([FieldError(fid, message)]) from refused
     before = capture(
         result,
         elements=touched,
@@ -1321,21 +1240,7 @@ def not_an_equation(result: DocumentResult, element_id: str) -> StructureChange:
         pages=True,
         page=element.page,
     )
-    if inline and parent is not None:
-        old = parent.text or ""
-        new = old.replace(marker, glyphs)
-        update, _ = remap_spans(old, new, parent)
-        for index, current in enumerate(result.elements):
-            if current.id == parent.id:
-                result.elements[index] = current.model_copy(update={"text": new, **update})
-        result.elements = [e for e in result.elements if e.id != element_id]
-    else:
-        words = f"{glyphs} {clean_text(element.equation_label or '', preformatted=False)}".strip()
-        for index, current in enumerate(result.elements):
-            if current.id == element_id:
-                result.elements[index] = current.model_copy(
-                    update={"kind": Kind.PARAGRAPH, "text": words, **_EQUATION_ONLY}
-                )
+    result.elements = changed
     result.fixes = [f for f in result.fixes if f.element_id != element_id]
     result.notices = [n for n in result.notices if n.element_id != element_id]
     _recount(result)
