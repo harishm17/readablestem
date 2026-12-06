@@ -175,8 +175,43 @@ def counted(data: bytes, pages: list[int]):
         pages=pages,
         elements=[],
         fixes=[],
-        figures_with_alt=len(tagged.read(data, pages).figures),
+        figures_with_alt=tagged.read(data, pages).alt_count,
     )
+
+
+def crowded_pdf(chains: int, depth: int) -> bytes:
+    """One page: a picture with alt text inside a Figure, and `chains` more Figures each at the
+    end of a chain of `depth` Divs, more tree than the reader reads for one page."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_image(pymupdf.Rect(72, 72, 272, 272), stream=png(200, 200))
+    name = page.get_images()[0][7]
+    marks = "".join(f"/Figure <</MCID {i + 1}>> BDC 10 700 5 5 re f EMC\n" for i in range(chains))
+    picture = f"/Figure <</MCID 0>> BDC q 200 0 0 200 72 520 cm /{name} Do Q EMC\n"
+    doc.update_stream(page.get_contents()[0], (picture + marks).encode())
+    root, top, parents, pic = (doc.get_new_xref() for _ in range(4))
+    at = f"/Pg {page.xref} 0 R"
+    doc.update_object(pic, f"<< /S /Figure /P {top} 0 R {at} /K 0 /Alt (A red square) >>")
+    figures, tops = [pic], [pic]
+    for i in range(chains):
+        figure = doc.get_new_xref()
+        divs = [doc.get_new_xref() for _ in range(depth)]
+        for j, div in enumerate(divs):
+            above = top if j == 0 else divs[j - 1]
+            below = divs[j + 1] if j + 1 < depth else figure
+            doc.update_object(div, f"<< /S /Div /P {above} 0 R /K [{below} 0 R] >>")
+        doc.update_object(figure, f"<< /S /Figure /P {divs[-1]} 0 R {at} /K {i + 1} /Alt (a) >>")
+        figures.append(figure)
+        tops.append(divs[0])
+    doc.update_object(
+        top, f"<< /S /Document /P {root} 0 R /K [{' '.join(f'{t} 0 R' for t in tops)}] >>"
+    )
+    doc.update_object(parents, f"<< /Nums [0 [{' '.join(f'{f} 0 R' for f in figures)}]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes()
 
 
 def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
@@ -190,6 +225,10 @@ def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
     assert bare.images_with_alt == 1
     # a caller that has not read the tree makes no claim
     assert measure(data, pages=[0], elements=[], fixes=[]).images_with_alt is None
+    # nor does one whose reader gave up on the page: it is not "0 of 1 pictures have alt text"
+    assert counted(crowded_pdf(10, 60), [0]).images_with_alt == 1
+    crowded = counted(crowded_pdf(400, 60), [0])
+    assert (crowded.tagged, crowded.images, crowded.images_with_alt) == (True, 1, None)
 
 
 def picture_both_ways() -> bytes:

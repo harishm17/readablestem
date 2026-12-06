@@ -1795,11 +1795,12 @@ def _source_facts(
     elements: list[Element],
     fixes: list[Fix],
     *,
-    figures_with_alt: int,
+    figures_with_alt: int | None,
 ) -> SourceFacts | None:
     """`source_facts.measure`, which never raises; None if it did anyway (a bug there
     must not cost the user a finished conversion). `figures_with_alt` is what `tagged.read` found
-    on the same pages: the structure tree is read once for a job, not once for each use."""
+    on the same pages (the structure tree is read once for a job, not once for each use), or None
+    where it did not finish reading them."""
     try:
         return pdf_facts.measure(
             pdf_bytes,
@@ -2695,7 +2696,11 @@ def _convert(
         labels = _page_labels(pdf_bytes, page_list, [p for p in page_list if p not in readable])
         footnotes = [n.element_id for n in doc.notices if n.code == "footnote" and n.element_id]
         source_facts = _source_facts(
-            pdf_bytes, readable, elements, ordered, figures_with_alt=len(read_tags.figures)
+            pdf_bytes,
+            readable,
+            elements,
+            ordered,
+            figures_with_alt=read_tags.alt_count,
         )
         # A PDF repaired when it was opened whose last pages are empty looks cut off: the
         # student note says so, and so does the job page until the owner answers.

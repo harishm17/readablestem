@@ -316,7 +316,8 @@ def measure(
     (`elements`) and the steps proposed (`fixes`, the first per element). Never raises.
     `figures_with_alt` is the number of `Figure` elements with alt text on `pages`, as the
     caller read them (`tagged.read`: the structure tree is read once for a job, there); without
-    it a tagged file's `images_with_alt` is not given.
+    it (None: the caller did not read them, or did not finish) a tagged file's `images_with_alt`
+    is not given, and the job page says the count was not checked.
 
     PyMuPDF is not thread-safe: this holds layout's lock (when it has one), like every
     other PyMuPDF call in the pipeline, and quiets MuPDF's messages, which can quote the

@@ -64,16 +64,17 @@ class TaggedPdf:
     """What the tags of the analysed pages say. `unread` is the 0-based pages whose figures were
     not read (the reader gave up on the page's work, MuPDF could not run it, or the file could
     not be opened): `figures` is then not all the figures with alt text the pages hold, and a
-    count made from it is not a count (`complete`)."""
+    count made from it is not a count (`alt_count`)."""
 
     headings: list[TaggedHeading] = field(default_factory=list)
     figures: list[TaggedFigure] = field(default_factory=list)
     unread: list[int] = field(default_factory=list)
 
     @property
-    def complete(self) -> bool:
-        """Whether `figures` holds every figure with alt text the analysed pages state."""
-        return not self.unread
+    def alt_count(self) -> int | None:
+        """How many figures with alt text the analysed pages hold; None where some page's
+        figures were not read, since the figures that were are then not all of them."""
+        return None if self.unread else len(self.figures)
 
     def __bool__(self) -> bool:
         return bool(self.headings or self.figures)

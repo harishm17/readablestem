@@ -253,6 +253,11 @@ def test_a_tagged_pdf_is_not_called_unstructured():
     assert rows["hear what a figure shows"].pdf == "1 of 1 picture has alt text."
     assert rows["jump from section to section"].pdf.startswith("Perhaps: your PDF is tagged")
     assert "we did not check" in rows["hear equations with their structure"].pdf
+    # a tagged file whose pictures were not all read says so; it never says none has a description
+    unread = facts.model_copy(update={"images_with_alt": None})
+    row = {r.question: r for r in job_page.before_after(card_result(unread)).rows}  # type: ignore[union-attr]
+    assert "we did not check" in row["hear what a figure shows"].pdf
+    assert "none with a description" not in row["hear what a figure shows"].pdf
 
 
 # --------------------------------------------------------------------------- notices

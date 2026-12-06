@@ -624,7 +624,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     found = tagged.read(doc.tobytes(), range(pages))
     assert time.monotonic() - start < 10
     assert len(found.figures) == pages * per
-    assert found.complete
+    assert found.alt_count == pages * per
 
     # The same cost in an element's own list: one skipped element holds a Figure and 100,000
     # integers, and 40 skipped elements each list it. Looking below each of them for the Figure
@@ -684,7 +684,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     start = time.monotonic()
     found = tagged.read(data, range(3))
     assert time.monotonic() - start < 5  # 9 s with the walk uncharged
-    assert not found.complete  # the pages the reader gave up on are said, not counted as empty
+    assert found.alt_count is None  # pages the reader gave up on are said, not counted as empty
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
