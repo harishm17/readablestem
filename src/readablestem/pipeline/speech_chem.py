@@ -283,8 +283,10 @@ def _takes_argument(kids: list[ET.Element], i: int) -> bool:
     after = kids[i + 1]
     if after.tag == "mo" and _text(after) in {"(", "["}:
         after = kids[i + 2] if i + 2 < len(kids) else None
-    return after is not None and after.tag in {"mi", "mn"} and not (
-        _species_like(after) or is_element(after)
+    return (
+        after is not None
+        and after.tag in {"mi", "mn"}
+        and not (_species_like(after) or is_element(after))
     )
 
 
