@@ -12,17 +12,29 @@ its own pages, or carry no tree.
   pages' content streams (their `/StructParents`, the `/StructParent` of the pictures and
   annotations they show, the `/StructParents` of the forms they draw); the elements to keep are
   those and their ancestors, found by the `/P` links;
-- each kept element's `/K` is rewritten to the kids that are kept elements or content on a kept
-  page; its `/Pg` is dropped where it names a page the part does not hold;
+- every kept element's page (its own `/Pg`, else the nearest ancestor's) is resolved before
+  anything is written, so a change to one element cannot change what another inherits; then each
+  kept element's `/K` is rewritten to the kids that are kept elements or content on a kept page
+  (an empty array where no kid is kept, so a dropped element is not kept alive by the one that
+  held it), and its `/Pg` is dropped where it names a page the part does not hold;
 - the `/ParentTree` is rebuilt as one flat number tree of the kept keys, every entry naming kept
   elements only; `/RoleMap` and `/ClassMap` stay; the `/IDTree` and an element's `/Ref` (they
   point at elements anywhere) go;
 - the tree is taken off the catalog while `select` runs (it would work on the whole tree) and put
-  back after it (`TreeCut.attach`), where it is checked: every kept page that resolved in the
+  back after it (`TreeCut.attach`). `select` also drops the link annotations that point at pages
+  the part does not hold, so `attach` first takes out the object references to annotations that
+  are no longer on a page of the part, then checks the tree: every kept page that resolved in the
   source resolves in the part. A tree that cannot be cut (work bounds, a broken `/P` chain) or
   does not resolve is dropped, and the part does not say it is tagged.
 
-Every walk is bounded in work and depth (uploads are hostile files)."""
+The property of a pruned tree, that the tests and the proof check: every element of the part's
+tree is a kept element; every kid of every element is a kept element or a content reference
+(a marked-content number or an object reference) that, with the page it resolved to in the
+book, is a page of the part; no `/Pg` names a page the part does not hold; and the pages a
+content reference resolves to are the ones it resolved to in the book, mapped to the part's.
+
+Every walk is bounded in work and depth (uploads are hostile files): each visits an element once
+and counts against `MAX_STEPS`."""
 
 from __future__ import annotations
 
@@ -60,6 +72,7 @@ class TreeCut:
         catalog = doc.pdf_catalog()
         try:
             doc.xref_set_key(catalog, "StructTreeRoot", f"{self.root} 0 R")
+            _drop_gone_annotations(doc)
             if self.resolved > 0 and _resolved_pages(doc) == self.resolved:
                 return True
         except Exception as exc:
@@ -76,9 +89,8 @@ def prune(doc: pymupdf.Document, pages: list[int]) -> TreeCut | None:
 
     catalog = doc.pdf_catalog()
     kind, value = doc.xref_get_key(catalog, "StructTreeRoot")
-    if kind != "xref":
+    if kind == "null":
         return None
-    root_number = int(value.split()[0])
     mupdf = pymupdf.mupdf
     pdf = pymupdf._as_pdf_document(doc)
     root = mupdf.pdf_dict_get(
@@ -87,14 +99,81 @@ def prune(doc: pymupdf.Document, pages: list[int]) -> TreeCut | None:
     )
     doc.xref_set_key(catalog, "StructTreeRoot", "null")  # off, whatever happens below
     try:
-        if not mupdf.pdf_is_dict(root):
+        if kind != "xref" or not mupdf.pdf_is_dict(root):
+            # A root written into the catalog has no object number to take it off by or to point
+            # the elements' `/P` links at: they cannot lead to it. The whole tree is left out.
+            log.warning("tagged_cut: the structure tree is not an object of its own: dropped")
             return None
+        root_number = int(value.split()[0])
         cutter = _Cutter(mupdf, pdf, root, doc, pages)
         resolved = cutter.run()
     except Exception as exc:
         log.warning("tagged_cut: the structure tree was dropped: %s", type(exc).__name__)
         return None
     return TreeCut(root_number, resolved) if resolved else None
+
+
+def _drop_gone_annotations(doc: pymupdf.Document) -> None:
+    """Take out of the part's tree the object references (`OBJR`) to an annotation that is no
+    longer on a page of the part: `Document.select` deletes the links to pages it dropped, and an
+    element that still pointed at one would hold content that is not there. The tree is the part's
+    own, small; each element is visited once and the walk counts against `MAX_STEPS`."""
+    import pymupdf
+
+    m = pymupdf.mupdf
+    pdf = pymupdf._as_pdf_document(doc)
+    root = m.pdf_dict_get(
+        m.pdf_dict_get(m.pdf_trailer(pdf), m.PDF_ENUM_NAME_Root), m.PDF_ENUM_NAME_StructTreeRoot
+    )
+    on_pages = {
+        int(m.pdf_to_num(annot))
+        for number in range(doc.page_count)
+        for annot in _annots_of(m, m.pdf_lookup_page_obj(pdf, number))
+    }
+    steps = 0
+    seen: set[int] = set()
+    stack = [root]
+    while stack:
+        element = stack.pop()
+        raw = m.pdf_dict_get(element, m.PDF_ENUM_NAME_K)
+        if m.pdf_is_array(raw):
+            count = m.pdf_array_len(raw)
+            steps += count + 1
+            if steps > MAX_STEPS:
+                raise _TooMuch
+            for i in range(count - 1, -1, -1):  # from the end, so a delete leaves the rest in place
+                kid = m.pdf_array_get(raw, i)
+                if _gone(m, kid, on_pages):
+                    m.pdf_array_delete(raw, i)
+                elif _is_element_object(m, kid):
+                    _visit(m, kid, seen, stack)
+        elif _gone(m, raw, on_pages):
+            m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, m.pdf_new_array(pdf, 0))
+        elif _is_element_object(m, raw):
+            _visit(m, raw, seen, stack)
+
+
+def _visit(m: Any, element: Any, seen: set[int], stack: list[Any]) -> None:
+    number = int(m.pdf_to_num(element))
+    if number and number in seen:
+        return
+    seen.add(number)
+    stack.append(element)
+
+
+def _is_element_object(m: Any, kid: Any) -> bool:
+    return bool(m.pdf_is_dict(kid) and m.pdf_is_name(m.pdf_dict_get(kid, m.PDF_ENUM_NAME_S)))
+
+
+def _gone(m: Any, kid: Any, on_pages: set[int]) -> bool:
+    """Whether `kid` is an object reference to an annotation that is not on a page of the part."""
+    if not m.pdf_is_dict(kid) or m.pdf_to_name(m.pdf_dict_gets(kid, "Type")) != "OBJR":
+        return False
+    target = m.pdf_dict_gets(kid, "Obj")
+    if not m.pdf_is_dict(target):
+        return True
+    subtype = m.pdf_to_name(m.pdf_dict_get(target, m.PDF_ENUM_NAME_Subtype))
+    return subtype not in ("Image", "Form") and int(m.pdf_to_num(target)) not in on_pages
 
 
 def _resolved_pages(doc: pymupdf.Document) -> int:
@@ -141,6 +220,7 @@ class _Cutter:
         self.kept_pages = {int(mupdf.pdf_to_num(mupdf.pdf_lookup_page_obj(pdf, p))) for p in pages}
         self.page_objects = [mupdf.pdf_lookup_page_obj(pdf, p) for p in pages]
         self.live: dict[int, Any] = {}  # element number -> element, for the elements to keep
+        self.plans: list[tuple[Any, list[Any]]] = []  # per element to rewrite: the kids it keeps
         self.pg_cache: dict[int, int] = {}
         self.old_tree = mupdf.pdf_dict_gets(root, "ParentTree")
         self.annots: set[int] = set()  # the annotations on the kept pages
@@ -284,7 +364,8 @@ class _Cutter:
         return bool(m.pdf_is_dict(kid) and m.pdf_is_name(m.pdf_dict_get(kid, m.PDF_ENUM_NAME_S)))
 
     def _kids(self, element: Any, depth: int) -> list[Any]:
-        """The kept entries of `element`'s `/K`, as they go into the new array."""
+        """The kept entries of `element`'s `/K`, as they go into the new array. Nothing is
+        changed here: the page of every element is read from the tree as the file wrote it."""
         m = self.m
         raw = m.pdf_dict_get(element, m.PDF_ENUM_NAME_K)
         if not (m.pdf_is_array(raw) or m.pdf_is_dict(raw) or m.pdf_is_int(raw)):
@@ -302,27 +383,31 @@ class _Cutter:
                 if number:
                     if number in self.live:
                         kept.append(self._ref(kid))
-                elif depth < MAX_DEPTH and self._rewrite(kid, depth + 1):
+                elif depth < MAX_DEPTH and self._plan(kid, depth + 1):
                     kept.append(kid)  # a direct element: kept where it holds something
             elif self._content_kept(element, kid):
                 kept.append(self._ref(kid))
         return kept
 
-    def _rewrite(self, element: Any, depth: int) -> bool:
-        """Rewrite `element`'s `/K` to what is kept; False when nothing is."""
-        m = self.m
+    def _plan(self, element: Any, depth: int) -> list[Any]:
+        """What `element`'s `/K` will hold (kept elements and content on kept pages)."""
         kids = self._kids(element, depth)
-        page = m.pdf_dict_gets(element, "Pg")
-        if m.pdf_is_dict(page) and int(m.pdf_to_num(page)) not in self.kept_pages:
-            m.pdf_dict_dels(element, "Pg")
-        m.pdf_dict_dels(element, "Ref")
-        if not kids:
-            return False
-        array = m.pdf_new_array(self.pdf, len(kids))
-        for kid in kids:
-            m.pdf_array_push(array, kid)
-        m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, array)
-        return True
+        self.plans.append((element, kids))
+        return kids
+
+    def _apply(self) -> None:
+        """Write every plan: `/K` becomes the kept kids (an empty array where none is kept), a
+        `/Pg` that names a page the part does not hold goes, and so does `/Ref`."""
+        m = self.m
+        for element, kids in self.plans:
+            page = m.pdf_dict_gets(element, "Pg")
+            if m.pdf_is_dict(page) and int(m.pdf_to_num(page)) not in self.kept_pages:
+                m.pdf_dict_dels(element, "Pg")
+            m.pdf_dict_dels(element, "Ref")
+            array = m.pdf_new_array(self.pdf, len(kids))
+            for kid in kids:
+                m.pdf_array_push(array, kid)
+            m.pdf_dict_put(element, m.PDF_ENUM_NAME_K, array)
 
     def run(self) -> int:
         """Prune; return how many kept pages resolve. Raises `_TooMuch`."""
@@ -356,8 +441,9 @@ class _Cutter:
             and _holds_element(m, values[int(m.pdf_to_int(k))])
         )
         for element in list(self.live.values()):
-            self._rewrite(element, 0)
-        self._rewrite(self.root, 0)
+            self._plan(element, 0)
+        self._plan(self.root, 0)
+        self._apply()
         nums = m.pdf_new_array(self.pdf, 2 * len(values))
         for key in sorted(values):
             m.pdf_array_push(nums, m.pdf_new_int(key))

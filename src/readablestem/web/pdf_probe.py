@@ -495,14 +495,15 @@ SHRINK_QUALITY = 80
 
 
 def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
-    """What the source says that a tagged part keeps: `/MarkInfo` (without its `/Marked true`
-    the part's structure tree is not read, `pipeline.tagged.read`) and `/Lang` (the language the
-    tags are read in). `Document.select` drops both, and `/Outlines`, `/Names`, `/AcroForm`,
-    `/ViewerPreferences` and `/Metadata` with them. The outline and the named destinations are
-    cut to the part's pages and put back (`_kept_outline`, `_kept_names`); a form's fields are
-    the widgets on the page, which `select` leaves; the rest is not read from a part. They are
-    restored by `_restore_catalog_keys`, and only on a part whose structure tree resolves
-    (`tagged_cut.TreeCut.attach`): a part with no tree does not say it is tagged."""
+    """The catalog keys of the source that the part keeps (`Document.select` drops them):
+    `/Lang`, a fact about the document that the conversion reads (the language of the text, of
+    a short text it cannot detect, and what the job page tells an instructor), and `/MarkInfo`
+    (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`).
+    The rest of what `select` drops is read from no part: `/ViewerPreferences`, `/Metadata`,
+    `/OutputIntents`, `/PageMode`, `/OpenAction` and `/AcroForm` (a form's fields are the
+    widgets on the page, which `select` leaves). `/Outlines` and the named destinations are cut
+    to the part's pages and written back (`_kept_outline`, `_kept_names`), `/PageLabels` are set
+    again (`extract`); `/OCProperties` and the document information (the title) `select` keeps."""
     import pymupdf
 
     catalog = doc.pdf_catalog()
@@ -521,10 +522,13 @@ def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
     return keys
 
 
-def _restore_catalog_keys(doc: pymupdf.Document, keys: dict[str, str]) -> None:
+def _restore_catalog_keys(doc: pymupdf.Document, keys: dict[str, str], *, tagged: bool) -> None:
+    """Put the kept keys back. `/MarkInfo` says the part is tagged, so it goes back only when the
+    part's own structure tree resolves (`tagged`); `/Lang` is the document's whatever the tags."""
     catalog = doc.pdf_catalog()
     for key, value in keys.items():
-        doc.xref_set_key(catalog, key, value)
+        if tagged or key != "MarkInfo":
+            doc.xref_set_key(catalog, key, value)
 
 
 MAX_KEPT_NAMES = 100_000  # named destinations written to a part
@@ -611,9 +615,8 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
         _drop_outside_links(doc, pages)
         cut = tagged_cut.prune(doc, pages)  # before `select`: it would work on the whole tree
         doc.select(pages)
-        if cut is not None and cut.attach(doc):
-            _restore_catalog_keys(doc, kept)
-        if outline:
+        _restore_catalog_keys(doc, kept, tagged=cut is not None and cut.attach(doc))
+        if outline and doc.get_toc(simple=True) != outline:  # only where `select` dropped it
             doc.set_toc(outline)
         _write_names(doc, names)
         if any(labels):  # keep the printed page numbers: the part is read as pages of the file

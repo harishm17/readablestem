@@ -473,6 +473,15 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     assert parts.get_toc() == [[1, "Chapter 4", 1], [1, "Chapter 5", 2]]
     assert [link["page"] for link in parts[0].get_links()] == [1]
     assert parts[1].get_links() == []
+    # and the tree holds no reference to the link that went with it
+    held = [
+        target
+        for xref in range(1, parts.xref_length())
+        if "OBJR" in (text := parts.xref_object(xref))
+        for target in re.findall(r"/Obj\s+(null|\d+ 0 R)", text)
+    ]
+    assert held
+    assert "null" not in held
     facts = source_facts.measure(part, pages=[0, 1], elements=[], fixes=[])
     assert (facts.tagged, facts.has_lang) == (True, True)
 
@@ -483,7 +492,9 @@ def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
     book = _book(8, tagged_from=4)
     plain = pdf_probe.extract(book, [1, 2])
     assert not tagged.read(plain, [0, 1])
-    assert source_facts.measure(plain, pages=[0, 1], elements=[], fixes=[]).tagged is False
+    facts = source_facts.measure(plain, pages=[0, 1], elements=[], fixes=[])
+    assert facts.tagged is False
+    assert facts.has_lang is True  # the language is the document's, tags or none
     both = pdf_probe.extract(book, [3, 4])  # one plain page, one in the tree
     assert [f.alt for f in tagged.read(both, [0, 1]).figures] == ["Figure 4"]
 
@@ -543,6 +554,38 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     stated.read_page(pymupdf.open(stream=data)[0])
     assert time.monotonic() - start < 5
     assert [x.alt for x in found.figures] in ([], ["pic"])  # a page too much work says nothing
+
+
+def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
+    # An element's own /Pg is the page its sequence numbers are on, and a kid with none inherits
+    # its parent's. Cut to page 0, the Div's /Pg (page 1) is gone, and a kid of it on page 1
+    # must not turn into one of page 0, where the same number belongs to another element.
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 90), "x")
+    doc.new_page().insert_text((72, 90), "x")
+    on_a, on_b = doc[0], doc[1]
+    mark = "/P <</MCID {}>> BDC 72 {} 5 5 re f EMC "
+    both = mark.format(0, 700) + mark.format(1, 600) + mark.format(2, 500)
+    doc.update_stream(on_a.get_contents()[0], both.encode())
+    doc.update_stream(on_b.get_contents()[0], mark.format(0, 700).encode())
+    root, sect, div, q, r, p, parents = (doc.get_new_xref() for _ in range(7))
+    a, b = on_a.xref, on_b.xref
+    doc.update_object(q, f"<< /S /P /P {sect} 0 R /Pg {a} 0 R /K 0 >>")
+    doc.update_object(r, f"<< /S /P /P {div} 0 R /Pg {a} 0 R /K 1 >>")
+    doc.update_object(p, f"<< /S /P /P {div} 0 R /K [<< /Type /MCR /Pg {a} 0 R /MCID 2 >> 0] >>")
+    doc.update_object(div, f"<< /S /Div /P {sect} 0 R /Pg {b} 0 R /K [{r} 0 R {p} 0 R] >>")
+    doc.update_object(sect, f"<< /S /Sect /P {root} 0 R /Pg {a} 0 R /K [{q} 0 R {div} 0 R] >>")
+    doc.update_object(parents, f"<< /Nums [0 [{q} 0 R {r} 0 R {p} 0 R] 1 [{p} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {sect} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(a, "StructParents", "0")
+    doc.xref_set_key(b, "StructParents", "1")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    part = pymupdf.open(stream=pdf_probe.extract(doc.tobytes(), [0]))
+    statement = stated.read_page(part[0])
+    assert (statement.level, statement.why) == (stated.TREE, "")
+    # each of the three paragraphs owns the one rectangle its own sequence paints
+    assert [len(g.paths) for g in statement.groups if g.standard == "P"] == [1, 1, 1]
 
 
 # ----------------------------------------------------------------- the figure step
