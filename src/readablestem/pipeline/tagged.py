@@ -61,8 +61,19 @@ class TaggedFigure:
 
 @dataclass
 class TaggedPdf:
+    """What the tags of the analysed pages say. `unread` is the 0-based pages whose figures were
+    not read (the reader gave up on the page's work, MuPDF could not run it, or the file could
+    not be opened): `figures` is then not all the figures with alt text the pages hold, and a
+    count made from it is not a count (`complete`)."""
+
     headings: list[TaggedHeading] = field(default_factory=list)
     figures: list[TaggedFigure] = field(default_factory=list)
+    unread: list[int] = field(default_factory=list)
+
+    @property
+    def complete(self) -> bool:
+        """Whether `figures` holds every figure with alt text the analysed pages state."""
+        return not self.unread
 
     def __bool__(self) -> bool:
         return bool(self.headings or self.figures)
@@ -160,7 +171,7 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
             doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
         except Exception as exc:
             log.warning("tagged: the PDF could not be opened: %s", type(exc).__name__)
-            return TaggedPdf()
+            return TaggedPdf(unread=sorted(wanted))
         try:
             kind, value = _key_of(doc, doc.pdf_catalog(), "MarkInfo/Marked")
             kind_root, _ = _key_of(doc, doc.pdf_catalog(), "StructTreeRoot")
@@ -175,8 +186,12 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
                         figures.extend(_struct_figures(page, number))
                     except Exception as exc:
                         log.warning("tagged: figures could not be read: %s", type(exc).__name__)
-                    if stated.too_much(page):
-                        continue  # the reader gave up on this page: MuPDF's own walk is not asked
+                        tagged.unread.append(number)
+                    else:
+                        if stated.unread(page):
+                            tagged.unread.append(number)
+                    if stated.too_much(page) or not stated.may_run(page):
+                        continue  # the reader gave up on this page: MuPDF is not run on it again
                     try:
                         page_type.turn_page(page)
                         tagged.headings.extend(_struct_headings(page, number))
@@ -186,7 +201,7 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
             return tagged
         except Exception as exc:
             log.warning("tagged: the PDF could not be read: %s", type(exc).__name__)
-            return TaggedPdf()
+            return TaggedPdf(unread=sorted(wanted))
         finally:
             doc.close()
             pymupdf.TOOLS.reset_mupdf_warnings()

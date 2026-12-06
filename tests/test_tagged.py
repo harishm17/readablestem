@@ -624,6 +624,67 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     found = tagged.read(doc.tobytes(), range(pages))
     assert time.monotonic() - start < 10
     assert len(found.figures) == pages * per
+    assert found.complete
+
+    # The same cost in an element's own list: one skipped element holds a Figure and 100,000
+    # integers, and 40 skipped elements each list it. Looking below each of them for the Figure
+    # walks its whole list again unless it is read, and charged, once.
+    def tagged_file(doc, root, parents, d):
+        doc.update_object(parents, f"<< /Nums [0 [{fig} 0 R]] >>")
+        doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+        doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+        doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+        return doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "x")
+    doc.update_stream(page.get_contents()[0], b"/Figure <</MCID 0>> BDC 72 600 50 50 re f EMC")
+    root, d, x, fig, parents = (doc.get_new_xref() for _ in range(5))
+    holders = [doc.get_new_xref() for _ in range(40)]
+    for h in holders:
+        doc.update_object(h, f"<< /S /Zz /P {d} 0 R /K [{x} 0 R] >>")
+    ints = " ".join(str(i + 1) for i in range(100_000))
+    doc.update_object(x, f"<< /S /Zq /P {holders[0]} 0 R /K [{fig} 0 R {ints}] >>")
+    doc.update_object(fig, f"<< /S /Figure /P {x} 0 R /Pg {page.xref} 0 R /K 0 /Alt (pic) >>")
+    doc.update_object(
+        d, f"<< /S /Document /P {root} 0 R /K [{' '.join(f'{h} 0 R' for h in holders)}] >>"
+    )
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    start = time.monotonic()
+    found = tagged.read(tagged_file(doc, root, parents, d), [0])
+    assert time.monotonic() - start < 5
+    assert [x.alt for x in found.figures] in ([], ["pic"])
+
+    # And MuPDF's own walk, which no step of the reader sees: to report each Figure of three
+    # pages it walks the siblings before it in the Document's `/K`, which starts with a million
+    # listings of one small element. The reader charges that walk before MuPDF runs a page.
+    doc = pymupdf.open()
+    root, d, y, parents = (doc.get_new_xref() for _ in range(4))
+    nums, listed = [], []
+    for number in range(3):
+        doc.new_page().insert_text((72, 100), "x")
+        marks = "".join(f"/Figure <</MCID {i}>> BDC 72 600 5 5 re f EMC\n" for i in range(200))
+        doc.update_stream(doc[number].get_contents()[0], marks.encode())
+        made = [doc.get_new_xref() for _ in range(200)]
+        for i, f in enumerate(made):
+            at = f"/Pg {doc[number].xref} 0 R"
+            doc.update_object(f, f"<< /S /Figure /P {d} 0 R {at} /K {i} /Alt (pic) >>")
+        listed += made
+        nums.append(f"{number} [{' '.join(f'{f} 0 R' for f in made)}]")
+        doc.xref_set_key(doc[number].xref, "StructParents", str(number))
+    doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
+    kids = " ".join([f"{y} 0 R"] * 1_000_000 + [f"{f} 0 R" for f in listed])
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
+    doc.update_object(parents, f"<< /Nums [{' '.join(nums)}] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    data = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+    start = time.monotonic()
+    found = tagged.read(data, range(3))
+    assert time.monotonic() - start < 5  # 9 s with the walk uncharged
+    assert not found.complete  # the pages the reader gave up on are said, not counted as empty
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
