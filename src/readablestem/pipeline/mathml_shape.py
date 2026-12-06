@@ -51,8 +51,8 @@ way. It is idempotent and changes no stored record.
    an argument gets the function application U+2061 after it (`mark_function_names`, decided by
    `applies_to_argument`, which the speech asks again of the MathML it is given): one the
    markup made an operator (`\\min`) before any argument, one written as letters
-   (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it (a bracket, a `\\left(` group, a bar: `2\\mathrm{min}(a,b)`), so
-   `5\\,\\mathrm{min}` stays minutes. A chemical formula (`intent`) has none.
+   (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it
+   (a bracket, a `\\left(` group, a bar: `2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays minutes. A chemical formula (`intent`) has none.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
