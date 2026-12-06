@@ -24,6 +24,7 @@ from readablestem.pipeline import (
     named_links,
     outline,
     page_labels,
+    page_links,
     page_type,
     say_once,
     slides,
@@ -366,7 +367,9 @@ def _link_cuts(doc: pymupdf.Document, rows: dict[int, list[_Row]]) -> hyphens.Li
     for number, page_rows in rows.items():
         try:
             links = [
-                link for link in doc[number].get_links() if link.get("kind") == pymupdf.LINK_URI
+                link
+                for link in page_links.links_of(doc[number])
+                if link.get("kind") == pymupdf.LINK_URI
             ]
         except (RuntimeError, pymupdf.mupdf.FzErrorBase):
             continue

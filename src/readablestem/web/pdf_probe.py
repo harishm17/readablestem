@@ -680,7 +680,10 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
             doc.rewrite_images(
                 dpi_threshold=SHRINK_ABOVE_DPI, dpi_target=SHRINK_TO_DPI, quality=SHRINK_QUALITY
             )
-        return doc.tobytes(garbage=3, deflate=True)
+        # garbage=2 drops the objects nothing reaches; 3 also merges equal objects, which
+        # took 3 s for 8,000 links on a page and 24 s for 20,000, to save 0.02% of a part's
+        # size (the median of 100 course parts)
+        return doc.tobytes(garbage=2, deflate=True)
     finally:
         doc.close()
 

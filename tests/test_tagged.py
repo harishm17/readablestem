@@ -16,7 +16,7 @@ import pytest
 
 from readablestem.core.types import Kind, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import figure_step, source_facts, tagged
+from readablestem.pipeline import figure_step, source_facts, tagged, text_pass
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
@@ -510,6 +510,30 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     cut = pymupdf.open(stream=pdf_probe.extract(many.tobytes(), [0, 1]))
     assert time.monotonic() - start < 3
     assert cut[0].get_links() == []
+    # and a page of thousands of web links, all kept, costs milliseconds in the cut and in every
+    # reader of the product (PyMuPDF's own walk of them took 5 s for 3,000 and 35 s for 8,000,
+    # and saving the part with its equal objects merged 3 s)
+    web = pymupdf.open()
+    for number in range(2):
+        web.new_page().insert_text((72, 72), f"page {number}")
+    links = []
+    for i in range(8000):
+        link = web.get_new_xref()
+        web.update_object(
+            link,
+            f"<< /Type /Annot /Subtype /Link /Rect [72 {80 + i % 500} 80 {82 + i % 500}] "
+            f"/Border [0 0 0] /A << /S /URI /URI (https://example.org/{i}) >> >>",
+        )
+        links.append(f"{link} 0 R")
+    web.xref_set_key(web[0].xref, "Annots", f"[{' '.join(links)}]")
+    source = web.tobytes()
+    start = time.monotonic()
+    part = pdf_probe.extract(source, [0, 1])
+    assert time.monotonic() - start < 2
+    start = time.monotonic()
+    assert source_facts.measure(part, pages=[0, 1], elements=[], fixes=[]).links == 8000
+    assert len(text_pass.read_pdf(part, [0, 1]).links[0]) == 8000
+    assert time.monotonic() - start < 2
 
 
 def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
