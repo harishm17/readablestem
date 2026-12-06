@@ -1004,32 +1004,19 @@ def _mo_text(node: ET.Element) -> str | None:
     return _text_of(node) if node.tag == "mo" else None
 
 
-def _drop_stray_separators(rows: list[list[ET.Element]]) -> list[list[ET.Element]]:
-    """The rows without the column or the row of nothing a stray separator left at the end
-    (`1&2&\\\\3&4&`): a trailing `&` is not an entry. A blank among entries stays."""
-    rows = [list(r) for r in rows]
-    while rows and len(rows[-1]) and not any(_filled(c) for c in rows[-1]) and len(rows) > 1:
-        rows.pop()
-    while rows and all(r and not _filled(r[-1]) and _span(r[-1]) == 1 for r in rows):
-        if max(_width(r) for r in rows) < 2:
-            break
-        for r in rows:
-            r.pop()
-    return rows
-
-
 def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     """ "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix" for a fenced table, or
     None when it is not a matrix (an aligned equation, or a single cell). An augmented matrix
-    says its bar where the column changes; a determinant is square, so a column of spacing that
-    was dropped is counted back."""
+    says its bar where the column changes; a determinant is square, so a column of book spacing
+    that was dropped is counted back. A typed cell is never guessed away: a trailing `&` is read
+    as the blank it typed, and bars round a table that is not square make a matrix."""
     cells_by_row = _table_cells(table)
     if not cells_by_row or _aligned(table):
         return None
-    every_cell = _drop_stray_separators(_table_cells(table, empty=True))
+    every_cell = _table_cells(table, empty=True)
     rows, columns = len(every_cell), max(_width(r) for r in every_cell)
     if fence in _BARS and columns != rows:
-        whole = _drop_stray_separators(_table_cells(table, empty=True, whole=True))
+        whole = _table_cells(table, empty=True, whole=True)
         if max(_width(r) for r in whole) == len(whole):
             every_cell, columns = whole, len(whole)
     if rows * columns < 2:

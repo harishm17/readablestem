@@ -157,8 +157,8 @@
   reader reads it; Speech Rule Engine ignores it and says "blank" for an empty cell itself. The
   speech says "blank" for every marked cell and counts it. An unmarked empty cell (a book's
   MathML puts one after every entry) is said as "blank" only inside a column that has an
-  entry; a row or a column of them is spacing. A determinant is square: a trailing column or
-  row of nothing from a stray `&` is dropped, and a table that is still not square is a matrix
+  entry; a row or a column of them is spacing. A typed cell is never guessed away (a trailing
+  `&` is read as the blank it typed), and bars round a table that is not square make a matrix
   (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}`: "the 2 by 3 matrix"). A
   `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. An augmented matrix is "the 2 by
   3 augmented matrix" and says its bar where the column changes ("row 1: 1, 0, vertical line,

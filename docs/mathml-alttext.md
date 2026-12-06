@@ -144,9 +144,9 @@ LaTeXML source MathML at ingest:
   1; row 2: blank; row 3: 3"). An empty line of `gathered`, of a one-column `array` that is not
   fenced and of `aligned` is spacing, as is the space after a row break (`\\[2pt]`, never read).
   An unmarked empty cell (book MathML puts an empty column after every entry) is said only
-  inside a column that has an entry; a column or a row of them is layout spacing. A determinant
-  is square: a trailing column or row of nothing (a stray `&`) is dropped, and a table that is
-  still not square is a matrix (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}` is "the 2 by 3
+  inside a column that has an entry; a column or a row of them is layout spacing. A typed cell
+  is never guessed away (a trailing `&` is read as the blank it typed), and bars round a table
+  that is not square make a matrix (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}` is "the 2 by 3
   matrix"). A `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. Braces around a table
   are a matrix fence (`Bmatrix`); a lone `{` is cases. An augmented matrix says its bar where the
   column changes ("row 1: 1, 0, vertical line, 5"); a bar in a ruled or value table

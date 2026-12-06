@@ -59,19 +59,19 @@ def say(latex: str) -> str:
             r"\begin{pmatrix} 1 \\ \\ 3 \end{pmatrix}",
             "the 3 by 1 column matrix; row 1: 1; row 2: blank; row 3: 3; end matrix",
         ),
-        # a trailing `&` that leaves a whole column empty is a stray separator, not an entry:
-        # the size is read without it, and a determinant that is then not square is a matrix
+        # a trailing `&` is read as typed, never guessed away: its column is said blank, and
+        # bars round a table that is not square make a matrix
         (
             r"\begin{pmatrix} 1 & \\ 0 & \end{pmatrix}",
-            "the 2 by 1 column matrix; row 1: 1; row 2: 0; end matrix",
+            "the 2 by 2 matrix; row 1: 1, blank; row 2: 0, blank; end matrix",
         ),
         (
             r"\begin{pmatrix} 1 & 2 & \\ 3 & 4 & \end{pmatrix}",
-            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
+            "the 2 by 3 matrix; row 1: 1, 2, blank; row 2: 3, 4, blank; end matrix",
         ),
         (
             r"\begin{vmatrix} a & \\ b & \end{vmatrix}",
-            "the 2 by 1 column matrix; row 1: a; row 2: b; end matrix",
+            "the 2 by 2 determinant; row 1: a, blank; row 2: b, blank; end determinant",
         ),
         (
             r"\begin{vmatrix} a & b \\ c & \end{vmatrix}",
@@ -83,7 +83,7 @@ def say(latex: str) -> str:
         ),
         (
             r"\begin{vmatrix} 1 & 2 & \\ 3 & 4 & \end{vmatrix}",
-            "the 2 by 2 determinant; row 1: 1, 2; row 2: 3, 4; end determinant",
+            "the 2 by 3 matrix; row 1: 1, 2, blank; row 2: 3, 4, blank; end matrix",
         ),
         # an empty line of an aligned environment, or of a one-column array that is not fenced,
         # is spacing; in a vector it is an entry
