@@ -5,7 +5,7 @@ reaction arrows and concentrations, read the way a chemistry teacher says them.
 at a time. There is one test of chemistry evidence, `is_species`: is this token, by itself, a
 species nothing but chemistry writes? Yes for a formula with a count of two or more (`H_2O`,
 `SO_4`, `(NO_3)_3`, `Cl_2`: a two-letter symbol with a count, unless it names a dimensionless
-group), a run that spells elements with a lowercase letter in it (`NaCl`), any
+group; `PCl_5`, `CaCl_2`), a run that spells elements with a lowercase letter in it (`NaCl`), any
 species with a charge (`H^+`, `SO_4^{2-}`) and anything before `(aq)`. A run of single capitals
 (`NO`, `HI`, `NP`, `CPU`) is one only with a count, a coefficient or a state of its own, or
 beside such a species in the row (`CO + NO_2`): it is an acronym or a product of letters as
@@ -189,10 +189,12 @@ def _group_of_species(node: ET.Element) -> bool:
 
 
 def _formula_run(node: ET.Element) -> bool:
-    """An `mrow` of upright single letters that spell two or more element symbols ("N", "O"):
-    a formula a count can hang on (`(NO)_3`)."""
+    """An `mrow` of upright single letters and element symbols that spell two or more element
+    symbols ("N", "O"; "P", "Cl"): a formula a count can hang on (`(NO)_3`, `\\mathrm{PCl}_5`)."""
     kids = list(node)
-    if len(kids) < 2 or not all(_upright_letter(k) for k in kids):
+    if len(kids) < 2 or not all(
+        _upright_letter(k) or (k.tag == "mi" and is_element(k)) for k in kids
+    ):
         return False
     symbols = element_symbols("".join(_text(k) for k in kids))
     return symbols is not None and len(symbols) >= 2

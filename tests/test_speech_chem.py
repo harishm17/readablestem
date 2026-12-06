@@ -61,8 +61,9 @@ def say(latex: str) -> str:
         # two-letter symbols with a count are formulas: the state, the arrow and the brackets read
         (
             r"\mathrm{PCl}_5\rightleftharpoons\mathrm{PCl}_3+\mathrm{Cl}_2",
-            "P C l sub 5 is in equilibrium with P C l sub 3 end sub plus C l 2",
+            "P C l 5 is in equilibrium with P C l 3 plus C l 2",
         ),
+        (r"\mathrm{CaCl}_2(aq)", "C a C l 2 aqueous"),
         (
             r"\mathrm{rate}=k[\mathrm{N}_2\mathrm{O}_5]",
             "rate equals k the concentration of N 2 O 5",

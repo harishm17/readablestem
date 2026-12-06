@@ -41,7 +41,9 @@
   letters (`[\mathrm{N}_2\mathrm{O}_5]`) or a bracket of a formula after a delta
   (`\Delta[\mathrm{NO}]/\Delta t`); `[\mathrm{F}]=[\mathrm{M}][\mathrm{L}]` stays brackets.
   `[ x ]^m` with the power on `]` is regrouped (`_nest_bracket_powers`). An `mtext` of capitals
-  that spell element symbols (`NO`, `CO`) is said as letters.
+  that spell element symbols (`NO`, `CO`) is said as letters. A group that mixes one-letter and
+  two-letter symbols takes its count as a number too (`\mathrm{PCl}_5`, `\mathrm{CaCl}_2(aq)`,
+  `\mathrm{KMnO}_4`: were "sub 5", "sub 2 end sub open parenthesis a q ...").
 
 - Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
   `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
