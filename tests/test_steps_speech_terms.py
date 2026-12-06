@@ -13,7 +13,8 @@ NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 
 def say(latex: str) -> str:
-    return mathml_to_speech(safe_latex_to_mathml(latex))
+    """The speech of LaTeX, or of MathML given as it is."""
+    return mathml_to_speech(latex if latex.startswith("<math") else safe_latex_to_mathml(latex))
 
 
 @pytest.mark.parametrize(
@@ -51,6 +52,16 @@ def say(latex: str) -> str:
         (
             r"\begin{pmatrix} a & \\ & d \end{pmatrix}",
             "the 2 by 2 matrix; row 1: a, blank; row 2: blank, d; end matrix",
+        ),
+        # a column or a row of empty cells is layout spacing (a book's MathML puts one column after
+        # every entry): not said, not counted
+        (
+            f"<math {NS}><mo>(</mo><mtable>"
+            "<mtr><mtd><mn>1</mn></mtd><mtd/><mtd><mn>2</mn></mtd><mtd/></mtr>"
+            "<mtr><mtd/><mtd/><mtd/><mtd/></mtr>"
+            "<mtr><mtd><mn>3</mn></mtd><mtd/><mtd/><mtd/></mtr>"
+            "</mtable><mo>)</mo></math>",
+            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, blank; end matrix",
         ),
         # a fenced single cell is not a matrix
         (r"\begin{pmatrix} a \end{pmatrix}", "open parenthesis a close parenthesis"),

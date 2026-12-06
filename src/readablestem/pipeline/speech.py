@@ -858,33 +858,36 @@ def _starts_with_relation(cell: ET.Element) -> bool:
 
 
 # What an empty cell of a matrix, a table or a case is said as: a listener counts the cells of a
-# row, so `1&&3` is not "1, 3" (the word Speech Rule Engine says in both its styles).
+# row, so `1&&3` is not "1, 3" (the word Speech Rule Engine says in both its styles). A whole
+# row or column of empty cells is layout spacing (book MathML puts one after every entry), so it
+# is neither said nor counted.
 BLANK = "blank"
 
 
 def _filled(cell: ET.Element) -> bool:
-    return bool(len(cell) or cell.text)
+    """A cell with anything to read; one holding only empty rows, spaces or a table of empty
+    cells (the book's layout wrappers) is empty."""
+    return bool(_text_of(cell))
 
 
 def _table_cells(node: ET.Element, *, empty: bool = False) -> list[list[ET.Element]]:
-    """The cells of each row of an mtable (a row label is skipped): the non-empty ones, or all
-    of them with `empty=True`."""
-    rows = [row for row in node if row.tag in {"mtr", "mlabeledtr"}]
-    return [
-        [
-            cell
-            for cell in (row[1:] if row.tag == "mlabeledtr" else list(row))
-            if empty or _filled(cell)
-        ]
-        for row in rows
+    """The cells of each row of an mtable (a row label is skipped): the non-empty ones, or with
+    `empty=True` every cell except the spacing (a column in which no row has anything).
+    A row with nothing in it is spacing and is left out of both."""
+    rows = [
+        row[1:] if row.tag == "mlabeledtr" else list(row)
+        for row in node
+        if row.tag in {"mtr", "mlabeledtr"}
     ]
+    rows = [cells for cells in rows if any(_filled(cell) for cell in cells)]
+    if not empty:
+        return [[cell for cell in cells if _filled(cell)] for cells in rows]
+    used = {i for cells in rows for i, cell in enumerate(cells) if _filled(cell)}
+    return [[cell for i, cell in enumerate(cells) if i in used] for cells in rows]
 
 
 def _row_words(cells: list[ET.Element]) -> list[str]:
-    """What each cell of a row says: its words, or `BLANK` for an empty cell. A row with
-    nothing in it says `BLANK` once (a spacer row is not a count of columns)."""
-    if not any(_filled(cell) for cell in cells):
-        return [BLANK] if cells else []
+    """What each cell of a row says: its words, or `BLANK` for an empty cell."""
     return [" ".join(_speak(cell)) if _filled(cell) else BLANK for cell in cells]
 
 
@@ -946,8 +949,6 @@ def _speak_cases(table: ET.Element) -> list[str] | None:
     "if" or "otherwise" gets an "if"."""
     cases = []
     for index, cells in enumerate(_table_cells(table, empty=True), 1):
-        if not any(_filled(cell) for cell in cells):
-            continue
         spoken = [text for text in _row_words(cells) if text]
         value, condition = spoken[0], " ".join(spoken[1:])
         if condition:
