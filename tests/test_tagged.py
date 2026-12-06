@@ -488,6 +488,29 @@ def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
     assert [f.alt for f in tagged.read(both, [0, 1]).figures] == ["Figure 4"]
 
 
+def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
+    # Two overprinted lines of different elements: each character goes to the element whose
+    # glyph it is. Where two glyphs are the same character at the same point the page cannot
+    # say whose each is, and it does not say.
+    def over(first, second):
+        def content(f):
+            return (
+                f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td ({first}) Tj ET EMC\n"
+                f"/H1 << /MCID 1 >> BDC BT /{f} 11 Tf 72.2 700 Td ({second}) Tj ET EMC\n"
+            )
+
+        return stated.read_page(_marked_page(content, [("P", 0, ""), ("H1", 1, "")]))
+
+    distinct = over("AB", "XY")
+    assert (distinct.level, distinct.why) == (stated.TREE, "")
+    assert {g.standard: _text(distinct, g) for g in distinct.groups if g.chars} == {
+        "P": "AB",
+        "H1": "XY",
+    }
+    same = over("AB", "AB")
+    assert (same.level, same.why) == (stated.ORDER, stated.CHARS)
+
+
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():
     # One element that is not of a standard type, listed 45 times at each of four levels: a
     # search for the Figure below it that visits every listing again takes half a minute.

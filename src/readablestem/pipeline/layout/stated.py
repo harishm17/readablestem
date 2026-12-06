@@ -28,10 +28,10 @@ levels, and the page says which it used (`Statement.level`) and, when a better l
 Where a mark belongs. A painting call belongs to a structure element or sequence only while a
 marked-content sequence that names it is open: one whose `MCID` the file's `ParentTree` gives
 to that element (tree level), or any sequence (marked level). Painting inside `/Artifact`
-(a running head, a page number, a rule) is stated as artifact, and painting outside every
-sequence, or inside one whose `MCID` resolves to no element, as unmarked: these are
-`Statement.artifact` and `Statement.unmarked`, groups of their own that no element's group
-holds.
+(a running head, a page number, a rule) is stated as artifact; painting outside every
+sequence, inside one whose `MCID` resolves to no element, or by an annotation or widget, as
+unmarked; and painting made while a soft mask is drawn as masked. These are `Statement.artifact`,
+`.unmarked` and `.masked`, groups of their own that no element's group holds.
 
 What the members are. A path is an index into `page.get_cdrawings()`, the list layout's paths
 index (`_Path.source`). A character is an ordinal into `Statement.chars`: the characters of
@@ -43,32 +43,55 @@ the key layout already matches covered characters by.
 How the page is read. MuPDF is run on the page twice. Its device reports every call that
 paints, in the order PyMuPDF numbers them (`seqno` of a drawing, of a text-trace span), and the
 structure elements it reaches; its content-stream processor reports the marked-content
-operators and the painting operators that produced those calls. The painting operators are
-turned into the calls MuPDF makes for them (a filled and stroked path is two, text shown
-between two operators that flush it is one) and the two lists must be equal. A page where they
-are not is read at the order level with `ALIGN` as the cause: the reader never guesses where an
-element ends.
+operators and the painting operators that produced those calls. The device runs the page's
+contents, its annotations and its widgets one after the other, and the processor only the
+contents. The painting operators are turned into the calls MuPDF makes for them (a filled and
+stroked path is two, text shown between two operators that flush it is one) and the device's
+calls for the contents, soft-mask content left out, must be that list in length and kind. A page
+where they are not is read at the order level with `ALIGN` as the cause: the reader never
+guesses where an element ends.
 
-Conservation, per page. Every non-empty path call is claimed by exactly one drawing (PyMuPDF
-leaves a path with no segment out of its drawings and numbers the rest without it; the filled
-and stroked drawing claims the fill and the stroke right after it) and every drawing by one
-call of its kind; every call a character points at is a text call, every text call is pointed
-at, and every character that is not a space is painted by a call of the trace (the extractor
-puts spaces between words that nothing painted). At the tree level every element MuPDF reports
-is an element of the file's tree (the same role name at the same place in its parent's `/K`)
-that no other chain also reaches, the structure calls are balanced, and the element the
-`ParentTree` gives a sequence's `MCID` is the one MuPDF is in when the sequence paints. A page
-that fails is read at the next level with the cause as `why`.
+What a level states, it states for the whole page. The tree and marked levels are stated only
+when every character and every painting call of the page is matched to exactly one owner, by
+evidence that cannot be satisfied two ways:
+
+- a drawing is matched to the call of its kind that its `seqno` names, and every path call to
+  one drawing (PyMuPDF leaves a path with no segment out of its drawings and numbers the rest
+  without it; the filled and stroked drawing claims the fill and the stroke right after it);
+- a character is matched by its origin (rounded to half a point) and its character code to
+  the glyphs the text trace holds there; a character with no glyph at its origin is the
+  second letter of a ligature, a space nothing painted or a clip's text, and takes the call of
+  the character before it where the page has any;
+- a text call that paints ink on the page (not only spaces and zero-width characters, nor glyphs
+  wholly off the page, which the text layer drops) must be the call of some character, and a
+  character whose glyphs, at its origin, are of calls with different owners is one the page
+  cannot give to an owner: either fails with `CHARS`, so two overprinted lines of different
+  elements are never one element's;
+- at the tree level every element MuPDF reports is an element of the file's tree (the same role
+  name at the same place in its parent's `/K`) that no other chain also reaches, the structure
+  calls are balanced, and every sequence that paints resolves through the `ParentTree` to an
+  element whose `/P` links reach the root. MuPDF's own account of which element a call is in
+  is not compared with the `ParentTree`'s: it reports an element lazily, so the text a sequence
+  ends with is in the element before it.
+
+A page that fails is read at the next level with the cause as `why` (the constants below say
+what each cause means).
 
 What it does not do. It does not decide which groups are formulas, apply any filter of what a
 single mark is, read geometry or clip regions, or change anything layout makes. A page it cannot
-read gives the order level and a reason; it never raises and it never fails a conversion. The
-work on one page is bounded (`MAX_CALLS`, `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH`): a hostile
-page ends in `LIMIT`.
+read gives the order level and a reason; it never raises and it never fails a conversion.
+
+Work is bounded. Every walk over what the file controls (the tree, the `ParentTree`, forms,
+the processor's operators, MuPDF's calls) visits an object once and counts its steps against a
+budget; one that runs out ends the page in `LIMIT`. The budget of a page is `MAX_TREE_WORK` for
+the tree and `MAX_CALLS`, `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH` for the page's own parts; that
+of a document, kept by its tree reader over every page asked for, is `MAX_DOC_WORK`: the pages
+after it runs out say `LIMIT` at once.
 
 Not read: a form XObject that is itself the content of a structure element (`/StructParent` on
-a form), the content of an annotation's appearance stream (stated as unmarked), and text drawn
-by a Type 3 font or a pattern (the page fails the alignment and is read at the order level).
+a form; its painting is stated as unmarked), the content of an annotation's appearance stream
+(stated as unmarked), and text drawn by a Type 3 font or a pattern (the page fails the
+alignment and is read at the order level).
 """
 
 from __future__ import annotations
@@ -76,6 +99,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -93,22 +117,30 @@ TREE = "tree"
 MARKED = "marked"
 ORDER = "order"
 
-# The class of what is painted outside every element (`Statement.artifact`, `.unmarked`).
+# The class of what is painted outside every element (`Statement.artifact`, `.unmarked`,
+# `.masked`).
 ARTIFACT = "artifact"
 UNMARKED = "unmarked"
+MASKED = "masked"
 
-# Why a page is not read at a better level. `NO_TREE` and `NO_MARKS` are no failure: the file has
-# no structure tree, or this page paints nothing tagged. `UNRESOLVED` is a file with a tree and a
-# page that states tagged content, where none of it resolves to an element (a tree with no
-# `ParentTree`, a `ParentTree` whose values name objects the file lacks, a page cut from a book
-# that kept the keys and lost the values). The others are failures.
+# Why a page is not read at a better level. `NO_TREE`, `NO_MARKS` and `NO_KEY` are no failure of
+# the reader: the file has no structure tree; it has one and this page paints nothing in a
+# sequence that names an element; or it has one and the page's tagged painting sits where no
+# `ParentTree` key is stated (a page, or a form, with no `/StructParents`). `UNRESOLVED` is a
+# file with a tree and a page that states tagged content under a key where none of it resolves to
+# an element (a tree with no `ParentTree`, a `ParentTree` whose values name objects the file
+# lacks, a page cut from a book that kept the keys and lost the values). The others are failures.
 NO_TREE = "no_tree"
+NO_MARKS = "no_marks"
+NO_KEY = "no_key"
 UNRESOLVED = "unresolved"
 CALLS = "calls"  # a drawing did not land on the path call it names, or two claimed one
 UNCLAIMED = "unclaimed"  # a path call that no drawing holds
 ALIGN = "align"  # the painting operators and MuPDF's calls are not the same list
 STACK = "stack"  # structure calls out of balance
-CHARS = "chars"  # a character no text call painted, or a text call no character is of
+# A character no text call painted; a text call no character is of; or a character that two
+# calls with different owners both put at its place, so that the page cannot say whose it is.
+CHARS = "chars"
 # The tree and what MuPDF reports of it disagree: an element MuPDF reports that the tree has not
 # at that place, or reaches by two chains. The census (400 course files) has two kinds, both of
 # files that break the standard: an element type that is neither standard nor in the `RoleMap`
@@ -126,13 +158,12 @@ MAX_OPS = 6_000_000  # operators the processor looks at on one page
 MAX_SEQUENCES = 400_000  # marked-content sequences on one page
 MAX_FORMS = 200_000  # form XObjects run on one page
 MAX_TREE_WORK = 3_000_000  # steps of looking at the file's tree and what it names, on one page
-# Work on a whole document: every operator the processor looks at, every painting call MuPDF
-# makes and every step of a walk over the tree counts one, on every page the reader is asked for.
-# About one second of Python per million; a 737-page textbook is a few millions (see the result of
-# the measurement in the tests' neighbour, `MAX_DOC_WORK`'s commit message), a document of pages
-# that each come near the page bounds is cut off at this many, and the pages not reached say
-# `LIMIT`.
-MAX_DOC_WORK = 60_000_000
+# Work on a whole document: one for every operator the processor looks at, every painting call
+# MuPDF makes and every step of a walk over the tree, on every page the reader is asked for. The
+# five textbooks measured (569 to 1,671 pages) cost 1.2 to 10.3 million in all, 54,000 on their
+# worst page; a document of pages that each come near the page bounds is cut off at 40 million
+# (about a minute), and the pages it did not reach say `LIMIT`.
+MAX_DOC_WORK = 40_000_000
 LOOKUP_COST = 64  # steps one lookup in the `ParentTree` costs (MuPDF walks the number tree)
 
 # The calls that paint, in the classes the alignment tells apart.
@@ -183,15 +214,13 @@ class Group:
     figure: Figure | None = None
 
 
-_NONE = Group(UNMARKED, ())
-
-
 @dataclass(frozen=True, slots=True)
 class Statement:
     """`level` is TREE, MARKED or ORDER; `why` is "" at the tree level, else NO_TREE or the cause
     of the failure of the level above. `chars` holds `(origin_key, text)` per ordinal of the
     plain reading (tree and marked level); `figures` every `Figure` the tree names on the page,
-    whatever the level; `artifact` and `unmarked` what the page paints outside every element."""
+    whatever the level; `artifact`, `unmarked` and `masked` what the page paints outside every
+    element (see the module text)."""
 
     level: str
     why: str
@@ -200,6 +229,7 @@ class Statement:
     figures: tuple[Figure, ...] = ()
     artifact: Group = field(default_factory=lambda: Group(ARTIFACT, ()))
     unmarked: Group = field(default_factory=lambda: Group(UNMARKED, ()))
+    masked: Group = field(default_factory=lambda: Group(MASKED, ()))
 
     def subtree(self, index: int) -> tuple[tuple[int, ...], tuple[int, ...]]:
         """The paths and the characters of group `index` and everything under it."""
@@ -470,8 +500,8 @@ def _tree_of(page: pymupdf.Page) -> _Tree:
 
 class _Device(mupdf.FzDevice2):  # type: ignore[misc]
     """Runs the page. It records every call PyMuPDF numbers (its class, whether its path has no
-    segment, whether it is made inside a mask) and the structure element MuPDF is in at each, and
-    the elements themselves. `lite` records the elements only."""
+    segment, whether it is made inside a mask, and what it is made for: the page's contents, an
+    annotation or a widget) and the elements MuPDF reports. `lite` records the elements only."""
 
     def __init__(self, *, lite: bool) -> None:
         super().__init__()
@@ -483,6 +513,8 @@ class _Device(mupdf.FzDevice2):  # type: ignore[misc]
         self.kinds: list[int] = []
         self.empty: list[bool] = []  # a path call whose path has no segment
         self.nested: list[bool] = []  # made while a soft mask is drawn: no operator names it
+        self.phases: list[int] = []  # 0 the page's contents, 1 its annotations, 2 its widgets
+        self.phase = 0
         self.links: list[Link] = []  # per element: its role name and index
         self.standards: list[int] = []
         self.parents: list[int] = []
@@ -509,6 +541,7 @@ class _Device(mupdf.FzDevice2):  # type: ignore[misc]
         self.kinds.append(kind)
         self.empty.append(empty)
         self.nested.append(self.masks > 0)
+        self.phases.append(self.phase)
 
     def fill_path(self, _ctx: Any, path: Any, _even: Any, ctm: Any, *_a: Any) -> None:
         self._call(_FILL, _no_segment(path, ctm))
@@ -643,6 +676,7 @@ _PAINT_OPS = {"f": (_FILL,), "F": (_FILL,), "fstar": (_FILL,), "S": (_STROKE,), 
               "B": (_FILL, _STROKE), "Bstar": (_FILL, _STROKE), "b": (_FILL, _STROKE),
               "bstar": (_FILL, _STROKE)}  # fmt: skip
 _LITE_OPS = ("cm", "q", "Q", "Do_image", "Do_form")
+_PROBE_OPS = ("BDC", "BMC", "Do_form")
 _FULL_OPS = (
     *_LITE_OPS, *_FLUSH_OPS, *_PAINT_OPS, "BDC", "BMC", "EMC", "Tj", "TJ", "squote", "dquote",
     "Tr", "sh", "BI",
@@ -670,10 +704,14 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     it (`kinds`, with the sequence it is in: `seqs_of`), and the pictures that are an element's
     content by reference (`objrs`: key, box in user space). `lite` looks at pictures only."""
 
-    def __init__(self, doc: Any, tree: _Tree, page_key: int, *, lite: bool) -> None:
+    def __init__(
+        self, doc: Any, tree: _Tree, page_key: int, *, lite: bool, probe: bool = False
+    ) -> None:
         super().__init__()
-        for name in _LITE_OPS if lite else _FULL_OPS:
+        for name in _PROBE_OPS if probe else _LITE_OPS if lite else _FULL_OPS:
             getattr(self, "use_virtual_op_" + name)()
+        self.probe = probe  # only whether there is a marked-content operator (`_has_marks`)
+        self.found = False
         self.doc = doc
         self.tree = tree
         self.lite = lite
@@ -914,7 +952,11 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
     # -- marked content
     def _begin(self, tag: str, props: Any) -> None:
         self._flush()
-        if self.over or len(self.seqs) >= MAX_SEQUENCES:
+        if self.probe:
+            self.found = True
+            self._stop()
+            return
+        if self.over or len(self.seqs) >= MAX_SEQUENCES or len(self.open) >= MAX_DEPTH:
             self._stop()
             return
         mcid, alt = -1, ""
@@ -1002,7 +1044,12 @@ def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
     Raises `_Failed(LIMIT)` where either takes more than a page may."""
     device = _Device(lite=lite)
     try:
-        mupdf.fz_run_page(page.this, device, mupdf.FzMatrix(), device.cookie)
+        # What `fz_run_page` does, in its three parts: only the contents have operators.
+        for phase, run_part in enumerate(
+            (mupdf.fz_run_page_contents, mupdf.fz_run_page_annots, mupdf.fz_run_page_widgets)
+        ):
+            device.phase = phase
+            run_part(page.this, device, mupdf.FzMatrix(), device.cookie)
         mupdf.fz_close_device(device)
     except Exception:
         tree.charge(len(device.kinds))
@@ -1101,34 +1148,22 @@ def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figu
 # ------------------------------------------------------------------- the two runs, aligned
 
 
-def _has_annotations(page: pymupdf.Page) -> bool:
-    with contextlib.suppress(Exception):
-        return page.first_annot is not None or page.first_widget is not None
-    return False
-
-
-def _align(run: _Run, page: pymupdf.Page) -> None:
+def _align(run: _Run) -> None:
     """Give each call MuPDF made the painting operator that made it (`run.paint_of`; -1 for
-    none). The operators' list of calls must be the device's, call for call; the calls made
-    while a soft mask is drawn (no operator of the page names them) belong to the operator that
-    follows, and what the page's annotations paint after the contents is named by no operator.
-    Raises `_Failed(ALIGN)` where the lists differ."""
+    none). The operators' list of calls must be the device's list of the page's contents, call
+    for call, in length and kind. Two kinds of call have no operator and are no part of that
+    list: the calls made while a soft mask is drawn, and those of the page's annotations and
+    widgets (their appearance streams are not the page's contents). Raises `_Failed(ALIGN)`
+    where the lists differ."""
     device, marks = run.device, run.marks
     if marks.unknown:
         raise _Failed(ALIGN)
-    top = [i for i, nested in enumerate(device.nested) if not nested]
-    seen = [device.kinds[i] for i in top]
-    expected = marks.kinds
-    if seen[: len(expected)] != expected or (
-        len(seen) != len(expected) and not _has_annotations(page)
-    ):
+    top = [i for i, nested in enumerate(device.nested) if not nested and not device.phases[i]]
+    if [device.kinds[i] for i in top] != marks.kinds:
         raise _Failed(ALIGN)
     paint = [-1] * len(device.kinds)
-    nxt = 0
-    for i, nested in enumerate(device.nested):
-        paint[i] = nxt if nxt < len(expected) else -1
-        if not nested:
-            nxt += 1
+    for operator, call in enumerate(top):
+        paint[call] = operator
     run.paint_of = paint
 
 
@@ -1184,57 +1219,98 @@ def _plain_chars(page: pymupdf.Page) -> tuple[list[tuple[tuple[int, int], str]],
     return plain, starts
 
 
-def _painted_by(page: pymupdf.Page) -> tuple[dict[tuple[int, int], int], set[int]]:
-    """The number of the call that painted each glyph, by its origin, and the calls the text
-    trace holds (`get_texttrace`: the call numbers are those of the drawings' count with
-    nothing left out but the text used as a clip)."""
-    out: dict[tuple[int, int], int] = {}
+def _blank(code: int) -> bool:
+    """A character that paints no ink: a space of any width, a control or a format character
+    (a zero-width space, a soft hyphen). The text layer drops a call that holds only these, so no
+    character of the plain reading is theirs."""
+    if code in page_type.SPACES:
+        return True
+    return 0 <= code <= 0x10FFFF and unicodedata.category(chr(code)) in _BLANK
+
+
+_BLANK = frozenset({"Zs", "Zl", "Zp", "Cc", "Cf"})
+
+
+def _painted_by(
+    page: pymupdf.Page,
+) -> tuple[dict[tuple[int, int], list[tuple[int, int]]], set[int], set[int]]:
+    """The glyphs the text trace holds (`get_texttrace`: the call numbers are those of the
+    drawings' count with nothing left out but the text used as a clip), by origin: each as the
+    number of the call that painted it and its character code; the calls the trace holds; and
+    those of them that paint no ink on the page (only `_blank` characters, or glyphs the page
+    does not hold: the text layer drops a glyph whose box misses the page)."""
+    out: dict[tuple[int, int], list[tuple[int, int]]] = {}
     calls: set[int] = set()
+    inked: set[int] = set()
+    frame = page.rect * page.derotation_matrix  # the trace is in the unrotated page's space
     for span in page.get_texttrace():
         seq = int(span.get("seqno", -1))
         calls.add(seq)
         for ch in span.get("chars", ()):
-            out.setdefault(page_type.origin_key(ch[2]), seq)
-    return out, calls
+            out.setdefault(page_type.origin_key(ch[2]), []).append((seq, int(ch[0])))
+            if not _blank(int(ch[0])) and pymupdf.Rect(ch[3]).intersects(frame):
+                inked.add(seq)
+    return out, calls, calls - inked
+
+
+def _calls_of(glyphs: Sequence[tuple[int, int]], text: str) -> tuple[int, ...]:
+    """The calls that may have painted a character, from the glyphs the trace holds at its
+    origin: those whose character code is the character's, or all of them where none is (the
+    text layer reads ActualText and ligatures its own way)."""
+    same = [call for call, code in glyphs if len(text) == 1 and code == ord(text)]
+    return tuple(sorted(set(same or [call for call, _ in glyphs])))
 
 
 @dataclass(slots=True)
 class _Facts:
-    """What conservation established: the call of each drawing, the plain reading and the call
-    each character is painted by (None for a space nothing painted)."""
+    """What conservation established: the call of each drawing, the plain reading and, for each
+    character, the calls that may have painted it (one where the evidence is exact; none for a
+    space nothing painted, or text that is only a clip)."""
 
     drawing_call: list[int]
     plain: list[tuple[tuple[int, int], str]]
-    char_call: list[int | None]
+    char_calls: list[tuple[int, ...] | None]
 
 
-def _conserve(
-    page: pymupdf.Page, drawings: Sequence[dict], run: _Run, *, order_only: bool = False
-) -> _Facts:
+def _conserve(page: pymupdf.Page, drawings: Sequence[dict], run: _Run) -> _Facts:
     """Check what both levels rest on. Raises `_Failed` with the cause."""
     device = run.device
     if device.over:
         raise _Failed(LIMIT)
-    _align(run, page)
+    _align(run)
     first, _second = _reconcile(device.kinds, device.empty, drawings)
     plain, starts = _plain_chars(page)
-    painted, traced = _painted_by(page)
+    painted, traced, blank = _painted_by(page)
     total = len(device.kinds)
     if any(not 0 <= c < total or device.kinds[c] != _TEXT for c in traced) or any(
         device.kinds[c] == _TEXT and c not in traced for c in range(total)
     ):
         raise _Failed(CHARS)
-    char_call: list[int | None] = []
-    call: int | None = None
+    char_calls: list[tuple[int, ...] | None] = []
+    calls: tuple[int, ...] | None = None
+    pointed: set[int] = set()
     for ordinal, (key, text) in enumerate(plain):
-        # A character no glyph has the origin of is a part of the glyph before it in its span
-        # (a ligature's second letter), a space between two words that nothing painted, or text
-        # the page shows as a clip (it paints nothing, so no call holds it and no group does).
-        call = painted.get(key, None if ordinal in starts else call)
-        if call is None and text.strip() and not run.marks.unpainted:
+        # A character is matched to the call that painted a glyph at its origin (rounded to half
+        # a point) and, where the trace holds more than one there, of its character code. One no
+        # glyph has the origin of is a part of the glyph before it in its span (a ligature's
+        # second letter), a space between two words that nothing painted, or text the page shows
+        # as a clip (it paints nothing, so no call holds it and no group does).
+        glyphs = painted.get(key)
+        if glyphs:
+            calls = _calls_of(glyphs, text)
+            pointed.update(calls)
+        elif ordinal in starts:
+            calls = None
+        if calls is None and text.strip() and not run.marks.unpainted:
             raise _Failed(CHARS)
-        char_call.append(call)
-    return _Facts(first, plain, char_call)
+        char_calls.append(calls)
+    # every text call that paints ink on the page is a glyph some character is of
+    if any(
+        device.kinds[c] == _TEXT and not device.nested[c] and c not in pointed and c not in blank
+        for c in range(total)
+    ):
+        raise _Failed(CHARS)
+    return _Facts(first, plain, char_calls)
 
 
 # ---------------------------------------------------------------------------- the owners
@@ -1313,42 +1389,54 @@ def _tree_owners(run: _Run, tree: _Tree) -> list[int]:
 
 
 def _check_reported(run: _Run, owners: list[int]) -> None:
-    """Every sequence that paints resolves to an element MuPDF reported (`-3` is one it did
-    not: the file's tree and the page's drawing disagree about which elements there are).
-    MuPDF's own account of which element a call is in is not used: it reports an element
-    lazily, so the text a sequence ends with is in the element before it."""
-    for call, paint in enumerate(run.paint_of):
-        if run.device.nested[call] or paint < 0:
-            continue
-        seq = run.marks.seqs_of[paint]
-        if seq >= 0 and owners[seq] == -3:
-            raise _Failed(MCID)
+    """Every sequence that paints resolves to an element the file's tree has (`-3` is a sequence
+    whose element the `ParentTree` gives and whose `/P` links lead nowhere). MuPDF's own account
+    of which element a call is in is not compared with it: MuPDF reports an element lazily, so
+    the text a sequence ends with is in the element before it."""
+    for paint in run.paint_of:
+        if paint >= 0:
+            seq = run.marks.seqs_of[paint]
+            if seq >= 0 and owners[seq] == -3:
+                raise _Failed(MCID)
+
+
+# Owners that are no element: what is painted outside every sequence (or by one that resolves to
+# no element, or by an annotation), inside `/Artifact`, and while a soft mask is drawn.
+_UNMARKED, _ARTIFACT, _MASKED = -1, -2, -4
 
 
 def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
+    if run.device.nested[call]:
+        return _MASKED
     paint = run.paint_of[call]
     seq = run.marks.seqs_of[paint] if paint >= 0 else -1
-    return owners[seq] if seq >= 0 else -1
+    return owners[seq] if seq >= 0 else _UNMARKED
 
 
-def _collect(
-    run: _Run, facts: _Facts, owner: Any
-) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
-    """The drawings and the characters by owner, where `owner(call)` names it."""
+def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
+    """The drawings and the characters by owner, where `owner(call)` names it. Raises
+    `_Failed(CHARS)` for a character that calls of different owners may have painted: the page
+    cannot say whose it is."""
     paths: dict[int, list[int]] = {}
     chars: dict[int, list[int]] = {}
     for index, call in enumerate(facts.drawing_call):
         paths.setdefault(owner(call), []).append(index)
-    for ordinal, call in enumerate(facts.char_call):
-        if call is not None:
-            chars.setdefault(owner(call), []).append(ordinal)
+    for ordinal, calls in enumerate(facts.char_calls):
+        if calls is not None:
+            owners = {owner(call) for call in calls}
+            if len(owners) != 1:
+                raise _Failed(CHARS)
+            chars.setdefault(owners.pop(), []).append(ordinal)
     return paths, chars
 
 
-def _outside(paths: dict[int, list[int]], chars: dict[int, list[int]]) -> tuple[Group, Group]:
-    artifact = Group(ARTIFACT, tuple(paths.get(-2, ())), tuple(chars.get(-2, ())))
-    unmarked = Group(UNMARKED, tuple(paths.get(-1, ())), tuple(chars.get(-1, ())))
-    return artifact, unmarked
+def _outside(
+    paths: dict[int, list[int]], chars: dict[int, list[int]]
+) -> tuple[Group, Group, Group]:
+    def group(evidence: str, owner: int) -> Group:
+        return Group(evidence, tuple(paths.get(owner, ())), tuple(chars.get(owner, ())))
+
+    return group(ARTIFACT, _ARTIFACT), group(UNMARKED, _UNMARKED), group(MASKED, _MASKED)
 
 
 def _tree_statement(
@@ -1368,7 +1456,7 @@ def _tree_statement(
         if element is None or (number and reached.setdefault(number, chain) != chain):
             raise _Failed(TREE_MISMATCH)
     _check_reported(run, owners)
-    paths, chars = _collect(run, facts, lambda call: _owner_of_call(run, owners, call))
+    paths, chars = _collect(facts, lambda call: _owner_of_call(run, owners, call))
     order = sorted(range(len(chains)), key=lambda n: tuple(i for _, i in chains[n]))
     rank = {node: r for r, node in enumerate(order)}
     groups: list[Group] = []
@@ -1388,8 +1476,8 @@ def _tree_statement(
                 figure=tree.figure_of(element, page) if element is not None else None,
             )
         )
-    artifact, unmarked = _outside(paths, chars)
-    return Statement(TREE, "", tuple(groups), tuple(facts.plain), figs, artifact, unmarked)
+    artifact, unmarked, masked = _outside(paths, chars)
+    return Statement(TREE, "", tuple(groups), tuple(facts.plain), figs, artifact, unmarked, masked)
 
 
 def _marked_statement(
@@ -1409,16 +1497,19 @@ def _marked_statement(
             kind.append(len(own))
             own.append(len(kind) - 1)
     resolved: list[int] = []
+    above: list[int] = []  # per sequence: the nearest sequence around it that is a group
+    levels: list[int] = []  # per sequence: how many groups are around it
     for s, seq in enumerate(marks.seqs):
         inner = resolved[seq.parent] if seq.parent >= 0 else -1
         resolved.append(kind[s] if kind[s] != -1 else inner)
-    paths, chars = _collect(run, facts, lambda call: _marked_owner(run, resolved, call))
+        up = seq.parent if seq.parent < 0 or kind[seq.parent] >= 0 else above[seq.parent]
+        above.append(up)
+        levels.append(levels[up] + 1 if up >= 0 else 0)
+    paths, chars = _collect(facts, lambda call: _marked_owner(run, resolved, call))
     held = {g for g in (*paths, *chars) if g >= 0}
-    for g in list(held):  # the ancestors of a group that holds something are groups too
-        s = own[g]
-        while (s := marks.seqs[s].parent) >= 0:
-            if kind[s] >= 0:
-                held.add(kind[s])
+    for s in range(len(marks.seqs) - 1, -1, -1):  # a group that holds something: so do those above
+        if kind[s] in held and above[s] >= 0:
+            held.add(kind[above[s]])
     if not held:
         return None
     order = sorted(held)
@@ -1427,14 +1518,7 @@ def _marked_statement(
     for g in order:
         s = own[g]
         seq = marks.seqs[s]
-        up = seq.parent
-        while up >= 0 and kind[up] < 0:
-            up = marks.seqs[up].parent
-        depth, walker = 0, up
-        while walker >= 0:
-            if kind[walker] >= 0:
-                depth += 1
-            walker = marks.seqs[walker].parent
+        up = above[s]
         standard = seq.tag if mupdf.fz_structure_from_string(seq.tag) >= 0 else ""
         figure = Figure(0, seq.alt, None, None) if seq.tag == "Figure" else None
         groups.append(
@@ -1444,20 +1528,24 @@ def _marked_statement(
                 tuple(chars.get(g, ())),
                 role=seq.tag,
                 standard=standard,
-                depth=depth,
+                depth=levels[s],
                 parent=index.get(kind[up], -1) if up >= 0 else -1,
                 reading=index[g],
                 figure=figure,
             )
         )
-    artifact, unmarked = _outside(paths, chars)
-    return Statement(MARKED, why, tuple(groups), tuple(facts.plain), figs, artifact, unmarked)
+    artifact, unmarked, masked = _outside(paths, chars)
+    return Statement(
+        MARKED, why, tuple(groups), tuple(facts.plain), figs, artifact, unmarked, masked
+    )
 
 
 def _marked_owner(run: _Run, resolved: list[int], call: int) -> int:
+    if run.device.nested[call]:
+        return _MASKED
     paint = run.paint_of[call]
     seq = run.marks.seqs_of[paint] if paint >= 0 else -1
-    return resolved[seq] if seq >= 0 else -1
+    return resolved[seq] if seq >= 0 else _UNMARKED
 
 
 # ----------------------------------------------------------------------------- order level
@@ -1514,12 +1602,47 @@ def _read_order(
 # ----------------------------------------------------------------------------------- reading
 
 
-def _has_marks(page: pymupdf.Page) -> bool:
-    """Whether the page's own content stream holds a marked-content operator."""
+def _has_marks(page: pymupdf.Page, tree: _Tree) -> bool:
+    """Whether the page's content, or a form it draws, holds a marked-content operator."""
     with contextlib.suppress(Exception):
-        data = page.read_contents()
-        return b"BDC" in data or b"BMC" in data
+        doc = mupdf.pdf_document_from_fz_document(cast("pymupdf.Document", page.parent).this)
+        pdf_page = mupdf.pdf_page_from_fz_page(page.this)
+        probe = _Marks(doc, tree, _page_key(pdf_page), lite=True, probe=True)
+        resources = mupdf.pdf_page_resources(pdf_page)
+        probe.resources.append(resources)
+        try:
+            contents = mupdf.pdf_dict_get(pdf_page.obj(), mupdf.PDF_ENUM_NAME_Contents)
+            mupdf.pdf_process_contents(  # ty: ignore[missing-argument]
+                probe, doc, resources, contents, probe.cookie
+            )
+        except Exception:
+            if not probe.over:  # a stop is how the probe ends
+                raise
+        finally:
+            mupdf.pdf_close_processor(probe)
+            tree.charge(probe.ops)
+        return probe.found
     return False
+
+
+def _unreached(run: _Run) -> str:
+    """Why a file with a tree has no element for the page's painting: MuPDF reported none.
+    `NO_MARKS`: the page paints nothing inside a sequence that names an element. `NO_KEY`: it
+    does, where no `ParentTree` key is stated (a page, or a form, with no `/StructParents`).
+    `UNRESOLVED`: it does under a key, and the number tree gives that key no element."""
+    marks = run.marks
+    tagged: list[bool] = []  # per sequence: it, or one around it, has an MCID (no artifact)
+    for seq in marks.seqs:
+        own = seq.mcid >= 0 and seq.tag != "Artifact"
+        tagged.append(own or (seq.parent >= 0 and tagged[seq.parent] and seq.tag != "Artifact"))
+    keys = {
+        marks.seqs[s].key
+        for s in {marks.seqs_of[p] for p in run.paint_of if p >= 0 and marks.seqs_of[p] >= 0}
+        if tagged[s]
+    }
+    if not keys:
+        return NO_MARKS
+    return UNRESOLVED if any(key >= 0 for key in keys) else NO_KEY
 
 
 def _statement(
@@ -1533,13 +1656,11 @@ def _statement(
             try:
                 return _tree_statement(page, run, tree, facts, figs)
             except _Failed as failure:
-                if failure.why not in (STACK, TREE_MISMATCH, MCID):
+                if failure.why not in (STACK, TREE_MISMATCH, MCID, CHARS):
                     raise
                 why = failure.why
-        elif run.marks.keys[0] >= 0 or any(
-            s.mcid >= 0 and s.tag != "Artifact" for s in run.marks.seqs
-        ):
-            why = UNRESOLVED
+        else:
+            why = _unreached(run)
     marked = _marked_statement(run, facts, why, figs)
     if marked is None:
         raise _Failed(why)
@@ -1568,7 +1689,7 @@ def _read(page: pymupdf.Page) -> Statement:
     tree.charge(len(drawings))
     why = NO_TREE
     tags: tuple[Figure, ...] = ()
-    if tree.root is not None or _has_marks(page):
+    if tree.root is not None or _has_marks(page, tree):
         try:
             run = _scan(page, tree, lite=False)
             if tree.root is not None:
