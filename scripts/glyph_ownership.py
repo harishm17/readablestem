@@ -36,8 +36,8 @@ from layout_identity import label, repository_pdfs
 LISTED = 40  # unknown glyphs listed per file, at most
 
 
-def check(path: str) -> dict[str, Any]:
-    """The accounting of one PDF's glyphs, as plain data."""
+def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
+    """The accounting of one PDF's glyphs, as plain data (`pages`: 0-based, all by default)."""
     import pymupdf
 
     from readablestem.pipeline import layout
@@ -45,7 +45,7 @@ def check(path: str) -> dict[str, Any]:
 
     data = Path(path).read_bytes()
     try:
-        result = layout.analyze(data)
+        result = layout.analyze(data, pages=pages)
     except layout.LayoutError as exc:
         return {"error": exc.code}
     holders: dict[int, dict[int, list[str]]] = defaultdict(lambda: defaultdict(list))
