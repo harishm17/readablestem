@@ -33,10 +33,6 @@ _NAME = re.compile(r"(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 
 # Letters the tokenizer accepts, unlikely in a document: a prefix and the index in letters.
 _PREFIX = "zqnmz"
-# `\Pr` is TeX's probability function. `\operatorname{Pr}` is a name (the Prandtl number), so it is
-# written as its two upright letters, which no reader takes for the probability (`mathml_shape`
-# does not join them either).
-PLAIN_NAMES = frozenset({"Pr"})
 
 
 def _braced(latex: str, start: int) -> int | None:
@@ -91,11 +87,8 @@ def mark_names(latex: str) -> tuple[str, list[str]]:
             name = _name_of(argument)
             if name is not None:
                 star = "*" if "*" in match.group(0) or "withlimits" in match.group(0) else ""
-                if name in PLAIN_NAMES:
-                    parts.append(f"{{\\mathrm{{{name}}}}}")
-                else:
-                    parts.append(f"\\operatorname{star}{{{_PREFIX}{_letters(len(names))}}}")
-                    names.append(name)
+                parts.append(f"\\operatorname{star}{{{_PREFIX}{_letters(len(names))}}}")
+                names.append(name)
             elif argument.strip():
                 parts.append(f"{{\\mathrm{{{walk(argument)}}}}}")
             pos = end + 1

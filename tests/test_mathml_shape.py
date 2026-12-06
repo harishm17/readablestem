@@ -126,10 +126,13 @@ def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
     assert "times" not in speech(latex)
 
 
-def test_a_font_marks_nothing_and_operatorname_pr_is_not_the_probability() -> None:
+def test_a_font_marks_nothing_and_upright_pr_is_the_probability() -> None:
     # a font command marks nothing: its letters stay letters (TeX does not say they are a name)
     assert "d x" in speech(r"\mathrm{dx}") and "bold x" in speech(r"\mathbf{LUx}")
-    assert "probability" in speech(r"\Pr[A]") and "probability" not in speech(r"\operatorname{Pr}")
+    # upright `Pr` is the probability however it is written; an italic `Pr` stays two letters
+    for latex in (r"\Pr[A]", r"\operatorname{Pr}[A]", r"\mathrm{Pr}[A]", r"\mathrm{Pr}(A\mid B)"):
+        assert speech(latex).startswith("probability open"), latex
+    assert [n.text for n in _nodes(convert(r"\operatorname{Pr}[A]"), "mi")] == ["Pr", "A"]
 
 
 def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_page() -> None:

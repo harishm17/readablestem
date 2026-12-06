@@ -82,7 +82,7 @@ elsewhere.
 - `latex`: the formula as LaTeX in math mode (no `$`, no environment wrappers), symbol by
   symbol as printed. Use `\text{...}` for words, labels and units. A name of several letters
   set upright, bold or sans-serif that is not one of TeX's own function commands (`\sin`,
-  `\det`, `\max`, `\Pr`, ...) is `\operatorname{...}`, as in `\operatorname{rank}(A)`, so that
+  `\det`, `\max`, ...) is `\operatorname{...}`, as in `\operatorname{rank}(A)`, so that
   a screen reader says it as one word. Letters set in italic are separate letters unless the
   page plainly writes a word, and so are a differential `dx`, an index pair and a chemical
   formula, which is written `\ce{...}`. Use `\frac` for fractions, `\mathbf{}` for bold

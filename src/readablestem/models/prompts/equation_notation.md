@@ -30,7 +30,7 @@ image says.
    words, numbers and units; keep `<`, `>` and `&` outside it, as math:
    `\text{if } x < 5`.
    A name of several letters set upright, bold or sans-serif that is not one of TeX's own
-   function commands (`\sin`, `\det`, `\max`, `\Pr`, ...) is written `\operatorname{...}`,
+   function commands (`\sin`, `\det`, `\max`, ...) is written `\operatorname{...}`,
    as in `\operatorname{rank}(A)`, so that a screen reader says it as one word. Letters set
    in italic are separate letters unless the page plainly writes a word, and so are a
    differential `dx`, an index pair and a chemical formula (see Chemistry below).

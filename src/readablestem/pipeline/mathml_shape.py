@@ -257,11 +257,7 @@ def _join_function_names(parent: ET.Element) -> None:
             out.append(kids[i])
             i += 1
             continue
-        if (
-            word in _FUNCTION_NAMES
-            and word != "Pr"
-            and (upright or (word.islower() and len(word) >= 3))
-        ):
+        if word in _FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3)):
             first = kids[i]
             name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + "mi")
             name.text = word
