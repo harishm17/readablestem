@@ -13,6 +13,21 @@ the name back (`restore_names`). A name is the argument with its spacing command
 letters, digits and hyphens stay (`SHA-256`, `NFA-to-GNFA`). An argument that is not a name
 (`\operatorname{log_2}`, with a script in it) is set as upright maths, so no empty token is ever
 written. The weight is dropped, as it is for a name the reading marks (`docs/mathml-alttext.md`).
+
+What the pass reads as a command is what the library reads as one:
+
+- `\operatorname` after an even run of backslashes only (`\\operatorname` is a line break and the
+  letters that follow, as TeX reads it);
+- nothing inside the arguments the library takes as text (`\text`, `\textrm`, `\mbox`, `\hbox`,
+  `\fbox`, `\emph`, `\tag`, `\href`, `\class`, `\style`, `\color` ...), inside `\verb` or in a
+  comment: a word there stays what the reader wrote;
+- a placeholder is put back only into the `mo` the library writes for `\operatorname`.
+
+The placeholder is `qzxjkvwq` and the number of the name in letters. It is a run of consonants no
+English word, notation or abbreviation holds, so a reading does not write it by chance; and a
+collision cannot pass unseen: the pass raises `NamesLostError` (`LatexConversionError` in the
+writer) unless every name marked came back exactly once and no placeholder is left anywhere in the
+output, so a placeholder never reaches a reader.
 """
 
 from __future__ import annotations
@@ -20,8 +35,18 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 
-# `\operatorname`, `\operatorname*` and `\operatornamewithlimits`, then the braced argument.
-_COMMAND = re.compile(r"\\operatorname(?:withlimits|\*)?(?![A-Za-z])\s*\{")
+_SCAN = re.compile(
+    r"""
+    (?P<comment>%[^\n]*)
+  | (?P<verb>\\verb(?P<delim>[^A-Za-z\s*]).*?(?P=delim))
+  | (?P<escaped>\\[^A-Za-z])
+  | (?P<text>\\(?:class|clap|color|emph|fbox|hbox|href|llap|mbox|rlap|style|tag\*?
+        |text(?:bf|color|it|md|normal|rm|sf|tt|up)?|underbar)(?![A-Za-z])\s*\{)
+  | (?P<name>\\operatorname(?:withlimits|\*)?(?![A-Za-z])\s*\{)
+  | (?P<word>\\[A-Za-z]+)
+    """,
+    re.VERBOSE | re.DOTALL,
+)
 _SPACING = re.compile(
     r"\\[,;:!> ]|\\(?:quad|qquad|thinspace|medspace|thickspace|enspace)(?![A-Za-z])|~"
 )
@@ -31,8 +56,15 @@ _FONTS = re.compile(
 )
 _NAME = re.compile(r"(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 
-# Letters the tokenizer accepts, unlikely in a document: a prefix and the index in letters.
-_PREFIX = "zqnmz"
+# Letters the tokenizer accepts and nothing else writes: the prefix, then the index in letters.
+_PREFIX = "qzxjkvwq"
+_PLACEHOLDER = re.compile(f"{_PREFIX}([a-z]+)")
+_IN_TEXT = re.compile(f"(<mo(?:\\s[^>]*)?>){_PREFIX}([a-z]+)(</mo>)")
+
+
+class NamesLostError(ValueError):
+    """A name marked before the conversion did not come back exactly once, or a placeholder is
+    left in the output. The message never contains the input."""
 
 
 def _braced(latex: str, start: int) -> int | None:
@@ -69,67 +101,92 @@ def _letters(index: int) -> str:
     return out
 
 
-def mark_names(latex: str) -> tuple[str, list[str]]:
-    r"""`latex` with each `\operatorname` argument that spells a name replaced by a placeholder
-    the tokenizer takes, and the names in order. Other arguments become `\mathrm{...}`; an
-    empty one is dropped."""
-    names: list[str] = []
-
-    def walk(text: str) -> str:
-        parts: list[str] = []
-        pos = 0
-        while (match := _COMMAND.search(text, pos)) is not None:
-            end = _braced(text, match.end())
-            if end is None:
-                break
-            argument = text[match.end() : end]
-            parts.append(text[pos : match.start()])
-            name = _name_of(argument)
-            if name is not None:
-                star = "*" if "*" in match.group(0) or "withlimits" in match.group(0) else ""
-                parts.append(f"\\operatorname{star}{{{_PREFIX}{_letters(len(names))}}}")
-                names.append(name)
-            elif argument.strip():
-                parts.append(f"{{\\mathrm{{{walk(argument)}}}}}")
-            pos = end + 1
-        parts.append(text[pos:])
-        return "".join(parts)
-
-    return walk(latex), names
-
-
-def restore_names(root: ET.Element, names: list[str]) -> None:
-    """Put the names back into the placeholder tokens of a converted tree, in place."""
-    if not names:
-        return
-    for elem in root.iter():
-        text = elem.text or ""
-        if not text.startswith(_PREFIX) or len(elem):
-            continue
-        index = _index(text[len(_PREFIX) :])
-        if index is None or index >= len(names):
-            continue
-        elem.text = names[index]
-
-
-def _index(letters: str) -> int | None:
-    if not letters.isalpha() or not letters.islower() or not letters.isascii():
-        return None
+def _index(letters: str) -> int:
     value = 0
     for ch in letters:
         value = value * 26 + (ord(ch) - ord("a") + 1)
     return value - 1
 
 
+def mark_names(latex: str) -> tuple[str, list[str]]:
+    r"""`latex` with each `\operatorname` argument that spells a name replaced by a placeholder
+    the tokenizer takes, and the names in order. Other arguments become `\mathrm{...}`; an
+    empty one is dropped. Text arguments, `\verb` and comments are left as they are."""
+    names: list[str] = []
+
+    def walk(text: str) -> str:
+        parts: list[str] = []
+        pos = cursor = 0
+        while (match := _SCAN.search(text, cursor)) is not None:
+            if match.group("text") is None and match.group("name") is None:
+                cursor = match.end()  # a comment, `\verb`, an escape or another command
+                continue
+            end = _braced(text, match.end())
+            if end is None:
+                break
+            cursor = end + 1
+            if match.group("text") is not None:
+                continue  # the library takes this argument as text: not read here
+            argument = text[match.end() : end]
+            parts.append(text[pos : match.start()])
+            pos = cursor
+            name = _name_of(argument)
+            if name is not None:
+                command = match.group("name")
+                star = "*" if "*" in command or "withlimits" in command else ""
+                parts.append(f"\\operatorname{star}{{{_PREFIX}{_letters(len(names))}}}")
+                names.append(name)
+            elif argument.strip():
+                parts.append(f"{{\\mathrm{{{walk(argument)}}}}}")
+        parts.append(text[pos:])
+        return "".join(parts)
+
+    return walk(latex), names
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def restore_names(root: ET.Element, names: list[str]) -> None:
+    """Put the names back into the placeholder tokens of a converted tree, in place. Raises
+    `NamesLostError` unless each name came back once into an `mo` and no placeholder is left."""
+    if not names:
+        _no_placeholder_left(root)
+        return
+    seen: list[int] = []
+    for elem in root.iter():
+        match = _PLACEHOLDER.fullmatch(elem.text or "")
+        if match is None or _local(str(elem.tag)) != "mo" or len(elem):
+            continue
+        index = _index(match.group(1))
+        if index < len(names):
+            seen.append(index)
+            elem.text = names[index]
+    if sorted(seen) != list(range(len(names))):
+        raise NamesLostError("a marked name was not written back")
+    _no_placeholder_left(root)
+
+
+def _no_placeholder_left(root: ET.Element) -> None:
+    for elem in root.iter():
+        if _PREFIX in (elem.text or "") + (elem.tail or "") + "".join(elem.attrib.values()):
+            raise NamesLostError("a placeholder is left in the output")
+
+
 def restore_names_in_text(mathml: str, names: list[str]) -> str:
     """The same for converted MathML that is still text (the scorers' converter). A name is
     letters, digits and hyphens, so it needs no escaping."""
-    if not names:
-        return mathml
-    pattern = re.compile(f">{_PREFIX}([a-z]+)<")
+    seen: list[int] = []
 
     def put(match: re.Match[str]) -> str:
-        index = _index(match.group(1))
-        return f">{names[index]}<" if index is not None and index < len(names) else match.group(0)
+        index = _index(match.group(2))
+        if index >= len(names):
+            return match.group(0)
+        seen.append(index)
+        return f"{match.group(1)}{names[index]}{match.group(3)}"
 
-    return pattern.sub(put, mathml)
+    restored = _IN_TEXT.sub(put, mathml)
+    if sorted(seen) != list(range(len(names))) or _PREFIX in restored:
+        raise NamesLostError("a marked name was not written back")
+    return restored

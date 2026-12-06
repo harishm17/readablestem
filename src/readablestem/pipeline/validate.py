@@ -67,7 +67,7 @@ from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.mathml_shape import normal_form, shape_general
-from readablestem.pipeline.operator_names import mark_names, restore_names
+from readablestem.pipeline.operator_names import NamesLostError, mark_names, restore_names
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -415,22 +415,22 @@ _ALIGN_BEGIN = re.compile(r"\\begin\s*\{\s*(aligned|align\*?|split|gathered)\s*\
 
 
 # Standard operator names that latex2mathml does not know and would copy through as `\\name`.
-_OPERATOR_NAMES = re.compile(r"\\(arg)(?![A-Za-z])")
+_OPERATOR_NAMES = re.compile(r"(?<!\\)((?:\\\\)*)\\(arg)(?![A-Za-z])")
 
 
 def _rewrite_operator_names(latex: str) -> str:
     r"""`\arg` -> `\operatorname{arg}` (the converter has no `\arg`)."""
-    return _OPERATOR_NAMES.sub(r"\\operatorname{\1}", latex)
+    return _OPERATOR_NAMES.sub(r"\1\\operatorname{\2}", latex)
 
 
 # `\textbf{F}` in maths is set as text, which drops the bold that marks a vector. One letter is
 # the vector (`m\textbf{a}`), so it is `\mathbf`; a word stays text.
-_BOLD_LETTER = re.compile(r"\\textbf\s*\{\s*([A-Za-z])\s*\}")
+_BOLD_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\textbf\s*\{\s*([A-Za-z])\s*\}")
 
 
 def _rewrite_bold_letters(latex: str) -> str:
     r"""`\textbf{F}` -> `\mathbf{F}` for one letter."""
-    return _BOLD_LETTER.sub(r"\\mathbf{\1}", latex)
+    return _BOLD_LETTER.sub(r"\1\\mathbf{\2}", latex)
 
 
 def rewrite_alignment_environments(latex: str) -> str:
@@ -574,7 +574,10 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         root = wrapper
     root.set("display", display)
     _unescape_text_specials(root)
-    restore_names(root, names)
+    try:
+        restore_names(root, names)
+    except NamesLostError:  # a name did not come back once, or a placeholder is left
+        raise LatexConversionError("a marked name was not written back") from None
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)

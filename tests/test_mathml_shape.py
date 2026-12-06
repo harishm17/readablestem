@@ -11,7 +11,7 @@ import pytest
 
 from readablestem.pipeline.chem import ce_to_latex
 from readablestem.pipeline.speech import mathml_to_speech
-from readablestem.pipeline.validate import check_mathml, safe_latex_to_mathml
+from readablestem.pipeline.validate import LatexConversionError, check_mathml, safe_latex_to_mathml
 
 RING = "∘"
 DEGREE = "°"
@@ -113,6 +113,8 @@ def test_a_function_name_is_one_token_and_is_spoken_as_the_function() -> None:
         (r"\operatorname{\mathbf{rref}}(A)", "rref"),  # a font inside, or round, the name
         (r"\mathbf{\operatorname{rref}}(A)", "rref"),
         (r"\boldsymbol{\operatorname{rref}}(A)", "rref"),
+        (r"\\\operatorname{rank}A", "rank"),  # an odd run of backslashes ends in the command
+        (r"\text{zqnmza} + \operatorname{Cov}(X)", "Cov"),  # a word in text stays as written
     ],
 )
 def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
@@ -124,6 +126,33 @@ def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
     assert not [c for c in check_mathml(mathml) if not c.passed]  # no empty token is left
     assert f" {word}" in f" {speech(latex)}" and " ".join(word) not in speech(latex)
     assert "times" not in speech(latex)
+
+
+@pytest.mark.parametrize(
+    ("latex", "left_alone"),
+    [
+        (r"\\operatorname{rank}", "operatorname"),  # `\\` is a line break, not the command
+        (r"\text{zqnmza} + \operatorname{Cov}(X)", "zqnmza"),
+        (r"\verb|\operatorname{x}| + \operatorname{tr}A", r"\operatorname{x}"),
+        (r"\text{use \operatorname{rank}} A", r"\operatorname{rank"),  # text ends at the first `}`
+    ],
+)
+def test_the_name_pass_reads_a_command_only_where_the_converter_does(
+    latex: str, left_alone: str
+) -> None:
+    out = convert(latex)
+    assert left_alone in "".join(tokens(out)) or left_alone in " ".join(tokens(out))
+    assert "qzxjkvwq" not in out  # no placeholder ever reaches a reader
+
+
+@pytest.mark.parametrize(
+    "latex", [r"\text{qzxjkvwqa} + \operatorname{Cov}(X)", r"\operatorname{qzxjkvwqa}"]
+)
+def test_a_placeholder_that_cannot_be_told_from_the_input_is_an_error_not_a_reading(
+    latex: str,
+) -> None:
+    with pytest.raises(LatexConversionError, match="not written back"):
+        convert(latex)
 
 
 def test_a_font_marks_nothing_and_upright_pr_is_the_probability() -> None:
