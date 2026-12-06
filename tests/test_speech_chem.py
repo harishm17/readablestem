@@ -196,6 +196,8 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         (r"2^{3+}", "2 to the power 3 plus"),
         (r"5\ \mathrm{m/s}", "5 meters per second"),
         (r"a \to b", "a right arrow b"),
+        # an author's space ends a formula: the letter before it is not part of `HCl`
+        (r"0.1\,\mathrm{M}\ \mathrm{HCl}", "0.1 cap M H C l"),
         # a mass number before a letter with a script is no nuclide, a count no formula
         (
             r"{}^{2}\mathrm{B}_{2}[(xy)]\rightarrow{}^{2}\mathrm{E}[(xz,yz)]",

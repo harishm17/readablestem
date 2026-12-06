@@ -52,7 +52,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
-from readablestem.eval.equations import APPLIED
+from readablestem.eval.equations import APPLIED, SPACED
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
 from readablestem.pipeline.speech_units import unit_words
 
@@ -523,9 +523,9 @@ def _letter_run(kids: list[ET.Element], i: int) -> str:
     if not symbol(kids[i]):
         return ""
     start, end = i, i + 1
-    while start > 0 and symbol(kids[start - 1]):
-        start -= 1
-    while end < len(kids) and symbol(kids[end]):
+    while start > 0 and symbol(kids[start - 1]) and not kids[start - 1].get(SPACED):
+        start -= 1  # an author's space ends a formula (`\\mathrm{M}\\ \\mathrm{HCl}`)
+    while end < len(kids) and symbol(kids[end]) and not kids[end - 1].get(SPACED):
         end += 1
     return "".join(_text(k) for k in kids[start:end])
 
