@@ -42,7 +42,8 @@ NOT_WHERE: Final = "not_where"
 # The one rule of what is prose (`is_prose`). Measured on the 15 stored boxes, 2026-12-05: what
 # the main model called plain words had letters in runs of two or more (or was one letter or
 # word alone) and no symbols; what it called a drawing's labels or a relation had a scatter of
-# single letters, no letters at all, or a third of its characters were symbols.
+# single letters, no letters at all, or a third of its characters were symbols. Words that are
+# each one character (spaced single letters or symbols) are labels: no prose has that shape.
 PROSE_MIN_WORD_LETTERS: Final = 0.6  # of its letters, in word-like runs (two or more in a row)
 PROSE_MAX_SYMBOLS: Final = 0.2  # of its characters
 PROSE_MIN_LINE: Final = 6  # characters per merged line, from three merged lines on
@@ -105,12 +106,16 @@ def _symbol(char: str) -> bool:
 def is_prose(element: Element) -> bool:
     """Are the typed characters under the box prose, words a student can hear as running text?
     Word-like letter runs (most of its letters in runs of two or more; a box of one run, a letter
-    or a word, is one), not mostly symbols, and not a scatter of many short lines layout merged
-    (`N lines merged`: from three on, at least `PROSE_MIN_LINE` characters a line). False for no
-    characters at all. One rule, stated here: `settle` and `to_figure` both ask it."""
-    text = typed_words(element)
-    compact = "".join(text.split())
+    or a word, is one), not mostly symbols, not a row of single letters or symbols set apart by
+    spaces (a drawing's labels: taking the spaces out would make them one word), and not a
+    scatter of many short lines layout merged (`N lines merged`: from three on, at least
+    `PROSE_MIN_LINE` characters a line). False for no characters at all. One rule, stated here:
+    `settle` and `to_figure` both ask it."""
+    words = typed_words(element).split()
+    compact = "".join(words)
     if not compact:
+        return False
+    if len(words) >= 2 and all(len(w) == 1 for w in words):
         return False
     runs: list[int] = []
     run = 0

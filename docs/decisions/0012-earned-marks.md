@@ -33,7 +33,7 @@
    stated once in that module): typed characters that are prose (word-like letter runs, lines of
    ordinary length, not mostly symbols) become text, through `pipeline/not_equation.to_text`,
    the one function the reviewer action also calls. A display box with no characters, or with
-   characters that are not prose (a drawing's labels, a scatter of letters), goes to the figure
+   characters that are not prose (a drawing's labels, spaced single letters such as `A B C D E`, a scatter of letters), goes to the figure
    step, described by the main model with its characters in reach. Neither is a decision. A box
    that can be neither (a table's cell, a box inside a line with no prose, a mark gone from its
    line, a block of an image page) keeps its decision.
