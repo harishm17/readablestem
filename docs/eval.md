@@ -697,8 +697,7 @@ those `UNGUARDED_SETTINGS` names with a reason (the model ids, which `models` re
 colors and the spoken reading in the output page; which file kinds the upload takes in; sharing
 and packaging), so a setting added to the profile is guarded from the start; and the module
 constants of `GUARDED_CONSTANTS`: the confidence bars and rules that accept, review or escalate
-an answer (`equation_step.SKIP_ESCALATION_FROM`, `ACCEPT_SINGLE_READING`, `figure_step`,
-`heading_step.ACCEPT_AT`, `flag_policy.THRESHOLD`), and what a request holds (output room,
+an answer (`equation_step.SKIP_ESCALATION_FROM`, `figure_step`, `heading_step.ACCEPT_AT`), and what a request holds (output room,
 effort, the crop's padding and resolution, the text sent with it). Not in it: where a line or a
 table sits on the page, language and outline rules, parser safety limits, spend, retries,
 timeouts, and a number written inside a function; those are what the pipeline version and the

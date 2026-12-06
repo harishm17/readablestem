@@ -32,7 +32,7 @@ reasons and the open risks are at the end.
 | Output: notice, "Show the original page", about note, rejected text as a picture | `pipeline/assemble.py` |
 | Review of the text of an image page; upload of scans; job outcome | `web/review.py`, `web/routes/review.py`, `web/routes/split.py`, templates, `web/pdf_probe.py`, `web/uploads.py`, `web/worker.py` |
 | The upload option (per document): the checkbox, the probe's count of scanned and handwritten pages, `Job.image_pages` (migration `c4e7a2b9d150`), the job's spend allowance, large files in parts | `web/templates/app.html`, `web/routes/jobs.py`, `web/routes/parts.py`, `web/pdf_probe.py`, `web/uploads.py`, `pipeline/page_type.py` (`image_page_count`), `web/intake.py`, `web/pending.py`, `web/worker.py` (`job_caps`), `web/notation.py` (`conversion_options`), `ops/limits.py` |
-| Settings | `FEATURE_IMAGE_PAGES` (the offer), `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE`, `IMAGE_PAGES_MAX_USD_PER_JOB`, `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CROPS`, `IMAGE_PAGES_VECTOR_CHECKS`, `IMAGE_PAGES_SECOND_READING`, `IMAGE_PAGES_ACCEPT_AGREED`; `VisionRequest.timeout_s` |
+| Settings | `FEATURE_IMAGE_PAGES` (the offer), `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE`, `IMAGE_PAGES_MAX_USD_PER_JOB`, `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CROPS`, `IMAGE_PAGES_VECTOR_CHECKS`, `IMAGE_PAGES_SECOND_READING`; `VisionRequest.timeout_s` |
 | Eval: scans, prose word error rate, image page numbers | `eval/scan.py`, `eval/scan_media.py`, `eval/prose_wer.py`, `eval/image_pages.py`; `eval pipeline --scanned [--scan-seed]` |
 | Held-out check | `data/image-pages/PREREGISTRATION-HELDOUT-SCANS.md` (+ `.sha256`), `scripts/realworld_scanned.py` |
 | Dev scripts | `scripts/image_pages_probe.py` (read pages live, or a picture), `scripts/image_pages_table.py` (reports side by side) |
@@ -399,7 +399,7 @@ not make.
 a paragraph or list item that holds one formula and no words is a display equation (marker as its
 number), the stretches of ink the first reading left out are read from a picture of just that part
 (`IMAGE_PAGES_RECOVER_OMISSIONS`), a second reading of `medium` lines with a formula exists but is
-off (`IMAGE_PAGES_SECOND_READING`, `IMAGE_PAGES_ACCEPT_AGREED`), and the prompt (`image_page-7a9e3a80`)
+off (`IMAGE_PAGES_SECOND_READING`; the acceptance setting `IMAGE_PAGES_ACCEPT_AGREED` was removed 2026-12-05), and the prompt (`image_page-7a9e3a80`)
 says display lines are equations, plain letters stay plain, every drawn mark is copied and a bar
 over symbols is `\overline`. This checks that it did not lose anything on the typed scans: the six
 development documents above (36 pages), the same synthetic scans, `claude-opus-5-5` at effort low

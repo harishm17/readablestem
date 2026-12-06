@@ -146,7 +146,7 @@ its image exactly as before.
     reading order, so the stretch is converted (with its own confidence and decision) and no longer
     flagged. A stretch that gives nothing stays flagged. A request only for a page the check flags.
 11. **Second reading of lines with math, off by default** (2026-10-22,
-    `pipeline/image_page_check.py`, `IMAGE_PAGES_SECOND_READING`, `IMAGE_PAGES_ACCEPT_AGREED`). Each
+    `pipeline/image_page_check.py`, `IMAGE_PAGES_SECOND_READING`; `IMAGE_PAGES_ACCEPT_AGREED`, removed 2026-12-05, once let an agreeing block be a note). Each
     `medium` paragraph or list item that holds a formula is cut out and read alone, several lines to a
     request (`image_page_crops` prompt); the verdict (formulas the same by their symbols, words the
     same by their letters, the second reading's own confidence) is a check on the block's fix. With

@@ -12,6 +12,20 @@
   characters it becomes text, without them it goes to the figure step. The reviewer's
   "not an equation" action runs the same function. A verdict the main model could not confirm
   still asks. ADR 0012.
+- A reading that nothing on the list could hold against the file is no longer accepted on a cheap
+  model's word: an equation whose last reading was the cheap model's, with no text layer, page
+  reading or witness to compare, is read by the main model before it is accepted; when the main
+  model cannot be asked it asks a person (`fallback_not_reread`, equations and pictures). Pictures
+  always go to the main model first (tiny ones at low image detail). A "not an equation" box
+  becomes words only when what is under it is prose; a display box with no characters or only a
+  drawing's labels goes to the figure step.
+- A difference between the PDF's letter style and a reading is a note for tables as it is for
+  equations; one against what the instructor stated about a letter (course notation) is its own
+  decision (`course_notation_mismatch`). A reading that differs from the table's own reading asks
+  (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
+  `triage.required(code, kind)`, which refuses a code that is not on the closed list; a test lists
+  the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
+  asks it for a tier changes.
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 

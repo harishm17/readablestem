@@ -1360,8 +1360,8 @@ math font, stay math.
   a sub- or superscript is evidence of math (`(x)ₙ`).
 - **Half a fraction (T2-11).** An equation whose box ends at a thin bar with glyphs on the
   other side of the bar gets the reason `"half a fraction"` (`_flag_half_fractions`). The
-  equation step adds the warning `equation.region: half_fraction`, holds the confidence
-  under the accept bar and never accepts without a decision.
+  equation step adds the warning `equation.region: half_fraction` and never accepts
+  without a decision (a listed reason, `core.triage.REASONS`).
 - **One printed display, one element (`LAYOUT_DISPLAY_GROUPING`, off in code, on in production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump).** Seven patterns cut one printed
   formula into several elements, and each is joined on evidence from the page; anything less
   clear keeps the old behavior.

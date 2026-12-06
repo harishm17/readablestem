@@ -398,7 +398,7 @@ formulas wrong where the line read alone agreed with the page and was sure: two 
 matrix, one a hat read as a tilde.) The display equations'
 existing crop-against-page comparison says the same (fresh: the two readings agree on 37, 7 of them wrong;
 they differ on 17, 12 wrong). So agreed readings cannot be accepted without silent errors, and acceptance
-(`IMAGE_PAGES_ACCEPT_AGREED`) is off: on the fresh set it lifts one block of 139 out of the decisions
+(the setting `IMAGE_PAGES_ACCEPT_AGREED`, removed 2026-12-05) was off: on the fresh set it lifts one block of 139 out of the decisions
 (5.79 to 5.75 a page) and removes no silent wrong equation.
 
 A second reading does not improve accuracy either: on the development part the line readings were
