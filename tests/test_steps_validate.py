@@ -259,6 +259,9 @@ def test_a_token_empty_on_purpose_is_not_an_empty_token(latex):
     A script that carries no base has an empty base, and a cell can be empty. Only a leftover
     empty token fails, and a table with fewer rows than the LaTeX wrote."""
     assert all(c.passed for c in check_mathml(safe_latex_to_mathml(latex), latex))
+    # an empty name is a token on nothing, not an empty base
+    empty_name = safe_latex_to_mathml(r"\operatorname*{}_x f")
+    assert "empty_token" in failed_codes(check_mathml(empty_name))
 
 
 def test_a_table_that_lost_a_row_fails_the_check():
@@ -373,6 +376,7 @@ def test_safe_latex_to_mathml_output_is_always_allowlisted(latex):
         (f"<math {NS}><mfrac><mrow/><mi>b</mi></mfrac></math>", "empty_argument"),
         (f"<math {NS}><msqrt><mrow/></msqrt></math>", "empty_argument"),
         (f"<math {NS}><mrow><mo></mo><mi>a</mi></mrow></math>", "empty_token"),
+        (f"<math {NS}><msub><mo></mo><mi>x</mi></msub></math>", "empty_token"),
         (f"<math {NS}><msup><mi>x</mi><mrow/></msup></math>", "empty_argument"),
         (
             f"<math {NS}><munderover><mo>∑</mo><mi>i</mi><mrow/></munderover></math>",

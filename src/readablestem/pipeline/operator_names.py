@@ -108,25 +108,68 @@ def _index(letters: str) -> int:
     return value - 1
 
 
+def text_spans(latex: str) -> list[tuple[int, int]]:
+    r"""The spans of `latex` the converter reads as text and not as maths, in order: a comment, a
+    `\verb`, and the argument of a text command (`\text`, `\mbox`, `\tag`, `\href` ...: the
+    braces' inside; the command itself is not in it). The one rule for every rewrite of LaTeX
+    commands before the conversion: a word in text stays what the reader wrote."""
+    spans: list[tuple[int, int]] = []
+    cursor = 0
+    while (match := _SCAN.search(latex, cursor)) is not None:
+        if match.group("comment") is not None or match.group("verb") is not None:
+            spans.append((match.start(), match.end()))
+            cursor = match.end()
+        elif match.group("text") is not None:
+            end = _braced(latex, match.end())
+            if end is None:
+                break
+            spans.append((match.end(), end))
+            cursor = end + 1
+        else:
+            cursor = match.end()
+    return spans
+
+
+def _span_end(spans: list[tuple[int, int]], position: int) -> int | None:
+    """Where the span that holds `position` ends, or None."""
+    return next((end for start, end in spans if start <= position < end), None)
+
+
+def sub_outside_text(pattern: re.Pattern[str], repl: str, latex: str) -> str:
+    r"""`pattern.sub(repl, latex)` for the matches that start outside the spans of
+    `text_spans`: `\arg` is rewritten, `\text{\arg}` is not."""
+    spans = text_spans(latex)
+
+    def one(match: re.Match[str]) -> str:
+        return match.group(0) if _span_end(spans, match.start()) is not None else match.expand(repl)
+
+    return pattern.sub(one, latex)
+
+
 def mark_names(latex: str) -> tuple[str, list[str]]:
     r"""`latex` with each `\operatorname` argument that spells a name replaced by a placeholder
     the tokenizer takes, and the names in order. Other arguments become `\mathrm{...}`; an
-    empty one is dropped. Text arguments, `\verb` and comments are left as they are."""
+    empty one is left as written, so the converter leaves an empty token and the check says so
+    (`\operatorname*{}_x f` is not a script on nothing). Text arguments, `\verb` and comments
+    are left as they are."""
     names: list[str] = []
 
     def walk(text: str) -> str:
         parts: list[str] = []
+        spans = text_spans(text)
         pos = cursor = 0
         while (match := _SCAN.search(text, cursor)) is not None:
-            if match.group("text") is None and match.group("name") is None:
-                cursor = match.end()  # a comment, `\verb`, an escape or another command
+            inside = _span_end(spans, match.start())
+            if inside is not None:
+                cursor = inside  # the library reads this as text: not read here
+                continue
+            if match.group("name") is None:
+                cursor = match.end()  # an escape, a text command's `{` or another command
                 continue
             end = _braced(text, match.end())
             if end is None:
                 break
             cursor = end + 1
-            if match.group("text") is not None:
-                continue  # the library takes this argument as text: not read here
             argument = text[match.end() : end]
             parts.append(text[pos : match.start()])
             pos = cursor
@@ -138,6 +181,8 @@ def mark_names(latex: str) -> tuple[str, list[str]]:
                 names.append(name)
             elif argument.strip():
                 parts.append(f"{{\\mathrm{{{walk(argument)}}}}}")
+            else:
+                parts.append(text[match.start() : cursor])
         parts.append(text[pos:])
         return "".join(parts)
 
@@ -148,7 +193,11 @@ def plain_names(latex: str) -> tuple[str, list[str]]:
     r"""`latex` with each `\operatorname` argument that spells a name written `\operatorname{name}`
     (no star, no spacing commands, no fonts), and the names in order: the reading's own idea of
     a name, for a scorer that compares two LaTeX sources. Other arguments are written as
-    `mark_names` writes them."""
+    `mark_names` writes them. A source that holds the placeholder prefix is one the product
+    refuses (`NamesLostError`): no name is read in it and it is returned as it is, so nothing
+    that looks like a placeholder is ever rewritten, and nothing raises."""
+    if _PREFIX in latex:
+        return latex, []
     marked, names = mark_names(latex)
     plain = _MARKED.sub(lambda m: "\\operatorname{" + names[_index(m.group(1))] + "}", marked)
     return plain, names

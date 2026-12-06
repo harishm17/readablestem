@@ -68,7 +68,12 @@ from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.mathml_shape import normal_form, shape_general
-from readablestem.pipeline.operator_names import NamesLostError, mark_names, restore_names
+from readablestem.pipeline.operator_names import (
+    NamesLostError,
+    mark_names,
+    restore_names,
+    sub_outside_text,
+)
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -531,8 +536,8 @@ _OPERATOR_NAMES = re.compile(r"(?<!\\)((?:\\\\)*)\\(arg)(?![A-Za-z])")
 
 
 def _rewrite_operator_names(latex: str) -> str:
-    r"""`\arg` -> `\operatorname{arg}` (the converter has no `\arg`)."""
-    return _OPERATOR_NAMES.sub(r"\1\\operatorname{\2}", latex)
+    r"""`\arg` -> `\operatorname{arg}` (the converter has no `\arg`), outside text."""
+    return sub_outside_text(_OPERATOR_NAMES, r"\1\\operatorname{\2}", latex)
 
 
 # `\textbf{F}` in maths is set as text, which drops the bold that marks a vector. One letter is
@@ -541,8 +546,8 @@ _BOLD_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\textbf\s*\{\s*([A-Za-z])\s*\}")
 
 
 def _rewrite_bold_letters(latex: str) -> str:
-    r"""`\textbf{F}` -> `\mathbf{F}` for one letter."""
-    return _BOLD_LETTER.sub(r"\1\\mathbf{\2}", latex)
+    r"""`\textbf{F}` -> `\mathbf{F}` for one letter, outside text (`\text{\textbf{F}}` stays)."""
+    return sub_outside_text(_BOLD_LETTER, r"\1\\mathbf{\2}", latex)
 
 
 def rewrite_alignment_environments(latex: str) -> str:
@@ -867,12 +872,13 @@ def _is_empty_token(elem: ET.Element, name: str, script_base: bool) -> bool:
     not take leaves behind (`\\operatorname` with an argument it could not read was an empty
     `mo` and the argument as letters). Empty on purpose, so not flagged: a fence or stretchy
     `mo` (the null delimiter of `\\left.` and `\\right.`, as in `\\left\\{ ... \\right.`, which
-    draws nothing); the empty base of a script (`'`, `^2` and `_a` leave `<mi></mi>` where the
-    base would be, as `_has_empty_argument` also allows); a token of no-break spaces (MathML
-    collapses only the ASCII whitespace). `mtext` may hold a space, so it is not checked."""
+    draws nothing); the empty `mi` base of a script (`'`, `^2` and `_a` leave `<mi></mi>` where
+    the base would be, as `_has_empty_argument` also allows; an empty `mo` or `mn` base is not
+    that: `\\operatorname*{}_x f` leaves one); a token of no-break spaces (MathML collapses only
+    the ASCII whitespace). `mtext` may hold a space, so it is not checked."""
     if name not in {"mi", "mn", "mo"} or len(elem) or (elem.text or "").strip(_MATHML_SPACE):
         return False
-    if script_base:
+    if script_base and name == "mi":
         return False
     return not (name == "mo" and "true" in (elem.get("fence"), elem.get("stretchy")))
 

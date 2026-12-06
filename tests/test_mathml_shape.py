@@ -145,6 +145,8 @@ def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
         (r"\text{zqnmza} + \operatorname{Cov}(X)", "zqnmza"),
         (r"\verb|\operatorname{x}| + \operatorname{tr}A", r"\operatorname{x}"),
         (r"\text{use \operatorname{rank}} A", r"\operatorname{rank"),  # text ends at the first `}`
+        (r"\text{\arg} + \arg x", r"\arg"),  # `\arg` and `\textbf{F}` are not rewritten in text
+        (r"\text{\textbf{F}} + m\textbf{a}", r"\textbf{F"),
     ],
 )
 def test_the_name_pass_reads_a_command_only_where_the_converter_does(
