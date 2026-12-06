@@ -83,11 +83,12 @@ Each block has these fields. Fields that do not apply to a block's kind are left
    in the same order.
 3. Bold symbols (vectors) use `\mathbf{...}`; an arrow over a symbol uses `\vec{...}`. Words,
    labels and units use `\text{...}`: `v_\text{avg}`, `5.2\ \text{m/s}`, with `\ ` between a
-   number and its unit. A percent sign is `\%`. A name of several letters that is not one of
-   the standard functions is written `\operatorname{...}`, however it is set on the page
-   (upright, bold or sans-serif), such as `\operatorname{rank}(A)`, so that a screen reader
-   says it as one word. Letters that are separate symbols, such as a product of variables, a
-   pair of indices or a differential `dx`, stay separate letters.
+   number and its unit. A percent sign is `\%`.
+   A name of several letters set upright, bold or sans-serif that is not one of TeX's own
+   function commands (`\sin`, `\det`, `\max`, `\Pr`, ...) is written `\operatorname{...}`,
+   as in `\operatorname{rank}(A)`, so that a screen reader says it as one word. Letters set
+   in italic are separate letters unless the page plainly writes a word, and so are a
+   differential `dx`, an index pair and a chemical formula, which is written `\ce{...}`.
 4. Aligned rows: `\begin{array}{rcl} ... \end{array}`, one row per line, rows separated by
    `\\`, the relation in the middle column. A braced system:
    `\left\{ \begin{array}{l} ... \end{array} \right.`. Do not use `aligned`, `align`, `split`
