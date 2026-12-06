@@ -250,42 +250,101 @@ def test_every_code_the_pipeline_can_emit_is_on_the_closed_list_of_reasons(emitt
             assert any(row.code == code and row.asks for row in triage.REASONS), code
 
 
-def test_every_decision_a_step_opens_is_listed_for_the_kind_it_opens_it_on():
-    # `triage.required(code, kind)` is the one place a step says "required". Where a call names
-    # its kind (`Kind.EQUATION`), the code must be a row that asks for that kind: a code listed
-    # for tables only cannot open a decision on an equation.
-    wrong = []
+# The kind of a decision a step opens is computed (the fix's own, an element's) at these calls
+# of `triage.required` and `triage.add_source`, so the codes they can receive and the kinds they
+# can receive them on are stated here. A call that is not here, or whose code is not here, fails
+# the test below until it is listed.
+COMPUTED_KIND_SITES = {
+    ("source/ltx_reader", "code, fix.kind"): {  # (`needs_decision`, from the source readers)
+        "source_formula_unread": {Kind.TABLE, Kind.HEADING, Kind.FIGURE},
+        "source_table_picture": {Kind.TABLE},
+    },
+    ("pipeline/notices", "TEXT_REASONS[code], element.kind"): {  # (`TEXT_DECISION_KINDS`)
+        "text.rtl_order": {Kind.PARAGRAPH, Kind.LIST_ITEM},
+        "text.option_labels": {Kind.PARAGRAPH, Kind.LIST_ITEM},
+        "text.not_on_page": {Kind.PARAGRAPH, Kind.LIST_ITEM},
+    },
+    ("pipeline/notices", "NOT_ON_PAGE_REASON, element.kind"): {
+        "text.not_on_page": {Kind.PARAGRAPH, Kind.LIST_ITEM}
+    },
+    ("pipeline/notices", "NOT_ON_PAGE_REASON, fix.kind"): {
+        "text.not_on_page": {Kind.PARAGRAPH, Kind.LIST_ITEM}
+    },
+    ("pipeline/table_math", "'differs_from_table_reading', fix.kind"): {
+        "differs_from_table_reading": {Kind.EQUATION}  # (the fix of a table cell's equation)
+    },
+    ("pipeline/decoration", "UNPROVEN, fix.kind"): {"decoration_unproven": {Kind.FIGURE}},
+    # (a kind named at the call, a code imported from `ltx_reader`: not read from this module)
+    ("source/docx_reader", "UNKNOWN_FIGURE_REASON, FIGURE"): {
+        "source_figure_missing": {Kind.FIGURE}
+    },
+}
+
+
+def test_every_decision_a_step_opens_is_a_row_that_asks_for_the_kind_it_opens_it_on():
+    # `triage.required(code, kind)` is the one place a step says "required". Each pair it can be
+    # given must be a row of the closed list that asks (`reason_of`): a code listed for tables
+    # only cannot open a decision on an equation, and a code with no row is no decision a step
+    # may open. A call that names its kind (`Kind.EQUATION`) is read as written; one whose kind
+    # is computed is covered by `COMPUTED_KIND_SITES`.
+    wrong, sites = [], set()
     for name in emitter_modules():
         path = SRC / f"{name}.py"
         module = _Module(ast.parse(path.read_text(encoding="utf-8")))
         for node in ast.walk(module.tree):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
                 continue
-            if node.func.attr != "required" or len(node.args) != 2:
+            if node.func.attr == "required" and len(node.args) == 2:
+                code_arg, kind_arg = node.args
+            elif node.func.attr == "add_source" and len(node.args) == 3:
+                code_arg, kind_arg = node.args[2], ast.parse("fix.kind", mode="eval").body
+            else:
                 continue
-            kind_arg = node.args[1]
-            if not (isinstance(kind_arg, ast.Attribute) and isinstance(kind_arg.value, ast.Name)):
-                continue  # the kind of the fix in hand: checked when it runs
-            if kind_arg.value.id != "Kind":
+            if (
+                isinstance(kind_arg, ast.Attribute)
+                and isinstance(kind_arg.value, ast.Name)
+                and kind_arg.value.id == "Kind"
+            ):
+                codes, _ = module.strings(code_arg, module.scope(node))
+                pairs = [(code, {Kind[kind_arg.attr]}) for code in codes]
+                wrong += [
+                    (name, code, kind.value)
+                    for code, kinds in pairs
+                    for kind in kinds
+                    if triage.reason_of(kind, code) is None
+                    and not code.startswith(triage.NOTHING_MADE_PREFIXES)
+                ]
+                if not codes:
+                    sites.add((name, f"{ast.unparse(code_arg)}, {kind_arg.attr}"))
                 continue
-            kind = Kind[kind_arg.attr]
-            codes, _ = module.strings(node.args[0], module.scope(node))
-            wrong += [
-                (name, code, kind.value)
-                for code in codes
-                if not triage.asks(kind, code) and not code.startswith(triage.NOTHING_MADE_PREFIXES)
-            ]
+            sites.add((name, f"{ast.unparse(code_arg)}, {ast.unparse(kind_arg)}"))
+    wrong += [
+        (name, code, kind.value)
+        for (name, _), received in COMPUTED_KIND_SITES.items()
+        for code, kinds in received.items()
+        for kind in kinds
+        if (row := triage.reason_of(kind, code)) is None or not row.asks
+    ]
     assert not wrong, f"not a decision on the list for that kind: {wrong}"
+    assert sites == set(COMPUTED_KIND_SITES), (
+        "a call of triage.required / add_source whose kind is computed: state the codes and "
+        f"kinds it can receive in COMPUTED_KIND_SITES: {sorted(sites ^ set(COMPUTED_KIND_SITES))}"
+    )
 
 
-def test_a_step_cannot_ask_for_a_code_or_kind_the_list_does_not_have():
+def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_it(caplog):
+    # The list is closed, and a code a step makes up (or a kind it was never listed for) must not
+    # take a job down: the decision is opened, and the error is in the log for a developer.
     assert triage.required("grid_size_differs", Kind.TABLE) == "required"
-    with pytest.raises(ValueError):
-        triage.required("grid_size_differs", Kind.EQUATION)  # a table reason, not an equation one
-    with pytest.raises(ValueError):
-        triage.required("not_a_listed_code", Kind.EQUATION)
-    with pytest.raises(ValueError):
-        triage.required("style_mismatch", Kind.EQUATION)  # a note: it does not ask
+    assert not caplog.records
+    for code, kind in (
+        ("grid_size_differs", Kind.EQUATION),  # a table reason, not an equation one
+        ("not_a_listed_code", Kind.EQUATION),
+        ("style_mismatch", Kind.EQUATION),  # a note: it does not ask
+    ):
+        caplog.clear()
+        assert triage.required(code, kind) == "required"
+        assert [r.levelname for r in caplog.records] == ["ERROR"] and code in caplog.text
 
 
 # --------------------------------------------------------------------------- fallbacks

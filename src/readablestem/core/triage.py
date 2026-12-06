@@ -35,6 +35,7 @@ the fixed words below, so the web app, the ops aggregates and the eval can all u
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -49,6 +50,8 @@ from readablestem.core.types import (
     Review,
     Status,
 )
+
+_log = logging.getLogger(__name__)
 
 # Reason for a required fix with no failed check and no Fix.reason: the model's own
 # confidence stayed below the auto-accept bar.
@@ -410,17 +413,22 @@ def asks_check(kind: Kind, check: Check) -> bool:
 
 def required(code: str, kind: Kind) -> Literal["required"]:
     """The tier of a fix a step makes a decision of for this reason: the one place a step says
-    "required" about a reason. Raises `ValueError` for a code that is not on the list for this
-    kind of fix, or that is a note there: the list is closed, so a step cannot ask a person for
-    a reason nobody has classified (a person's own edit, `web.page_edits`, is no step and sets
-    its tier as a person chose it)."""
+    "required" about a reason. Always "required": a step that asks has a reason to. A pair the
+    list does not hold for this kind (nobody classified it) or holds as a note is a mistake in
+    the code, and it is logged; it still asks, and never raises out of a step or a source reader
+    (a job must not fail for a reason a person can decide). `tests/test_web_review_messages.py`
+    reads every call of this function and fails until each pair it can make is a row that asks
+    (a person's own edit, `web.page_edits`, is no step and sets its tier as a person chose it)."""
     if code.startswith(NOTHING_MADE_PREFIXES):
         return "required"
     row = reason_of(kind, code)
-    if row is None:
-        raise ValueError(f"not on the closed list of reasons for {kind.value}: {code}")
-    if not row.asks:
-        raise ValueError(f"a note for {kind.value}, not a decision: {code}")
+    if row is None or not row.asks:
+        _log.error(
+            "a decision for %s was asked for %r, which the closed list of reasons %s",
+            kind.value,
+            code,
+            "does not hold" if row is None else "holds as a note",
+        )
     return "required"
 
 
