@@ -36,7 +36,8 @@ way. It is idempotent and changes no stored record.
 
 1. A function name is one identifier. A run of single letters that spells a name the speech
    knows (`sin`, `log`, `lim`, `max`) is the same token `\\sin` or `\\max` writes, always an
-   `<mi>`; a name written as an `<mo>` (`\\operatorname`, `\\det`) becomes `<mi>` too. An upright run (`\\mathrm{sin}`) always;
+   `<mi>`; a name written as an `<mo>` (`\\operatorname`, `\\det`) becomes `<mi>` too. An
+   upright run (`\\mathrm{sin}`) always;
    an italic run (`sin x` typed in maths) only for a lower-case name of three letters or
    more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
