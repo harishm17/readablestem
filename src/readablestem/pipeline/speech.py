@@ -69,6 +69,7 @@ from typing import Any
 import defusedxml
 import defusedxml.ElementTree as DET
 
+from readablestem.core.mathchars import is_relation
 from readablestem.core.mathml_intent import (
     ALIGNED_ROWS,
     ALLOWED_INTENTS,
@@ -1081,16 +1082,21 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
 
 def _speak_cases(table: ET.Element) -> list[str] | None:
     """ "cases: case 1: x squared, if x greater than 0; case 2: 0, otherwise; end cases"
-    for a table after an opening brace. A condition gets an "if" only when it states one (a
-    relation or a word) and does not start with its own word ("if", "otherwise"); a cell of
-    plain values is read as written."""
+    for a table after an opening brace. A condition gets an "if" only when it states one
+    (`_states`) and does not start with its own word ("if", "otherwise"); a cell that starts with
+    a relation (`\\in A`) goes on with the value ("x sub 1 is an element of cap A"); any other
+    cell, plain values or text, is read as written."""
     cases = []
     for index, cells in enumerate(_table_cells(table, empty=True), 1):
         spoken = [text for text in _row_words(cells) if text]
         value, condition = spoken[0], " ".join(spoken[1:])
         if condition:
-            stated = not all(_plain_values(cell) for cell in cells[1:])
-            value += (", if " if stated and _case_word(condition) is None else ", ") + condition
+            first = next((c for c in cells[1:] if _filled(c)), None)
+            stated = any(_states(cell) for cell in cells[1:] if _filled(cell))
+            if first is not None and _starts_with_relation(first):
+                value += " " + condition
+            else:
+                value += (", if " if stated and _case_word(condition) is None else ", ") + condition
         cases.append(f"case {index}: {value}")
     return [f"cases: {'; '.join(cases)}; end cases"] if cases else None
 
@@ -1101,20 +1107,73 @@ def _case_word(text: str) -> str | None:
     return first if first in _CASE_WORDS else None
 
 
+def _has_relation(cell: ET.Element) -> bool:
+    """Does the cell hold an operator of the relation class (`=`, `<`, `\\in`, `\\mid`, ...)? The
+    operator's class decides (`core.mathchars.is_relation`), not a list of signs. A relation in a
+    script or a limit (`\\sum_{k=1}^n`, `x_{i=1}`) belongs to its base, not to the cell."""
+    if cell.tag == "mo":
+        return is_relation(_text_of(cell))
+    children = list(cell)[:1] if cell.tag in _OVER_UNDER | _SCRIPTS else list(cell)
+    return any(_has_relation(child) for child in children)
+
+
+def _starts_with_relation(cell: ET.Element) -> bool:
+    """Does the cell start with a relation (`\\in A`, `= 2`): it goes on with what stands before it
+    and is no condition of its own."""
+    for node in cell.iter():
+        if node.tag in {"mo", "mi", "mn", "mtext"} and _text_of(node):
+            return node.tag == "mo" and is_relation(_text_of(node))
+    return False
+
+
+def _word_after_variable(cell: ET.Element) -> bool:
+    """A word after a variable (`n\\ \\mathrm{even}`, `x \\text{ rational}`) is a condition on it; a
+    text on its own ("no service", "undefined") is a value."""
+    seen = False
+    for node in cell.iter():
+        text = _text_of(node) if node.tag in {"mi", "mtext"} else ""
+        if node.tag == "mi" and len(text) == 1:
+            seen = True
+        elif (
+            seen
+            and text.isalpha()
+            and len(text) > 1
+            and not node.get(APPLIED)
+            and (node.tag == "mtext" or text not in FUNCTIONS)
+        ):
+            return True
+    return False
+
+
+def _is_value(cell: ET.Element) -> bool:
+    """A value cell of a braced table is anything with no operator of the relation class and no
+    condition word: numbers, letters, arithmetic, `|x|`, `\\sum`, `e^{-|x|}` and a text
+    ("no service")."""
+    return (
+        not _has_relation(cell)
+        and _case_word(" ".join(_speak(cell))) is None
+        and not _word_after_variable(cell)
+    )
+
+
+def _states(cell: ET.Element) -> bool:
+    """Does the cell state a condition: a relation, a condition word ("if", "otherwise"; "where"
+    only introduces what follows it) or a word after a variable?"""
+    return (
+        _has_relation(cell)
+        or _case_word(" ".join(_speak(cell))) not in {None, "where"}
+        or _word_after_variable(cell)
+    )
+
+
 def _states_conditions(table: ET.Element) -> bool:
     """Is a braced table with no environment recorded a piecewise definition as typed? Every
-    row's first cell is a value (no relation, no text) and some later cell states a condition:
-    a relation or a typed condition word ("if", "otherwise"). Labelled rows of equations
-    ("2x + 3y = 5, (1)") are not."""
+    row's first cell is a value (`_is_value`) and some later cell states a condition (`_states`).
+    Labelled rows of equations ("2x + 3y = 5, (1)") are not."""
     rows = _table_cells(table, empty=True)
-    if not rows or any(len(cells) < 2 or not _plain_values(cells[0]) for cells in rows):
+    if not rows or any(len(cells) < 2 or not _is_value(cells[0]) for cells in rows):
         return False
-    return any(
-        not _plain_values(cell) or _case_word(" ".join(_speak(cell))) not in {None, "where"}
-        for cells in rows
-        for cell in cells[1:]
-        if _filled(cell)
-    )
+    return any(_states(cell) for cells in rows for cell in cells[1:] if _filled(cell))
 
 
 def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:

@@ -34,6 +34,16 @@
   `speech_units.is_unit_symbol` and `unit_words` take the context (a number's text, or an empty
   one for a variable). Mega and kilo before ohm read "megohm" and "kilohm".
 
+- Review 106, cases: a value cell of a braced table with no `cases` record is anything with no
+  operator of the relation class and no condition word (`core.mathchars.is_relation`, from
+  Unicode's math class, not a list of signs): `|x|`, `\sum`, `e^{-|x|}` and a text ("no
+  service") are values, and a relation inside a script or a limit (`\sum_{k=1}^n`) is its base's.
+  A word after a variable (`n\ \mathrm{even}`) still states a condition. "If" goes only before a
+  cell that states one, and a cell that starts with a relation (`\in A`) goes on with the value.
+  Gold eq-059 and eq-063 read "cases" again. A braced table of two text cells (`x & \text{apples}`)
+  with no `cases` record is read as written. `_plain_values` is no longer the test of a value cell
+  (it stays for the matrix).
+
 - The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
   `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is
   reverted: it could not tell a name from a product (`\mathbf{LUx}` became "bold LUx",

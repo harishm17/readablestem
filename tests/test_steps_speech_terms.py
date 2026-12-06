@@ -163,6 +163,24 @@ def test_matrices_read_with_their_size(latex, expected):
             "cases: case 1: x squared, if x greater than 0; case 2: 0, if x less than or equal "
             "to 0; end cases",
         ),
+        # a value is anything with no relation and no condition word: `|x|`, a text
+        (
+            r"\left\{\begin{array}{ll}|x| & x\le 0\\\text{no service} & \text{otherwise}"
+            r"\end{array}\right.",
+            "cases: case 1: the absolute value of x, if x less than or equal to 0; "
+            "case 2: no service, otherwise; end cases",
+        ),
+        # "if" only before a condition: a cell that starts with a relation goes on with the value
+        (
+            r"\left\{\begin{array}{ll}x_1&\in A\\x_2&\in B\end{array}\right.",
+            "cases: case 1: x sub 1 is an element of cap A; case 2: x sub 2 is an element of "
+            "cap B; end cases",
+        ),
+        # the author's `cases` of two plain values is cases, with no "if"
+        (
+            r"\begin{cases}1&2\\3&4\end{cases}",
+            "cases: case 1: 1, 2; case 2: 3, 4; end cases",
+        ),
         (
             r"\left\{\begin{array}{ll}2x+3y=5&(1)\\x-y=0&(2)\end{array}\right.",
             "brace, row 1: 2 x plus 3 y equals 5, open parenthesis 1 close parenthesis; "

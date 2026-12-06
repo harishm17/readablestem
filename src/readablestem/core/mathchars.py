@@ -10,8 +10,11 @@ the most common transcription error on the OpenStax gold set).
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
+
+from latex2mathml.symbols_parser import SYMBOLS_FILE
 
 # MathML mathvariant -> the words Unicode uses after "MATHEMATICAL ".
 VARIANT_NAMES = {
@@ -187,3 +190,24 @@ def is_positive_width(width: str | None) -> bool:
     value = (width or "").strip()
     match = _WIDTH.match(value)
     return bool(match) and not value.startswith("-") and float(match.group()) > 0
+
+
+@functools.lru_cache(maxsize=1)
+def _relation_chars() -> frozenset[str]:
+    """The characters Unicode's math class calls a relation (`R`: `=`, `<`, `∈`, `≤`, `→`,
+    `⟹`), read from the table latex2mathml ships (field 5 of each record; the first record of a
+    character is its class)."""
+    classes: dict[str, str] = {}
+    with open(SYMBOLS_FILE, encoding="utf-8") as table:
+        for line in table:
+            fields = [field.strip() for field in line.split("^")]
+            if line.startswith("#") or len(fields) < 5 or len(fields[1]) != 1:
+                continue
+            classes.setdefault(fields[1], fields[4])
+    return frozenset(char for char, kind in classes.items() if kind == "R")
+
+
+def is_relation(text: str) -> bool:
+    """Does the text of an `<mo>` hold a relation sign (`=`, `<`, `≤`, `∈`, `:=`)? Judged by
+    the operator's class in Unicode's math table, never from a list of signs written here."""
+    return any(char in _relation_chars() for char in text)

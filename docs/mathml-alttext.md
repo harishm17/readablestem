@@ -174,9 +174,11 @@ LaTeXML source MathML at ingest:
   converter records the environment (`data-cases="true"`, from `mathml_shape.record_tables`),
   and a `cases` whose rows are aligned equations (`x+y&=1`) is a system. A brace drawn round any
   other table (`\left\{\begin{array}...\right.`) is a system when aligned; cases when every row
-  is a value and a typed condition (a relation or a word such as "if" or "otherwise" after it);
+  is a value (no relation-class operator, no condition word: `|x|`, `\sum` and a text are values)
+  and a typed condition (a relation or a word such as "if" or "otherwise" after it);
   a matrix when every cell holds a plain value; otherwise read as written ("brace, row 1: ..."),
-  never "matrix" and never "cases". A condition gets "if" only when it states one; a `cases`
+  never "matrix" and never "cases". A condition gets "if" only when it states one, and a cell that starts with a relation
+  (`\in A`) goes on with the value; a `cases`
   cell of plain values is read as written. An augmented matrix says its bar where the
   column changes ("row 1: 1, 0, vertical line, 5"); a bar in a ruled or value table
   (`\begin{array}{c|c}`, `\hline`) is not said.
