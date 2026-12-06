@@ -438,6 +438,13 @@ class AnthropicVisionClient:
     def _read_message(self, request: VisionRequest, schema: type[T], message: Any) -> _Reply:
         usage, charge = _usage_and_cost(message, request.model)
         served = _read(message, "model")
+        # The model that answered is compared with the one asked for as plain strings. The result
+        # differs only when a server-side refusal fallback ran, on the assumption that a request
+        # answered by its own model gets back the id it sent (every `FALLBACK_MODELS` id is a
+        # full id, not an alias). It would break if the API returned a resolved or dated id for a
+        # plain request: every call would then read as served by another model and no reading
+        # would be taken as made by the model asked. The live check is `served_by` on the
+        # recorded calls of a conversion, which must be None on a request with no fallback.
         served_by = served if isinstance(served, str) and served != request.model else None
         stop = _read(message, "stop_reason")
         if stop == "refusal":

@@ -45,8 +45,10 @@
    check `not_equation_unconfirmed`, which asks. The verdict is the trigger, and the page then decides the route
    (`not_equation.is_prose`, stated once in that module): letter shape cannot tell `I am a TA` from
    `AB AC BC`, so layout records whether drawing ink lies in or against the box
-   (`Element.ink_near`: a drawn shape, a line that runs out of the box, or a figure's box, within
-   3 pt). A box with no ink near it, and typed characters that are not mostly symbols and have
+   (`Element.ink_near`: a drawn shape or line, or a figure's box, within one text height of the
+   box: its own height, 30 pt at most. Not drawings: a fill that holds the box with room to spare,
+   and a line that runs along the box, such as a header or table rule, an underline or a margin
+   bar). Where it is unclear the box is the drawing's. A box with no ink near it, and typed characters that are not mostly symbols and have
    letters, becomes text, through `pipeline/not_equation.to_text`, the one function the reviewer
    action also calls. A display box with drawing ink at it (a drawing's labels), with no
    characters, or with characters that are mostly symbols, without letters, or a scatter of short

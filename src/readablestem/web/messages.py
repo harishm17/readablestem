@@ -253,13 +253,14 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "read this equation once, and its answer passed every check, so it was accepted as it "
     "stood. Newer conversions have the main model read every equation.",
     ("equation.fallback_reading", "fallback_answer"): "The main model could not answer, so "
-    "the smaller model read this equation. Its answer passed every check, so it was accepted, "
+    "another model read this equation. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
     ("equation.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
-    "the smaller model read this equation, and a check wanted a second reading from the main "
+    "another model read this equation, and a check wanted a second reading from the main "
     "model that could not be made: compare it with the image symbol by symbol.",
-    ("equation.not_equation", "not_equation_unconfirmed"): "The smaller model judged that this "
-    "is not an equation, and the main model could not be asked to confirm it: look at the image.",
+    ("equation.not_equation", "not_equation_unconfirmed"): "A model other than the main "
+    "one judged that this is not an equation, and the main model could not be asked to confirm "
+    "it: look at the image.",
     # Alt text (pipeline.validate.check_alt)
     ("alt.decorative", "decorative_with_text"): "A decorative figure must have empty alt "
     "text, so clear the text or uncheck Decorative.",
@@ -347,13 +348,13 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("table.source", "local_grid"): "No model could read this table, so this is the grid "
     "built from the PDF's own text: compare it with the image.",
     ("image_page.fallback_reading", "fallback_not_reread"): "The main model could not read this "
-    "scanned page, so the smaller model did, and nothing else read it again: compare what was "
+    "scanned page, so another model did, and nothing else read it again: compare what was "
     "made of this part of the page with the image.",
     ("table.fallback_reading", "fallback_not_reread"): "The main model could not read this "
-    "table, so the smaller model did, and nothing else read it again: compare it with the image, "
+    "table, so another model did, and nothing else read it again: compare it with the image, "
     "cell by cell.",
     ("table.too_long", "fallback_not_reread"): "This table is too long for the main model to read "
-    "whole, so the smaller model read it and nothing else read it again: compare it with the "
+    "whole, so another model read it and nothing else read it again: compare it with the "
     "image, cell by cell.",
     ("table.kind", "written_as_text"): "The model judged that this is not a table of data, so "
     "students get its text in reading order; if it is one, use the grid read from the PDF.",
@@ -363,11 +364,11 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # Long descriptions and chart data tables (pipeline.figure_step, long descriptions on)
     ("figure.data_values", "values_from_image"): "A data table was read from the chart "
     "image, so its values may be off; it is added only if you choose to after looking at them.",
-    ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so the "
-    "smaller model described this figure. Its answer passed every check, so it was accepted, "
+    ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
+    "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
-    ("figure.fallback_reading", "fallback_not_reread"): "The main model could not answer, so the "
-    "smaller model described this figure, and nothing can check a description against the file: "
+    ("figure.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
+    "another model described this figure, and nothing can check a description against the file: "
     "compare it with the image.",
     ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
     "to read, so the longer description may be wrong in places; worth a look.",

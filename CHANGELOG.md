@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Review 101 fixes. A reading's model is the one that answered its own request: an image page
+  read by the cheap model stays so after a main-model recovery, a recovered block carries its
+  own reader, and a witness formula carries the model of its window (the model of a mixed list
+  of calls is no one's). A box is a drawing's label when it lies within one text height of a
+  drawing; fills that hold it, frames and long rules are not drawings, and the rule that a box
+  of single characters is no prose is back (`INK_REACH` is deleted). The log of checks that ask
+  carries the job id and is written once per job, kind and code. The messages for a fallback
+  reading no longer call the other model "the smaller model": the fallback can be another large
+  model.
 - A mark asks a person to decide only for a reason that was checked. The reasons are one closed
   list in `core/triage.py`; a code not on it asks until it is classified. The model's own
   confidence no longer makes an equation, table or image-page reading a decision (it stays a
