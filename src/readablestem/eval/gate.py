@@ -362,10 +362,7 @@ UNGUARDED_SETTINGS: dict[str, str] = {
 # function (the crop's default `dpi`) is not a module constant and is not here.
 GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.pipeline.equation_step": (
-        "SKIP_ESCALATION_FROM",
         "PAGE_AGREE_CONFIDENCE",
-        "FLAG_MAIN_DISAGREES",
-        "SHORT_INLINE_CHARS",
         "MAX_OUTPUT_TOKENS",
         "ANSWER_ONLY_MAX_OUTPUT_TOKENS",
         "TEXT_LAYER_MIN_SYMBOLS",
@@ -557,7 +554,7 @@ def guarded_flags(settings: Any) -> dict[str, Any]:
     """The values of every guarded switch, by name, sorted: the behavior settings of the
     production profile that are not in `UNGUARDED_SETTINGS`, read from `settings` (env names,
     like the profile's `differs`), and the module constants of `GUARDED_CONSTANTS`, read from
-    their module (`pipeline.equation_step.SKIP_ESCALATION_FROM`). Nothing here is a copy of a
+    their module (`pipeline.equation_step.PAGE_AGREE_CONFIDENCE`). Nothing here is a copy of a
     value: a report made now holds what the code reads now."""
     import importlib
 

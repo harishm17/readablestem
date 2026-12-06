@@ -3,13 +3,12 @@
 For each transcribed equation, the job's verifier (`models.verifier`, the Decisions API)
 is shown the original crop and the proposed LaTeX as text (no renderer) and asked one
 fixed-order choice: "match", "cosmetic" or "meaning_changing". P(meaning_changing) is
-recorded on the fix (`Fix.verifications`) for the final proposal and, when the equation
-was escalated, for the cheap model's answer before escalation, and the aggregates count
-it. That is all it does: it never changes a status, a confidence, a review tier, a check
-or the escalation decision, because it runs after the fix is complete. Nor does it change
+recorded on the fix (`Fix.verifications`) for the final proposal, and the aggregates count
+it. That is all it does: it never changes a status, a confidence, a review tier or a check,
+because it runs after the fix is complete. Nor does it change
 other elements: its requests hold dollars only, not the job's model calls
 (`core.budget`, `count_call=False`), so it cannot use up the calls a later element or
-escalation needs.
+reading needs.
 
 Why only a shadow: on research data (2026-10-08) the choice question caught almost every
 synthetic symbol error (signs, digits, exponents, Greek letters) that the text-layer
@@ -19,8 +18,6 @@ only once real errors are found and false flags on real crops are at most 5%.
 """
 
 from __future__ import annotations
-
-import dataclasses
 
 from readablestem.config import Settings
 from readablestem.core.types import Fix, Status, Verification
@@ -39,17 +36,12 @@ def record(
     *,
     client: object,
     settings: Settings,
-    cheap_latex: str | None,
     facts: str | None = None,
 ) -> Fix:
-    """`fix` with the shadow answers appended (cheap answer first, then the final one).
-
-    `cheap_latex` is the cheap model's valid LaTeX when the equation was escalated away
-    from it, else None. Answers are deterministic, so when it equals the final proposal
-    the final answer is reused for it instead of asking (and paying) twice. `facts`
+    """`fix` with the shadow answer of the final proposal appended. `facts`
     (`EQUATION_FILE_FACTS`): the file's account of the box and the maths beside it
-    (`file_account.account`), given to the check.
-    """
+    (`file_account.account`), given to the check. (Results stored before the main model read
+    every equation first also carry a "cheap" stage record: the first reading's.)"""
     verifier = verifier_of(client)
     if verifier is None or not equation_check_on(settings):
         return fix
@@ -62,12 +54,6 @@ def record(
     final_latex = fix.equation.latex if fix.equation is not None else None
     final = _match(verifier, png, final_latex, facts) if final_latex else None
     records: list[Verification] = []
-    if cheap_latex:
-        if final is not None and cheap_latex == final_latex:
-            cheap = dataclasses.replace(final, input_tokens=0, cost_usd=0.0, latency_ms=0)
-        else:
-            cheap = _match(verifier, png, cheap_latex, facts)
-        records.append(_record(cheap, "cheap", settings))
     if final is not None:
         records.append(_record(final, "final", settings))
     if not records:

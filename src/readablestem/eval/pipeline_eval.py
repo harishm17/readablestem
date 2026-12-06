@@ -1792,7 +1792,7 @@ def _page_pass_fields(element: Element, fix: Fix | None) -> dict[str, Any]:
     for check in fix.checks if fix is not None else []:
         if check.name == equation_step.PAGE_READING:
             reading = "agree" if check.passed else "mismatch"
-        elif check.name == equation_step.PAGE_READING_OVERRULED:
+        elif check.name == "equation.page_reading_overruled":  # results of an older step
             reading = "overruled"
     return {
         "page_status": element.page_status,

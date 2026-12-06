@@ -288,13 +288,13 @@ def test_a_wrong_species_reading_is_a_required_decision(text, latex):
     assert fix.confidence == pytest.approx(0.95 * 0.6)
 
 
-def test_a_cheap_answer_with_a_wrong_species_is_asked_again():
+def test_an_answer_with_a_wrong_species_is_not_accepted():
     short = r"\text{Ag}^+\text{(aq)} + \text{Cl}^-\text{(aq)}"
-    client = by_model(cheap=out(short.replace("(aq)", "(s)", 1)), main=out(short))
     element = equation_element(text="Ag+(aq) + Cl−(aq)", display="inline")
-    fix = run(client, element)
-    assert fix.status == Status.ACCEPTED
-    assert [c.model for c in fix.calls] == [CHEAP_MODEL, MAIN_MODEL]
+    assert run(by_model(main=out(short)), element).status == Status.ACCEPTED
+    wrong = run(by_model(main=out(short.replace("(aq)", "(s)", 1))), element)
+    assert wrong.status == Status.NEEDS_REVIEW and wrong.review == "required"
+    assert [c.model for c in wrong.calls] == [MAIN_MODEL]
 
 
 def test_mathematics_gets_no_species_check():

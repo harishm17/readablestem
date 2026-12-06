@@ -26,8 +26,7 @@ if TYPE_CHECKING:
 MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
 # The Claude models used when MODEL_PROVIDER=anthropic:
-# the cheap model reads first, the main model re-reads what the cheap one is unsure about,
-# and each is the other's fallback, as with the OpenAI pair.
+# the main model reads first, and each is the other's fallback, as with the OpenAI pair.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
 ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
 Provider = Literal["openai", "anthropic"]
@@ -109,9 +108,6 @@ class Settings(BaseSettings):
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # Equation context (the text around the equation) is sent only when the main model
-    # re-reads a cheap model's answer, not with the cheap model's first reading (T3-23).
-    equation_context_on_escalation: bool = False
     # An inline equation is also sent as its whole line with the span boxed, and the model writes
     # the formula the box is part of (`layout.crop_line`, prompt `equation_line`): the text
     # layer's span is cut where its characters are (a radical, an integral sign or the left side
@@ -231,9 +227,6 @@ class Settings(BaseSettings):
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Display equations start on the cheap model like short inline ones; the main model
-    # re-reads what it is unsure of (T3-29).
-    equation_display_first_cheap: bool = False
     # Accept bar per model (T2-19), model id -> confidence. A model not listed uses
     # `auto_accept_confidence`. The bar is applied to the model that wrote the answer.
     accept_confidence_by_model: dict[str, float] = Field(default_factory=dict)
@@ -290,7 +283,7 @@ class Settings(BaseSettings):
     # below this. Not calibrated on Harish's labels yet (docs/eval.md).
     decisions_figure_flag_below: float = Field(default=0.5, ge=0, le=1)
     # Equations: shadow mode only. P(meaning_changing) is recorded on the fix and counted
-    # in the aggregates; it never changes a status, a confidence, a tier or escalation.
+    # in the aggregates; it never changes a status, a confidence or a tier.
     decisions_equation_shadow: bool = True
     # Shadow only: P(meaning_changing) at or above this counts as "would flag" in the
     # aggregates and the eval (research value, tuned in-sample; not a gate).

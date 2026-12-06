@@ -12,9 +12,11 @@
   Pydantic schema), Python SDK `openai>=3.26`.
 - Models: **`gpt-6.1-sol`** (main) and **`gpt-6-luna`** (cheap). Each is the other's
   fallback when a call fails (timeout, API error, refusal, invalid output).
-- Routing: simple inline equations start on `gpt-6-luna`; display equations, figures, and
-  any cheap-model result below the auto-accept confidence or failing a check escalate to
-  `gpt-6.1-sol`.
+- Routing: simple inline equations started on `gpt-6-luna`; display equations, figures, and
+  any cheap-model result below the auto-accept confidence or failing a check escalated to
+  `gpt-6.1-sol`. Since 2026-12-05 the main model reads every equation, figure, table and image
+  page first and the cheap model is the fallback and a second reader ([ADR
+  0012](0012-earned-marks.md) point 6).
 - Prices checked 2026-10-07 on developers.openai.com/api/docs/pricing (USD per 1M tokens):
 
   | Model | Input | Cached input | Output |

@@ -25,14 +25,14 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   (`figure_details.data_table_shown`). An additive extra never adds a required decision;
 - `colour_only`: the figure tells things apart by colour alone. It changes no status or
   tier (the job page lists it as the notice `colour_only`).
-The alt text, the status rules and the escalation below are the same either way.
+The alt text and the status rules below are the same either way.
 
 Exam mode (`ConversionOptions.exam_mode`; a per-job choice, off by default). The step sends
 `figure_exam.md` with the schema `FigureOutput`: the alt text describes what the figure
 shows and never the result (no trend, extreme, total, net quantity or value read off a
 graph that is not printed in it). Long descriptions and data tables are not asked for in
 an exam even when they are on, because a description of a trend or a table of values is a
-result. Everything else, the status rules and the escalation included, is as above.
+result. Everything else, the status rules included, is as above.
 
 Routing: figures go to the main model, tiny ones (no side longer than one inch on the page:
 icons, bullets, small logos) with a low-detail image. Nothing on the closed list can hold a

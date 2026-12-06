@@ -115,6 +115,10 @@ IMAGE_PAGE_REASON = "image page"
 IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
+# Every element read from an image page whose last reader was not the configured page model
+# (the router's fallback answered): nothing else read the page, so what was made of it asks
+# (`fallback_not_reread`).
+IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
 # A figure element standing for a stretch of the page's ink that no block of the reading
 # accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
 # decision that says the reading left something out.
@@ -194,13 +198,13 @@ class Verification(BaseModel):
     """One answer of the second automated check (`models.verifier`). Content-free.
 
     Kept apart from `Fix.calls`: those are the attempts that produced the proposal, and
-    routing, escalation and the eval's route counts read them. This records a probability
+    routing and the eval's route counts read them. This records a probability
     question asked about the proposal afterwards (OpenAI Decisions API).
 
     - `check`: what was asked, "figure_alt" (does the alt text match the image) or
       "equation_match" (does the LaTeX match the equation image);
     - `stage`: "final" (the proposal on the fix) or "cheap" (an equation's cheap-model
-      answer, before it was escalated);
+      answer before it was escalated; results stored before 2026-12-05 only);
     - `mode`: "note" (may add an optional note to an accepted fix) or "shadow" (recorded
       only; changes nothing);
     - `outcome`: "ok" when every question was answered, else why not (`Outcome` codes:
@@ -933,12 +937,12 @@ class Fix(BaseModel):
     # The second automated check's answers about this fix (see `Verification`). Empty
     # when it did not run, and in results stored before it existed.
     verifications: list[Verification] = Field(default_factory=list)
-    # Equations that started on the cheap model: what asking the main model again did.
-    # "same" or "changed" (its LaTeX against the cheap answer's, whitespace aside),
-    # "failed" (it gave no usable answer; the cheap one stands) or "skipped" (the cheap
-    # answer's only reason to be asked again was a confidence just below the accept bar,
-    # `equation_step.SKIP_ESCALATION_FROM`). None when no second reading was due. Left out
-    # of the JSON when None, so a record without it is unchanged.
+    # Results made before the main model read every equation first only: what asking the main
+    # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
+    # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
+    # stood) or "skipped" (the cheap answer's only reason to be asked again was a confidence
+    # just below the accept bar). Never set now. Left out of the JSON when None, so a record
+    # without it is unchanged.
     escalation: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or

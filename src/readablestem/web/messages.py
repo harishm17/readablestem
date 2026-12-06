@@ -248,9 +248,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.pdf_correction", "number_dropped"): "The equation number printed beside this "
     "display was taken out of the formula and kept as its number, and the reading before is kept "
     "in the record.",
-    ("equation.single_reading", "single_reading"): "The model read this equation once, "
-    "and its answer passed every check, so no second reading was made and it was accepted "
-    "as it stands.",
+    # Only results made before the main model read every equation first carry this note.
+    ("equation.single_reading", "single_reading"): "In this older result the smaller model "
+    "read this equation once, and its answer passed every check, so it was accepted as it "
+    "stood. Newer conversions have the main model read every equation.",
     ("equation.fallback_reading", "fallback_answer"): "The main model could not answer, so "
     "the smaller model read this equation. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
@@ -345,6 +346,12 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
     ("table.source", "local_grid"): "No model could read this table, so this is the grid "
     "built from the PDF's own text: compare it with the image.",
+    ("image_page.fallback_reading", "fallback_not_reread"): "The main model could not read this "
+    "scanned page, so the smaller model did, and nothing else read it again: compare what was "
+    "made of this part of the page with the image.",
+    ("table.fallback_reading", "fallback_not_reread"): "The main model could not read this "
+    "table, so the smaller model did, and nothing else read it again: compare it with the image, "
+    "cell by cell.",
     ("table.kind", "written_as_text"): "The model judged that this is not a table of data, so "
     "students get its text in reading order; if it is one, use the grid read from the PDF.",
     ("table.kind", "numbers_not_a_table"): "The model judged that this is not a table of data, "

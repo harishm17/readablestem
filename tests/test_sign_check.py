@@ -258,22 +258,21 @@ def test_a_dropped_minus_before_a_chromium_vector_arrow_is_caught():
     assert differs(f"−→{IT['v']}+ →{IT['w']}= →0", r"\vec{v} + \vec{w} = \vec{0}") == (signs.MINUS,)
 
 
-def test_a_cheap_answer_with_a_minus_before_a_vector_arrow_is_accepted():
-    # Review 2026-10-08: the right cheap answer used to be flagged, so it escalated and a
-    # main answer that dropped the minus was accepted. Now the right one is not flagged: the main
-    # model reads it once (a lone cheap reading is confirmed) and agrees.
+def test_a_minus_before_a_vector_arrow_is_accepted_when_kept_and_asks_when_dropped():
+    # Review 2026-10-08: the right answer used to be flagged, so it escalated and a main answer
+    # that dropped the minus was accepted. The main model reads once: the right answer is not
+    # flagged, and the one that drops the minus asks (the check sees the text layer's minus).
     element = equation_element(display="inline", text="→𝑄= −→𝑎")
-    client = by_model(cheap=out(r"\vec{Q} = -\vec{a}", 0.99), main=out(r"\vec{Q} = -\vec{a}"))
+    client = by_model(main=out(r"\vec{Q} = -\vec{a}"))
     fix = run(client, element)
-    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
+    assert [r.model for r in client.requests] == [MAIN_MODEL]
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert fix.equation is not None and fix.equation.latex == r"\vec{Q} = -\vec{a}"
-    # The wrong cheap answer escalates, and the right main answer wins.
-    client = by_model(cheap=out(r"\vec{Q} = \vec{a}", 0.99), main=out(r"\vec{Q} = -\vec{a}"))
+    client = by_model(main=out(r"\vec{Q} = \vec{a}", 0.99))
     fix = run(client, element)
-    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.equation is not None and fix.equation.latex == r"\vec{Q} = -\vec{a}"
-    assert fix.status is Status.ACCEPTED and fix.review == "none"
+    assert [r.model for r in client.requests] == [MAIN_MODEL]
+    assert codes(fix) == {"sign_mismatch"}
+    assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
 
 
 # Review 2026-10-08: relations TeX stacks from two glyphs come out as two signs.
@@ -524,16 +523,6 @@ def test_a_sign_mismatch_needs_a_decision_and_lowers_the_confidence():
     assert check.severity == "warning" and not check.passed
     assert tier_reasons(fix) == ["sign_mismatch"]
     assert fix.equation is not None  # the proposal stays for the reviewer to correct
-
-
-def test_a_cheap_sign_mismatch_escalates_and_the_main_answer_wins():
-    client = by_model(
-        cheap=out(r"a = 9.8\ \text{m/s}^2", 0.99), main=out(r"a = -9.8\ \text{m/s}^2")
-    )
-    fix = run(client, equation_element(display="inline", text=f"{IT['a']}= {MINUS}9.8 m/s2"))
-    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.equation is not None and fix.equation.latex == r"a = -9.8\ \text{m/s}^2"
-    assert fix.status is Status.ACCEPTED and fix.review == "none"
 
 
 def test_style_and_sign_mismatch_lower_the_confidence_once():

@@ -133,6 +133,9 @@ IMAGE_PAGE_REASON = types.IMAGE_PAGE_REASON
 ORIGINAL_REASON = types.IMAGE_PAGE_ORIGINAL_REASON
 NO_BOX_REASON = types.IMAGE_PAGE_NO_BOX_REASON
 NO_CROP_REASON = types.IMAGE_PAGE_NO_CROP_REASON
+FALLBACK_REASON = types.IMAGE_PAGE_FALLBACK_REASON
+FALLBACK_CHECK = "image_page.fallback_reading"
+FALLBACK_CODE = "fallback_not_reread"
 ILLEGIBLE = "[illegible]"
 
 # The page picture: 200 dpi, long side at most the size at which Claude stops scaling a picture
@@ -270,6 +273,17 @@ def build_request(settings: Settings, png: bytes) -> VisionRequest:
         effort=settings.anthropic_effort_image_pages or DEFAULT_EFFORT,
         timeout_s=max(settings.model_timeout_s, settings.image_pages_timeout_s),
     )
+
+
+def read_by_fallback(read: PageRead, settings: Settings) -> bool:
+    """Was the page's last reader not the configured page model (the router's fallback answered
+    after a refusal, a timeout or an API error)? Its reading then stands with nobody else's."""
+    configured = settings.image_pages_model or settings.main_model
+    return bool(read.calls) and read.calls[-1].model != configured
+
+
+def fallback_check() -> Check:
+    return Check(name=FALLBACK_CHECK, passed=False, severity="warning", code=FALLBACK_CODE)
 
 
 def read_page(client: VisionClient, settings: Settings, page: int, png: bytes) -> PageRead:
@@ -700,6 +714,8 @@ class _Builder:
     illegible: int = 0
     low_confidence: int = 0
     omitted: int = 0
+    # the page was read by the router's fallback model, not the configured page model
+    fallback: bool = False
 
     def new_id(self) -> str:
         eid = f"p{self.page + 1}-e{self.next_index}"
@@ -733,7 +749,10 @@ class _Builder:
         )
 
     def add(self, element: Element) -> None:
-        self.elements.append(element.model_copy(update={"order": len(self.elements)}))
+        update: dict[str, object] = {"order": len(self.elements)}
+        if self.fallback and IMAGE_PAGE_REASON in element.reasons:
+            update["reasons"] = [*element.reasons, FALLBACK_REASON]
+        self.elements.append(element.model_copy(update=update))
 
 
 def _inline_equation(
@@ -1256,6 +1275,7 @@ def build(
     verdicts: Mapping[int, second.Verdict] | None = None,
     page_ink: image_page_vector.VectorPage | None = None,
     typed: Sequence[Element] = (),
+    fallback: bool = False,
 ) -> Built | None:
     """The elements and decided fixes of one page, or None when nothing on it was usable.
 
@@ -1268,7 +1288,10 @@ def build(
 
     `box` is the page's frame in points (layout's), `png` the picture the model read (its
     ink trims the boxes and is compared with them; None leaves them as given and skips the
-    comparison), `check_omission` turns the comparison off. `verdicts` are the second readings
+    comparison), `check_omission` turns the comparison off. `fallback`: the page was read by the
+    router's fallback model (`read_by_fallback`): every fix made from the reading carries
+    `fallback_not_reread` and asks, and its elements say so (`FALLBACK_REASON`) for the headings
+    and the display equations the later steps make. `verdicts` are the second readings
     of blocks (by index in `output.blocks`); a reading that differs is a decision, one that
     agrees is a note at most (`core.triage.REASONS`)."""
     try:
@@ -1276,7 +1299,7 @@ def build(
     except Exception as exc:  # an unreadable picture only costs the trimming
         log.warning("image page ink failed: %s", type(exc).__name__)
         ink = None
-    builder = _Builder(page, box, ink)
+    builder = _Builder(page, box, ink, fallback=fallback)
     original = _original_figure(builder)
     builder.elements.append(original.model_copy(update={"order": 0}))
     kept_typed = _kept_typed(typed, output.blocks[:MAX_BLOCKS])
@@ -1307,6 +1330,11 @@ def build(
             _add_omissions(builder, output.blocks[:MAX_BLOCKS], page_ink)
         except Exception as exc:  # the check only adds; a failure leaves the page as read
             log.warning("image page omission check failed: %s", type(exc).__name__)
+    if fallback:
+        for fix in builder.fixes.values():
+            if fix.status in (Status.ACCEPTED, Status.NEEDS_REVIEW):
+                fix.checks = [*fix.checks, fallback_check()]
+                triage.ask_if_checked(fix)
     required = sum(1 for f in builder.fixes.values() if f.review == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
     record = ImagePageRecord(
@@ -1339,6 +1367,9 @@ def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
         confidence: Confidence = element.image_confidence
         text = element.text or ""
         checks, required = _tier_checks(Kind.HEADING, confidence, count_illegible(text))
+        if FALLBACK_REASON in element.reasons:
+            checks.append(fallback_check())
+            required = True
         fix.checks = [*fix.checks, *checks]
         if fix.status is Status.ACCEPTED and required:
             fix.status = Status.NEEDS_REVIEW
@@ -1403,6 +1434,8 @@ def rescued(fix: Fix, element: Element) -> Fix:
             else []
         ),
     ]
+    if FALLBACK_REASON in element.reasons:
+        checks.append(fallback_check())
     asks = any(triage.asks_check(Kind.EQUATION, c) for c in checks)
     return fix.model_copy(
         update={

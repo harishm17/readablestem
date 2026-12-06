@@ -136,6 +136,23 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     assert "1 (1.00 per page)" in weekly
 
 
+def test_a_page_only_the_fallback_model_read_asks_on_every_fix():
+    """The main model reads a page first. When it cannot (an API error), the cheap model's
+    reading stands with nobody else's: every text, table and figure made from it asks."""
+    assert convert(scan_pdf()).stats.required_decisions == 1
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    down = client(fail_models={Settings().main_model: "api_error"}, budget=budget)
+    result = convert(scan_pdf(), fake=down)
+    assert down.requests[0].model == Settings().main_model  # asked first
+    made = [f for f in result.fixes if f.kind is not Kind.EQUATION]
+    assert made and all(
+        f.review == "required" and "fallback_not_reread" in {c.code for c in f.failed_checks}
+        for f in made
+    )
+    [display] = [f for f in result.fixes if f.kind is Kind.EQUATION and f.review == "required"]
+    assert "fallback_not_reread" in {c.code for c in display.failed_checks}
+
+
 def test_the_output_page_has_the_notice_and_the_original_page_to_open():
     result = convert(scan_pdf())
     html = result.html

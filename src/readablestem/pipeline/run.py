@@ -2372,6 +2372,7 @@ def _image_pages_pass(
                     verdicts=read.verdicts,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
+                    fallback=image_page.read_by_fallback(read, settings),
                 )
             except Exception as exc:  # the page stays an image: a bad answer is not worth more
                 log.warning("image page build failed: %s", type(exc).__name__)

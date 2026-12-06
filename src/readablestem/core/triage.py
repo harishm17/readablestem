@@ -51,7 +51,7 @@ from readablestem.core.types import (
 )
 
 # Reason for a required fix with no failed check and no Fix.reason: the model's own
-# confidence stayed below the auto-accept bar (after escalation, for equations).
+# confidence stayed below the auto-accept bar.
 BELOW_ACCEPT = "below_accept"
 # Reason for a member of a group of repeated headings (`Fix.group_key`).
 REPEATED_LABEL = "heading.repeated_label"
@@ -244,13 +244,16 @@ REASONS: tuple[Reason, ...] = (
         "no_usable_characters",
         "unmapped_characters",
     ),
-    # a Word equation typed flat ("a2 + b2"): the author's own content, flagged by its form; it
-    # asked before the list had a row for it (an unlisted code asks), and keeps asking
-    *_rows(FILE, _E, "flat"),
+    # a Word equation typed flat ("a2 + b2"): the author's own content, kept as typed, with an
+    # optional note on its form. The reader writes the fix ACCEPTED with review "optional"
+    # (`source/docx_reader.py`, `FLAT_CHECK`) and nothing re-tiers a source fix, so it never
+    # asked: the row says what the reader does (review 98 S1; it asked on an unlisted code only)
+    *_rows(NOTE, _E, "flat"),
     # --- tables
     # a Word table whose first row is a header only by the style's flag: a proposal about the
-    # grid, held for a person as it was before the list had a row for it
-    *_rows(FILE, _T, "default"),
+    # grid, written ACCEPTED with review "optional" (`source/docx_reader.py`, `HEADER_CHECK`),
+    # so a note and never a decision (review 98 S1)
+    *_rows(NOTE, _T, "default"),
     *_rows(
         FILE,
         _T,
@@ -267,7 +270,16 @@ REASONS: tuple[Reason, ...] = (
         "no_headers",
         "numbers_not_a_table",
     ),
-    *_rows(READERS, _T, "grid_size_differs", "spans_differ", "differs_from_table_reading"),
+    *_rows(
+        READERS,
+        _T,
+        "grid_size_differs",
+        "spans_differ",
+        "differs_from_table_reading",
+        # the main model did not read the table (it failed, or the answer would not fit its
+        # output room) and the cheap model's reading stands unread by it
+        "fallback_not_reread",
+    ),
     *_rows(NOTHING_MADE, _T, "grid_invalid"),
     *_rows(
         NOTE,
@@ -334,6 +346,8 @@ REASONS: tuple[Reason, ...] = (
     ),
     # a second reading of the block that differs: two readers (a setting that is off by default)
     *_rows(READERS, _P, "second_reading_differs"),
+    # an image page the main model could not read: the fallback model's reading stands unread
+    *_rows(READERS, _P, "fallback_not_reread"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels", "text.not_on_page"),
     # --- nothing usable was made, whatever the kind (`Fix.reason` of a failed or abstained fix)
     *_rows(

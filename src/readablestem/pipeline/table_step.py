@@ -7,14 +7,13 @@ the proposal on `Fix.table` and every model call on `Fix.calls`. The options in 
 FEATURE_TABLES). When it is off the table is kept as an image of the table with a
 required decision, FAILED "table_not_rebuilt", decided before any model work.
 
-Routing (the equation step's shape): the cheap model (gpt-6-luna) reads the crop first,
-through `models.router.call_with_fallback`, so an outage on one model falls back to the
-other. When any check fails (except the spacing note and "no PDF text", which a second
-reading cannot change) or the answer says the crop is not a data table, the main model
-(gpt-6.1-sol) is asked once, with no fallback: its fallback is the cheap model, which has
-answered this exact request already. The main model's answer is kept unless it is
-unusable, or it has a meaning-level problem the cheap answer does not have. Every
-attempt's `ModelCall` is on the fix. `BudgetExceeded` propagates: the orchestrator
+Routing (the equation step's shape): the main model reads the crop, first and once,
+through `models.router.call_with_fallback`, so an outage on the main model falls back to the
+cheap one. A reading by the cheap model alone is never accepted, and two readings by the same
+cheap model are no independent check, so a table is not started on the cheap model; the cheap
+answer that stands after an outage (or for a table the main model's output room cannot hold,
+below) carries the check `fallback_not_reread` and asks, "not a data table" verdicts included.
+Every attempt's `ModelCall` is on the fix. `BudgetExceeded` propagates: the orchestrator
 decides what happens to the rest of the document.
 
 The model sees the crop, the "Table N" caption and the neighbouring text
@@ -35,9 +34,9 @@ it is still not sent. The cell text of the answer is checked against the words b
 comparison of words and numbers both ways (`printed_words_code`). Without words (a page with
 no text layer), the request is the crop and its context and the check is against the local
 grid. A table whose answer is known to pass the output limit (`too_long`) is not asked of the
-main model: a cheap answer that is a usable data table stands and its checks decide;
-otherwise the table is as one that could not be read (status rule 3: the local grid for a
-person).
+main model, which would return nothing: it is read by the cheap model alone, and that answer
+asks (`fallback_not_reread`); one that is no usable data table is as one that could not be read
+(status rule 3: the local grid for a person).
 
 A row a page break split (`tables.join_split_row`) is read the way layout joined it:
 each crop shows one page, so on the table whose last row goes on (`REASON_ROW_SPLIT`) a
@@ -87,7 +86,7 @@ Checks (content-free codes; docs/tables.md):
 - `table.edge_text` (only when layout left text at the table's edge, `REASON_EDGE_TEXT`:
   a line of the table's size right under its box, starting where a column starts): the grid
   and the crop both lack it, so no reading can agree or differ about it: a person decides
-  (`text_at_edge`, never escalated);
+  (`text_at_edge`);
 - `table.math` (error): in a grid read from the PDF, no cell holds maths its text gives
   flat (`flattened_maths`: an accent, a stacked fraction; `assemble_tables.flattened_cells`);
   every maths cell's LaTeX passes `validate.check_latex`,
@@ -102,7 +101,8 @@ Status rules, in order:
 1. rebuilding off -> FAILED "table_not_rebuilt" (required; the image is kept). Layout
    only makes a table element of a grid its local check calls data (`tables.find`: a
    grid of terms becomes a list, prose grids stay paragraphs), so this is a data table;
-2. the answer says it is not a data table, after escalation -> its cells' text in
+2. the answer says it is not a data table (a verdict only the fallback model gave asks,
+   `fallback_not_reread`, above) -> its cells' text in
    reading order (`text_grid`: the grid read from the PDF, `is_data` False), ACCEPTED
    with the note `written_as_text` (review "optional": the local check called it data,
    so a person may look, but no decision is asked: no words are lost); without a grid
@@ -117,8 +117,8 @@ Status rules, in order:
 4. every check passed -> ACCEPTED, review "none";
 5. only notes failed (`core.triage.REASONS`: spacing, a cosmetic maths style, row headers
    dropped) -> ACCEPTED, review "optional";
-6. otherwise (a failed bijection, grid agreement, maths or header check, after
-   escalation) -> NEEDS_REVIEW with the proposal (review "required").
+6. otherwise (a failed bijection, grid agreement, maths or header check)
+   -> NEEDS_REVIEW with the proposal (review "required").
 The model gives no confidence: the checks decide, so `Fix.confidence` is None.
 """
 
@@ -206,10 +206,9 @@ MAX_OUTPUT_TOKENS = 16384
 # Which failed checks are only notes (the fix is still ACCEPTED, review "optional") is the closed
 # list `core.triage.REASONS`: spacing, a cosmetic maths style, row headers dropped.
 MATH_NOT_COMPARED = "table.math_not_compared"
-# Failed checks a second reading cannot change: they never escalate.
-NO_ESCALATION_CODES = frozenset(
-    {"whitespace_differs", "no_pdf_text", "row_headers_dropped", "text_at_edge"}
-)
+# The cheap model's answer stands for a table the main model did not (or could not) read.
+FALLBACK_CHECK = "table.fallback_reading"
+FALLBACK_CODE = "fallback_not_reread"
 # `grid_problems` codes about the grid itself; the others are about its headers.
 STRUCTURE_PROBLEMS = frozenset({"no_cells", "cell_out_of_bounds", "cells_overlap", "grid_hole"})
 # Placing cells marks each slot it covers; a well-formed grid marks each slot once, so
@@ -260,15 +259,6 @@ def _call(
     """One routed call (model, then its fallback). Looked up on the module at call time
     so tests can substitute the router."""
     return router.call_with_fallback(client, request, schema, settings=settings)
-
-
-def _call_once(
-    client: VisionClient, request: VisionRequest, schema: type[T]
-) -> tuple[T | None, list[ModelCall]]:
-    """One call to request.model with no fallback (the escalation). The client still
-    reserves spend first and raises BudgetExceeded when refused."""
-    parsed, call = client.run(request, schema)
-    return parsed, [call]
 
 
 def _wanted_tokens(element: Element) -> int:
@@ -1301,28 +1291,6 @@ def _evaluate(
     return candidate
 
 
-def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
-    """Ask the main model again when the cheap answer is unusable, says it is not a data
-    table, or fails any check a second reading could change."""
-    if candidate.output is None:
-        return False  # the router already tried the other model as the fallback
-    if candidate.calls and candidate.calls[-1].model == settings.main_model:
-        return False  # the fallback was the main model: nothing better to ask
-    if not (candidate.usable and candidate.data):
-        return True
-    return any(not c.passed and c.code not in NO_ESCALATION_CODES for c in candidate.checks)
-
-
-def _prefer(main: _Candidate, cheap: _Candidate) -> _Candidate:
-    """The main model's answer wins unless it produced nothing, only the cheap one is
-    usable, or only the cheap one is free of problems."""
-    if main.output is None or (not main.usable and cheap.usable):
-        return cheap
-    if main.problems and not cheap.problems:
-        return cheap
-    return main
-
-
 # ----------------------------------------------------------------------- status
 
 
@@ -1355,12 +1323,16 @@ def _fix(element: Element, candidate: _Candidate, calls: list[ModelCall]) -> Fix
             doubt = Check(
                 name="table.kind", passed=False, severity="warning", code="numbers_not_a_table"
             )
-            checks = [doubt, *structure_checks(grid), *flattened_check(grid)]
+            checks = [doubt, *candidate.checks, *structure_checks(grid), *flattened_check(grid)]
             return make(Status.NEEDS_REVIEW, grid=grid, checks=checks)
         text = text_grid(element)
         if text is None:
             return make(Status.ABSTAINED, "not_data_table", checks=[])
         note = Check(name="table.kind", passed=False, severity="warning", code="written_as_text")
+        if any(c.code == FALLBACK_CODE for c in candidate.checks):
+            # Only the cheap model said it is no data table, and nobody read it again: a person
+            # decides whether the table is written as text.
+            return make(Status.NEEDS_REVIEW, grid=text, checks=[*candidate.checks, note])
         return make(Status.ACCEPTED, grid=text, checks=[note], review="optional")
     if candidate.grid is None or not candidate.usable:
         local = _local(element)
@@ -1412,7 +1384,7 @@ def rebuild(
         else table_context(element, context_text)
     )
 
-    def attempt(model: str, *, escalation: bool = False) -> _Candidate:
+    def attempt(model: str) -> _Candidate:
         request = VisionRequest(
             step="table",
             model=model,
@@ -1424,23 +1396,23 @@ def rebuild(
             image_detail="high",
             context_limit=CONTEXT_CHARS if words else None,
         )
-        if escalation:
-            output, calls = _call_once(client, request, TableOutput)
-        else:
-            output, calls = _call(client, request, TableOutput, settings)
+        output, calls = _call(client, request, TableOutput, settings)
         return _evaluate(
             output, calls, element, reconcile=settings.equation_glyph_reconcile, printed=words
         )
 
-    candidate = attempt(settings.cheap_model)
+    # The main model reads first. Only a table whose answer would not fit its output room
+    # (`too_long`) goes to the cheap model alone: asked of the main model it returns nothing.
+    cheap_alone = facts and too_long(element)
+    candidate = attempt(settings.cheap_model if cheap_alone else settings.main_model)
     calls = list(candidate.calls)
-    if _needs_escalation(candidate, settings):
-        if not (facts and too_long(element)):
-            escalated = attempt(settings.main_model, escalation=True)
-            calls += escalated.calls
-            candidate = _prefer(escalated, candidate)
-        elif not (candidate.usable and candidate.data):
-            # Not asked of the main model (the answer would not fit its output limit), so a
-            # cheap answer that is no data table is no answer: the table could not be read.
-            candidate = _Candidate(None, candidate.calls)
+    if cheap_alone and not (candidate.usable and candidate.data):
+        # No reading of it stands: a cheap answer that is no data table is no answer.
+        candidate = _Candidate(None, candidate.calls)
+    if candidate.output is not None and calls[-1].model != settings.main_model:
+        # The cheap model's reading is the only one (the main model failed or was not asked), and
+        # nothing on the list can hold structure against the file: it asks.
+        candidate.checks.append(
+            Check(name=FALLBACK_CHECK, passed=False, severity="warning", code=FALLBACK_CODE)
+        )
     return _fix(element, candidate, calls)

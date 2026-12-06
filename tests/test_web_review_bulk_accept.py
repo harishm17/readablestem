@@ -173,7 +173,7 @@ def test_only_undecided_items_with_nothing_failed_are_candidates():
 
 
 def test_an_equation_whose_accent_differs_from_the_pdf_is_never_accepted_in_bulk():
-    from readablestem.config import CHEAP_MODEL
+    from readablestem.config import MAIN_MODEL
     from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline.equation_step import accent_check, transcribe
     from readablestem.pipeline.math_canonical import latex_to_mathml
@@ -191,7 +191,7 @@ def test_an_equation_whose_accent_differs_from_the_pdf_is_never_accepted_in_bulk
             client=client,
             settings=settings,
         )
-    assert CHEAP_MODEL in [r.model for r in client.requests]
+    assert [r.model for r in client.requests] == [MAIN_MODEL]
     assert [c.code for c in step.failed_checks] == ["accent_mismatch"]
     # The accent of a word in the equation's text ("même") is in the PDF and in the reading:
     # no difference, so no decision is asked for it.

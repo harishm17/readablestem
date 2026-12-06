@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import MAIN_MODEL
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_images
@@ -36,9 +36,7 @@ def test_a_reading_of_a_picture_has_no_text_layer_to_check_and_that_is_a_note():
     assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert [c.code for c in fix.failed_checks] == [NO_TEXT_LAYER_CODE]
     assert fix.equation is not None and fix.equation.latex == r"\frac{T}{18}"
-    # Nothing on the list could test the cheap reading (a picture has no text layer, and the
-    # check says so as a note), so the main model reads it too before it is accepted.
-    assert [r.model for r in fake.requests] == [CHEAP_MODEL, MAIN_MODEL]
+    assert [r.model for r in fake.requests] == [MAIN_MODEL]  # the main model reads it first
 
 
 def test_a_picture_that_is_not_an_equation_is_abstained_not_checked():

@@ -47,13 +47,13 @@ def tier(fix):
 """
 STEP_SOURCE = '''
 """Reads an equation."""
-SKIP_ESCALATION_FROM = 0.80
+ACCEPT_FROM = 0.80
 LOOSE = 3
 
 
 def _fix(confidence):
     """Accept it or ask."""
-    return Status.ACCEPTED if confidence >= SKIP_ESCALATION_FROM else Status.NEEDS_REVIEW
+    return Status.ACCEPTED if confidence >= ACCEPT_FROM else Status.NEEDS_REVIEW
 
 
 def _helper(x):
@@ -176,9 +176,8 @@ def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> N
     (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
     _git(repo, "commit", "-qam", "accept from 0.75")
     assert guard.main(["--base", "main"]) == 1
-    assert (
-        "burden-corpus.json: acceptance rule pipeline/equation_step.py: SKIP_ESCALATION_FROM"
-        in (capsys.readouterr().out)
+    assert "burden-corpus.json: acceptance rule pipeline/equation_step.py: ACCEPT_FROM" in (
+        capsys.readouterr().out
     )
 
     (repo / RECORD).write_text('{"made": "again"}')
