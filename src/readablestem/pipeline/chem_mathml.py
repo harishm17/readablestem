@@ -377,9 +377,9 @@ def _whole_words(kids: list[ET.Element]) -> list[ET.Element]:
         if end - i >= 2 and _split_symbols(word) is None:
             out.append(_like(kids[i], "mi", word))
             i = end
-        else:
-            out.append(kids[i])
-            i += 1
+        else:  # symbols all the way through (or no run here): the pair merge reads them
+            out.extend(kids[i : max(end, i + 1)])
+            i = max(end, i + 1)
     return out
 
 

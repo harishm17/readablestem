@@ -141,7 +141,7 @@ LaTeXML source MathML at ingest:
   carbon); a pure element (`Fe`, `Na`, `Mg`) is never a unit. A script on a name that takes
   limits is said (`\max^2 f`: "the maximum squared of f").
 - A row is chemistry only with evidence: two or more species, a reaction arrow between species,
-  `(aq)` or two different state symbols after species (one `(s)`, `(l)` or `(g)` is not
+  `(aq)` or two state symbols after species (one `(s)`, `(l)` or `(g)` is not
   evidence), a charge, `\ce`, or the chemistry intent. One upright capital
   with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
   constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as

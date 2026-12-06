@@ -24,6 +24,7 @@ def say(latex: str) -> str:
         (r"\ce{CO2}", "C O 2"),
         (r"\ce{C6H12O6}", "C 6 H 12 O 6"),
         (r"\ce{NaCl}", "N a C l"),
+        (r"\mathrm{NaHCO_3}", "N a H C O 3"),  # letters that are symbols all the way through
         (r"\ce{Al2(SO4)3}", "A l 2 open parenthesis S O 4 close parenthesis 3"),
         (r"\ce{Ca(OH)2}", "C a open parenthesis O H close parenthesis 2"),
         # ions: the charge is a sign, with its number first

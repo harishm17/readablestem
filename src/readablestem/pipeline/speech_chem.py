@@ -4,7 +4,7 @@ reaction arrows and concentrations, read the way a chemistry teacher says them.
 `pipeline.speech` hands a row of MathML siblings to `read_at` before it reads one sibling
 at a time. The row counts as chemistry (`is_chem_row`) only with evidence a formula has: two
 or more species, a charge, a formula or bracketed group with a count (`SO_4`, `(NO_3)_3`), `(aq)`
-or two different state symbols, a reaction arrow between species, a bracket around one species
+or two state symbols, a reaction arrow between species, a bracket around one species
 (`[NO]`), or a whole number written tight against an element symbol (`3\\mathrm{Fe}`). One upright
 capital with a plain script (`\\mathrm{C}_1`), an upright `e` with a power, or a lone `H` or `O`
 is not chemistry, so a constant or a variable that happens to be upright is never "H". "The
@@ -439,13 +439,13 @@ def _split_bracket(kids: list[ET.Element], i: int) -> ET.Element | None:
 def is_chem_row(kids: list[ET.Element]) -> bool:
     """Does this row of siblings read as chemistry (see the module docstring)? It needs
     evidence a formula has: two species, a charge or a formula or group with a count, `(aq)` or
-    two different state symbols, a reaction arrow between species, a bracket around a species, or
+    two state symbols, a reaction arrow between species, a bracket around a species, or
     a whole number tight against a symbol. One upright capital with a plain script
     (`\\mathrm{C}_1`), an upright `e` with a power, and one `(s)`, `(l)` or `(g)` after a symbol
     are not evidence: `\\mathrm{Re}(s)` and `\\mathrm{G}(s)` are functions of s as often as a solid.
     A species must be unambiguous to be said as one (docs/mathml-alttext.md)."""
     species = 0
-    states: set[str] = set()
+    states = 0
     for i, node in enumerate(kids):
         if _is_strong_scripted(node) or _bracketed(kids, i) or _split_bracket(kids, i) is not None:
             return True
@@ -462,7 +462,7 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
         if state is not None and i > 0 and _ends_species(kids[i - 1]):
             if state[0].startswith("aqueous"):
                 return True
-            states.add(state[0].split(",")[0])
+            states += 1
         if (
             _arrow_words(node) is not None
             and 0 < i < len(kids) - 1
@@ -474,7 +474,7 @@ def is_chem_row(kids: list[ET.Element]) -> bool:
             and (starts_species(kids, i + 1) or _starts_nuclide(kids[i + 1]))
         ):
             return True
-    return species >= 2 or len(states) >= 2
+    return species >= 2 or states >= 2
 
 
 def _is_charge_script(node: ET.Element) -> bool:
