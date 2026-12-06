@@ -25,30 +25,33 @@ import pytest
 
 import readablestem
 from readablestem.core import triage
-from readablestem.core.types import Check
+from readablestem.core.types import Check, Kind
 from readablestem.web.messages import (
     explain_check,
 )
 
 SRC = Path(readablestem.__file__).resolve().parent
-PIPELINE_MODULES = (
-    "validate",
-    "equation_step",
-    "not_equation",
-    "glyph_reconcile",
-    "figure_step",
-    "heading_step",
-    "html_checks",
-    "run",
-    "table_step",
-    "table_math",
-    "notation_memory",
-    "image_page",
-    "image_page_vector",
-    "image_page_reconcile",
-    "decoration",
-    "source/ltx_reader",  # LaTeX source: the codes it emits have sentences too
-)
+# Every module that can emit a code is found by what it contains, not listed by hand: a module
+# that builds a `Check(` or a `Fix(`, or asks a person through `triage`, is read, so a new
+# emitter cannot be missed. The list itself, the sentences, the web layer (a person's own edits),
+# the eval harness and logging are not emitters.
+NOT_EMITTERS = {"core/triage.py", "web/messages.py"}
+NOT_EMITTER_FOLDERS = ("web/", "eval/", "observability/")
+EMITTER_MARKS = ("Check(", "Fix(", "triage.required(", "triage.add_source(", "_failed(")
+
+
+def emitter_modules() -> list[str]:
+    found = []
+    for path in sorted(SRC.rglob("*.py")):
+        name = path.relative_to(SRC).as_posix()
+        if name in NOT_EMITTERS or name.startswith(NOT_EMITTER_FOLDERS):
+            continue
+        text = path.read_text(encoding="utf-8")
+        if any(mark in text for mark in EMITTER_MARKS):
+            found.append(name.removesuffix(".py"))
+    return found
+
+
 CHECK_NAME = re.compile(r"^[a-z_]+(\.[a-z_]+)+$")
 PLACEHOLDER = "{}"
 
@@ -160,8 +163,7 @@ def _call_name(call: ast.Call) -> str | None:
 
 
 def collect(module_name: str) -> Emitted:
-    folder = "" if "/" in module_name else "pipeline/"
-    path = SRC / f"{folder}{module_name}.py"
+    path = SRC / f"{module_name}.py"
     module = _Module(ast.parse(path.read_text(encoding="utf-8")))
     out = Emitted()
     helper = module.functions.get("_check")
@@ -202,7 +204,7 @@ def collect(module_name: str) -> Emitted:
 @pytest.fixture(scope="module")
 def emitted() -> Emitted:
     total = Emitted()
-    for name in PIPELINE_MODULES:
+    for name in emitter_modules():
         found = collect(name)
         total.checks |= found.checks
         total.reasons |= found.reasons
@@ -246,6 +248,44 @@ def test_every_code_the_pipeline_can_emit_is_on_the_closed_list_of_reasons(emitt
     for source in triage.SOURCE_ROWS:  # what a source raises asks, whatever the kind
         for code in source.reasons:
             assert any(row.code == code and row.asks for row in triage.REASONS), code
+
+
+def test_every_decision_a_step_opens_is_listed_for_the_kind_it_opens_it_on():
+    # `triage.required(code, kind)` is the one place a step says "required". Where a call names
+    # its kind (`Kind.EQUATION`), the code must be a row that asks for that kind: a code listed
+    # for tables only cannot open a decision on an equation.
+    wrong = []
+    for name in emitter_modules():
+        path = SRC / f"{name}.py"
+        module = _Module(ast.parse(path.read_text(encoding="utf-8")))
+        for node in ast.walk(module.tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                continue
+            if node.func.attr != "required" or len(node.args) != 2:
+                continue
+            kind_arg = node.args[1]
+            if not (isinstance(kind_arg, ast.Attribute) and isinstance(kind_arg.value, ast.Name)):
+                continue  # the kind of the fix in hand: checked when it runs
+            if kind_arg.value.id != "Kind":
+                continue
+            kind = Kind[kind_arg.attr]
+            codes, _ = module.strings(node.args[0], module.scope(node))
+            wrong += [
+                (name, code, kind.value)
+                for code in codes
+                if not triage.asks(kind, code) and not code.startswith(triage.NOTHING_MADE_PREFIXES)
+            ]
+    assert not wrong, f"not a decision on the list for that kind: {wrong}"
+
+
+def test_a_step_cannot_ask_for_a_code_or_kind_the_list_does_not_have():
+    assert triage.required("grid_size_differs", Kind.TABLE) == "required"
+    with pytest.raises(ValueError):
+        triage.required("grid_size_differs", Kind.EQUATION)  # a table reason, not an equation one
+    with pytest.raises(ValueError):
+        triage.required("not_a_listed_code", Kind.EQUATION)
+    with pytest.raises(ValueError):
+        triage.required("style_mismatch", Kind.EQUATION)  # a note: it does not ask
 
 
 # --------------------------------------------------------------------------- fallbacks

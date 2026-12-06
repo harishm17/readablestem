@@ -104,10 +104,10 @@ def test_a_budget_refusal_stops_the_second_reading_and_keeps_the_pages():
 # ------------------------------------------------------------------------- what build does
 
 
-def built(verdict: image_page_check.Verdict | None, accept: bool, confidence: str = "medium"):
+def built(verdict: image_page_check.Verdict | None, confidence: str = "medium"):
     output = ImagePageOutput.model_validate({"blocks": [sentence(confidence)]})
     verdicts = {0: verdict} if verdict else None
-    page = image_page.build(0, output, box=BOX, png=None, verdicts=verdicts, accept_agreed=accept)
+    page = image_page.build(0, output, box=BOX, png=None, verdicts=verdicts)
     assert page is not None
     [paragraph] = [e for e in page.elements if e.kind is Kind.PARAGRAPH]
     return page.fixes[paragraph.id]
@@ -119,20 +119,20 @@ AGREED = image_page_check.Verdict(agree=True, confidence="high")
 def test_a_second_reading_that_differs_is_a_decision_and_the_readers_confidence_is_not():
     unsure = image_page_check.Verdict(agree=True, confidence="medium")
     differs = image_page_check.Verdict(agree=False, confidence="high")
-    differs_fix = built(differs, accept=True)
+    differs_fix = built(differs)
     assert differs_fix.review == "required"
     assert "second_reading_differs" in {c.code for c in differs_fix.failed_checks}
     # a medium or low reading with nothing against it is a note: the line is not a reason
-    assert built(unsure, accept=True).review == "optional"
-    assert built(AGREED, accept=True, confidence="low").review == "optional"
-    assert built(None, accept=True).review == "optional"
+    assert built(unsure).review == "optional"
+    assert built(AGREED, confidence="low").review == "optional"
+    assert built(None).review == "optional"
 
 
 def test_a_block_with_an_illegible_marker_is_never_accepted():
     output = ImagePageOutput.model_validate(
         {"blocks": [sentence(runs=[text("Since [illegible] "), math("x^2 = 4")])]}
     )
-    page = image_page.build(0, output, box=BOX, png=None, verdicts={0: AGREED}, accept_agreed=True)
+    page = image_page.build(0, output, box=BOX, png=None, verdicts={0: AGREED})
     assert page is not None
     [paragraph] = [e for e in page.elements if e.kind is Kind.PARAGRAPH]
     assert page.fixes[paragraph.id].review == "required"

@@ -670,8 +670,13 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
 
     An edit: the bold or double-struck letters of the new LaTeX that the proposal before
     it did not have (the review screen's "Use bold ω" is such an edit). An accept: the
-    bold or double-struck letters of a proposal the style check asked about
-    (`style_mismatch`) that the PDF's text layer does not show in that style."""
+    bold or double-struck letters of a proposal that carries the failed style check
+    (`style_mismatch`) that the PDF's text layer does not show in that style. A style
+    difference is a note since 2026-12-05 (`core.triage.REASONS`), so a proposal reaches an
+    accept only when a person opens its note and accepts it, not because it asked; the one style
+    difference that asks is `course_notation_mismatch`, on a letter the course's notation has
+    settled already, and accepting it learns nothing new. The loop learns from edits and from
+    those accepts."""
     if fix.kind is not Kind.EQUATION or fix.equation is None or edit is None:
         return []
     from readablestem.pipeline.equation_step import evidence

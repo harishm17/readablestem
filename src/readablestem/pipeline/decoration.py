@@ -134,7 +134,8 @@ def settle(
                     fix.figure = figure.model_copy(update={"decoration": found})
                     changed += 1
                 continue
-            triage.add_source(fix, DECORATION_SOURCE)  # before the status: it asks if not asked
+            # before the status: it asks if not asked
+            triage.add_source(fix, DECORATION_SOURCE, UNPROVEN)
             if fix.status is Status.ACCEPTED:
                 fix.status = Status.NEEDS_REVIEW
             if not any(c.code == UNPROVEN for c in fix.checks):

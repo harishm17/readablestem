@@ -1126,7 +1126,7 @@ def add_equation(
         asked = read
     else:
         asked = read.model_copy(update={"status": Status.NEEDS_REVIEW})
-    asked.review = "required"
+    asked.review = "required"  # a person marked it by hand: their request is the reason, no code
     asked.reviewed = False
     triage.stamp([asked])
     result.fixes.append(asked)
@@ -1183,7 +1183,7 @@ def read_again(
     asked = read.model_copy(update={"element_id": element.id})
     if asked.status not in PENDING_STATUSES:
         asked.status = Status.NEEDS_REVIEW
-    asked.review = "required"
+    asked.review = "required"  # a person marked it by hand: their request is the reason, no code
     asked.reviewed = False
     asked.group_key = fix.group_key
     asked.band = fix.band  # the same place in the review order

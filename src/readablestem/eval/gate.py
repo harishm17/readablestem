@@ -433,7 +433,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_SIDE_PX",
         "MAX_OUTPUT_TOKENS",
         "DEFAULT_EFFORT",
-        "AGREED_CONFIDENCE",
         "CONFIDENCE_VALUE",
         "RECOVERY_MARGIN",
         "LAYER_MIN_WORDS",

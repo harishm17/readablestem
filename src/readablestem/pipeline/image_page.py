@@ -841,16 +841,12 @@ def _tier_checks(
     return checks, any(triage.asks_check(kind, c) for c in checks)
 
 
-AGREED_CONFIDENCE = 0.85
-
-
 def _prose_fix(
     element: Element,
     block: Block,
     illegible: int,
     invalid_inline: int,
     verdict: second.Verdict | None = None,
-    accept_agreed: bool = False,
 ) -> Fix:
     checks, required = _tier_checks(Kind.PARAGRAPH, block.confidence, illegible, invalid_inline)
     confidence = CONFIDENCE_VALUE[block.confidence]
@@ -867,18 +863,6 @@ def _prose_fix(
             Check(name="image_page.second_reading", passed=agreed, severity="warning", code=code)
         )
         required = required or triage.asks_check(Kind.PARAGRAPH, checks[-1])
-        # The one place a second reading lifts a block out of the decisions: the page reader
-        # called it `medium` (not `low`, not illegible, every formula valid), the line read
-        # alone said the same and was sure of every symbol, and the owner turned this on.
-        if (
-            accept_agreed
-            and agreed
-            and verdict.confidence == "high"
-            and block.confidence == "medium"
-            and not illegible
-            and not invalid_inline
-        ):
-            required, confidence = False, AGREED_CONFIDENCE
     return Fix(
         element_id=element.id,
         kind=Kind.PARAGRAPH,
@@ -893,7 +877,6 @@ def _add_text_block(
     block: Block,
     builder: _Builder,
     verdict: second.Verdict | None = None,
-    accept_agreed: bool = False,
 ) -> None:
     kind = {
         "heading": Kind.HEADING,
@@ -935,14 +918,7 @@ def _add_text_block(
     for eq in inline:
         builder.add(eq)
     if kind is not Kind.HEADING:  # a heading's fix comes from the heading step
-        builder.fixes[element_id] = _prose_fix(
-            element,
-            block,
-            illegible,
-            invalid,
-            verdict,
-            accept_agreed,
-        )
+        builder.fixes[element_id] = _prose_fix(element, block, illegible, invalid, verdict)
 
 
 def lone_formula(block: Block) -> Block | None:
@@ -1041,7 +1017,7 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
             status=Status.FAILED,
             reason="invalid_latex",
             checks=checks,
-            review="required",
+            review=triage.required("invalid_latex", Kind.EQUATION),
         )
         builder.kept_as_image += 1
     builder.fixes[element_id] = fix
@@ -1093,7 +1069,7 @@ def _add_table(block: Block, builder: _Builder) -> None:
             kind=Kind.TABLE,
             status=Status.FAILED,
             reason="invalid_table",
-            review="required",
+            review=triage.required("invalid_table", Kind.TABLE),
         )
         return
     checks = [*table_step.structure_checks(grid), *table_step.flattened_check(grid)]
@@ -1244,7 +1220,7 @@ def _add_omissions(
                     code="omitted_region",
                 )
             ],
-            review="required",
+            review=triage.required("omitted_region", Kind.FIGURE),
         )
         builder.omitted += 1
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
@@ -1278,7 +1254,6 @@ def build(
     png: bytes | None,
     check_omission: bool = True,
     verdicts: Mapping[int, second.Verdict] | None = None,
-    accept_agreed: bool = False,
     page_ink: image_page_vector.VectorPage | None = None,
     typed: Sequence[Element] = (),
 ) -> Built | None:
@@ -1294,8 +1269,8 @@ def build(
     `box` is the page's frame in points (layout's), `png` the picture the model read (its
     ink trims the boxes and is compared with them; None leaves them as given and skips the
     comparison), `check_omission` turns the comparison off. `verdicts` are the second readings
-    of blocks (by index in `output.blocks`); with `accept_agreed` a block whose two readings
-    agree, each sure of itself, is an optional note instead of a required decision."""
+    of blocks (by index in `output.blocks`); a reading that differs is a decision, one that
+    agrees is a note at most (`core.triage.REASONS`)."""
     try:
         ink = Ink(png) if png else None
     except Exception as exc:  # an unreadable picture only costs the trimming
@@ -1315,7 +1290,7 @@ def build(
             _add_equation(lone, builder, skip_marker=bool(block.marker.strip()))
             block = lone
         elif block.kind in {"heading", "paragraph", "list_item"}:
-            _add_text_block(block, builder, (verdicts or {}).get(index), accept_agreed)
+            _add_text_block(block, builder, (verdicts or {}).get(index))
         elif block.kind == "equation":
             _add_equation(block, builder)
         elif block.kind == "table":
@@ -1379,8 +1354,13 @@ def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
 def rescued(fix: Fix, element: Element) -> Fix:
     """A display equation of an image page whose crop could not be read (the equation step
     abstained or failed: the box may be misplaced) keeps the page reader's own reading as a
-    proposal, required, with no second reading, as when there was no box at all. Any other
-    fix, and a step that stopped for a spend cap, is returned as it is."""
+    proposal, with no second reading, as when there was no box at all. What it says is what
+    happened: a crop reader that said this is not an equation disagrees with the page reader
+    (`page_reading_mismatch`, two readers: it asks); one that gave up (`low_confidence`), failed
+    or answered with an invalid reading disagrees with nobody, so the page reader's reading
+    stands with the note `single_reading_crop_failed`. The tier is what the closed list says of
+    those checks (`triage.asks_check`). Any other fix, and a step that stopped for a spend cap,
+    is returned as it is."""
     if (
         IMAGE_PAGE_REASON not in element.reasons
         or element.kind is not Kind.EQUATION
@@ -1394,15 +1374,41 @@ def rescued(fix: Fix, element: Element) -> Fix:
     if mathml is None or has_errors(checks):
         return fix
     speech, speech_check = equation_step._speech(mathml)
-    # A crop reader that answered "not an equation" or gave up disagrees with the page reader: two
-    # readers, so a decision. A crop that could not be read at all (an error, an invalid reading)
-    # is no disagreement: the page reader's reading stands, with its notes.
-    disagrees = fix.status is Status.ABSTAINED
+    disagrees = fix.reason == "not_equation"
+    checks = [
+        *checks,
+        speech_check,
+        Check(
+            name="equation.no_text_layer",
+            passed=False,
+            severity="warning",
+            code=equation_step.NO_TEXT_LAYER_CODE,
+        ),
+        Check(
+            name="image_page.single_reading",
+            passed=False,
+            severity="warning",
+            code="single_reading_crop_failed",
+        ),
+        *(
+            [
+                Check(
+                    name=equation_step.PAGE_READING,
+                    passed=False,
+                    severity="warning",
+                    code=equation_step.PAGE_READING_CODE,
+                )
+            ]
+            if disagrees
+            else []
+        ),
+    ]
+    asks = any(triage.asks_check(Kind.EQUATION, c) for c in checks)
     return fix.model_copy(
         update={
-            "status": Status.NEEDS_REVIEW if disagrees else Status.ACCEPTED,
+            "status": Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
             "reason": None,
-            "review": "required" if disagrees else "optional",
+            "review": "required" if asks else "optional",
             "confidence": min(CONFIDENCE_VALUE.get(element.image_confidence or "low", 0.4), 0.6),
             "equation": EquationFix(
                 latex=element.page_latex,
@@ -1411,34 +1417,7 @@ def rescued(fix: Fix, element: Element) -> Fix:
                 speech_version=SPEECH_VERSION,
                 display="block",
             ),
-            "checks": [
-                *checks,
-                speech_check,
-                Check(
-                    name="equation.no_text_layer",
-                    passed=False,
-                    severity="warning",
-                    code=equation_step.NO_TEXT_LAYER_CODE,
-                ),
-                Check(
-                    name="image_page.single_reading",
-                    passed=False,
-                    severity="warning",
-                    code="single_reading_crop_failed",
-                ),
-                *(
-                    [
-                        Check(
-                            name=equation_step.PAGE_READING,
-                            passed=False,
-                            severity="warning",
-                            code=equation_step.PAGE_READING_CODE,
-                        )
-                    ]
-                    if disagrees
-                    else []
-                ),
-            ],
+            "checks": checks,
         }
     )
 

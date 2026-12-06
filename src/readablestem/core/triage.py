@@ -38,6 +38,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
@@ -111,7 +112,15 @@ SOURCE_ROWS = (
         "source_read",
         RULE,
         None,
-        frozenset({"source_figure_missing", "invalid_latex", "unknown_command"}),
+        frozenset(
+            {
+                "source_figure_missing",
+                "invalid_latex",
+                "unknown_command",
+                "source_formula_unread",
+                "source_table_picture",
+            }
+        ),
         "a LaTeX or Word source: a picture with no file, a formula the reader could not read "
         "(`source.ltx_reader`, `source.docx_reader`)",
     ),
@@ -189,6 +198,9 @@ REASONS: tuple[Reason, ...] = (
         "script_lost",
         "script_added",
         "script_moved",
+        # a letter the course's notation memory has settled (what the instructor stated) written
+        # in another style than the course says; a style difference on any other letter is a note
+        "course_notation_mismatch",
     ),
     # --- equations: readers that disagree, or a second reading that was owed and not made
     *_rows(
@@ -203,6 +215,8 @@ REASONS: tuple[Reason, ...] = (
         "not_equation_unconfirmed",  # the main model could not confirm a cheap "not an equation"
     ),
     *_rows(GEOMETRY, _E, "half_fraction"),
+    # a table cell's equation read twice (the cell's own and the table's) with different results
+    *_rows(READERS, _E, "differs_from_table_reading"),
     # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
     # equation has no text layer to be held against (both were required, 2026-12-05 withdrawn).
     *_rows(
@@ -230,13 +244,18 @@ REASONS: tuple[Reason, ...] = (
         "no_usable_characters",
         "unmapped_characters",
     ),
+    # a Word equation typed flat ("a2 + b2"): the author's own content, flagged by its form; it
+    # asked before the list had a row for it (an unlisted code asks), and keeps asking
+    *_rows(FILE, _E, "flat"),
     # --- tables
+    # a Word table whose first row is a header only by the style's flag: a proposal about the
+    # grid, held for a person as it was before the list had a row for it
+    *_rows(FILE, _T, "default"),
     *_rows(
         FILE,
         _T,
         "symbol_mismatch",
         "sign_mismatch",
-        "style_mismatch",
         "cell_mismatch",
         "row_mismatch",
         "text_mismatch",
@@ -253,6 +272,8 @@ REASONS: tuple[Reason, ...] = (
     *_rows(
         NOTE,
         _T,
+        # the same rule as an equation's: a style difference is a heuristic about a font
+        "style_mismatch",
         "whitespace_differs",
         "style_cosmetic",
         "row_headers_dropped",
@@ -266,6 +287,8 @@ REASONS: tuple[Reason, ...] = (
     *_rows(UNDER_LINE, _F, "below_accept"),
     *_rows(GEOMETRY, _F, "omitted_region"),
     *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked"),
+    # the main model could not answer and the cheap model's description stands unread by it
+    *_rows(READERS, _F, "fallback_not_reread"),
     *_rows(UNPROVEN, _F, "decoration_unproven"),
     *_rows(
         NOTE,
@@ -329,7 +352,14 @@ REASONS: tuple[Reason, ...] = (
         "crop_error",
         "internal_error",
     ),
-    *_rows(SOURCE, _ALL, "source_figure_missing", "unknown_command"),
+    *_rows(
+        SOURCE,
+        _ALL,
+        "source_figure_missing",
+        "unknown_command",
+        "source_formula_unread",  # a formula in a heading, table or figure the reader kept as TeX
+    ),
+    *_rows(SOURCE, _T, "source_table_picture"),  # a picture beside a table cell the reader dropped
 )
 _BY_KIND: dict[tuple[Kind, str], Reason] = {
     (kind, row.code): row for row in REASONS for kind in row.kinds
@@ -364,6 +394,22 @@ def asks_check(kind: Kind, check: Check) -> bool:
     return asks(kind, check.code or check.name)
 
 
+def required(code: str, kind: Kind) -> Literal["required"]:
+    """The tier of a fix a step makes a decision of for this reason: the one place a step says
+    "required" about a reason. Raises `ValueError` for a code that is not on the list for this
+    kind of fix, or that is a note there: the list is closed, so a step cannot ask a person for
+    a reason nobody has classified (a person's own edit, `web.page_edits`, is no step and sets
+    its tier as a person chose it)."""
+    if code.startswith(NOTHING_MADE_PREFIXES):
+        return "required"
+    row = reason_of(kind, code)
+    if row is None:
+        raise ValueError(f"not on the closed list of reasons for {kind.value}: {code}")
+    if not row.asks:
+        raise ValueError(f"a note for {kind.value}, not a decision: {code}")
+    return "required"
+
+
 def ask_if_checked(fix: Fix) -> bool:
     """A check was added to a fix after its step ran: when it asks and the fix is not a required
     decision yet, make it one (waiting, tier required). Returns whether it did."""
@@ -382,10 +428,11 @@ def sources_of(fix: Fix) -> list[str]:
     return list(fix.sources) or [PIPELINE]
 
 
-def add_source(fix: Fix, name: str) -> None:
+def add_source(fix: Fix, name: str, code: str) -> None:
     """One cause, one card: a source that flags a fix already asked for adds its name to it
-    and raises nothing new; on a fix that is not asked for yet it opens the decision. A name
-    outside `SOURCES` is refused."""
+    and raises nothing new; on a fix that is not asked for yet it opens the decision, for `code`
+    (`required`: a code that is on the list for this kind). A name outside `SOURCES` is
+    refused."""
     if name not in SOURCES:
         raise ValueError(f"not a source of decisions: {name}")
     if tier_for(fix) == "required":
@@ -393,7 +440,7 @@ def add_source(fix: Fix, name: str) -> None:
             fix.sources = [*sources_of(fix), name]
     else:
         fix.sources = [name]
-        fix.review = "required"
+        fix.review = required(code, fix.kind)
 
 
 def source_class(name: str) -> str:

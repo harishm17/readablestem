@@ -328,7 +328,7 @@ def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> lis
                     element_id=element.id,
                     kind=element.kind,
                     status=Status.NEEDS_REVIEW,
-                    review="required",
+                    review=triage.required(TEXT_REASONS[code], element.kind),
                     sources=["text"],
                     reason=TEXT_REASONS[code],
                 )
@@ -361,14 +361,15 @@ def not_on_page_decisions(
                     element_id=element.id,
                     kind=element.kind,
                     status=Status.NEEDS_REVIEW,
-                    review="required",
+                    review=triage.required(NOT_ON_PAGE_REASON, element.kind),
                     sources=["text"],
                     reason=NOT_ON_PAGE_REASON,
                 )
             )
         elif own.status is Status.ACCEPTED:
             decision = own.model_copy(update={"reason": NOT_ON_PAGE_REASON})
-            triage.add_source(decision, "text")  # (before the status: it opens the decision)
+            # (before the status: it opens the decision)
+            triage.add_source(decision, "text", NOT_ON_PAGE_REASON)
             decision.status = Status.NEEDS_REVIEW
             asked.append(decision)
     return asked

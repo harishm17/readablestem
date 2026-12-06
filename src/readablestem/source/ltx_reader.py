@@ -60,7 +60,7 @@ from xml.etree.ElementTree import Element as Node
 
 import defusedxml.ElementTree as SafeET
 
-from readablestem.core import inline
+from readablestem.core import inline, triage
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     Check,
@@ -316,7 +316,7 @@ def needs_decision(fix: Fix, code: str) -> Fix:
     return fix.model_copy(
         update={
             "status": Status.NEEDS_REVIEW if fix.status is Status.ACCEPTED else fix.status,
-            "review": "required",
+            "review": triage.required(code, fix.kind),
             "checks": [*fix.checks, Check(name=SOURCE_READ_CHECK, passed=False, code=code)],
         }
     )
@@ -333,7 +333,7 @@ def headers_to_choose(fix: Fix, grid: TableGrid) -> Fix:
     return fix.model_copy(
         update={
             "status": Status.NEEDS_REVIEW if fix.status is Status.ACCEPTED else fix.status,
-            "review": "required",
+            "review": triage.required("no_headers", Kind.TABLE),
             "checks": [
                 *fix.checks,
                 Check(name="table.headers", passed=False, severity="warning", code="no_headers"),
@@ -1318,7 +1318,7 @@ class _Reader:
                 kind=Kind.FIGURE,
                 status=Status.FAILED,
                 reason=UNKNOWN_FIGURE_REASON,
-                review="required",
+                review=triage.required(UNKNOWN_FIGURE_REASON, Kind.FIGURE),
                 sources=["source_read"],
             )
         else:
@@ -1658,7 +1658,7 @@ def equation_fix(
             confidence=None,
             equation=proposal,
             checks=[Check(name="source.macro", passed=False, code="unknown_command")],
-            review="required",
+            review=triage.required("unknown_command", Kind.EQUATION),
             sources=["source_read"],
         )
         return fix, True

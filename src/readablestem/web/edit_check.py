@@ -46,6 +46,7 @@ MEANING_CODES = frozenset(
         "symbol_mismatch",
         "text_layer_mismatch",
         "style_mismatch",
+        "course_notation_mismatch",
         "glyph_style_mismatch",
         "sign_mismatch",
         "number_mismatch",
@@ -58,6 +59,7 @@ MEANING_CODES = frozenset(
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
 _SAID_FOR = {
     "style_mismatch": ("style",),
+    "course_notation_mismatch": ("style",),
     "glyph_style_mismatch": ("style",),
     "symbol_mismatch": ("symbol",),
     "text_layer_mismatch": ("symbol",),
@@ -241,21 +243,14 @@ def evaluate(
         checks.append(equation_step.not_compared(text))
     if differ is False:
         checks.extend(equation_step.text_layer_number_case_checks(text, checked))
-    style = equation_step.text_layer_style(
+    style = equation_step.text_layer_style_check(
         text, checked, regular_letters=regular, course_bold=course_bold
     )
     if style is not None:
-        code = (
-            None
-            if style == "match"
-            else ("style_mismatch" if style == "meaning" else "style_cosmetic")
-        )
-        checks.append(
-            Check(
-                name="equation.text_layer_style", passed=code is None, severity="warning", code=code
-            )
-        )
-    if differ is False and style != "meaning":
+        checks.append(style)
+    if differ is False and (
+        style is None or style.code not in ("style_mismatch", "course_notation_mismatch")
+    ):
         glyph_style = equation_step.glyph_style_check(layer, latex)
         if glyph_style is not None:
             checks.append(glyph_style)

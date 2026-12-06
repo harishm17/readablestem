@@ -34,6 +34,18 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "This formula could not be read from the source file as it is (it uses a command this "
     "tool does not know, or a form it cannot convert): correct it or choose "
     f"“{strings.LEAVE_AS_WRITTEN}”.",
+    # Word source (readablestem.source.docx_reader): a formula typed with no scripts, and a
+    # table whose header row is only the style's first-row flag
+    (
+        "source.flat_equation",
+        "flat",
+    ): "This formula was typed with its digits and letters on one line (a2 for a²): check "
+    "whether a letter is meant to be raised or lowered, and correct it if so.",
+    (
+        "source.header_unmarked",
+        "default",
+    ): "Word does not mark this table's first row as its header (only the table style does): "
+    "check that it is one, or choose the header rows.",
     # LaTeX source (readablestem.source.ltx_reader): what a table, heading or figure shows
     # that LaTeX could not read, or a picture that left its table cell
     (
@@ -135,6 +147,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.text_layer_style", "style_mismatch"): "A style that carries meaning differs "
     "from the PDF (a bold vector or double-struck letter shown plain, or the reverse), so look at "
     "those letters.",
+    ("equation.text_layer_style", "course_notation_mismatch"): "The course's notation says "
+    "this letter is written bold, and the reading has it plain. Look at the image, and at the "
+    "notation the instructor gave.",
     ("equation.glyph_style", "glyph_style_mismatch"): "A letter's style differs from the PDF's "
     "font (upright in the PDF but italic here, bold against bold italic, plain against "
     "script or double-struck), so compare those letters with the image.",
@@ -341,6 +356,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so the "
     "smaller model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
+    ("figure.fallback_reading", "fallback_not_reread"): "The main model could not answer, so the "
+    "smaller model described this figure, and nothing can check a description against the file: "
+    "compare it with the image.",
     ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
     "to read, so the longer description may be wrong in places; worth a look.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "

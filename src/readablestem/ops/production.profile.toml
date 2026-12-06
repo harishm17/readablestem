@@ -191,7 +191,6 @@ FEATURE_PAGE_MATH = { value = false, source = "data/realworld/PREREGISTRATION-FR
 PAGE_MATH_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 PAGE_MATH_AGREEMENT_LIFT = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 PAGE_MATH_MAX_OUTPUT_TOKENS = { value = 4096, source = "not stated; code default" }
-PAGE_MATH_UNCONFIRMED_FACTOR = { value = 1.0, source = "not stated; code default" }
 FEATURE_PAGE_WITNESS = { value = false, source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "The development run found no accuracy gain.", eval = "docs/eval-equation-round5.md" }
 PAGE_WITNESS_MODEL = { value = "claude-opus-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
 PAGE_WITNESS_MAX_OUTPUT_TOKENS = { value = 12288, source = "not stated; code default" }
@@ -212,9 +211,8 @@ IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
 IMAGE_PAGES_VECTOR_CROPS = { value = false, source = "not stated; code default", reason = "Off until measured: the model read clean vector renders no better than scans (0.595 against 0.662 exact, n=74).", eval = "docs/eval-handwriting.md" }
-IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check only adds a reason or an omission note; the maths stays a required decision.", eval = "docs/eval-handwriting.md" }
+IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
 IMAGE_PAGES_SECOND_READING = { value = false, source = "not stated; code default", reason = "Off until the measurement in the handwriting report decides.", eval = "docs/eval-handwriting.md" }
-IMAGE_PAGES_ACCEPT_AGREED = { value = false, source = "not stated; code default", reason = "not stated", eval = "none" }
 MATHML_ALTTEXT = { value = false, source = "not stated; code default", reason = "Off until a person has checked it with NVDA and MathCAT (and ideally JAWS and VoiceOver): some screen readers read it in place of the maths structure.", eval = "none" }
 PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 

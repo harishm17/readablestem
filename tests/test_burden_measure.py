@@ -86,8 +86,11 @@ def test_what_was_not_measured_whole_is_left_out_and_not_judged(tmp_path, capsys
     assert burden("--from", short, "--out", after, "--against", before) == 2
     now = json.loads(after.read_text())["metrics"]
     assert now["uploads"]["answers_missing"] == {"w_scan_slides+image_pages": 3}
+    assert now["uploads"]["not_recorded"] == 3  # counted apart, never as a decision
     assert (now["uploads"]["measured"], now["pages"], now["decisions"]) == (1, PAGES, 2)
-    assert "1 now" in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "1 now" in shown
+    assert "not recorded: 3 requests" in shown and "none counted as a decision" in shown
 
     # A record kept before decisions were measured says nothing about them: it is not a
     # document that asks for none.

@@ -57,6 +57,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
+from readablestem.core import triage
 from readablestem.core.types import (
     HEADING_REPEATS_ABOVE,
     Check,
@@ -244,7 +245,7 @@ def _fix(element: Element, raw_level: int, level: int) -> Fix:
             status=Status.ABSTAINED,
             reason="heading.empty_text",
             checks=[Check(name="heading.text", passed=False, code="heading.empty_text")],
-            review="required",
+            review=triage.required("heading.empty_text", Kind.HEADING),
         )
     evidence = _evidence(element, text)
     repaired = level != raw_level

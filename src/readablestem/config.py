@@ -568,10 +568,6 @@ class Settings(BaseSettings):
     # pages it let wrong-at-the-edges equations through without a decision (docs/eval-realworld.md).
     page_math_agreement_lift: bool = True
     page_math_max_output_tokens: int = Field(default=4096, ge=1024, le=32000)
-    # A layout span the page pass did not confirm has its equation confidence scaled by this.
-    # 1.0 (no change) because, on dev slice A, 16 aligned equations fell under the accept bar
-    # for it and 14 of them were right (docs/eval-page-math.md); set below 1 to try it.
-    page_math_unconfirmed_factor: float = Field(default=1.0, gt=0, le=1)
     # A page witness (`pipeline/page_witness.py`, `witness_reconcile.py`): one call per maths page
     # to a strong model with the page image and the numbered text-layer rows, which reads every
     # formula on the page (table cells, captions and figure labels included) as LaTeX anchored
@@ -673,10 +669,6 @@ class Settings(BaseSettings):
     # request for every few such lines. OFF until the measurement in docs/eval-handwriting.md
     # decides.
     image_pages_second_reading: bool = False
-    # With the second reading on: a block whose two readings agree, the second sure of every
-    # symbol, is an optional note and not a required decision. Fewer decisions, and a wrong
-    # reading both readings share is then not asked about.
-    image_pages_accept_agreed: bool = False
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
     # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the

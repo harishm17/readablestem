@@ -44,7 +44,8 @@ UNIT_CODE = "unit_dropped"
 SLASH_CODE = "slash_kept"
 NUMBER_CODE = "number_dropped"
 CODES = frozenset({SYMBOL_CODE, UNIT_CODE, SLASH_CODE, NUMBER_CODE})
-# One note per code, a warning that the review screen lists as optional (`NOTE_CODES`).
+# One note per code, a warning that the review screen lists as optional
+# (`core.triage.REASONS`).
 NOTES = {
     SYMBOL_CODE: Check(name=CHECK_NAME, passed=False, severity="warning", code=SYMBOL_CODE),
     UNIT_CODE: Check(name=CHECK_NAME, passed=False, severity="warning", code=UNIT_CODE),
