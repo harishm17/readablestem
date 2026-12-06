@@ -68,6 +68,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from pydantic import BaseModel, SecretStr
 
 from readablestem.config import ConfigError, Settings
+from readablestem.core import triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.childenv import child_env
 from readablestem.core.types import (
@@ -76,6 +77,7 @@ from readablestem.core.types import (
     ConversionOutput,
     DocumentResult,
     Element,
+    Kind,
     ModelCall,
     ProgressEvent,
     Step,
@@ -108,6 +110,8 @@ _NOT_FOR_CHILD = frozenset(
 )
 # Bounds on what a model request from the child may ask the parent to send.
 MAX_IMAGES_PER_REQUEST = 32
+# The longest code or element id of a reported pair the parent logs.
+MAX_REPORTED_CHARS = 120
 # Requests the child may have open at once: twice the steps it runs at once (a step's own
 # verifier request is made on its thread, a pass has its own pool), at least this many; more
 # is not the pipeline, and each costs a thread here.
@@ -661,6 +665,11 @@ class _Conversion:
         if op == "observe":
             call = _valid(ModelCall, header["call"])
             return lambda: self._observed(call)
+        if op == "reported":
+            kind, code, element = Kind(header["kind"]), header["code"], header["element"]
+            if not isinstance(code, str) or not (element is None or isinstance(element, str)):
+                raise _Protocol("reported")
+            return lambda: self._reported(kind, code[:MAX_REPORTED_CHARS], element)
         if op == "done":
             output = self._done(header, blobs)
             return lambda: output
@@ -725,6 +734,14 @@ class _Conversion:
         with suppress(Exception):
             self.step_cache.keep(key, row)
         self._reply(ident)
+
+    @staticmethod
+    def _reported(kind: Kind, code: str, element_id: str | None) -> None:
+        """A pair the child met that the closed list does not make a decision of: logged here,
+        under the job this thread's context names (the child has no log of its own)."""
+        triage.report_pair(
+            kind, code, None if element_id is None else element_id[:MAX_REPORTED_CHARS]
+        )
 
     def _observed(self, call: ModelCall) -> None:
         if self.call_observer is not None:

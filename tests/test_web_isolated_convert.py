@@ -200,6 +200,8 @@ MODEL_HEADER = {
         b'{"op": "stage", "id": 1, "event": {"stage": "nonsense"}}',
         b'{"op": "done", "result": {}, "checks": [], "crop_ids": []}',
         b'{"op": "done", "result": {}, "checks": [], "crop_ids": ["a"]}',
+        b'{"op": "reported", "kind": "nonsense", "code": "c", "element": null}',
+        b'{"op": "reported", "kind": "equation", "code": 5, "element": null}',
     ],
 )
 def test_a_frame_that_is_not_the_protocol_is_refused(header):
@@ -230,6 +232,48 @@ def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(c
     c._model({**MODEL_HEADER, **changes}, [])
     assert not sent
     assert replies and replies[0][0] == 1 and "error" in replies[0][1]
+
+
+def test_a_pair_the_child_met_that_the_list_does_not_hold_is_logged_by_the_parent_for_the_job(
+    rendered_logs,
+):
+    """The child has no log (its stderr goes nowhere): each pair `triage` reports there travels
+    to the parent, which writes the line under the job the worker bound."""
+    from readablestem.core import triage
+    from readablestem.core.types import Kind
+    from readablestem.observability.logging import job_log_context
+
+    sent: list[dict] = []
+
+    class Link:
+        def send(self, header, blobs=()):
+            sent.append(header)
+
+    init = dict(progress=False, stage_progress=False, step_cache=False, call_observer=False)
+    init |= dict(pdf=b"", verifier=None, pages=None, concurrency=1, notice=None)
+    init |= dict(source_note=None, options=None)
+
+    def convert_pdf(pdf, **kwargs):
+        assert triage.asks(Kind.TABLE, "a_code_the_child_made_up", element_id="p4-t2")
+        assert triage.asks(Kind.TABLE, "a_code_the_child_made_up", element_id="p4-t3")  # once
+        return "done"
+
+    try:
+        assert protocol._convert(
+            Link(), init, protocol._Faults(None, "start", 0), convert_pdf, None
+        )
+    finally:
+        triage.send_reports_to(None)
+    assert sent == [
+        {"op": "reported", "kind": "table", "code": "a_code_the_child_made_up", "element": "p4-t2"}
+    ]
+    assert not rendered_logs()  # nothing was logged in the child
+    c = conversion()
+    with job_log_context("job-from-the-child"):
+        c._handle([json.dumps(sent[0]).encode()])
+    [line] = rendered_logs()
+    assert line["severity"] == "ERROR" and "a_code_the_child_made_up" in line["message"]
+    assert "p4-t2" in line["message"] and line["job_id"] == "job-from-the-child"
 
 
 # --------------------------------------------------------------------------- normal runs

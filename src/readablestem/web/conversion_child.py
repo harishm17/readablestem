@@ -21,7 +21,9 @@ the process that reads the hostile file, so the parent never unpickles anything 
 Child to parent `op`s: "model" (a `VisionRequest`'s fields; the images are the blobs),
 "verify", "progress", "stage", "cache_lookup", "cache_store", "cache_answer", "cache_keep"
 (each answered, by `id`),
-"observe" (a finished model call; not answered), and the last frame: "done" (the result as
+"observe" (a finished model call; not answered), "reported" (a pair of kind and code the closed
+list of reasons does not make a decision of, with the element's id: the child has no log, so the
+parent logs it under the job; not answered), and the last frame: "done" (the result as
 JSON, the crops as blobs) or "error" (a category, never an exception message: MuPDF's
 messages quote the PDF).
 """
@@ -44,7 +46,7 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import sandbox
 
 if TYPE_CHECKING:
-    from readablestem.core.types import Element, Fix, ModelCall, ProgressEvent
+    from readablestem.core.types import Element, Fix, Kind, ModelCall, ProgressEvent
     from readablestem.models.base import VisionRequest
 
 # The largest frame the parent reads from the child: a result with its crops is tens of
@@ -521,6 +523,13 @@ def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, set
             link.call({"op": "stage", "event": event.model_dump(mode="json")})
 
         kwargs["stage_progress"] = stage_progress
+    from readablestem.core import triage
+
+    def reported(kind: Kind, code: str, element_id: str | None) -> None:
+        with contextlib.suppress(OSError):  # the parent is gone: the reader exits us
+            link.send({"op": "reported", "kind": kind.value, "code": code, "element": element_id})
+
+    triage.send_reports_to(reported)
     if init["step_cache"]:
         kwargs["step_cache"] = ProxyStepCache(link)
     if init["call_observer"]:

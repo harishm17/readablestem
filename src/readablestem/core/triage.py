@@ -38,7 +38,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -396,12 +396,24 @@ def reason_of(kind: Kind, code: str | None) -> Reason | None:
 
 # Pairs already logged, by (job, kind, code): a mistake in a step is the same mistake on every
 # element of the job, and a pair `asks` meets is asked again at every page view. The job's id is
-# on every log line (the worker binds it, `observability.logging.job_log_context`), so a line says
-# which upload; code that runs with no job (a command line run, a thread that did not copy the
-# context) is one job, None. Bounded: the oldest are forgotten first.
+# on every log line (the worker binds it for a conversion, the review and re-read routes for a
+# page view, `observability.logging.job_log_context`), so a line says which upload; code that
+# runs with no job (a command line run, a thread that did not copy the context) is one job,
+# None. Bounded: the oldest are forgotten first.
 _REPORTED_MAX = 512
 _reported: dict[tuple[str | None, str, str], None] = {}
 _reported_lock = threading.Lock()
+# Where a pair goes instead of the log: the conversion child has no log of its own, so it sends
+# each pair to its parent (`web.conversion_child`), which logs it under the job's context
+# (`report_pair`). None in every other process.
+_sink: Callable[[Kind, str, str | None], None] | None = None
+
+
+def send_reports_to(sink: Callable[[Kind, str, str | None], None] | None) -> None:
+    """Send the pairs `asks` and `required` report (kind, code, element id) to `sink`, once per
+    pair in this process, instead of logging them; None logs them again."""
+    global _sink
+    _sink = sink
 
 
 def _report(kind: Kind, code: str, row: Reason | None, element_id: str | None) -> None:
@@ -416,6 +428,9 @@ def _report(kind: Kind, code: str, row: Reason | None, element_id: str | None) -
         _reported[key] = None
         while len(_reported) > _REPORTED_MAX:
             del _reported[next(iter(_reported))]
+    if _sink is not None:
+        _sink(kind, code, element_id)
+        return
     _log.error(
         "a decision for %s was asked for %r, which the closed list of reasons %s (element %s)",
         kind.value,
@@ -423,6 +438,14 @@ def _report(kind: Kind, code: str, row: Reason | None, element_id: str | None) -
         "does not hold" if row is None else "holds as a note",
         element_id or "unknown",
     )
+
+
+def report_pair(kind: Kind, code: str, element_id: str | None) -> None:
+    """Log a pair another process met (the conversion child): the same line, once per job, under
+    the context of the caller. A pair that is a row that asks is no mistake and is not logged."""
+    row = reason_of(kind, code)
+    if row is None or not row.asks:
+        _report(kind, code, row, element_id)
 
 
 def asks(

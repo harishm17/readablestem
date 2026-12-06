@@ -30,6 +30,7 @@ from readablestem.observability.logging import job_log_context
 from readablestem.web.messages import (
     explain_check,
 )
+from readablestem.web.review import table_still_open
 
 SRC = Path(readablestem.__file__).resolve().parent
 # Every module that can emit a code is found by what it contains, not listed by hand: a module
@@ -333,35 +334,40 @@ def test_every_decision_a_step_opens_is_a_row_that_asks_for_the_kind_it_opens_it
     )
 
 
-def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_it(caplog):
+def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_it(rendered_logs):
     # The list is closed, and a code a step makes up (or a kind it was never listed for) must not
     # take a job down: the decision is opened, and the error is in the log for a developer.
     assert triage.required("grid_size_differs", Kind.TABLE) == "required"
-    assert not caplog.records
+    assert not rendered_logs()
     for code, kind in (
         ("grid_size_differs", Kind.EQUATION),  # a table reason, not an equation one
         ("not_a_listed_code", Kind.EQUATION),
         ("style_mismatch", Kind.EQUATION),  # a note: it does not ask
     ):
-        caplog.clear()
         with job_log_context(f"job-{code}-{kind.value}"):
             assert triage.required(code, kind) == "required"
-        assert [r.levelname for r in caplog.records] == ["ERROR"] and code in caplog.text
+        [line] = rendered_logs()
+        assert line["severity"] == "ERROR"
+        assert code in line["message"] and line["job_id"] == f"job-{code}-{kind.value}"
     # `asks` fails closed the same way and says which element met it first; the log names ids
     # and codes only. A pair is logged once per job (the same mistake on every element and at
-    # every page view is one line), and again for another job; the job's id is on the line by
-    # the worker's log context.
-    caplog.clear()
+    # every page view is one line), and again for another job. The job's id is on the written
+    # line (the web process binds it wherever it runs a step or a check for a job).
     with job_log_context("j1"):
         for element in ("p3-e7", "p3-e8"):
             assert triage.asks(Kind.EQUATION, "another_unlisted_code", element_id=element)
-        assert [r.getMessage().count("p3-e") for r in caplog.records] == [
-            1
-        ] and "p3-e7" in caplog.text
-    caplog.clear()
+    [line] = rendered_logs()
+    assert "p3-e7" in line["message"] and line["job_id"] == "j1"
     with job_log_context("j2"):
         assert triage.required("another_unlisted_code", Kind.EQUATION, element_id="p9-e1")
-    assert "p9-e1" in caplog.text
+    [line] = rendered_logs()
+    assert "p9-e1" in line["message"] and line["job_id"] == "j2"
+    # A pair a table edit's checks meet in the web process names the table too.
+    with job_log_context("j3"):
+        check = Check(name="x", passed=False, severity="warning", code="a_table_code_nobody_listed")
+        assert table_still_open([check], "p2-t1")
+    [line] = rendered_logs()
+    assert "p2-t1" in line["message"] and line["job_id"] == "j3"
 
 
 # --------------------------------------------------------------------------- fallbacks

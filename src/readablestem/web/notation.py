@@ -45,6 +45,7 @@ from readablestem.core.types import (
     NotationEntry,
     Status,
 )
+from readablestem.observability.logging import job_log_context
 from readablestem.pipeline import notation_memory, notation_suggest
 from readablestem.web.db import (
     Course,
@@ -594,15 +595,21 @@ def applied_phrases(record: list[AppliedSymbol] | None) -> list[str] | None:
 def in_force(factory: sessionmaker[Session], settings: Settings, job_id: str) -> Generator[None]:
     """The job's course notation in force (`pipeline.options`) for checks run outside a
     conversion: a reviewer's equation edit is checked with the same course evidence as
-    the model's proposal was (`web.edit_check`). Nothing changes without one."""
-    found = conversion_options(factory, settings, job_id)
-    if found is None:
-        yield
-        return
-    from readablestem.pipeline import options
+    the model's proposal was (`web.edit_check`). Nothing changes without one.
 
-    with options.using(found):
-        yield
+    It is also where the web process says which job it is running pipeline code for: every
+    site that runs a step or a check on a job's elements outside the worker (a re-read, a
+    decision's checks, a page view's rendering) is inside it, so the job's id is on every line
+    that code logs, `core.triage`'s report of a pair the closed list does not hold among them."""
+    with job_log_context(job_id):
+        found = conversion_options(factory, settings, job_id)
+        if found is None:
+            yield
+            return
+        from readablestem.pipeline import options
+
+        with options.using(found):
+            yield
 
 
 def job_course(session: Session, job: Job) -> Course | None:
