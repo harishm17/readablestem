@@ -232,6 +232,13 @@ def _text(statement, group) -> str:
     return "".join(statement.chars[i][1] for i in group.chars)
 
 
+def _in_no_group(statement) -> int:
+    """The characters of the plain reading that no group, artifact, unmarked or masked holds."""
+    held = [c for g in (*statement.groups, statement.artifact, statement.unmarked, statement.masked)
+            for c in g.chars]  # fmt: skip
+    return len(statement.chars) - len(set(held))
+
+
 def _marked_page(
     content,
     kids: list[tuple[str, int, str]],
@@ -539,10 +546,14 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     }
     same = over("AB", "AB")
     assert (same.level, same.why) == (stated.ORDER, stated.CHARS)
-    # A space is no element's, and what is outside every element (an artifact over unmarked
-    # text) is not told apart: neither stops the page being read, and the element keeps its own.
+    # A space two elements set at one place goes to the element of the character before it,
+    # so each keeps its own word boundaries.
     spaced = over("A B", "X Y")
     assert (spaced.level, spaced.why) == (stated.TREE, "")
+    assert {g.standard: _text(spaced, g) for g in spaced.groups if g.chars} == {
+        "P": "A B",
+        "H1": "X Y",
+    }
 
     def outside(f):
         return (
@@ -551,9 +562,15 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
             f"BT /{f} 11 Tf 72.2 600 Td (CD) Tj ET\n"
         )
 
+    # What is outside every element (an artifact over unmarked text) is not told apart: it does
+    # not stop the page being read, the text is the unmarked's (content wins over an artifact),
+    # and the element keeps its own.
     unmarked = stated.read_page(_marked_page(outside, [("P", 0, "")]))
     assert (unmarked.level, unmarked.why) == (stated.TREE, "")
     assert [_text(unmarked, g) for g in unmarked.groups if g.standard == "P"] == ["AB"]
+    assert (_text(unmarked, unmarked.unmarked), _text(unmarked, unmarked.artifact)) == ("CDCD", "")
+    # no character of any page read is left in no group
+    assert [_in_no_group(s) for s in (distinct, spaced, unmarked)] == [0, 0, 0]
 
 
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():

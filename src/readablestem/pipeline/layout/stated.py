@@ -63,12 +63,18 @@ evidence that cannot be satisfied two ways:
   second letter of a ligature, a space nothing painted or a clip's text, and takes the call of
   the character before it where the page has any;
 - a text call that paints ink on the page (not only spaces and zero-width characters, nor glyphs
-  wholly off the page, which the text layer drops) must be the call of some character (a glyph
-  the font does not map to text has none: `UNMAPPED`), and a character whose glyphs, at its
-  origin, are of calls with different owners, one of them an element, is one the page cannot
-  give to an owner (`CHARS`), so two overprinted lines of different elements are never one
-  element's; where none of the owners is an element, or the character is a space, it is no
-  element's and the page is read as before;
+  wholly off the page, which the text layer drops) must be the call of some character (a call
+  with no text-layer character, whatever its glyphs: a glyph the font does not map to text, or
+  one the text layer left out, has none: `NO_CHAR`);
+- a character whose glyphs, at its origin, are of calls with different owners has one owner,
+  and none is left without: where an element is one of the owners and the character is not
+  blank, the page cannot give it to an owner (`CHARS`), so two overprinted lines of different
+  elements are never one element's; a blank one (a space two elements set at one place) takes
+  the owner of the character before it in its span where that one has a single owner, else
+  `CHARS`; where no owner is an element (an artifact over unmarked text) it is the unmarked's,
+  content wins over an artifact (and either over what a soft mask paints); a character no call
+  painted (a space nothing painted, text that is only a clip) takes the owner of the character
+  before it in the reading (the first painted character's, at the start of the page);
 - at the tree level every element MuPDF reports is an element of the file's tree (the same role
   name at the same place in its parent's `/K`) that no other chain also reaches, the structure
   calls are balanced, and every sequence that paints resolves through the `ParentTree` to an
@@ -151,12 +157,14 @@ UNCLAIMED = "unclaimed"  # a path call that no drawing holds
 ALIGN = "align"  # the painting operators and MuPDF's calls are not the same list
 STACK = "stack"  # structure calls out of balance
 # A character no text call painted, or one that two calls with different owners, one of them an
-# element, both put at its place, so that the page cannot say whose it is (a character that is a
-# space, or that only what is outside every element claims, is no one's and is no failure).
+# element, both put at its place, so that the page cannot say whose it is (a blank one takes the
+# owner of the character before it in its span, and one that only what is outside every element
+# claims is the unmarked's: no failure).
 CHARS = "chars"
-# A text call paints ink and no character of the text layer is one of its glyphs: a glyph the font
-# does not map to text (it reads as U+FFFD), so the call is no one's.
-UNMAPPED = "unmapped"
+# A text call paints ink and no character of the text layer is one of its glyphs, whatever the
+# call's glyphs are (one the font does not map to text reads as U+FFFD; one the text layer left
+# out, as a root sign did on a census page, maps well): the call is no character's, so no one's.
+NO_CHAR = "no_char"
 # The tree and what MuPDF reports of it disagree: an element MuPDF reports that the tree has not
 # at that place, or reaches by two chains. The census (400 course files) has two kinds, both of
 # files that break the standard: an element type that is neither standard nor in the `RoleMap`
@@ -262,7 +270,9 @@ class Statement:
     of the failure of the level above. `chars` holds `(origin_key, text)` per ordinal of the
     plain reading (tree and marked level); `figures` every `Figure` the tree names on the page,
     whatever the level; `artifact`, `unmarked` and `masked` what the page paints outside every
-    element (see the module text)."""
+    element (see the module text). At the tree and marked levels every ordinal of `chars` is a
+    member of exactly one of `groups`, `artifact`, `unmarked` and `masked`: no character is in
+    none, and where two owners claim one the module text says which wins."""
 
     level: str
     why: str
@@ -1541,6 +1551,7 @@ class _Facts:
     drawing_call: list[int]
     plain: list[tuple[tuple[int, int], str]]
     char_calls: list[tuple[int, ...] | None]
+    starts: set[int]  # the ordinals that start a span of the plain reading
 
 
 def _conserve(page: pymupdf.Page, drawings: Sequence[dict], run: _Run) -> _Facts:
@@ -1580,8 +1591,8 @@ def _conserve(page: pymupdf.Page, drawings: Sequence[dict], run: _Run) -> _Facts
         device.kinds[c] == _TEXT and not device.nested[c] and c not in pointed and c not in blank
         for c in range(total)
     ):
-        raise _Failed(UNMAPPED)
-    return _Facts(first, plain, char_calls)
+        raise _Failed(NO_CHAR)
+    return _Facts(first, plain, char_calls, starts)
 
 
 # ---------------------------------------------------------------------------- the owners
@@ -1685,23 +1696,58 @@ def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
 
 
 def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
-    """The drawings and the characters by owner, where `owner(call)` names it. A character that
-    calls of different owners may have painted belongs to none of them where no structure
-    element is one of the owners (what is outside every element, the artifact and the
-    unmarked, is not told apart there) or where it paints no ink (a space); where an element
-    is, the page cannot say whose it is, and `_Failed(CHARS)` is raised."""
+    """The drawings and the characters by owner, where `owner(call)` names it. Every character
+    that a call painted goes to one owner; none is left out. Where calls of different owners may
+    have painted it:
+
+    - none of the owners is an element (what is painted outside every element: unmarked, an
+      artifact, a soft mask's): it goes to the first of those in that order, so content wins over
+      an artifact (`max` of the owner numbers, `_UNMARKED` > `_ARTIFACT` > `_MASKED`);
+    - a blank character (a space, which two elements may both set at one place) goes to the owner
+      of the character before it in its span, where that character has a single owner (as an
+      unpainted space does); where there is none, the page cannot say whose it is and
+      `_Failed(CHARS)` is raised;
+    - any other character with an element among its owners is one the page cannot give to an
+      owner: `_Failed(CHARS)`.
+
+    A character no call painted (a space nothing painted, text that is only a clip) goes to the
+    owner of the character before it in the reading, and one before every painted character to
+    that of the first; a page that paints no character gives them to `_UNMARKED`."""
     paths: dict[int, list[int]] = {}
-    chars: dict[int, list[int]] = {}
     for index, call in enumerate(facts.drawing_call):
         paths.setdefault(owner(call), []).append(index)
+    owned: dict[int, int] = {}
+    sure: int | None = None  # the single owner of the character before, in the same span
+    last: int | None = None  # the owner of the character before, whatever it was
+    lead: list[int] = []  # characters before the first that a call painted
     for ordinal, calls in enumerate(facts.char_calls):
-        if calls is not None:
-            owners = {owner(call) for call in calls}
-            if len(owners) != 1:
-                if all(_blank(ord(c)) for c in facts.plain[ordinal][1]) or max(owners) < 0:
-                    continue
-                raise _Failed(CHARS)
-            chars.setdefault(owners.pop(), []).append(ordinal)
+        if ordinal in facts.starts:
+            sure = None
+        if calls is None:
+            sure = None
+            if last is None:
+                lead.append(ordinal)
+            else:
+                owned[ordinal] = last
+            continue
+        owners = {owner(call) for call in calls}
+        if len(owners) == 1:
+            which = sure = next(iter(owners))
+        elif max(owners) < 0:
+            which, sure = max(owners), None
+        elif sure is not None and all(_blank(ord(c)) for c in facts.plain[ordinal][1]):
+            which = sure
+        else:
+            raise _Failed(CHARS)
+        owned[ordinal] = last = which
+        for early in lead:
+            owned[early] = which
+        lead = []
+    for early in lead:  # the page paints no character
+        owned[early] = _UNMARKED
+    chars: dict[int, list[int]] = {}
+    for ordinal in sorted(owned):
+        chars.setdefault(owned[ordinal], []).append(ordinal)
     return paths, chars
 
 
