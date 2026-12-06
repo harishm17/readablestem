@@ -136,11 +136,6 @@ def _formula_text(node: ET.Element) -> list[str] | None:
     return element_symbols(re.sub(r"\d", "", match.group(2)))
 
 
-def formula_symbols(node: ET.Element) -> list[str] | None:
-    """The element symbols of an `mtext` formula ("NaCl" -> ["Na", "Cl"]), or None."""
-    return _formula_text(node)
-
-
 def _is_electron(node: ET.Element) -> bool:
     """The electron: an upright `e` (an `mtext`, or an `mi` set upright), with a coefficient
     in front when OpenStax puts it in the same token ("2e"). An italic e is Euler's number."""
