@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from readablestem.core.types import Element, Kind, ModelCall
+from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout, math_canonical, witness_reconcile
 from readablestem.pipeline.page_math import PageRow, Segment, Span
 from readablestem.pipeline.page_witness import Formula, PageWitness, WitnessPlan
@@ -31,15 +31,21 @@ def drawn(
 
 
 def formula(
-    row_id: str, start: int, end: int, latex: str = "x", *, display="inline", where="text"
+    row_id: str,
+    start: int,
+    end: int,
+    latex: str = "x",
+    *,
+    display="inline",
+    where="text",
+    model="served",
 ) -> Formula:
-    return Formula(Span((Segment(row_id, start, end),), display, "math", latex), where)
+    # `model` answered the formula's window: the element it lands on carries it
+    return Formula(Span((Segment(row_id, start, end),), display, "math", latex), where, model)
 
 
 def plan(formulas: list[Formula]) -> WitnessPlan:
-    # asked of one model, answered by another: the elements carry the one that answered
-    call = ModelCall(step="page_witness", model="asked", prompt_version="v", served_by="served")
-    return WitnessPlan({0: PageWitness([], formulas, calls=[call])})
+    return WitnessPlan({0: PageWitness([], formulas)})
 
 
 def equation(box, *, element_id="p1-e1", order=1, display="block", text="x = 5") -> Element:
@@ -124,6 +130,7 @@ def test_a_formula_only_the_witness_read_becomes_a_new_element_when_its_glyphs_a
     new = out.elements[1]
     assert new.kind is Kind.EQUATION and new.display == "block"
     assert new.witness_status == "added" and new.witness_latex == "E=mc"
+    assert new.witness_model == "served"
     assert witness_reconcile.WITNESS_ADDED_REASON in new.reasons
     assert new.text == "E = m c" and new.bbox == (150, 200, 150 + 7 * W, 200 + H)
 
