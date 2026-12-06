@@ -47,6 +47,11 @@ def say(latex: str) -> str:
             r"\left(\begin{array}{c} x \\ y \end{array}\right)",
             "the 2 by 1 column matrix; row 1: x; row 2: y; end matrix",
         ),
+        # an empty cell is said, as a screen reader's own math speech says it
+        (
+            r"\begin{pmatrix} a & \\ & d \end{pmatrix}",
+            "the 2 by 2 matrix; row 1: a, blank; row 2: blank, d; end matrix",
+        ),
         # a fenced single cell is not a matrix
         (r"\begin{pmatrix} a \end{pmatrix}", "open parenthesis a close parenthesis"),
     ],

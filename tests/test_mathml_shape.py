@@ -104,7 +104,12 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
     for latex in (r"2\min(a,b)", r"2\operatorname{min}(a,b)", r"x = 2\min\{a,b\}"):
         assert "minimum" in speech(latex) and "minutes" not in speech(latex), latex
         assert "\u2061" in convert(latex)  # the function application, where the argument starts
+    # an upright name from TeX's list is one too, when its argument opens right after it
+    assert "minimum" in speech(r"2\mathrm{min}(a,b)") and "\u2061" in convert(r"2\mathrm{min}(a,b)")
     assert speech(r"5\,\mathrm{min}") == speech(r"5\,\text{min}") == "5 minutes"
+    assert speech(r"5\,\mathrm{min}\,(\text{approx})").startswith("5 minutes")
+    # a coefficient before a function that is also an element (Pr) is not a chemistry coefficient
+    assert "," not in speech(r"2\Pr_x f") and "," not in speech(r"2\max_x f")
     assert speech(r"3\,\mathrm{mol}") == "3 moles"
 
 

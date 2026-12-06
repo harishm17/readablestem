@@ -37,15 +37,20 @@ MathML), so the speech is made from it, and again where it is written into a pag
 (`safe_html.sanitize_mathml`), so MathML stored before a rule existed is written the same
 way. It is idempotent and changes no stored record.
 
-1. A function name is one identifier. A run of single letters that spells a name the speech
-   knows (`sin`, `log`, `lim`, `max`) is the same token `\\sin` or `\\max` writes, always an
+1. A function name is one identifier. A run of single letters that spells a name of TeX's list
+   (`core.tex_functions`, the one list every module reads: `sin`, `log`, `lim`, `max`) is the
+   same token `\\sin` or `\\max` writes, always an
    `<mi>`; a name of two letters or more written as an `<mo>` (`\\operatorname`, `\\det`)
    becomes `<mi>` too (one letter, and the words that join two things, `mod`, `and`, `iff`,
    stay operators: `core.mathchars.WORD_OPERATORS`). An upright run (`\\mathrm{sin}`) always;
    an italic run (`sin x` typed in maths) only for a lower-case name of three letters or
    more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
    `Pr` is a name like the others: `\\Pr`, `\\operatorname{Pr}` and `\\mathrm{Pr}` are one
-   `<mi>Pr</mi>`, read "probability".
+   `<mi>Pr</mi>`, read "probability". A name applied to an argument gets the function
+   application U+2061 after it (`_mark_function_names`): one the markup made an operator
+   (`\\min`) before any argument, one written as upright letters (`\\mathrm{min}`) only when its
+   opening bracket follows it directly (`2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays
+   minutes.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
@@ -71,7 +76,7 @@ from readablestem.core.mathchars import (
     is_name_text,
     styled_char,
 )
-from readablestem.pipeline.speech import FUNCTIONS, LIMIT_OPERATORS
+from readablestem.core.tex_functions import FUNCTION_NAMES
 
 RING = "∘"
 DEGREE = "°"
@@ -195,7 +200,6 @@ INVISIBLE_TIMES = "⁢"
 PRIMES = frozenset("′″‴⁗")
 ALIGNED_ROWS = "data-aligned-rows"
 _SCRIPTS = frozenset({"msub", "msup", "msubsup"})
-_FUNCTION_NAMES = frozenset(FUNCTIONS) | frozenset(LIMIT_OPERATORS)
 
 
 def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
@@ -288,7 +292,7 @@ def _join_function_names(parent: ET.Element) -> None:
             out.append(kids[i])
             i += 1
             continue
-        if word in _FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3)):
+        if word in FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3)):
             first = kids[i]
             name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + "mi")
             name.text = word
@@ -328,6 +332,22 @@ def _name_token(node: ET.Element) -> bool:
     return _local(node) == "mo" and _is_name(node)
 
 
+def _spelled_name(node: ET.Element) -> bool:
+    """Is `node` a function name written as letters (`\\mathrm{min}`, joined to one `mi` by
+    `_join_function_names`), alone or with scripts (`\\mathrm{max}_x`)? Only the names of
+    `core.tex_functions` are: any other upright word may be a unit."""
+    if _local(node) in _NAME_SCRIPTS and len(node):
+        node = node[0]
+    while _local(node) == "mrow" and len(node) == 1:
+        node = node[0]
+    return _local(node) == "mi" and not len(node) and (node.text or "") in FUNCTION_NAMES
+
+
+def _opens_argument(node: ET.Element) -> bool:
+    """Is `node` the bracket an argument opens with, with no space before it?"""
+    return _local(node) == "mo" and (node.text or "").strip() in _ARGUMENT_OPENERS
+
+
 def _applied_to_argument(following: list[ET.Element]) -> bool:
     """Does an argument start at the first of `following` (spacing skipped)?"""
     for node in following:
@@ -341,10 +361,14 @@ def _applied_to_argument(following: list[ET.Element]) -> bool:
 
 
 def _mark_function_names(parent: ET.Element) -> None:
-    """A name the markup made an operator, followed by its argument, gets the function
-    application MathML puts there (`<mo>&#x2061;</mo>`), unless the markup has it already.
-    This is how the normal form tells `2\\min(a,b)` (a function) from `5\\,\\mathrm{min}` (a unit:
-    letters, no operator): the speech never reads a marked name as a unit."""
+    """A function name followed by its argument gets the function application MathML puts
+    there (`<mo>&#x2061;</mo>`), unless the markup has it already. A name the markup made an
+    operator (`\\min`, `\\operatorname{rank}`) gets it when any argument follows
+    (`_applied_to_argument`).
+    A name of `core.tex_functions` written as upright letters (`\\mathrm{min}`) gets it only when
+    an opening bracket follows it directly (`2\\mathrm{min}(a,b)`): with a space between
+    (`5\\,\\mathrm{min}\\,(\\text{approx})`) or nothing after it, it stays what the letters are, and
+    `5\\,\\mathrm{min}` is five minutes. The speech never reads a marked name as a unit."""
     if _local(parent) not in _ROW_PARENTS:  # a slot of a fixed number of children has no row
         return
     kids = list(parent)
@@ -353,10 +377,12 @@ def _mark_function_names(parent: ET.Element) -> None:
         out.append(kid)
         following = kids[index + 1 :]
         if (
-            _name_token(kid)
-            and following
+            following
             and not _is_application(following[0])
-            and _applied_to_argument(following)
+            and (
+                (_name_token(kid) and _applied_to_argument(following))
+                or (_spelled_name(kid) and _opens_argument(following[0]))
+            )
         ):
             out.append(_application_like(kid))
     if len(out) != len(kids):

@@ -71,6 +71,12 @@ import defusedxml.ElementTree as DET
 
 from readablestem.core.mathml_intent import ALLOWED_INTENTS
 from readablestem.core.notation import canonical_from_parts
+from readablestem.core.tex_functions import (
+    FUNCTION_NAMES,
+    LIMIT_OPERATOR_NAMES,
+    TEX_FUNCTIONS,
+    TEX_LIMIT_FUNCTIONS,
+)
 from readablestem.core.types import EquationFix
 from readablestem.eval.equations import APPLIED, normalize
 from readablestem.pipeline import speech_chem
@@ -168,13 +174,19 @@ SYMBOLS = {
     "⋃": "union", "⋂": "intersection",
 }  # fmt: skip
 
-FUNCTIONS = {
+# What each function name is said as: the words of every name in
+# `core.tex_functions.FUNCTION_NAMES` (a name with no word of its own, `arg` and `hom`, is said as
+# its letters). A name missing here fails at import, so the list and the words cannot drift.
+_FUNCTION_WORDS = {
     "sin": "sine", "cos": "cosine", "tan": "tangent", "cot": "cotangent", "sec": "secant",
     "csc": "cosecant", "arcsin": "arc sine", "arccos": "arc cosine",
     "arctan": "arc tangent", "sinh": "hyperbolic sine", "cosh": "hyperbolic cosine",
-    "tanh": "hyperbolic tangent", "log": "log", "lg": "log", "ln": "natural log",
-    "exp": "exponential", "det": "determinant", "dim": "dimension", "ker": "kernel",
-    "gcd": "greatest common divisor", "deg": "degree", "mod": "mod", "Pr": "probability",
+    "tanh": "hyperbolic tangent", "coth": "hyperbolic cotangent", "log": "log", "lg": "log",
+    "ln": "natural log", "exp": "exponential", "det": "determinant", "dim": "dimension",
+    "ker": "kernel", "gcd": "greatest common divisor", "deg": "degree", "mod": "mod",
+    "Pr": "probability", "arg": "arg", "hom": "hom", "lim": "limit", "max": "maximum",
+    "min": "minimum", "sup": "supremum", "inf": "infimum", "limsup": "limit superior",
+    "liminf": "limit inferior",
 }  # fmt: skip
 
 # Operators that take limits ("the sum from ... to ... of").
@@ -182,10 +194,11 @@ LARGE_OPERATORS = {
     "∑": "sum", "∏": "product", "∐": "coproduct", "∫": "integral", "∬": "double integral",
     "∭": "triple integral", "∮": "contour integral", "⋃": "union", "⋂": "intersection",
 }  # fmt: skip
-LIMIT_OPERATORS = {
-    "lim": "limit", "max": "maximum", "min": "minimum", "sup": "supremum",
-    "inf": "infimum", "limsup": "limit superior", "liminf": "limit inferior",
-}  # fmt: skip
+# The function names that take their limits as "the maximum over x of f" and "the limit as x
+# approaches 0 of" (`core.tex_functions.LIMIT_OPERATOR_NAMES`).
+LIMIT_OPERATORS = {name: _FUNCTION_WORDS[name] for name in sorted(LIMIT_OPERATOR_NAMES)}
+# The other function names: the TeX names (less the limit operators) and `mod`.
+FUNCTIONS = {name: _FUNCTION_WORDS[name] for name in sorted(FUNCTION_NAMES - set(LIMIT_OPERATORS))}
 
 # mover accents: character -> (template); "{}" is the base.
 OVER_ACCENTS = {
@@ -581,10 +594,10 @@ def _speak_fraction(node: ET.Element) -> list[str]:
     return ["the fraction", *_speak(num), "over", *_speak(den), "end fraction"]
 
 
-_INVERTIBLE = frozenset(
-    {"sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan"}
-    | {"sinh", "cosh", "tanh", "log", "lg", "ln", "exp"}
-)
+# The names with an inverse (`\sin^{-1}`): the TeX names less the ones that take limits and
+# `arg`, `deg`, `dim`, `hom`, `ker`, that is the trigonometric, hyperbolic, logarithmic and
+# exponential functions (`coth` too: `\coth^{-1}` is said as `\sinh^{-1}` is).
+_INVERTIBLE = TEX_FUNCTIONS - TEX_LIMIT_FUNCTIONS - {"arg", "deg", "dim", "hom", "ker"}
 _BOLD_VARIANTS = frozenset({"bold", "bold-italic", "bold-sans-serif", "sans-serif-bold-italic"})
 
 
@@ -844,17 +857,35 @@ def _starts_with_relation(cell: ET.Element) -> bool:
     return first.tag in {"mo", "mtext"} and _text_of(first) in _RELATIONS
 
 
-def _table_cells(node: ET.Element) -> list[list[ET.Element]]:
-    """The non-empty cells of each row of an mtable (a row label is skipped)."""
+# What an empty cell of a matrix, a table or a case is said as: a listener counts the cells of a
+# row, so `1&&3` is not "1, 3" (the word Speech Rule Engine says in both its styles).
+BLANK = "blank"
+
+
+def _filled(cell: ET.Element) -> bool:
+    return bool(len(cell) or cell.text)
+
+
+def _table_cells(node: ET.Element, *, empty: bool = False) -> list[list[ET.Element]]:
+    """The cells of each row of an mtable (a row label is skipped): the non-empty ones, or all
+    of them with `empty=True`."""
     rows = [row for row in node if row.tag in {"mtr", "mlabeledtr"}]
     return [
         [
             cell
             for cell in (row[1:] if row.tag == "mlabeledtr" else list(row))
-            if len(cell) or cell.text
+            if empty or _filled(cell)
         ]
         for row in rows
     ]
+
+
+def _row_words(cells: list[ET.Element]) -> list[str]:
+    """What each cell of a row says: its words, or `BLANK` for an empty cell. A row with
+    nothing in it says `BLANK` once (a spacer row is not a count of columns)."""
+    if not any(_filled(cell) for cell in cells):
+        return [BLANK] if cells else []
+    return [" ".join(_speak(cell)) if _filled(cell) else BLANK for cell in cells]
 
 
 def _speak_mtable(node: ET.Element) -> list[str]:
@@ -863,11 +894,13 @@ def _speak_mtable(node: ET.Element) -> list[str]:
     """
     cells_by_row = _table_cells(node)
     aligned = any(_starts_with_relation(c) for cells in cells_by_row for c in cells)
+    # The empty cells of an aligned equation are its alignment columns (`& = b`), not cells.
+    all_cells = cells_by_row if aligned else _table_cells(node, empty=True)
     spoken_rows = []
-    for cells in cells_by_row:
+    for cells, filled in zip(all_cells, cells_by_row, strict=True):
         # A row of half-reaction cells with an arrow in a cell of its own reads as one row.
-        row = speech_chem.row_parts(cells, _speak)
-        parts = row if row is not None else [" ".join(_speak(cell)) for cell in cells]
+        row = speech_chem.row_parts(filled, _speak)
+        parts = row if row is not None else _row_words(cells)
         spoken_rows.append((" " if aligned else ", ").join(p for p in parts if p))
     if len(spoken_rows) == 1:
         return [spoken_rows[0]] if spoken_rows[0] else []
@@ -892,7 +925,8 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     cells_by_row = _table_cells(table)
     if not cells_by_row or any(_starts_with_relation(c) for r in cells_by_row for c in r):
         return None
-    rows, columns = len(cells_by_row), max(len(r) for r in cells_by_row)
+    every_cell = _table_cells(table, empty=True)
+    rows, columns = len(every_cell), max(len(r) for r in every_cell)
     if rows * columns < 2:
         return None
     kind = "determinant" if fence in _BARS else "matrix"
@@ -900,10 +934,7 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
         kind = "column matrix"
     elif kind == "matrix" and rows == 1:
         kind = "row matrix"
-    spoken = [
-        ", ".join(p for p in (" ".join(_speak(cell)) for cell in cells) if p)
-        for cells in cells_by_row
-    ]
+    spoken = [", ".join(p for p in _row_words(cells) if p) for cells in every_cell]
     body = "; ".join(f"row {i}: {text}" for i, text in enumerate(spoken, 1))
     end = "end determinant" if kind == "determinant" else "end matrix"
     return [f"the {rows} by {columns} {kind}; {body}; {end}"]
@@ -914,14 +945,14 @@ def _speak_cases(table: ET.Element) -> list[str] | None:
     for a table after an opening brace. A condition that does not start with a word like
     "if" or "otherwise" gets an "if"."""
     cases = []
-    for index, cells in enumerate(_table_cells(table), 1):
-        spoken = [text for text in (" ".join(_speak(cell)) for cell in cells) if text]
-        if not spoken:
+    for index, cells in enumerate(_table_cells(table, empty=True), 1):
+        if not any(_filled(cell) for cell in cells):
             continue
+        spoken = [text for text in _row_words(cells) if text]
         value, condition = spoken[0], " ".join(spoken[1:])
         if condition:
             first = condition.split()[0].lower().rstrip(",.;:")
-            value += (", " if first in _CASE_WORDS else ", if ") + condition
+            value += (", " if first in _CASE_WORDS or condition == BLANK else ", if ") + condition
         cases.append(f"case {index}: {value}")
     return [f"cases: {'; '.join(cases)}; end cases"] if cases else None
 

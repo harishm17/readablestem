@@ -43,6 +43,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
+from readablestem.eval.equations import APPLIED
 from readablestem.pipeline.speech_nuclides import ELEMENTS
 from readablestem.pipeline.speech_units import unit_words
 
@@ -120,7 +121,10 @@ def is_element(node: ET.Element) -> bool:
     """An upright element symbol: an `mi` that is upright (`mathvariant="normal"`, or
     longer than one letter) and names an element, an `mrow` of the two letters of one (what
     carries a charge or a count, `group_element_symbols`), or an `mtext` that does. Italic
-    letters are variables."""
+    letters are variables. A name the markup applied to an argument is a function, not a symbol
+    (`2\\Pr_x f`: `Pr` is also praseodymium)."""
+    if node.get(APPLIED):
+        return False
     text = _text(node)
     if node.tag == "mrow":
         return len(node) == 2 and _flat_pair(list(node), 0)
@@ -191,8 +195,10 @@ def _species_base(node: ET.Element) -> bool:
 
 
 def _scripted_species(node: ET.Element) -> bool:
-    """A subscript or superscript on a species."""
-    return node.tag in _SCRIPTS and len(node) > 0 and _species_base(node[0])
+    """A subscript or superscript on a species (not on a function name applied to an argument)."""
+    return (
+        node.tag in _SCRIPTS and len(node) > 0 and not node.get(APPLIED) and _species_base(node[0])
+    )
 
 
 _CONDITION = re.compile(r"^(\d+(?:\.\d+)?)\s*([A-Za-zΩ°/]+)$")

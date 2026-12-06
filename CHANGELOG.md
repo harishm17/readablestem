@@ -95,6 +95,46 @@
   stored step 0 readings. The earlier claim here that no reading differs came from a set with
   no number followed by a unit written as an operator. Stored readings are made again from
   their MathML where shown (`speech.refresh_readings`).
+- TeX's function names are one list, `core/tex_functions.py` (the 32 names the LaTeX kernel
+  defines, the ten that take limits, and `mod` as the one name added). The copies are gone from
+  `math_canonical`, `text_layer_compare`, `eval/equations_printed`, `speech` (the words table
+  `_FUNCTION_WORDS` covers every name; `FUNCTIONS`, `LIMIT_OPERATORS` and `_INVERTIBLE` derive
+  from the list), `mathml_shape`, `image_page_vector`, `pipeline/slides`, `flag_policy`,
+  `glyph_math`, `gold/devset_classify`, `layout/shared` (its maths words are the list in lower
+  case plus the names TeX does not define, `lcm`, `var`, `argmin`, ...) and `validate` (the
+  allowed commands). Each narrower list says what it adds or drops (`slides` leaves `dim`,
+  `deg`, `ker`, `hom` and `Pr`, which are also words; `glyph_math` keeps the capitalised names).
+  Names that join the lists they were missing from: `coth` and `hom` in the speech, `limsup`,
+  `liminf` and `hom` in the layout's maths words and the flag policy's large operators,
+  `arcsin`, `arccos`, `arctan`, `liminf`, `limsup` and `lg` in the slide text rule, `Pr`,
+  `coth` and `hom` in the image-page atoms. Upright `\mathrm{arg}`, `\mathrm{coth}` and
+  `\mathrm{hom}` now join into one `<mi>`: 30 canonical forms of the synthetic set differ,
+  none of any real set.
+- An upright name of that list written as letters (`2\mathrm{min}(a,b)`) carries the function
+  application too when its argument's opening bracket follows it directly, so it is read
+  "2 minimum of ..." and not "2 minutes"; with a space or nothing after it, and as text
+  (`\text{min}`), it stays the unit. The marker is the speech's alone, so no canonical form of the
+  scorers changes (`canonical` before and after, 7,588 forms: 30 differ, all in the synthetic
+  set, from the joined names above, none from the marker).
+- A matrix, cases, array or table row says "blank" for an empty cell (`row 1: a, blank`), as
+  Speech Rule Engine does; a row of empty cells says it once and a case with no condition does
+  not say "if". Aligned equations still drop their empty cells (layout, not entries).
+- `2\Pr_x f` was read "2, probability ...": `Pr` is an element, so the chemistry reading took
+  the 2 as a coefficient and paused. A marked function name is never an element
+  (`speech_chem.is_element`, `_scripted_species`), so it reads as `2\max_x f` does.
+- `SPEECH_VERSION` stays 5. Speech before and after these changes, over the same sets plus a
+  second synthetic set (7,588 readings): 132 differ. By kind: 83 an empty cell is said (47 of
+  the 1,839 equation-gold MathML, which holds the empty layout cells of OpenStax tables, 5 of
+  the 365 table-gold, 31 synthetic), 38 function words (`arg`, `coth` and `hom` as their own
+  words, `2\mathrm{min}(a,b)`), 6 the minute (`5\mathrm{min}(x)` is a function now, "5 minimum")
+  and 5 the comma before `Pr`. None in the 354 gold LaTeX equations, the fixtures, the readers
+  or the 1,757 stored step 0 readings. The scorers' printed form (`equations_printed.canon`) is
+  the same on the gold LaTeX and the step 0 readings; on the synthetic sets 105 strings differ
+  where the names are new to its pattern. Re-recording: the same as above; nothing in these
+  changes reaches a stored equation reading of step 0.
+- `scripts/eval_guard.py` follows a constant or helper a request takes from another module of
+  the product one step (`from m import NAME`, `m.name()`), as `m.NAME`, and reads a module that
+  imports a changed one.
 - The scorers' converter is the page-agreement path of the product: `page_math.latex_stream` ->
   `equations_symbols.symbols_of_latex` -> `eval.equations.latex_to_mathml` makes the page
   stream that `equation_step._agrees` compares with the reading's, and `_lift` raises the

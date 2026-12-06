@@ -95,14 +95,24 @@ LaTeXML source MathML at ingest:
   `otherwise`), which are one list for the normal form, the scorers and the speech.
 - A function name that is applied to an argument carries the function application, the
   invisible operator U+2061 (`<mo>&#x2061;</mo>`), right after it: `2\min(a,b)`,
-  `\operatorname{Cov}(X,Y)`, `\max_x f` (`mathml_shape._mark_function_names`). Only a name
-  that was an `<mo>` is marked (`\min`, `\det`, `\operatorname{...}`): `\mathrm{min}` is the
-  same `<mi>min</mi>` as `\min` and is not, so `5\,\mathrm{min}` and `\text{min}` stay the
-  unit. The speech never reads a marked name as a unit (`2\min(a,b)` is "2 minimum of
+  `\operatorname{Cov}(X,Y)`, `\max_x f` (`mathml_shape._mark_function_names`). A name that was
+  an `<mo>` is marked (`\min`, `\det`, `\operatorname{...}`); so is an upright name of TeX's
+  list (`core.tex_functions`) written as letters (`\mathrm{min}`) when its argument's opening
+  bracket follows it directly: `2\mathrm{min}(a,b)` is "2 minimum of ...". With a space or
+  nothing after it (`5\,\mathrm{min}`, `5\,\mathrm{min}\,(\text{approx})`) it stays the unit,
+  and `\text{min}` is text. The speech never reads a marked name as a unit (`2\min(a,b)` is "2 minimum of
   ...", not "2 minutes"). The scorers drop it with the other invisible operators
   (`eval.equations.normalize`), so a canonical form, a symbol stream and a tree distance are the
   same with or without it. Speech Rule Engine says nothing for it, and ClearSpeak says "of"
   between a marked name and its argument (`rank A` is "rank of A").
+- TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
+  the ten of them that take limits, and the one name added, `mod`). The speech tables, the
+  name pass, the canonical form, the layout's maths words, the slide text rule, the allowed
+  command list and the scorers' name patterns read it or derive from it, and each says what it
+  adds or leaves out.
+- An empty cell of a matrix, cases, array or table row is spoken as "blank" (`row 1: a, blank`),
+  as Speech Rule Engine says it; a row of empty cells says it once. Aligned equations drop their
+  empty cells, which are layout, not entries.
 - `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the null delimiter `\left.` is: an empty
   fence, drawn and read as nothing (the converter wrote a period).
 - A table has as many rows as the LaTeX wrote. latex2mathml drops the last row when its final
