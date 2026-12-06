@@ -70,10 +70,9 @@ def test_a_failed_check_in_the_band_still_asks_again():
 def test_half_a_fraction_is_never_accepted_without_a_decision():
     # Layout found a bar against the region with glyphs on its other side: the crop shows
     # half of a fraction. A confident, passing answer still waits for a decision, with the
-    # reason as a failed check, and its confidence is held under the accept bar.
+    # reason as a failed check.
     client = by_model(cheap=out("Q(x)", 0.99), main=out("Q(x)", 0.99))
     fix = run(client, text="Q(x)", reasons=["half a fraction"])
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert [c.code for c in fix.failed_checks] == [equation_step.HALF_FRACTION_CODE]
-    assert fix.confidence is not None and fix.confidence < SETTINGS.auto_accept_confidence
     assert models(client) == [CHEAP_MODEL]  # a second reading cannot show the other half

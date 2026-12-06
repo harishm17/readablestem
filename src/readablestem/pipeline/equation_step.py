@@ -63,7 +63,11 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
 (`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
-the main model's verdict then sends the box to the figure step.
+the main model's verdict then sends the box to the figure step. Because the note asks nobody, a
+reading the cheap model made last and that nothing on the list could test (no text layer to
+compare, no page pass or witness reading) is read by the main model before the tier is decided
+(`_owes_main_reading`), and is accepted only on the main model's reading; when that cannot be
+made the answer stands with the check `fallback_not_reread`, which asks.
 
 What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
 model's own confidence is not on it. A valid reading from the main model that fails no check on
@@ -591,11 +595,14 @@ NO_TEXT_LAYER_CODE = "no_text_layer"
 # check with the cause as its code, so the record says it and no card is made: these were
 # 0.6% of accepted equations when counted, too few and too rarely fixable to ask a person.
 NOT_COMPARED = "equation.not_compared"
+# The check of the reading's letters and digits against the text layer: its being on a fix says a
+# listed check was able to fire (`_owes_main_reading`).
+TEXT_LAYER_CHECK = "equation.text_layer"
 BOLD_LETTER_CAUSE = "bold_letter"
 # Layout found a fraction bar against the equation's region with the bar's other side
 # holding glyphs of something else (`layout.REASON_HALF_FRACTION`): the crop shows half of
 # a fraction, so whatever is read from it cannot be trusted. Never accepted without a
-# decision, and its confidence is held under the auto-accept bar.
+# decision (the listed reason `half_fraction`).
 HALF_FRACTION_CODE = "half_fraction"
 # Both models left out the same run at one end of the box (`text_layer_compare.trim_text_layer`):
 # the line prompt tells them to, when the box took in more than the formula. The reading is then
@@ -614,6 +621,11 @@ BOLD = "bold"
 LETTER_STYLES = frozenset({"double-struck", "script", "fraktur"})
 
 StyleVerdict = Literal["match", "meaning", "cosmetic"]
+# A style difference on a letter the course's notation memory has settled (what the instructor
+# stated: "bold d is a vector"). Unlike a plain `style_mismatch` (a heuristic about a font, a
+# note) it is held against something the file's owner said, so it asks.
+COURSE_NOTATION_CODE = "course_notation_mismatch"
+STYLE_CHECK = "equation.text_layer_style"
 
 
 @dataclass
@@ -790,6 +802,23 @@ def text_layer_style(
     nowhere, is "meaning" too: the course says the letter is bold and nothing in the PDF
     says this one is not (`_course_bold_unseen`). Without course letters nothing changes.
     """
+    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    if letters is None:
+        return None
+    verdicts = set(letters.values())
+    if "meaning" in verdicts:
+        return "meaning"
+    return "cosmetic" if "cosmetic" in verdicts else "match"
+
+
+def _style_by_letter(
+    text_layer: str | None,
+    mathml: str,
+    regular_letters: str | None,
+    course_bold: frozenset[str],
+) -> dict[str, StyleVerdict] | None:
+    """The style verdict of each letter both sides have (and of each course letter the text layer
+    cannot show bold, read plain); None when the text layer says nothing about style."""
     if not text_layer:
         return None
     pdf = _layer_letters(text_layer, regular_letters or "")
@@ -798,16 +827,39 @@ def text_layer_style(
     if not informative and not expected:
         return None
     got = _mathml_letters(mathml)
-    verdicts: set[StyleVerdict] = set()
+    verdicts: dict[str, StyleVerdict] = {}
     if informative:
-        verdicts = {_letter_verdict(pdf[ch], got[ch], ch) for ch in pdf.keys() & got.keys()}
+        verdicts = {ch: _letter_verdict(pdf[ch], got[ch], ch) for ch in pdf.keys() & got.keys()}
     for letter in expected & got.keys():
         found = got[letter]
         if found.var_plain and not (found.var_bold or found.other_bold):
-            verdicts.add("meaning")
-    if "meaning" in verdicts:
-        return "meaning"
-    return "cosmetic" if "cosmetic" in verdicts else "match"
+            verdicts[letter] = "meaning"
+    return verdicts
+
+
+def text_layer_style_check(
+    text_layer: str | None,
+    mathml: str,
+    *,
+    regular_letters: str | None = None,
+    course_bold: frozenset[str] = frozenset(),
+) -> Check | None:
+    """The check `equation.text_layer_style` of a reading, the one place its code is chosen (the
+    step and a reviewer's typed edit, `web.edit_check`, both call it). None when the text layer
+    says nothing about style. Passed on a match. A cosmetic difference is `style_cosmetic` and a
+    meaning-level one `style_mismatch`, both notes (`core.triage.REASONS`: a heuristic about a
+    font); a meaning-level difference on a letter the course's notation memory has settled is
+    `COURSE_NOTATION_CODE`, which asks."""
+    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    if letters is None:
+        return None
+    code = None
+    if "meaning" in letters.values():
+        settled = any(v == "meaning" and ch in course_bold for ch, v in letters.items())
+        code = COURSE_NOTATION_CODE if settled else "style_mismatch"
+    elif "cosmetic" in letters.values():
+        code = "style_cosmetic"
+    return Check(name=STYLE_CHECK, passed=code is None, severity="warning", code=code)
 
 
 def _course_bold_unseen(pdf: dict[str, _LetterStyles], course_bold: frozenset[str]) -> set[str]:
@@ -1296,7 +1348,7 @@ def _evaluate(
         symbols = "text_layer_mismatch" if mismatch else ("symbol_mismatch" if differ else None)
         candidate.checks.append(
             Check(
-                name="equation.text_layer",
+                name=TEXT_LAYER_CHECK,
                 passed=symbols is None,
                 severity="warning",
                 code=symbols,
@@ -1313,31 +1365,21 @@ def _evaluate(
         extra = text_layer_number_case_checks(layer.text, mathml)
         candidate.checks.extend(extra)
         meaning = any(not c.passed for c in extra)
-    style = text_layer_style(
+    style = text_layer_style_check(
         layer.text,
         mathml,
         regular_letters=element.regular_letters,
         course_bold=course_bold,
     )
     if style is not None:
-        style_code = (
-            None
-            if style == "match"
-            else ("style_mismatch" if style == "meaning" else "style_cosmetic")
-        )
-        candidate.checks.append(
-            Check(
-                name="equation.text_layer_style",
-                passed=style_code is None,
-                severity="warning",
-                code=style_code,
-            )
-        )
-        meaning = meaning or style == "meaning"
+        candidate.checks.append(style)
+        meaning = meaning or style.code in (COURSE_NOTATION_CODE, "style_mismatch")
     # Letter styles the text of the layer cannot show (italic against upright, bold against
     # bold italic): from the glyphs' fonts. Only when the symbols agree and the text-based
     # style check has not asked already.
-    if differ is False and style != "meaning":
+    if differ is False and (
+        style is None or style.code not in (COURSE_NOTATION_CODE, "style_mismatch")
+    ):
         glyph_style = glyph_style_check(layer, candidate.latex)
         if glyph_style is not None:
             candidate.checks.append(glyph_style)
@@ -1473,6 +1515,28 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     )
     return (
         candidate.confidence < _accept_at(candidate, settings) or not candidate.usable or disagrees
+    )
+
+
+def _owes_main_reading(
+    candidate: _Candidate, element: Element, agrees_with_page: bool | None, settings: Settings
+) -> bool:
+    """The cheap model's usable reading is the last one and nothing on the closed list can hold
+    it against anything: the PDF gives no characters to compare (a picture of the equation, no
+    characters, operators only, a font with no mapping), the page pass made no reading of the
+    span to compare, and the page witness has none. Accepted as it stands, it would reach a
+    student read by the cheap model alone, so the main model reads it before the tier is
+    decided (`transcribe`) and the reading is accepted only on the main model's reading or
+    confirmation. A reading the text layer was compared with (`equation.text_layer`, passed or
+    failed) or a second reader met is not owed: a check was able to fire."""
+    if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
+        return False
+    if candidate.calls and candidate.calls[-1].model == settings.main_model:
+        return False
+    return (
+        agrees_with_page is None
+        and element.witness_latex is None
+        and not any(c.name == TEXT_LAYER_CHECK for c in candidate.checks)
     )
 
 
@@ -1844,7 +1908,11 @@ def transcribe(
     first_agrees = _agrees(first, page)
     if first_agrees and settings.page_math_agreement_lift:
         _lift(first)
-    if cheap_start and (_needs_escalation(candidate, settings) or first_agrees is False):
+    if cheap_start and (
+        _needs_escalation(candidate, settings)
+        or first_agrees is False
+        or _owes_main_reading(candidate, element, first_agrees, settings)
+    ):
         reread = attempt(settings.main_model, escalation=True, cheap=first)
         calls += reread.calls
         candidate = _prefer(reread, candidate)
@@ -1880,7 +1948,11 @@ def transcribe(
     ):
         # The main model was asked first and the router's fallback answered. It is judged as
         # an answer that started cheap (`_needs_escalation`), but it cannot be re-read.
-        owed = _needs_escalation(first, settings) or first_agrees is False
+        owed = (
+            _needs_escalation(first, settings)
+            or first_agrees is False
+            or _owes_main_reading(first, element, first_agrees, settings)
+        )
         candidate.checks.append(
             Check(
                 name="equation.fallback_reading",
@@ -1912,10 +1984,6 @@ def transcribe(
             asked_main_first=not cheap_start,
             lift=settings.page_math_agreement_lift,
         )
-    elif element.page_status == "layout" and candidate.confidence is not None:
-        # Layout found this span by its geometry rules and the page pass, which read the
-        # page, did not: a little less sure (`Settings.page_math_unconfirmed_factor`).
-        candidate.confidence *= settings.page_math_unconfirmed_factor
     other: tuple[str, Literal["crop", "page_witness"]] | None = None
     if element.witness_latex is not None or element.witness_status is not None:
         candidate, other = _settle_witness(
@@ -1935,8 +2003,6 @@ def transcribe(
                 code=HALF_FRACTION_CODE,
             )
         )
-        if candidate.confidence is not None:
-            candidate.confidence = min(candidate.confidence, settings.auto_accept_confidence - 0.01)
     if (
         candidate.usable
         and candidate.mathml is not None

@@ -169,19 +169,22 @@ def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, mon
 
 
 @pytest.mark.parametrize(
-    ("display", "text", "first"),
+    ("display", "text", "asked"),
     [
-        ("inline", "x0", CHEAP_MODEL),
-        ("inline", None, CHEAP_MODEL),
-        ("inline", "v = d / t = 12 m / 4 s, which is", MAIN_MODEL),  # long: main
-        ("block", "x0", MAIN_MODEL),
-        (None, None, MAIN_MODEL),
+        ("inline", "x0", [CHEAP_MODEL]),
+        # no characters to hold the cheap reading against: nothing on the list can test it, so
+        # the main model reads it too before it is accepted
+        ("inline", None, [CHEAP_MODEL, MAIN_MODEL]),
+        ("inline", "\u2192", [CHEAP_MODEL, MAIN_MODEL]),  # an arrow only: nothing to compare
+        ("inline", "v = d / t = 12 m / 4 s, which is", [MAIN_MODEL]),  # long: main
+        ("block", "x0", [MAIN_MODEL]),
+        (None, None, [MAIN_MODEL]),
     ],
 )
-def test_routing(display, text, first):
+def test_routing(display, text, asked):
     client = by_model(main=out("x_0", 0.99), cheap=out("x_0", 0.99))
     run(client, equation_element(display=display, text=text))
-    assert models(client) == [first]
+    assert models(client) == asked
 
 
 def test_cheap_low_confidence_escalates_to_main():
@@ -203,8 +206,25 @@ def test_cheap_invalid_latex_escalates_even_when_confident():
 
 def test_confident_valid_cheap_answer_is_not_escalated():
     client = by_model(cheap=out("x_0", 0.9), main=out("x_0", 0.99))
-    fix = run(client, equation_element(display="inline"))
+    fix = run(client, equation_element(display="inline", text="x0"))
     assert models(client) == [CHEAP_MODEL] and fix.status == Status.ACCEPTED
+
+
+def test_a_cheap_reading_nothing_can_test_is_read_by_the_main_model_before_it_is_accepted():
+    # No text layer, no second reading, no witness: no listed check could fire on the cheap
+    # answer, so a mark of "accepted" would rest on its word alone.
+    client = by_model(cheap=out("x_0", 0.99), main=out("x_0", 0.99))
+    fix = run(client, equation_element(display="inline"))
+    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
+    assert fix.status == Status.ACCEPTED and fix.calls[-1].model == MAIN_MODEL
+
+    # And when the main model cannot be asked, the cheap reading is a decision, not a mark.
+    down = FakeVisionClient(
+        fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x_0", 0.99)}
+    )
+    fix = run(down, equation_element(display="inline"))
+    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
+    assert "fallback_not_reread" in codes(fix)
 
 
 def test_valid_cheap_answer_kept_when_main_answer_is_invalid():
@@ -223,7 +243,7 @@ def test_main_outage_falls_back_to_cheap():
     client = FakeVisionClient(
         fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out(confidence=0.95)}
     )
-    fix = run(client)
+    fix = run(client, equation_element(text="Δt = tf − t0"))  # a text layer to hold it against
     assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
     assert [c.outcome for c in fix.calls] == ["api_error", "ok"]
     assert [c.is_fallback for c in fix.calls] == [False, True]

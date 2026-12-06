@@ -423,13 +423,15 @@ def test_maths_read_into_an_empty_cell_needs_review():
     assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"symbol_mismatch"}
 
 
-def test_a_bold_vector_read_as_plain_needs_review():
+def test_a_bold_vector_read_as_plain_is_a_note_not_a_decision():
+    # A style is a heuristic about a font: a table's, like an equation's, is a note.
     plain = answer(
         with_header_row([["Symbol", "Meaning"], [cell({"latex": r"v_{x}"}), "velocity"]])
     )
     pdf = [["Symbol", "Meaning"], ["\U0001d42f\U0001d465", "velocity"]]
     fix = run(by_model(cheap=plain, main=plain), element(local(pdf)))
-    assert "style_mismatch" in codes(fix) and fix.status is Status.NEEDS_REVIEW
+    assert "style_mismatch" in codes(fix)
+    assert fix.status is Status.ACCEPTED and fix.review == "optional"
 
 
 def test_a_ce_formula_in_a_cell_is_written_out_and_converted():

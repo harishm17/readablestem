@@ -430,8 +430,7 @@ log = logging.getLogger(__name__)
 # drawing a reader sees: no paint a clip hides, a row the figure's edge cuts is its label) and
 # LAYOUT_MATCHING_UNDER (what stands under a matching exercise is read after it); a figure's box
 # and the text beside it can move, and 2 recorded requests of the corpus moved and are recorded
-# again. FLAG_POLICY goes off in the profile: an accepted equation is no longer asked about for
-# looking like an old misread. What a PDF's result holds also moves in two places of the
+# again. What a PDF's result holds also moves in two places of the
 # equation step, with no request changed: a reading that leaves out what the box took in at one
 # end keeps its confidence (reason `box_ends`), and one formula that layout cut into two to
 # four boxes on one line is written once (`equation_twice`): the copy that stays takes the whole
@@ -449,11 +448,10 @@ log = logging.getLogger(__name__)
 # opens a 0.5.23 result, and results from 0.5.10 to 0.5.22 load unchanged
 # (`assemble.RENDER_VERSION` stays 11). The switch goes back alone with its profile row and the
 # Railway variable of the same name. The roll-back limit stays at 0.5.12.
-# 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). FLAG_POLICY goes
-# back on in the production profile (withdrawn 2026-12-05: docs/decisions/0011-*), so an
-# accepted equation that looks like an old misread is asked about again. A page that carries the
-# model's page order answer can read differently: a block of a question and its options is cut
-# at each printed item, and a note the model names, small and low on the page, is read last. A
+# 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). A page that
+# carries the model's page order answer can read differently: a block of a question and its
+# options is cut at each printed item, and a note the model names, small and low on the page,
+# is read last. A
 # main-model request that the fallback model answered carries a note or a decision. No request
 # changes; the result's schema is the same, so 0.5.23 opens a 0.5.24 result, results from 0.5.10
 # to 0.5.23 load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays
@@ -1139,10 +1137,12 @@ def _run_step(
             if (
                 element.kind is Kind.EQUATION
                 and isinstance(fix, Fix)
-                and not_equation.is_picture(fix, element, tied=task.tied)
+                and not_equation.to_figure(fix, element, tied=task.tied)
             ):
-                # The main model says there is no equation and the PDF has no characters
-                # there: it is a picture, and the figure step describes it as any other.
+                # The main model says there is no equation and what the PDF has there is not
+                # prose (no characters, or a drawing's labels): it is a picture, and the figure
+                # step describes it as any other, with its characters in reach.
+                labels = bool(not_equation.typed_words(element))
                 element = not_equation.as_figure(element)
                 fix = figure_step.describe(
                     element,
@@ -1150,6 +1150,7 @@ def _run_step(
                     client=recorder,
                     settings=settings,
                     context_text=task.context_text,
+                    labels=labels,
                 )
         except BudgetExceeded as exc:
             stop.trip(exc.scope)
@@ -1382,7 +1383,7 @@ class _Run:
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
     # The equations that are a table's cells, and the boxes the main model said are no equation
-    # that became a figure (`not_equation.is_picture`), by id.
+    # that became a figure (`not_equation.to_figure`), by id.
     tied: frozenset[str] = frozenset()
     became: dict[str, Element] = field(default_factory=dict)
     # The time of each page's crops (`PageTrace`).
@@ -1551,7 +1552,13 @@ class _Run:
                 words,
             )
             kept = self.cache.lookup(element, key)
-            if kept is not None and not not_equation.is_picture(
+            if kept is None and element.kind is Kind.EQUATION:
+                # a box the main model said is no equation that became a figure is kept as one
+                figure = not_equation.as_figure(element)
+                kept = self.cache.lookup(figure, key)
+                if kept is not None:
+                    self.became[element.id] = figure
+            if kept is not None and not not_equation.to_figure(
                 kept, element, tied=element.id in self.tied
             ):
                 self.fixes[element.id] = kept  # finished in an earlier run: no model call
@@ -1636,7 +1643,7 @@ class _Run:
             done = future.result()
             key = self.keys.get(element.id)
             if key and reusable(done.fix):
-                self.cache.store(element, key, done.fix)
+                self.cache.store(done.element, key, done.fix)
             self.futures.pop(future, None)
 
     def record(self, future: Future[_Done], element: Element) -> None:
@@ -1648,10 +1655,10 @@ class _Run:
             self.page_ms[element.page] += done.elapsed_ms
             if done.element.kind is not element.kind:
                 self.became[element.id] = done.element  # a box that was not an equation
-            elif (
-                self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix)
-            ):
-                self.cache.store(element, key, done.fix)
+            if self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix):
+                # (a figure that was a box the main model called no equation is kept as the
+                # figure it is: the next run finds it under the same key, `crop_and_submit`)
+                self.cache.store(done.element, key, done.fix)
         self.pages.finished(element.page)
         self.step_done(element)
 
@@ -2363,7 +2370,6 @@ def _image_pages_pass(
                     png=read.png,
                     check_omission=settings.image_pages_omission_check,
                     verdicts=read.verdicts,
-                    accept_agreed=settings.image_pages_accept_agreed,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
                 )

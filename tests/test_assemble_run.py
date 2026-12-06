@@ -622,3 +622,65 @@ def test_a_failed_first_request_is_not_given_to_the_one_that_waited(monkeypatch)
     assert fixes["p1-e0"].status is not Status.ACCEPTED
     assert fixes["p1-e1"].figure.alt == "A ball."
     assert output.result.stats.model_calls == 2
+
+
+def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_asks_nobody(
+    monkeypatch,
+):
+    """The verdict is the trigger and the characters under the box decide the route: prose goes
+    back as words (at the marker in a line, as a paragraph for a display), a box with no
+    characters or only a drawing's labels is a figure with alt text. Checked in the page a
+    student is given, through the real equation and figure steps."""
+    import pymupdf
+
+    def crop(pdf, element, **kw) -> bytes:
+        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
+        pixmap.set_rect(pixmap.irect, (30, 30, 30))
+        return pixmap.tobytes("png")
+
+    def box(number: int, text: str | None, display: str) -> Element:
+        return el(
+            f"p1-e{number}",
+            Kind.EQUATION,
+            0,
+            number,
+            display=display,
+            text=text,
+            parent_id="p1-e0" if display == "inline" else None,
+        )
+
+    document = Layout(
+        elements=[
+            el("p1-e0", Kind.PARAGRAPH, 0, 0, text=f"so {inline_marker('p1-e1')} holds"),
+            box(1, "then", "inline"),
+            box(2, "Where speed is small", "block"),
+            box(3, None, "block"),
+            box(4, "A → B ⊕ C", "block"),
+        ],
+        page_count=1,
+        pages=[0],
+        title="T",
+        lang="en",
+    )
+    monkeypatch.setattr(layout, "analyze", lambda pdf, **kw: document)
+    monkeypatch.setattr(layout, "crop", crop)
+    monkeypatch.setattr(layout, "release", lambda pdf=None: None)
+    client = FakeVisionClient(
+        defaults={
+            "equation": {"is_equation": False, "latex": "", "confidence": 0.9},
+            "figure": {
+                "figure_type": "chart",
+                "decorative": False,
+                "alt": "A bar chart of three values.",
+                "confidence": 0.9,
+            },
+        },
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100),
+    )
+    result = convert_pdf(b"%PDF-", settings=settings(), client=client).result
+    assert "so then holds" in result.html  # a word in its line, where its mark was
+    assert "Where speed is small" in result.html  # a display of words: a paragraph
+    assert result.html.count("A bar chart of three values.") == 2  # no characters; labels only
+    assert "<math" not in result.html and "⟦" not in result.html
+    assert result.stats.required_decisions == 0
+    assert {f.kind for f in result.fixes} == {Kind.FIGURE}

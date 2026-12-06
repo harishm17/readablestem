@@ -34,13 +34,12 @@ graph that is not printed in it). Long descriptions and data tables are not aske
 an exam even when they are on, because a description of a trend or a table of values is a
 result. Everything else, the status rules and the escalation included, is as above.
 
-Routing: figures go to the main model. Tiny figures (no side longer than one inch on the
-page: icons, bullets, small logos) start on the cheap model with a low-detail image and
-escalate to the main model when the result would not be accepted (confidence below the
-accept bar, an error-level alt-text check, or a self-contradicting decorative answer).
-The first attempt goes through `models.router.call_with_fallback`; the escalation is one
-main-model call with no fallback (the fallback would resend the cheap request that has
-already been answered), and if it fails the cheap answer stands.
+Routing: figures go to the main model, tiny ones (no side longer than one inch on the page:
+icons, bullets, small logos) with a low-detail image. Nothing on the closed list can hold a
+description against the file, so a description is delivered unmarked only when the main model
+wrote it. The request goes through `models.router.call_with_fallback`; when the main model
+could not answer and the cheap model's answer stands, the fix has the check
+`fallback_not_reread`, which asks.
 
 The model sees the caption and nearby text only as `context_text`, which the client
 fences as untrusted data; the instructions are the constant prompt.
@@ -204,15 +203,6 @@ def _call(
     return router.call_with_fallback(client, request, schema, settings=settings)
 
 
-def _call_once(
-    client: VisionClient, request: VisionRequest, schema: type[T]
-) -> tuple[T | None, list[ModelCall]]:
-    """One call to request.model with no fallback (the escalation). The client still
-    reserves spend first and raises BudgetExceeded when refused."""
-    parsed, call = client.run(request, schema)
-    return parsed, [call]
-
-
 def is_tiny(element: Element) -> bool:
     x0, y0, x1, y1 = element.bbox
     return max(x1 - x0, y1 - y0) <= TINY_FIGURE_MAX_SIDE_PT
@@ -332,10 +322,6 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
     return details, checks
 
 
-def _conflicted(candidate: _Candidate) -> bool:
-    return any(c.code == "decorative_conflict" for c in candidate.checks)
-
-
 def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
     """The accept bar for this answer: the bar of the model that wrote it
     (`Settings.accept_confidence_by_model`), raised for a decorative answer."""
@@ -344,25 +330,6 @@ def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
     if candidate.output is not None and candidate.output.decorative:
         return max(bar, DECORATIVE_ACCEPT_CONFIDENCE)
     return bar
-
-
-def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
-    output = candidate.output
-    if output is None:
-        return False  # the router already tried the other model as the fallback
-    if candidate.calls and candidate.calls[-1].model == settings.main_model:
-        return False
-    return (
-        output.confidence < _accept_bar(candidate, settings)
-        or not candidate.usable
-        or _conflicted(candidate)
-    )
-
-
-def _prefer(main: _Candidate, cheap: _Candidate) -> _Candidate:
-    if main.output is None or (not main.usable and cheap.usable):
-        return cheap
-    return main
 
 
 def _tagged_proposal(
@@ -492,16 +459,19 @@ def describe(
     client: VisionClient,
     settings: Settings,
     context_text: str | None = None,
+    labels: bool = False,
 ) -> Fix:
     """Alt text for one figure crop (and, with long descriptions on, the long
     description, data table and colour flag). Never raises for model or validation
     problems (they become FAILED/ABSTAINED fixes); raises BudgetExceeded when spend is
-    refused."""
+    refused. `labels`: the characters the PDF has under the box go with the request as the
+    labels printed in the figure, whatever the settings say (a box the main model called no
+    equation that is not prose, `pipeline.not_equation`)."""
     options = run_options.current()
     exam = options.exam_mode
     long = options.long_descriptions and not exam  # values and trends are results
     name = EXAM_PROMPT_NAME if exam else LONG_PROMPT_NAME if long else PROMPT_NAME
-    always = settings.figure_labels_always
+    always = settings.figure_labels_always or labels
     prompt = load_prompt(FACTS_PROMPT_NAMES[name] if always else name)
     schema: type[FigureOutput] = FigureLongOutput if long else FigureOutput
     tiny = is_tiny(element)
@@ -510,7 +480,7 @@ def describe(
     # what the second check and everything a person sees keep using.
     sent = shrink_png(png, settings.figure_model_max_edge_px)
 
-    def attempt(model: str, *, escalation: bool = False) -> _Candidate:
+    def attempt(model: str) -> _Candidate:
         request = VisionRequest(
             step="figure",
             model=model,
@@ -522,34 +492,25 @@ def describe(
             image_detail="low" if tiny else "high",
             effort=settings.anthropic_effort_figure,
         )
-        if escalation:
-            output, calls = _call_once(client, request, schema)
-        else:
-            output, calls = _call(client, request, schema, settings)
+        output, calls = _call(client, request, schema, settings)
         return _evaluate(output, calls, element)
 
-    first_model = settings.cheap_model if tiny else settings.main_model
-    candidate = attempt(first_model)
+    candidate = attempt(settings.main_model)
     calls = list(candidate.calls)
-    if first_model != settings.main_model and _needs_escalation(candidate, settings):
-        escalated = attempt(settings.main_model, escalation=True)
-        calls += escalated.calls
-        candidate = _prefer(escalated, candidate)
-    elif (
-        first_model == settings.main_model
-        and candidate.output is not None
+    if (
+        candidate.output is not None
         and candidate.calls
-        and candidate.calls[-1].model != settings.main_model
+        and (candidate.calls[-1].model != settings.main_model)
     ):
-        # The main model was asked and the router's fallback answered: held to the cheap
-        # model's bar and checks (`_accept_bar`, which a cheap answer that failed them
-        # already does not pass), and the fix says so.
+        # The main model was asked and the router's fallback answered. Nothing on the list can
+        # hold a description against the file, so it is delivered only on the main model's
+        # word: a decision.
         candidate.checks.append(
             Check(
                 name="figure.fallback_reading",
                 passed=False,
                 severity="warning",
-                code="fallback_answer",
+                code="fallback_not_reread",
             )
         )
     fix = _fix(element, candidate, calls, settings)

@@ -2,20 +2,28 @@
 
 Only the main model's verdict counts (a cheap model's "not an equation" is read again by the
 main one, `equation_step._needs_escalation`; a verdict the main model could not confirm stays
-a decision, `UNCONFIRMED_CODE`). What the PDF has under the box then decides:
+a decision, `UNCONFIRMED_CODE`). The verdict is the trigger; what the PDF has under the box then
+decides the route, by one rule (`is_prose`):
 
-- typed characters: the box becomes words (`to_text`): a display equation a paragraph where it
-  stands, one inside a line the words of the line it was cut from. Nobody has to decide it.
-- no typed characters (a picture): the figure step describes the box (`as_figure`, called by
-  `run._run_step`), as any other picture is.
+- typed characters that are prose: the box becomes words (`to_text`): a display equation a
+  paragraph where it stands, one inside a line the words of the line it was cut from. Nobody
+  has to decide it.
+- no typed characters (a picture), or characters that are not prose (the typed labels of a
+  drawing, a scatter of single letters, mostly symbols): a display box goes to the figure step
+  (`as_figure`, called by `run._run_step`), which describes it as any other picture, with its
+  characters in reach of the description. Turning them into a paragraph would read a drawing's
+  labels aloud as running text, with no figure and no mark.
+- where neither can be done (a table's cell, a box inside a line that has no prose, a mark gone
+  from its line, a block of an image page) the fix keeps its decision.
 
-`to_text` is the one function for this. The review's "Not an equation" action
-(`web.page_edits.not_an_equation`) calls the same one, so a person's click and the pipeline's
-verdict give the same page.
+`to_text` is the one function that puts words back. The review's "Not an equation" action
+(`web.page_edits.not_an_equation`) calls the same one without the prose rule: a person chose it.
 """
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Final
 
 from readablestem.core.types import IMAGE_PAGE_REASON, Element, Fix, Kind, Status, inline_marker
@@ -30,6 +38,16 @@ UNCONFIRMED_CODE: Final = "not_equation_unconfirmed"
 NO_TEXT: Final = "no_text"
 IN_TABLE: Final = "in_table"
 NOT_WHERE: Final = "not_where"
+
+# The one rule of what is prose (`is_prose`). Measured on the 15 stored boxes, 2026-12-05: what
+# the main model called plain words had letters in runs of two or more (or was one letter or
+# word alone) and no symbols; what it called a drawing's labels or a relation had a scatter of
+# single letters, no letters at all, or a third of its characters were symbols.
+PROSE_MIN_WORD_LETTERS: Final = 0.6  # of its letters, in word-like runs (two or more in a row)
+PROSE_MAX_SYMBOLS: Final = 0.2  # of its characters
+PROSE_MIN_LINE: Final = 6  # characters per merged line, from three merged lines on
+_MERGED_LINES = re.compile(r"^(\d+) lines merged$")
+_MATH_ALPHANUMERIC = range(0x1D400, 0x1D800)  # the italic and bold letters of maths fonts
 
 # What an element keeps when it stops being an equation: where it is, how it is drawn and its
 # words. Everything the equation step and the equation checks put on it goes.
@@ -60,6 +78,62 @@ class NotPossible(Exception):
 def typed_words(element: Element) -> str:
     """The characters the PDF has under the box, as words ("" for a picture)."""
     return clean_text(element.text or "", preformatted=False)
+
+
+def _letter(char: str) -> bool:
+    return (
+        char.isalpha()
+        and ord(char) not in _MATH_ALPHANUMERIC
+        and unicodedata.category(char) != "Lm"  # a modifier letter is an accent, not a letter
+    )
+
+
+def _symbol(char: str) -> bool:
+    """A maths or drawing symbol: an operator, an arrow, a private-use or unassigned character,
+    a letter of a maths font. Ordinary punctuation, digits and currency signs are not."""
+    return ord(char) in _MATH_ALPHANUMERIC or unicodedata.category(char) in {
+        "Sm",
+        "So",
+        "Sk",
+        "Co",
+        "Cn",
+        "Cs",
+        "Lm",
+    }
+
+
+def is_prose(element: Element) -> bool:
+    """Are the typed characters under the box prose, words a student can hear as running text?
+    Word-like letter runs (most of its letters in runs of two or more; a box of one run, a letter
+    or a word, is one), not mostly symbols, and not a scatter of many short lines layout merged
+    (`N lines merged`: from three on, at least `PROSE_MIN_LINE` characters a line). False for no
+    characters at all. One rule, stated here: `settle` and `to_figure` both ask it."""
+    text = typed_words(element)
+    compact = "".join(text.split())
+    if not compact:
+        return False
+    runs: list[int] = []
+    run = 0
+    for char in compact:
+        if _letter(char):
+            run += 1
+        elif run:
+            runs.append(run)
+            run = 0
+    if run:
+        runs.append(run)
+    letters = sum(runs)
+    if not letters:
+        return False
+    word_letters = sum(r for r in runs if r >= 2 or len(runs) == 1)
+    if word_letters / letters < PROSE_MIN_WORD_LETTERS:
+        return False
+    if sum(_symbol(c) for c in compact) / len(compact) > PROSE_MAX_SYMBOLS:
+        return False
+    lines = max(
+        (int(m.group(1)) for r in element.reasons if (m := _MERGED_LINES.match(r))), default=1
+    )
+    return lines < 3 or len(compact) / lines >= PROSE_MIN_LINE
 
 
 def to_text(elements: list[Element], element_id: str) -> tuple[list[Element], list[str]]:
@@ -106,17 +180,18 @@ def to_text(elements: list[Element], element_id: str) -> tuple[list[Element], li
     return changed, [element_id]
 
 
-def is_picture(fix: Fix, element: Element, *, tied: bool) -> bool:
-    """A confirmed "not an equation" for a display box with no characters under it: the figure
-    step describes it. (A box inside a line stays a decision: its mark is in the line. So does
-    a table's cell, `tied`, and a block of a page read as an image: its crop's "not an
-    equation" is the second reader disagreeing with the page reader, `image_page.rescued`.)"""
+def to_figure(fix: Fix, element: Element, *, tied: bool) -> bool:
+    """A confirmed "not an equation" for a display box that is not prose (no characters under it,
+    or characters that are a drawing's labels, `is_prose`): the figure step describes it. (A box
+    inside a line stays a decision: its mark is in the line. So does a table's cell, `tied`, and a
+    block of a page read as an image: its crop's "not an equation" is the second reader
+    disagreeing with the page reader, `image_page.rescued`.)"""
     return (
         confirmed(fix)
         and element.display != "inline"
         and not tied
-        and not typed_words(element)
         and IMAGE_PAGE_REASON not in element.reasons
+        and not is_prose(element)
     )
 
 
@@ -138,18 +213,19 @@ def confirmed(fix: Fix) -> bool:
 def settle(
     elements: list[Element], fixes: dict[str, Fix]
 ) -> tuple[list[Element], dict[str, Fix], list[tuple[int, Fix]]]:
-    """Every confirmed verdict that has characters under its box put back as words, its fix
-    gone. Returns the elements, the fixes and the dropped fixes with their pages (their
-    requests were paid for: the caller counts them). A box that cannot be put back (a table's
-    cell, a line that is gone) keeps its fix, and a person decides."""
+    """Every confirmed verdict whose box holds prose put back as words, its fix gone. Returns the
+    elements, the fixes and the dropped fixes with their pages (their requests were paid for:
+    the caller counts them). A box that cannot be put back (a table's cell, a line that is gone,
+    characters that are not prose in a line) keeps its fix, and a person decides; a display box
+    that is not prose is a figure by now (`to_figure`, `run._run_step`)."""
     dropped: list[tuple[int, Fix]] = []
     for fix in list(fixes.values()):
         if not confirmed(fix):
             continue
         at = next((e for e in elements if e.id == fix.element_id), None)
         page = at.page if at is not None else 0
-        if at is not None and IMAGE_PAGE_REASON in at.reasons:
-            continue  # (see `is_picture`)
+        if at is not None and (IMAGE_PAGE_REASON in at.reasons or not is_prose(at)):
+            continue  # (see `to_figure`)
         try:
             elements, _ = to_text(elements, fix.element_id)
         except (NotPossible, LookupError):
