@@ -167,8 +167,10 @@ and a long arrow is an operator and not an identifier.
 species by itself, and every chemistry reading asks only it: the state symbols, the reaction
 arrow, "the concentration of" and the chemistry-row test (`is_chem_row`). **Yes:** a formula with
 a count (`H_2O`, `CO_2`), two or more element symbols that spell elements all the way through
-(`NaCl`, `NaHCO_3`), a nuclide, any charged species (`H^+`, `Cl^-`, `SO_4^{2-}`), a letter with a
-count of two or more beside another species, and anything after `(aq)`. **No:** one upright
+(`NaCl`, `NaHCO_3`), a nuclide (its mass number and atomic number, or its mass number before a
+plain element symbol; `{}^2\mathrm{B}_2` is not one), any charged species (`H^+`, `Cl^-`,
+`SO_4^{2-}`), a letter with a count of two or more beside another species, and anything after
+`(aq)`. A count may be text, as a book writes `NO_2`. **No:** one upright
 capital or lowercase letter however often it repeats and whatever stands beside it (a state
 symbol, an arrow, a bracket, a number), one element symbol (`Na`, `Re`), and a letter with a
 plain script (`\mathrm{C}_1`, `\mathrm{x}^-`), because each is the same token as a variable, a

@@ -274,7 +274,9 @@ def _bracket_species(inner: ET.Element) -> tuple[ET.Element, bool] | None:
         base = inner[0]
         while base.tag == "mrow" and len(base) == 1:
             base = base[0]
-    upright = base.tag == "mi" and (base.get("mathvariant") == "normal" or len(_text(base)) > 1)
+    upright = (base.tag == "mtext" and _text(base).isalpha()) or (
+        base.tag == "mi" and (base.get("mathvariant") == "normal" or len(_text(base)) > 1)
+    )
     if upright or (base.tag == "mrow" and len(base) and all(_upright_letter(k) for k in base)):
         return base, is_species([inner], 0) or _charged_capital(inner)
     return None
@@ -477,8 +479,11 @@ def is_species(kids: list[ET.Element], i: int) -> bool:
     node = kids[i]
     if _marked(node) or _spells_elements(node) or _is_strong_scripted(node):
         return True
-    if _starts_nuclide(node) and (node.tag == "mmultiscripts" or i + 1 < len(kids)):
-        return True
+    if _starts_nuclide(node) and (
+        node.tag in {"mmultiscripts", "msubsup"}
+        or (i + 1 < len(kids) and _is_species_token(kids[i + 1]))
+    ):
+        return True  # a mass number alone before a letter with a script (`{}^2 B_2`) is no nuclide
     run = element_symbols(_letter_run(kids, i))
     if run is not None and len(run) >= 2:
         return True  # `H`, `I` side by side: the speech tree has no row round `\mathrm{HI}`
@@ -603,7 +608,8 @@ def _species_words(node: ET.Element) -> list[str]:
 
 
 def _is_count(node: ET.Element) -> bool:
-    return node.tag == "mn" and _text(node).isdigit()
+    """A count: digits, as a number or, in a book's `NO_2`, as text."""
+    return node.tag in {"mn", "mtext"} and _text(node).isdigit()
 
 
 def _base_words(base: ET.Element, speak: Speak) -> list[str]:
@@ -749,9 +755,8 @@ def _over_arrow(node: ET.Element) -> list[str] | None:
 
 def _reacts(kids: list[ET.Element], i: int) -> bool:
     """Is the arrow at kids[i] a reaction arrow? Only when a side of it, up to the next arrow,
-    holds a species: one `is_species` finds, or a letter with a count of two or more (`O_2`,
-    which is a species beside what the other side holds), or a nuclide. An arrow between lone
-    capitals (`\\mathrm{N}\\rightarrow\\mathrm{N}+1`) has no species at either end and is an
+    holds a species (`is_species`). An arrow between lone capitals or letters with a count
+    (`\\mathrm{N}\\rightarrow\\mathrm{N}+1`, `B_2\\to E`) has no species at either end and is an
     arrow; the other side of a species is a product as often as not (`Cu^{2+}+2e^-\\to Cu(s)`)."""
     if not 0 < i < len(kids) - 1:
         return False
@@ -760,7 +765,7 @@ def _reacts(kids: list[ET.Element], i: int) -> bool:
         for j in span:
             if _is_arrow(kids[j]):
                 return False
-            if is_species(kids, j) or _counted(kids[j]) or _starts_nuclide(kids[j]):
+            if is_species(kids, j):
                 return True
         return False
 

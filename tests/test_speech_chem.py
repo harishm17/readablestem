@@ -147,6 +147,21 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
         ('<mn>300</mn><mtext> </mtext><mi mathvariant="normal">K</mi>', "300 kelvin"),
         # a name applied to an argument is not praseodymium after a number
         ("<mn>2</mn><mi>Pr</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "2 probability"),
+        # a book's count as text: the formula with it is a species, so the arrow is a reaction
+        (
+            "<mtext>NO(</mtext><mi>g</mi><mo>)</mo><mo>+</mo><msub><mtext>O</mtext><mn>3</mn></msub>"
+            "<mo>(</mo><mi>g</mi><mo>)</mo><mo>⟶</mo><msub><mrow><mtext>NO</mtext></mrow>"
+            "<mtext>2</mtext></msub><mo>(</mo><mi>g</mi><mo>)</mo>",
+            "reacts to form N O 2 gas",
+        ),
+        # a bracket of one letter with a count, as text, beside a bracket of a formula
+        (
+            "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>1</mn></msup>"
+            "<msup><mrow><mo>[</mo><msub><mtext>O</mtext><mn>3</mn></msub><mo>]</mo></mrow>"
+            "<mn>1</mn></msup>",
+            "the concentration of N O to the power 1 end power the concentration of O 3"
+            " to the power 1",
+        ),
         # a nuclide, its symbol italic as a stored page has it, then the arrow
         (
             "<msubsup><mrow /><mn>1</mn><mn>3</mn></msubsup><mi>H</mi><mi>⟶</mi>"
@@ -181,6 +196,13 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         (r"2^{3+}", "2 to the power 3 plus"),
         (r"5\ \mathrm{m/s}", "5 meters per second"),
         (r"a \to b", "a right arrow b"),
+        # a mass number before a letter with a script is no nuclide, a count no formula
+        (
+            r"{}^{2}\mathrm{B}_{2}[(xy)]\rightarrow{}^{2}\mathrm{E}[(xz,yz)]",
+            "superscript 2 cap B sub 2 end sub open bracket open parenthesis x y close parenthesis"
+            " close bracket right arrow superscript 2 cap E open bracket open parenthesis x z"
+            " comma y z close parenthesis close bracket",
+        ),
         (r"{}^{14}_{6}\mathrm{C}", "carbon 14, atomic number 6"),
     ],
 )
