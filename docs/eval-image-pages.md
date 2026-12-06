@@ -129,7 +129,9 @@ did not run ($0.24 of the $0.77).
   7, breaks 15). The reader's two common faults are not size faults: it numbers "Answer:" one level
   deeper than "Check your learning" although both are set in the same size, and it numbers the equal
   "Part A" to "Part D" headings 1 or 2 inconsistently.
-- **Review load.** 3.5 to 3.8 required decisions per page: 116 display equations, 9 tables and 2 to 4
+- **Review load** (as measured in 2026-10; since 2026-12-05 a display equation and a table are required
+  only where a check on the list asks, ADR 0012, and these counts no longer describe the product).
+  3.5 to 3.8 required decisions per page: 116 display equations, 9 tables and 2 to 4
   figures, nothing else, in every arm (prose and headings were optional notes unless a model said
   `medium`: 3 to 5 blocks of 600). It is the design, not a finding: all of them are the tier "required for
   equations and tables". A 30-page scanned document comes with about 105 decisions.

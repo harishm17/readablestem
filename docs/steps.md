@@ -141,21 +141,38 @@ kept; its `calls` include every attempt.
 ## Status rules
 
 Thresholds come from settings: `auto_accept_confidence` (default 0.85) and
-`abstain_confidence` (default 0.4). A fix is only ACCEPTED when no check failed other
-than a note (`NOTE_CODES` of each step); it then has `review="optional"` if a note
-failed, else `"none"`. Every other status has `review="required"`.
+`abstain_confidence` (default 0.4). What asks a person is the closed list
+`core.triage.REASONS` (every code with its class), through `triage.asks`,
+`triage.asks_check` and `triage.ask_if_checked`: a code that is not on the list asks, and a test
+fails until a new code is classified. A fix is ACCEPTED when no check on the list asks; it then
+has `review="optional"` if a note failed, else `"none"`. Every other status has
+`review="required"`. The model's confidence is a reason for nothing but a picture (a figure's
+`below_accept`, an image page's figure `read_low` and `read_medium`); for an equation, a table or
+a page's reading it only decides whether the answer is read again (2026-12-05, ADR 0012).
 
 ### Equations (first matching rule wins)
 
 | # | Condition | Status | `reason` |
 |---|---|---|---|
 | 1 | No parsed output from any attempt | FAILED | `model_<outcome>` (`model_api_error`, `model_timeout`, `model_refused`, `model_invalid_output`, ...) |
-| 2 | `is_equation` is false | ABSTAINED | `not_equation` |
+| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a cheap model's answer is read again by the main model; one it could not confirm gets the check `not_equation_unconfirmed`, which asks. The main model's verdict is not a decision: see "Not an equation" below) |
 | 3 | Empty LaTeX and confidence < abstain threshold | ABSTAINED | `low_confidence` |
 | 4 | LaTeX fails an error-level check or does not convert (after escalation) | FAILED | `invalid_latex` |
-| 5 | Confidence < `abstain_confidence` | ABSTAINED | `low_confidence` |
-| 6 | Confidence >= `auto_accept_confidence` and no failed check other than a note: `style_cosmetic`, `speech_failed`, `speech_empty` | ACCEPTED (review `optional` with notes, else `none`) | |
-| 7 | Otherwise | NEEDS_REVIEW | |
+| 5 | A failed check that asks (`triage.asks_check`; the confidence is not one) | NEEDS_REVIEW | |
+| 6 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
+
+(Rules 5 and 6 of the table above 2026-12-05 were "confidence under the accept bar" and "confidence
+at or over it"; the line, the style comparisons `style_mismatch` and `glyph_style_mismatch`, the
+picture's `no_text_layer` and the flag policy are notes now.)
+
+**Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts. What
+the PDF has under the box then decides: typed characters put the box back as words (a display
+equation a paragraph where it stands, one inside a line the words of its line, in the place of its
+mark), no characters send the box to the figure step as a picture, and nobody decides either. The
+words are made by `not_equation.to_text`, the one function the review's "Not an equation" action
+(`web.page_edits.not_an_equation`) calls too. A box that cannot be put back (a table's cell, a mark
+inside a line with no characters, a line that is gone), a block of an image page (the crop reader
+disagrees with the page reader) and a verdict only a cheap model gave stay decisions.
 
 Rule 3 exists because the prompt asks the model to abstain with low confidence when it
 cannot read the image; an empty answer in that case is an abstention, not invalid LaTeX.
@@ -542,9 +559,9 @@ with the reading's letters of the same style; a glyph of a known style left over
 of another style is a difference (a glyph of unknown style may stand for the reading's spare
 letter, so it never makes one).
 
-A difference is the check `equation.glyph_style`, code `glyph_style_mismatch`: meaning-level, like
-`style_mismatch` (confidence scaled by 0.6 once, a cheap answer escalates, the fix needs a
-decision). It is made only when the symbols agree (`differ is False`) and the text-based style
+A difference is the check `equation.glyph_style`, code `glyph_style_mismatch`: a note since
+2026-12-05 (a style is a heuristic about a font, and the check asks nobody; it still says so on the
+review screen). It is made only when the symbols agree (`differ is False`) and the text-based style
 check has not already said `style_mismatch`. The review screen says it in a row of the compare
 table ("The d is upright in the PDF but italic in the proposal.") and a reviewer's edit gets it too.
 
@@ -1130,8 +1147,9 @@ gets the failed warning check `equation.no_text_layer` (code `no_text_layer`) ad
 the model's answers, not before: it is no reason to ask the main model again (an inline
 picture starts on the cheap model like any short inline equation), and rule 6 cannot accept
 it, so the status is NEEDS_REVIEW (review `required`) whatever the confidence. A picture the
-model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop; the
-picture stays in the output, flagged ("Equation not converted").
+model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop, and when the
+main model says it the box goes to the figure step ("Not an equation", above) and is a picture with
+alt text.
 
 ## Speech (`mathml_to_speech`)
 

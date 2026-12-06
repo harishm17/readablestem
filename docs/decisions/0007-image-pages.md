@@ -66,6 +66,10 @@ its image exactly as before.
    image is data and the prompt says so (a scan can carry the words "ignore the above").
 3. **Trust: there is no text layer, so every converted block is a review item.**
 
+   *Superseded 2026-12-05 by ADR 0012: the tiers below are what was decided in 2026-10. A block is
+   a decision only where a check on `core.triage.REASONS` asks; the reader's confidence is a
+   reason for a picture only, and "maths is always checked" is gone.*
+
    | Block | Tier |
    |---|---|
    | display equation | **required**, always (`equation.no_text_layer`); the second reading below raises its confidence or sharpens the decision, it does not remove it |

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- A mark asks a person to decide only for a reason that was checked. The reasons are one closed
+  list in `core/triage.py`; a code not on it asks until it is classified. The model's own
+  confidence no longer makes an equation, table or image-page reading a decision (it stays a
+  reason for pictures). A block of an image page is no longer a decision because it holds maths,
+  and the calibrated flag policy is deleted (ADR 0011). Glyph-style, no-text-layer and the
+  headings' weak-evidence checks are notes. Stored results load unchanged and show their words.
+- A box that the main model says is not an equation is no longer a decision: with typed
+  characters it becomes text, without them it goes to the figure step. The reviewer's
+  "not an equation" action runs the same function. A verdict the main model could not confirm
+  still asks. ADR 0012.
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is
