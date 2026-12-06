@@ -331,3 +331,20 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
     assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: TAIL" in out
     code, out = _moved(repo, {step: (request, request.replace("{alt}", "{alt.strip()}"))}, capsys)
     assert code == 1 and "pipeline/figure_step.py: figure_request()" in out
+
+    # a text taken from another module of the product is followed one step into it
+    helper = "src/readablestem/pipeline/figure_texts.py"
+    uses = (
+        "from readablestem.pipeline import figure_texts\n"
+        "def figure_request(alt):\n"
+        "    return VisionRequest(instructions=figure_texts.NOTE, context_text=alt)\n"
+    )
+    code, out = _moved(
+        repo,
+        {
+            helper: ("NOTE = 'Alt text:'\n", "NOTE = 'Alt text is:'\n"),
+            step: (uses, uses),
+        },
+        capsys,
+    )
+    assert code == 1 and "pipeline/figure_step.py: figure_texts.NOTE" in out

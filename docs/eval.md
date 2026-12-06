@@ -1289,7 +1289,10 @@ change). In a `models/` module every module-level string is also one, whatever i
 and a log message are not text. A change needs the reports of its task: `EQUATION*` the
 equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
 `image_page*`, `page_audit*` or a `math_readers` module that task's reports, any other the
-document report. What is not found: a prompt put together from a helper in another module.
+document report. A constant or helper a request takes from another module of those packages (`from m import
+NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
+imports it, so changing the helper's text asks for the same reports as changing the importer's.
+What is not found: a prompt put together two modules away.
 
 Opt-out, for a change that does not alter what a model is asked, which model answers or what
 is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request, or put a

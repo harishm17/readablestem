@@ -419,17 +419,21 @@ def _local_values(function: ast.AST) -> dict[str, list[ast.AST]]:
 
 def _flows_into(
     starts: Sequence[ast.AST], local: dict[str, list[ast.AST]], numbers: bool
-) -> tuple[str, set[str]]:
-    """The text under `starts`, and under every local value they name, and the module-level
-    names they use: what reaches a request, not the rest of the function."""
+) -> tuple[str, set[str], set[tuple[str, str]]]:
+    """The text under `starts`, and under every local value they name, the module-level names
+    they use, and the `name.attribute` reads (`prompts.NOTE`): what reaches a request, not the
+    rest of the function."""
     out: list[str] = []
     names: set[str] = set()
+    attributes: set[tuple[str, str]] = set()
     work = list(starts)
     followed: set[str] = set()
     while work:
         node = work.pop(0)
         _leaves(node, out, numbers)
         for ref in ast.walk(node):
+            if isinstance(ref, ast.Attribute) and isinstance(ref.value, ast.Name):
+                attributes.add((ref.value.id, ref.attr))
             if not isinstance(ref, ast.Name):
                 continue
             if ref.id in local:
@@ -438,21 +442,15 @@ def _flows_into(
                     work += local[ref.id]
             else:
                 names.add(ref.id)
-    return "\x00".join(out), names
+    return "\x00".join(out), names, attributes
 
 
-def model_texts(source: str, in_models: bool = False) -> dict[str, str]:
-    """Name -> the text a request is built from, for a module of `TEXT_DIRS`. The roots are
-    what a function that makes a request (`REQUEST_TYPES`; in a class or a function too:
-    `Class.method()`) puts into it (the request's arguments, and what is assigned to the local
-    names they use), and in a `models/` module every module-level string, tuple or dict of them,
-    whatever its length. From each root, the module-level constants (`NAME`) it names are
-    followed, and the helper functions (`name()`: what they return), so the constants and
-    helpers a prompt is put together from count, and the rest of the module does not. Compared
-    by text (`_joined`, `_leaves`): a comment, a docstring, the line breaks and a log or an
-    error message are not a change."""
-    tree = ast.parse(source)
-    module: dict[str, ast.AST] = {}  # `NAME` and `name()` -> the value or the function
+Modules = Callable[[str], str]  # a dotted module name -> its source, "" for one not in `TEXT_DIRS`
+
+
+def _module_index(tree: ast.Module) -> dict[str, ast.AST]:
+    """`NAME` and `name()` -> the value or the function, for the top level of a module."""
+    module: dict[str, ast.AST] = {}
     for node in tree.body:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             module[f"{node.name}()"] = node
@@ -461,13 +459,105 @@ def model_texts(source: str, in_models: bool = False) -> dict[str, str]:
             for target in targets:
                 if isinstance(target, ast.Name):
                     module[target.id] = node.value
+    return module
+
+
+def _import_aliases(tree: ast.Module) -> dict[str, tuple[str, str | None]]:
+    """Name bound by an import of the product -> (dotted module, the name taken from it, or
+    None for `import m as a`). `from p import m` is (p, m): a module or a name of `p`."""
+    found: dict[str, tuple[str, str | None]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                found[alias.asname or alias.name] = (node.module, alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    found[alias.asname] = (alias.name, None)
+    return found
+
+
+def _other_module_reads(
+    names: set[str],
+    attributes: set[tuple[str, str]],
+    imports: dict[str, tuple[str, str | None]],
+    modules: Modules,
+) -> list[tuple[str, str, str]]:
+    """(label, dotted module, name) for each constant or helper of another module of the product
+    that `names` (`from m import NAME`) and `attributes` (`m.NAME`) read."""
+    found = []
+    for alias, attribute in sorted(attributes):
+        if alias in imports:
+            module, taken = imports[alias]
+            dotted = module if taken is None else f"{module}.{taken}"
+            if modules(dotted):
+                found.append((alias, dotted, attribute))
+    for name in sorted(names):
+        if name in imports:
+            module, taken = imports[name]
+            if taken is not None and not modules(f"{module}.{taken}") and modules(module):
+                found.append((module.rpartition(".")[2], module, taken))
+    return found
+
+
+def _reach(
+    module: dict[str, ast.AST],
+    pending: list[str],
+    prefix: str,
+    texts: dict[str, str],
+    others: tuple[dict[str, tuple[str, str | None]], Modules] | None,
+) -> list[tuple[str, str, str]]:
+    """Follow the constants and helpers of one module from `pending`, record the text of each
+    under `prefix + name`; the reads of another module (`others`: the imports of this one and
+    how to read the product) are returned, not followed."""
+    reached: set[str] = set()
+    elsewhere: list[tuple[str, str, str]] = []
+    while pending:
+        name = pending.pop(0)
+        if name in reached or prefix + name in texts:
+            continue
+        reached.add(name)
+        node = module[name]
+        if name.endswith("()"):
+            returned = [n.value for n in ast.walk(node) if isinstance(n, ast.Return) and n.value]
+            text, names, attributes = _flows_into(returned, _local_values(node), True)
+        else:
+            text, names, attributes = _flows_into([node], {}, True)
+        if text:
+            texts.setdefault(prefix + name, text)
+        pending.extend(k for n in sorted(names) for k in (n, f"{n}()") if k in module)
+        if others:
+            elsewhere += _other_module_reads(names, attributes, *others)
+    return elsewhere
+
+
+def model_texts(
+    source: str, in_models: bool = False, modules: Modules | None = None
+) -> dict[str, str]:
+    """Name -> the text a request is built from, for a module of `TEXT_DIRS`. The roots are
+    what a function that makes a request (`REQUEST_TYPES`; in a class or a function too:
+    `Class.method()`) puts into it (the request's arguments, and what is assigned to the local
+    names they use), and in a `models/` module every module-level string, tuple or dict of them,
+    whatever its length. From each root, the module-level constants (`NAME`) it names are
+    followed, and the helper functions (`name()`: what they return), so the constants and
+    helpers a prompt is put together from count, and the rest of the module does not. A constant
+    or helper it takes from another module of the product (`from m import NAME`, `m.name()`;
+    `modules` reads one) is followed one step, into that module, as `m.NAME`. Compared by text
+    (`_joined`, `_leaves`): a comment, a docstring, the line breaks and a log or an error message
+    are not a change."""
+    tree = ast.parse(source)
+    module = _module_index(tree)
+    others = (_import_aliases(tree), modules) if modules else None
     texts: dict[str, str] = {}
     pending: list[str] = []
+    elsewhere: list[tuple[str, str, str]] = []
 
-    def record(name: str, text: str, names: set[str]) -> None:
+    def record(name: str, text: str, names: set[str], attributes: set[tuple[str, str]]) -> None:
         if text:
             texts.setdefault(name, text)
         pending.extend(k for n in sorted(names) for k in (n, f"{n}()") if k in module)
+        if others:
+            elsewhere.extend(_other_module_reads(names, attributes, *others))
 
     def find(body: Sequence[ast.stmt], prefix: str) -> None:
         for node in body:
@@ -490,24 +580,26 @@ def model_texts(source: str, in_models: bool = False) -> dict[str, str]:
         for name, value in module.items():
             if not name.endswith("()") and all(isinstance(n, _DATA) for n in ast.walk(value)):
                 record(name, *_flows_into([value], {}, False))
-    reached: set[str] = set()
-    while pending:
-        name = pending.pop(0)
-        if name in reached or name in texts:
-            continue
-        reached.add(name)
-        node = module[name]
-        if name.endswith("()"):
-            returned = [n.value for n in ast.walk(node) if isinstance(n, ast.Return) and n.value]
-            record(name, *_flows_into(returned, _local_values(node), True))
-        else:
-            record(name, *_flows_into([node], {}, True))
+    elsewhere += _reach(module, pending, "", texts, others)
+    for label, dotted, name in sorted(set(elsewhere)):
+        assert modules is not None
+        index = _module_index(ast.parse(modules(dotted)))
+        starts = [key for key in (name, f"{name}()") if key in index]
+        _reach(index, starts, f"{label}.", texts, None)
     return {name: text for name, text in texts.items() if text}
 
 
-def inline_prompt_changes(base_source: str, head_source: str, in_models: bool = False) -> list[str]:
-    """Names of the texts a request is built from, in one module, added, removed or changed."""
-    before, after = model_texts(base_source, in_models), model_texts(head_source, in_models)
+def inline_prompt_changes(
+    base_source: str,
+    head_source: str,
+    in_models: bool = False,
+    base_modules: Modules | None = None,
+    head_modules: Modules | None = None,
+) -> list[str]:
+    """Names of the texts a request is built from, in one module, added, removed or changed
+    (the ones it takes from another module of the product too: `model_texts`)."""
+    before = model_texts(base_source, in_models, base_modules)
+    after = model_texts(head_source, in_models, head_modules)
     return sorted(
         name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
     )
@@ -541,9 +633,11 @@ def conversion_modules(run_source: str) -> list[str]:
     return []
 
 
-def _imported(path: str, source: str, files: Sequence[str]) -> set[str]:
-    """The files of `files` that `source` (the file `path`) imports from `HELPER_DIRS`: the
-    module, and what `from m import name` names when `name` is a module itself."""
+def _imported(
+    path: str, source: str, files: Sequence[str], dirs: Sequence[str] = HELPER_DIRS
+) -> set[str]:
+    """The files of `files` that `source` (the file `path`) imports from `dirs` (`HELPER_DIRS`):
+    the module, and what `from m import name` names when `name` is a module itself."""
     package = path[len("src/") : path.rindex("/")].replace("/", ".")
     found: set[str] = set()
     for node in ast.walk(ast.parse(source)):
@@ -561,7 +655,7 @@ def _imported(path: str, source: str, files: Sequence[str]) -> set[str]:
         for name in names:
             stem = "src/" + name.replace(".", "/")
             found |= {f for f in (f"{stem}.py", f"{stem}/__init__.py") if f in files}
-    return {f for f in found if f.startswith(tuple(f"{SRC}{d}/" for d in HELPER_DIRS))}
+    return {f for f in found if f.startswith(tuple(f"{SRC}{d}/" for d in dirs))}
 
 
 def watched_paths(files: Sequence[str], read: Callable[[str], str]) -> set[str]:
@@ -578,6 +672,43 @@ def watched_paths(files: Sequence[str], read: Callable[[str], str]) -> set[str]:
         if acceptance_rules(source, watched=Path(path).name in WATCHED_MODULES):
             watched |= _imported(path, source, known)
     return {f for f in watched if f in known}
+
+
+def _in_text_dirs(path: str) -> bool:
+    return path.endswith(".py") and path.startswith(tuple(f"{SRC}{d}/" for d in TEXT_DIRS))
+
+
+def text_modules_to_read(
+    changed: Iterable[str], files: Sequence[str], read: Callable[[str], str]
+) -> list[str]:
+    """The modules of `TEXT_DIRS` whose request texts may have moved: the ones changed, and the
+    ones that import a changed one (a request built from a helper in another module)."""
+    moved = {path for path in changed if _in_text_dirs(path)}
+    known = set(files)
+    found = set(moved)
+    for path in sorted(known):
+        if (
+            moved
+            and path not in moved
+            and _in_text_dirs(path)
+            and _imported(path, read(path), known, TEXT_DIRS) & moved
+        ):
+            found.add(path)
+    return sorted(found)
+
+
+def _module_reader(ref: str, files: Sequence[str]) -> Modules:
+    """Read a module of `TEXT_DIRS` of the product, from its dotted name, at `ref`."""
+    known = set(files)
+
+    def read(dotted: str) -> str:
+        stem = "src/" + dotted.replace(".", "/")
+        for path in (f"{stem}.py", f"{stem}/__init__.py"):
+            if path in known and _in_text_dirs(path):
+                return _show(ref, path)
+        return ""
+
+    return read
 
 
 def prompt_name(path: str) -> str | None:
@@ -744,10 +875,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     inline = [
         f"{path.removeprefix(SRC)}: {name}"
-        for path in sorted(set(changed))
-        if path.endswith(".py") and path.startswith(tuple(f"{SRC}{d}/" for d in TEXT_DIRS))
+        for path in text_modules_to_read(changed, files, lambda p: _show(args.head, p))
         for name in inline_prompt_changes(
-            _show(base, path), _show(args.head, path), path.startswith(MODELS_DIR)
+            _show(base, path),
+            _show(args.head, path),
+            path.startswith(MODELS_DIR),
+            _module_reader(base, files),
+            _module_reader(args.head, files),
         )
     ]
     code, lines = check(
