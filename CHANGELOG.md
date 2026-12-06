@@ -2,6 +2,21 @@
 
 ## Unreleased: the reading marks a name; the converter no longer guesses one
 
+- Review 105: three readings said an interpreting word on evidence that is not unambiguous by
+  itself, each from its own rule. They now ask one test each. Chemistry: `speech_chem.is_species`
+  is the only evidence (a counted formula, two or more element symbols spelling elements, a
+  nuclide, a charge, anything after `(aq)`), and the state symbols, the reaction arrow, "the
+  concentration of" and the chemistry-row test all ask it, so `\mathrm{Y}(s)=\mathrm{H}(s)`,
+  `T:\mathrm{V}\rightarrow\mathrm{W}` and `[\mathrm{M}]\ddot x` are spelled. Deleted:
+  `_tight_coefficient`, `_ends_nuclide`, the lone-capital state and arrow evidence and the
+  per-rule `SPACED` test. Units: `speech_units.is_unit_symbol` is the only unit-symbol test
+  (`\Delta\,\mathrm{pH}`, `q\,\mathrm{MC}`, `5\,\mathrm{MW}` are spelled), and a unit run stops
+  before a bare element symbol after a space (`12.01\,\mathrm{g\,C}` is "12.01 grams C").
+  Cases: the converter records a `cases` environment (`data-cases`, from `CASES_MARK`), the
+  speech reads it, and `_CONDITION_SIGNS` and the text-only test are deleted; a brace drawn round
+  another table is a system, a matrix of plain values, or read as written ("brace, row 1: ...").
+  `SPEECH_VERSION` stays 5.
+
 - The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
   `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is
   reverted: it could not tell a name from a product (`\mathbf{LUx}` became "bold LUx",

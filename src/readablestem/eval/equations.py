@@ -52,7 +52,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
 from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
-from readablestem.core.mathml_intent import ALIGNED_ROWS, TYPED_EMPTY_CELL
+from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, TYPED_EMPTY_CELL
 from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -325,6 +325,8 @@ def _normalize_node(
         attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
     if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):
         attrs[ALIGNED_ROWS] = elem.get(ALIGNED_ROWS, "")  # the converter's record, or the guess
+    if for_speech and tag == "mtable" and elem.get(CASES):
+        attrs[CASES] = elem.get(CASES, "")  # the converter's record of a `cases` environment
     if for_speech and tag == "mtable" and elem.get("columnlines"):
         attrs["columnlines"] = " ".join(elem.get("columnlines", "").split())  # an augmented bar
 

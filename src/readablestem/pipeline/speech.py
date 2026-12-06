@@ -69,7 +69,12 @@ from typing import Any
 import defusedxml
 import defusedxml.ElementTree as DET
 
-from readablestem.core.mathml_intent import ALIGNED_ROWS, ALLOWED_INTENTS, TYPED_EMPTY_CELL
+from readablestem.core.mathml_intent import (
+    ALIGNED_ROWS,
+    ALLOWED_INTENTS,
+    CASES,
+    TYPED_EMPTY_CELL,
+)
 from readablestem.core.notation import canonical_from_parts
 from readablestem.core.tex_functions import (
     FUNCTION_NAMES,
@@ -107,12 +112,13 @@ MAX_DEPTH = 64
 #    (`2\\mathrm{C}`); a row is chemistry only with evidence (`speech_chem.is_chem_row`), and "the
 #    concentration of" is decided once per expression (a bracket round any species counts for
 #    all); a joined upright token is said as a word only when known (function name, unit,
-#    lowercase word), otherwise spelled (`AB`, `HA`, `pH`); a brace round aligned rows is a
-#    system, round plain values a matrix; a sized null delimiter (`\\Big.`, `\\middle.`) says
-#    nothing; a cell the writer left empty in an entry table (`data-typed-empty`) is "blank", book
-#    spacing is not said; a table is aligned rows when the converter recorded it
-#    (`data-aligned-rows`); a determinant that is not square is a matrix; an augmented matrix
-#    says its bar, a ruled table does not.
+#    lowercase word), otherwise spelled (`AB`, `HA`, `pH`); a `cases` environment (`data-cases`) is
+#    cases, a brace round aligned rows a system, round plain values a matrix and round anything
+#    else (a relation, text, a word) read as written; a sized null delimiter (`\\Big.`,
+#    `\\middle.`) says nothing; a cell the writer left empty in an entry table
+#    (`data-typed-empty`) is "blank", book spacing is not said; a table is aligned rows when
+#    the converter recorded it (`data-aligned-rows`); a determinant that is not square is a
+#    matrix; an augmented matrix says its bar, a ruled table does not.
 SPEECH_VERSION = 5
 
 
@@ -1104,34 +1110,46 @@ def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | Non
     return None
 
 
-_CONDITION_SIGNS = frozenset("=<>≤≥⩽⩾≠≈∈∉⊂⊆")
+# What a cell of a braced table may hold and still be a matrix of values: numbers, letters,
+# and the arithmetic, punctuation and dots operators between them. A relation, text or an
+# upright word is not a value, and nothing outside this list is guessed to be one.
+_VALUE_OPERATORS = frozenset(
+    "+-\u2212\u00b1\u2213\u00d7\u00b7\u22c5\u2217*\u00f7/,;.!\u2032()[]\u22ef\u22ee\u22f1\u2026"
+)
 
 
-def _states_a_condition(table: ET.Element) -> bool:
-    """Does a column after the first of `table` hold a condition: text (`if x > 0`,
-    `otherwise`) or a relation (`x > 0`)? Only then is the brace round it a definition by cases."""
-    for cells in _table_cells(table, empty=True):
-        for cell in cells[1:]:
-            tokens = [node for node in cell.iter() if node.tag in {"mo", "mtext"}]
-            if any(node.tag == "mtext" or _text_of(node) in _CONDITION_SIGNS for node in tokens):
-                return True
-    return False
+def _plain_values(table: ET.Element) -> bool:
+    """Does every cell of `table` hold only values: numbers, single letters, function names and
+    the operators of `_VALUE_OPERATORS`? Then a brace round it is a matrix's; otherwise (a
+    relation, text, an upright word) it is read as written, never as a matrix."""
+    for node in table.iter():
+        text = _text_of(node) if node.tag in {"mo", "mi", "mtext"} else ""
+        if node.tag == "mtext" and text.strip():
+            return False
+        if node.tag == "mo" and text and not set(text) <= _VALUE_OPERATORS:
+            return False
+        if node.tag == "mi" and len(text) > 1 and text not in FUNCTIONS:
+            return False
+    return True
 
 
 def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[str], int] | None:
     """A lone opening brace, then the table (an empty or "." closing fence belongs to the
-    brace). It is cases only when the converter did not record the rows of one equation and a
-    column after the first states a condition (`_states_a_condition`); the rows of a system
-    of equations are said as rows ("row 1: x plus y equals 1; ..."), and a table of values
-    with a brace is a matrix. Decided once, here, from the record and the cells."""
+    brace). The author's environment decides, from the converter's record, never from a list
+    of signs in the cells: `cases` (`data-cases`) is cases, unless the record says its rows are
+    aligned equations (a system, "row 1: ..."). A brace round a table with no `cases` record
+    is a system when aligned, a matrix when every cell holds a plain value, and otherwise read
+    as written ("brace, row 1: ...", never "matrix", never "cases")."""
     if opener != "{":
         return None
     if _aligned(table) or _width(next(iter(_table_cells(table, empty=True)), [])) < 2:
         words = _speak_mtable(table)
-    elif not _states_a_condition(table):
+    elif table.get(CASES) == "true":
+        words = _speak_cases(table) or []
+    elif _plain_values(table):
         words = _speak_matrix(table, opener) or []
     else:
-        words = _speak_cases(table) or []
+        words = [f"brace, {w}" for w in _speak_mtable(table)]
     return (words, 3 if closer in {"", "."} else 2) if words else None
 
 

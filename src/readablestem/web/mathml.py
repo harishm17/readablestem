@@ -39,7 +39,7 @@ ALLOWED_ATTRIBUTES = frozenset(
         "width", "height", "depth", "notation", "scriptlevel", "displaystyle",
         "movablelimits", "largeop", "symmetric", "minsize", "maxsize", "open", "close",
         "separators", "encoding", "columnspan", "rowspan", "align", "voffset", "data-typed-empty",
-        "data-aligned-rows",
+        "data-aligned-rows", "data-cases",
     }
 )  # fmt: skip
 

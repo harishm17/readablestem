@@ -63,7 +63,7 @@ from latex2mathml.converter import convert as _latex2mathml_convert
 from latex2mathml.tokenizer import PATTERN as _LATEX2MATHML_TOKEN
 
 from readablestem.core.latex_groups import group_delimited_scripts
-from readablestem.core.mathml_intent import ALIGNMENT_MARK, SPAN_MARK, intent_allowed
+from readablestem.core.mathml_intent import ALIGNMENT_MARK, CASES_MARK, SPAN_MARK, intent_allowed
 from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
@@ -673,6 +673,16 @@ def rewrite_alignment_environments(latex: str) -> str:
     return "".join(parts)
 
 
+_CASES_BEGIN = re.compile(r"\\begin\{(d?cases|rcases)\*?\}")
+
+
+def mark_cases_environments(latex: str) -> str:
+    r"""`\begin{cases}` with `CASES_MARK` in its first cell: the record that the writer made a
+    definition by cases (`mathml_shape.record_tables`), made here, where the environment is
+    known, so the speech never decides it from the cells."""
+    return _CASES_BEGIN.sub(lambda m: f"{m.group(0)}\\text{{{CASES_MARK}}}", latex)
+
+
 _SERIALIZE_MAX_DEPTH = 200
 
 
@@ -776,10 +786,12 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         source = _escape_raw_text(
             group_delimited_scripts(
                 rewrite_alignment_environments(
-                    fill_empty_last_cells(
-                        rewrite_multicolumn(
-                            strip_row_spacing(
-                                _rewrite_upright_letters(_rewrite_bold_letters(marked))
+                    mark_cases_environments(
+                        fill_empty_last_cells(
+                            rewrite_multicolumn(
+                                strip_row_spacing(
+                                    _rewrite_upright_letters(_rewrite_bold_letters(marked))
+                                )
                             )
                         )
                     )
@@ -845,7 +857,7 @@ ALLOWED_ATTRIBUTES = _words(
     minsize maxsize linethickness numalign denomalign bevelled width height depth voffset
     linebreak notation columnalign rowalign columnspacing rowspacing columnlines rowlines
     columnwidth frame framespacing equalrows equalcolumns rowspan columnspan open close
-    encoding fontstyle fontweight data-aligned-rows data-typed-empty
+    encoding fontstyle fontweight data-aligned-rows data-cases data-typed-empty
     """
 )
 # Allowed on the root <math> only (OpenStax sets alttext there; it is the fallback text

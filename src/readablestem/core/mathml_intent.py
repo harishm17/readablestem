@@ -22,11 +22,19 @@ TYPED_EMPTY_CELL = "data-typed-empty"
 # `pipeline.mathml_shape` fills in "true" for the tables that look like aligned rows.
 ALIGNED_ROWS = "data-aligned-rows"
 
+# Whether a table is what the writer called `cases` (a definition by cases), "true"; the LaTeX
+# converter writes it from the environment it saw, and a table with no record is not known to be
+# one (a brace drawn round an `array`, a book's MathML). The speech reads it; it never guesses
+# cases from what the cells say.
+CASES = "data-cases"
+
 # Private-use characters the converter puts in a `\text{}` of the LaTeX to carry what
-# latex2mathml cannot: the first cell of a rewritten alignment environment, and the width of a
-# `\multicolumn` cell. They are taken out of the MathML before anything else reads it.
+# latex2mathml cannot: the first cell of a rewritten alignment environment, the first cell of a
+# `cases` environment, and the width of a `\multicolumn` cell. They are taken out of the MathML
+# before anything else reads it.
 ALIGNMENT_MARK = "\ue000"
 SPAN_MARK = "\ue001"
+CASES_MARK = "\ue002"
 
 FORMULA_INTENT = ":chemical-formula"
 EQUATION_INTENT = ":chemical-equation"

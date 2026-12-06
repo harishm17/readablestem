@@ -93,6 +93,8 @@ from readablestem.core.mathml_intent import (
     ALIGNED_ROWS,
     ALIGNMENT_MARK,
     ALLOWED_INTENTS,
+    CASES,
+    CASES_MARK,
     SPAN_MARK,
     TYPED_EMPTY_CELL,
 )
@@ -655,8 +657,9 @@ def _drop_child(root: ET.Element, child: ET.Element) -> None:
 def record_tables(root: ET.Element) -> None:
     """Read what the LaTeX converter put in the MathML and take it out, in place: the mark in the
     first cell of an environment it rewrote to an `array` (`ALIGNMENT_MARK`: the rows of one
-    equation) and the width of a `\\multicolumn` cell (`SPAN_MARK`: its `columnspan`). Every
-    `mtable` gets `data-aligned-rows`, "true" or "false"."""
+    equation), the first cell of a `cases` environment (`CASES_MARK`: `data-cases`) and the width
+    of a `\\multicolumn` cell (`SPAN_MARK`: its `columnspan`). Every `mtable` gets
+    `data-aligned-rows`, "true" or "false"."""
     for table in root.iter():
         if _local(table) != "mtable":
             continue
@@ -667,6 +670,8 @@ def record_tables(root: ET.Element) -> None:
                     text = token.text or ""
                     if text == ALIGNMENT_MARK:
                         aligned = True
+                    elif text == CASES_MARK:
+                        table.set(CASES, "true")
                     elif found := _SPAN_CELL.fullmatch(text):
                         cell.set("columnspan", found.group(1))
                         cell.set("columnalign", _ALIGNS[found.group(2)])

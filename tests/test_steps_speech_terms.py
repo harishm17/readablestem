@@ -143,8 +143,25 @@ def test_matrices_read_with_their_size(latex, expected):
             "the absolute value of x equals cases: case 1: x, if x greater than or equal "
             "to 0; case 2: minus x, if x less than 0; end cases",
         ),
-        # a brace round the rows of one equation is a system, and one round plain values a matrix:
-        # neither states a condition
+        # the environment the author wrote decides, not the signs in the cells: a condition that
+        # is a congruence, a word or a divisibility is still a condition
+        (
+            r"f(n)=\begin{cases}n/2 & n\equiv 0\pmod 2\\3n+1 & n\equiv 1\pmod 2\end{cases}",
+            "f open parenthesis n close parenthesis equals cases: case 1: n divided by 2, "
+            "if n is equivalent to 0 open parenthesis mod 2 close parenthesis; case 2: "
+            "3 n plus 1, if n is equivalent to 1 open parenthesis mod 2 close parenthesis; "
+            "end cases",
+        ),
+        (
+            r"\begin{cases}1 & p\mid n\\0 & p\nmid n\end{cases}",
+            "cases: case 1: 1, if p divides n; case 2: 0, if p does not divide n; end cases",
+        ),
+        # a brace drawn round a table is not cases: round rows of equations a system, round plain
+        # values a matrix, and round anything else read as written
+        (
+            r"\left\{\begin{array}{ll}x^2 & x>0\\0 & x\le 0\end{array}\right.",
+            "brace, row 1: x squared, x greater than 0; row 2: 0, x less than or equal to 0",
+        ),
         (
             r"\left\{\begin{aligned}x+y&=1\\x-y&=0\end{aligned}\right.",
             "row 1: x plus y equals 1; row 2: x minus y equals 0",
