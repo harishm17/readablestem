@@ -2540,6 +2540,12 @@ def _convert(
                 # number over a photographed page) is the pass's to read again: the page
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
+                ledgers = getattr(doc, "glyphs", None) or {}
+                for e in elements:  # what layout read there is the pass's: it is let go of
+                    if e.page in image_built:
+                        for page, first, stop in e.owned_glyphs:
+                            if page in ledgers:
+                                ledgers[page].drop("image_page", range(first, stop))
                 elements = sorted(
                     [
                         *(e for e in elements if e.page not in image_built),
@@ -2875,6 +2881,10 @@ def _convert(
         page_types=[
             kind.to_record(page)
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
+        ],
+        page_glyphs=[
+            ledger.record(page)
+            for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())
         ],
         page_math=page_math_summary,
         page_order=order_summary,

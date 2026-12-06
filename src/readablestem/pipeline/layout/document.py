@@ -29,7 +29,7 @@ from readablestem.pipeline import (
     slides,
     tables,
 )
-from readablestem.pipeline.layout import outlines
+from readablestem.pipeline.layout import outlines, ownership
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -97,7 +97,7 @@ from readablestem.pipeline.layout.rows import (
     _field_rows,
     _merge_baselines,
     _page_rows,
-    _raw_blocks,
+    raw_glyphs,
     take_form_fields,
 )
 from readablestem.pipeline.layout.shared import _Display, _PageBlocks, _Path, _Row
@@ -406,7 +406,9 @@ def _read_page(
     step, here and in the readers that open the file again, sees the display frame."""
     turn = page_type.turn_page(page)
     fields = take_form_fields(page)  # before any read: what a field draws is not the page's
-    raw = _raw_blocks(page)
+    raw, total = raw_glyphs(page)
+    ledger = document.ledger(page.number)
+    ledger.total = total
     drawn = page_type.page_drawings(page) if document.figure_art else page.get_cdrawings()
     strokes = glyph_strokes.strokes(page, raw)
     # What a reviewer's annotations paint (an icon, a caret, a highlight) is not the page's art:
@@ -421,7 +423,7 @@ def _read_page(
             covers=covers,
         )  # fmt: skip
         kind.turn = turn
-        rows = _page_rows(page, raw, kind.text.covered)
+        rows = _page_rows(page, raw, kind.text.covered, ledger)
         return rows + _field_rows(fields, rows), [], kind
     seen = page_type.paint_visibility(drawings, images[0])  # once: the page type reads it too
     kind = page_type.classify(
@@ -429,7 +431,7 @@ def _read_page(
         covers=covers,
     )  # fmt: skip
     kind.turn = turn
-    rows = _page_rows(page, raw, kind.text.covered)
+    rows = _page_rows(page, raw, kind.text.covered, ledger)
     colours = _text_colours(rows)
     paths = _page_paths(page, drawings, seen, colours)
     if not page.rotation:  # a sideways page's drawings are read in its own frame: no decode
@@ -715,15 +717,29 @@ def _analyze_document(
     keep_failed()  # these keep the elements read from them, with the picture beside them
     guard.settle()
     if deck is not None:
+        before = elements
         elements = slides.finish(
             elements, deck, {p.number: p.size for p in pages}, (REASON_LARGER_FONT,)
         )
+        stays = {e.id for e in elements}
+        for gone in before:  # the deck's own furniture, with its inline equations
+            if gone.id not in stays:
+                for page, first, stop in gone.owned_glyphs:
+                    document.ledger(page).drop("deck_furniture", range(first, stop))
     title = _meaningful_title(doc.metadata.get("title") if doc.metadata else None)
     if title is None:
         levels = heading_levels(elements)
         title = next((e.text for e in elements if levels.get(e.id) == 1), None)
     # (a failed page is its picture, not a search stop)
     not_searched = guard.live(not_searched)
+    ownership.settle(document.glyphs, elements)
+    with_elements = {e.page for e in elements}
+    unread = {
+        n: "page_failed" if n in guard.failed else "page_kept"
+        for n in document.glyphs
+        if n in guard.failed or (n in kept and n not in text_kept and n not in with_elements)
+    }
+    ownership.close(document.glyphs, elements, unread)
     return Layout(
         elements=elements,
         page_count=doc.page_count,
@@ -747,6 +763,7 @@ def _analyze_document(
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
         outlines=outlines.count(elements),
+        glyphs=dict(sorted(document.glyphs.items())),
     )
 
 
