@@ -20,10 +20,19 @@ acceptance rule, and it needs the run record of the replay (`REPLAY_RECORD`, mad
 by `readablestem eval burden` from the recorded answers; the CI eval gate re-makes it and
 fails on a difference). What counts (`rule_changes`) is read from the code, not from a list
 of modules or lines: in a module of `src/readablestem/pipeline/` with a function that sets
-`Status.ACCEPTED` or `Status.NEEDS_REVIEW`, every module-level constant (an ALL_CAPS name)
-and every such function, by parsed value; and a setting of `config.py` with "accept" in its
-name (the confidence a reading must reach). A module that decides nothing of this kind, and
-a comment, a docstring or the formatting of any, is not a change.
+`Status.ACCEPTED` or `Status.NEEDS_REVIEW`, or makes a `Check` (what is flagged), every
+module-level constant (an ALL_CAPS name) and every such function, by parsed value; and a
+setting of `config.py` with "accept" in its name (the confidence a reading must reach). Two
+modules decide without such a function and are named (`WATCHED_MODULES`): `validate.py` (the
+checks of a converted reading) and `text_layer_compare.py` (a reading against the page); there
+every function and constant counts. A module that decides nothing of this kind, and a comment,
+a docstring or the formatting of any, is not a change.
+
+A prompt can also live in Python: a string constant of `INLINE_PROMPT_CHARS` characters or more
+in a module of `src/readablestem/models/` (`verifier.EQUATION_INSTRUCTIONS`) is an instruction a
+model is sent. A change of its text, however the source breaks the lines, needs the reports of
+its task (`INLINE_PROMPT_REPORTS`: `EQUATION*` the equations report, `FIGURE*` the figures
+report, any other the document report).
 
 Opt-out for a change that does not alter what a model is asked or which model answers (a
 rename, a comment, a typo that is not in the prompt text the model sees): the label
@@ -78,6 +87,16 @@ ANSWER_SETTINGS = frozenset(
 _ACCEPT_SETTING = re.compile(r"\w*accept\w*")
 _DECIDES = frozenset({"ACCEPTED", "NEEDS_REVIEW"})  # the `Status` members that settle a reading
 _CONSTANT = re.compile(r"[A-Z][A-Z0-9_]*")
+_WATCHED_CONSTANT = re.compile(r"_?[A-Z][A-Z0-9_]*")
+# Modules of `pipeline/` that decide what is flagged without setting a `Status`: `validate`
+# (the checks of a converted reading: what is an empty token, what is not converted) and
+# `text_layer_compare` (numbers, case and letter styles against the page). Every function and
+# constant of them is a rule (`acceptance_rules`).
+WATCHED_MODULES = frozenset({"validate.py", "text_layer_compare.py"})
+# Prompt text that lives in Python (a `models/` module): a string constant of this many
+# characters or more is an instruction a model is sent, and a change of it is a prompt change.
+MODELS_DIR = "src/readablestem/models/"
+INLINE_PROMPT_CHARS = 100
 _ANSWER_PATTERNS = (
     re.compile(r"anthropic_effort_\w+"),
     re.compile(r"\w*max_output_tokens\w*"),
@@ -120,6 +139,13 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "page_audit": ("latest-page-audit.json",),
 }
 DEFAULT_PROMPT_REPORTS = ("latest-document.json",)
+# Inline prompt constant (by the start of its name) -> the reports of the task it belongs to:
+# `verifier.EQUATION_*` is the first-pass check of an equation, as `check_equation.md` is for the
+# second. Any other inline prompt is measured by the document task.
+INLINE_PROMPT_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("EQUATION", PROMPT_REPORTS["check_equation"]),
+    ("FIGURE", PROMPT_REPORTS["check_figure"]),
+)
 # Model constant (name, lower case) -> the reports that record those models. The OpenAI
 # pair is recorded by the tables report (a local run, no model); the Claude pair by the
 # model tasks. Any other model setting is measured by the document task.
@@ -198,19 +224,44 @@ def changed_model_names(
 
 
 def _decides(node: ast.stmt) -> bool:
+    """A function that settles a reading (it sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`) or
+    flags one (it makes a `Check`)."""
     return isinstance(node, ast.FunctionDef) and any(
-        isinstance(part, ast.Attribute) and part.attr in _DECIDES for part in ast.walk(node)
+        (isinstance(part, ast.Attribute) and part.attr in _DECIDES)
+        or (
+            isinstance(part, ast.Call)
+            and isinstance(part.func, ast.Name)
+            and part.func.id == "Check"
+        )
+        for part in ast.walk(node)
     )
 
 
-def acceptance_rules(source: str) -> dict[str, str]:
+def _without_docstring(node: ast.FunctionDef) -> str:
+    body = node.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]  # the docstring
+    return ast.dump(node.args) + "".join(ast.dump(part) for part in body)
+
+
+def acceptance_rules(source: str, watched: bool = False) -> dict[str, str]:
     """Rule name -> parsed value, for a pipeline module that decides whether a reading is
-    accepted (it has a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`): its
-    module-level constants and those functions. A function is its arguments and its body
-    without the docstring, so a comment, a docstring or the formatting is not a change. A
-    module that decides nothing has no rules."""
+    accepted or flagged (it has a function that sets `Status.ACCEPTED` or
+    `Status.NEEDS_REVIEW`, or makes a `Check`): its module-level constants and those
+    functions. A module in `WATCHED_MODULES` decides without such a function (`validate`
+    turns the checks the others make into a verdict; `text_layer_compare` compares a reading
+    with the page): there every function and every constant, private ones included, is a
+    rule. A function is its arguments and its body without the docstring, so a comment, a
+    docstring or the formatting is not a change. A module that decides nothing has no rules."""
     tree = ast.parse(source)
-    deciders = [node for node in tree.body if isinstance(node, ast.FunctionDef) and _decides(node)]
+    if watched:
+        deciders = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+        constant = _WATCHED_CONSTANT
+    else:
+        deciders = [
+            node for node in tree.body if isinstance(node, ast.FunctionDef) and _decides(node)
+        ]
+        constant = _CONSTANT
     if not deciders:
         return {}
     rules: dict[str, str] = {}
@@ -222,22 +273,72 @@ def acceptance_rules(source: str) -> dict[str, str]:
         else:
             continue
         for target in targets:
-            if isinstance(target, ast.Name) and _CONSTANT.fullmatch(target.id):
+            if isinstance(target, ast.Name) and constant.fullmatch(target.id):
                 rules[target.id] = _value(node.value)  # type: ignore[arg-type]
     for node in deciders:
-        body = node.body
-        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
-            body = body[1:]  # the docstring
-        rules[f"{node.name}()"] = ast.dump(node.args) + "".join(ast.dump(part) for part in body)
+        rules[f"{node.name}()"] = _without_docstring(node)
     return rules
 
 
-def rule_changes(base_source: str, head_source: str) -> list[str]:
+def rule_changes(base_source: str, head_source: str, watched: bool = False) -> list[str]:
     """Names of the acceptance rules of a pipeline module added, removed or changed."""
-    before, after = acceptance_rules(base_source), acceptance_rules(head_source)
+    before = acceptance_rules(base_source, watched)
+    after = acceptance_rules(head_source, watched)
     return sorted(
         name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
     )
+
+
+def _text(node: ast.expr) -> str | None:
+    """The text of a string expression (a literal, a concatenation, a tuple of them), or None
+    when it is anything else: what a model is sent, not how the source spells it."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _text(node.left), _text(node.right)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.Tuple | ast.List):
+        parts = [_text(element) for element in node.elts]
+        return None if None in parts else "".join(p for p in parts if p is not None)
+    return None
+
+
+def inline_prompts(source: str) -> dict[str, str]:
+    """Constant name -> text, for the module-level string constants of a `models/` module long
+    enough to be an instruction (`INLINE_PROMPT_CHARS`): the prompts the code holds itself
+    (`verifier.EQUATION_INSTRUCTIONS`). Compared by text, so another way of breaking the
+    lines is not a change."""
+    found: dict[str, str] = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets = [node.target]
+        elif isinstance(node, ast.Assign):
+            targets = node.targets
+        else:
+            continue
+        text = _text(node.value)  # type: ignore[arg-type]
+        if text is None or len(text) < INLINE_PROMPT_CHARS:
+            continue
+        found |= {
+            t.id: text for t in targets if isinstance(t, ast.Name) and _CONSTANT.fullmatch(t.id)
+        }
+    return found
+
+
+def inline_prompt_changes(base_source: str, head_source: str) -> list[str]:
+    """Names of the inline prompts of a `models/` module added, removed or reworded."""
+    before, after = inline_prompts(base_source), inline_prompts(head_source)
+    return sorted(
+        name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
+    )
+
+
+def inline_prompt_reports(name: str) -> tuple[str, ...]:
+    """The reports that measure an inline prompt, by the task its name says."""
+    for prefix, reports in INLINE_PROMPT_REPORTS:
+        if name.startswith(prefix):
+            return reports
+    return DEFAULT_PROMPT_REPORTS
 
 
 def prompt_name(path: str) -> str | None:
@@ -253,12 +354,17 @@ def required_reports(
     changed_files: Iterable[str],
     config_names_changed: Sequence[str],
     rules_changed: Sequence[str] = (),
+    inline_changed: Sequence[str] = (),
 ) -> dict[str, list[str]]:
     """Report file name -> the reasons it must change, for this change set. `rules_changed`
-    names the acceptance rules the change moves (`rule_changes`), each as `where: name`."""
+    names the acceptance rules the change moves (`rule_changes`), each as `where: name`;
+    `inline_changed` the prompts the code holds itself (`inline_prompt_changes`), the same way."""
     needed: dict[str, list[str]] = {}
     for rule in rules_changed:
         needed.setdefault(REPLAY_RECORD, []).append(f"acceptance rule {rule} changed")
+    for where_name in inline_changed:
+        for report in inline_prompt_reports(where_name.rsplit(": ", 1)[-1]):
+            needed.setdefault(report, []).append(f"inline prompt {where_name} changed")
     for path in sorted(set(changed_files)):
         name = prompt_name(path)
         if name is None:
@@ -294,15 +400,17 @@ def check(
     labels: Iterable[str] = (),
     commit_messages: Iterable[str] = (),
     rules_changed: Sequence[str] = (),
+    inline_changed: Sequence[str] = (),
 ) -> tuple[int, list[str]]:
     """(exit code, lines to print). `rules_changed`: the acceptance rules of the pipeline the
-    change moves, each as `where: name`; the caller reads them from the two versions of each
+    change moves, each as `where: name`; `inline_changed`: the prompts held in a `models/`
+    module that it rewords, the same way; the caller reads both from the two versions of each
     changed module (`main`)."""
     names = changed_model_names(base_config, head_config) if CONFIG in changed_files else []
     if CONFIG in changed_files:
         names_rules = changed_model_names(base_config, head_config, is_accept_setting)
         rules_changed = [*rules_changed, *(f"{CONFIG}: {name}" for name in names_rules)]
-    needed = required_reports(changed_files, names, rules_changed)
+    needed = required_reports(changed_files, names, rules_changed, inline_changed)
     if not needed:
         return 0, [
             "eval guard: no model constant, prompt or acceptance rule changed; nothing to check"
@@ -387,10 +495,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{path.removeprefix('src/readablestem/')}: {name}"
         for path in sorted(set(changed))
         if path.startswith(PIPELINE_DIR) and path.endswith(".py")
-        for name in rule_changes(_show(base, path), _show(args.head, path))
+        for name in rule_changes(
+            _show(base, path), _show(args.head, path), watched=Path(path).name in WATCHED_MODULES
+        )
+    ]
+    inline = [
+        f"{path.removeprefix('src/readablestem/')}: {name}"
+        for path in sorted(set(changed))
+        if path.startswith(MODELS_DIR) and path.endswith(".py")
+        for name in inline_prompt_changes(_show(base, path), _show(args.head, path))
     ]
     code, lines = check(
-        changed, _show(base, config_path), _show(args.head, CONFIG), labels, messages, rules
+        changed,
+        _show(base, config_path),
+        _show(args.head, CONFIG),
+        labels,
+        messages,
+        rules,
+        inline,
     )
     print("\n".join(lines))
     if code:

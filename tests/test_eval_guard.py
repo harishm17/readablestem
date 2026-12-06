@@ -166,6 +166,43 @@ def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> N
     assert guard.main(["--base", "main"]) == 0
 
 
+def test_a_prompt_held_in_python_and_the_converter_checks_are_watched(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`verifier.EQUATION_INSTRUCTIONS` is prompt text and `validate.py` decides what is flagged
+    though it sets no `Status`: both need their reports; re-wrapping the text needs nothing."""
+    verifier = repo / "src/readablestem/models/verifier.py"
+    validate = repo / "src/readablestem/pipeline/validate.py"
+    words = "Compare the mathematics they express and ignore font, spacing and size. "
+    instructions = f'EQUATION_INSTRUCTIONS = ("{words}" "A name written as letters differs.")\n'
+    check_source = "def check_mathml(root):\n    return [x for x in root if x == 1]\n"
+    verifier.parent.mkdir(parents=True, exist_ok=True)
+    verifier.write_text(instructions)
+    validate.write_text(check_source)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "the two modules")
+
+    verifier.write_text(
+        f'EQUATION_INSTRUCTIONS = ("{words}"\n    "A name written as letters differs."\n)\n'
+    )
+    validate.write_text("# a comment\n" + check_source.replace("[x ", "[ x "))
+    _git(repo, "commit", "-qam", "re-wrapped")
+    assert guard.main(["--base", "HEAD~1"]) == 0  # the same text and the same code
+
+    verifier.write_text(instructions.replace("differs", "is different"))
+    validate.write_text(check_source.replace("== 1", "== 2"))
+    _git(repo, "commit", "-qam", "reworded, and another check")
+    assert guard.main(["--base", "HEAD~2"]) == 1
+    out = capsys.readouterr().out
+    assert "latest-equations.json: inline prompt models/verifier.py: EQUATION_INSTRUCTIONS" in out
+    assert "burden-corpus.json: acceptance rule pipeline/validate.py: check_mathml()" in out
+
+    (repo / "data/eval/latest-equations.json").write_text('{"made": "again"}')
+    (repo / RECORD).write_text('{"made": "again"}')
+    _git(repo, "commit", "-qam", "the reports")
+    assert guard.main(["--base", "HEAD~3"]) == 0
+
+
 def test_a_comment_a_docstring_or_a_module_that_decides_nothing_is_no_rule(repo: Path) -> None:
     reworded = STEP_SOURCE.replace("Accept it or ask.", "Say yes or ask.")
     (repo / STEP).write_text("# a comment\n" + reworded.replace("0.80", "0.8"))
