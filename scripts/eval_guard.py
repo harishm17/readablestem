@@ -16,18 +16,26 @@ to rerun").
 
 A change can also move what a student is given without moving a model or a prompt: a rule
 that decides whether a reading is taken as it stands or goes to a person. That is an
-acceptance rule, and it needs the run record of the replay (`REPLAY_RECORD`, made at no cost
-by `readablestem eval burden` from the recorded answers; the CI eval gate re-makes it and
+acceptance rule, and it needs the run record of the replay (`REPLAY_RECORD`, made
+by `readablestem eval burden` from the recorded answers, and from a recorded run when the
+replay would leave uploads out; the CI eval gate re-makes it and
 fails on a difference). What counts (`rule_changes`) is read from the code, not from a list
-of modules or lines: in a module of `src/readablestem/pipeline/` or `src/readablestem/source/`
-with a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, or that asks the closed
-list of reasons which tier a reading gets (a call of `triage.asks`, `asks_check`, `tier_for`,
-`ask_if_checked`, `required` or `add_source`), every module-level constant (an ALL_CAPS name)
-and every such function, by parsed value; the closed list itself, `src/readablestem/core/
-triage.py`, all of it (its rows say which readings ask a person, so a row moved is a rule
-moved); and a setting of `config.py` with "accept" in its name (the confidence a reading must
-reach). A module that decides nothing of this kind, and a comment, a docstring or the
-formatting of any, is not a change.
+of modules or lines: a module of `src/readablestem/pipeline/` or `src/readablestem/source/`
+that decides what is accepted or asked, which is one with a function that sets
+`Status.ACCEPTED` or `Status.NEEDS_REVIEW`, asks the closed list of reasons which tier a
+reading gets (a call of `triage.asks`, `asks_check`, `tier_for`, `ask_if_checked`, `required`
+or `add_source`) or routes a "not an equation" box (a call of `not_equation.*`), counts
+whole: every module-level constant (an ALL_CAPS name, a leading underscore included), every
+function and every method, private ones too, by parsed value. A helper such as a fallback's
+`_owes_main_reading` or a step's `transcribe` decides nothing by what it sets, but a change to
+it moves what is accepted. `pipeline/not_equation.py` is always watched whole (its rules say
+which box becomes words or a figure); `pipeline/run.py` is the one orchestrator exempt from
+"whole" (any edit to it would trip the guard): its constants and the functions that decide
+count. The closed list itself, `src/readablestem/core/triage.py`, counts whole as well (its
+rows say which readings ask a person, so a row moved is a rule moved); and a setting of
+`config.py` with "accept" in its name (the confidence a reading must reach) counts. A module
+that decides nothing of this kind, and a comment, a docstring or the formatting of any, is not
+a change.
 
 Opt-out for a change that does not alter what a model is asked or which model answers (a
 rename, a comment, a typo that is not in the prompt text the model sees): the label
@@ -55,6 +63,10 @@ PIPELINE_DIR = "src/readablestem/pipeline/"
 # Where a module that decides a reading's tier lives, and the closed list it asks.
 RULE_DIRS = (PIPELINE_DIR, "src/readablestem/source/")
 TRIAGE = "src/readablestem/core/triage.py"
+# Modules that count whole whatever their functions set: they route a reading to another step.
+WATCHED_MODULES = ("src/readablestem/pipeline/not_equation.py",)
+# The orchestrator: its constants and the functions that decide count, not every function.
+ORCHESTRATOR = "src/readablestem/pipeline/run.py"
 # The run record of the $0 replay that CI's eval gate re-makes and compares
 # (`readablestem eval burden --against data/eval/burden-corpus.json --same`).
 REPLAY_RECORD = "burden-corpus.json"
@@ -84,7 +96,7 @@ ANSWER_SETTINGS = frozenset(
 )
 _ACCEPT_SETTING = re.compile(r"\w*accept\w*")
 _DECIDES = frozenset({"ACCEPTED", "NEEDS_REVIEW"})  # the `Status` members that settle a reading
-_CONSTANT = re.compile(r"[A-Z][A-Z0-9_]*")
+_CONSTANT = re.compile(r"_?[A-Z][A-Z0-9_]*")
 # What a module calls on `core.triage` to find which tier a reading gets.
 _TIER_CALLS = frozenset(
     {"asks", "asks_check", "tier_for", "ask_if_checked", "required", "add_source"}
@@ -223,24 +235,42 @@ def _decides(node: ast.stmt) -> bool:
             and part.func.value.id == "triage"
         ):
             return True
+        if (
+            isinstance(part, ast.Attribute)
+            and isinstance(part.value, ast.Name)
+            and part.value.id == "not_equation"
+        ):
+            return True  # the route of a box the main model says is not an equation
     return False
 
 
-def acceptance_rules(source: str, whole: bool = False) -> dict[str, str]:
+def _functions(tree: ast.Module) -> Iterable[tuple[str, ast.FunctionDef]]:
+    """Every function of the module, and every method of its classes, by name."""
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            yield node.name, node
+        elif isinstance(node, ast.ClassDef):
+            for part in node.body:
+                if isinstance(part, ast.FunctionDef):
+                    yield f"{node.name}.{part.name}", part
+
+
+def acceptance_rules(source: str, whole: bool = False, force: bool = False) -> dict[str, str]:
     """Rule name -> parsed value, for a module that decides whether a reading is accepted (it
-    has a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, or asks `triage`
-    which tier a reading gets): its module-level constants and those functions. `whole`: the
-    module is the closed list itself, so every function counts, not only those that decide.
-    A function is its arguments and its body without the docstring, so a comment, a docstring
-    or the formatting is not a change. A module that decides nothing has no rules."""
+    has a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, asks `triage` which
+    tier a reading gets, or routes a "not an equation" box): its module-level constants
+    (private ones too) and its functions. `whole`: every function and method counts, private
+    helpers too (a fallback's `_owes_main_reading` sets no status and still moves what is
+    accepted); otherwise only the functions that decide (the orchestrator, `run.py`). `force`:
+    the module counts although none of its functions decides (the closed list itself, and
+    `pipeline/not_equation.py`, whose rules say which box becomes words or a figure). A
+    function is its arguments and its body without the docstring, so a comment, a docstring
+    or the formatting is not a change. Any other module has no rules."""
     tree = ast.parse(source)
-    deciders = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and (whole or _decides(node))
-    ]
-    if not deciders:
+    functions = list(_functions(tree))
+    if not (force or any(_decides(node) for _, node in functions)):
         return {}
+    deciders = [(name, node) for name, node in functions if whole or force or _decides(node)]
     rules: dict[str, str] = {}
     for node in tree.body:
         if isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -252,18 +282,20 @@ def acceptance_rules(source: str, whole: bool = False) -> dict[str, str]:
         for target in targets:
             if isinstance(target, ast.Name) and _CONSTANT.fullmatch(target.id):
                 rules[target.id] = _value(node.value)  # type: ignore[arg-type]
-    for node in deciders:
+    for name, node in deciders:
         body = node.body
         if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
             body = body[1:]  # the docstring
-        rules[f"{node.name}()"] = ast.dump(node.args) + "".join(ast.dump(part) for part in body)
+        rules[f"{name}()"] = ast.dump(node.args) + "".join(ast.dump(part) for part in body)
     return rules
 
 
-def rule_changes(base_source: str, head_source: str, whole: bool = False) -> list[str]:
+def rule_changes(
+    base_source: str, head_source: str, whole: bool = False, force: bool = False
+) -> list[str]:
     """Names of the acceptance rules of a module added, removed or changed."""
-    before = acceptance_rules(base_source, whole)
-    after = acceptance_rules(head_source, whole)
+    before = acceptance_rules(base_source, whole, force)
+    after = acceptance_rules(head_source, whole, force)
     return sorted(
         name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
     )
@@ -355,8 +387,12 @@ def check(
         "Re-run the task(s), promote the report `--as latest` and commit it with the change:",
         'docs/eval.md, section "How to rerun" (`readablestem eval pipeline`, then',
         "`readablestem eval promote ... --as latest`).",
-        f"For an acceptance rule, re-make {EVAL_DIR}{REPLAY_RECORD} from the recorded answers, at",
-        'no cost: docs/eval.md, "The replay record" (`readablestem eval burden --out ...`).',
+        "For an acceptance rule, re-make the replay record "
+        f'{EVAL_DIR}{REPLAY_RECORD} (docs/eval.md, "The replay record":',
+        "`readablestem eval burden --out ...`) and read what it says it left out. A change that",
+        "asks the model something new (a reading the main model now owes, a route for a box)",
+        "leaves each upload that asks it out of the count (`uploads.not_recorded`): measuring",
+        "it needs a recorded run that holds those answers, so a re-make at no cost is not enough.",
         "",
         "If the change does not alter what a model is asked, which model answers or what a",
         f"rule accepts (a rename, a comment), add the label `{OPT_OUT_LABEL}` to the pull",
@@ -416,7 +452,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{path.removeprefix('src/readablestem/')}: {name}"
         for path in sorted(set(changed))
         if (path.startswith(RULE_DIRS) or path == TRIAGE) and path.endswith(".py")
-        for name in rule_changes(_show(base, path), _show(args.head, path), path == TRIAGE)
+        for name in rule_changes(
+            _show(base, path),
+            _show(args.head, path),
+            whole=path != ORCHESTRATOR,
+            force=path == TRIAGE or path in WATCHED_MODULES,
+        )
     ]
     code, lines = check(
         changed, _show(base, config_path), _show(args.head, CONFIG), labels, messages, rules
