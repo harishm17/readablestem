@@ -18,6 +18,8 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
+from readablestem.pipeline import tagged
+from readablestem.pipeline.layout import stated
 from readablestem.pipeline.source_facts import flattened_parts, measure, structure_parts
 from test_layout_analyze import font_page
 
@@ -177,3 +179,45 @@ def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
         tagged_pdf(alts=[None, "A graph"], later=["Another cart"]), pages=[0], elements=[], fixes=[]
     )
     assert bare.images_with_alt == 1
+
+
+def picture_both_ways() -> bytes:
+    """One page: a picture whose element holds it by marks (`/K 0`) and by reference (an `OBJR`
+    to the image), with alt text, and a second picture the tree does not mention."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Tagged")
+    page.insert_image(pymupdf.Rect(72, 200, 172, 300), stream=png(60, 40))
+    page.insert_image(pymupdf.Rect(72, 400, 172, 500), stream=png(50, 50))
+    first = page.get_images()[0][0]
+    first_name, second_name = (image[7] for image in page.get_images())
+    stream = (
+        f"/Figure << /MCID 0 >> BDC q 100 0 0 100 72 492 cm /{first_name} Do Q EMC\n"
+        f"q 100 0 0 100 72 292 cm /{second_name} Do Q\n"
+    )
+    contents, *rest = page.get_contents()
+    doc.update_stream(contents, stream.encode())
+    for extra in rest:
+        doc.update_stream(extra, b"")
+    root, top, parents, figure = (doc.get_new_xref() for _ in range(4))
+    doc.xref_set_key(first, "StructParent", "1")
+    doc.update_object(
+        figure,
+        f"<< /Type /StructElem /S /Figure /P {top} 0 R /Pg {page.xref} 0 R /Alt (A cart) "
+        f"/K [0 << /Type /OBJR /Obj {first} 0 R >>] >>",
+    )
+    doc.update_object(top, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{figure} 0 R] >>")
+    doc.update_object(parents, f"<< /Nums [0 [{figure} 0 R] 1 {figure} 0 R] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes()
+
+
+def test_a_picture_the_tree_holds_by_marks_and_by_reference_is_one_picture():
+    data = picture_both_ways()
+    assert [f.alt for f in stated.figures(pymupdf.open(stream=data)[0])] == ["A cart"]
+    assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A cart")]
+    facts = measure(data, pages=[0], elements=[], fixes=[])
+    assert (facts.images, facts.images_with_alt) == (2, 1)  # not "2 of 2 have alt text"

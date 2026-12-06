@@ -1087,17 +1087,25 @@ def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
 
 def _figures_of(run: _Run, tree: _Tree, page: pymupdf.Page) -> tuple[Figure, ...]:
     """The `Figure` elements the page paints: those MuPDF reports, and the pictures an element
-    holds by reference (`/K` is an `OBJR` to an image that carries `/StructParent`)."""
+    holds by reference (`/K` is an `OBJR` to an image that carries `/StructParent`). An element
+    is listed once, however many of its marked sequences, or its sequences and its references,
+    the page paints (it is one picture to a reader): by its object number, or, for an element
+    written directly into its parent, by its place in the tree."""
     found: list[tuple[int, int, Figure]] = []
     device = run.device
+    seen: set[Any] = set()
     for node, code in enumerate(device.standards):
         if _standard_name(code) == "Figure":
             tree.spend(device.depths[node])
-            element = tree.object_of(_chain(device, node))
-            if element is not None:
-                figure = tree.figure_of(element, page)
-                found.append((figure.xref, node, figure))
-    seen: set[int] = set()
+            chain = _chain(device, node)
+            element = tree.object_of(chain)
+            if element is None:
+                continue
+            figure = tree.figure_of(element, page)
+            if (figure.xref or chain) in seen:
+                continue
+            seen.add(figure.xref or chain)
+            found.append((figure.xref, node, figure))
     for key, box in run.marks.objrs:
         element = tree.element_of(key)
         if element is None or tree.standard(element) != "Figure":
