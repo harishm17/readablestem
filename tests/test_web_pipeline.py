@@ -119,7 +119,10 @@ def test_review_then_aggregate_then_delete(site):
     assert rows[("heading", "tier:optional:heading.level_repaired")] == 2
     assert ("heading", "tier:optional:heading.weak_evidence") not in rows
     assert ("heading", "status:rejected") not in rows
-    assert rows[("equation", "status:abstained")] == 3
+    # three equations wait for a decision because the PDF's own text disagrees with the reading
+    # (the model's confidence is no longer a reason, core.triage.REASONS)
+    assert rows[("equation", "status:needs_review")] == 3
+    assert rows[("equation", "tier:required:text_layer_mismatch")] == 3
     assert rows[("job", "pages")] == 1 and rows[("job", "status:done")] == 1
     token = csrf_from(site.browser.get(f"/jobs/{site.job_id}").text)
     deleted = site.browser.post(
