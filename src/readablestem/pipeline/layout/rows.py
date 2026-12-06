@@ -375,8 +375,9 @@ def number_glyphs(blocks: list[dict]) -> int:
     whose cleaned text is empty (a soft hyphen, a zero-width space), and a character of a
     picture-only or off-page span. It leaves out blanks (no ink: layout makes and removes them
     from the gaps between glyphs), the glyphs of drawing fonts that `glyph_strokes.take` took out
-    as strokes (they are drawn marks, read as figures), and what MuPDF clips off the MediaBox
-    (`TEXT_FLAGS`), which never reaches the dictionary."""
+    as strokes (they are drawn marks, read as figures), and what MuPDF clips at the CropBox, the
+    page rect (`TEXT_FLAGS`): a glyph outside the page rect is outside the enumeration, never reaches
+    the dictionary, and so is on no record."""
     n = 0
     for block in blocks:
         if block.get("type") != 0:

@@ -3898,7 +3898,8 @@ the dictionary's order, per page. It counts the characters of hidden and covered
 drops them later and says so), of a ligature (one each), of a picture-only or off-page span, and
 a character whose cleaned text is empty. It does not count whitespace (a blank has no ink and
 layout makes and removes blanks from the gaps), the glyphs of drawing fonts that
-`glyph_strokes.take` reads as strokes, or what MuPDF clips off the MediaBox. A blank gets id -1,
+`glyph_strokes.take` reads as strokes, or what MuPDF clips at the CropBox (the page rect, the
+MediaBox cut to the CropBox: a glyph outside it is outside the enumeration and on no record). A blank gets id -1,
 as does every character layout makes (the underscores of a blank, a picture's placeholder, a form
 field's value). `_Char.gid` carries the id; it is no part of equality or hashing, and `replace`
 keeps it.
@@ -3911,7 +3912,9 @@ paragraph holds the rest; a list marker, a display equation's label, a caption, 
 and a figure's labels are held by the element that carries them (a block's `taken`, a figure's
 `labels` and `caption_chars`, a table's `claimed`, for the characters that are in no row any
 more; a table that goes on to the next page and takes in the part of that page that carries the
-last row holds those characters too, `claimed_later`). The sets are derived from the rows at the one place the elements are
+last row holds those characters too, `claimed_later`: `tables.join_split_row` says which characters it
+moved, with the text, whatever it returns). A table cell that is one formula (`_cell_maths`) holds
+its own glyphs as an inline equation of the table does, and the table releases them. The sets are derived from the rows at the one place the elements are
 written (`elements._page_elements`).
 
 **What a page keeps.** `DocumentResult.page_glyphs` holds one `PageGlyphs` per page whose text
@@ -3921,14 +3924,15 @@ page's `PageLedger` (`_Document.ledger`):
 
 | reason | where | what |
 | --- | --- | --- |
-| `hidden` | `rows._page_rows` | text nobody can see (`page_type`) |
-| `covered` | `rows._page_rows` | painted over afterwards |
+| `hidden` | `rows._page_rows` | text nobody can see: render mode 3, 5 % opacity or less, under 2 pt (`page_type.span_hidden`) |
+| `covered` | `rows._page_rows` | text painted over afterwards by an image or a filled shape, text in the colour of what is behind it (white on white), and clip text nothing was painted through (`page_type` `TextStats.covered`) |
+| `repeated_header` | `layout.tables._claim_tables` | the header rows (and the "Table N" caption) a continued table prints again on its next page, when `tables.join_split_row` leaves it nothing else: the table of the page before says them once |
 | `furniture` | `page._prepare_rows`, `page._runs_by_answer` | running heads and feet, page numbers, watermarks, and what the model's page order names furniture |
 | `contents` | `page._page_blocks` | leaders and page numbers of a contents line |
 | `teacher_tag` | `page._page_blocks` | a tag at the start of a paragraph that no reader says |
 | `figure_text` | `page._page_blocks` | text that is part of a drawing and not one of its labels |
 | `deck_furniture` | `document._analyze_document` | what `slides.finish` takes off a slide |
-| `image_page` | `pipeline.run` | what layout read on a page the image page pass then read again |
+| `image_page` | `pipeline.run` | what layout read on a page the image page pass then read again, except what the pass kept of it (`image_page._kept_typed`); layout does not join a paragraph onto such a page (`analyze(image_pages=True)`), so no element of another page holds a glyph on it |
 | `page_kept` | `document._analyze_document` | a page kept whole as its picture: nothing on it is read |
 | `page_failed` | `document._analyze_document` | a page a step raised on |
 

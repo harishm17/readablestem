@@ -8,6 +8,13 @@
   record with one reason (docs/layout.md "Glyph ownership"; `scripts/glyph_ownership.py` checks
   it). Nothing else changes: the elements, notices, page records and HTML are the same, and a
   stored result without the fields loads as before.
+- Review 97 closed: a split table row's glyphs move with its text whatever `join_split_row`
+  returns; a continued table's repeated header has its own reason (`repeated_header`); a table
+  cell that is one formula holds its glyphs; with the image page pass on, layout does not join a
+  paragraph onto a page the pass reads, and the pass lets go only of glyphs no kept element holds
+  (`image_page`); `scripts/glyph_ownership.py` compares each element's held characters with its
+  text and counts the page's glyphs itself. The elements the pass output has are unchanged except
+  that a paragraph no longer goes on over a break onto a page the pass reads.
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 

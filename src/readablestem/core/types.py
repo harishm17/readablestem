@@ -801,8 +801,10 @@ GlyphRange = tuple[int, int, int]
 # place that drops, and a glyph that is neither held by an element nor on the page's record with
 # one of these is a fault (scripts/glyph_ownership.py lists them).
 GLYPH_REASONS = (
-    "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt, flat
-    "covered",  # painted over afterwards by an image or a filled shape
+    "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt
+    # painted over afterwards by an image or a filled shape; also white-on-white ("flat") text and
+    # clip text nothing was painted through (`page_type.TextStats.covered`)
+    "covered",
     "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
     "teacher_tag",  # a tag at the start of a paragraph that no reader says (`_strip_teacher_tags`)
     "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
