@@ -57,6 +57,9 @@ class TaggedFigure:
     page: int
     alt: str
     bbox: BBox | None  # in the displayed frame, None when the tag has none
+    alt_cut: bool = (
+        False  # the tag's alt was longer than `stated.MAX_ALT_CHARS`: `alt` is its start
+    )
 
 
 @dataclass
@@ -69,6 +72,13 @@ class TaggedPdf:
     headings: list[TaggedHeading] = field(default_factory=list)
     figures: list[TaggedFigure] = field(default_factory=list)
     unread: list[int] = field(default_factory=list)
+
+    @property
+    def alt_cut(self) -> int:
+        """How many figures' alt texts were cut at `stated.MAX_ALT_CHARS` characters. An alt that
+        long fails `usable_alt` (`validate.ALT_MAX_CHARS`) whether or not it is cut, so none of
+        them is used; the count is the fact that what was read is not all the tags say."""
+        return sum(1 for figure in self.figures if figure.alt_cut)
 
     @property
     def alt_count(self) -> int | None:
@@ -154,7 +164,7 @@ def _struct_figures(page: pymupdf.Page, number: int) -> list[tuple[int, TaggedFi
     """The `Figure` elements with alt text on a page, as the one reader of the structure tree
     states them (`layout.stated`), each with the element's object number."""
     return [
-        (figure.xref, TaggedFigure(number, figure.alt, figure.bbox))
+        (figure.xref, TaggedFigure(number, figure.alt, figure.bbox, figure.alt_cut))
         for figure in stated.figures(page)
         if figure.alt.strip()
     ]

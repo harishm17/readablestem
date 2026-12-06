@@ -210,6 +210,8 @@ DRAWING_COST = 8  # a drawing the page reports: 3.6 plain, 7.3 inside marked con
 # the content): the five textbooks (569 to 1,671 pages) cost 0.55 to 2.7 million units whole,
 # 5 to 13 ms a page, at most 11,000 units on their worst page, and 55,000 to 216,000 for 100
 # pages (the job's limit).
+MAX_ALT_CHARS = 10_000  # characters of an alternate text kept: the rest is cut (`Figure.alt_cut`)
+ALT_BYTES_PER_UNIT = 100  # bytes of a string decoded for one unit (6 ns a byte measured)
 MAX_TREE_WORK = 3_000_000  # units of looking at the file's tree and what it names, on one page
 MAX_DOC_WORK = 10_000_000  # units on a whole document, over every page the reader is asked for
 # MuPDF's own walk of the structure tree. Each time the marked element changes, MuPDF finds the
@@ -243,12 +245,14 @@ class Figure:
     its box in the displayed frame (None when the tag has none, or the page is rotated; for a
     picture the element holds by reference, where the picture is painted), `placement` its
     `Placement` ("Block", "Inline"...) and `xref` the element's object number (0 for an
-    element written directly into its parent)."""
+    element written directly into its parent). An alternate text of more than `MAX_ALT_CHARS`
+    characters is cut there, and `alt_cut` says so: what was read is then not all it says."""
 
     xref: int
     alt: str
     bbox: BBox | None
     placement: str | None
+    alt_cut: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -665,12 +669,20 @@ class _Tree:
         return name
 
     def figure_of(self, element: Any, page: pymupdf.Page) -> Figure:
-        alt = ""
+        """What the `Figure` element states. Raises `_Failed(LIMIT)` where decoding its alternate
+        text, charged by its length before it is decoded, is more than the page may spend."""
         box: BBox | None = None
         placement: str | None = None
+        alt, cut = "", False
+        text = None
         with contextlib.suppress(Exception):
             text = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_Alt)
-            alt = str(mupdf.pdf_to_text_string(text))
+            if not mupdf.pdf_is_string(text):
+                text = None
+        if text is not None:
+            self.spend(-(-int(mupdf.pdf_to_str_len(text)) // ALT_BYTES_PER_UNIT), 1)
+            with contextlib.suppress(Exception):
+                alt, cut = cap_alt(str(mupdf.pdf_to_text_string(text)))
         with contextlib.suppress(Exception):
             attrs = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_A)
             if mupdf.pdf_is_dict(attrs):
@@ -682,7 +694,12 @@ class _Tree:
                     x0, y0, x1, y1 = (mupdf.pdf_array_get_real(raw, i) for i in range(4))
                     rect = pymupdf.Rect(x0, y0, x1, y1) * page.transformation_matrix
                     box = (rect.x0, rect.y0, rect.x1, rect.y1)
-        return Figure(int(mupdf.pdf_to_num(element)), alt, box, placement)
+        return Figure(int(mupdf.pdf_to_num(element)), alt, box, placement, cut)
+
+
+def cap_alt(text: str) -> tuple[str, bool]:
+    """`text` cut to `MAX_ALT_CHARS` characters, and whether it was cut."""
+    return (text[:MAX_ALT_CHARS], True) if len(text) > MAX_ALT_CHARS else (text, False)
 
 
 def _tree_of(page: pymupdf.Page) -> _Tree:
@@ -860,6 +877,7 @@ class _Seq:
     alt: str
     parent: int
     objr: int = -1
+    alt_cut: bool = False
 
 
 # Operators that end a text object's accumulation (MuPDF paints the text it holds first).
@@ -1183,7 +1201,7 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         ):
             self._stop()
             return
-        mcid, alt = -1, ""
+        mcid, alt, cut = -1, "", False
         if props is not None and mupdf.ll_pdf_is_dict(props):
             with contextlib.suppress(Exception):
                 value = mupdf.ll_pdf_dict_gets(props, "MCID")
@@ -1193,12 +1211,19 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
                 with contextlib.suppress(Exception):
                     value = mupdf.ll_pdf_dict_gets(props, "Alt")
                     if mupdf.ll_pdf_is_string(value):
-                        alt = str(mupdf.ll_pdf_to_text_string(value))
+                        try:  # charged by its length before it is decoded
+                            self.tree.spend(
+                                -(-int(mupdf.ll_pdf_to_str_len(value)) // ALT_BYTES_PER_UNIT), 1
+                            )
+                        except _Failed:  # an exception raised here would only be printed
+                            self._stop()
+                            return
+                        alt, cut = cap_alt(str(mupdf.ll_pdf_to_text_string(value)))
         if mcid >= 0:
             self._switch(self.keys[-1], mcid)
         if self.lite:  # no EMC is read: no sequences are kept
             return
-        self.seqs.append(_Seq(tag, mcid, self.keys[-1], alt, self._inner()))
+        self.seqs.append(_Seq(tag, mcid, self.keys[-1], alt, self._inner(), alt_cut=cut))
         self.open.append(len(self.seqs) - 1)
 
     def op_BDC(self, _ctx: Any, tag: str, _raw: Any, props: Any) -> None:
@@ -1405,7 +1430,7 @@ def _figures_of(run: _Run, tree: _Tree, page: pymupdf.Page) -> tuple[Figure, ...
         figure = tree.figure_of(element, page)
         rect = pymupdf.Rect(*box) * page.transformation_matrix
         painted = (rect.x0, rect.y0, rect.x1, rect.y1)
-        figure = Figure(figure.xref, figure.alt, painted, figure.placement)
+        figure = Figure(figure.xref, figure.alt, painted, figure.placement, figure.alt_cut)
         found.append((figure.xref, len(device.links) + len(found), figure))
     return tuple(f for _, _, f in sorted(found, key=lambda item: item[:2]))
 
@@ -1917,7 +1942,7 @@ def _marked_statement(
         seq = marks.seqs[s]
         up = above[s]
         standard = seq.tag if mupdf.fz_structure_from_string(seq.tag) >= 0 else ""
-        figure = Figure(0, seq.alt, None, None) if seq.tag == "Figure" else None
+        figure = Figure(0, seq.alt, None, None, seq.alt_cut) if seq.tag == "Figure" else None
         groups.append(
             Group(
                 MARKED,

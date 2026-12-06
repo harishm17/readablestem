@@ -99,6 +99,35 @@ def test_only_alt_text_that_says_something_is_kept(pdf, layout):
     figures = [e for e in elements if e.kind is Kind.FIGURE]
     # The first picture's alt text; Word's own sentence and the missing one are dropped.
     assert [f.source_alt for f in figures] == [ALT, None, None]
+    assert tagged.read(pdf, [0]).alt_cut == 0
+
+    # An alt text is cut where the reader decodes it (10,000 characters; the longest in 60 real
+    # tagged files and 5 textbook parts is 1,275) and the figure says it was cut: 20 pages that
+    # name one Figure whose alt is 5 MB (an 8 KB file) read as 100 million characters.
+    doc = pymupdf.open()
+    root, d, f, parents = (doc.get_new_xref() for _ in range(4))
+    nums = []
+    for number in range(20):
+        page = doc.new_page()
+        page.insert_text((72, 72), "x")
+        doc.update_stream(page.get_contents()[0], b"/Figure <</MCID 0>> BDC 72 600 50 50 re f EMC")
+        doc.xref_set_key(page.xref, "StructParents", str(number))
+        nums.append(f"{number} [{f} 0 R]")
+    alt = "a" * 5_000_000
+    doc.update_object(f, f"<< /S /Figure /P {d} 0 R /Pg {doc[0].xref} 0 R /K 0 /Alt ({alt}) >>")
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{f} 0 R] >>")
+    doc.update_object(parents, f"<< /Nums [{' '.join(nums)}] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    huge = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+    assert len(huge) < 100_000
+    start = time.monotonic()
+    found = tagged.read(huge, range(20))
+    assert time.monotonic() - start < 5
+    assert [len(x.alt) for x in found.figures] == [stated.MAX_ALT_CHARS] * 20  # 5 MB each, uncut
+    assert (found.alt_cut, found.alt_count) == (20, 20)
+    assert tagged.usable_alt(found.figures[0].alt) is None  # as long, cut or not
 
 
 @pytest.mark.parametrize(
