@@ -70,6 +70,7 @@ _ELECTRON = re.compile(r"^(\d*)e$")
 _SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
 _SCRIPTS = {"msub", "msup", "msubsup"}
 CONCENTRATION = "data-concentration"
+FORMULA = "data-formula"  # on every node of a root the converter marked a chemical formula
 
 Speak = Callable[[ET.Element], list[str]]
 
@@ -309,6 +310,9 @@ def mark_concentrations(root: ET.Element) -> None:
                     held.append(found)
             elif _bracket_end(kids, i) is not None:
                 several = True
+                held.append((kids[i], True))
+            elif _bracket_end(kids, i, shape_only=True) is not None:
+                held.append((kids[i], False))  # `[N_2O_4]`: a concentration beside a species
     if several or any(evidence for _, evidence in held):
         for node, _ in held:
             node.set(CONCENTRATION, "true")
@@ -512,6 +516,19 @@ def _has_coefficient(kids: list[ET.Element], i: int) -> bool:
     return start > 0 and _is_coefficient(kids, start - 1)
 
 
+def _fluid_state_after(kids: list[ET.Element], i: int) -> bool:
+    """Do two counted letters carry a formula's own evidence: typed in one `\\mathrm{}` group (the
+    converter's `:chemical-formula`, `FORMULA`), or followed, no space between, by the state
+    `(g)` or `(l)` (`C_2H_4(g)`)? `(s)` is not evidence (the `s` of a transfer function) and
+    `(aq)` is evidence on its own."""
+    if kids[i].get(FORMULA):
+        return True
+    if i + 1 >= len(kids) or kids[i].get(SPACED):
+        return False
+    state = _state_at(kids, i + 1)
+    return state is not None and state[0].startswith(("gas", "liquid"))
+
+
 def _joined(kids: list[ET.Element], i: int) -> bool:
     """A letter with a count of two or more and an element symbol side by side, no space between
     (`\\mathrm{H}_2\\mathrm{O}`): a formula. Two counted letters alone
@@ -533,7 +550,7 @@ def _joined(kids: list[ET.Element], i: int) -> bool:
         )
 
     if _counted(node) and _counted(before):
-        return piece(i + 1, i) or piece(i - 2, i - 2)
+        return piece(i + 1, i) or piece(i - 2, i - 2) or _fluid_state_after(kids, i)
     return (_counted(node) and bare(before)) or (_counted(before) and bare(node))
 
 
@@ -744,9 +761,11 @@ def scripted_words(node: ET.Element, speak: Speak, *, in_row: bool = False) -> l
     return [*words, *(charge or [])]
 
 
-def _bracket_end(kids: list[ET.Element], i: int) -> int | None:
+def _bracket_end(kids: list[ET.Element], i: int, *, shape_only: bool = False) -> int | None:
     """The `]` of `[ a b ]` at kids[i] when what is inside, several tokens, is a species
-    (`[H_3O^+]`: `is_chem_row`, and every token a species token or a script on one); else None."""
+    (`[H_3O^+]`: `is_chem_row`, and every token a species token or a script on one), or, with
+    `shape_only` or once `mark_concentrations` marked the `[`, when it has that shape: the
+    expression holds a species elsewhere; else None."""
     if not (kids[i].tag == "mo" and _text(kids[i]) == "["):
         return None
     for j in range(i + 2, min(len(kids), i + 9)):
@@ -755,7 +774,7 @@ def _bracket_end(kids: list[ET.Element], i: int) -> int | None:
             if (
                 inner
                 and not any("(" in _text(k) or "[" in _text(k) for k in inner)
-                and is_chem_row(inner)
+                and (shape_only or kids[i].get(CONCENTRATION) or is_chem_row(inner))
                 and all(
                     _is_species_token(k) or _scripted_species(k) or _is_closing(k) for k in inner
                 )

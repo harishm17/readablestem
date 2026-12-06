@@ -27,6 +27,10 @@
   charged capital as separate bracket evidence, `_letter_run`, `_spells_elements`. A bare
   `[NO]` or `[CO]` with nothing else in the expression is now a bracket, and `[NO]` in a rate
   law reads as a concentration only beside a species that is one by itself.
+  A run of upright capitals that is no species (`\mathrm{AB}=\mathrm{BC}`) reads as the letters
+  of one word ("A B"), a counted pair is a formula with its own `(g)` or `(l)` state or typed in
+  one `\mathrm{}` group (`speech_chem.FORMULA`, from the root's `:chemical-formula`), and a
+  bracket of several tokens beside a species is a concentration (`K_c=[NO_2]^2/[N_2O_4]`).
 
 - Review 106, units: a capital prefix and a one-letter unit (`MW`, `GW`, `MJ`, `MV`, `MN`,
   `M\Omega`, `MJ/kg`) is a unit after a number (`500\,\mathrm{MW}` "500 megawatts") and an

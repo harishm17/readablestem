@@ -269,6 +269,9 @@ def _parse(mathml: str) -> ET.Element:
     # is asked, so the alt text and the page cannot disagree about a name.
     normal_form(root)
     normalized = normalize(root, for_speech=True)
+    if root.get("intent") in ALLOWED_INTENTS:  # the converter found all of it chemistry
+        for node in normalized.iter():
+            node.set(speech_chem.FORMULA, "true")
     # "The concentration of" is decided once for the whole expression, not bracket by bracket.
     speech_chem.mark_concentrations(normalized)
     return normalized

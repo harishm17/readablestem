@@ -173,7 +173,7 @@ mass number before a plain element symbol; `{}^2\mathrm{B}_2` is not one), any c
 space between (`H_2O`), and anything after `(aq)`. A count may be text, as a book writes `NO_2`.
 **Only with evidence beside it:** a run of single capitals (`NO`, `HI`, `CO`, and `NP`, `PV`,
 `CPU`, `NPV`, which are as often an acronym or a product): a species with a coefficient, a count
-or a state of its own (`2NO`, `NO_2`, `NO(g)` in a reaction), or beside a species that needs
+or a state of its own (`2NO`, `NO_2`, `NO(g)` in a reaction; two counted letters, `C_2H_4`, need a `(g)`, `(l)` or `(aq)` after them, or to be typed in one `\mathrm{}` group, which the converter marks `:chemical-formula`), or beside a species that needs
 nothing beside it (`CO + NO_2`, `2NO + O_2`). **No:** one upright capital or lowercase letter
 however often it repeats and whatever stands beside it (a state symbol, an arrow, a bracket, a
 number), one element symbol (`Na`, `Re`), a letter with a plain script or a subscript of 1

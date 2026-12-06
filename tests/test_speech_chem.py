@@ -92,6 +92,12 @@ def say(latex: str) -> str:
             "cap K sub a equals the fraction the concentration of H plus the concentration of A"
             " minus over the concentration of H A end fraction",
         ),
+        # a formula typed in one group, and a bracket beside a formula of several tokens
+        (
+            r"K_c=[\mathrm{NO_2}]^2/[\mathrm{N_2O_4}]",
+            "cap K sub c equals the concentration of N O 2 squared slash the concentration of"
+            " N 2 O 4",
+        ),
         # nuclides keep their reading
         (r"\ce{^{14}_{6}C}", "carbon 14, atomic number 6"),
         (
