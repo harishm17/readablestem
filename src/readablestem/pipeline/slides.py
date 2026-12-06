@@ -54,6 +54,7 @@ import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
+from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import BBox, Element, Kind
 
 # Slide shapes (width / height) with their tolerance: Beamer's 4:3 and 16:9, widescreen 16:10.
@@ -83,10 +84,16 @@ DECK_REASON = "slide_deck"  # "slide_deck 2": the heading is on a page of the se
 DECK_TITLE_REASON = "slide_deck_title"  # the title of a deck that starts on a title slide
 _BEAMER = re.compile(r"\bbeamer\b", re.IGNORECASE)
 _SLIDE_NUMBER = re.compile(r"^\s*\d{1,3}(?:\s*/\s*\d{1,3})?\s*$")
-# A name of a function in a formula ("sin", "log"): not a word of text.
+# A name of a function in a formula ("sin", "log"): not a word of text. The function names of
+# `core.tex_functions` less the ones that are words of English text (`dim`, `deg`, `ker`, `hom`),
+# and `Pr` (left out as before); plus `sech` and `csch`.
+_TEXT_WORDS = frozenset({"dim", "deg", "ker", "hom", "Pr"})
 _FUNCTION = re.compile(
-    r"(?<![^\W\d_])(?:sin|cos|tan|cot|sec|csc|log|ln|exp|lim|det|max|min|sup|inf|arg|gcd|mod)h?"
-    r"(?![^\W\d_])"
+    r"(?<![^\W\d_])(?:"
+    + "|".join(
+        sorted((FUNCTION_NAMES - _TEXT_WORDS) | {"sech", "csch"}, key=lambda n: (-len(n), n))
+    )
+    + r")(?![^\W\d_])"
 )
 _WORD = re.compile(r"[^\W\d_]{3,}")
 # A name that ends in a plus or two ("C++", "g++", "A+", "Notepad++"), and "Q+A": text, not a

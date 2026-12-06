@@ -32,6 +32,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
+from readablestem.core.tex_functions import LIMIT_OPERATOR_NAMES
 from readablestem.core.types import Check, Fix, Status
 
 VERSION = "flag-policy-1"
@@ -100,7 +101,9 @@ _NOTATION = {
     "script": re.compile(r"[_^]"),
     "frac": re.compile(r"\\[dt]?frac(?![A-Za-z])|\\binom(?![A-Za-z])|\\over(?![A-Za-z])"),
     "root": re.compile(r"\\sqrt(?![A-Za-z])"),
-    "bigop": re.compile(r"\\(?:sum|prod|int|oint|lim|max|min|sup|inf)(?![A-Za-z])"),
+    "bigop": re.compile(
+        r"\\(?:sum|prod|int|oint|" + "|".join(sorted(LIMIT_OPERATOR_NAMES)) + r")(?![A-Za-z])"
+    ),
     "bold": re.compile(r"\\(?:mathbf|boldsymbol|bm|pmb)(?![A-Za-z])"),
     "calligraphic": re.compile(r"\\(?:mathcal|mathscr|mathfrak)(?![A-Za-z])"),
     "blackboard": re.compile(r"\\mathbb(?![A-Za-z])"),

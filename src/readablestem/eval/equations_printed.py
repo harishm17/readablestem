@@ -32,6 +32,7 @@ from collections import Counter
 
 import defusedxml.ElementTree as DET
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.pipeline.operator_names import name_of, plain_names
 from readablestem.pipeline.text_layer_compare import latex_letter_styles
 
@@ -50,7 +51,9 @@ _DROP = (
 # Upright text in a formula prints the same whichever command sets it.
 _UPRIGHT = r"\\(?:mathrm|textrm|text|mbox|hbox|operatorname)"
 _BOLD = r"\\(?:mathbf|textbf|bm|boldsymbol|pmb)"
-_FUNCTIONS = "exp|sin|cos|tan|log|ln|lim|max|min|sup|inf|det|tr|arg|sgn|deg|dim|ker|gcd|Pr"
+# The names printed upright whichever command sets them: the TeX function names and `tr` and `sgn`,
+# which the readings and the gold write as `\tr` and `\sgn` beside them.
+_FUNCTIONS = "|".join(sorted((*TEX_FUNCTIONS, "tr", "sgn"), key=lambda n: (-len(n), n)))
 _SYNONYMS = (
     ("ast", "*"),
     ("backslash", "\\setminus"),

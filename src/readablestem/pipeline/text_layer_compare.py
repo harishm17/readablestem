@@ -47,6 +47,7 @@ from dataclasses import dataclass
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 
 # A number: a run of digits with its decimal points inside it. A point in front of the
 # digits (".5") is not part of the number: in a text layer it is more often a stray full
@@ -463,14 +464,6 @@ _NO_LETTERS = frozenset(
         *("hspace", "vspace", "phantom", "hphantom", "vphantom", "href", "url"),
     )
 )
-# Functions TeX sets upright: their letters are upright whatever precedes them.
-_FUNCTIONS = frozenset(
-    (
-        *("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth"),
-        *("arcsin", "arccos", "arctan", "log", "ln", "lg", "exp", "lim", "limsup", "liminf"),
-        *("max", "min", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "hom", "Pr"),
-    )
-)
 _COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
 
 
@@ -534,7 +527,7 @@ def latex_letter_styles(latex: str) -> Counter[tuple[str, str]]:
                         if text[i].isascii() and named:
                             out[(text[i], named)] += 1
                         i += 1
-                elif name in _FUNCTIONS:
+                elif name in TEX_FUNCTIONS:  # TeX sets these upright whatever precedes them
                     out.update((letter, NAME) for letter in name)
             elif char == "{":
                 end = _group_end(text, i)

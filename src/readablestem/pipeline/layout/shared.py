@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 import pymupdf
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
 from readablestem.pipeline.layout.context import _PLAIN, PageStatus, _Document
@@ -56,14 +57,16 @@ _DOT_BULLETS = frozenset("\u00b7\u2219\u22c5")  # bullets at the start of a line
 _ROW_RELATIONS = frozenset("=<>\u2264\u2265\u2260\u2248\u2261\u221d")
 
 # Upright words that still belong to maths (functions, units) and English two-letter words.
+# The TeX function names (`core.tex_functions`) less `Pr`, which the layout cannot hold (it
+# compares the lower-cased word, and `pr` is not a name: `glyph_math.OPERATOR_NAMES` takes `Pr` by
+# its spelling), plus the names a paper sets with `\operatorname` and the units that are words
+# of the formula (`mol`, `rad`).
 _MATH_WORDS = frozenset(
     (
-        *("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh"),
-        *("arcsin", "arccos", "arctan", "log", "ln", "lg", "exp", "lim", "max", "min"),
-        *("sup", "inf", "det", "dim", "ker", "arg", "deg", "gcd", "lcm", "mod", "var"),
-        *("argmin", "argmax"),
+        *(name for name in TEX_FUNCTIONS if name.islower()),
+        *("lcm", "mod", "var", "argmin", "argmax"),
         *("cov", "const", "sgn", "tr", "mol", "rad", "proj", "rank", "diag", "grad", "curl"),
-        *("erf", "coth", "sech", "csch", "arsinh", "arcosh", "artanh"),
+        *("erf", "sech", "csch", "arsinh", "arcosh", "artanh"),
     )
 )
 

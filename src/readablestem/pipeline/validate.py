@@ -64,6 +64,7 @@ from latex2mathml.tokenizer import PATTERN as _LATEX2MATHML_TOKEN
 
 from readablestem.core.latex_groups import group_delimited_scripts
 from readablestem.core.mathml_intent import intent_allowed
+from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
@@ -163,13 +164,11 @@ _SYMBOLS = """
 """
 _LARGE_OPERATORS = """
     sum prod coprod int iint iiint oint bigcup bigcap bigoplus bigotimes bigodot bigvee
-    bigwedge bigsqcup lim liminf limsup sup inf max min argmax argmin det gcd Pr
-    limits nolimits
+    bigwedge bigsqcup argmax argmin limits nolimits
 """
-_FUNCTIONS = """
-    sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh coth log ln lg exp deg
-    dim ker hom mod bmod pmod arg
-"""
+# The function commands are `core.tex_functions.FUNCTION_NAMES`; these are the other names
+# that read as functions (`\bmod` and `\pmod` are the commands for the `mod` it holds).
+_FUNCTIONS = "bmod pmod"
 _SPACING = """
     quad qquad enspace thinspace negthinspace medspace negmedspace thickspace
     negthickspace hspace
@@ -192,16 +191,20 @@ ONE_ARG_COMMANDS = _words(
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
 ENVIRONMENT_COMMANDS = frozenset({"begin", "end"})
-SYMBOL_COMMANDS = _words(
-    _GREEK,
-    _BINARY_OPERATORS,
-    _RELATIONS,
-    _NEGATED_RELATIONS,
-    _ARROWS,
-    _SYMBOLS,
-    _LARGE_OPERATORS,
-    _FUNCTIONS,
-) | _words(_SPACING, _SIZING, "not")
+SYMBOL_COMMANDS = (
+    _words(
+        _GREEK,
+        _BINARY_OPERATORS,
+        _RELATIONS,
+        _NEGATED_RELATIONS,
+        _ARROWS,
+        _SYMBOLS,
+        _LARGE_OPERATORS,
+        _FUNCTIONS,
+    )
+    | _words(_SPACING, _SIZING, "not")
+    | FUNCTION_NAMES
+)
 ALLOWED_COMMANDS = SYMBOL_COMMANDS | ONE_ARG_COMMANDS | TWO_ARG_COMMANDS | ENVIRONMENT_COMMANDS
 
 # Control symbols: backslash + one non-letter (spacing, escaped specials, line break).
