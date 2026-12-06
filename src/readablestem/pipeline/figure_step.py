@@ -402,7 +402,7 @@ def _fix(
             Status.FAILED, "invalid_alt"
         )
     failed = [c for c in candidate.checks if not c.passed]
-    notes_only = not any(triage.asks_check(Kind.FIGURE, c) for c in failed)
+    notes_only = not any(triage.asks_check(Kind.FIGURE, c, element_id=element.id) for c in failed)
     if output.confidence >= _accept_bar(candidate, settings) and notes_only:
         return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
     return make(Status.NEEDS_REVIEW, proposal=True)

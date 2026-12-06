@@ -1680,7 +1680,7 @@ def _fix(
     if not candidate.valid:
         return make(Status.FAILED, "invalid_latex")
     failed = [c for c in candidate.checks if not c.passed]
-    if any(triage.asks_check(Kind.EQUATION, c) for c in failed):
+    if any(triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed):
         return make(Status.NEEDS_REVIEW, proposal=True)
     # Notes only, or none: accepted, the notes listed as optional items on the review screen. The
     # model's confidence is not asked about here: it decided whether to read the answer again.

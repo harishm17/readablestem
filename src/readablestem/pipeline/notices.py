@@ -328,7 +328,7 @@ def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> lis
                     element_id=element.id,
                     kind=element.kind,
                     status=Status.NEEDS_REVIEW,
-                    review=triage.required(TEXT_REASONS[code], element.kind),
+                    review=triage.required(TEXT_REASONS[code], element.kind, element_id=element.id),
                     sources=["text"],
                     reason=TEXT_REASONS[code],
                 )
@@ -361,7 +361,7 @@ def not_on_page_decisions(
                     element_id=element.id,
                     kind=element.kind,
                     status=Status.NEEDS_REVIEW,
-                    review=triage.required(NOT_ON_PAGE_REASON, element.kind),
+                    review=triage.required(NOT_ON_PAGE_REASON, element.kind, element_id=element.id),
                     sources=["text"],
                     reason=NOT_ON_PAGE_REASON,
                 )

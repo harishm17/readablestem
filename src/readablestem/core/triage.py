@@ -39,6 +39,7 @@ import logging
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Literal
 
 from readablestem.core.types import (
@@ -391,44 +392,86 @@ def reason_of(kind: Kind, code: str | None) -> Reason | None:
     return _BY_KIND.get((kind, code)) if code else None
 
 
-def asks(kind: Kind, code: str | None) -> bool:
+def _report(
+    kind: Kind, code: str, row: Reason | None, element_id: str | None, job_id: str | None
+) -> None:
+    """Log a pair the closed list does not make a decision of: a code it does not hold for this
+    kind, or holds as a note. Category codes and ids only (never the document's text)."""
+    _log.error(
+        "a decision for %s was asked for %r, which the closed list of reasons %s "
+        "(element %s, job %s)",
+        kind.value,
+        code,
+        "does not hold" if row is None else "holds as a note",
+        element_id or "unknown",
+        job_id or "unknown",
+    )
+
+
+@cache
+def _report_once(kind: Kind, code: str, element_id: str | None, job_id: str | None) -> None:
+    """`_report` for a pair `asks` met: asked again at every page view of the same element, it is
+    logged once per process."""
+    _report(kind, code, None, element_id, job_id)
+
+
+def asks(
+    kind: Kind,
+    code: str | None,
+    *,
+    element_id: str | None = None,
+    job_id: str | None = None,
+) -> bool:
     """Does this reason ask a person to decide, on this kind of fix? The one function every step
-    asks. A code the list does not hold asks: nobody checked what it means, and the test that
+    asks. A code the list does not hold asks (fail closed) and is logged, like `required` does,
+    with the element and job ids the caller has: nobody checked what it means, and the test that
     scrapes the pipeline's codes (`tests/test_web_review_messages.py`) fails until it is a row."""
     if code and code.startswith(NOTHING_MADE_PREFIXES):
         return True
     row = reason_of(kind, code)
-    return True if row is None else row.asks
+    if row is None:
+        if code:
+            _report_once(kind, code, element_id, job_id)
+        return True
+    return row.asks
 
 
-def asks_check(kind: Kind, check: Check) -> bool:
+def asks_check(
+    kind: Kind,
+    check: Check,
+    *,
+    element_id: str | None = None,
+    job_id: str | None = None,
+) -> bool:
     """Does this check, as it stands on a fix, ask a person to decide? A check that passed does
     not; an error-level check (the output would be unusable) does; a warning goes by its code."""
     if check.passed:
         return False
     if check.severity == "error":
         return True
-    return asks(kind, check.code or check.name)
+    return asks(kind, check.code or check.name, element_id=element_id, job_id=job_id)
 
 
-def required(code: str, kind: Kind) -> Literal["required"]:
+def required(
+    code: str,
+    kind: Kind,
+    *,
+    element_id: str | None = None,
+    job_id: str | None = None,
+) -> Literal["required"]:
     """The tier of a fix a step makes a decision of for this reason: the one place a step says
     "required" about a reason. Always "required": a step that asks has a reason to. A pair the
     list does not hold for this kind (nobody classified it) or holds as a note is a mistake in
-    the code, and it is logged; it still asks, and never raises out of a step or a source reader
-    (a job must not fail for a reason a person can decide). `tests/test_web_review_messages.py`
-    reads every call of this function and fails until each pair it can make is a row that asks
-    (a person's own edit, `web.page_edits`, is no step and sets its tier as a person chose it)."""
+    the code, and it is logged with the element and job ids the caller has; it still asks, and
+    never raises out of a step or a source reader (a job must not fail for a reason a person can
+    decide). `tests/test_web_review_messages.py` reads every call of this function and fails
+    until each pair it can make is a row that asks (a person's own edit, `web.page_edits`, is no
+    step and sets its tier as a person chose it)."""
     if code.startswith(NOTHING_MADE_PREFIXES):
         return "required"
     row = reason_of(kind, code)
     if row is None or not row.asks:
-        _log.error(
-            "a decision for %s was asked for %r, which the closed list of reasons %s",
-            kind.value,
-            code,
-            "does not hold" if row is None else "holds as a note",
-        )
+        _report(kind, code, row, element_id, job_id)
     return "required"
 
 
@@ -437,7 +480,7 @@ def ask_if_checked(fix: Fix) -> bool:
     decision yet, make it one (waiting, tier required). Returns whether it did."""
     if tier_for(fix) == "required":
         return False
-    if not any(asks_check(fix.kind, c) for c in fix.checks):
+    if not any(asks_check(fix.kind, c, element_id=fix.element_id) for c in fix.checks):
         return False
     fix.status = Status.NEEDS_REVIEW
     fix.review = "required"
@@ -462,7 +505,7 @@ def add_source(fix: Fix, name: str, code: str) -> None:
             fix.sources = [*sources_of(fix), name]
     else:
         fix.sources = [name]
-        fix.review = required(code, fix.kind)
+        fix.review = required(code, fix.kind, element_id=fix.element_id)
 
 
 def source_class(name: str) -> str:

@@ -836,7 +836,7 @@ class _Reader:
                 kind=Kind.FIGURE,
                 status=Status.FAILED,
                 reason=UNKNOWN_FIGURE_REASON,
-                review=triage.required(UNKNOWN_FIGURE_REASON, Kind.FIGURE),
+                review=triage.required(UNKNOWN_FIGURE_REASON, Kind.FIGURE, element_id=element.id),
                 sources=["source_read"],
             )
         else:

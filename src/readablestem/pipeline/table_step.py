@@ -1348,7 +1348,7 @@ def _fix(element: Element, candidate: _Candidate, calls: list[ModelCall]) -> Fix
             return make(Status.FAILED, f"model_{outcome}", checks=[])
         return make(Status.FAILED, "invalid_table", checks=[])
     failed = [c for c in candidate.checks if not c.passed]
-    if not any(triage.asks_check(Kind.TABLE, c) for c in failed):
+    if not any(triage.asks_check(Kind.TABLE, c, element_id=element.id) for c in failed):
         review = "optional" if failed else "none"
         return make(Status.ACCEPTED, grid=candidate.grid, review=review)
     return make(Status.NEEDS_REVIEW, grid=candidate.grid)

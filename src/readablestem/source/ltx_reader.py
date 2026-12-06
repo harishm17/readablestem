@@ -316,7 +316,7 @@ def needs_decision(fix: Fix, code: str) -> Fix:
     return fix.model_copy(
         update={
             "status": Status.NEEDS_REVIEW if fix.status is Status.ACCEPTED else fix.status,
-            "review": triage.required(code, fix.kind),
+            "review": triage.required(code, fix.kind, element_id=fix.element_id),
             "checks": [*fix.checks, Check(name=SOURCE_READ_CHECK, passed=False, code=code)],
         }
     )
@@ -333,7 +333,7 @@ def headers_to_choose(fix: Fix, grid: TableGrid) -> Fix:
     return fix.model_copy(
         update={
             "status": Status.NEEDS_REVIEW if fix.status is Status.ACCEPTED else fix.status,
-            "review": triage.required("no_headers", Kind.TABLE),
+            "review": triage.required("no_headers", Kind.TABLE, element_id=fix.element_id),
             "checks": [
                 *fix.checks,
                 Check(name="table.headers", passed=False, severity="warning", code="no_headers"),
@@ -1318,7 +1318,7 @@ class _Reader:
                 kind=Kind.FIGURE,
                 status=Status.FAILED,
                 reason=UNKNOWN_FIGURE_REASON,
-                review=triage.required(UNKNOWN_FIGURE_REASON, Kind.FIGURE),
+                review=triage.required(UNKNOWN_FIGURE_REASON, Kind.FIGURE, element_id=element.id),
                 sources=["source_read"],
             )
         else:
@@ -1658,7 +1658,7 @@ def equation_fix(
             confidence=None,
             equation=proposal,
             checks=[Check(name="source.macro", passed=False, code="unknown_command")],
-            review=triage.required("unknown_command", Kind.EQUATION),
+            review=triage.required("unknown_command", Kind.EQUATION, element_id=element.id),
             sources=["source_read"],
         )
         return fix, True

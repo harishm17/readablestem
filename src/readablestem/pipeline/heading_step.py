@@ -245,7 +245,7 @@ def _fix(element: Element, raw_level: int, level: int) -> Fix:
             status=Status.ABSTAINED,
             reason="heading.empty_text",
             checks=[Check(name="heading.text", passed=False, code="heading.empty_text")],
-            review=triage.required("heading.empty_text", Kind.HEADING),
+            review=triage.required("heading.empty_text", Kind.HEADING, element_id=element.id),
         )
     evidence = _evidence(element, text)
     repaired = level != raw_level

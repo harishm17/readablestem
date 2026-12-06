@@ -311,8 +311,8 @@ def test_every_decision_a_step_opens_is_a_row_that_asks_for_the_kind_it_opens_it
                     (name, code, kind.value)
                     for code, kinds in pairs
                     for kind in kinds
-                    if triage.reason_of(kind, code) is None
-                    and not code.startswith(triage.NOTHING_MADE_PREFIXES)
+                    if not code.startswith(triage.NOTHING_MADE_PREFIXES)
+                    and ((row := triage.reason_of(kind, code)) is None or not row.asks)
                 ]
                 if not codes:
                     sites.add((name, f"{ast.unparse(code_arg)}, {kind_arg.attr}"))
@@ -345,6 +345,14 @@ def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_
         caplog.clear()
         assert triage.required(code, kind) == "required"
         assert [r.levelname for r in caplog.records] == ["ERROR"] and code in caplog.text
+    # `asks` fails closed the same way and says which element it was (and, where the caller has
+    # it, which job); the log names ids and codes only
+    caplog.clear()
+    assert triage.asks(Kind.EQUATION, "another_unlisted_code", element_id="p3-e7", job_id="j1")
+    assert "p3-e7" in caplog.text and "j1" in caplog.text
+    caplog.clear()
+    assert triage.required("not_a_listed_code", Kind.EQUATION, element_id="p9-e1")
+    assert "p9-e1" in caplog.text
 
 
 # --------------------------------------------------------------------------- fallbacks

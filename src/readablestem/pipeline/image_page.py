@@ -884,7 +884,7 @@ def _prose_fix(
         checks.append(
             Check(name="image_page.second_reading", passed=agreed, severity="warning", code=code)
         )
-        required = required or triage.asks_check(Kind.PARAGRAPH, checks[-1])
+        required = required or triage.asks_check(Kind.PARAGRAPH, checks[-1], element_id=element.id)
     return Fix(
         element_id=element.id,
         kind=Kind.PARAGRAPH,
@@ -1040,7 +1040,7 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
             status=Status.FAILED,
             reason="invalid_latex",
             checks=checks,
-            review=triage.required("invalid_latex", Kind.EQUATION),
+            review=triage.required("invalid_latex", Kind.EQUATION, element_id=element_id),
         )
         builder.kept_as_image += 1
     builder.fixes[element_id] = fix
@@ -1092,7 +1092,7 @@ def _add_table(block: Block, builder: _Builder) -> None:
             kind=Kind.TABLE,
             status=Status.FAILED,
             reason="invalid_table",
-            review=triage.required("invalid_table", Kind.TABLE),
+            review=triage.required("invalid_table", Kind.TABLE, element_id=element_id),
         )
         return
     checks = [*table_step.structure_checks(grid), *table_step.flattened_check(grid)]
@@ -1119,7 +1119,7 @@ def _add_table(block: Block, builder: _Builder) -> None:
                 code="read_low" if block.confidence == "low" else "read_medium",
             )
         )
-    required = any(triage.asks_check(Kind.TABLE, c) for c in checks)
+    required = any(triage.asks_check(Kind.TABLE, c, element_id=element_id) for c in checks)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
         kind=Kind.TABLE,
@@ -1243,7 +1243,7 @@ def _add_omissions(
                     code="omitted_region",
                 )
             ],
-            review=triage.required("omitted_region", Kind.FIGURE),
+            review=triage.required("omitted_region", Kind.FIGURE, element_id=element_id),
         )
         builder.omitted += 1
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
@@ -1442,7 +1442,7 @@ def rescued(fix: Fix, element: Element) -> Fix:
     ]
     if FALLBACK_REASON in element.reasons:
         checks.append(fallback_check())
-    asks = any(triage.asks_check(Kind.EQUATION, c) for c in checks)
+    asks = any(triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in checks)
     return fix.model_copy(
         update={
             "status": Status.NEEDS_REVIEW if asks else Status.ACCEPTED,
