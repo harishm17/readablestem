@@ -358,6 +358,29 @@ def test_text_after_text_that_also_clips_is_in_its_own_element():
     assert set(texts["P"]) == {"A"}  # the text layer reads the clipping text again: still the P's
 
 
+def test_a_page_that_cannot_be_read_at_the_tree_level_says_why_and_never_raises():
+    def content(f):
+        return (
+            f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (AAAA) Tj ET EMC\n"
+            "/Figure << /MCID 1 >> BDC 0 g 100 600 20 0.6 re f EMC\n"
+        )
+
+    kids = [("P", 0, ""), ("Figure", 1, "A neutral figure")]
+    # the page states its tree key and the number tree gives it nothing: not a file without a tree
+    lost = stated.read_page(_marked_page(content, kids, resolves=False))
+    assert (lost.level, lost.why) == (stated.MARKED, stated.UNRESOLVED)
+    # an element deeper than the reader follows is more work than a page may take
+    deep_page = _marked_page(content, kids, depth=100)
+    deep = stated.read_page(deep_page)
+    assert (deep.level, deep.why) == (stated.ORDER, stated.LIMIT)
+    assert stated.figures(deep_page) == []
+    # a page of a document that is closed is an error the reader names, not one it raises
+    page = _marked_page(content, kids)
+    page.parent.close()
+    assert stated.read_page(page).why == stated.ERROR
+    assert stated.figures(page) == []
+
+
 def _book(pages: int = 6, *, tagged_from: int = 0, weight: int = 0) -> bytes:
     """A tagged book: each page a heading "Chapter n", a Figure with alt text "Figure n" and a
     paragraph holding a link to the next page (an object reference in the tree), all in one
