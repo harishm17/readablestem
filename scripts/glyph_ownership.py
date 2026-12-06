@@ -6,8 +6,11 @@
 A glyph is one inked character of a page (`rows.number_glyphs`; docs/layout.md "Glyph
 ownership"). `run` calls `layout.analyze` (no model call) on the PDFs `scripts/layout_identity.py`
 covers (the repository's fixtures and development material, never the sealed or held-out parts)
-plus those under `--extra` (`--extra-only`: those alone), and writes one JSON file per PDF: for
-each page with a text layer the glyph count and how many glyphs are
+plus those under `--extra` (`--extra-only`: those alone), and writes one JSON file per PDF.
+
+The check takes nothing from layout's own account of itself (`Layout.glyphs`' totals): it opens
+each selected page, counts the page's glyphs there, and for each page with a text layer says how
+many glyphs are
 
   held once      in the ranges of exactly one element,
   held twice     in the ranges of two or more elements (listed by the kinds of the elements),
@@ -15,8 +18,22 @@ each page with a text layer the glyph count and how many glyphs are
   unknown        in no element and on no record (listed by where they sit: the kind of the
                  element whose box holds the glyph, or none).
 
-A glyph both held and recorded as left out counts as held (and is listed in `both`). `report`
-prints one table row per file and the totals, with the unknown and doubly held glyphs by cause.
+A glyph both held and recorded as left out counts as held (and is listed in `both`). It fails
+a page with text and no record (`missing_record`), a record whose total is not the number of
+glyphs found on the page afresh (`miscount`), and an element whose glyphs are not the characters
+it says: for each element, the characters of the glyphs it holds against the characters of its
+text (`gaps`: held and not said, said and not held; NFKC, no whitespace, no format characters).
+A glyph held by the wrong element shows there even when every glyph has exactly one holder.
+The differences that are by design, each read as said (`_said`):
+
+  list marker          a list item holds the glyphs of its marker; `list_marker` says them;
+  caption              a figure and a table hold the glyphs of their caption (`caption`); the
+                       text leaves them out;
+  display equation     an equation holds the glyphs of its label (`equation_label`);
+  inline placeholder   a paragraph's text has a marker where an inline equation stands
+                       (`INLINE_MARKER`, no glyph); the equation element holds the formula's.
+
+`report` prints one table row per file, the totals, the gaps by kind and the failing pages.
 The glyphs held twice are reported, not fixed.
 """
 
@@ -24,7 +41,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+import unicodedata
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -33,21 +52,87 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from layout_identity import label, repository_pdfs
 
-LISTED = 40  # unknown glyphs listed per file, at most
+LISTED = 40  # unknown glyphs and gaps listed per file, at most
+# The six layout switches (`layout.analyze`), all off in the code and on in production; `--switches`
+# runs the check with every one on, since the paths behind them drop and hold glyphs too.
+SWITCHES = {
+    "display_grouping": True,
+    "inline_joins": True,
+    "region_tree": True,
+    "join_panels": True,
+    "figure_art": True,
+    "matching_under": True,
+}
+INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 
 
-def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
-    """The accounting of one PDF's glyphs, as plain data (`pages`: 0-based, all by default)."""
+def _letters(text: str | None) -> Counter[str]:
+    """The characters of `text` as a text layer and an element spell them alike: NFKC, no
+    whitespace, no format character (soft hyphen, zero-width space), no inline marker."""
+    folded = unicodedata.normalize("NFKC", INLINE_MARKERS.sub("", text or ""))
+    return Counter(c for c in folded if not c.isspace() and unicodedata.category(c) != "Cf")
+
+
+def _said(element: Any) -> Counter[str]:
+    """What an element says, for the comparison with the glyphs it holds: its text, plus the
+    fields that print what it holds but that its text leaves out (the module docstring)."""
+    said = _letters(element.text)
+    for extra in (element.list_marker, element.caption, element.equation_label):
+        said += _letters(extra)
+    return said
+
+
+def _glyphs_of(page: Any) -> tuple[dict[int, tuple[str, tuple[float, ...]]], int]:
+    """The glyphs of one page by id (`rows.raw_glyphs`, which defines the ids): the character
+    and its box. And the number of inked characters a plain `get_text("rawdict")` finds on it
+    (ligatures expanded, as layout reads them), counted without layout's code: it differs from the
+    ids where a page has drawing-font glyphs (read as strokes) or an ActualText page, so it is
+    shown (`plain`), not failed."""
+    import pymupdf
+
+    from readablestem.pipeline.layout.rows import raw_glyphs
+
+    found: dict[int, tuple[str, tuple[float, ...]]] = {}
+    for block in raw_glyphs(page)[0]:
+        if block.get("type") != 0:
+            continue
+        for line in block["lines"]:
+            for span in line["spans"]:
+                for ch in span["chars"]:
+                    if ch.get("gid", -1) >= 0:
+                        found[ch["gid"]] = (ch["c"], tuple(ch["bbox"]))
+    plain = sum(
+        1
+        for block in page.get_text(
+            "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
+        )["blocks"]
+        if block.get("type") == 0
+        for line in block["lines"]
+        for span in line["spans"]
+        for ch in span["chars"]
+        if not ch["c"].isspace()
+    )
+    return found, plain
+
+
+def check(path: str, pages: list[int] | None = None, switches: bool = False) -> dict[str, Any]:
+    """The accounting of one PDF's glyphs, as plain data (`pages`: 0-based, all by default;
+    `switches`: with the six layout switches on)."""
     import pymupdf
 
     from readablestem.pipeline import layout
-    from readablestem.pipeline.layout.rows import raw_glyphs
 
     data = Path(path).read_bytes()
     try:
-        result = layout.analyze(data, pages=pages)
+        result = layout.analyze(data, pages=pages, **(SWITCHES if switches else {}))
     except layout.LayoutError as exc:
         return {"error": exc.code}
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    selected = (
+        list(range(doc.page_count))
+        if pages is None
+        else sorted({n for n in pages if 0 <= n < doc.page_count})
+    )
     holders: dict[int, dict[int, list[str]]] = defaultdict(lambda: defaultdict(list))
     kinds: dict[str, str] = {}
     boxes: dict[int, list[tuple[str, tuple[float, float, float, float]]]] = defaultdict(list)
@@ -59,11 +144,18 @@ def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
         for page, first, stop in element.owned_glyphs:
             for gid in range(first, stop):
                 holders[page][gid].append(element.id)
-    pages: dict[str, Any] = {}
-    doc = pymupdf.open(stream=data, filetype="pdf")
-    for number, ledger in sorted(result.glyphs.items()):
+    found: dict[int, dict[int, tuple[str, tuple[float, ...]]]] = {}
+    counted: dict[int, int] = {}
+    for number in selected:
+        found[number], counted[number] = _glyphs_of(doc[number])
+    pages_out: dict[str, Any] = {}
+    for number in selected:
+        ledger = result.glyphs.get(number)
+        total = len(found[number])
+        if not total and not counted[number] and ledger is None:
+            continue  # no text layer and no record: nothing to account for
         lost: dict[int, str] = {}
-        for reason, ids in ledger.lost.items():
+        for reason, ids in (ledger.lost if ledger is not None else {}).items():
             for gid in ids:
                 lost[gid] = reason
         held = holders.get(number, {})
@@ -71,7 +163,7 @@ def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
         pairs: Counter[str] = Counter()
         reasons: Counter[str] = Counter()
         unknown: list[int] = []
-        for gid in range(ledger.total):
+        for gid in range(total):
             owners = held.get(gid, [])
             if len(owners) == 1:
                 once += 1
@@ -85,9 +177,8 @@ def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
                 unknown.append(gid)
             if owners and gid in lost:
                 both += 1
-        beyond = [g for g in held if g >= ledger.total]
         record: dict[str, Any] = {
-            "glyphs": ledger.total,
+            "glyphs": total,
             "once": once,
             "twice": twice,
             "left_out": left,
@@ -95,24 +186,16 @@ def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
             "pairs": dict(pairs),
             "unknown": len(unknown),
             "both": both,
-            "out_of_range": len(beyond),
+            "out_of_range": len([g for g in held if g >= total]),
+            "missing_record": ledger is None,
+            "plain": counted[number],
+            "miscount": ledger is not None and ledger.total != total,
         }
         if unknown:
-            blocks, _ = raw_glyphs(doc[number])
-            where: dict[int, tuple[str, tuple[float, ...]]] = {}
-            wanted = set(unknown)
-            for block in blocks:
-                if block.get("type") != 0:
-                    continue
-                for line in block["lines"]:
-                    for span in line["spans"]:
-                        for ch in span["chars"]:
-                            if ch.get("gid", -1) in wanted:
-                                where[ch["gid"]] = (ch["c"], tuple(ch["bbox"]))
             listed = []
             causes: Counter[str] = Counter()
             for gid in unknown:
-                char, box = where.get(gid, ("?", (0.0, 0.0, 0.0, 0.0)))
+                char, box = found[number][gid]
                 inside = [
                     k
                     for k, b in boxes.get(number, ())
@@ -125,10 +208,33 @@ def check(path: str, pages: list[int] | None = None) -> dict[str, Any]:
                     listed.append([gid, char, [round(v, 1) for v in box], cause])
             record["unknown_by_cause"] = dict(causes)
             record["unknown_listed"] = listed
-        pages[str(number)] = record
+        pages_out[str(number)] = record
+    gaps: list[dict[str, Any]] = []
+    for element in result.elements:
+        if element.page not in found:
+            continue
+        held = "".join(
+            found.get(page, {}).get(gid, ("", ()))[0]
+            for page, first, stop in element.owned_glyphs
+            for gid in range(first, stop)
+        )
+        have = _letters(held)  # as one string: a letter and its accent are one in NFKC
+        said = _said(element)
+        extra, absent = have - said, said - have
+        if extra or absent:
+            gaps.append(
+                {
+                    "element": element.id,
+                    "kind": kinds[element.id],
+                    "page": element.page,
+                    "held_not_said": "".join(sorted(extra.elements())),
+                    "said_not_held": "".join(sorted(absent.elements())),
+                }
+            )
     doc.close()
     return {
-        "pages": pages,
+        "pages": pages_out,
+        "gaps": gaps,
         "kept_pages": sorted(result.kept_pages),
         "page_count": result.page_count,
     }
@@ -143,7 +249,9 @@ def run(args: argparse.Namespace) -> int:
     names = {label(p): p for p in pdfs}
     print(f"{len(names)} PDFs -> {out}", flush=True)
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        futures = {pool.submit(check, str(p)): name for name, p in names.items()}
+        futures = {
+            pool.submit(check, str(p), None, args.switches): name for name, p in names.items()
+        }
         for done in as_completed(futures):
             name = futures[done]
             try:
@@ -162,29 +270,46 @@ def report(args: argparse.Namespace) -> int:
     reasons: Counter[str] = Counter()
     pairs: Counter[str] = Counter()
     causes: Counter[str] = Counter()
+    gap_kinds: Counter[str] = Counter()
+    failing: list[str] = []
     rows = []
     for path in sorted(Path(args.out).glob("*.json")):
         data = json.loads(path.read_text())
         if "pages" not in data:
             rows.append((path.stem, None, data.get("error") or data.get("crash")))
+            if "crash" in data:  # a refusal (`error`) is an answer; a crash is a finding
+                failing.append(f"{path.stem}: {data['crash']}")
             continue
         mine: Counter[str] = Counter()
-        for page in data["pages"].values():
+        for number, page in data["pages"].items():
             for key in ("glyphs", "once", "twice", "left_out", "unknown", "both", "out_of_range"):
                 mine[key] += page[key]
+            for key in ("missing_record", "miscount"):
+                if page[key]:
+                    mine[key] += 1
+                    failing.append(f"{path.stem} page {number}: {key}")
             reasons.update(page["reasons"])
             pairs.update(page["pairs"])
             causes.update(page.get("unknown_by_cause", {}))
+        for gap in data["gaps"]:
+            mine["gaps"] += 1
+            gap_kinds[gap["kind"]] += 1
+            failing.append(
+                f"{path.stem} {gap['element']} {gap['kind']}: holds not says "
+                f"{gap['held_not_said'][:30]!r}, says not holds {gap['said_not_held'][:30]!r}"
+            )
         total.update(mine)
         rows.append((path.stem, mine, None))
-    print(f"{'file':60} {'glyphs':>8} {'once':>8} {'twice':>6} {'left':>7} {'unknown':>7}")
+    print(
+        f"{'file':60} {'glyphs':>8} {'once':>8} {'twice':>6} {'left':>7} {'unknown':>7} {'gaps':>5}"
+    )
     for name, mine, note in rows:
         if mine is None:
             print(f"{name[:60]:60} ({note})")
         else:
             print(
                 f"{name[-60:]:60} {mine['glyphs']:>8} {mine['once']:>8} {mine['twice']:>6} "
-                f"{mine['left_out']:>7} {mine['unknown']:>7}"
+                f"{mine['left_out']:>7} {mine['unknown']:>7} {mine['gaps']:>5}"
             )
     n = max(1, total["glyphs"])
     print(
@@ -195,10 +320,20 @@ def report(args: argparse.Namespace) -> int:
         f"({100 * total['unknown'] / n:.2f}%); held and left out {total['both']}; "
         f"ids beyond the page's count {total['out_of_range']}"
     )
+    print(
+        f"pages with text and no record {total['missing_record']}; "
+        f"pages whose count is not the record's {total['miscount']}; "
+        f"elements whose glyphs are not their characters {total['gaps']}"
+    )
     print("left out by reason:", dict(reasons.most_common()))
     print("held twice by elements:", dict(pairs.most_common()))
     print("unknown by cause:", dict(causes.most_common()))
-    return 1 if total["unknown"] or total["out_of_range"] else 0
+    print("gaps by kind:", dict(gap_kinds.most_common()))
+    for line in failing[: args.show]:
+        print("  ", line)
+    if len(failing) > args.show:
+        print(f"   ... and {len(failing) - args.show} more")
+    return 1 if failing or total["unknown"] or total["out_of_range"] else 0
 
 
 def main() -> int:
@@ -209,9 +344,11 @@ def main() -> int:
     one.add_argument("--extra", action="append", help="another directory of PDFs")
     one.add_argument("--jobs", type=int, default=2)
     one.add_argument("--extra-only", action="store_true", help="only the --extra directories")
+    one.add_argument("--switches", action="store_true", help="with the six layout switches on")
     one.set_defaults(run=run)
     rep = sub.add_parser("report")
     rep.add_argument("out")
+    rep.add_argument("--show", type=int, default=40, help="failing lines printed, at most")
     rep.set_defaults(run=report)
     args = parser.parse_args()
     return args.run(args)
