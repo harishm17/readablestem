@@ -242,6 +242,19 @@ def test_sample_latex_converts_to_valid_mathml(row):
 
 
 @pytest.mark.parametrize(
+    "latex",
+    [
+        r"\left\{ \begin{array}{l}x\\y\end{array}\right.",  # the braced system the prompts ask for
+        r"\left. x^2 \right|_0^1",  # an evaluation bar
+        r"\left( x \right.",
+    ],
+)
+def test_a_null_delimiter_is_not_an_empty_token(latex):
+    """`\\left.` and `\\right.` are written as an empty fence on purpose: it draws nothing."""
+    assert all(c.passed for c in check_mathml(safe_latex_to_mathml(latex)))
+
+
+@pytest.mark.parametrize(
     ("latex", "text"),
     [
         (r"\text{25\% efficient}", "25%\xa0efficient"),

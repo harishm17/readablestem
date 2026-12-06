@@ -747,8 +747,12 @@ def _is_arrow(elem: ET.Element) -> bool:
 def _is_empty_token(elem: ET.Element, name: str) -> bool:
     """An identifier, number or operator that holds nothing: what a command the converter did
     not take leaves behind (`\\operatorname` with an argument it could not read was an empty
-    `mo` and the argument as letters). `mtext` may hold a space, so it is not checked."""
-    return name in {"mi", "mn", "mo"} and not len(elem) and not (elem.text or "").strip()
+    `mo` and the argument as letters). `mtext` may hold a space, so it is not checked. A fence
+    or stretchy `mo` is empty on purpose: it is the null delimiter of `\\left.` and `\\right.`
+    (`\\left\\{ ... \\right.`, the braced system the prompts ask for), which draws nothing."""
+    if name not in {"mi", "mn", "mo"} or len(elem) or (elem.text or "").strip():
+        return False
+    return not (name == "mo" and "true" in (elem.get("fence"), elem.get("stretchy")))
 
 
 def _is_leftover(elem: ET.Element, name: str) -> bool:
