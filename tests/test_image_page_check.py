@@ -116,15 +116,16 @@ def built(verdict: image_page_check.Verdict | None, accept: bool, confidence: st
 AGREED = image_page_check.Verdict(agree=True, confidence="high")
 
 
-def test_nothing_else_is_accepted():
+def test_a_second_reading_that_differs_is_a_decision_and_the_readers_confidence_is_not():
     unsure = image_page_check.Verdict(agree=True, confidence="medium")
     differs = image_page_check.Verdict(agree=False, confidence="high")
-    assert built(unsure, accept=True).review == "required"
     differs_fix = built(differs, accept=True)
     assert differs_fix.review == "required"
     assert "second_reading_differs" in {c.code for c in differs_fix.failed_checks}
-    assert built(AGREED, accept=True, confidence="low").review == "required"
-    assert built(None, accept=True).review == "required"
+    # a medium or low reading with nothing against it is a note: the line is not a reason
+    assert built(unsure, accept=True).review == "optional"
+    assert built(AGREED, accept=True, confidence="low").review == "optional"
+    assert built(None, accept=True).review == "optional"
 
 
 def test_a_block_with_an_illegible_marker_is_never_accepted():

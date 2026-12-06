@@ -1632,9 +1632,7 @@ def cell_region(
 def table_still_open(failed: list[Check]) -> bool:
     """After a table edit: does a required-tier check still fail (anything but the table
     step's notes)? Then the decision stays open (`apply_review`)."""
-    from readablestem.pipeline import table_step
-
-    return any(c.code not in table_step.NOTE_CODES for c in failed)
+    return any(triage.asks_check(Kind.TABLE, c) for c in failed)
 
 
 def table_checks(grid: TableGrid, element: Element | None, fix: Fix | None = None) -> list[Check]:

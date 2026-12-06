@@ -238,7 +238,8 @@ def test_no_escalation_when_the_fallback_already_was_the_main_model():
     )
     fix = run(client, equation_element(display="inline"))
     assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.status == Status.NEEDS_REVIEW
+    # the main model's own confidence (0.6) is not a reason: it read a valid reading
+    assert fix.status == Status.ACCEPTED
 
 
 @pytest.mark.parametrize("outcome", ["api_error", "timeout"])
@@ -299,10 +300,16 @@ def test_not_an_equation_abstains():
     assert fix.equation is None and fix.confidence == pytest.approx(0.9)
 
 
-def test_low_confidence_abstains_without_a_proposal():
+def test_a_valid_reading_is_delivered_whatever_the_model_says_of_itself():
     fix = run(by_model(main=out(confidence=0.2)))
+    assert fix.status == Status.ACCEPTED and fix.reason is None
+    assert fix.equation is not None and fix.confidence == pytest.approx(0.2)
+
+
+def test_an_empty_answer_below_the_abstain_line_has_nothing_to_deliver():
+    fix = run(by_model(main=out(latex="", confidence=0.2)))
     assert fix.status == Status.ABSTAINED and fix.reason == "low_confidence"
-    assert fix.equation is None and fix.confidence == pytest.approx(0.2)
+    assert fix.equation is None
 
 
 @pytest.mark.parametrize(
@@ -324,9 +331,9 @@ def test_invalid_latex_fails(latex, code):
     assert fix.equation is None
 
 
-def test_mid_confidence_needs_review_with_proposal():
+def test_a_middling_main_model_reading_with_no_failed_check_is_accepted():
     fix = run(by_model(main=out(confidence=0.7)))
-    assert fix.status == Status.NEEDS_REVIEW and fix.reason is None
+    assert fix.status == Status.ACCEPTED and fix.review == "none"
     assert fix.equation is not None and fix.confidence == pytest.approx(0.7)
 
 

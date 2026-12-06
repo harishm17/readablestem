@@ -82,13 +82,13 @@ def test_a_block_with_nothing_in_it_is_dropped_and_a_page_of_them_is_nothing():
 # ------------------------------------------------------------------------- equations
 
 
-def test_an_equation_without_a_usable_box_is_the_page_readers_proposal_and_a_decision():
+def test_an_equation_without_a_usable_box_is_the_page_readers_proposal_accepted_with_notes():
     built = build(block("equation", latex="E = mc^2", x0=500, x1=500))
     [equation] = by_kind(built, Kind.EQUATION)
     assert image_page.NO_BOX_REASON in equation.reasons and equation.bbox == BOX
     assert equation.page_status is None
     fix = built.fixes[equation.id]
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
+    assert (fix.status, fix.review) == (Status.ACCEPTED, "optional")
     assert fix.equation is not None and fix.equation.latex == "E = mc^2"
     assert {"no_text_layer", "single_reading_no_box"} <= {c.code for c in fix.failed_checks}
 
@@ -209,17 +209,19 @@ def stepped(status: Status, reason: str | None = None) -> tuple[Element, Fix]:
 
 
 @pytest.mark.parametrize(
-    ("status", "reason"),
+    ("status", "reason", "tier"),
     [
-        (Status.ABSTAINED, "not_equation"),
-        (Status.ABSTAINED, "low_confidence"),
-        (Status.FAILED, "model_refused"),
+        # the crop reader answered and disagrees with the page reader: two readers, a decision
+        (Status.ABSTAINED, "not_equation", (Status.NEEDS_REVIEW, "required")),
+        (Status.ABSTAINED, "low_confidence", (Status.NEEDS_REVIEW, "required")),
+        # the crop could not be read at all: the page reader's reading stands, with its notes
+        (Status.FAILED, "model_refused", (Status.ACCEPTED, "optional")),
     ],
 )
-def test_a_crop_that_could_not_be_read_keeps_the_page_readers_reading_as_a_decision(status, reason):
+def test_a_crop_that_could_not_be_read_keeps_the_page_readers_reading(status, reason, tier):
     equation, fix = stepped(status, reason)
     rescued = image_page.rescued(fix, equation)
-    assert (rescued.status, rescued.review) == (Status.NEEDS_REVIEW, "required")
+    assert (rescued.status, rescued.review) == tier
     assert rescued.reason is None and rescued.equation is not None
     assert rescued.equation.latex == "v = \\frac{d}{t}" and "<math" in rescued.equation.mathml
     assert {"no_text_layer", "single_reading_crop_failed"} <= {

@@ -10,7 +10,8 @@ of model, so they tend to misread the same symbol the same way. With
   fix, `second_reader_agrees`, that the person is not shown. Nothing else changes: two readers
   of the same ink can be wrong the same way (docs/eval-handwriting.md), so agreement does not
   accept the item;
-- they differ: the note `second_reader_differs`, and where the difference is a few symbols,
+- they differ: the check `second_reader_differs`, which asks (two readers; it makes the fix a
+  decision), and where the difference is a few symbols,
   `Element.alternatives` (`reading_alternatives.from_reading`): each differing stretch of the
   page's reading with the other reading's LaTeX as a choice, only choices that convert, at most
   `MAX_DOUBTS_PER_READING` stretches of `MAX_OPTIONS_PER_DOUBT` options. The review card shows
@@ -42,6 +43,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from readablestem.config import ConfigError, Settings
+from readablestem.core import triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
@@ -167,6 +169,7 @@ def _check(fix: Fix, name: str, code: str, *, passed: bool = False) -> None:
     """Put the note on the fix (one per name: a rerun replaces it)."""
     kept = [c for c in fix.checks if c.name != name]
     fix.checks = [*kept, Check(name=name, passed=passed, severity="warning", code=code)]
+    triage.ask_if_checked(fix)  # two readers that differ are a reason (`core.triage.REASONS`)
 
 
 def reconcile(

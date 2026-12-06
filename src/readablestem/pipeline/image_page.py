@@ -5,7 +5,8 @@ Until this module such a page was kept as its image, marked "Not converted". Wit
 `FEATURE_IMAGE_PAGES` on, one vision call per page reads it into structured blocks, and
 `build` turns the blocks into the same elements and fixes a typed page produces, with one
 difference that decides everything else: there is no text layer, so nothing can confirm what
-the model wrote, and every converted block is a review item.
+the model wrote. A converted block is a decision only for a reason that was checked (the closed
+list `core.triage.REASONS`): the reader's confidence is not one for words, maths or a table.
 
 What the model gives (`ImagePageOutput`): blocks in reading order, each a heading (with a
 level), a paragraph or list item (a list of text runs and inline-maths runs), a display
@@ -17,25 +18,28 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
 
 - A display equation is an equation element with the picture-of-an-equation reason, no text
   and the page reader's LaTeX as `Element.page_latex`. The equation step then reads the crop
-  of its box like any other equation: the standing failed check `equation.no_text_layer` makes
-  it a required decision, and the comparison with the page reader's reading (ADR 0006's
-  `equation_step._compare_readings`) lifts the confidence on agreement and asks the main model
-  once on disagreement. Without a usable box the page reader's own reading is the proposal,
-  required, with no second reading.
+  of its box like any other equation: the standing note `equation.no_text_layer` asks nobody, and
+  the comparison with the page reader's reading (ADR 0006's `equation_step._compare_readings`)
+  lifts the confidence on agreement and asks the main model once on disagreement; a reading that
+  fails a check on the list (a differing second reading, a stroke check of handwriting) is a
+  required decision. Without a usable box the page reader's own reading is the proposal,
+  accepted with its notes (no second reading was possible).
 - A table's grid goes through the table step's grid constructor and structure checks; the fix
-  is always required (`table.no_text_layer`). A grid that is not a grid is kept as the
-  table's image (FAILED `invalid_table`), required, as it is today.
+  is required when one of them asks. A grid that is not a grid is kept as the table's image
+  (FAILED `invalid_table`), required, as it is today.
 - A heading is a heading element carrying the page reader's level as its evidence
-  (`layout.REASON_IMAGE_HEADING`), so the heading step repairs the outline and groups
-  repeated labels; `tier_headings` then applies the image page tier to its fix.
-- A paragraph or list item is an element with a fix of kind PARAGRAPH: optional at `high`
-  confidence with nothing illegible, required otherwise (`medium`, `low`, an `[illegible]`
-  marker, an inline formula that did not validate). An inline formula is an inline equation
+  (`layout.REASON_IMAGE_HEADING`), so the heading step repairs the outline;
+  `tier_headings` then applies the image page tier to its fix.
+- A paragraph or list item is an element with a fix of kind PARAGRAPH: optional, with the
+  reader's confidence as a note; required for an `[illegible]` marker or an inline formula that
+  did not validate. An inline formula is an inline equation
   element validated through the same LaTeX and MathML checks and accepted without a
   decision of its own: it belongs to its paragraph's item. A formula that does not validate
   stays in the text as its LaTeX in square brackets.
 - A figure is a figure element with the model's description as alt text (optional note at
-  `high`, required otherwise; an alt text that fails an error-level check is required).
+  `high`, required otherwise: a picture's description cannot be held against the file, so the
+  reader's confidence stays a reason for it; an alt text that fails an error-level check is
+  required).
 
 - Ink the blocks leave out (`image_page_omission`): the page picture is compared with the
   regions the blocks' boxes cover, and a stretch of ink no block is near becomes a figure
@@ -802,11 +806,13 @@ def _runs_text(
 
 
 def _tier_checks(
-    confidence: Confidence, illegible: int, invalid_inline: int = 0
+    kind: Kind, confidence: Confidence, illegible: int, invalid_inline: int = 0
 ) -> tuple[list[Check], bool]:
-    """The checks that say why a prose-like block has its tier, and whether it is required.
-    The first (`no_text_layer`) is on every block: nothing can confirm a reading made from an
-    image, so every one is at least a note."""
+    """The checks that say why a block has its tier, and whether it is required: whether any
+    of them asks (`core.triage.REASONS`). The first (`no_text_layer`) is on every block: nothing
+    can confirm a reading made from an image, so every one is at least a note. The reader's
+    confidence asks only for a picture (a figure); for words, maths and tables it is a note, and
+    an `[illegible]` marker or an inline formula that did not validate asks."""
     checks = [
         Check(name="image_page.no_text_layer", passed=False, severity="warning", code="image_page")
     ]
@@ -832,7 +838,7 @@ def _tier_checks(
                 code="inline_math_invalid",
             )
         )
-    return checks, confidence != "high" or bool(illegible) or bool(invalid_inline)
+    return checks, any(triage.asks_check(kind, c) for c in checks)
 
 
 AGREED_CONFIDENCE = 0.85
@@ -846,7 +852,7 @@ def _prose_fix(
     verdict: second.Verdict | None = None,
     accept_agreed: bool = False,
 ) -> Fix:
-    checks, required = _tier_checks(block.confidence, illegible, invalid_inline)
+    checks, required = _tier_checks(Kind.PARAGRAPH, block.confidence, illegible, invalid_inline)
     confidence = CONFIDENCE_VALUE[block.confidence]
     if verdict is not None:
         agreed = verdict.agree
@@ -860,6 +866,7 @@ def _prose_fix(
         checks.append(
             Check(name="image_page.second_reading", passed=agreed, severity="warning", code=code)
         )
+        required = required or triage.asks_check(Kind.PARAGRAPH, checks[-1])
         # The one place a second reading lifts a block out of the decisions: the page reader
         # called it `medium` (not `low`, not illegible, every formula valid), the line read
         # alone said the same and was sure of every symbol, and the owner turned this on.
@@ -1000,7 +1007,7 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
         fix = Fix(
             element_id=element_id,
             kind=Kind.EQUATION,
-            status=Status.NEEDS_REVIEW,
+            status=Status.ACCEPTED,
             confidence=min(CONFIDENCE_VALUE[block.confidence], 0.6),
             equation=EquationFix(
                 latex=latex,
@@ -1025,7 +1032,7 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
                     code="single_reading_no_box",
                 ),
             ],
-            review="required",
+            review="optional",
         )
     else:
         fix = Fix(
@@ -1113,14 +1120,15 @@ def _add_table(block: Block, builder: _Builder) -> None:
                 code="read_low" if block.confidence == "low" else "read_medium",
             )
         )
+    required = any(triage.asks_check(Kind.TABLE, c) for c in checks)
     builder.fixes[element_id] = Fix(
         element_id=element_id,
         kind=Kind.TABLE,
-        status=Status.NEEDS_REVIEW,
+        status=Status.NEEDS_REVIEW if required else Status.ACCEPTED,
         confidence=CONFIDENCE_VALUE[block.confidence],
         table=TableFix(grid=grid),
         checks=checks,
-        review="required",
+        review="required" if required else "optional",
     )
 
 
@@ -1145,7 +1153,7 @@ def _add_figure(block: Block, builder: _Builder) -> None:
         )
     )
     checks = check_alt(alt, decorative=False, caption=caption)
-    tier, required = _tier_checks(block.confidence, illegible)
+    tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible)
     if has_errors(checks) or not alt:
         required = True
     builder.fixes[element_id] = Fix(
@@ -1346,9 +1354,8 @@ def build(
 
 def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
     """Apply the image page tier to the heading fixes of elements read from an image (in
-    place): never below an optional note; required when the page reader was not sure of the
-    block or the text carries an `[illegible]` marker. A heading the heading step already
-    asks about stays asked about."""
+    place): never below an optional note; required when the text carries an `[illegible]`
+    marker. The page reader's confidence is a note."""
     by_id = {e.id: e for e in elements}
     for fix in fixes:
         element = by_id.get(fix.element_id)
@@ -1356,7 +1363,7 @@ def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
             continue
         confidence: Confidence = element.image_confidence
         text = element.text or ""
-        checks, required = _tier_checks(confidence, count_illegible(text))
+        checks, required = _tier_checks(Kind.HEADING, confidence, count_illegible(text))
         fix.checks = [*fix.checks, *checks]
         if fix.status is Status.ACCEPTED and required:
             fix.status = Status.NEEDS_REVIEW
@@ -1387,11 +1394,15 @@ def rescued(fix: Fix, element: Element) -> Fix:
     if mathml is None or has_errors(checks):
         return fix
     speech, speech_check = equation_step._speech(mathml)
+    # A crop reader that answered "not an equation" or gave up disagrees with the page reader: two
+    # readers, so a decision. A crop that could not be read at all (an error, an invalid reading)
+    # is no disagreement: the page reader's reading stands, with its notes.
+    disagrees = fix.status is Status.ABSTAINED
     return fix.model_copy(
         update={
-            "status": Status.NEEDS_REVIEW,
+            "status": Status.NEEDS_REVIEW if disagrees else Status.ACCEPTED,
             "reason": None,
-            "review": "required",
+            "review": "required" if disagrees else "optional",
             "confidence": min(CONFIDENCE_VALUE.get(element.image_confidence or "low", 0.4), 0.6),
             "equation": EquationFix(
                 latex=element.page_latex,
@@ -1414,6 +1425,18 @@ def rescued(fix: Fix, element: Element) -> Fix:
                     passed=False,
                     severity="warning",
                     code="single_reading_crop_failed",
+                ),
+                *(
+                    [
+                        Check(
+                            name=equation_step.PAGE_READING,
+                            passed=False,
+                            severity="warning",
+                            code=equation_step.PAGE_READING_CODE,
+                        )
+                    ]
+                    if disagrees
+                    else []
                 ),
             ],
         }

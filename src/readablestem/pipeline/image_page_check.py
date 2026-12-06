@@ -11,13 +11,15 @@ This module cuts out each `medium` block that holds a formula, asks the model fo
 words and formulas, several lines to a request (`CROPS_PER_REQUEST`), and compares the answer
 with the page reading: the formulas by their symbols (`page_math.mathml_stream`, so notation such as
 `\\bar` and `\\overline` does not count as a difference) and the words by their letters. The
-verdict (`Verdict`) goes to `image_page.build`, which records it as a check on the block's fix
-and, only when `Settings.image_pages_accept_agreed` is on, lets a block whose two readings agree,
-each sure of itself, be an optional note instead of a required decision.
+verdict (`Verdict`) goes to `image_page.build`, which records it as a check on the block's fix.
+A reading that differs is a decision (two readers; `core.triage.REASONS`). The setting
+`Settings.image_pages_accept_agreed`, which let a block whose two readings agree be a note
+instead of a decision, has nothing left to lift since the page reader's confidence stopped being
+a reason: it is redundant, and off.
 
 Fail-safe: a refused, invalid or over-budget answer is no verdict and the block stays as the page
 reader left it. A second reading adds a cost (one request a few lines, `$0.015` a handwriting
-page) and never a decision.
+page).
 """
 
 from __future__ import annotations

@@ -363,7 +363,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
 GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.pipeline.equation_step": (
         "SKIP_ESCALATION_FROM",
-        "ACCEPT_SINGLE_READING",
         "PAGE_AGREE_CONFIDENCE",
         "FLAG_MAIN_DISAGREES",
         "SHORT_INLINE_CHARS",
@@ -372,7 +371,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "TEXT_LAYER_MIN_SYMBOLS",
         "TEXT_LAYER_MISMATCH_BELOW",
         "MEANING_MISMATCH_FACTOR",
-        "NOTE_CODES",
     ),
     "readablestem.pipeline.figure_step": (
         "TINY_FIGURE_MAX_SIDE_PT",
@@ -380,21 +378,18 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_OUTPUT_TOKENS",
         "LONG_MAX_OUTPUT_TOKENS",
         "MAX_LABEL_CHARS",
-        "NOTE_CODES",
     ),
     "readablestem.pipeline.table_step": (
         "BASE_OUTPUT_TOKENS",
         "OUTPUT_TOKENS_PER_SLOT",
         "MIN_OUTPUT_TOKENS",
         "MAX_OUTPUT_TOKENS",
-        "NOTE_CODES",
         "NUMERIC_SHARE",
         "CONTEXT_CHARS",
     ),
     "readablestem.pipeline.heading_step": (
         "ACCEPT_AT",
         "MIN_LETTERS",
-        "MIN_GROUP",
         "MIN_SENTENCE_WORDS",
     ),
     "readablestem.pipeline.run": ("CONTEXT_CHARS",),

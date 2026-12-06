@@ -61,10 +61,15 @@ the glyphs under the box. Primes, script l, bars, vector arrows, dots, acute and
 are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs a decision.
 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
-nothing can confirm the reading: it gets the failed check `equation.no_text_layer`, not
-a reason to ask the main model again, so a usable reading is NEEDS_REVIEW (review
-"required") however sure the model is. The model may still answer that the picture is not
-an equation (rule 2); the picture stays in the output, flagged.
+nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
+(`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
+the picture stays in the output, flagged.
+
+What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
+model's own confidence is not on it. A valid reading from the main model that fails no check on
+the list is accepted, whatever it said about itself; a cheap answer is read again by the main
+model when it is under the line, and when that second reading cannot be made the answer stands
+with the check `fallback_not_reread`, which asks.
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
@@ -72,12 +77,9 @@ Status rules, in order:
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
 4. LaTeX that fails an error-level check after escalation -> FAILED "invalid_latex";
-5. confidence < settings.abstain_confidence -> ABSTAINED "low_confidence";
-6. confidence >= settings.auto_accept_confidence and no failed check other than a note
-   (`NOTE_CODES`: a cosmetic style difference, no speech) -> ACCEPTED, review "none",
-   or "optional" with notes;
-7. otherwise NEEDS_REVIEW (review "required").
-Rules 1-5 are review "required" as well. Only ACCEPTED and NEEDS_REVIEW fixes carry a
+5. a failed check that asks (`triage.asks_check`) -> NEEDS_REVIEW (review "required");
+6. otherwise ACCEPTED, review "none", or "optional" with the notes that failed.
+Rules 1-4 are review "required" as well. Only ACCEPTED and NEEDS_REVIEW fixes carry a
 proposal (`Fix.equation`). BudgetExceeded propagates: the orchestrator decides what
 happens to the rest of the document.
 """
@@ -95,6 +97,7 @@ import defusedxml.ElementTree as DET
 from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import Settings
+from readablestem.core import triage
 from readablestem.core.mathchars import (
     ACCENT_CHARS,
     OVER_ACCENT,
@@ -166,13 +169,9 @@ FILE_PROMPT_NAME = "equation_file"
 # A cheap answer with passing checks and a confidence from here to the accept bar is not
 # asked again (`_needs_escalation`).
 SKIP_ESCALATION_FROM = 0.80
-# ... and is then accepted as it stands (review "optional", with the note `single_reading`)
-# instead of waiting for a decision. Without this the skip would turn every such answer into
-# a required decision, because the cheap model's 0.80 is below the accept bar: on the
-# development set (Claude, 2026-10-14) 8 of 8 second readings in the band gave the same
-# MathML, and a decision costs a person more than the call it replaces. Set False to keep the
-# status rules as they were (the answer then needs a decision).
-ACCEPT_SINGLE_READING = True
+# ... and is then accepted as it stands (review "optional", with the note `single_reading`):
+# on the development set (Claude, 2026-10-14) 8 of 8 second readings in the band gave the same
+# MathML, and a decision costs a person more than the call it replaces.
 # The page math pass's second reading (ADR 0006; `Element.page_latex`). Agreement of the crop's
 # reading with it lifts a usable answer whose checks all pass to this confidence, so a cheap
 # answer that two independent readings share is not asked of the main model again; a
@@ -569,9 +568,8 @@ def _mathml_symbols(mathml: str) -> Counter[str]:
 # abstain bar (two factors would, and the proposal would be lost). A cosmetic difference
 # changes nothing.
 MEANING_MISMATCH_FACTOR = 0.6
-# Failed checks that are only notes: the fix is still ACCEPTED (review="optional").
-# A cosmetic style difference, and a reading aid for the review screen that could not
-# be made (the MathML in the output is unaffected).
+# A reading aid for the review screen that could not be made (the MathML in the output is
+# unaffected) is a note (`core.triage.REASONS` holds the closed list of what asks).
 SPEECH_CODES = frozenset({"speech_failed", "speech_empty"})
 # The cheap answer was not read a second time (see `SKIP_ESCALATION_FROM`): a note only.
 SINGLE_READING_CODE = "single_reading"
@@ -581,15 +579,6 @@ SINGLE_READING_CODE = "single_reading"
 # note, when one was owed (`_needs_escalation`) it is a decision.
 FALLBACK_NOTE_CODE = "fallback_answer"
 FALLBACK_DECISION_CODE = "fallback_not_reread"
-NOTE_CODES = frozenset(
-    {
-        "style_cosmetic",
-        SINGLE_READING_CODE,
-        FALLBACK_NOTE_CODE,
-        *SPEECH_CODES,
-        *glyph_reconcile.CODES,
-    }
-)
 # A picture of an equation: no text layer to check the reading against, so a person decides.
 NO_TEXT_LAYER_CODE = "no_text_layer"
 # A reading that was held against nothing: the region has no characters, none of them can be
@@ -1556,7 +1545,7 @@ def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
 def _lift(candidate: _Candidate) -> None:
     """Two readings agree: raise the confidence to `PAGE_AGREE_CONFIDENCE`, unless a check
     other than a note failed (agreement never overrides the text-layer checks)."""
-    failed = [c for c in candidate.checks if not c.passed and c.code not in NOTE_CODES]
+    failed = [c for c in candidate.checks if triage.asks_check(Kind.EQUATION, c)]
     if (
         candidate.confidence is not None
         and candidate.usable
@@ -1728,16 +1717,12 @@ def _fix(
         return make(Status.ABSTAINED, "low_confidence")
     if not candidate.valid:
         return make(Status.FAILED, "invalid_latex")
-    if confidence < settings.abstain_confidence:
-        return make(Status.ABSTAINED, "low_confidence")
     failed = [c for c in candidate.checks if not c.passed]
-    single = ACCEPT_SINGLE_READING and any(c.code == SINGLE_READING_CODE for c in failed)
-    bar = SKIP_ESCALATION_FROM if single else _accept_at(candidate, settings)
-    if confidence >= bar and all(c.code in NOTE_CODES for c in failed):
-        # Notes only (a cosmetic style difference, no speech text): accepted, listed as
-        # optional items on the review screen.
-        return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
-    return make(Status.NEEDS_REVIEW, proposal=True)
+    if any(triage.asks_check(Kind.EQUATION, c) for c in failed):
+        return make(Status.NEEDS_REVIEW, proposal=True)
+    # Notes only, or none: accepted, the notes listed as optional items on the review screen. The
+    # model's confidence is not asked about here: it decided whether to read the answer again.
+    return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
 
 
 def transcribe(
@@ -1845,11 +1830,22 @@ def transcribe(
         reread = attempt(settings.main_model, escalation=True, cheap=first)
         calls += reread.calls
         candidate = _prefer(reread, candidate)
+    if reread is not None and candidate is first:
+        # The second reading the cheap answer was owed could not be made (the main model gave
+        # nothing usable): the cheap answer stands, and a person is asked about it.
+        candidate.checks.append(
+            Check(
+                name="equation.fallback_reading",
+                passed=False,
+                severity="warning",
+                code=FALLBACK_DECISION_CODE,
+            )
+        )
     answered_cheaply = not first.calls or first.calls[-1].model != settings.main_model
     skipped = cheap_start and reread is None and answered_cheaply and _band_only(first, settings)
     if skipped:
         # The note rides on the answer that stands, so the review screen can say it was
-        # read once; with ACCEPT_SINGLE_READING it never makes the fix wait (`_fix`).
+        # read once; it never makes the fix wait (a note on the closed list).
         candidate.checks.append(
             Check(
                 name="equation.single_reading",

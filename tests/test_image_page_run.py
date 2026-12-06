@@ -115,23 +115,25 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     assert (sure.status, sure.review) == (Status.ACCEPTED, "optional")
     assert (unsure.status, unsure.review) == (Status.NEEDS_REVIEW, "required")
     [table] = [e for e in result.elements if e.kind is Kind.TABLE]
+    # nothing the table's checks object to: a note (a picture of a table has no text layer)
     assert (by_reason[table.id].status, by_reason[table.id].review) == (
-        Status.NEEDS_REVIEW,
-        "required",
+        Status.ACCEPTED,
+        "optional",
     )
     figure = [e for e in result.elements if e.kind is Kind.FIGURE][1]
     assert by_reason[figure.id].review == "optional"
-    # What a person must decide: the equation, the unsure paragraph and the table.
-    assert result.stats.required_decisions == 3
-    assert result.stats.by_review["required"] == 3
-    # Every counter says the same three. The command's summary, the eval's review load and
+    # What a person must decide: the paragraph with an [illegible] marker. The equation read
+    # from its crop and the table fail no check on the list, so they are notes.
+    assert result.stats.required_decisions == 1
+    assert result.stats.by_review["required"] == 1
+    # Every counter says the same one. The command's summary, the eval's review load and
     # the weekly report once left out a page's paragraphs, which the review screen counts.
     load = triage.review_load(result.fixes)
-    assert load.required_decisions == triage.required_decisions(result.fixes) == 3
+    assert load.required_decisions == triage.required_decisions(result.fixes) == 1
     assert load.required_by_kind["paragraph"] == 1
     counts = {(kind, "decisions:required"): n for kind, n in load.required_by_kind.items()}
     weekly = render_report(counts | {("job", "pages"): 1}, since=DAY, until=DAY)
-    assert "3 (3.00 per page)" in weekly
+    assert "1 (1.00 per page)" in weekly
 
 
 def test_the_output_page_has_the_notice_and_the_original_page_to_open():

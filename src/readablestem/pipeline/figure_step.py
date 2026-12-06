@@ -51,7 +51,7 @@ Status rules, in order:
    asks the model to abstain this way when it cannot read the figure);
 3. non-decorative alt text failing an error-level check -> FAILED "invalid_alt";
 4. ACCEPTED when confidence clears the bar and no check failed other than a note
-   (`NOTE_CODES`: alt text a little long, a redundant "image of"); the bar is
+   (`core.triage.REASONS`: alt text a little long, a redundant "image of"); the bar is
    settings.auto_accept_confidence, raised to DECORATIVE_ACCEPT_CONFIDENCE for
    decorative figures, because marking a figure decorative hides it from screen-reader
    users entirely. Review "optional" with notes, else "none";
@@ -92,6 +92,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import Settings
+from readablestem.core import triage
 from readablestem.core.types import (
     Check,
     Element,
@@ -143,23 +144,12 @@ MAX_LABEL_CHARS = 600
 INFORMATIVE_FIGURE_TYPES = frozenset({"chart", "diagram", "table_image"})
 # Figure types that need a long description (the notice `long_description_missing`).
 COMPLEX_FIGURE_TYPES = frozenset({"chart", "diagram"})
-# Failed warning checks that do not change what the description says: the fix is still
-# ACCEPTED (review "optional"). A caption copy is not one: it describes nothing. The
-# second automated check's flag is one by policy: an optional tier only, never required
-# in this version (its thresholds are not calibrated on human labels yet). A long
-# description the model was unsure of is one, and so is a data table with values read
-# from the image (`values_from_image`): it is not in the student file until a reviewer
-# adds it, so it changes nothing a student reads.
-NOTE_CODES = frozenset(
-    {
-        "too_long",
-        "redundant_prefix",
-        "second_check_mismatch",
-        "long_description_unsure",
-        "values_from_image",
-        "fallback_answer",
-    }
-)
+# Which failed warning checks do not change what the description says (the fix is still
+# ACCEPTED, review "optional") is the closed list `core.triage.REASONS`: a long alt text, a
+# redundant "image of", the second automated check's flag (an optional tier only, its thresholds
+# are not calibrated on human labels yet), a long description the model was unsure of, and a data
+# table with values read from the image (it is not in the student file until a reviewer adds it).
+# A caption copy is not a note: it describes nothing.
 
 
 class FigureOutput(BaseModel):
@@ -445,7 +435,7 @@ def _fix(
             Status.FAILED, "invalid_alt"
         )
     failed = [c for c in candidate.checks if not c.passed]
-    notes_only = all(c.severity == "warning" and c.code in NOTE_CODES for c in failed)
+    notes_only = not any(triage.asks_check(Kind.FIGURE, c) for c in failed)
     if output.confidence >= _accept_bar(candidate, settings) and notes_only:
         return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
     return make(Status.NEEDS_REVIEW, proposal=True)

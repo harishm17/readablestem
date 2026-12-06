@@ -115,7 +115,7 @@ Status rules, in order:
    grid) -> the local grid with the header rows it found itself, NEEDS_REVIEW (check `table.source`,
    code `local_grid`); without a local grid FAILED "model_<outcome>" or "invalid_table";
 4. every check passed -> ACCEPTED, review "none";
-5. only notes failed (`NOTE_CODES`: spacing, a cosmetic maths style, row headers
+5. only notes failed (`core.triage.REASONS`: spacing, a cosmetic maths style, row headers
    dropped) -> ACCEPTED, review "optional";
 6. otherwise (a failed bijection, grid agreement, maths or header check, after
    escalation) -> NEEDS_REVIEW with the proposal (review "required").
@@ -135,6 +135,7 @@ import defusedxml.ElementTree as DET
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from readablestem.config import Settings
+from readablestem.core import triage
 from readablestem.core.images import png_size
 from readablestem.core.types import (
     MAX_TABLE_CELLS,
@@ -201,12 +202,10 @@ BASE_OUTPUT_TOKENS = 2048
 OUTPUT_TOKENS_PER_SLOT = 40
 MIN_OUTPUT_TOKENS = 4096
 MAX_OUTPUT_TOKENS = 16384
-# Failed checks that are only notes: the fix is still ACCEPTED (review "optional").
 # Passed check: the table's maths cells were held against nothing (`_math_not_compared`).
+# Which failed checks are only notes (the fix is still ACCEPTED, review "optional") is the closed
+# list `core.triage.REASONS`: spacing, a cosmetic maths style, row headers dropped.
 MATH_NOT_COMPARED = "table.math_not_compared"
-NOTE_CODES = frozenset(
-    {"whitespace_differs", "style_cosmetic", "row_headers_dropped", "written_as_text"}
-)
 # Failed checks a second reading cannot change: they never escalate.
 NO_ESCALATION_CODES = frozenset(
     {"whitespace_differs", "no_pdf_text", "row_headers_dropped", "text_at_edge"}
@@ -1205,7 +1204,7 @@ class _Candidate:
         check other than a note."""
         if not (self.usable and self.data):
             return True
-        return any(not c.passed and c.code not in NOTE_CODES for c in self.checks)
+        return any(triage.asks_check(Kind.TABLE, c) for c in self.checks)
 
 
 def _without_row(grid: TableGrid, row: int) -> TableGrid | None:
@@ -1377,7 +1376,7 @@ def _fix(element: Element, candidate: _Candidate, calls: list[ModelCall]) -> Fix
             return make(Status.FAILED, f"model_{outcome}", checks=[])
         return make(Status.FAILED, "invalid_table", checks=[])
     failed = [c for c in candidate.checks if not c.passed]
-    if all(c.code in NOTE_CODES for c in failed):
+    if not any(triage.asks_check(Kind.TABLE, c) for c in failed):
         review = "optional" if failed else "none"
         return make(Status.ACCEPTED, grid=candidate.grid, review=review)
     return make(Status.NEEDS_REVIEW, grid=candidate.grid)

@@ -158,7 +158,8 @@ def test_the_preview_has_the_notice_and_the_original_and_it_still_downloads(web)
 def test_every_decision_of_the_page_can_be_made_and_the_job_finishes(web):
     res = result(web)
     required = [f for f in res.fixes if f.review == "required" and f.pending]
-    assert {f.kind for f in required} == {Kind.PARAGRAPH, Kind.EQUATION, Kind.TABLE}
+    # the paragraph with an [illegible] marker; the equation and the table fail no check
+    assert {f.kind for f in required} == {Kind.PARAGRAPH}
     for fix in required:
         assert post(web, fix.element_id, action="accept").status_code in (200, 303), fix.kind
     after = result(web)

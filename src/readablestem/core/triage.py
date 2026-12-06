@@ -2,8 +2,8 @@
 
 The pipeline gives every fix a review tier (`Fix.review`, "meaning-level only" policy of
 2026-10-08): `required` items block "done" and are counted; `optional` items are
-accepted automatically and listed as notes; `none` items need nothing. Repeated headings
-with weak evidence share a `group_key` and make one decision together, so counting is in
+accepted automatically and listed as notes; `none` items need nothing. Fixes that share a
+`group_key` (a stored result's repeated headings) make one decision together, so counting is in
 *decisions* (units), not fixes.
 
 `review_load` also says what people have done since, per decision (`ReviewLoad.actions`):
@@ -25,8 +25,9 @@ says. The bands, highest risk first:
 2. what a student reads is or may be wrong (a failed check, a text doubt, an unproven
    decoration);
 3. order or structure of a page (no source raises it yet);
-4. the model's confidence stayed under the bar with no failed check;
-5. repeated headings and other weak structure.
+4. a picture the model was not sure of, with no failed check (the one place the model's
+   confidence still asks; for a formula, a table or a page's reading it is not a reason);
+5. weak structure (a stored result's repeated headings; nothing new is asked here).
 
 Everything here is content-free: the reason codes are check codes, `Fix.reason` codes or
 the fixed words below, so the web app, the ops aggregates and the eval can all use them.
@@ -40,6 +41,7 @@ from dataclasses import dataclass, field
 
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
+    Check,
     DocumentResult,
     Fix,
     Kind,
@@ -122,6 +124,252 @@ SOURCE_ROWS = (
     ),
 )
 SOURCES: dict[str, Source] = {row.name: row for row in SOURCE_ROWS}
+
+
+# --------------------------------------------------------------------------- reasons
+
+# The closed list of the reasons a fix can ask a person to decide, and the one function every
+# step asks (`asks`). A mark is for a reason that was checked: something the file says, a second
+# reader who disagrees, a fact about the page that makes the crop unreliable, or nothing usable
+# made. A model's own confidence is a reason only for a picture (a description cannot be held
+# against the file), and only when the main model wrote it. Everything else is a note: it is
+# written on the fix and listed as optional, and asks nobody.
+FILE = "file"  # the reading was held against what the file itself says (text layer, source)
+READERS = "readers"  # two independent readers of the same thing disagree, or one is owed
+GEOMETRY = "geometry"  # a fact about the page that makes the crop or its ink unreliable
+NOTHING_MADE = "nothing_made"  # no usable reading: the original stays, the content is not read
+UNDER_LINE = "under_line"  # a picture's description, the main model's confidence under the bar
+SOURCE = "source"  # a LaTeX or Word source the reader could not read
+LAYOUT = "layout"  # layout doubts the words of a paragraph or list item
+UNPROVEN = "unproven"  # a figure called decorative that nothing proves is
+NOTE = "note"  # never asks
+
+CLASSES = (FILE, READERS, GEOMETRY, NOTHING_MADE, UNDER_LINE, SOURCE, LAYOUT, UNPROVEN, NOTE)
+
+
+@dataclass(frozen=True)
+class Reason:
+    """One row of the list: a code, the kinds of fix it can be on, and its class."""
+
+    code: str
+    kinds: frozenset[Kind]
+    cls: str
+
+    @property
+    def asks(self) -> bool:
+        return self.cls != NOTE
+
+
+_E = frozenset({Kind.EQUATION})
+_F = frozenset({Kind.FIGURE})
+_T = frozenset({Kind.TABLE})
+_H = frozenset({Kind.HEADING})
+_P = frozenset({Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING})
+_ALL = frozenset(Kind)
+
+
+def _rows(cls: str, kinds: frozenset[Kind], *codes: str) -> tuple[Reason, ...]:
+    return tuple(Reason(code, kinds, cls) for code in codes)
+
+
+REASONS: tuple[Reason, ...] = (
+    # --- equations: held against the text layer or the drawn marks of the file
+    *_rows(
+        FILE,
+        _E,
+        "symbol_mismatch",
+        "text_layer_mismatch",
+        "sign_mismatch",
+        "number_mismatch",
+        "case_mismatch",
+        "species_mismatch",
+        "accent_mismatch",
+        "mark_mismatch",
+        "box_ends",
+        "script_lost",
+        "script_added",
+        "script_moved",
+    ),
+    # --- equations: readers that disagree, or a second reading that was owed and not made
+    *_rows(
+        READERS,
+        _E,
+        "page_reading_mismatch",
+        "witness_mismatch",
+        "witness_extent_differs",
+        "witness_added",
+        "fallback_not_reread",
+        "second_reader_differs",
+    ),
+    *_rows(GEOMETRY, _E, "half_fraction"),
+    # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
+    # equation has no text layer to be held against (both were required, 2026-12-05 withdrawn).
+    *_rows(
+        NOTE,
+        _E,
+        "style_mismatch",
+        "style_cosmetic",
+        "glyph_style_mismatch",
+        "no_text_layer",
+        "single_reading",
+        "single_reading_no_box",
+        "single_reading_crop_failed",
+        "fallback_answer",
+        "speech_failed",
+        "speech_empty",
+        "glyph_reconciled",
+        "number_dropped",
+        "slash_kept",
+        "unit_dropped",
+        "second_reader_agrees",
+        "flag_policy",  # withdrawn: only stored results carry it
+        # passed checks that say a reading was held against nothing
+        "bold_letter",
+        "no_characters",
+        "no_usable_characters",
+        "unmapped_characters",
+    ),
+    # --- tables
+    *_rows(
+        FILE,
+        _T,
+        "symbol_mismatch",
+        "sign_mismatch",
+        "style_mismatch",
+        "cell_mismatch",
+        "row_mismatch",
+        "text_mismatch",
+        "text_at_edge",
+        "no_pdf_text",
+        "flattened_maths",
+        "local_grid",
+        "header_problem",
+        "no_headers",
+        "numbers_not_a_table",
+    ),
+    *_rows(READERS, _T, "grid_size_differs", "spans_differ", "differs_from_table_reading"),
+    *_rows(NOTHING_MADE, _T, "grid_invalid"),
+    *_rows(
+        NOTE,
+        _T,
+        "whitespace_differs",
+        "style_cosmetic",
+        "row_headers_dropped",
+        "written_as_text",
+        "no_text_layer",
+        "read_low",
+        "read_medium",
+    ),
+    # --- figures (pictures): the main model's confidence is a reason, nothing else about the
+    # model is
+    *_rows(UNDER_LINE, _F, "below_accept"),
+    *_rows(GEOMETRY, _F, "omitted_region"),
+    *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked"),
+    *_rows(UNPROVEN, _F, "decoration_unproven"),
+    *_rows(
+        NOTE,
+        _F,
+        "too_long",
+        "redundant_prefix",
+        "second_check_mismatch",
+        "long_description_unsure",
+        "values_from_image",
+        "fallback_answer",
+        "decoration_by_rule",
+        "image_page",
+    ),
+    # an image page's figure is a picture too: its reader's confidence stays a reason
+    *_rows(UNDER_LINE, _F, "read_low", "read_medium"),
+    *_rows(NOTHING_MADE, _F, "illegible"),
+    # --- headings: a heading is written as a heading either way; doubts are notes
+    *_rows(NOTHING_MADE, _H, "heading.empty_text"),
+    *_rows(UNDER_LINE, _H, "below_accept"),
+    *_rows(
+        NOTE,
+        _H,
+        "heading.weak_evidence",
+        "heading.all_caps",
+        "heading.very_short",
+        "heading.list_like",
+        "heading.sentence_like",
+        "heading.numbered_unconfirmed",
+        "heading.level_repaired",
+        "heading.repeated_label",
+    ),
+    # --- the words of a page read from its picture, and of layout's own doubts
+    *_rows(NOTHING_MADE, _P, "illegible", "inline_math_invalid"),
+    *_rows(
+        NOTE,
+        _P,
+        "image_page",
+        "read_low",
+        "read_medium",
+        "second_reading_agrees",
+        "second_reading_agrees_unsure",
+        "maths_checked",
+    ),
+    # a second reading of the block that differs: two readers (a setting that is off by default)
+    *_rows(READERS, _P, "second_reading_differs"),
+    *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels", "text.not_on_page"),
+    # --- nothing usable was made, whatever the kind (`Fix.reason` of a failed or abstained fix)
+    *_rows(
+        NOTHING_MADE,
+        _ALL,
+        "invalid_latex",
+        "invalid_alt",
+        "invalid_table",
+        "table_not_rebuilt",
+        "not_data_table",
+        "not_equation",
+        "low_confidence",  # an abstained answer with nothing in it
+        "crop_error",
+        "internal_error",
+    ),
+    *_rows(SOURCE, _ALL, "source_figure_missing", "unknown_command"),
+)
+_BY_KIND: dict[tuple[Kind, str], Reason] = {
+    (kind, row.code): row for row in REASONS for kind in row.kinds
+}
+# A `Fix.reason` that starts with one of these asks too: the model gave no usable answer, or the
+# job's money was gone before it was asked.
+NOTHING_MADE_PREFIXES = ("model_", "budget_")
+
+
+def reason_of(kind: Kind, code: str | None) -> Reason | None:
+    """The row of the list for a code on a kind of fix; None for a code nobody has classified."""
+    return _BY_KIND.get((kind, code)) if code else None
+
+
+def asks(kind: Kind, code: str | None) -> bool:
+    """Does this reason ask a person to decide, on this kind of fix? The one function every step
+    asks. A code the list does not hold asks: nobody checked what it means, and the test that
+    scrapes the pipeline's codes (`tests/test_web_review_messages.py`) fails until it is a row."""
+    if code and code.startswith(NOTHING_MADE_PREFIXES):
+        return True
+    row = reason_of(kind, code)
+    return True if row is None else row.asks
+
+
+def asks_check(kind: Kind, check: Check) -> bool:
+    """Does this check, as it stands on a fix, ask a person to decide? A check that passed does
+    not; an error-level check (the output would be unusable) does; a warning goes by its code."""
+    if check.passed:
+        return False
+    if check.severity == "error":
+        return True
+    return asks(kind, check.code or check.name)
+
+
+def ask_if_checked(fix: Fix) -> bool:
+    """A check was added to a fix after its step ran: when it asks and the fix is not a required
+    decision yet, make it one (waiting, tier required). Returns whether it did."""
+    if tier_for(fix) == "required":
+        return False
+    if not any(asks_check(fix.kind, c) for c in fix.checks):
+        return False
+    fix.status = Status.NEEDS_REVIEW
+    fix.review = "required"
+    return True
 
 
 def sources_of(fix: Fix) -> list[str]:

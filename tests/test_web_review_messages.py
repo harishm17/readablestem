@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 import readablestem
+from readablestem.core import triage
 from readablestem.core.types import Check
 from readablestem.web.messages import (
     explain_check,
@@ -221,6 +222,29 @@ def test_every_check_the_pipeline_can_fail_has_a_message(emitted):
         if not explain_check(Check(name=pair[0], passed=False, code=pair[1])).known
     )
     assert not missing, f"add these to web/messages.py CHECK_MESSAGES: {missing}"
+
+
+def test_every_code_the_pipeline_can_emit_is_on_the_closed_list_of_reasons(emitted):
+    # `core.triage.REASONS` says which codes ask a person to decide and which are notes. A
+    # code that is not a row asks (nobody classified it), so a new code fails here until it is.
+    # The mechanical validators (LaTeX, MathML, alt text, HTML, axe) are error-level and ask.
+    listed = {row.code for row in triage.REASONS}
+    mechanical = ("latex.", "mathml.", "alt.", "html.", "axe")
+    missing = sorted(
+        pair
+        for pair in emitted.checks
+        if pair[1] not in listed and not pair[0].startswith(mechanical)
+    )
+    missing += sorted(
+        ("reason", r)
+        for r in emitted.reasons
+        if r not in listed and not r.startswith(triage.NOTHING_MADE_PREFIXES)
+    )
+    assert not missing, f"add these to core/triage.py REASONS, with their class: {missing}"
+    assert all(row.cls in triage.CLASSES for row in triage.REASONS)
+    for source in triage.SOURCE_ROWS:  # what a source raises asks, whatever the kind
+        for code in source.reasons:
+            assert any(row.code == code and row.asks for row in triage.REASONS), code
 
 
 # --------------------------------------------------------------------------- fallbacks
