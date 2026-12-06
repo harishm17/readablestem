@@ -51,7 +51,7 @@ from typing import Any, Literal
 
 import defusedxml.ElementTree as DET
 
-from readablestem.core.types import BBox, Element, Kind
+from readablestem.core.types import BBox, Element, Kind, answered_by
 from readablestem.pipeline import layout, math_canonical
 from readablestem.pipeline.math_canonical import Kind as Sameness
 from readablestem.pipeline.page_math import PageRow
@@ -219,11 +219,15 @@ def reconcile(
                 found = None
             if found is not None:
                 extents.append((formula, found))
-        _place_page(result, page, extents)
+        _place_page(result, page, extents, answered_by(witness.calls))
     return result
 
 
-def _place_page(result: Reconciled, page: int, extents: list[tuple[Formula, Extent]]) -> None:
+def _place_page(
+    result: Reconciled, page: int, extents: list[tuple[Formula, Extent]], model: str | None
+) -> None:
+    """Lay one page's formulas against its elements; `model` is the model that answered for the
+    page (`Element.witness_model`)."""
     elements = result.elements
     stats = result.stats
     equations = [i for i, e in enumerate(elements) if e.page == page and e.kind is Kind.EQUATION]
@@ -249,7 +253,11 @@ def _place_page(result: Reconciled, page: int, extents: list[tuple[Formula, Exte
         stats.matched += status == "match"
         stats.extent_differs += status == "extent"
         elements[i] = elements[i].model_copy(
-            update={"witness_latex": formula.latex, "witness_status": status}
+            update={
+                "witness_latex": formula.latex,
+                "witness_status": status,
+                "witness_model": model,
+            }
         )
     others = [e for e in elements if e.page == page]
     added: list[Element] = []
@@ -262,7 +270,7 @@ def _place_page(result: Reconciled, page: int, extents: list[tuple[Formula, Exte
         if any(_overlaps(o.bbox, ext.bbox) for o in [*others, *added]):
             stats.inside_text += 1
             continue
-        added.append(_new_element(page, formula, ext, [*others, *added]))
+        added.append(_new_element(page, formula, ext, [*others, *added], model))
         stats.added += 1
     for element in added:
         _insert(elements, element)
@@ -270,7 +278,9 @@ def _place_page(result: Reconciled, page: int, extents: list[tuple[Formula, Exte
         result.elements = [e.model_copy(update={"order": n}) for n, e in enumerate(elements)]
 
 
-def _new_element(page: int, formula: Formula, ext: Extent, taken: Sequence[Element]) -> Element:
+def _new_element(
+    page: int, formula: Formula, ext: Extent, taken: Sequence[Element], model: str | None
+) -> Element:
     prefix = f"p{page + 1}-e"
     used = [
         int(e.id.removeprefix(prefix))
@@ -291,6 +301,7 @@ def _new_element(page: int, formula: Formula, ext: Extent, taken: Sequence[Eleme
         regular_letters=ext.regular,
         witness_latex=formula.latex,
         witness_status="added",
+        witness_model=model,
     )
 
 

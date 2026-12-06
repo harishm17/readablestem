@@ -244,6 +244,7 @@ class AnthropicVisionClient:
             is_fallback=is_fallback,
             outcome=last.outcome,
             billed_unseen_usd=unseen,
+            served_by=last.served_by,
         )
         _log_call(call, last, sends=len(replies))
         return cast("T | None", last.parsed), call
@@ -303,6 +304,7 @@ class AnthropicVisionClient:
             reasoning_tokens=reply.usage.reasoning_tokens,
             cost_usd=_charge(request.model, reply, 0.0),
             outcome=reply.outcome,
+            served_by=reply.served_by,
         )
         return cast("T | None", reply.parsed), call
 

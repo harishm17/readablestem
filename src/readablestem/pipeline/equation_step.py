@@ -1423,11 +1423,16 @@ def _reconcile(candidate: _Candidate, element: Element, display: Display, base: 
         )
 
 
+def _served(candidate: _Candidate) -> str | None:
+    """The model whose reading the candidate holds: the one that answered its last call, as
+    the reply names it (`ModelCall.served_model`), not the one the call asked."""
+    return candidate.calls[-1].served_model if candidate.calls else None
+
+
 def _accept_at(candidate: _Candidate, settings: Settings) -> float:
     """The confidence from which this candidate is accepted: the bar of the model that
     wrote it (`Settings.accept_confidence_by_model`), else the common one."""
-    model = candidate.calls[-1].model if candidate.calls else None
-    return settings.accept_confidence_for(model)
+    return settings.accept_confidence_for(_served(candidate))
 
 
 def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
@@ -1440,7 +1445,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     An answer the main model gave is never weak in this sense."""
     if candidate.output is None or candidate.confidence is None:
         return False
-    if candidate.calls and candidate.calls[-1].model == settings.main_model:
+    if _served(candidate) == settings.main_model:
         return False
     if not candidate.output.is_equation:
         return True  # "not an equation" counts only from the main model (`pipeline.not_equation`)
@@ -1465,16 +1470,26 @@ def _owes_main_reading(
     with, is not owed; nor is a box that asks whatever a second reading says (half a fraction)."""
     if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
         return False
-    if candidate.calls and candidate.calls[-1].model == settings.main_model:
+    if _served(candidate) == settings.main_model:
         return False
     if layout.REASON_HALF_FRACTION in element.reasons:
         return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
-    # A second reading counts only when another model made it: the page pass reads with the
-    # cheap model unless configured otherwise, and the cheap model agreeing with itself is no check.
-    fallback = candidate.calls[-1].model if candidate.calls else None
-    page_model = settings.page_math_model or settings.cheap_model
-    page_counts = agrees_with_page is not None and page_model != fallback
-    witness_counts = element.witness_latex is not None and settings.page_witness_model != fallback
+    # A second reading counts only when another model made it, and which model made it is what
+    # the call that made it says (`Element.page_model`, `.witness_model`), not what the settings
+    # name: in an outage the page pass and the witness fall back to the same cheap model, and the
+    # cheap model agreeing with itself is no check. A reading with no recorded model is not
+    # known to be another model's, so it does not count.
+    fallback = _served(candidate)
+    page_counts = (
+        agrees_with_page is not None
+        and element.page_model is not None
+        and element.page_model != fallback
+    )
+    witness_counts = (
+        element.witness_latex is not None
+        and element.witness_model is not None
+        and element.witness_model != fallback
+    )
     return not page_counts and not witness_counts
 
 
@@ -1650,7 +1665,7 @@ def _fix(
         # The verdict counts when the main model gave it: the box goes back to what the PDF has
         # there (`pipeline.not_equation`). A cheap model's alone (the main one could not be
         # asked again) is a decision.
-        if not candidate.calls or candidate.calls[-1].model != settings.main_model:
+        if _served(candidate) != settings.main_model:
             candidate.checks.append(
                 Check(
                     name="equation.not_equation",
@@ -1757,11 +1772,7 @@ def transcribe(
     first_agrees = _agrees(first, page)
     if first_agrees and settings.page_math_agreement_lift:
         _lift(first)
-    if (
-        candidate.output is not None
-        and first.calls
-        and first.calls[-1].model != settings.main_model
-    ):
+    if candidate.output is not None and first.calls and _served(first) != settings.main_model:
         # The main model was asked and the router's fallback answered. The main model has just
         # failed, so the answer cannot be read again by it: when it is owed that reading
         # (`_owes_main_reading`: nothing else read it, or it is unsure or fails a check) a

@@ -1409,7 +1409,7 @@ def rebuild(
     if cheap_alone and not (candidate.usable and candidate.data):
         # No reading of it stands: a cheap answer that is no data table is no answer.
         candidate = _Candidate(None, candidate.calls)
-    if candidate.output is not None and calls[-1].model != settings.main_model:
+    if candidate.output is not None and calls[-1].served_model != settings.main_model:
         # The cheap model's reading is the only one (the main model failed or was not asked), and
         # nothing on the list can hold structure against the file: it asks.
         candidate.checks.append(

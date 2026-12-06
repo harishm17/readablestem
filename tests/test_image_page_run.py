@@ -126,6 +126,10 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     # from its crop and the table fail no check on the list, so they are notes.
     assert result.stats.required_decisions == 1
     assert result.stats.by_review["required"] == 1
+    # the page's own reading of an equation says which model made it: the main model's, which
+    # is another model than the cheap one that reads the crop when the main one is out
+    page_read = [e for e in result.elements if e.kind is Kind.EQUATION and e.page_latex]
+    assert page_read and {e.page_model for e in page_read} == {Settings().main_model}
     # Every counter says the same one. The command's summary, the eval's review load and
     # the weekly report once left out a page's paragraphs, which the review screen counts.
     load = triage.review_load(result.fixes)

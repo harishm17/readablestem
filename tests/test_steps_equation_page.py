@@ -33,10 +33,15 @@ def by_model(*, main=None, cheap=None) -> FakeVisionClient:
 
 
 def element(
-    *, display="inline", text="x = 5", page_latex: str | None = None, status: str | None = "span"
+    *,
+    display="inline",
+    text="x = 5",
+    page_latex: str | None = None,
+    status: str | None = "span",
+    page_model: str | None = CHEAP_MODEL,
 ) -> Element:
     return equation_element(display=display, text=text).model_copy(
-        update={"page_latex": page_latex, "page_status": status}
+        update={"page_latex": page_latex, "page_status": status, "page_model": page_model}
     )
 
 
@@ -60,8 +65,9 @@ def page_checks(fix) -> dict[str, bool]:
 
 def test_a_fallback_answer_is_accepted_only_when_another_model_agrees():
     """The main model is out and the fallback reads 0.8, below the 0.85 bar. A page reading by
-    the same cheap model is no independent check: a person is asked. A page reading by another
-    model saying the same lifts it, and nobody asks the main model again."""
+    the same cheap model is no independent check: a person is asked, whatever the settings name
+    for the page pass (the model that made the reading is the one its call says). A page reading
+    by another model saying the same lifts it, and nobody asks the main model again."""
     client = FakeVisionClient(
         fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x = 5", 0.8)}
     )
@@ -71,8 +77,7 @@ def test_a_fallback_answer_is_accepted_only_when_another_model_agrees():
     client = FakeVisionClient(
         fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x = 5", 0.8)}
     )
-    other = make_settings(page_math_model=MAIN_MODEL)
-    fix = transcribe(element(page_latex="x=5"), PNG, client=client, settings=other)
+    fix = run(client, element(page_latex="x=5", page_model=MAIN_MODEL))
     assert fix.status == Status.ACCEPTED
     assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
     assert fix.confidence == pytest.approx(equation_step.PAGE_AGREE_CONFIDENCE)

@@ -64,6 +64,8 @@ EQUATION_ONLY: Final = {
     "page_status": None,
     "witness_latex": None,
     "witness_status": None,
+    "page_model": None,
+    "witness_model": None,
     "alternatives": None,
 }
 

@@ -102,6 +102,7 @@ from readablestem.core.types import (
     Notice,
     Status,
     TableFix,
+    answered_by,
     inline_marker,
 )
 from readablestem.models import router
@@ -279,7 +280,7 @@ def read_by_fallback(read: PageRead, settings: Settings) -> bool:
     """Was the page's last reader not the configured page model (the router's fallback answered
     after a refusal, a timeout or an API error)? Its reading then stands with nobody else's."""
     configured = settings.image_pages_model or settings.main_model
-    return bool(read.calls) and read.calls[-1].model != configured
+    return bool(read.calls) and answered_by(read.calls) != configured
 
 
 def fallback_check() -> Check:
@@ -716,6 +717,8 @@ class _Builder:
     omitted: int = 0
     # the page was read by the router's fallback model, not the configured page model
     fallback: bool = False
+    # the model that gave the page's reading (`Element.page_model` of its equations)
+    model: str | None = None
 
     def new_id(self) -> str:
         eid = f"p{self.page + 1}-e{self.next_index}"
@@ -991,6 +994,7 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
         image_confidence=block.confidence,
         page_latex=latex if reading else None,
         page_status="span" if reading and usable else None,
+        page_model=builder.model if reading else None,
     )
     builder.add(element)
     builder.low_confidence += block.confidence != "high"
@@ -1276,6 +1280,7 @@ def build(
     page_ink: image_page_vector.VectorPage | None = None,
     typed: Sequence[Element] = (),
     fallback: bool = False,
+    model: str | None = None,
 ) -> Built | None:
     """The elements and decided fixes of one page, or None when nothing on it was usable.
 
@@ -1289,7 +1294,8 @@ def build(
     `box` is the page's frame in points (layout's), `png` the picture the model read (its
     ink trims the boxes and is compared with them; None leaves them as given and skips the
     comparison), `check_omission` turns the comparison off. `fallback`: the page was read by the
-    router's fallback model (`read_by_fallback`): every fix made from the reading carries
+    router's fallback model (`read_by_fallback`; `model` is the model that answered, which its
+    equations carry as `page_model`): every fix made from the reading carries
     `fallback_not_reread` and asks, and its elements say so (`FALLBACK_REASON`) for the headings
     and the display equations the later steps make. `verdicts` are the second readings
     of blocks (by index in `output.blocks`); a reading that differs is a decision, one that
@@ -1299,7 +1305,7 @@ def build(
     except Exception as exc:  # an unreadable picture only costs the trimming
         log.warning("image page ink failed: %s", type(exc).__name__)
         ink = None
-    builder = _Builder(page, box, ink, fallback=fallback)
+    builder = _Builder(page, box, ink, fallback=fallback, model=model)
     original = _original_figure(builder)
     builder.elements.append(original.model_copy(update={"order": 0}))
     kept_typed = _kept_typed(typed, output.blocks[:MAX_BLOCKS])
@@ -1556,9 +1562,7 @@ def kept_reads(kept: Mapping[int, str], types: Mapping[int, PageTypeResult]) -> 
 
 def record_of(read: PageRead, settings: Settings, built: Built | None) -> ImagePageRecord:
     """The page's record: `built.record` with its calls' cost, or why the page stayed an image."""
-    model = (
-        read.calls[-1].model if read.calls else (settings.image_pages_model or settings.main_model)
-    )
+    model = answered_by(read.calls) or settings.image_pages_model or settings.main_model
     cost = round(sum(c.cost_usd for c in read.calls), 8)
     if built is not None:
         base = built.record

@@ -134,6 +134,7 @@ from readablestem.core.types import (
     SourceFacts,
     Stage,
     Status,
+    answered_by,
     inline_marker,
 )
 from readablestem.models import question
@@ -2383,6 +2384,7 @@ def _image_pages_pass(
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
                     fallback=image_page.read_by_fallback(read, settings),
+                    model=answered_by(read.calls),
                 )
             except Exception as exc:  # the page stays an image: a bad answer is not worth more
                 log.warning("image page build failed: %s", type(exc).__name__)
@@ -2541,6 +2543,9 @@ def _convert(
             watch.stage("layout")
             elements = sorted(
                 doc.elements if witnessed is None else witnessed, key=lambda e: e.order
+            )
+            elements = page_math_reconcile.with_models(
+                elements, math_hook.plan if math_hook is not None else None
             )
             if not options.tables:  # a table kept as its picture has no cell to write maths in
                 elements = table_math.without_cell_equations(elements)

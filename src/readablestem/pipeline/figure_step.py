@@ -325,7 +325,7 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
 def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
     """The accept bar for this answer: the bar of the model that wrote it
     (`Settings.accept_confidence_by_model`), raised for a decorative answer."""
-    model = candidate.calls[-1].model if candidate.calls else None
+    model = candidate.calls[-1].served_model if candidate.calls else None
     bar = settings.accept_confidence_for(model)
     if candidate.output is not None and candidate.output.decorative:
         return max(bar, DECORATIVE_ACCEPT_CONFIDENCE)
@@ -500,7 +500,7 @@ def describe(
     if (
         candidate.output is not None
         and candidate.calls
-        and (candidate.calls[-1].model != settings.main_model)
+        and candidate.calls[-1].served_model != settings.main_model
     ):
         # The main model was asked and the router's fallback answered. Nothing on the list can
         # hold a description against the file, so it is delivered only on the main model's

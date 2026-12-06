@@ -220,6 +220,8 @@ def test_a_fallback_that_served_the_request_is_charged_for_every_attempt():
     # fallback ceiling ($5 / $25 per 1M tokens).
     expected = (100 * 4 + 10 * 20) / 1e6 + (100 * 5 + 40 * 25) / 1e6
     assert call.cost_usd == pytest.approx(expected)
+    # the call says who answered; the model asked stays what was asked
+    assert (call.model, call.served_model) == (OPUS, "claude-opus-4-8")
 
 
 # --- structured output with each step's schema ----------------------------------------

@@ -199,6 +199,19 @@ def test_a_reading_only_the_fallback_model_made_is_a_decision_whatever_the_text_
     assert "fallback_not_reread" in codes(fix)
 
 
+@pytest.mark.parametrize(
+    "answer", [out("x_0", 0.99), {"is_equation": False, "latex": "", "confidence": 0.99}]
+)
+def test_a_request_another_model_answered_is_not_the_main_models_reading(answer):
+    # Anthropic re-runs a request its safeguards refused on another model and names it in the
+    # reply; the request still names the main model. The reading is the other model's: it asks,
+    # and a "not an equation" verdict from it is not the main model's word.
+    served = FakeVisionClient(defaults={"equation": answer}, serve_as={MAIN_MODEL: CHEAP_MODEL})
+    fix = run(served, equation_element(display="inline", text="x0"))
+    assert fix.status in {Status.NEEDS_REVIEW, Status.ABSTAINED} and fix.review == "required"
+    assert codes(fix) & {"fallback_not_reread", "not_equation_unconfirmed"}
+
+
 # ------------------------------------------------------------------------- fallback
 
 

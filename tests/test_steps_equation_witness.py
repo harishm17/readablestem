@@ -35,10 +35,19 @@ def by_model(*, main=None, cheap=None) -> FakeVisionClient:
 
 
 def element(
-    *, text="x = 5", witness: str | None = None, status: str | None = "match", display="inline"
+    *,
+    text="x = 5",
+    witness: str | None = None,
+    status: str | None = "match",
+    display="inline",
+    witness_model: str = MAIN_MODEL,
 ) -> Element:
     return equation_element(display=display, text=text).model_copy(
-        update={"witness_latex": witness, "witness_status": status if witness else None}
+        update={
+            "witness_latex": witness,
+            "witness_status": status if witness else None,
+            "witness_model": witness_model if witness else None,
+        }
     )
 
 
@@ -63,7 +72,9 @@ def witness_checks(fix) -> dict[str, bool]:
 def test_agreement_lifts_nothing_and_only_stands_in_for_the_main_models_reading():
     """The main model's answer is read once, witness or not, and an agreeing witness lifts
     nothing. A fallback answer (the main model was down) is the only reading and asks; with an
-    agreeing witness it is a second reading, so it is accepted at its own confidence."""
+    agreeing witness of the main model it is a second reading, so it is accepted at its own
+    confidence; when the witness itself fell back to the cheap model there are two cheap
+    readings, and it asks."""
     main = by_model(main=out("x = 5", 0.9))
     fix = run(main, element(witness="x = 5"))
     assert models(main) == [MAIN_MODEL]
@@ -79,6 +90,9 @@ def test_agreement_lifts_nothing_and_only_stands_in_for_the_main_models_reading(
     assert "fallback_not_reread" in {c.code for c in alone.failed_checks}
     witnessed = run(down(), element(witness="x = 5"))
     assert witnessed.status is Status.ACCEPTED and witnessed.confidence == pytest.approx(0.9)
+    twice_cheap = run(down(), element(witness="x = 5", witness_model=CHEAP_MODEL))
+    assert twice_cheap.status is Status.NEEDS_REVIEW
+    assert "fallback_not_reread" in {c.code for c in twice_cheap.failed_checks}
 
 
 # ------------------------------------------------------------------------------ disagree

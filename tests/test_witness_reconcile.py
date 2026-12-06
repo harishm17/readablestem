@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from readablestem.core.types import Element, Kind
+from readablestem.core.types import Element, Kind, ModelCall
 from readablestem.pipeline import layout, math_canonical, witness_reconcile
 from readablestem.pipeline.page_math import PageRow, Segment, Span
 from readablestem.pipeline.page_witness import Formula, PageWitness, WitnessPlan
@@ -37,7 +37,9 @@ def formula(
 
 
 def plan(formulas: list[Formula]) -> WitnessPlan:
-    return WitnessPlan({0: PageWitness([], formulas)})
+    # asked of one model, answered by another: the elements carry the one that answered
+    call = ModelCall(step="page_witness", model="asked", prompt_version="v", served_by="served")
+    return WitnessPlan({0: PageWitness([], formulas, calls=[call])})
 
 
 def equation(box, *, element_id="p1-e1", order=1, display="block", text="x = 5") -> Element:
@@ -77,6 +79,7 @@ def test_an_equation_whose_edges_are_within_one_glyph_of_the_witness_matches():
     out = reconcile([el], [formula("L0", 0, 5, "x=5")], row)
     (done,) = out.elements
     assert (done.witness_status, done.witness_latex) == ("match", "x=5")
+    assert done.witness_model == "served"
     assert out.stats.matched == 1 and out.stats.added == 0
     assert witness_reconcile.reading(done) == "x=5"
 

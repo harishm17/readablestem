@@ -18,7 +18,7 @@ links, language, colour, notation memory) are described in docs/web.md and docs/
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -192,6 +192,26 @@ class ModelCall(BaseModel):
     # nothing was sent, so its cost, tokens and latency are 0 and it is not in the job's call
     # count. Left out of the JSON when false, so a record of a request that was sent is unchanged.
     shared: bool = Field(default=False, exclude_if=lambda v: not v)
+    # The model that answered, when it is not the one `model` names: Anthropic re-runs a
+    # request its safeguards refused on another model and says so in the reply. `model` stays
+    # the model that was asked (prices, caps and the record of the request follow it); who
+    # read the document is `served_model`. None: the model asked answered (and every record
+    # made before this field), left out of the JSON then.
+    served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @property
+    def served_model(self) -> str:
+        """The model whose reading this call returned: what a test of "did the main model read
+        it" compares, never `model` (which a server-side fallback leaves as asked)."""
+        return self.served_by or self.model
+
+
+def answered_by(calls: Sequence[ModelCall]) -> str | None:
+    """The model that gave the answer of a request made with fallback: the last call that
+    answered, else the last call; None without calls."""
+    answered = [c for c in calls if c.outcome == "ok"]
+    last = answered[-1] if answered else (calls[-1] if calls else None)
+    return None if last is None else last.served_model
 
 
 class Verification(BaseModel):
@@ -858,6 +878,13 @@ class Element(BaseModel):
     witness_status: Literal["match", "extent", "added"] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    # The model that made `page_latex` and `witness_latex`, taken from the call that answered
+    # (`ModelCall.served_model`), not from the settings: a main-model outage sends these
+    # requests to the fallback model too, and a reading the fallback model checked against its
+    # own is no check (`equation_step._owes_main_reading`). None: no such reading, or an element
+    # made before these fields.
+    page_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    witness_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # A paragraph that goes on over page breaks is one element with the page and box of its
     # first part (`page`, `bbox`); this is the 0-based page of its last part. None: it ends
     # on its own page. A writer that marks page breaks writes the markers of the pages in
