@@ -93,8 +93,9 @@ FIGURE_FACTUAL_ERROR = (
 EQUATION_INSTRUCTIONS = (
     "The image is an equation from a PDF; the LaTeX after it is a proposed transcription. "
     "Compare the mathematics they express, ignoring font, spacing and size, spacing "
-    "commands, brace style, and \\text versus \\mathrm versus \\operatorname (a name of several "
-    "letters is written \\operatorname whatever its weight or font in the image)."
+    "commands, brace style, and \\text versus \\mathrm. The weight or font of a real name written "
+    "\\operatorname is not a difference; separate symbols written as one name, or a name written "
+    "as separate letters, is a change of meaning."
 )
 EQUATION_CHOICES = (
     (MATCH, "Same mathematics; any differences are only font, spacing, size or LaTeX style."),
