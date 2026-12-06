@@ -27,15 +27,33 @@ PROMPT = "src/readablestem/models/prompts/equation.md"
 CFG = "src/readablestem/config.py"
 STEP = "src/readablestem/pipeline/equation_step.py"
 RECORD = "data/eval/burden-corpus.json"
+TRIAGE = "src/readablestem/core/triage.py"
+RECONCILE = "src/readablestem/pipeline/image_page_reconcile.py"
+TRIAGE_SOURCE = """
+REASONS = ("cell_text", "style_mismatch")
+
+
+def asks(kind, code):
+    return code in REASONS
+"""
+RECONCILE_SOURCE = """
+from readablestem.core import triage
+
+BAR = 0.5
+
+
+def tier(fix):
+    return triage.asks_check(fix.kind, fix)
+"""
 STEP_SOURCE = '''
 """Reads an equation."""
-SKIP_ESCALATION_FROM = 0.80
+ACCEPT_FROM = 0.80
 LOOSE = 3
 
 
 def _fix(confidence):
     """Accept it or ask."""
-    return Status.ACCEPTED if confidence >= SKIP_ESCALATION_FROM else Status.NEEDS_REVIEW
+    return Status.ACCEPTED if confidence >= ACCEPT_FROM else Status.NEEDS_REVIEW
 
 
 def _helper(x):
@@ -132,6 +150,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("data/eval/latest-equations.json", "{}"),
         (STEP, STEP_SOURCE),
         (RECORD, "{}"),
+        (TRIAGE, TRIAGE_SOURCE),
+        (RECONCILE, RECONCILE_SOURCE),
     )
     for rel, text in files:
         path = tmp_path / rel
@@ -156,9 +176,8 @@ def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> N
     (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
     _git(repo, "commit", "-qam", "accept from 0.75")
     assert guard.main(["--base", "main"]) == 1
-    assert (
-        "burden-corpus.json: acceptance rule pipeline/equation_step.py: SKIP_ESCALATION_FROM"
-        in (capsys.readouterr().out)
+    assert "burden-corpus.json: acceptance rule pipeline/equation_step.py: ACCEPT_FROM" in (
+        capsys.readouterr().out
     )
 
     (repo / RECORD).write_text('{"made": "again"}')
@@ -179,3 +198,74 @@ def test_a_comment_a_docstring_or_a_module_that_decides_nothing_is_no_rule(repo:
     plain.write_text("GAP = 4\n")
     _git(repo, "commit", "-qam", "tune it")
     assert guard.main(["--base", "HEAD~2"]) == 0
+
+
+def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Path) -> None:
+    """A row of `core/triage.py` moves what a person is asked to decide, and so does a module
+    that only calls `triage` for a tier: both need the replay record; a comment in them does not."""
+    (repo / TRIAGE).write_text("# a comment\n" + TRIAGE_SOURCE)
+    (repo / RECONCILE).write_text(RECONCILE_SOURCE + "\n# only a comment\n")
+    _git(repo, "commit", "-qam", "comments")
+    assert guard.main(["--base", "main"]) == 0
+
+    (repo / TRIAGE).write_text(TRIAGE_SOURCE.replace('"style_mismatch"', ""))
+    _git(repo, "commit", "-qam", "one reason no longer asks")
+    assert guard.main(["--base", "main"]) == 1
+    (repo / RECORD).write_text('{"made": "again"}')
+    _git(repo, "commit", "-qam", "re-make the record")
+    assert guard.main(["--base", "main"]) == 0
+
+    (repo / RECONCILE).write_text(RECONCILE_SOURCE.replace("0.5", "0.6"))
+    _git(repo, "commit", "-qam", "a bar of a module that asks the list")
+    assert guard.main(["--base", "HEAD~1"]) == 1
+
+
+FALLBACK = "src/readablestem/pipeline/fallback_step.py"
+FALLBACK_SOURCE = """
+from readablestem.core.types import Status
+
+_OWED_BELOW = 0.9
+
+
+def _owes_main_reading(fix):
+    return fix.confidence < _OWED_BELOW
+
+
+def transcribe(fix):
+    owed = fix.disagrees or _owes_main_reading(fix)
+    return Status.NEEDS_REVIEW if owed else Status.ACCEPTED
+"""
+NOT_EQUATION = "src/readablestem/pipeline/not_equation.py"
+ORCHESTRATOR = "src/readablestem/pipeline/run.py"
+
+
+def test_a_deciding_module_counts_whole_and_watched_modules_are_rules(repo: Path) -> None:
+    """A fallback reading's escalation lives in private helpers that set no status: reverting
+    it must still need the record, whatever the helper or constant is called. The router of
+    "not an equation" boxes counts whole; the orchestrator counts only what it decides."""
+    (repo / FALLBACK).write_text(FALLBACK_SOURCE)
+    (repo / NOT_EQUATION).write_text("TIED = 2\n\n\ndef _words(box):\n    return box.words\n")
+    (repo / ORCHESTRATOR).write_text(
+        "from readablestem.core.types import Status\n\n"
+        "def _label(fix):\n    return fix.label\n\n"
+        "def decide(fix):\n    return Status.ACCEPTED\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "the modules")
+    _git(repo, "tag", "modules")
+
+    def asks_for_the_record(source: str, path: str) -> bool:
+        (repo / path).write_text(source)
+        _git(repo, "commit", "-qam", "change")
+        asked = guard.main(["--base", "modules"]) == 1
+        _git(repo, "reset", "-q", "--hard", "modules")
+        return asked
+
+    revert = FALLBACK_SOURCE.replace("fix.disagrees or _owes_main_reading(fix)", "fix.disagrees")
+    assert asks_for_the_record(revert, FALLBACK)  # the escalation of a fallback reading, reverted
+    assert asks_for_the_record(FALLBACK_SOURCE.replace("< _OWED", "> _OWED"), FALLBACK)
+    assert asks_for_the_record(FALLBACK_SOURCE.replace("0.9", "0.5"), FALLBACK)  # private constant
+    assert asks_for_the_record("TIED = 3\n\n\ndef _words(box):\n    return 1\n", NOT_EQUATION)
+    run = (repo / ORCHESTRATOR).read_text()
+    assert not asks_for_the_record(run.replace("fix.label", "fix.name"), ORCHESTRATOR)
+    assert asks_for_the_record(run.replace("ACCEPTED", "NEEDS_REVIEW"), ORCHESTRATOR)

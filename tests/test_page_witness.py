@@ -114,6 +114,26 @@ def test_a_page_that_fits_is_one_call_and_a_dense_one_is_read_in_windows_with_th
     assert {r.images[0] for r in client.requests} == {b"png"}
     assert not any("L0 |" in (r.context_text or "") for r in client.requests[1:])
 
+    # Each window has its own fallback: window 1 is answered by the cheap model (the main one
+    # was down for it), window 2 by the main model. A formula carries the model of its own
+    # window, so no formula of window 1 is taken as read by the main model.
+    config = settings(page_witness_model=settings().main_model)
+    main, cheap = config.main_model, config.cheap_model
+
+    class DownForTheFirstWindow(FakeVisionClient):
+        def run(self, request, schema, *, is_fallback=False):
+            self.fail_models = {main: "api_error"} if not self.requests else {}
+            return super().run(request, schema, is_fallback=is_fallback)
+
+    def one_formula(request: VisionRequest):
+        first = (request.context_text or "").splitlines()[0].split(" | ")[0]
+        return {"formulas": [formula([(first, 3, "y = m x + b")], latex="y=mx+b")]}
+
+    mixed = DownForTheFirstWindow(responders={"page_witness": one_formula})
+    page = page_witness.run_page(mixed, config, rows, b"png")
+    assert [f.model for f in page.formulas] == [cheap, main][: len(page.formulas)]
+    assert len(page.formulas) == 2
+
 
 def test_an_answer_that_ran_out_is_asked_again_as_two_halves_once():
     rows = dense(20)

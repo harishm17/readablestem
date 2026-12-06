@@ -1,8 +1,9 @@
 """Equation step with the page witness's reading (`FEATURE_PAGE_WITNESS`): agreement is a note
-only (no lift, no lower review level, no skipped escalation: P(correct | agree) was 94.8% on the
-D2 oracle, under 97%); a disagreement is a required decision that shows both readings, the one
-nearer the extent's glyphs first; a witness-only element and a differing extent are required
-decisions; with no witness reading nothing changes."""
+only (no lift, no lower review level: P(correct | agree) was 94.8% on the D2 oracle, under 97%;
+it is a second reader, so a fallback answer it agrees with is not owed a main reading); a
+disagreement is a required decision that shows both readings, the one nearer the extent's
+glyphs first; a witness-only element and a differing extent are required decisions; with no
+witness reading nothing changes."""
 
 from __future__ import annotations
 
@@ -34,10 +35,19 @@ def by_model(*, main=None, cheap=None) -> FakeVisionClient:
 
 
 def element(
-    *, text="x = 5", witness: str | None = None, status: str | None = "match", display="inline"
+    *,
+    text="x = 5",
+    witness: str | None = None,
+    status: str | None = "match",
+    display="inline",
+    witness_model: str = MAIN_MODEL,
 ) -> Element:
     return equation_element(display=display, text=text).model_copy(
-        update={"witness_latex": witness, "witness_status": status if witness else None}
+        update={
+            "witness_latex": witness,
+            "witness_status": status if witness else None,
+            "witness_model": witness_model if witness else None,
+        }
     )
 
 
@@ -59,15 +69,30 @@ def witness_checks(fix) -> dict[str, bool]:
 # --------------------------------------------------------------------------------- agree
 
 
-def test_agreement_lifts_nothing_and_lowers_no_review_level():
-    """The same answers with and without the witness: same status, review, confidence, calls."""
-    for cheap in (out("x = 5", 0.7), out("x = 5", 0.82), out("x = 5", 0.9)):
-        plain = by_model(cheap=cheap, main=out("x = 5", 0.6))
-        witnessed = by_model(cheap=cheap, main=out("x = 5", 0.6))
-        a = run(plain, element())
-        b = run(witnessed, element(witness="x = 5"))
-        assert (b.status, b.review, b.confidence) == (a.status, a.review, a.confidence)
-        assert models(witnessed) == models(plain) and b.escalation == a.escalation
+def test_agreement_lifts_nothing_and_only_stands_in_for_the_main_models_reading():
+    """The main model's answer is read once, witness or not, and an agreeing witness lifts
+    nothing. A fallback answer (the main model was down) is the only reading and asks; with an
+    agreeing witness of the main model it is a second reading, so it is accepted at its own
+    confidence; when the witness itself fell back to the cheap model there are two cheap
+    readings, and it asks."""
+    main = by_model(main=out("x = 5", 0.9))
+    fix = run(main, element(witness="x = 5"))
+    assert models(main) == [MAIN_MODEL]
+    assert fix.status is Status.ACCEPTED and fix.confidence == pytest.approx(0.9)
+
+    def down() -> FakeVisionClient:
+        return FakeVisionClient(
+            fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x = 5", 0.9)}
+        )
+
+    alone = run(down(), element())
+    assert alone.status is Status.NEEDS_REVIEW
+    assert "fallback_not_reread" in {c.code for c in alone.failed_checks}
+    witnessed = run(down(), element(witness="x = 5"))
+    assert witnessed.status is Status.ACCEPTED and witnessed.confidence == pytest.approx(0.9)
+    twice_cheap = run(down(), element(witness="x = 5", witness_model=CHEAP_MODEL))
+    assert twice_cheap.status is Status.NEEDS_REVIEW
+    assert "fallback_not_reread" in {c.code for c in twice_cheap.failed_checks}
 
 
 # ------------------------------------------------------------------------------ disagree
@@ -76,7 +101,7 @@ def test_agreement_lifts_nothing_and_lowers_no_review_level():
 def test_a_disagreement_keeps_the_reading_nearer_the_glyphs_and_shows_the_other():
     """The text layer has 5; the crop (twice) read 6 and the witness read 5: the witness wins,
     the crop's reading is the other one, and a person decides."""
-    client = by_model(cheap=out("x = 6", 0.97), main=out("x = 6", 0.97))
+    client = by_model(main=out("x = 6", 0.97))
     fix = run(client, element(text="x = 5", witness="x = 5"))
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert fix.equation is not None
@@ -88,7 +113,7 @@ def test_a_disagreement_keeps_the_reading_nearer_the_glyphs_and_shows_the_other(
 
 def test_a_glyph_tie_keeps_the_crop_and_is_still_a_required_decision_with_both_readings():
     """Against the text layer "a b" the crop's "a c" and the witness's "a d" are equally far."""
-    client = by_model(cheap=out("a c", 0.97), main=out("a c", 0.97))
+    client = by_model(main=out("a c", 0.97))
     fix = run(client, element(text="a b", witness="a d"))
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert fix.equation is not None and fix.equation.latex == "a c"
@@ -99,7 +124,7 @@ def test_a_slash_in_the_glyphs_breaks_a_tie_on_the_letters_for_the_witness():
     """The page writes "-2/3". The crop read a fraction, the witness the slash: the letters
     tie, the slash decides for the witness, and the crop's reading is the other one (still a
     required decision). E1 dev: 2 equations of 914."""
-    client = by_model(cheap=out(r"-\frac{2}{3}", 0.97), main=out(r"-\frac{2}{3}", 0.97))
+    client = by_model(main=out(r"-\frac{2}{3}", 0.97))
     fix = run(client, element(text="\u22122/3", witness="-2/3"))
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert fix.equation is not None and fix.equation.latex == "-2/3"
@@ -107,7 +132,7 @@ def test_a_slash_in_the_glyphs_breaks_a_tie_on_the_letters_for_the_witness():
 
 
 def test_a_witness_reading_that_does_not_convert_is_the_other_reading_never_the_proposal():
-    client = by_model(cheap=out("x = 5", 0.97))
+    client = by_model(main=out("x = 5", 0.97))
     fix = run(client, element(text="x = 5", witness=r"\frac{x"))
     assert fix.equation is not None and fix.equation.latex == "x = 5"
     assert fix.status == Status.NEEDS_REVIEW
@@ -118,16 +143,16 @@ def test_a_witness_reading_that_does_not_convert_is_the_other_reading_never_the_
 
 
 def test_an_extent_that_differs_cannot_agree_and_is_a_decision_when_the_readings_differ():
-    client = by_model(cheap=out("x = 5", 0.9))
+    client = by_model(main=out("x = 5", 0.9))
     fix = run(client, element(text="x = 5", witness="x = 5 + 1", status="extent"))
     assert fix.status == Status.NEEDS_REVIEW
     assert witness_checks(fix) == {equation_step.WITNESS_EXTENT: False}
     assert fix.equation is not None and fix.equation.other_latex == "x = 5 + 1"
-    assert models(client) == [CHEAP_MODEL]  # 0.9 is above the accept bar: no second reading anyway
+    assert models(client) == [MAIN_MODEL]
 
 
 def test_a_formula_only_the_witness_found_is_always_a_required_decision():
-    client = by_model(cheap=out("x = 5", 0.97))
+    client = by_model(main=out("x = 5", 0.97))
     fix = run(client, element(text="x = 5", witness="x = 5", status="added"))
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert equation_step.WITNESS_ADDED_CODE in {c.code for c in fix.failed_checks}

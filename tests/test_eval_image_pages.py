@@ -19,12 +19,16 @@ PAGE = {
         block("paragraph", runs=[text("Speed"), math("v"), text("is small.")], y0=100, y1=160),
         block("equation", latex="v = \\frac{d}{t}", y0=200, y1=260),
         block("paragraph", confidence="low", runs=[text("Mass [illegible].")], y0=300, y1=340),
-        block("paragraph", confidence="low", runs=[text("Also"), math("x"), text("there.")]),
+        block(
+            "paragraph",
+            confidence="low",
+            runs=[text("Also"), math("x"), text("there [illegible].")],
+        ),
     ]
 }
 
 
-def converted(equation: str = "v = \\frac{d}{t}", maths_required: bool = False):
+def converted(equation: str = "v = \\frac{d}{t}"):
     client = FakeVisionClient(
         responders={
             "image_page": lambda r: PAGE,
@@ -35,7 +39,6 @@ def converted(equation: str = "v = \\frac{d}{t}", maths_required: bool = False):
         _env_file=None,
         feature_image_pages=True,
         image_pages_recover_omissions=False,
-        image_pages_maths_always_required=maths_required,
     )
     return run.convert_pdf(scan_pdf(), settings=settings, client=client).result
 
@@ -70,10 +73,11 @@ def test_the_pooled_numbers_count_flags_and_the_second_reading():
     assert metrics["cost_per_page_usd"] == pytest.approx(item["image_pages"]["cost_usd"])
     flags = metrics["equation_flags"]
     assert flags["all"]["matched"] == 6 and flags["all"]["wrong"] == 6
-    assert flags["all"]["asked"] == 4 and flags["all"]["recall"] == pytest.approx(4 / 6)
-    assert flags["all"]["wrong_not_asked"] == 2
-    assert flags["all"]["wrong_not_asked_per_100_gold"] == pytest.approx(20.0)
-    assert flags["inline"]["asked"] == 2 and flags["display"]["recall"] == 1.0
+    # the display equation is read from its crop and fails no check on the list: a note
+    assert flags["all"]["asked"] == 2 and flags["all"]["recall"] == pytest.approx(2 / 6)
+    assert flags["all"]["wrong_not_asked"] == 4
+    assert flags["all"]["wrong_not_asked_per_100_gold"] == pytest.approx(40.0)
+    assert flags["inline"]["asked"] == 2 and flags["display"]["recall"] == 0.0
     assert metrics["second_reading"]["agreed"] == 2 and metrics["second_reading"]["disagreed"] == 0
     assert image_pages.metrics([{"id": "typed"}], 5) is None
 

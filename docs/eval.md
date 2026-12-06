@@ -221,7 +221,7 @@ with `element.text` = the equation's text layer and `element.display` = the gold
 | `proposal_rate` | share where the step proposed MathML at all |
 | `secondary_stream_v2` | the labeled secondary scorer (below): `exact` and `mean_similarity` of the symbol streams. Not a replacement: `exact_lenient` stays the primary number and `wrong` stays defined by it |
 | `by_status` | per `Fix.status` (accepted, needs_review, abstained, failed): `n`, `share`, `exact_lenient`, `mean_teds`. Shows whether "accepted" really is more accurate than "needs review" |
-| `by_route` | same, per route: `cheap` (cheap model only), `main` (main model only), `escalated` (cheap first, then main), `fallback` (any call made as a fallback), `none` (no call) |
+| `by_route` | same, per route: `cheap` (cheap model only), `main` (main model only), `escalated` (cheap first, then main: results stored before 2026-12-05), `fallback` (any call made as a fallback), `none` (no call) |
 | `by_display` | same, per gold `display` (block, inline) |
 | `selective` | for t = 0.50, 0.55, ..., 0.95: keep only proposals with confidence >= t. `coverage` = kept / n; `accuracy` = `exact_lenient` among kept (n/a when none kept); `kept`; `mean_teds` among kept. A useful confidence makes accuracy rise with t |
 
@@ -696,9 +696,8 @@ In it: the behavior settings of the production profile (`ops/production.profile.
 those `UNGUARDED_SETTINGS` names with a reason (the model ids, which `models` records; the
 colors and the spoken reading in the output page; which file kinds the upload takes in; sharing
 and packaging), so a setting added to the profile is guarded from the start; and the module
-constants of `GUARDED_CONSTANTS`: the confidence bars and rules that accept, review or escalate
-an answer (`equation_step.SKIP_ESCALATION_FROM`, `ACCEPT_SINGLE_READING`, `figure_step`,
-`heading_step.ACCEPT_AT`, `flag_policy.THRESHOLD`), and what a request holds (output room,
+constants of `GUARDED_CONSTANTS`: the confidence bars and rules that accept or review
+an answer (`equation_step.PAGE_AGREE_CONFIDENCE`, `figure_step`, `heading_step.ACCEPT_AT`), and what a request holds (output room,
 effort, the crop's padding and resolution, the text sent with it). Not in it: where a line or a
 table sits on the page, language and outline rules, parser safety limits, spend, retries,
 timeouts, and a number written inside a function; those are what the pipeline version and the

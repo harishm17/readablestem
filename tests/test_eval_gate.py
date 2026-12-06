@@ -186,7 +186,7 @@ def test_require_current_refuses_a_report_made_with_other_switches(tmp_path, cap
     fresh["flags"] = gate.code_flags(fresh)
     moved = {
         **fresh,
-        "flags": {**fresh["flags"], "pipeline.equation_step.SKIP_ESCALATION_FROM": 0.7},
+        "flags": {**fresh["flags"], "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.85},
     }
     unrecorded = {k: v for k, v in fresh.items() if k != "flags"}
     baseline = write(tmp_path, "base.json", fresh)
@@ -195,8 +195,8 @@ def test_require_current_refuses_a_report_made_with_other_switches(tmp_path, cap
     capsys.readouterr()
     assert main([*args, str(write(tmp_path, "moved.json", moved))]) == 2
     err = capsys.readouterr().err
-    assert "stale_report" in err and "pipeline.equation_step.SKIP_ESCALATION_FROM 0.7" in err
-    assert "(code: 0.8)" in err
+    assert "stale_report" in err and "pipeline.equation_step.PAGE_AGREE_CONFIDENCE 0.85" in err
+    assert "(code: 0.9)" in err
     # A model run made before flags were recorded is refused only for its other differences.
     assert main([*args, str(write(tmp_path, "old.json", unrecorded))]) == 0
     # A run that called no model has nothing to wait for: it must carry them.

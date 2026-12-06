@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
+from readablestem.core import triage
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     Element,
@@ -172,7 +173,9 @@ def settle(elements: list[Element], fixes: dict[str, Fix]) -> tuple[list[Element
             out_fixes[fix.element_id] = fix.model_copy(
                 update={
                     "status": Status.NEEDS_REVIEW if fix.status is Status.ACCEPTED else fix.status,
-                    "review": "required",
+                    "review": triage.required(
+                        "differs_from_table_reading", fix.kind, element_id=fix.element_id
+                    ),
                     "checks": [*fix.checks, check],
                 }
             )

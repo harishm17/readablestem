@@ -155,8 +155,7 @@ def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox)
     assert fix.status == Status.NEEDS_REVIEW and "decorative_conflict" in codes(fix)
     check = next(c for c in fix.checks if c.name == "figure.decorative_consistency")
     assert check.severity == "warning" and not check.passed
-    if bbox:  # the cheap model's contradiction is worth a second opinion
-        assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
+    assert models(client) == [MAIN_MODEL]  # a figure is always asked of the main model
 
 
 def test_decorative_figure_with_a_caption_is_never_accepted():
@@ -168,45 +167,27 @@ def test_decorative_figure_with_a_caption_is_never_accepted():
 # --------------------------------------------------------------------------- routing
 
 
-def test_tiny_figures_start_cheap_with_low_detail():
+def test_tiny_figures_go_to_the_main_model_with_low_detail():
+    # Nothing on the closed list can hold a description against the file, so a description is
+    # never delivered on the cheap model's word: tiny figures only get a smaller picture.
     assert is_tiny(figure_element(bbox=TINY)) and not is_tiny(figure_element())
-    client = by_model(cheap=out("Logo of the physics department.", 0.95, figure_type="other"))
+    client = by_model(main=out("Logo of the physics department.", 0.95, figure_type="other"))
     fix = run(client, figure_element(bbox=TINY))
-    assert models(client) == [CHEAP_MODEL] and client.requests[0].image_detail == "low"
+    assert models(client) == [MAIN_MODEL] and client.requests[0].image_detail == "low"
     assert fix.status == Status.ACCEPTED
 
 
-def test_tiny_figure_escalates_when_cheap_is_unsure():
-    client = by_model(cheap=out("Small icon.", 0.6), main=out("Warning icon: hot surface.", 0.9))
-    fix = run(client, figure_element(bbox=TINY))
-    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.figure is not None and fix.figure.alt == "Warning icon: hot surface."
-    assert len(fix.calls) == 2 and fix.status == Status.ACCEPTED
-
-
-def test_main_outage_falls_back_to_cheap():
-    client = FakeVisionClient(fail_models={MAIN_MODEL: "timeout"}, defaults={"figure": out()})
+@pytest.mark.parametrize("outcome", ["timeout", "api_error"])
+def test_a_description_only_the_fallback_model_wrote_is_a_decision(outcome):
+    client = FakeVisionClient(fail_models={MAIN_MODEL: outcome}, defaults={"figure": out()})
     fix = run(client)
     assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
-    assert [c.outcome for c in fix.calls] == ["timeout", "ok"]
-    assert fix.calls[1].is_fallback and fix.status == Status.ACCEPTED
-    # A main-model request the cheap model answered says so (an optional note, no decision).
-    assert fix.review == "optional" and codes(fix) == {"fallback_answer"}
-
-
-@pytest.mark.parametrize("outcome", ["timeout", "api_error"])
-def test_escalation_during_a_main_outage_does_not_repeat_the_cheap_call(outcome):
-    client = FakeVisionClient(
-        fail_models={MAIN_MODEL: outcome}, defaults={"figure": out("Bar chart of speed.", 0.6)}
-    )
-    fix = run(client, figure_element(bbox=TINY))
-    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
-    assert [(c.model, c.outcome, c.is_fallback) for c in fix.calls] == [
-        (CHEAP_MODEL, "ok", False),
-        (MAIN_MODEL, outcome, False),
-    ]
-    assert fix.status == Status.NEEDS_REVIEW and fix.figure is not None
-    assert fix.figure.alt == "Bar chart of speed." and fix.confidence == pytest.approx(0.6)
+    assert [c.outcome for c in fix.calls] == [outcome, "ok"]
+    assert fix.calls[1].is_fallback
+    # The main model could not read it: no listed check holds the cheap description against the
+    # file, so it waits for a person, with the description proposed.
+    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
+    assert codes(fix) == {"fallback_not_reread"} and fix.figure is not None
 
 
 @pytest.mark.parametrize("alt", [".", "​", "\U0001f4c8", "⁣⁣", "N/A", "An image"])

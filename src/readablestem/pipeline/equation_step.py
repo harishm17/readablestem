@@ -1,14 +1,12 @@
 """Equation step: crop image -> LaTeX -> validated MathML -> speech.
 
-Routing: simple inline candidates (inline, text layer <= 25 characters) start on the
-cheap model; display equations and anything the cheap model is unsure about (confidence
-< settings.auto_accept_confidence, a failed error-level check, or any failed text-layer
-check) escalate to the main model. The first attempt goes through
-`models.router.call_with_fallback`, so an outage on one model falls back to the other.
-The escalation is one main-model call with no fallback: the main model's fallback is the
-cheap model, which has already answered this exact request, so falling back would pay
-for the same answer twice. If the escalation fails, the cheap answer stands. Every
-attempt's `ModelCall` ends up on the fix.
+Routing: the main model reads every equation, first and once. The request goes through
+`models.router.call_with_fallback`, so an outage on the main model falls back to the cheap one;
+that answer cannot be read again by the main model (it has just failed), so it is accepted only
+where something else read it (the page pass or the witness agrees, `_owes_main_reading`) and
+asks otherwise (`fallback_not_reread`). A reading by the cheap model alone is never accepted,
+and two readings by the same cheap model are not an independent check, so starting cheap would
+only add a call. Every attempt's `ModelCall` ends up on the fix.
 
 Nothing the model says is trusted as-is. Its LaTeX goes through `validate.check_latex`,
 `validate.safe_latex_to_mathml` and `validate.check_mathml`, and is then cross-checked
@@ -33,8 +31,7 @@ must be the same capitals (W/g is not w/g); either is meaning-level too. A chemi
 reading's species and arrows are compared as well (`chem_check`, check
 `equation.text_layer_species`): a subscript read as a coefficient, a flipped charge sign,
 a changed state or arrow, a neighbour word in a formula, a reaction cut short; meaning-level
-too. Any failed text-layer check on a cheap-model answer, a cosmetic one included,
-escalates to the main model.
+too.
 
 With `EQUATION_GLYPH_CHECKS` the glyphs under the box and beside it are kept with the element
 (`Element.glyphs`) and two things are added. A reading that goes on past the box (the line
@@ -61,23 +58,31 @@ the glyphs under the box. Primes, script l, bars, vector arrows, dots, acute and
 are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs a decision.
 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
-nothing can confirm the reading: it gets the failed check `equation.no_text_layer`, not
-a reason to ask the main model again, so a usable reading is NEEDS_REVIEW (review
-"required") however sure the model is. The model may still answer that the picture is not
-an equation (rule 2); the picture stays in the output, flagged.
+nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
+(`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
+the main model's verdict then sends the box to the figure step. Because the note asks nobody,
+and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
+made (the main model failed; no page-pass or witness reading made by another model agrees with
+it) is owed the main model's reading (`_owes_main_reading`): it cannot be made, so the answer
+stands with the check `fallback_not_reread`, which asks.
+
+What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
+model's own confidence is not on it. A valid reading from the main model that fails no check on
+the list is accepted, whatever it said about itself; a cheap fallback answer that is under the
+line, or that nothing else read, stands with the check `fallback_not_reread`, which asks.
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
-2. the model says it is not an equation -> ABSTAINED "not_equation";
+2. the model says it is not an equation -> ABSTAINED "not_equation" (a cheap fallback model's
+   verdict asks; the main model's verdict is no decision, `pipeline.not_equation`
+   puts the box back as words or gives it to the figure step; one the main model could not
+   confirm has the check `not_equation_unconfirmed`, which asks);
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
-4. LaTeX that fails an error-level check after escalation -> FAILED "invalid_latex";
-5. confidence < settings.abstain_confidence -> ABSTAINED "low_confidence";
-6. confidence >= settings.auto_accept_confidence and no failed check other than a note
-   (`NOTE_CODES`: a cosmetic style difference, no speech) -> ACCEPTED, review "none",
-   or "optional" with notes;
-7. otherwise NEEDS_REVIEW (review "required").
-Rules 1-5 are review "required" as well. Only ACCEPTED and NEEDS_REVIEW fixes carry a
+4. LaTeX that fails an error-level check -> FAILED "invalid_latex";
+5. a failed check that asks (`triage.asks_check`) -> NEEDS_REVIEW (review "required");
+6. otherwise ACCEPTED, review "none", or "optional" with the notes that failed.
+Rules 1-4 are review "required" as well. Only ACCEPTED and NEEDS_REVIEW fixes carry a
 proposal (`Fix.equation`). BudgetExceeded propagates: the orchestrator decides what
 happens to the rest of the document.
 """
@@ -95,6 +100,7 @@ import defusedxml.ElementTree as DET
 from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import Settings
+from readablestem.core import triage
 from readablestem.core.mathchars import (
     ACCENT_CHARS,
     OVER_ACCENT,
@@ -118,9 +124,9 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import (
     equation_images,
     file_account,
-    flag_policy,
     glyph_reconcile,
     layout,
+    not_equation,
     notation_memory,
     page_math,
     witness_reconcile,
@@ -137,9 +143,7 @@ from readablestem.pipeline.text_layer_compare import (
     compare_letter_styles,
     extend_text_layer,
     fold_reading,
-    mathml_bag,
     numbers_differ,
-    trim_text_layer,
 )
 from readablestem.pipeline.validate import (
     LatexConversionError,
@@ -164,40 +168,28 @@ LINE_PROMPT_NAME = "equation_line"
 # the box (`Settings.equation_file_facts`, `pipeline.file_account`); the version names it too.
 FILE_PROMPT_NAME = "equation_file"
 
-# A cheap answer with passing checks and a confidence from here to the accept bar is not
-# asked again (`_needs_escalation`).
-SKIP_ESCALATION_FROM = 0.80
-# ... and is then accepted as it stands (review "optional", with the note `single_reading`)
-# instead of waiting for a decision. Without this the skip would turn every such answer into
-# a required decision, because the cheap model's 0.80 is below the accept bar: on the
-# development set (Claude, 2026-10-14) 8 of 8 second readings in the band gave the same
-# MathML, and a decision costs a person more than the call it replaces. Set False to keep the
-# status rules as they were (the answer then needs a decision).
-ACCEPT_SINGLE_READING = True
 # The page math pass's second reading (ADR 0006; `Element.page_latex`). Agreement of the crop's
-# reading with it lifts a usable answer whose checks all pass to this confidence, so a cheap
-# answer that two independent readings share is not asked of the main model again; a
-# disagreement is asked of the main model once (as an unsure answer is) and, when the main
-# model's reading matches neither the crop's first reading nor the page's, is a required
-# decision. A main-model reading that the page pass contradicts has no one left to ask: it is
-# a required decision too when `FLAG_MAIN_DISAGREES` (the dev-set measurement decides).
+# reading with it lifts a usable answer whose checks all pass to this confidence. The main
+# model reads every crop first and has no one left to ask, so a reading the page pass contradicts
+# is a required decision. Agreement with the page pass also spares the main reading a fallback
+# answer would otherwise be owed (`_owes_main_reading`), but only when the page pass's reading was
+# made by another model than the fallback's (`Element.page_model`): by default the page pass is
+# the cheap model too, and the cheap model agreeing with itself is no check.
 PAGE_AGREE_CONFIDENCE = 0.9
 PAGE_READING = "equation.page_reading"
-PAGE_READING_OVERRULED = "equation.page_reading_overruled"
 PAGE_READING_CODE = "page_reading_mismatch"
-FLAG_MAIN_DISAGREES = True
 # The page witness's reading (`pipeline.witness_reconcile`, `FEATURE_PAGE_WITNESS`). Agreement
-# of a usable cheap answer with it (equal after notation folding, extents within one glyph)
-# spares the main model's second reading when no check but a note failed; the review rules are
-# not changed. A disagreement, a witness extent that is not the element's, and a formula only
-# the witness found are required decisions that show both readings.
+# of a usable fallback answer with it (equal after notation folding, extents within one glyph)
+# spares the main reading it would otherwise be owed (`_owes_main_reading`) only when the
+# witness's reading was made by another model than the fallback's (`Element.witness_model`); the
+# review rules are not changed. A disagreement, a witness extent that is not the element's, and a
+# formula only the witness found are required decisions that show both readings.
 WITNESS_READING = "equation.witness_reading"
 WITNESS_MISMATCH_CODE = "witness_mismatch"
 WITNESS_EXTENT = "equation.witness_extent"
 WITNESS_EXTENT_CODE = "witness_extent_differs"
 WITNESS_ADDED = "equation.witness_added"
 WITNESS_ADDED_CODE = "witness_added"
-SHORT_INLINE_CHARS = 25  # inline candidates up to this many text-layer chars start cheap
 MAX_OUTPUT_TOKENS = 2048  # LaTeX up to 2000 chars plus reasoning tokens
 # A model that thinks within its own allowance (claude: `pricing.Price.thinking_tokens`)
 # needs the answer's room only: 2000 characters of LaTeX are about 700 tokens.
@@ -259,24 +251,6 @@ def _call(
     """One routed call (model, then its fallback). Looked up on the module at call time
     so tests can substitute the router."""
     return router.call_with_fallback(client, request, schema, settings=settings)
-
-
-def _call_once(
-    client: VisionClient, request: VisionRequest, schema: type[T]
-) -> tuple[T | None, list[ModelCall]]:
-    """One call to request.model with no fallback (the escalation). The client still
-    reserves spend first and raises BudgetExceeded when refused."""
-    parsed, call = client.run(request, schema)
-    return parsed, [call]
-
-
-def _first_model(element: Element, settings: Settings) -> str:
-    text = (element.text or "").strip()
-    if element.display == "inline" and len(text) <= SHORT_INLINE_CHARS:
-        return settings.cheap_model
-    if settings.equation_display_first_cheap:
-        return settings.cheap_model
-    return settings.main_model
 
 
 # ------------------------------------------------------------------ evaluation
@@ -565,32 +539,19 @@ def _mathml_symbols(mathml: str) -> Counter[str]:
 
 # A meaning-level difference from the text layer (a bold d, a vector, read as a plain d,
 # a scalar; a sign or relation that differs: `signs.compare_signs`) scales confidence by
-# this factor, once however many there are: enough to escalate a cheap-model answer and
-# to keep the fix for a person's decision, without pushing a 0.95 answer below the
-# abstain bar (two factors would, and the proposal would be lost). A cosmetic difference
-# changes nothing.
+# this factor, once however many there are: enough to keep the fix for a person's
+# decision, without pushing a 0.95 answer below the abstain bar (two factors would, and
+# the proposal would be lost). A cosmetic difference changes nothing.
 MEANING_MISMATCH_FACTOR = 0.6
-# Failed checks that are only notes: the fix is still ACCEPTED (review="optional").
-# A cosmetic style difference, and a reading aid for the review screen that could not
-# be made (the MathML in the output is unaffected).
+# A reading aid for the review screen that could not be made (the MathML in the output is
+# unaffected) is a note (`core.triage.REASONS` holds the closed list of what asks).
 SPEECH_CODES = frozenset({"speech_failed", "speech_empty"})
-# The cheap answer was not read a second time (see `SKIP_ESCALATION_FROM`): a note only.
-SINGLE_READING_CODE = "single_reading"
 # A main-model request that the router's fallback (the cheap model) answered. The answer is
 # held to what a cheap answer is held to, but the second reading a cheap answer may be owed
 # cannot be made (the main model has just failed): when none was owed the fix says so in a
 # note, when one was owed (`_needs_escalation`) it is a decision.
 FALLBACK_NOTE_CODE = "fallback_answer"
 FALLBACK_DECISION_CODE = "fallback_not_reread"
-NOTE_CODES = frozenset(
-    {
-        "style_cosmetic",
-        SINGLE_READING_CODE,
-        FALLBACK_NOTE_CODE,
-        *SPEECH_CODES,
-        *glyph_reconcile.CODES,
-    }
-)
 # A picture of an equation: no text layer to check the reading against, so a person decides.
 NO_TEXT_LAYER_CODE = "no_text_layer"
 # A reading that was held against nothing: the region has no characters, none of them can be
@@ -599,18 +560,14 @@ NO_TEXT_LAYER_CODE = "no_text_layer"
 # check with the cause as its code, so the record says it and no card is made: these were
 # 0.6% of accepted equations when counted, too few and too rarely fixable to ask a person.
 NOT_COMPARED = "equation.not_compared"
+# The check of the reading's letters and digits against the text layer.
+TEXT_LAYER_CHECK = "equation.text_layer"
 BOLD_LETTER_CAUSE = "bold_letter"
 # Layout found a fraction bar against the equation's region with the bar's other side
 # holding glyphs of something else (`layout.REASON_HALF_FRACTION`): the crop shows half of
 # a fraction, so whatever is read from it cannot be trusted. Never accepted without a
-# decision, and its confidence is held under the auto-accept bar.
+# decision (the listed reason `half_fraction`).
 HALF_FRACTION_CODE = "half_fraction"
-# Both models left out the same run at one end of the box (`text_layer_compare.trim_text_layer`):
-# the line prompt tells them to, when the box took in more than the formula. The reading is then
-# compared with the rest of the box and keeps the models' confidence, but the file does not say
-# where the formula ends, so it stays a decision, with this as its reason.
-BOX_ENDS_CHECK = "equation.box_ends"
-BOX_ENDS_CODE = "box_ends"
 _MATHML_TOKENS = {"mi", "mn", "mo", "mtext", "ms"}
 # Children after the first are scripts (sub/superscripts, limits, a root's index).
 _SCRIPTED = {"msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts", "mroot"}
@@ -622,6 +579,11 @@ BOLD = "bold"
 LETTER_STYLES = frozenset({"double-struck", "script", "fraktur"})
 
 StyleVerdict = Literal["match", "meaning", "cosmetic"]
+# A style difference on a letter the course's notation memory has settled (what the instructor
+# stated: "bold d is a vector"). Unlike a plain `style_mismatch` (a heuristic about a font, a
+# note) it is held against something the file's owner said, so it asks.
+COURSE_NOTATION_CODE = "course_notation_mismatch"
+STYLE_CHECK = "equation.text_layer_style"
 
 
 @dataclass
@@ -798,6 +760,23 @@ def text_layer_style(
     nowhere, is "meaning" too: the course says the letter is bold and nothing in the PDF
     says this one is not (`_course_bold_unseen`). Without course letters nothing changes.
     """
+    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    if letters is None:
+        return None
+    verdicts = set(letters.values())
+    if "meaning" in verdicts:
+        return "meaning"
+    return "cosmetic" if "cosmetic" in verdicts else "match"
+
+
+def _style_by_letter(
+    text_layer: str | None,
+    mathml: str,
+    regular_letters: str | None,
+    course_bold: frozenset[str],
+) -> dict[str, StyleVerdict] | None:
+    """The style verdict of each letter both sides have (and of each course letter the text layer
+    cannot show bold, read plain); None when the text layer says nothing about style."""
     if not text_layer:
         return None
     pdf = _layer_letters(text_layer, regular_letters or "")
@@ -806,16 +785,39 @@ def text_layer_style(
     if not informative and not expected:
         return None
     got = _mathml_letters(mathml)
-    verdicts: set[StyleVerdict] = set()
+    verdicts: dict[str, StyleVerdict] = {}
     if informative:
-        verdicts = {_letter_verdict(pdf[ch], got[ch], ch) for ch in pdf.keys() & got.keys()}
+        verdicts = {ch: _letter_verdict(pdf[ch], got[ch], ch) for ch in pdf.keys() & got.keys()}
     for letter in expected & got.keys():
         found = got[letter]
         if found.var_plain and not (found.var_bold or found.other_bold):
-            verdicts.add("meaning")
-    if "meaning" in verdicts:
-        return "meaning"
-    return "cosmetic" if "cosmetic" in verdicts else "match"
+            verdicts[letter] = "meaning"
+    return verdicts
+
+
+def text_layer_style_check(
+    text_layer: str | None,
+    mathml: str,
+    *,
+    regular_letters: str | None = None,
+    course_bold: frozenset[str] = frozenset(),
+) -> Check | None:
+    """The check `equation.text_layer_style` of a reading, the one place its code is chosen (the
+    step and a reviewer's typed edit, `web.edit_check`, both call it). None when the text layer
+    says nothing about style. Passed on a match. A cosmetic difference is `style_cosmetic` and a
+    meaning-level one `style_mismatch`, both notes (`core.triage.REASONS`: a heuristic about a
+    font); a meaning-level difference on a letter the course's notation memory has settled is
+    `COURSE_NOTATION_CODE`, which asks."""
+    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    if letters is None:
+        return None
+    code = None
+    if "meaning" in letters.values():
+        settled = any(v == "meaning" and ch in course_bold for ch, v in letters.items())
+        code = COURSE_NOTATION_CODE if settled else "style_mismatch"
+    elif "cosmetic" in letters.values():
+        code = "style_cosmetic"
+    return Check(name=STYLE_CHECK, passed=code is None, severity="warning", code=code)
 
 
 def _course_bold_unseen(pdf: dict[str, _LetterStyles], course_bold: frozenset[str]) -> set[str]:
@@ -1202,7 +1204,6 @@ def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) 
 DRAWN_WORDED = frozenset(
     {
         "equation.text_layer",
-        "equation.box_ends",
         "equation.text_layer_numbers",
         "equation.text_layer_case",
     }
@@ -1237,11 +1238,8 @@ def _evaluate(
     course_bold: frozenset[str] = frozenset(),
     spoken: dict[str, str] | None = None,
     reconcile: bool = False,
-    first: _Candidate | None = None,
 ) -> _Candidate:
-    """One reading, validated and checked against the PDF. `first`: the cheap model's reading,
-    when this is the main model's second one. If it has the same letters and digits as this one,
-    a run both leave out at one end of the box is no mismatch, and is said as `BOX_ENDS_CODE`."""
+    """One reading, validated and checked against the PDF."""
     if output is None:
         return _Candidate(output, calls)
     candidate = _Candidate(output, calls, confidence=output.confidence)
@@ -1284,16 +1282,6 @@ def _evaluate(
         else reading_layer(element, candidate.mathml, base)
     )
     mathml = layer.reading(candidate.mathml)  # what the checks of characters compare
-    trim = (
-        trim_text_layer(layer.text, mathml, layer.glyphs)
-        if first is not None and not layer.extended and _read_the_same_symbols(first, candidate)
-        else None
-    )
-    if trim is not None:
-        layer = TextLayer(trim.text, trim.glyphs)
-        candidate.checks.append(
-            Check(name=BOX_ENDS_CHECK, passed=False, severity="warning", code=BOX_ENDS_CODE)
-        )
     differ = text_layer_symbols_differ(layer.text, mathml)
     if differ is not None:
         similarity = text_layer_similarity(layer.text, mathml)
@@ -1304,7 +1292,7 @@ def _evaluate(
         symbols = "text_layer_mismatch" if mismatch else ("symbol_mismatch" if differ else None)
         candidate.checks.append(
             Check(
-                name="equation.text_layer",
+                name=TEXT_LAYER_CHECK,
                 passed=symbols is None,
                 severity="warning",
                 code=symbols,
@@ -1321,31 +1309,21 @@ def _evaluate(
         extra = text_layer_number_case_checks(layer.text, mathml)
         candidate.checks.extend(extra)
         meaning = any(not c.passed for c in extra)
-    style = text_layer_style(
+    style = text_layer_style_check(
         layer.text,
         mathml,
         regular_letters=element.regular_letters,
         course_bold=course_bold,
     )
     if style is not None:
-        style_code = (
-            None
-            if style == "match"
-            else ("style_mismatch" if style == "meaning" else "style_cosmetic")
-        )
-        candidate.checks.append(
-            Check(
-                name="equation.text_layer_style",
-                passed=style_code is None,
-                severity="warning",
-                code=style_code,
-            )
-        )
-        meaning = meaning or style == "meaning"
+        candidate.checks.append(style)
+        meaning = meaning or style.code in (COURSE_NOTATION_CODE, "style_mismatch")
     # Letter styles the text of the layer cannot show (italic against upright, bold against
     # bold italic): from the glyphs' fonts. Only when the symbols agree and the text-based
     # style check has not asked already.
-    if differ is False and style != "meaning":
+    if differ is False and (
+        style is None or style.code not in (COURSE_NOTATION_CODE, "style_mismatch")
+    ):
         glyph_style = glyph_style_check(layer, candidate.latex)
         if glyph_style is not None:
             candidate.checks.append(glyph_style)
@@ -1448,31 +1426,32 @@ def _reconcile(candidate: _Candidate, element: Element, display: Display, base: 
         )
 
 
+def _served(candidate: _Candidate) -> str | None:
+    """The model whose reading the candidate holds: the one that answered its last call, as
+    the reply names it (`ModelCall.served_model`), not the one the call asked."""
+    return candidate.calls[-1].served_model if candidate.calls else None
+
+
 def _accept_at(candidate: _Candidate, settings: Settings) -> float:
     """The confidence from which this candidate is accepted: the bar of the model that
     wrote it (`Settings.accept_confidence_by_model`), else the common one."""
-    model = candidate.calls[-1].model if candidate.calls else None
-    return settings.accept_confidence_for(model)
+    return settings.accept_confidence_for(_served(candidate))
 
 
 def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
-    """Ask the main model again when the cheap answer is unsure, unusable, or disagrees
-    with the text layer in any way, a cosmetic style difference included: the style rule
-    is a heuristic, so a second reading is cheaper than a hidden vector-to-scalar error.
-    Only the speech notes do not escalate (they say nothing about the transcription).
+    """The answer the fallback model gave is unsure, unusable, or disagrees with the text layer
+    in any way, a cosmetic style difference included: the style rule is a heuristic, so a
+    second reading would be cheaper than a hidden vector-to-scalar error. Only the speech notes
+    do not count (they say nothing about the transcription). The main model has just failed,
+    so the second reading cannot be made: the fix asks (`FALLBACK_DECISION_CODE`).
 
-    Not when the only reason is a confidence between SKIP_ESCALATION_FROM and the accept
-    bar and every check passed (`_band_only`): on the 2026-10 runs the main model's
-    second reading gave the same LaTeX for most escalated answers, and that band is where
-    the cheap answer is most often right. Such a fix keeps the cheap answer and the usual
-    status rules (below the accept bar it is a decision), and says so in `Fix.escalation`.
-    """
+    An answer the main model gave is never weak in this sense."""
     if candidate.output is None or candidate.confidence is None:
-        return False  # the router already tried the other model as the fallback
-    if candidate.calls and candidate.calls[-1].model == settings.main_model:
-        return False  # the fallback was the main model: nothing better to ask
-    if _band_only(candidate, settings):
         return False
+    if _served(candidate) == settings.main_model:
+        return False
+    if not candidate.output.is_equation:
+        return True  # "not an equation" counts only from the main model (`pipeline.not_equation`)
     disagrees = any(
         not c.passed and c.code not in SPEECH_CODES and c.code not in glyph_reconcile.CODES
         for c in candidate.checks
@@ -1482,19 +1461,39 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     )
 
 
-def _band_only(candidate: _Candidate, settings: Settings) -> bool:
-    """The cheap answer's only reason to be asked again is a confidence in
-    [SKIP_ESCALATION_FROM, auto_accept_confidence): it is usable and no check failed
-    (a failed speech note counts: with any failed check the old rule applies)."""
-    confidence = candidate.confidence
-    return (
-        confidence is not None
-        and SKIP_ESCALATION_FROM <= confidence < _accept_at(candidate, settings)
-        and candidate.usable
-        and candidate.output is not None
-        and candidate.output.is_equation
-        and all(c.passed or c.code in glyph_reconcile.CODES for c in candidate.checks)
+def _owes_main_reading(
+    candidate: _Candidate, element: Element, agrees_with_page: bool | None, settings: Settings
+) -> bool:
+    """The fallback model's usable reading is the only reading: the main model failed, the page
+    pass made no reading of the span to compare, and the page witness has none. Accepted as it
+    stands, it would reach a student on the cheap model's word alone. This holds when the text
+    layer was compared with it too: that comparison checks the letters and digits, not the
+    structure (a stray piece, a fraction put as two lines, a script on the wrong symbol pass
+    it). A reading the main model gave, or that a second reader (page pass, witness) agrees
+    with, is not owed; nor is a box that asks whatever a second reading says (half a fraction)."""
+    if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
+        return False
+    if _served(candidate) == settings.main_model:
+        return False
+    if layout.REASON_HALF_FRACTION in element.reasons:
+        return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
+    # A second reading counts only when another model made it, and which model made it is what
+    # the call that made it says (`Element.page_model`, `.witness_model`), not what the settings
+    # name: in an outage the page pass and the witness fall back to the same cheap model, and the
+    # cheap model agreeing with itself is no check. A reading with no recorded model is not
+    # known to be another model's, so it does not count.
+    fallback = _served(candidate)
+    page_counts = (
+        agrees_with_page is not None
+        and element.page_model is not None
+        and element.page_model != fallback
     )
+    witness_counts = (
+        element.witness_latex is not None
+        and element.witness_model is not None
+        and element.witness_model != fallback
+    )
+    return not page_counts and not witness_counts
 
 
 _SINGLE_BRACED = re.compile(r"([_^])\{(\\[A-Za-z]+|[A-Za-z0-9])\}")
@@ -1504,35 +1503,6 @@ def _canonical(latex: str) -> str:
     """LaTeX without whitespace and without braces around a single symbol after `_` or `^`
     (`d_{0}` and `d_0` are one reading)."""
     return _SINGLE_BRACED.sub(r"\1\2", "".join(latex.split()))
-
-
-def _read_the_same_symbols(first: _Candidate, second: _Candidate) -> bool:
-    """Do two attempts have the same letters and digits? Two models that agree on them are
-    what lets a run left out at one end of the box stand (`_evaluate`, `first`)."""
-    return (
-        first.mathml is not None
-        and second.mathml is not None
-        and mathml_bag(first.mathml) == mathml_bag(second.mathml)
-    )
-
-
-def _same_reading(first: _Candidate, second: _Candidate) -> bool:
-    """Do two attempts transcribe the same thing? Their LaTeX, whitespace and the braces
-    around a single script aside."""
-    return _canonical(first.latex) == _canonical(second.latex)
-
-
-def _escalation_outcome(
-    first: _Candidate, escalated: _Candidate | None, skipped: bool
-) -> str | None:
-    """`Fix.escalation`: what the main model's second reading did (None: none was asked)."""
-    if escalated is None:
-        return "skipped" if skipped else None
-    if not escalated.usable or escalated.output is None or not escalated.output.is_equation:
-        return "failed"
-    if not first.usable or first.output is None or not first.output.is_equation:
-        return "changed"
-    return "same" if _same_reading(first, escalated) else "changed"
 
 
 def _page_stream(element: Element) -> list[str] | None:
@@ -1557,7 +1527,7 @@ def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
 def _lift(candidate: _Candidate) -> None:
     """Two readings agree: raise the confidence to `PAGE_AGREE_CONFIDENCE`, unless a check
     other than a note failed (agreement never overrides the text-layer checks)."""
-    failed = [c for c in candidate.checks if not c.passed and c.code not in NOTE_CODES]
+    failed = [c for c in candidate.checks if triage.asks_check(Kind.EQUATION, c)]
     if (
         candidate.confidence is not None
         and candidate.usable
@@ -1567,18 +1537,10 @@ def _lift(candidate: _Candidate) -> None:
         candidate.confidence = PAGE_AGREE_CONFIDENCE
 
 
-def _compare_readings(
-    candidate: _Candidate,
-    first: _Candidate,
-    reread: _Candidate | None,
-    page: list[str],
-    *,
-    asked_main_first: bool,
-    lift: bool = True,
-) -> None:
-    """Record how the final reading stands against the page pass's, and flag it when the
-    crop's readings and the page's do not meet (module constants). `lift`: agreement raises
-    the confidence (`Settings.page_math_agreement_lift`)."""
+def _compare_readings(candidate: _Candidate, page: list[str], *, lift: bool = True) -> None:
+    """Record how the reading stands against the page pass's, and flag it when the two do not
+    meet (module constants). `lift`: agreement raises the confidence
+    (`Settings.page_math_agreement_lift`)."""
     agrees = _agrees(candidate, page)
     if agrees is None:
         return
@@ -1586,19 +1548,6 @@ def _compare_readings(
         if lift:
             _lift(candidate)
         candidate.checks.append(Check(name=PAGE_READING, passed=True))
-        return
-    if reread is not None:
-        same = (
-            first.mathml is not None
-            and reread.mathml is not None
-            and page_math.mathml_stream(first.mathml) == page_math.mathml_stream(reread.mathml)
-        )
-        if same or _agrees(first, page):
-            # The main model read the crop as the cheap model did (the page pass was the odd
-            # one out), or the cheap reading is the page's: the answer stands as it would have.
-            candidate.checks.append(Check(name=PAGE_READING_OVERRULED, passed=True))
-            return
-    elif not asked_main_first or not FLAG_MAIN_DISAGREES:
         return
     candidate.checks.append(
         Check(name=PAGE_READING, passed=False, severity="warning", code=PAGE_READING_CODE)
@@ -1674,14 +1623,6 @@ def _settle_witness(
     return candidate, other
 
 
-def _prefer(main: _Candidate, cheap: _Candidate) -> _Candidate:
-    """The main model's answer wins unless only the cheap one is usable (or the main
-    call produced nothing, for example during an outage)."""
-    if main.output is None or (not main.usable and cheap.usable):
-        return cheap
-    return main
-
-
 # ----------------------------------------------------------------------- status
 
 
@@ -1724,21 +1665,29 @@ def _fix(
         outcome = calls[-1].outcome if calls else "skipped"
         return make(Status.FAILED, f"model_{outcome}")
     if not output.is_equation:
+        # The verdict counts when the main model gave it: the box goes back to what the PDF has
+        # there (`pipeline.not_equation`). A cheap model's alone (the main one could not be
+        # asked again) is a decision.
+        if _served(candidate) != settings.main_model:
+            candidate.checks.append(
+                Check(
+                    name="equation.not_equation",
+                    passed=False,
+                    severity="warning",
+                    code=not_equation.UNCONFIRMED_CODE,
+                )
+            )
         return make(Status.ABSTAINED, "not_equation")
     if not candidate.latex and confidence < settings.abstain_confidence:
         return make(Status.ABSTAINED, "low_confidence")
     if not candidate.valid:
         return make(Status.FAILED, "invalid_latex")
-    if confidence < settings.abstain_confidence:
-        return make(Status.ABSTAINED, "low_confidence")
     failed = [c for c in candidate.checks if not c.passed]
-    single = ACCEPT_SINGLE_READING and any(c.code == SINGLE_READING_CODE for c in failed)
-    bar = SKIP_ESCALATION_FROM if single else _accept_at(candidate, settings)
-    if confidence >= bar and all(c.code in NOTE_CODES for c in failed):
-        # Notes only (a cosmetic style difference, no speech text): accepted, listed as
-        # optional items on the review screen.
-        return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
-    return make(Status.NEEDS_REVIEW, proposal=True)
+    if any(triage.asks_check(Kind.EQUATION, c, element_id=element.id) for c in failed):
+        return make(Status.NEEDS_REVIEW, proposal=True)
+    # Notes only, or none: accepted, the notes listed as optional items on the review screen. The
+    # model's confidence is not asked about here: it decided whether to read the answer again.
+    return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
 
 
 def transcribe(
@@ -1749,15 +1698,10 @@ def transcribe(
     settings: Settings,
     context_text: str | None = None,
     line_png: bytes | None = None,
-    first_model: str | None = None,
 ) -> Fix:
     """Transcribe one equation crop (with `line_png`, an inline equation's line with the
     span boxed, read under `LINE_PROMPT_NAME`). Never raises for model or validation problems (they
     become FAILED/ABSTAINED fixes); raises BudgetExceeded when spend is refused.
-
-    `first_model`: the model of the first reading, in place of `_first_model` (a re-read that
-    came back empty asks the main model, `web.reread`). The request is the one the main model
-    gets from the pipeline itself.
 
     A bold letter layout found in running text gets its fix without a model call
     (`notation_memory.bold_letter_fix`); with course notation in force, the model gets
@@ -1797,26 +1741,21 @@ def transcribe(
     def with_account(text: str | None) -> str | None:
         return text if account is None else f"{account}\n\n{text}" if text else account
 
-    def attempt(
-        model: str, *, escalation: bool = False, cheap: _Candidate | None = None
-    ) -> _Candidate:
+    def attempt(model: str) -> _Candidate:
         request = VisionRequest(
             step="equation",
             model=model,
             prompt_version=version,
             instructions=instructions,
             images=images,
-            context_text=with_account(first_context if not escalation else context_text),
+            context_text=with_account(context_text),
             max_output_tokens=output_limit(model),
             image_detail="high",
             effort=settings.anthropic_effort_equation,
             # the account is data too: the fence's own limit is for the text around the box
             context_limit=None if account is None else FENCE_LIMIT + len(account) + 2,
         )
-        if escalation:
-            output, calls = _call_once(client, request, schema)
-        else:
-            output, calls = _call(client, request, schema, settings)
+        output, calls = _call(client, request, schema, settings)
         return _evaluate(
             output,
             calls,
@@ -1825,49 +1764,32 @@ def transcribe(
             course_bold=course_bold,
             spoken=spoken,
             reconcile=settings.equation_glyph_reconcile,
-            first=cheap,
         )
 
-    first_model = first_model or _first_model(element, settings)
-    # The text around the equation goes to the main model only when it re-reads a cheap
-    # answer (`Settings.equation_context_on_escalation`); course notation always goes.
-    first_context = context_text
-    if settings.equation_context_on_escalation and first_model != settings.main_model:
-        first_context = None if not entries else context_text
-    candidate = first = attempt(first_model)
+    # The main model reads first, always: a reading by the cheap model alone is never accepted,
+    # and two readings by the same cheap model are no independent check, so starting cheap
+    # would only add a call. The cheap model answers only as the router's fallback.
+    candidate = first = attempt(settings.main_model)
     calls = list(candidate.calls)
-    cheap_start = first_model != settings.main_model
-    reread: _Candidate | None = None
     page = _page_stream(element)  # the page pass's reading of this span, when it has one
     first_agrees = _agrees(first, page)
     if first_agrees and settings.page_math_agreement_lift:
         _lift(first)
-    if cheap_start and (_needs_escalation(candidate, settings) or first_agrees is False):
-        reread = attempt(settings.main_model, escalation=True, cheap=first)
-        calls += reread.calls
-        candidate = _prefer(reread, candidate)
-    answered_cheaply = not first.calls or first.calls[-1].model != settings.main_model
-    skipped = cheap_start and reread is None and answered_cheaply and _band_only(first, settings)
-    if skipped:
-        # The note rides on the answer that stands, so the review screen can say it was
-        # read once; with ACCEPT_SINGLE_READING it never makes the fix wait (`_fix`).
-        candidate.checks.append(
-            Check(
-                name="equation.single_reading",
-                passed=False,
-                severity="warning",
-                code=SINGLE_READING_CODE,
-            )
-        )
     if (
-        not cheap_start
-        and candidate.output is not None
+        candidate.output is not None
+        and candidate.output.is_equation  # (a "not an equation" verdict has its own check)
         and first.calls
-        and first.calls[-1].model != settings.main_model
+        and _served(first) != settings.main_model
     ):
-        # The main model was asked first and the router's fallback answered. It is judged as
-        # an answer that started cheap (`_needs_escalation`), but it cannot be re-read.
-        owed = _needs_escalation(first, settings) or first_agrees is False
+        # The main model was asked and the router's fallback answered. The main model has just
+        # failed, so the answer cannot be read again by it: when it is owed that reading
+        # (`_owes_main_reading`: nothing else read it, or it is unsure or fails a check) a
+        # person is asked, otherwise the fix says in a note that the fallback answered.
+        owed = (
+            _needs_escalation(first, settings)
+            or first_agrees is False
+            or _owes_main_reading(first, element, first_agrees, settings)
+        )
         candidate.checks.append(
             Check(
                 name="equation.fallback_reading",
@@ -1891,18 +1813,7 @@ def transcribe(
             )
         )
     if page is not None:
-        _compare_readings(
-            candidate,
-            first,
-            reread,
-            page,
-            asked_main_first=not cheap_start,
-            lift=settings.page_math_agreement_lift,
-        )
-    elif element.page_status == "layout" and candidate.confidence is not None:
-        # Layout found this span by its geometry rules and the page pass, which read the
-        # page, did not: a little less sure (`Settings.page_math_unconfirmed_factor`).
-        candidate.confidence *= settings.page_math_unconfirmed_factor
+        _compare_readings(candidate, page, lift=settings.page_math_agreement_lift)
     other: tuple[str, Literal["crop", "page_witness"]] | None = None
     if element.witness_latex is not None or element.witness_status is not None:
         candidate, other = _settle_witness(
@@ -1922,8 +1833,6 @@ def transcribe(
                 code=HALF_FRACTION_CODE,
             )
         )
-        if candidate.confidence is not None:
-            candidate.confidence = min(candidate.confidence, settings.auto_accept_confidence - 0.01)
     if (
         candidate.usable
         and candidate.mathml is not None
@@ -1939,11 +1848,6 @@ def transcribe(
         # The number a display had read into its LaTeX is its number (`glyph_reconcile.edge_label`).
         element.equation_label = candidate.label
     fix = _fix(element, candidate, calls, display, settings)
-    outcome = _escalation_outcome(first, reread, skipped)
-    if outcome is not None:
-        fix = fix.model_copy(update={"escalation": outcome})
-    if settings.flag_policy:
-        fix = flag_policy.apply(fix, text=evidence(element).text)
     if other is not None and fix.equation is not None:
         fix = fix.model_copy(
             update={
@@ -1953,16 +1857,14 @@ def transcribe(
             }
         )
     # Second automated check, shadow mode (ADR 0005): records P(meaning_changing) for the
-    # final proposal and the cheap answer before escalation; changes nothing else.
+    # final proposal; changes nothing else.
     from readablestem.pipeline import equation_shadow
 
-    escalated_from = first.latex if first is not candidate and first.valid else None
     return equation_shadow.record(
         fix,
         png,
         client=client,
         settings=settings,
-        cheap_latex=escalated_from,
         facts=(
             file_account.account(element.glyphs, beside=True)
             if settings.equation_file_facts

@@ -156,6 +156,7 @@ from readablestem.pipeline import (
     image_page_reconcile,
     image_page_vector,
     layout,
+    not_equation,
     output_audit,
     page_labels,
     page_math,
@@ -429,8 +430,7 @@ log = logging.getLogger(__name__)
 # drawing a reader sees: no paint a clip hides, a row the figure's edge cuts is its label) and
 # LAYOUT_MATCHING_UNDER (what stands under a matching exercise is read after it); a figure's box
 # and the text beside it can move, and 2 recorded requests of the corpus moved and are recorded
-# again. FLAG_POLICY goes off in the profile: an accepted equation is no longer asked about for
-# looking like an old misread. What a PDF's result holds also moves in two places of the
+# again. What a PDF's result holds also moves in two places of the
 # equation step, with no request changed: a reading that leaves out what the box took in at one
 # end keeps its confidence (reason `box_ends`), and one formula that layout cut into two to
 # four boxes on one line is written once (`equation_twice`): the copy that stays takes the whole
@@ -448,11 +448,10 @@ log = logging.getLogger(__name__)
 # opens a 0.5.23 result, and results from 0.5.10 to 0.5.22 load unchanged
 # (`assemble.RENDER_VERSION` stays 11). The switch goes back alone with its profile row and the
 # Railway variable of the same name. The roll-back limit stays at 0.5.12.
-# 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). FLAG_POLICY goes
-# back on in the production profile (docs/eval-flag-policy.md, held-out equations), so an
-# accepted equation that looks like an old misread is asked about again. A page that carries the
-# model's page order answer can read differently: a block of a question and its options is cut
-# at each printed item, and a note the model names, small and low on the page, is read last. A
+# 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). A page that
+# carries the model's page order answer can read differently: a block of a question and its
+# options is cut at each printed item, and a note the model names, small and low on the page,
+# is read last. A
 # main-model request that the fallback model answered carries a note or a decision. No request
 # changes; the result's schema is the same, so 0.5.23 opens a 0.5.24 result, results from 0.5.10
 # to 0.5.23 load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays
@@ -770,7 +769,9 @@ class _PageAnswers:
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
-        if parsed is not None and call.outcome == "ok":
+        if parsed is not None and call.outcome == "ok" and not call.is_fallback:
+            # (an answer the fallback model gave to a request for another model is not kept:
+            # the next run asks the model it meant to ask, which may be back)
             self._cache.keep(
                 key,
                 {"payload": parsed.model_dump(mode="json"), "call": call.model_dump(mode="json")},
@@ -788,8 +789,16 @@ _TRANSIENT_REASONS = frozenset({"internal_error", "crop_error"})
 _TRANSIENT_PREFIXES = ("model_", "budget_")
 
 
+# The check code of a reading only the fallback model made, which nobody read again.
+FALLBACK_NOT_REREAD = "fallback_not_reread"
+
+
 def reusable(fix: Fix) -> bool:
-    """Whether a later run may use this fix as it is instead of asking again."""
+    """Whether a later run may use this fix as it is instead of asking again. Not a reading the
+    fallback model alone made (`fallback_not_reread`): the main model was out when it was asked,
+    and a resumed job asks it again."""
+    if any(c.code == FALLBACK_NOT_REREAD for c in fix.checks if not c.passed):
+        return False
     if fix.status is not Status.FAILED:
         return True
     reason = fix.reason or ""
@@ -1063,6 +1072,8 @@ class _Task:
     # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
     # empty when the setting is off or the PDF prints none in the box.
     words: tuple[tables.PrintedWord, ...] = ()
+    # The equation is a table's cell (`table_math.tied_ids`): it is never made a picture.
+    tied: bool = False
 
 
 @dataclass(frozen=True)
@@ -1133,6 +1144,24 @@ def _run_step(
                 context_text=task.context_text,
                 **extra,
             )
+            if (
+                element.kind is Kind.EQUATION
+                and isinstance(fix, Fix)
+                and not_equation.to_figure(fix, element, tied=task.tied)
+            ):
+                # The main model says there is no equation and what the PDF has there is not
+                # prose (no characters, or a drawing's labels): it is a picture, and the figure
+                # step describes it as any other, with its characters in reach.
+                labels = bool(not_equation.typed_words(element))
+                element = not_equation.as_figure(element)
+                fix = figure_step.describe(
+                    element,
+                    task.png,
+                    client=recorder,
+                    settings=settings,
+                    context_text=task.context_text,
+                    labels=labels,
+                )
         except BudgetExceeded as exc:
             stop.trip(exc.scope)
             fix = _failed(element, f"budget_{exc.scope}", recorder.calls)
@@ -1203,9 +1232,7 @@ def _heading_fixes(elements: list[Element], tracer: Tracer, settings: Settings) 
     with _span(tracer, "headings", count=len(headings)) as span:
         try:
             fixes = list(heading_step.heading_fixes(elements))
-            image_page.tier_headings(
-                fixes, elements, maths_required=settings.image_pages_maths_always_required
-            )
+            image_page.tier_headings(fixes, elements)
         except Exception as exc:
             log.warning("heading step failed: %s", type(exc).__name__)
             fixes = [_failed(e, "internal_error") for e in headings]
@@ -1365,6 +1392,10 @@ class _Run:
     vector: dict[int, image_page_vector.VectorPage] = field(default_factory=dict)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
+    # The equations that are a table's cells, and the boxes the main model said are no equation
+    # that became a figure (`not_equation.to_figure`), by id.
+    tied: frozenset[str] = frozenset()
+    became: dict[str, Element] = field(default_factory=dict)
     # The time of each page's crops (`PageTrace`).
     trace: step_facts.PageTrace = field(default_factory=lambda: step_facts.PageTrace(enabled=False))
 
@@ -1373,6 +1404,7 @@ class _Run:
         scanned page) as done."""
         self.eq_scale = equation_scale.scaler(elements)
         self.parents = {e.id: e for e in elements if e.kind is not Kind.EQUATION}
+        self.tied = table_math.tied_ids(elements)
         for kind, stage in _STAGE_OF.items():
             # (a converted page's own picture is cropped, not sent anywhere)
             members = [e.id for e in elements if e.kind is kind and not image_page.is_original(e)]
@@ -1529,14 +1561,30 @@ class _Run:
                 self.settings,
                 words,
             )
-            if (kept := self.cache.lookup(element, key)) is not None:
+            kept = self.cache.lookup(element, key)
+            if kept is None and element.kind is Kind.EQUATION:
+                # a box the main model said is no equation that became a figure is kept as one
+                figure = not_equation.as_figure(element)
+                kept = self.cache.lookup(figure, key)
+                if kept is not None:
+                    self.became[element.id] = figure
+            if kept is not None and not not_equation.to_figure(
+                kept, element, tied=element.id in self.tied
+            ):
                 self.fixes[element.id] = kept  # finished in an earlier run: no model call
                 self.step_done(element)
                 return
             self.keys[element.id] = key
         work = partial(
             _run_step,
-            _Task(element, png, self.contexts.get(element.id), line_png, words),
+            _Task(
+                element,
+                png,
+                self.contexts.get(element.id),
+                line_png,
+                words,
+                tied=element.id in self.tied,
+            ),
             client=self.client,
             settings=self.settings,
             stop=self.stop,
@@ -1605,7 +1653,7 @@ class _Run:
             done = future.result()
             key = self.keys.get(element.id)
             if key and reusable(done.fix):
-                self.cache.store(element, key, done.fix)
+                self.cache.store(done.element, key, done.fix)
             self.futures.pop(future, None)
 
     def record(self, future: Future[_Done], element: Element) -> None:
@@ -1615,8 +1663,12 @@ class _Run:
             done = future.result()  # re-raises a FATAL_ERRORS from the worker
             self.fixes[element.id] = done.fix
             self.page_ms[element.page] += done.elapsed_ms
+            if done.element.kind is not element.kind:
+                self.became[element.id] = done.element  # a box that was not an equation
             if self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix):
-                self.cache.store(element, key, done.fix)
+                # (a figure that was a box the main model called no equation is kept as the
+                # figure it is: the next run finds it under the same key, `crop_and_submit`)
+                self.cache.store(done.element, key, done.fix)
         self.pages.finished(element.page)
         self.step_done(element)
 
@@ -2328,10 +2380,11 @@ def _image_pages_pass(
                     png=read.png,
                     check_omission=settings.image_pages_omission_check,
                     verdicts=read.verdicts,
-                    accept_agreed=settings.image_pages_accept_agreed,
-                    maths_required=settings.image_pages_maths_always_required,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
+                    fallback=image_page.read_by_fallback(read, settings),
+                    model=read.model,
+                    readers=image_page.block_readers(read, settings),
                 )
             except Exception as exc:  # the page stays an image: a bad answer is not worth more
                 log.warning("image page build failed: %s", type(exc).__name__)
@@ -2490,6 +2543,9 @@ def _convert(
             watch.stage("layout")
             elements = sorted(
                 doc.elements if witnessed is None else witnessed, key=lambda e: e.order
+            )
+            elements = page_math_reconcile.with_models(
+                elements, math_hook.plan if math_hook is not None else None
             )
             if not options.tables:  # a table kept as its picture has no cell to write maths in
                 elements = table_math.without_cell_equations(elements)
@@ -2654,12 +2710,15 @@ def _convert(
                         cost_usd=reconciled.cost_usd,
                     )
         watch.stage("assemble")
-        if settings.image_pages_maths_always_required and image_built:
-            image_page.enforce_maths_required(elements, run.fixes)
         elements, run.fixes = table_math.settle(elements, run.fixes)
+        # A box the main model says is no equation goes back to what the PDF has there: words
+        # (typed characters) or a figure (a picture, described in its step); nobody decides it.
+        elements = [run.became.get(e.id, e) for e in elements]
+        elements, run.fixes, said = not_equation.settle(elements, run.fixes)
         # One formula that layout cut into two boxes, read twice, is written once.
         # The copy that stays holds the whole formula's box: its picture is cut again.
         elements, run.fixes, repeated, whole = equation_twice.settle(elements, run.fixes)
+        repeated = [*said, *repeated]  # (both took a fix out that was paid for)
         for _, fix in repeated:
             run.crops.pop(fix.element_id, None)
         for element in whole:
@@ -2759,7 +2818,7 @@ def _convert(
         )
         wall_ms = round((time.perf_counter() - started) * 1000)
         stats = _stats(page_list, elements, ordered, run.page_ms, wall_ms)
-        if repeated:  # the formulas written once were read twice: that was spent
+        if repeated:  # a fix taken out (a formula read twice, a verdict) was paid for
             spent: dict[int, float] = {}
             for page, fix in repeated:
                 spent[page] = spent.get(page, 0.0) + fix.cost_usd

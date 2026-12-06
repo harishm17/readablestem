@@ -242,18 +242,18 @@ def test_the_request_carries_the_files_characters_only_with_the_setting_on(pdf, 
         assert element.glyphs is not None and not element.glyphs.how  # nothing new is read
 
 
-def test_a_bold_upright_vector_read_as_bold_italic_is_a_decision(pdf):
-    # `v` is Times-Bold on the page
+def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
+    # `v` is Times-Bold on the page; a style is a heuristic about a font, so it is a note
     fix = run(with_glyphs(pdf, span_of(pdf, "v", y=430)), r"\boldsymbol{v}")
     assert "glyph_style_mismatch" in failed_codes(fix)
-    assert fix.review == "required"
+    assert fix.review == "optional"
 
 
-def test_an_upright_d_read_as_italic_is_a_decision_and_the_right_reading_is_not(pdf):
+def test_an_upright_d_read_as_italic_is_a_note_and_the_right_reading_is_not(pdf):
     element = with_glyphs(pdf, span_of(pdf, "d", y=430))
     fix = run(element, "d")
     assert "glyph_style_mismatch" in failed_codes(fix)
-    assert fix.review == "required"
+    assert fix.review == "optional"
     right = run(element, r"\mathrm{d}")
     assert failed_codes(right) == set()
 
@@ -283,56 +283,6 @@ def test_a_lone_bold_letter_in_a_bold_italic_face_is_fixed_without_a_model():
     fix = notation_memory.bold_letter_fix(element.model_copy(update={"glyphs": glyphs}))
     assert fix is not None and fix.equation is not None
     assert fix.equation.latex == r"\boldsymbol{w}"
-
-
-# ---------------------------------------------------- a box that took in more than the formula
-
-
-def run_two_models(element: Element, cheap: str, main: str):
-    """The cheap model reads first; its reading fails the box check, so the main model reads too."""
-    settings = make_settings()
-    answers = {settings.cheap_model: cheap, settings.main_model: main}
-    client = FakeVisionClient(
-        responders={
-            "equation": lambda req: {
-                "is_equation": True,
-                "latex": answers[req.model],
-                "confidence": 0.85,
-            }
-        }
-    )
-    return transcribe(element, b"\x89PNG", client=client, settings=settings)
-
-
-FORMULA = r"x = 2\frac{m}{k}"
-
-
-@pytest.mark.parametrize(
-    ("box", "cheap", "main", "kept"),
-    [
-        ("x = 2 m/k is", FORMULA, FORMULA, True),  # both left out the box's "is"
-        ("x = 2 m/k is", r"x = 3\frac{m}{k}", FORMULA, False),  # the models disagree: a mismatch
-        ("x = 2 m/k is", "x", "x", False),  # most of the box left out: that is no end of a box
-        ("x = 2 m/k is t", FORMULA, FORMULA, True),  # three left out, and fewer than are kept
-        ("k is", "k", "k", True),  # more left out than kept, but only two: a short formula
-    ],
-)
-def test_a_run_both_models_leave_out_at_the_boxs_end_is_not_a_symbol_mismatch(
-    pdf, box, cheap, main, kept
-):
-    # the box holds the second word of the line (or the start of the third); the formula does not
-    fix = run_two_models(span_of(pdf, box), cheap, main)
-    codes = failed_codes(fix)
-    if kept:
-        assert codes == {"box_ends"}
-        assert fix.review == "required"
-        assert (
-            fix.confidence == 0.85
-        )  # the signs and letters were compared with the rest of the box
-        assert fix.equation is not None
-    else:
-        assert codes & {"symbol_mismatch", "text_layer_mismatch"}
-        assert "box_ends" not in codes
 
 
 # ----------------------------------------- a formula the PDF draws as outlines (wave 14)
@@ -580,7 +530,8 @@ def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
         assert fix.review != "required"
     else:
         assert outcome in codes
-        assert fix.review == "required"
+        # a picture has no text layer to be held against: that is a note, the others ask
+        assert fix.review == ("optional" if outcome == "no_text_layer" else "required")
         assert (outcome == "no_text_layer") == ("no_text_layer" in codes)
 
 

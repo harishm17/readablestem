@@ -26,8 +26,7 @@ if TYPE_CHECKING:
 MAIN_MODEL = "gpt-6.1-sol"
 CHEAP_MODEL = "gpt-6-luna"
 # The Claude models used when MODEL_PROVIDER=anthropic:
-# the cheap model reads first, the main model re-reads what the cheap one is unsure about,
-# and each is the other's fallback, as with the OpenAI pair.
+# the main model reads first, and each is the other's fallback, as with the OpenAI pair.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-5"
 ANTHROPIC_CHEAP_MODEL = "claude-haiku-5-5"
 Provider = Literal["openai", "anthropic"]
@@ -109,9 +108,6 @@ class Settings(BaseSettings):
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
     anthropic_notice_in_system: bool = True
-    # Equation context (the text around the equation) is sent only when the main model
-    # re-reads a cheap model's answer, not with the cheap model's first reading (T3-23).
-    equation_context_on_escalation: bool = False
     # An inline equation is also sent as its whole line with the span boxed, and the model writes
     # the formula the box is part of (`layout.crop_line`, prompt `equation_line`): the text
     # layer's span is cut where its characters are (a radical, an integral sign or the left side
@@ -228,18 +224,9 @@ class Settings(BaseSettings):
     # of their elements change and answers stored for them are asked again. Off: only the two
     # private-use bullets the code used to map by code point are mapped, as before.
     font_code_tables: bool = True
-    # A calibrated rule on top of the checks (`pipeline/flag_policy.py`): an accepted equation
-    # that looks like the readings that turned out wrong (a small logistic model over content-free
-    # features, fitted on the development splits) becomes a required decision. It only adds
-    # decisions. Off by default in code (docs/eval-flag-policy.md); production's value is in
-    # the profile.
-    flag_policy: bool = False
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
-    # Display equations start on the cheap model like short inline ones; the main model
-    # re-reads what it is unsure of (T3-29).
-    equation_display_first_cheap: bool = False
     # Accept bar per model (T2-19), model id -> confidence. A model not listed uses
     # `auto_accept_confidence`. The bar is applied to the model that wrote the answer.
     accept_confidence_by_model: dict[str, float] = Field(default_factory=dict)
@@ -296,7 +283,7 @@ class Settings(BaseSettings):
     # below this. Not calibrated on Harish's labels yet (docs/eval.md).
     decisions_figure_flag_below: float = Field(default=0.5, ge=0, le=1)
     # Equations: shadow mode only. P(meaning_changing) is recorded on the fix and counted
-    # in the aggregates; it never changes a status, a confidence, a tier or escalation.
+    # in the aggregates; it never changes a status, a confidence or a tier.
     decisions_equation_shadow: bool = True
     # Shadow only: P(meaning_changing) at or above this counts as "would flag" in the
     # aggregates and the eval (research value, tuned in-sample; not a gate).
@@ -574,10 +561,6 @@ class Settings(BaseSettings):
     # pages it let wrong-at-the-edges equations through without a decision (docs/eval-realworld.md).
     page_math_agreement_lift: bool = True
     page_math_max_output_tokens: int = Field(default=4096, ge=1024, le=32000)
-    # A layout span the page pass did not confirm has its equation confidence scaled by this.
-    # 1.0 (no change) because, on dev slice A, 16 aligned equations fell under the accept bar
-    # for it and 14 of them were right (docs/eval-page-math.md); set below 1 to try it.
-    page_math_unconfirmed_factor: float = Field(default=1.0, gt=0, le=1)
     # A page witness (`pipeline/page_witness.py`, `witness_reconcile.py`): one call per maths page
     # to a strong model with the page image and the numbered text-layer rows, which reads every
     # formula on the page (table cells, captions and figure labels included) as LaTeX anchored
@@ -658,12 +641,6 @@ class Settings(BaseSettings):
     # Compare each converted page's ink with the regions its blocks account for, and make
     # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
     image_pages_omission_check: bool = True
-    # On a page read from an image, every block that holds maths (a display equation, or a
-    # paragraph, list item or heading with a formula in it) is a required decision whatever
-    # the page reader's confidence: its `high` is not trustworthy on handwriting
-    # (docs/eval-handwriting.md), and the option's promise is that every item is checked.
-    # Typed pages and prose-only blocks are not affected.
-    image_pages_maths_always_required: bool = True
     # ... and read the stretch from a picture of just that part, so that what the first reading
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
@@ -685,10 +662,6 @@ class Settings(BaseSettings):
     # request for every few such lines. OFF until the measurement in docs/eval-handwriting.md
     # decides.
     image_pages_second_reading: bool = False
-    # With the second reading on: a block whose two readings agree, the second sure of every
-    # symbol, is an optional note and not a required decision. Fewer decisions, and a wrong
-    # reading both readings share is then not asked about.
-    image_pages_accept_agreed: bool = False
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
     # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the
@@ -999,16 +972,6 @@ class Settings(BaseSettings):
             raise ConfigError("MODEL_ANSWERS_FILE must be unset in production")
         if not self.rate_limits_enabled:
             raise ConfigError("RATE_LIMITS_ENABLED must be true in production")
-        if (self.feature_image_pages or self.image_pages_accept_agreed) and (
-            not self.image_pages_maths_always_required
-        ):
-            # ADR 0007 point 12: maths read from an image is always a decision. The switch
-            # exists for the eval's A/B replay; with it off, a block with maths can be an
-            # optional note (and an agreed second reading can lift it out).
-            raise ConfigError(
-                "IMAGE_PAGES_MATHS_ALWAYS_REQUIRED must be true in production when "
-                "FEATURE_IMAGE_PAGES or IMAGE_PAGES_ACCEPT_AGREED is on"
-            )
         if self.database_url.startswith("sqlite"):
             raise ConfigError("production needs Postgres (DATABASE_URL=postgresql+psycopg://...)")
         if not self.base_url.startswith("https://"):

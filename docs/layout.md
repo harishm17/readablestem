@@ -949,14 +949,20 @@ the first three penalties (so its confidence is >= 0.85, the default
 ABSTAINED with reason `heading.empty_text` (review "required").
 
 **Review tiers**. Every heading is
-written as a heading; the tier only says whether a person must decide:
+written as a heading; the tier only says whether there is a note. Since 2026-12-05 no heading asks
+a person to decide because of what the heading step knows about it (a heading has evidence and no
+reading to check, and weak evidence is not a checked reason: `core.triage.REASONS`, ADR 0012):
 
 | Heading | Status | `Fix.review` |
 |---|---|---|
 | certain | ACCEPTED | `none` (`optional` when the outline repair moved it) |
-| uncertain | ACCEPTED | `optional`: its failed checks are the notes |
-| uncertain, the same label and style two or more times | NEEDS_REVIEW | `required`, one decision for the group (`group_key`, `group_size`) |
-| weak evidence and a sentence (see below) | NEEDS_REVIEW | `required`, check `heading.sentence_like` (T2-7) |
+| uncertain (weak evidence, all capitals, very short, list-like, a sentence, a numbered line only its neighbours made one) | ACCEPTED | `optional`: its failed checks are the notes |
+| a heading with no text | ABSTAINED | `required` (`heading.empty_text`) |
+
+The two rows that were `required` until 2026-12-05 (uncertain, the same label and style two or
+more times: one decision for the group, `group_key`, `group_size`; weak evidence and a sentence,
+check `heading.sentence_like`, T2-7) are withdrawn. A stored result keeps its groups, its stored
+tiers and their words. What follows is the record of how they were chosen.
 
 Same label: NFKC, case-folded, letters and digits only ("Teacher Support:" = "teacher
 support"). Same style: font size to the half point, bold or not, larger-font evidence or
@@ -1354,8 +1360,8 @@ math font, stay math.
   a sub- or superscript is evidence of math (`(x)ₙ`).
 - **Half a fraction (T2-11).** An equation whose box ends at a thin bar with glyphs on the
   other side of the bar gets the reason `"half a fraction"` (`_flag_half_fractions`). The
-  equation step adds the warning `equation.region: half_fraction`, holds the confidence
-  under the accept bar and never accepts without a decision.
+  equation step adds the warning `equation.region: half_fraction` and never accepts
+  without a decision (a listed reason, `core.triage.REASONS`).
 - **One printed display, one element (`LAYOUT_DISPLAY_GROUPING`, off in code, on in production since 0.5.18; changing it needs a `PIPELINE_VERSION` bump).** Seven patterns cut one printed
   formula into several elements, and each is joined on evidence from the page; anything less
   clear keeps the old behavior.
@@ -4239,9 +4245,9 @@ decides each fix:
 
 | Block | What it becomes | Tier |
 |---|---|---|
-| display equation | an equation element with the picture-of-an-equation reason and the page reader's LaTeX in `page_latex`; the equation step reads the crop of its box and compares (ADR 0006's two readings) | always **required** (`equation.no_text_layer`) |
-| table | a TABLE element, `TableFix` from the model's grid through the table step's constructor and checks | always **required** |
-| paragraph, list item | an element and a `PARAGRAPH` fix | optional at `high`; **required** at `medium` or `low`, with an `[illegible]`, or with an inline formula that failed |
+| display equation | an equation element with the picture-of-an-equation reason and the page reader's LaTeX in `page_latex`; the equation step reads the crop of its box and compares (ADR 0006's two readings) | **required** only where a check on the list asks (a crop that reads differently, a symbol the box does not show); `equation.no_text_layer` is a note (ADR 0012) |
+| table | a TABLE element, `TableFix` from the model's grid through the table step's constructor and checks | **required** only where a check asks (`no_text_layer` and the reader's confidence are notes) |
+| paragraph, list item | an element and a `PARAGRAPH` fix | optional (the reader's `high`, `medium` or `low` is a note); **required** with an `[illegible]` or with an inline formula that failed |
 | inline formula | an inline equation element validated like any LaTeX, accepted without a decision of its own (it rides with its paragraph) | none |
 | heading | a heading element with the page reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | optional; required as for prose, or when the heading step asks |
 | figure | a figure element, the description as its alt text | optional at `high`; required otherwise |

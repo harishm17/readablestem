@@ -39,7 +39,7 @@ def codes(fix) -> set[str | None]:
 
 
 def test_a_ce_answer_is_converted_checked_and_spoken():
-    client = by_model(cheap=out(r"\ce{H3O+}"))
+    client = by_model(main=out(r"\ce{H3O+}"))
     fix = run(client, equation_element(display="inline", text="H3O+"))
     assert fix.status == Status.ACCEPTED
     assert fix.equation is not None
@@ -47,7 +47,7 @@ def test_a_ce_answer_is_converted_checked_and_spoken():
     assert fix.equation.speech == "H 3 O plus"
     assert "<mi>H</mi>" in fix.equation.mathml
     assert 'intent=":chemical-formula"' in fix.equation.mathml
-    assert [r.model for r in client.requests] == [CHEAP_MODEL]
+    assert [r.model for r in client.requests] == [MAIN_MODEL]
 
 
 def test_ce_inside_ordinary_latex_is_converted_too():
@@ -61,18 +61,17 @@ def test_ce_inside_ordinary_latex_is_converted_too():
 
 
 def test_ce_outside_the_subset_is_refused_and_never_accepted():
-    client = by_model(cheap=out(r"\ce{N2 + 3H2 <=>> 2NH3}"), main=out(r"\ce{N2 + 3H2 <=>> 2NH3}"))
+    client = by_model(main=out(r"\ce{N2 + 3H2 <=>> 2NH3}"))
     fix = run(client, equation_element(display="inline", text="N2 + 3H2"))
     assert fix.status == Status.FAILED and fix.reason == "invalid_latex"
     assert "unsupported_ce" in codes(fix)
     assert fix.equation is None
-    # The cheap model's refused answer sent the crop to the main model.
-    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
+    assert [r.model for r in client.requests] == [MAIN_MODEL]
 
 
 def test_the_text_layer_still_checks_a_ce_reading():
     # The model reads SO3 where the page says SO4: a symbol mismatch, so a decision.
-    client = by_model(cheap=out(r"\ce{SO3^2-}"), main=out(r"\ce{SO3^2-}"))
+    client = by_model(main=out(r"\ce{SO3^2-}"))
     fix = run(client, equation_element(display="inline", text="SO42−"))
     assert fix.status == Status.NEEDS_REVIEW
     assert "symbol_mismatch" in codes(fix) or "text_layer_mismatch" in codes(fix)

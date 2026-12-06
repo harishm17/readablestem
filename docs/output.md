@@ -882,9 +882,21 @@ converted text."), the equation alt suffix "...; not checked" (the student's: "a
 PDF"), the figure label "Needs a description." (the student's: "No description.") and the
 statement's last sentence "Check it before students use it.". `RENDER_VERSION` was raised to 8 for these
 words. A student file with no checker sentence is a rule (`tests/test_assemble_render.py`),
-not a wording.
+not a wording. Which audience a notice has does not depend on `core.triage.REASONS`: a note on
+the list (a style that was compared, a missing text layer, an uncertain heading) is an optional
+item on the review screen and asks nobody to decide, and the words of the student file and of the
+draft are the same whether a fix was a note or a decision.
 
 ## Flagged items
+
+*What gets a flag (2026-12-05, ADR 0012).* A mark on the page and a decision on the review screen
+come from one closed list, `core.triage.REASONS`: a reason is a check or a reason code that was
+made and that says a person must look (a symbol the PDF has that the reading lacks, a second reader
+that differs, nothing made, a picture the model was not sure of). The model's confidence is a
+reason for a picture only. A reading the main model gave that fails no listed check is accepted,
+and a style comparison, a missing text layer and an uncertain heading are notes (the review
+screen lists them as optional items). A box the main model says is not an equation is not flagged
+at all: it is words where the PDF has characters and a described picture where it has none.
 
 Anything the pipeline could not convert keeps the original crop. Sighted readers lose
 nothing, and screen reader users hear a fixed, honest alt text ("Figure without a

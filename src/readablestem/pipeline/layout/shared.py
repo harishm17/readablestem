@@ -716,6 +716,8 @@ class _Inline:
     # order of the row: `text` is made from them, and `outlines.edge_marks` takes a bracket that
     # is the sentence's off an edge of them as it does off a picture's.
     typed: tuple[_Char, ...] = ()
+    # Drawing ink lies in or against its box (`page._mark_ink`): `Element.ink_near`.
+    inked: bool = False
 
 
 CHEM_WORD_GAP = 0.25  # x glyph size: a wider gap between two glyphs of a row ends a word
@@ -1019,6 +1021,8 @@ class _Block:
     joined: bool = False
     # Display equations drawn as pictures: the pictures the element is made from.
     pictures: tuple[_Figure, ...] = ()
+    # Equations: drawing ink lies in or against the box (`page._mark_ink`): `Element.ink_near`.
+    inked: bool = False
 
 
 def _lead_end(row: _Row) -> tuple[int, Callable[[_Char], bool]] | None:

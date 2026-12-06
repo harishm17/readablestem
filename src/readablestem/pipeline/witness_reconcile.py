@@ -224,6 +224,8 @@ def reconcile(
 
 
 def _place_page(result: Reconciled, page: int, extents: list[tuple[Formula, Extent]]) -> None:
+    """Lay one page's formulas against its elements; each formula's own model (`Formula.model`:
+    the model that answered its window) is the element's `witness_model`."""
     elements = result.elements
     stats = result.stats
     equations = [i for i, e in enumerate(elements) if e.page == page and e.kind is Kind.EQUATION]
@@ -249,7 +251,11 @@ def _place_page(result: Reconciled, page: int, extents: list[tuple[Formula, Exte
         stats.matched += status == "match"
         stats.extent_differs += status == "extent"
         elements[i] = elements[i].model_copy(
-            update={"witness_latex": formula.latex, "witness_status": status}
+            update={
+                "witness_latex": formula.latex,
+                "witness_status": status,
+                "witness_model": formula.model,
+            }
         )
     others = [e for e in elements if e.page == page]
     added: list[Element] = []
@@ -291,6 +297,7 @@ def _new_element(page: int, formula: Formula, ext: Extent, taken: Sequence[Eleme
         regular_letters=ext.regular,
         witness_latex=formula.latex,
         witness_status="added",
+        witness_model=formula.model,
     )
 
 

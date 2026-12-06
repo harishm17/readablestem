@@ -1161,7 +1161,6 @@
 "tests/test_security_hardening.py::test_production_refuses_a_short_cron_token": 0.306,
 "tests/test_security_hardening.py::test_production_refuses_analytics_while_the_notice_says_there_is_none": 0.408,
 "tests/test_security_hardening.py::test_production_refuses_image_pages_without_the_maths_rule[feature_image_pages]": 0.733,
-"tests/test_security_hardening.py::test_production_refuses_image_pages_without_the_maths_rule[image_pages_accept_agreed]": 0.588,
 "tests/test_sent_material.py::test_each_flag_that_sends_or_keeps_something_changes_the_privacy_page[analytics_enabled]": 0.225,
 "tests/test_sent_material.py::test_each_flag_that_sends_or_keeps_something_changes_the_privacy_page[events_enabled]": 0.285,
 "tests/test_sent_material.py::test_each_flag_that_sends_or_keeps_something_changes_the_privacy_page[feature_image_pages]": 0.242,

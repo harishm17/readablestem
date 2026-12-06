@@ -87,9 +87,7 @@ def is_bulk_candidate(fix: Fix, slug: str, element: Element | None = None) -> bo
     spec = BULK_KINDS[slug]
     if fix.kind is not spec.kind or fix.status is not Status.NEEDS_REVIEW:
         return False
-    if is_image_page_item(element) or any(
-        c.name == "image_page.maths_always_checked" for c in fix.checks
-    ):
+    if is_image_page_item(element):
         return False
     if fix.group_key or fix.reason or is_kept_image(fix) or asked_in_a_high_band(fix):
         return False

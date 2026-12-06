@@ -105,6 +105,7 @@ from readablestem.core.types import (
     StageFact,
     StepFacts,
 )
+from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import step_facts as pipeline_step_facts
 from readablestem.web import access, carry_edits, carry_snapshot, events, office_census, step_facts
@@ -977,15 +978,17 @@ class Worker:
 
         def target() -> None:
             try:
-                client = self.client_factory(self.settings, attempt.budget)
-                progress = self._progress(attempt)
-                run.output = self.converter(
-                    pdf,
-                    settings=self.settings,
-                    client=client,
-                    progress=progress,
-                    **self._converter_kwargs(attempt, limit_s),
-                )
+                # the job's id on every line this conversion logs (and on its pool threads')
+                with job_log_context(attempt.claim.job_id):
+                    client = self.client_factory(self.settings, attempt.budget)
+                    progress = self._progress(attempt)
+                    run.output = self.converter(
+                        pdf,
+                        settings=self.settings,
+                        client=client,
+                        progress=progress,
+                        **self._converter_kwargs(attempt, limit_s),
+                    )
             except Exception as exc:  # handed to the worker thread
                 run.error = exc
 

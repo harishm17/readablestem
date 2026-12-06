@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased
+
+- Review 103 fixes. A box's reach to a drawing is one text height of its characters (their font
+  size, 30 pt at most): a one-line label reaches a picture 10 pt off, and a merged box no longer
+  reaches 26 pt. A line is the box's own only when it lies over the box or is its own long edge;
+  a short stroke beside it is a drawing. A fill that holds the box with room on every side is a
+  background whatever its size (`INK_BACKGROUND_AREA` is deleted). The conversion child sends
+  the pairs the closed list does not hold to its parent, which logs them under the job; the
+  review and re-read paths bind the job id too.
+- Review 101 fixes. A reading's model is the one that answered its own request: an image page
+  read by the cheap model stays so after a main-model recovery, a recovered block carries its
+  own reader, and a witness formula carries the model of its window (the model of a mixed list
+  of calls is no one's). A box is a drawing's label when it lies within one text height of a
+  drawing; fills that hold it, frames and long rules are not drawings, and the rule that a box
+  of single characters is no prose is back (`INK_REACH` is deleted). The log of checks that ask
+  carries the job id and is written once per job, kind and code. The messages for a fallback
+  reading no longer call the other model "the smaller model": the fallback can be another large
+  model.
+- A mark asks a person to decide only for a reason that was checked. The reasons are one closed
+  list in `core/triage.py`; a code not on it asks until it is classified. The model's own
+  confidence no longer makes an equation, table or image-page reading a decision (it stays a
+  reason for pictures). A block of an image page is no longer a decision because it holds maths,
+  and the calibrated flag policy is deleted (ADR 0011). Glyph-style, no-text-layer and the
+  headings' weak-evidence checks are notes. Stored results load unchanged and show their words.
+- A box that the main model says is not an equation is no longer a decision: with typed
+  characters it becomes text, without them it goes to the figure step. The reviewer's
+  "not an equation" action runs the same function. A verdict the main model could not confirm
+  still asks. ADR 0012.
+- A reading that nothing on the list could hold against the file is no longer accepted on a cheap
+  model's word: an equation whose only reading is the cheap model's (no page-pass or witness reading
+  agrees with it, the text layer compared or not) is read by the main model before it is accepted; when the main
+  model cannot be asked it asks a person (`fallback_not_reread`, equations and pictures). Pictures
+  always go to the main model first (tiny ones at low image detail). A "not an equation" box
+  becomes words only when what is under it is prose; a display box with no characters or only a
+  drawing's labels goes to the figure step.
+- A "not an equation" box is text or a drawing's label by the page, not by letter shape: layout
+  records drawing ink in or against each equation box (`Element.ink_near`); a box with ink goes
+  to the figure step, one without it that is not mostly symbols is words (`I am a TA` and
+  `AB AC BC` are told apart by the drawing, not by their letters). The per-token and
+  single-letter rules are deleted. ADR 0012.
+- The main model reads every equation, figure, table and image page first; the cheap start,
+  the escalation from it and the skipped second reading are gone (their settings too). The cheap
+  model is the router's fallback and a second reader; a reading only the fallback model made asks
+  (`fallback_not_reread`, a cheap "not a data table" verdict included) and is not kept in the
+  step cache, so a resumed job asks the main model again. When the budget refuses the main call
+  the element is not read at all: a failed decision (`budget_*`), not a cheap stand-in. The eval
+  guard counts a module that decides what is accepted whole (private helpers and constants too),
+  and `pipeline/not_equation.py` always. `triage.required` no longer raises on a pair the list
+  does not hold: it asks and logs, and the test lists every call.
+- A difference between the PDF's letter style and a reading is a note for tables as it is for
+  equations; one against what the instructor stated about a letter (course notation) is its own
+  decision (`course_notation_mismatch`). A reading that differs from the table's own reading asks
+  (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
+  `triage.required(code, kind)`; a test lists the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
+  asks it for a tier changes.
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is

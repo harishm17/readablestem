@@ -310,8 +310,6 @@ def read_equation(
     element: Element,
     png: bytes,
     context_text: str | None = None,
-    *,
-    escalate: bool = False,
 ) -> tuple[Fix, bool]:
     """Read the crop `png` of `element` (an equation) with the equation step. Returns its
     fix (possibly FAILED or ABSTAINED: the reviewer decides) and whether the model was asked
@@ -323,10 +321,8 @@ def read_equation(
     day's allowance. Raises ReadRefused when a cap or the model's availability stopped it.
     The caller holds no database lock.
 
-    `escalate`: a read that came back empty from a cheaper model than the main one is asked
-    once more of the main model (a re-read from the review card). It is the same step with
-    the request the main model gets in the pipeline, drawn from the same caps and the same
-    count, and the person sees the answer of the last one only."""
+    The step reads with the main model first, as in the pipeline, drawn from the same caps and
+    the same count."""
     from readablestem.pipeline import equation_step
     from readablestem.pipeline.run import _PageAnswers
 
@@ -351,17 +347,6 @@ def read_equation(
                 fix = equation_step.transcribe(
                     element, png, client=client, settings=ctx.settings, context_text=context_text
                 )
-                if escalate and is_empty(fix) and _asked_cheaper(fix, ctx.settings.main_model):
-                    first = fix
-                    fix = equation_step.transcribe(
-                        element,
-                        png,
-                        client=client,
-                        settings=ctx.settings,
-                        context_text=context_text,
-                        first_model=ctx.settings.main_model,
-                    )
-                    fix = fix.model_copy(update={"calls": [*first.calls, *fix.calls]})
         except BudgetExceeded as exc:
             log_event(logger, "reread_refused", job_id=job_id, scope=exc.scope)
             if getattr(exc, "pool", None) == access.POOL_OPEN:
@@ -387,8 +372,3 @@ def read_equation(
         asked=asked,
     )
     return fix, asked
-
-
-def _asked_cheaper(fix: Fix, main_model: str) -> bool:
-    """The read was made, and not by the main model: there is a stronger one to ask."""
-    return bool(fix.calls) and all(c.model != main_model for c in fix.calls)

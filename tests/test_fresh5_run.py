@@ -39,7 +39,7 @@ def test_the_two_readablestem_arms_differ_only_in_the_new_equation_settings() ->
     control = run.FRESH5_SETTINGS["fresh5-control"]
     candidate = run.FRESH5_SETTINGS["fresh5-candidate"]
     differ = {k for k in control if control[k] != candidate.get(k)}
-    assert differ == {"EQUATION_GLYPH_CHECKS", "FLAG_POLICY", "EQUATION_GLYPH_RECONCILE"}
+    assert differ == {"EQUATION_GLYPH_CHECKS", "EQUATION_GLYPH_RECONCILE"}
     assert all(candidate[k] == "true" for k in differ)
     assert all(control[k] == "false" for k in differ)
     for settings in (control, candidate):

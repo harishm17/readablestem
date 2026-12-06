@@ -137,7 +137,6 @@ ANTHROPIC_EFFORT_PAGE_ORDER = { value = "unset", source = "not stated; code defa
 ANTHROPIC_EFFORT_PAGE_AUDIT = { value = "unset", source = "not stated; code default (the page audit runs in no job yet)" }
 ANTHROPIC_EFFORT_IMAGE_PAGES = { value = "unset", source = "not stated; code default" }
 ANTHROPIC_NOTICE_IN_SYSTEM = { value = true, source = "not stated; code default", reason = "The same answers on the development sets and 6-10% less per call once the cache is warm.", eval = "docs/eval.md" }
-EQUATION_CONTEXT_ON_ESCALATION = { value = false, source = "not stated; code default", reason = "not stated", eval = "none" }
 EQUATION_LINE_CONTEXT = { value = true, source = "docs/web.md:62 at 693cca24, stated 2026-11-04; config.py:111, on since 2026-11-03", reason = "On fresh4 it raised 14 of the 15 papers and lowered none.", eval = "docs/eval-equation-round3.md" }
 EQUATION_GLYPH_CHECKS = { value = true, source = "docs/web.md:62 at 693cca24, stated 2026-11-04; config.py:117, on since 2026-11-03", reason = "Checks a reading that reaches past the box, and each letter's style, against the PDF's own glyphs; measured on recorded runs with no model call.", eval = "docs/eval-equation-glyph-checks.md" }
 EQUATION_GLYPH_RECONCILE = { value = true, source = "docs/web.md:62 at 693cca24, stated 2026-11-04; config.py:125, on since 2026-11-04", reason = "Corrects a reading from the PDF's own glyphs where they are plain; measured on the 25 development papers.", eval = "docs/eval-dev-baseline-2026-11-03.md" }
@@ -156,9 +155,7 @@ SCAN_LAYER_CHECK = { value = false, source = "not stated; code default (new in p
 PAGE_CHECK_SIGNALS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Page check\")", reason = "Off because it changes every page-check request (the counts code made of the page go with it), so the recorded page-check answers stop matching; turning it on comes with a measurement and a pipeline version bump.", eval = "none" }
 FIGURE_LABELS_ALWAYS = { value = false, source = "not stated; code default (new in port/table-figure-scan-facts, docs/steps.md \"Figures\")", reason = "Off because it changes every figure request (the labels printed in the figure go with it and the prompts say what they are for), so the recorded figure answers stop matching; turning it on comes with a re-recording and a pipeline version bump.", eval = "none" }
 FONT_CODE_TABLES = { value = true, source = "not stated; code default (new in fix/font-code-tables 3db4e23c, no value set in Railway per docs/deploy-railway.md, 2026-11-11)", reason = "Reads the codes of symbol and TeX fonts as what the font draws; off keeps only the two old private-use bullet rules.", eval = "none" }
-FLAG_POLICY = { value = true, source = "docs/eval-flag-policy.md, measured 2026-11-27 on the held-out equation parts at 0.5.23 (on 2026-11-03 to 2026-11-26, off in 0.5.22 and 0.5.23)", reason = "On held-out papers (26 units, 1,715 gold equations) silent errors per 100 gold fall from 5.71 to 4.78 (paired -0.93, 95% [-1.88, -0.20]) for 2.01 to 2.36 required decisions a page; the development papers' 0 of 19 was too few wrong readings to judge it.", eval = "docs/eval-flag-policy.md" }
 FIGURE_MODEL_MAX_EDGE_PX = { value = "unset", source = "not stated; code default" }
-EQUATION_DISPLAY_FIRST_CHEAP = { value = false, source = "not stated; code default", reason = "not stated", eval = "none" }
 ACCEPT_CONFIDENCE_BY_MODEL = { value = {}, source = "not stated; code default" }
 ANTHROPIC_REFUSAL_FALLBACK = { value = true, source = "not stated; code default", reason = "A request a safety classifier declines is re-run by Anthropic on the model it recommends, not returned as a refusal.", eval = "none" }
 AUTO_ACCEPT_CONFIDENCE = { value = 0.85, source = "not stated; code default" }
@@ -192,7 +189,6 @@ FEATURE_PAGE_MATH = { value = false, source = "data/realworld/PREREGISTRATION-FR
 PAGE_MATH_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 PAGE_MATH_AGREEMENT_LIFT = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
 PAGE_MATH_MAX_OUTPUT_TOKENS = { value = 4096, source = "not stated; code default" }
-PAGE_MATH_UNCONFIRMED_FACTOR = { value = 1.0, source = "not stated; code default" }
 FEATURE_PAGE_WITNESS = { value = false, source = "data/realworld/PREREGISTRATION-FRESH5.md:183-192 at 693cca24, read from the deployment 2026-11-04", reason = "The development run found no accuracy gain.", eval = "docs/eval-equation-round5.md" }
 PAGE_WITNESS_MODEL = { value = "claude-opus-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
 PAGE_WITNESS_MAX_OUTPUT_TOKENS = { value = 12288, source = "not stated; code default" }
@@ -211,12 +207,10 @@ FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-IMAGE_PAGES_MATHS_ALWAYS_REQUIRED = { value = true, source = "not stated; code default", reason = "The page reader's 'high' is not trustworthy on handwriting, and the option's promise is that every item is checked.", eval = "docs/eval-handwriting.md" }
 IMAGE_PAGES_RECOVER_OMISSIONS = { value = true, source = "not stated; code default", reason = "Reads a stretch the first reading left out from a picture of just that part, so it is converted and not only flagged.", eval = "none" }
 IMAGE_PAGES_VECTOR_CROPS = { value = false, source = "not stated; code default", reason = "Off until measured: the model read clean vector renders no better than scans (0.595 against 0.662 exact, n=74).", eval = "docs/eval-handwriting.md" }
-IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check only adds a reason or an omission note; the maths stays a required decision.", eval = "docs/eval-handwriting.md" }
+IMAGE_PAGES_VECTOR_CHECKS = { value = true, source = "not stated; code default", reason = "Each check adds a reason or an omission note; the letter and power checks ask a person to decide only where the closed list of reasons says so.", eval = "docs/eval-handwriting.md" }
 IMAGE_PAGES_SECOND_READING = { value = false, source = "not stated; code default", reason = "Off until the measurement in the handwriting report decides.", eval = "docs/eval-handwriting.md" }
-IMAGE_PAGES_ACCEPT_AGREED = { value = false, source = "not stated; code default", reason = "not stated", eval = "none" }
 MATHML_ALTTEXT = { value = false, source = "not stated; code default", reason = "Off until a person has checked it with NVDA and MathCAT (and ideally JAWS and VoiceOver): some screen readers read it in place of the maths structure.", eval = "none" }
 PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 

@@ -211,7 +211,7 @@ note on the fix, a `Check` named `image_page.second_reader`:
 
 | Code | When | Shown to the reviewer | Else |
 |---|---|---|---|
-| `second_reader_agrees` (a check on the fix) | the two readings agree | no (a passed check; the record keeps it) | the item stays a required decision: handwritten math is always asked (`enforce_maths_required`), and two readers of the same ink can be wrong the same way, so agreement is not acceptance |
+| `second_reader_agrees` (a check on the fix) | the two readings agree | no (a passed check; the record keeps it) | nothing else changes: two readers of the same ink can be wrong the same way, so agreement is not acceptance |
 | `second_reader_differs` (a check on the fix) | they differ | yes: "A second reader looked at the picture of this equation and read it differently ..." | where the difference is at most 3 stretches of at most 6 LaTeX tokens, `Element.alternatives` is filled from `reading_alternatives.from_reading` (only options that convert, at most 3 each): the review card's choices (docs/web.md) |
 | `second_reader_unavailable` (a notice for the document, with a count) | no reading for some equations: timeout, refusal, invalid output, an error, a reading that does not pass the LaTeX checks, no time left in the share, or a spend limit of the job's own | once on the job page, not on each equation | nothing else changes |
 | `second_reader_budget` (a notice for the document, with a count) | the readers' own dollar share (`MATH_READER_MAX_USD_PER_JOB`) is spent | once on the job page | nothing else changes; no more reads are made |

@@ -28,7 +28,7 @@ from readablestem.web import inventory
 from test_web_review_split import section, text_of
 
 WAITING = Check(
-    name="image_page.maths_always_checked", passed=False, severity="warning", code="maths_checked"
+    name="equation.text_layer", passed=False, severity="warning", code="text_layer_mismatch"
 )
 SECOND = Check(
     name="image_page.second_reader", passed=False, severity="warning", code="second_reader_differs"
@@ -191,7 +191,7 @@ def test_a_change_edits_every_waiting_equation_and_accepts_none(symbols):
         assert fix.pending and not fix.decided_by_reviewer
         # what made it a decision stays beside the checks of the new LaTeX
         names = {c.name for c in fix.checks if not c.passed}
-        assert {"image_page.maths_always_checked", "image_page.second_reader"} <= names
+        assert {"equation.text_layer", "image_page.second_reader"} <= names
         assert fix.equation is not None and "<mi>X</mi>" in fix.equation.mathml
     accepted = result.fix_for("p2-e2")
     assert accepted is not None and accepted.status is Status.ACCEPTED

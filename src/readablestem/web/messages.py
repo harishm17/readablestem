@@ -34,6 +34,18 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "This formula could not be read from the source file as it is (it uses a command this "
     "tool does not know, or a form it cannot convert): correct it or choose "
     f"“{strings.LEAVE_AS_WRITTEN}”.",
+    # Word source (readablestem.source.docx_reader): a formula typed with no scripts, and a
+    # table whose header row is only the style's first-row flag
+    (
+        "source.flat_equation",
+        "flat",
+    ): "This formula was typed with its digits and letters on one line (a2 for a²): check "
+    "whether a letter is meant to be raised or lowered, and correct it if so.",
+    (
+        "source.header_unmarked",
+        "default",
+    ): "Word does not mark this table's first row as its header (only the table style does): "
+    "check that it is one, or choose the header rows.",
     # LaTeX source (readablestem.source.ltx_reader): what a table, heading or figure shows
     # that LaTeX could not read, or a picture that left its table cell
     (
@@ -135,6 +147,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.text_layer_style", "style_mismatch"): "A style that carries meaning differs "
     "from the PDF (a bold vector or double-struck letter shown plain, or the reverse), so look at "
     "those letters.",
+    ("equation.text_layer_style", "course_notation_mismatch"): "The course's notation says "
+    "this letter is written bold, and the reading has it plain. Look at the image, and at the "
+    "notation the instructor gave.",
     ("equation.glyph_style", "glyph_style_mismatch"): "A letter's style differs from the PDF's "
     "font (upright in the PDF but italic here, bold against bold italic, plain against "
     "script or double-struck), so compare those letters with the image.",
@@ -233,15 +248,19 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("equation.pdf_correction", "number_dropped"): "The equation number printed beside this "
     "display was taken out of the formula and kept as its number, and the reading before is kept "
     "in the record.",
-    ("equation.single_reading", "single_reading"): "The model read this equation once, "
-    "and its answer passed every check, so no second reading was made and it was accepted "
-    "as it stands.",
+    # Only results made before the main model read every equation first carry this note.
+    ("equation.single_reading", "single_reading"): "In this older result the smaller model "
+    "read this equation once, and its answer passed every check, so it was accepted as it "
+    "stood. Newer conversions have the main model read every equation.",
     ("equation.fallback_reading", "fallback_answer"): "The main model could not answer, so "
-    "the smaller model read this equation. Its answer passed every check, so it was accepted, "
+    "another model read this equation. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
     ("equation.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
-    "the smaller model read this equation, and a check wanted a second reading from the main "
+    "another model read this equation, and a check wanted a second reading from the main "
     "model that could not be made: compare it with the image symbol by symbol.",
+    ("equation.not_equation", "not_equation_unconfirmed"): "A model other than the main "
+    "one judged that this is not an equation, and the main model could not be asked to confirm "
+    "it: look at the image.",
     # Alt text (pipeline.validate.check_alt)
     ("alt.decorative", "decorative_with_text"): "A decorative figure must have empty alt "
     "text, so clear the text or uncheck Decorative.",
@@ -328,6 +347,15 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
     ("table.source", "local_grid"): "No model could read this table, so this is the grid "
     "built from the PDF's own text: compare it with the image.",
+    ("image_page.fallback_reading", "fallback_not_reread"): "The main model could not read this "
+    "scanned page, so another model did, and nothing else read it again: compare what was "
+    "made of this part of the page with the image.",
+    ("table.fallback_reading", "fallback_not_reread"): "The main model could not read this "
+    "table, so another model did, and nothing else read it again: compare it with the image, "
+    "cell by cell.",
+    ("table.too_long", "fallback_not_reread"): "This table is too long for the main model to read "
+    "whole, so another model read it and nothing else read it again: compare it with the "
+    "image, cell by cell.",
     ("table.kind", "written_as_text"): "The model judged that this is not a table of data, so "
     "students get its text in reading order; if it is one, use the grid read from the PDF.",
     ("table.kind", "numbers_not_a_table"): "The model judged that this is not a table of data, "
@@ -336,9 +364,12 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # Long descriptions and chart data tables (pipeline.figure_step, long descriptions on)
     ("figure.data_values", "values_from_image"): "A data table was read from the chart "
     "image, so its values may be off; it is added only if you choose to after looking at them.",
-    ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so the "
-    "smaller model described this figure. Its answer passed every check, so it was accepted, "
+    ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
+    "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
+    ("figure.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
+    "another model described this figure, and nothing can check a description against the file: "
+    "compare it with the image.",
     ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
     "to read, so the longer description may be wrong in places; worth a look.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "
@@ -431,6 +462,9 @@ REASON_MESSAGES: dict[str, str] = {
     # Equation and figure steps
     "low_confidence": "The model was not sure enough to make a proposal, so write one "
     "yourself or keep the original.",
+    # (A box the main model judged is no equation goes back to the PDF's words, or to a
+    # figure, with nobody asked; this is what is left: a table's cell, a mark inside a line
+    # with no characters, a cheap model's verdict the main model could not confirm.)
     "not_equation": "The model judged that this is not an equation: if it is, type the LaTeX, "
     f"and if not, choose “{strings.KEEP_AS_IMAGE}”.",
     # An equation read from a PDF, and a formula of a LaTeX or Word source that could not be

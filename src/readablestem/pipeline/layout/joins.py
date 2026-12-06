@@ -265,7 +265,7 @@ def _promote_numbered_lines(pages: Sequence[_PageBlocks], ctx: _Context) -> None
     evidence is the weak "standalone numbered line" (an optional note), never "numbered
     section"; and where the sequence does not look like a document's sections (it does not
     start at 1 or 2, or the title is longer than `MAX_STRONG_TITLE_WORDS`) the heading is
-    `REASON_NUMBERED_UNCONFIRMED`: a required decision."""
+    `REASON_NUMBERED_UNCONFIRMED`: a note on the heading, no decision."""
     flat = [block for page in pages for block in page.blocks]
     found: list[tuple[int, int, int, tuple[float, str, str], _Block]] = []
     for position, block in enumerate(flat):

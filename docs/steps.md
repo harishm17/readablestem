@@ -16,10 +16,8 @@ an optional note (`"optional"`).
 
 ```mermaid
 flowchart LR
-  C[crop PNG] --> R{route}
-  R -->|inline, text layer <= 25 chars| L[cheap model]
-  R -->|display or long| S[main model]
-  L -->|confidence < auto-accept or error check| S
+  C[crop PNG] --> S[main model]
+  S -.->|call fails| L[cheap model, a decision]
   L & S --> V[clean LaTeX -> check_latex -> safe_latex_to_mathml -> check_mathml]
   V --> X[text-layer cross-check]
   X --> SP[mathml_to_speech]
@@ -28,9 +26,8 @@ flowchart LR
 
 The first call for an element goes through `models.router.call_with_fallback`: if the
 model fails (timeout, API error, refusal, invalid output), the other model is tried once.
-The escalation (cheap -> main) is a single main-model call with no fallback, because the
-main model's fallback is the cheap model, which has already answered this exact request.
-Every attempt becomes a `ModelCall` on the fix. `BudgetExceeded` is never caught here;
+The main model reads every equation first; nothing asks the cheap model to start (it is only
+the router's fallback, and a reading only it made is a decision, below). Every attempt becomes a `ModelCall` on the fix. `BudgetExceeded` is never caught here;
 the orchestrator (`pipeline.run`) decides what happens to the rest of the document.
 
 A job asks an identical request once. Two pictures that are the same pixels with the same text
@@ -48,8 +45,8 @@ things beside each copy is two requests. And a fix is kept for a resumed job
 (`web/step_cache.py`) when its step ends, before the move: a job that is resumed after both
 answers were kept shows the cost on the twin that asked first in the first run; the total and
 the descriptions are the same. A repeat of the same request is told apart from a different
-one by what the model is given (`models.question`), so the escalation, which asks another model,
-is never shared with the first call.
+one by what the model is given (`models.question`), so a request to another model (the
+router's fallback) is never shared with the first call.
 
 ## Prompts
 
@@ -82,80 +79,90 @@ Why the equation's own PDF text layer is not sent to the model: it is the input 
 cross-check. If the model saw it, it could copy it, and the check would stop catching
 hallucinations.
 
-## Routing and escalation
+## Routing
 
-| Step | First model | Escalates to `main_model` when |
+| Step | First model | When the answer comes from the fallback model |
 |---|---|---|
-| Equation | `cheap_model` if `display == "inline"` and the text layer is at most 25 characters (or absent); otherwise `main_model` | the cheap answer's confidence (after the cross-check) is below `auto_accept_confidence` (but not when that is the only reason and it is 0.80 or more, see below), it fails an error-level check, or any text-layer check fails (`text_layer_mismatch`, `symbol_mismatch`, `number_mismatch`, `case_mismatch`, `style_mismatch`, `glyph_style_mismatch`, `sign_mismatch`, `mark_mismatch`, `species_mismatch`, and also the cosmetic `style_cosmetic`: the style rule is a heuristic, so the main model gets a second reading; only the speech notes never escalate) |
-| Figure | `cheap_model` with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page); otherwise `main_model` with `image_detail="high"` | confidence is below the accept bar (higher for decorative, see below), the alt text fails an error-level check, or a decorative answer contradicts itself (`decorative_conflict`) |
+| Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (its own accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
+| Figure | `main_model`, with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page), else `"high"`. Nothing on the closed list can hold a description against the file, so a description is never delivered on the cheap model's word | the check `figure.fallback_reading` with `fallback_not_reread`: a decision |
+| Table | `main_model` ([tables.md](tables.md)); only a table whose answer cannot fit the main model's output room (`too_long`, `TABLE_FILE_FACTS` on, off in production) is read by the cheap model alone | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
+| Image page | `image_pages_model`, else `main_model` ([ADR 0007](decisions/0007-image-pages.md)) | every fix made from the page carries `image_page.fallback_reading` / `fallback_not_reread`: a decision |
 
-**A main-model request that the fallback answered (equations and figures).** The router
-tries the other model when a call fails, so a request that went to `main_model` can come back
-from `cheap_model`. Such an answer is held to what a cheap answer is held to (its own accept
-bar and checks) and says so: the check `equation.fallback_reading` / `figure.fallback_reading`
-with the note code `fallback_answer` (ACCEPTED, review `optional`). For an equation whose
-cheap answer would have been sent to the main model (a failed text-layer check, even the
-cosmetic one, or a page-pass disagreement) the second reading cannot be made, since the main
-model has just failed and no new call is made: the code is `fallback_not_reread` and the fix
-is a decision. A figure has no such case, because every reason to re-read one already keeps
-it from being accepted. Measured on the 12 development papers (1,018 equation readings) and
-the 73 recorded corpus uploads: no main-model request was answered by the cheap model, so the
-rule changes no recorded result; it covers a path that production can take during a main-model
-outage.
+Why the main model reads first (2026-12-05, review 98): a cheap start added a call and a delay
+to every equation the main model then read again for want of any other reader, and the checks
+that pass on a cheap answer (letters and digits against the text layer) say nothing of its
+structure. Only the main model's reading, or a reading a second reader agrees with, is
+accepted. The cheap model reads where it is a second reader (the page math pass, the page
+witness), as the router's fallback, and as the second check.
 
-**The skipped second reading (equations).** A cheap answer whose only reason to be asked
-again is a confidence from 0.80 (`equation_step.SKIP_ESCALATION_FROM`) up to the accept
-bar, with every check passing (a failed speech note counts as a failed check), keeps the
-cheap answer and is not sent to the main model. It is ACCEPTED with review `optional` and
-the note `equation.single_reading` / `single_reading` (it was read once), so the skip does
-not turn into a decision: the cheap model's confidence comes in steps and 0.80 is its
-usual "fairly sure", so without the acceptance every such answer would wait for a person
-(`ACCEPT_SINGLE_READING = False` keeps the old status rules: NEEDS_REVIEW, required).
-Measured on the development set (3 OpenStax sections, 13-16 pages each, Claude, recorded
-2026-10-14 with the skip off and replayed with it on, same recorded answers): 8 of the 19
-second readings were band-only, and in all 8 the main model's answer was the same LaTeX
-(6) or the same math in other braces (2); the document task made 81 model calls instead
-of 89 and cost $0.2028 instead of $0.2183 (-7.1 %); the equation scores did not move (end
-to end 0.7667, unflagged wrong 3.33 per 100, detection 1.0 / 0.5455); required decisions
-went from 8 to 7, optional notes per page from 0.60 to 0.79. Limits: the 30 gold equations
-are display equations, which start on the main model, so the scored equations never
-escalate; the inline answers are only seen through the document task's counts, and the 8
-cases are 8 inline variables at a confidence of exactly 0.80. With the status rules
-unchanged (`ACCEPT_SINGLE_READING = False`) the same replay gave 15 required decisions
-instead of 8.
+**A main-model request that the fallback answered (equations, figures, tables, image pages).**
+The router tries the other model when a call fails, so a request that went to `main_model`
+can come back from `cheap_model`. Such an answer is held to what a cheap answer is held to (its
+own accept bar and checks) and says so: the check `equation.fallback_reading` /
+`figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
+equation answer is a decision (`fallback_not_reread`) when it is the only reading
+(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page pass
+or witness reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
+the text layer was compared (that comparison checks symbols, not structure). It is a decision
+too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
+page pass (`_needs_escalation`, kept for the answers the fallback gave): the second reading
+cannot be made, since the main model has just failed and no new call is made. Otherwise the
+answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
+and an image page's answer from the fallback model is a decision, whatever its checks say:
+no listed check holds a description, a structure or a page's reading against the file. A fix
+asked for this reason is not reused from the step cache (`web/step_cache.py`): a resumed job
+reads it again, and the main model may be back.
 
-`Fix.escalation` records what a cheap start did: `same` / `changed` (the main model's
-LaTeX against the cheap one's, whitespace and the braces around a single script aside),
-`failed` (its answer was unusable, the cheap one stands), `skipped` (the rule above), or
-absent (no second reading was due, or the equation started on the main model).
+Measured on the 12 development papers and the 73 recorded corpus uploads (review 94): no
+main-model request was answered by the cheap model, so the fallback path changes no recorded
+result; it covers what production does during a main-model outage.
 
-No escalation happens when the cheap call produced no output at all (the router already
-tried the main model as its fallback), or when the answer already came from the main
-model as a fallback. The escalation itself is one call to the main model and never falls
-back: during a main-model outage that saves a duplicate cheap call (and a slot in
-`max_model_calls_per_job`) per escalated element, and the cheap answer stands. After escalation the main model's answer is used, unless it is
-unusable and the cheap answer is usable (for example the main model returned invalid
-LaTeX); then the cheap answer is kept. The fix's `checks` belong to the answer that was
-kept; its `calls` include every attempt.
+`Fix.escalation` (`same` / `changed` / `failed` / `skipped`) was the record of a cheap start
+the main model read again, and of the skipped second reading of an answer at 0.80 or more.
+Neither exists since 2026-12-05; the field is read from stored results and written by no step.
+Results stored before then keep the note `equation.single_reading` / `single_reading` (read
+once, accepted); no new result gets it ([ADR 0012](decisions/0012-earned-marks.md)).
 
 ## Status rules
 
 Thresholds come from settings: `auto_accept_confidence` (default 0.85) and
-`abstain_confidence` (default 0.4). A fix is only ACCEPTED when no check failed other
-than a note (`NOTE_CODES` of each step); it then has `review="optional"` if a note
-failed, else `"none"`. Every other status has `review="required"`.
+`abstain_confidence` (default 0.4). What asks a person is the closed list
+`core.triage.REASONS` (every code with its class), through `triage.asks`,
+`triage.asks_check` and `triage.ask_if_checked`: a code that is not on the list asks, and a test
+fails until a new code is classified. A fix is ACCEPTED when no check on the list asks; it then
+has `review="optional"` if a note failed, else `"none"`. Every other status has
+`review="required"`. The model's confidence is a reason for nothing but a picture (a figure's
+`below_accept`, an image page's figure `read_low` and `read_medium`); for an equation, a table or
+a page's reading it only decides whether the answer is read again (2026-12-05, ADR 0012).
 
 ### Equations (first matching rule wins)
 
 | # | Condition | Status | `reason` |
 |---|---|---|---|
 | 1 | No parsed output from any attempt | FAILED | `model_<outcome>` (`model_api_error`, `model_timeout`, `model_refused`, `model_invalid_output`, ...) |
-| 2 | `is_equation` is false | ABSTAINED | `not_equation` |
+| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, which asks. The main model's verdict is not a decision: see "Not an equation" below) |
 | 3 | Empty LaTeX and confidence < abstain threshold | ABSTAINED | `low_confidence` |
-| 4 | LaTeX fails an error-level check or does not convert (after escalation) | FAILED | `invalid_latex` |
-| 5 | Confidence < `abstain_confidence` | ABSTAINED | `low_confidence` |
-| 6 | Confidence >= `auto_accept_confidence` and no failed check other than a note: `style_cosmetic`, `speech_failed`, `speech_empty` | ACCEPTED (review `optional` with notes, else `none`) | |
-| 7 | Otherwise | NEEDS_REVIEW | |
+| 4 | LaTeX fails an error-level check or does not convert | FAILED | `invalid_latex` |
+| 5 | A failed check that asks (`triage.asks_check`; the confidence is not one) | NEEDS_REVIEW | |
+| 6 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
+
+(Rules 5 and 6 of the table above 2026-12-05 were "confidence under the accept bar" and "confidence
+at or over it"; the line, the style comparisons `style_mismatch` and `glyph_style_mismatch`, the
+picture's `no_text_layer` and the flag policy are notes now.)
+
+**Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts, and it
+is the trigger; the PDF's characters under the box then decide the route by one rule
+(`not_equation.is_prose`: no drawing ink within one text height of the box, the font size of
+its characters and 30 pt at most, `Element.ink_near`, which layout records; not two or more single
+characters; lines of ordinary length; not mostly symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
+inside a line the words of its line, in the place of its mark). No characters, or characters that are
+not prose (a drawing's labels: ink at the box), send a display box to the figure step as a picture, described by the
+main model with the characters in reach as the labels printed in it, and a picture that came this way
+is kept in the step cache as the figure it is. Nobody decides either. The words are made by
+`not_equation.to_text`, the one function the review's "Not an equation" action
+(`web.page_edits.not_an_equation`) calls too (a person chose it: no prose rule). A box that
+cannot be either (a table's cell, an inline box that has no prose, a mark gone from its line), a
+block of an image page and a verdict only a cheap model gave stay decisions.
 
 Rule 3 exists because the prompt asks the model to abstain with low confidence when it
 cannot read the image; an empty answer in that case is an abstention, not invalid LaTeX.
@@ -186,7 +193,7 @@ A decorative answer is also cross-checked against itself and the page. If the mo
 `figure_type` is `chart`, `diagram` or `table_image`, the figure has a caption, or the
 model wrote alt text anyway, the warning check `figure.decorative_consistency` fails
 with code `decorative_conflict`. The fix then goes to review whatever the confidence,
-and a tiny figure escalates to the main model first.
+(every figure is asked of the main model first).
 
 The model's word is not enough for empty alt text (WS6.4). After every step,
 `decoration.settle` keeps a decorative answer only with evidence: the picture repeats on
@@ -215,7 +222,7 @@ Off, the step sends `figure.md` and `FigureOutput` exactly as before, and the fi
 none of the fields below. On, it sends `figure_long.md` with `FigureLongOutput` in the
 same single call per attempt (`max_output_tokens` 4,096), and the context also gets
 `Labels in the figure: ...`, the text layout found in and beside the figure
-(`Element.text`, at most 600 characters, fenced like the rest). Routing, escalation and
+(`Element.text`, at most 600 characters, fenced like the rest). Routing and
 the status rules above are unchanged; the answer adds (`pipeline/figure_details.py`):
 
 With `FIGURE_LABELS_ALWAYS` on (off in code and in production; turning it on needs a
@@ -228,9 +235,9 @@ result). Chart paths stay withheld. Off, every request is what it was.
 
 | Field on `FigureFix` | Stored when | Check and tier |
 |---|---|---|
-| `long_description` | the answer is usable after cleaning (one paragraph per line, invisible characters removed): 40-2,000 characters, at most 12 lines, no URL, markup, file name or placeholder (the alt-text rules of those codes). Anything else is dropped, never shown | `figure.long_description` passes; `long_description_unsure` (warning, a note in `NOTE_CODES`) when the model said part of the figure was hard to read: review "optional". A chart or diagram left without one gets the notice `long_description_missing` (optional; `figure_step.long_description_missing(fix)` says when) |
+| `long_description` | the answer is usable after cleaning (one paragraph per line, invisible characters removed): 40-2,000 characters, at most 12 lines, no URL, markup, file name or placeholder (the alt-text rules of those codes). Anything else is dropped, never shown | `figure.long_description` passes; `long_description_unsure` (warning, a note: `core.triage.REASONS`) when the model said part of the figure was hard to read: review "optional". A chart or diagram left without one gets the notice `long_description_missing` (optional; `figure_step.long_description_missing(fix)` says when) |
 | `data_table` | charts only, when the rows are rectangular, at most 60 rows and 12 columns, no cell over 120 characters, and the body has at least one number: a `TableGrid` (source "model", the header row as column headers, the first column as row headers) | `figure.data_values` passes when `data_values_from_text` |
-| `data_values_from_text` | with a data table | True only when the model says every value is printed in the figure **and** every number in the table appears in the PDF's own text in the figure region (`Element.text`). Numbers are read the same way on both sides: minus signs (U+2212, en dash, figure dash) become "-", but only where they cannot be a dash between two numbers or words; thousands separators (",", thin and no-break spaces before a group of three) are removed; "0.50" equals "0.5" and ".5"; subscripts are not numbers, and a run of superscripts is a number of its own (10²⁴ is 10 and 24, as "10^24" is), so an exponent is compared too. Otherwise False: the warning `values_from_image` fails, a note (`NOTE_CODES`): the figure keeps the tier its alt text earns (ACCEPTED, review "optional", when that clears the bar), and the table is an optional extra kept on the fix, offered on the review screen ("Add the data table") and written only once a reviewer adds it (`FigureFix.data_table_added`, `figure_details.data_table_shown`). Additive extras never add a required decision (decided 2026-10-09). A raster chart has no PDF text, so its table is always offered, never written as it is |
+| `data_values_from_text` | with a data table | True only when the model says every value is printed in the figure **and** every number in the table appears in the PDF's own text in the figure region (`Element.text`). Numbers are read the same way on both sides: minus signs (U+2212, en dash, figure dash) become "-", but only where they cannot be a dash between two numbers or words; thousands separators (",", thin and no-break spaces before a group of three) are removed; "0.50" equals "0.5" and ".5"; subscripts are not numbers, and a run of superscripts is a number of its own (10²⁴ is 10 and 24, as "10^24" is), so an exponent is compared too. Otherwise False: the warning `values_from_image` fails, a note (`core.triage.REASONS`): the figure keeps the tier its alt text earns (ACCEPTED, review "optional", when that clears the bar), and the table is an optional extra kept on the fix, offered on the review screen ("Add the data table") and written only once a reviewer adds it (`FigureFix.data_table_added`, `figure_details.data_table_shown`). Additive extras never add a required decision (decided 2026-10-09). A raster chart has no PDF text, so its table is always offered, never written as it is |
 | `colour_only` | the model says the figure tells things apart by color alone | none: the status and tier do not change; the job page lists the notice `colour_only` |
 
 Decorative answers carry none of these. Both conditions on `data_values_from_text` are
@@ -261,7 +268,7 @@ The check `equation.text_layer` (severity warning) fails when the bags differ at
   `e^{-λt}`), `ℝ` read as `ℕ`. Confidence is kept, but the fix needs a decision (review
   policy: a text-layer symbol mismatch is required).
 
-Either one escalates a cheap-model answer. Until the review of the triage (2026-10-08)
+Either one needs a decision. Until the review of the triage (2026-10-08)
 only the strong mismatch counted, so a confident answer with one wrong digit was
 accepted with nothing to review. Measured on 181 real model answers with a text layer (the 30 gold
 sample equations, the document eval's 3 sections, and two runs each of OpenStax 2.1
@@ -293,8 +300,7 @@ it never repeats a symbol difference:
   caps are not recognized: their text layer has the capital, so nothing is flagged.
 
 Both are failed warnings with a meaning-level code: the fix needs a decision, the confidence
-is scaled by 0.6 once (with the other meaning-level checks), and a cheap-model answer
-escalates, as for `symbol_mismatch`. A reviewer's edit gets them too (`web.edit_check`) and
+is scaled by 0.6 once (with the other meaning-level checks). A reviewer's edit gets them too (`web.edit_check`) and
 the compare table says them as "Number" and "Case" rows. Table cells are not covered here
 (`table.math_symbols` has its own number rule, docs/tables.md). Measured on dev-v2
 (docs/eval.md, "`symbol_mismatch` on perfect transcriptions"): 1 false number flag and 0
@@ -306,8 +312,7 @@ of 481 digit swaps and 1,438 of 1,438 case flips are found.
 `equation_step.accent_check` (check `equation.text_layer_accents`, code `accent_mismatch`).
 The symbol bags above leave accents out (a hat or a tilde is a modifier character, not a
 letter), so a reading that dropped or added a hat or tilde, or put a tilde for a hat had
-every letter check passing, and it sits on the single-reading path (`SKIP_ESCALATION_FROM`,
-`ACCEPT_SINGLE_READING`).
+every letter check passing, and it went unseen.
 
 What it compares: the accents of the PDF's text and of the glyphs under the box
 (`reading_layer`; the larger count of the two, since a wide hat or tilde of a TeX font reaches
@@ -352,7 +357,7 @@ the box is not counted (the box cannot tell it from a neighboring line's).
 
 It runs in `transcribe` after the second-reading decision and before `_fix`, beside
 `no_text_layer` and `half_fraction`, so it adds no model request and applies on every
-acceptance path (a sure cheap answer, a single reading, a second reading, a page-witness
+acceptance path (a sure answer, a page-pass lift, a page-witness
 settlement). It is a failed warning with a meaning-level code: the fix needs a decision
 (`NEEDS_REVIEW`, review "required"), it is never accepted in bulk (`web.bulk_accept` takes only a
 fix with no failed check), and a reviewer's edit gets the same check (`web.edit_check`, a
@@ -398,8 +403,7 @@ rules, docs/tables.md), and not when the symbol check found a strong mismatch (a
 equation).
 
 **Verdict.** As the signs check: meaning-level, review `required`, confidence scaled by 0.6
-once with the other meaning-level checks, and a cheap-model answer escalates to the main
-model. A reviewer's edit gets the check too (`web.edit_check`), and the compare table names
+once with the other meaning-level checks. A reviewer's edit gets the check too (`web.edit_check`), and the compare table names
 the species ("Species" rows).
 
 **Measured (2026-11-03, $0).** `scripts/chem_check_replay.py`, on the recorded development
@@ -440,9 +444,12 @@ compares the styles of the letters both sides contain, occurrence by occurrence,
 returns `None` (the text layer says nothing about style), `"match"`, `"meaning"` or
 `"cosmetic"`:
 
-- **Meaning-level** (check `equation.text_layer_style`, code `style_mismatch`; confidence
-  scaled by 0.6, `MEANING_MISMATCH_FACTOR`, once even when a sign differs as well, so a
-  cheap answer escalates, and the fix needs a decision):
+- **Meaning-level** (check `equation.text_layer_style`, code `style_mismatch`, a note since
+  2026-12-05: a heuristic about a font asks nobody; confidence scaled by 0.6,
+  `MEANING_MISMATCH_FACTOR`, once even when a sign differs as well. On a letter the course's notation memory has settled, what the instructor stated,
+  the code is `course_notation_mismatch` instead, which asks: it is held against something the
+  file's owner said. `equation_step.text_layer_style_check` makes the check, the step and a
+  reviewer's typed edit both call it):
   - a variable whose weight changed. A variable is a one-letter token that is not the
     label of a bold symbol: anywhere at base level, and in the sub/superscripts and
     limits of a base that is not bold (the `𝐤` and `𝐫` of `e^{i𝐤·𝐫}`, the `𝐱` of
@@ -464,8 +471,7 @@ returns `None` (the text layer says nothing about style), `"match"`, `"meaning"`
     `R` (`𝑥∈ℝ` -> `x \in R`), a Lagrangian read as `L`. Counted per occurrence, so in
     an equation with both the reals and a variable R, a lost ℝ is caught, and so is a
     variable R (known plain) read as the reals.
-- **Cosmetic** (code `style_cosmetic`; an optional note, no confidence change; a
-  cheap-model answer still escalates for a second reading): every other difference: the
+- **Cosmetic** (code `style_cosmetic`; an optional note, no confidence change): every other difference: the
   bold label of a bold symbol (`𝐝𝐟` -> `\mathbf{d}_{\text{f}}`, a bold "avg"), a bold
   digit, alone too (`𝐝𝟎` -> `\mathbf{d}_0`; the zero vector `𝟎` read as `0`: the policy
   keeps digits cosmetic), a style the text layer cannot show (a double-struck R from a
@@ -508,25 +514,13 @@ and not for a display equation (its box is its own).
 
 **A box that took in too much.** The line prompt also tells the model to leave out what the box took
 in by mistake (the box `τ1 + τ2 (∼17` holds the formula `\tau_1 + \tau_2` and the start of the next
-words). The checks compare a reading with the box as it is, so such a reading used to fail the symbol
-check and lose confidence to the sign check. When the main model's second reading has the same letters
-and digits as the cheap model's first (the first reading is still checked as before, so the second
-model is still asked), and those letters and digits are exactly the box's less a run at its start or
-at its end, the rest matching symbol for symbol (`text_layer_compare.trim_text_layer`), every
-text-layer check of the second reading compares it with the rest of the box. The file does not say
-where the formula ends, so this is no evidence from the file: the fix keeps the models' confidence but
-stays a decision, with the failed warning `equation.box_ends` (code `box_ends`; the reviewer is
-told the transcription leaves out characters stored at the start or the end of the formula,
-which may be the text beside it or a part of it, and to check that nothing of the formula is
-missing there). A reading that drops from both ends, that the two models
-read differently, or that also reaches past the box is compared with the box as before. So is one
-that leaves out more letters and digits than it keeps and more than two (`TRIM_ANY`): a box that
-took in a word loses a few characters, and a reading of one letter of a long box is a mismatch.
-The bound still lets a reading leave out as many letters and digits as it keeps (`x + y + z + w + v + u`
-read as `x + y + z`), which is why the message does not say how many.
-What the rule cannot tell: when both models drop a real term at one end (`a = b - c` read as
-`a = b`), the reading is asked about under this reason at the models' confidence, where 0.5.21
-said a sign or a symbol differs and lowered the confidence. It is a decision either way.
+words). The checks compare a reading with the box as it is, so such a reading fails the symbol
+check and loses confidence to the sign check: a decision, with both readings of the extent shown.
+Until 2026-12-05 a second reading that kept the first one's letters and left out only a run at
+the start or the end of the box was compared with the rest of the box (`trim_text_layer`) and
+asked under the code `box_ends`; there is no second reading of an equation to compare now (the
+main model reads first and alone), so the rule and its code are gone. Stored results keep their
+`box_ends` rows and words (`core.triage`, `web.messages`).
 
 **Letter styles from the glyph fonts.** `glyph_style` names the style of each ASCII letter from its
 font: CMMI and any italic face (and the flags) are italic, CMR and the regular faces of
@@ -542,10 +536,10 @@ with the reading's letters of the same style; a glyph of a known style left over
 of another style is a difference (a glyph of unknown style may stand for the reading's spare
 letter, so it never makes one).
 
-A difference is the check `equation.glyph_style`, code `glyph_style_mismatch`: meaning-level, like
-`style_mismatch` (confidence scaled by 0.6 once, a cheap answer escalates, the fix needs a
-decision). It is made only when the symbols agree (`differ is False`) and the text-based style
-check has not already said `style_mismatch`. The review screen says it in a row of the compare
+A difference is the check `equation.glyph_style`, code `glyph_style_mismatch`: a note since
+2026-12-05 (a style is a heuristic about a font, and the check asks nobody; it still says so on the
+review screen). It is made only when the symbols agree (`differ is False`) and the text-based style
+check has not already said `style_mismatch` or `course_notation_mismatch`. The review screen says it in a row of the compare
 table ("The d is upright in the PDF but italic in the proposal.") and a reviewer's edit gets it too.
 
 **Bold italic is written as the page has it.** `restyle_bold_italic` and the bold-letter fix of
@@ -649,8 +643,8 @@ evidence, and every check above runs on them as it does on a text layer:
   no letter, digit, Greek letter, space or invisible operator (U+2061 to U+2064), and the same of the reading's
   MathML (its text, as the symbol check reads it), as multisets. It runs on a decoded layer that does not reach
   past the span (`TextLayer.decoded` and not `extended`), after the symbol and sign checks have found no
-  mismatch. A failure is meaning-level like the sign check's: a decision, the confidence scaled by 0.6, and a
-  cheap answer escalates. `web.edit_check` (`MEANING_CODES`), `web.compare` (a "Mark" row) and `web.messages`
+  mismatch. A failure is meaning-level like the sign check's: a decision, the confidence scaled by 0.6.
+  `web.edit_check` (`MEANING_CODES`), `web.compare` (a "Mark" row) and `web.messages`
   carry it. Each equivalence is a fact about how MathML or LaTeX writes a mark: `msqrt` and `mroot` print `√`;
   `mfrac` with `bevelled="true"` prints `/` and a bar fraction no mark; the minus sign, hyphen-minus, the
   hyphens U+2010 and U+2011, the en dash and the small and fullwidth hyphen-minus are one dash; `·`, `⋅` and `∙` one
@@ -704,27 +698,14 @@ answers replay. On, the request changes, so a recorded equation answer no longer
   (`eval.measure.with_arm_from_environment`, used by `hashrun.py`, `eval burden` and the workflow
   harness). The production profile names it off; a live run takes it from the settings.
 
-## Flag policy (equations; `FLAG_POLICY`, off in code)
+## Flag policy (withdrawn 2026-12-05)
 
-The checks above find a wrong reading only when it differs from the text layer in letters, digits,
-signs or styles. Most wrong readings nobody is asked about do not (diagnostics D4). `pipeline/flag_policy.py`
-adds one more rule after `_fix`: an accepted equation that is not a decision already becomes a required
-decision when a small logistic model says it looks like the readings that turned out wrong. The
-features are content-free numbers the step has at that point (what the second reading did, the notes
-the checks left, whether the reading reaches past the text layer's span or the span has symbols the
-reading lacks, the number of symbols, which notations it uses); the weights, the bias and the
-threshold are constants in the module, versioned (`VERSION`), fitted on the development splits only
-by `readablestem.eval.flag_features`. There is no model call at run time.
-
-It can only add: a fix that is required, failed, abstained, edited or rejected comes back as it is, and
-nothing is taken off a fix that has a decision. An added decision is `NEEDS_REVIEW` with the proposal
-as it was and a failed warning `equation.flag_policy` (code `flag_policy`), which the review screen says
-in a sentence (`web/messages.py`). A reviewer's edit is checked on its own, as before (the policy
-is not applied to an edit). Measured by replay of recorded runs, with the numbers and the limits, in
-docs/eval-flag-policy.md.
-
-Production runs it off from the 0.5.22 release (2026-11-26): on today's readings it asked about 19 equations of 12
-development papers and none was wrong (docs/eval-flag-policy.md, last section).
+A calibrated rule (`pipeline/flag_policy.py`, setting `FLAG_POLICY`) once turned an accepted equation
+into a required decision when a small logistic model said it looked like the readings that turned out
+wrong. It is gone: on held-out equations it asked about 25 and 4 were wrong, so it spent a mark on
+a reading that was right six times in seven. The code, the setting, its fitted constants and the
+held-out record are deleted. Stored results that carry the check `equation.flag_policy` still load
+and still show its sentence (`web/messages.py`). The history stays in docs/eval.md and the changelog.
 
 ## Sign and relation check (equations)
 
@@ -814,8 +795,7 @@ font whose operators all came out unnamed, says nothing). Then the check
 **Verdict.** A failure is meaning-level: the fix needs a decision (review `required`),
 the confidence is scaled by 0.6 (`MEANING_MISMATCH_FACTOR`, applied once when a style
 mismatch is there too, so a 0.95 answer stays a 0.57 proposal instead of falling below
-the abstain bar), and a cheap-model answer escalates to the main model first. If the
-main model reads the signs right, its answer is accepted.
+the abstain bar).
 
 **Measured (2026-10-08).** Replayed on every recorded real answer with a text layer: 636
 answers, 134 distinct (text layer, MathML) pairs, from the equations task (runs 1-3,
@@ -887,14 +867,15 @@ layout's own decisions (`pipeline/page_math_reconcile.py`, [ADR 0006](decisions/
 and `Element.page_latex` is the page's reading of each span. The equation step reads the crop as
 always and then compares the two readings as symbol streams (letter weight left out):
 
-- they agree and every check but a note passed: the confidence is lifted to 0.9, so a cheap answer
-  that two readings share is accepted without the main model's second read (`equation.page_reading`);
-- they disagree: the main model reads the crop once (as for an unsure answer); if it reads what the
-  cheap model read, the page pass was the odd one out (`equation.page_reading_overruled`); if it matches
-  neither reading, or the main model read first and the page contradicts it, the fix is a required
-  decision (`equation.page_reading` / `page_reading_mismatch`);
-- layout found the span and the page pass did not: unchanged by default
-  (`PAGE_MATH_UNCONFIRMED_FACTOR` 1.0).
+- they agree and every check but a note passed: the confidence is lifted to 0.9
+  (`equation.page_reading`); a main-model reading is accepted at its own confidence, as without the
+  page pass. A fallback answer is spared the main model's reading only when the page pass's reading
+  was made by another model than the one that gave the fallback answer (`Element.page_model`); by
+  default the page pass is the cheap model too, so a cheap fallback answer it agrees with still asks
+  (`fallback_not_reread`);
+- they disagree: nobody is left to ask, so the fix is a required decision
+  (`equation.page_reading` / `page_reading_mismatch`);
+- layout found the span and the page pass did not: unchanged (the confidence is not lowered for it).
 
 Agreement never overrides a text-layer check. The pass fails open: a page it cannot answer is
 layout's. Measurements: [eval-page-math.md](eval-page-math.md).
@@ -928,7 +909,8 @@ out. The equation step then compares its crop reading with the witness's:
 
 - **agree** (equal after `math_canonical` notation folding, extents a `match`): a passed note
   `equation.witness_reading`. Nothing else: no confidence lift, no lower review level, and the main model's
-  second reading is still asked for as it was. The oracle on pooled gold (PR 95, 7,390 equations) found the
+  second reading is still asked for as it was; only a fallback answer that a witness of another model
+  agrees with (`Element.witness_model`) is spared it. The oracle on pooled gold (PR 95, 7,390 equations) found the
   union of the two readings +9.3 points better than ours alone, but P(ours correct | agree and span) = 94.8%
   [92.9, 96.5], below the 97% needed to trust agreement: the two readers' errors are correlated.
 - **disagree**: a required decision. The reading whose symbols are closer to the glyphs of the extent (Dice
@@ -970,7 +952,8 @@ happens and every request is as before (same prompt, same version, same context)
   is added (`text_layer_style(..., course_bold=...)`): when the text layer shows no bold
   at all (a font that does not mark it), a letter the course writes bold, not known
   plain there, read as a plain variable and bold nowhere in the transcription, is the
-  meaning-level `style_mismatch` (a required decision; a cheap answer escalates). A letter
+  meaning-level difference, `course_notation_mismatch` (a required decision: the course
+  said so). A letter
   the course also lists plain (a plain v for speed beside a bold v for velocity) is no
   evidence. When the text layer shows any bold, it alone decides, as before. The review
   card says why: "The PDF's text does not show which letters are bold, and the proposal
@@ -1140,11 +1123,12 @@ An equation that layout found as a picture (`Element.reasons` has `equation imag
 None: `pipeline/equation_images.py`, docs/layout.md "Equations pasted as pictures") is read
 by the same step with the same prompt. Nothing can confirm the reading, so a usable one
 gets the failed warning check `equation.no_text_layer` (code `no_text_layer`) added after
-the model's answers, not before: it is no reason to ask the main model again (an inline
-picture starts on the cheap model like any short inline equation), and rule 6 cannot accept
+the model's answers, not before: it is no reason to ask for another reading (a picture is read by the main
+model first, like any equation), and rule 6 cannot accept
 it, so the status is NEEDS_REVIEW (review `required`) whatever the confidence. A picture the
-model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop; the
-picture stays in the output, flagged ("Equation not converted").
+model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop, and when the
+main model says it the box goes to the figure step ("Not an equation", above) and is a picture with
+alt text.
 
 ## Speech (`mathml_to_speech`)
 
@@ -1225,10 +1209,9 @@ note: the output keeps MathML only, so a missing reading aid changes nothing a s
 `pipeline/table_step.py` (`rebuild`, prompt `table.md`), behind `FEATURE_TABLES`; the
 full description is in [tables.md](tables.md). In short:
 
-- Same shape as equations: the cheap model reads the crop first (router fallback on API
-  errors), the main model is asked once when a check fails or the answer says the crop is
-  not a data table, and the better answer is kept. Spend goes through the same
-  `JobBudget` reservations; `BudgetExceeded` propagates.
+- Same shape as equations: the main model reads the crop first (the cheap model is the
+  router's fallback on API errors, and its answer asks: `fallback_not_reread`). Spend goes
+  through the same `JobBudget` reservations; `BudgetExceeded` propagates.
 - The answer is rows of cells (text, LaTeX for math cells, header flags, spans), placed
   as HTML places them. The PDF's own words for the table are not sent to the model: they
   are the input of the checks, as an equation's text layer is. With `TABLE_FILE_FACTS` on
@@ -1257,11 +1240,11 @@ full description is in [tables.md](tables.md). In short:
   places are not kept, the checks compare words only) and the same rule; a table rebuilt
   without them keeps the checks it had. A table whose size is known to pass the main model's
   output limit (`too_long`: its slots times `OUTPUT_TOKENS_PER_SLOT` over
-  `MAX_OUTPUT_TOKENS`) is never sent to the main model: a second reading would be cut off. The
-  cheap answer stands when it is usable and its checks decide; otherwise it is the case of no
-  usable answer below. Off, the request, the prompt and the checks are what they were.
+  `MAX_OUTPUT_TOKENS`) is never sent to the main model: its answer would be cut off. The
+  cheap model reads it alone and the answer asks (`fallback_not_reread`) when it is usable;
+  otherwise it is the case of no usable answer below. Off, the request, the prompt and the checks are what they were.
 - Tiers: every check passed -> ACCEPTED, none; only spacing or a cosmetic math style ->
-  ACCEPTED, optional; any other failure after escalation -> NEEDS_REVIEW, required;
+  ACCEPTED, optional; any other failure -> NEEDS_REVIEW, required;
   not a data table -> the grid read from the PDF written as its text in reading order,
   ACCEPTED with the note `written_as_text` (optional; ABSTAINED `not_data_table`,
   required, when there is no such grid to write); not a data table but a grid of numbers
@@ -1548,14 +1531,14 @@ never reaches the instructions, and that the equation's text layer is never sent
 | `tests/test_math_canonical_scale.py` | the comparator stays linear on large input; its folding, conversion and speech agree with the registered scorer scripts |
 | `tests/test_realworld_registration.py` | `realworld_register.py --check` for every registered set whose files are in the checkout |
 | `tests/test_steps_speech.py` | all 30 gold equations produce speech; targeted rules |
-| `tests/test_steps_equation_escalation.py` | the 0.80 band skipped and accepted with a note, the old rule below it, with a failed check, with an invalid or speech-failed answer; `ACCEPT_SINGLE_READING` off; `Fix.escalation` same / changed / failed / skipped, braces and spaces aside, the JSON round trip |
-| `tests/test_steps_equation.py` | every status path, routing, escalation, fallback, the cross-check, strict schema, budget propagation, prompt version and context hygiene |
+| `tests/test_steps_equation_escalation.py` | half a fraction: a confident answer that passes every check still waits for a decision |
+| `tests/test_steps_equation.py` | every status path, the main model first and alone, the fallback reading that asks, the cross-check, strict schema, budget propagation, prompt version and context hygiene |
 | `tests/test_style_check.py` | the letter-style check: meaning-level and cosmetic cases, layout's bold and regular letters |
 | `tests/test_sign_check.py` | the sign and relation check: flips and drops that must flag, hyphens, ranges, product style, accents and long arrows that must not; tiers, escalation and the single confidence factor; the LaTeX fixtures' CMSY signs and the Chromium fixtures; a course page printed by Chromium (`browser`); a result stored by pipeline 0.2.0 still loads |
 | `tests/test_notation_steps.py` | course notation: keys as words and LaTeX, the fenced block (first, capped, no notes), its own prompt only with entries, spoken readings, the course evidence in the style check (only where the PDF shows no bold), escalation, the bold letter fix without a model call |
 | `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the flag off, the course; no misses and no false positives on the LaTeX fixtures |
 | `tests/test_eval_notation_flags.py` | the false-flag count and `eval pipeline --notation` |
-| `tests/test_steps_figure.py` | the same for figures, plus decorative handling and tiny-figure routing |
+| `tests/test_steps_figure.py` | the same for figures, plus decorative handling, tiny figures (main model at low detail) and a fallback description asking |
 | `tests/test_steps_figure_long.py` | long descriptions on and off: the request off is what it was, the long prompt and fenced labels on, cleaning and dropping long descriptions, the unsure note, values from the text or the image, tables that are dropped, color only, number normalisation and the data grid |
 | `tests/test_steps_figure_exam.py` | exam mode off: the default prompt and its version; on: the exam prompt and version on every call (a tiny figure's cheap and main calls too), exam wins over long descriptions, the prompt's rules, none of the default examples, the shared output fields and the unchanged recorded identity |
 | `tests/test_steps_live.py` | `live_model`: a gold equation rendered from MathML in Chromium and a generated bar chart, through the real API |
@@ -1591,7 +1574,7 @@ decorative rules were added; the prompt versions have changed since.
   lists both forms to avoid that.
 - The command allowlist is curated; a legitimate command outside it (for example
   `\hslash` or `\varGamma`) fails as `unknown_command` and the fix goes to FAILED
-  `invalid_latex` after escalation. Extend the lists in `validate.py`; the conversion
+  `invalid_latex`. Extend the lists in `validate.py`; the conversion
   test then checks the new entries.
 - `<`, `>` and `&` inside `\text{}` are refused (`markup_in_text`) even where they are
   valid LaTeX, such as `\text{R\&D}` or `\text{if x < 5}`; the prompt asks for
@@ -1644,12 +1627,12 @@ the worker and the eval need no extra argument; steps find it with
 | Questions | predicates `ok` (conveys the key information with no factual error) and `fe` (states something the image contradicts), worded as in the research (`FIGURE_OK`, `FIGURE_FACTUAL_ERROR`) | one choice `verdict`: `match`, `cosmetic`, `meaning_changing`, in that order, always (choice answers favor the first value listed, +0.11 on average, so `match` goes first and the order never changes without re-measuring) |
 | Score | min(P(ok), 1 - P(factual error)); low = possible mismatch | P(meaning_changing); high = possible mismatch |
 | Threshold | `DECISIONS_FIGURE_FLAG_BELOW` = 0.5 (pre-registered) | `DECISIONS_EQUATION_FLAG_AT` = 0.2 ("would flag" in the aggregates and the eval only) |
-| When it flags | warning check `figure.second_check` fails with code `second_check_mismatch`, a note (`NOTE_CODES`): the figure stays ACCEPTED, review "optional", confidence unchanged; the review screen lists it under "Optional items": "A second automated check found a possible mismatch between the alt text and the image; worth a look.", and never calls it something small or "nothing to do" (docs/web.md "Order") | nothing changes: not the status, the confidence, the tier, the checks or escalation |
+| When it flags | warning check `figure.second_check` fails with code `second_check_mismatch`, a note (`core.triage.REASONS`): the figure stays ACCEPTED, review "optional", confidence unchanged; the review screen lists it under "Optional items": "A second automated check found a possible mismatch between the alt text and the image; worth a look.", and never calls it something small or "nothing to do" (docs/web.md "Order") | nothing changes: not the status, the confidence, the tier, the checks or escalation |
 
 Every answer, or why there is none, is a `Verification` on `Fix.verifications` (check,
 stage `final` or `cheap`, mode, outcome, probabilities rounded to 4 places, flagged,
 model, question version, input tokens, cost, latency): numbers and codes only, kept apart
-from `Fix.calls` so routing, escalation and the eval's route counts are untouched.
+from `Fix.calls` so routing and the eval's route counts are untouched.
 `Fix.cost_usd` includes it. Results stored before it existed load with an empty list.
 
 **Fail-open.** An API error, a timeout, a refusal of either question, answers that do
@@ -1724,7 +1707,7 @@ confidence or reasoning, only the proposal (alt text and caption, or LaTeX) fenc
 
 **`CLAUDE_SECOND_CHECK`** (default **`off`**): `off` asks nothing. `shadow` asks, records
 a `Verification` with mode `shadow` and its `flagged` verdict, and changes nothing: no
-check, no note, no status, no review tier, no escalation. `enforce` (off by default) is for
+check, no note, no status, no review tier. `enforce` (off by default) is for
 figures only: a flag adds the same optional `figure.second_check` note as the Decisions
 check (`second_check_mismatch`, review "optional", never required, never a status
 change). Equations stay shadow whatever the setting. Agreement is therefore read from the

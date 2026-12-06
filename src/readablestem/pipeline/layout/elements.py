@@ -359,6 +359,7 @@ def _page_elements(
                 regular_letters=block.regular if kind == Kind.EQUATION else None,
                 page_latex=block.page_latex if kind == Kind.EQUATION else None,
                 page_status=block.page_status if kind == Kind.EQUATION else None,
+                ink_near=kind == Kind.EQUATION and block.inked,
                 table=table,
                 outline=outlines.decode_of(block.pictures) if block.pictures else None,
             )
@@ -465,5 +466,6 @@ def _inline_element(
         regular_letters=inline.regular,
         page_latex=inline.page_latex,
         page_status=inline.page_status,
+        ink_near=inline.inked,
         outline=outlines.decode_of(inline.pictures, taken) if inline.pictures else None,
     )

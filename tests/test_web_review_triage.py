@@ -283,17 +283,17 @@ def test_a_second_source_on_one_cause_adds_its_name_and_an_unknown_source_is_ref
     result = risk_result()
     asked = result.fix_for("p1-e0")
     assert asked is not None
-    triage.add_source(asked, "decoration")
+    triage.add_source(asked, "decoration", "decoration_unproven")
     assert triage.required_decisions(result.fixes) == 4
     first = next(d for d in triage.decisions(result) if d.members == 1 and d.band == 4)
     assert first.sources == ("pipeline", "decoration")
     quiet = Fix(element_id="p9-e0", kind=Kind.FIGURE, status=Status.ACCEPTED, review="none")
-    triage.add_source(quiet, "decoration")
+    triage.add_source(quiet, "decoration", "decoration_unproven")
     assert (quiet.review, quiet.sources) == ("required", ["decoration"])
     load = triage.review_load([asked, quiet])
     assert dict(load.required_by_class) == {"doubt": 1, "rule": 1}
     with pytest.raises(ValueError):
-        triage.add_source(quiet, "audit")
+        triage.add_source(quiet, "audit", "decoration_unproven")
     with pytest.raises(ValueError):
         Fix(element_id="e", kind=Kind.FIGURE, status=Status.FAILED, sources=["audit"])
 

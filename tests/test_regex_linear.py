@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from readablestem.pipeline import chem, flag_policy, validate
+from readablestem.pipeline import chem, validate
 
 N = 50_000
 
@@ -34,10 +34,6 @@ def test_ce_bracket_strip_is_linear() -> None:
     with pytest.raises(chem.CeError):
         chem.ce_to_latex("[" * N + "$")
     assert time.perf_counter() - start < 0.5
-
-
-def test_flag_policy_tags_are_linear() -> None:
-    _fast(lambda: flag_policy._TAGS.sub("", "<" * N))
 
 
 @pytest.mark.parametrize(

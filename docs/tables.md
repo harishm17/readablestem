@@ -604,9 +604,9 @@ a drawing in the box may be listed. A reviewer's re-check of such a table (O-219
 against the words the stored element has, with the same rule (`table_step.stored_words`).
 
 A table whose size is known to pass the main model's output limit (`table_step.too_long`)
-is not sent to the main model after the cheap read, when the switch is on: a second reading would
-be cut off. The cheap answer stands when it is a usable data table and its checks decide;
-otherwise the table takes the existing "could not be read" path (the local grid with first-row
+is read by the cheap model alone, when the switch is on: the main model's answer would be cut
+off. The answer asks a person (`fallback_not_reread`) when it is a usable data table, whatever its
+checks say, since nobody read it again; otherwise the table takes the existing "could not be read" path (the local grid with first-row
 headers, NEEDS_REVIEW, or FAILED with the image kept when there is no local grid).
 
 A positional check of the structure (each cell's words fall in one rectangle that holds no
@@ -625,15 +625,12 @@ local-grid structure comparison stays where the answer's grid and the local grid
 
 ### Routing
 
-| Step | First model | Escalates to `main_model` when |
+| Step | First model | When the answer comes from the fallback model |
 |---|---|---|
-| Table | `cheap_model`, through `router.call_with_fallback` (an outage falls back to the main model) | the answer is unusable, says it is not a data table, or fails any check except the spacing note and `no_pdf_text` (a second reading cannot change those) |
+| Table | `main_model`, through `router.call_with_fallback` (an outage falls back to the cheap model; a table too long for the main model's output room is read by the cheap model alone) | the check `table.fallback_reading` with `fallback_not_reread` asks a person, a "not a data table" verdict included (2026-12-05, review 98: before, the cheap model read first and the main model read what failed a check). Only an outage of the main model gives this case |
 
-The escalation is one main-model call with no fallback (its fallback would be the cheap
-model again). The main model's answer is kept unless it produced nothing, only the cheap
-one is usable, or only the cheap one is free of problems (for example the cheap answer
-escalated for a cosmetic math style and the main model then misread a number). Every
-attempt is a `ModelCall` on the fix. The output budget is sized from the local grid
+Nothing asks the cheap model to start, and there is no escalation. Every attempt is a
+`ModelCall` on the fix. The output budget is sized from the local grid
 (2,048 tokens plus 40 a slot, between 4,096 and 16,384), so a small table does not reserve
 a large one's worst case. Spend goes through the client's `JobBudget` reservations;
 `BudgetExceeded` propagates to the run.
@@ -707,7 +704,7 @@ excepted).
 All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 `web/messages.py`.
 
-| Check | Code | What it means | Tier after escalation |
+| Check | Code | What it means | Tier |
 |---|---|---|---|
 | `table.grid` | `grid_invalid` | cells overlap or reach outside the table (`grid_problems`) | required |
 | `table.headers` | `header_problem` | a header below the body, a data cell among the headers, a header spanning into the body, headers covering the table | required |
@@ -723,7 +720,7 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | `table.math` | `invalid_latex` | a math cell's LaTeX fails a validator (error severity; the cell shows its text) | required |
 | `table.math_symbols` | `symbol_mismatch` | a math cell's letters, digits or Greek letters differ from the PDF glyphs in its place; unlike an equation, with their case (5 mW is not 5 MW) and, unless the MathML stacks digits (a fraction, a root, scripts above and below), its numbers as written (6.67 is not 66.7, 10^-31 is not 10^-13; a text layer that runs a flattened exponent into its base, "1024" for 10^{24}, still agrees) | required |
 | `table.math_signs` | `sign_mismatch` | a sign or relation in a math cell differs (the equation step's `compare_signs`; an en dash between digits in the PDF cell counts as a minus sign, the raise of 10^-18 lost) | required |
-| `table.math_style` | `style_mismatch` / `style_cosmetic` | a meaning-level letter style (a bold vector read as plain) / a cosmetic one | required / optional note |
+| `table.math_style` | `style_mismatch` / `style_cosmetic` | a meaning-level letter style (a bold vector read as plain) / a cosmetic one | optional note / optional note (a style is a heuristic about a font, as an equation's: 2026-12-05) |
 | `table.source` | `local_grid` | no model answer was usable: the proposal is the local grid | required |
 | `table.row_headers` | `row_headers_dropped` | the model marked a column after data cells as row headers that are not labels, so the row headers to its left were dropped too | optional note |
 
@@ -1042,7 +1039,7 @@ structure detail with no wrong cell. The share of tables a person must decide on
 The wrapped-cell failure is real, though, and the 2026-10-09 run did see it, so layout now checks
 for it: a line of the table's own size right under its box, starting where one of its columns
 starts and not running on across them (`tables._edge_text`, `REASON_EDGE_TEXT`), makes the table
-step ask a person (`table.edge_text`, `text_at_edge`, no escalation: the grid and the crop both
+step ask a person (`table.edge_text`, `text_at_edge`: the grid and the crop both
 lack the text, so no second reading can agree or differ). It is tested on synthetic pages only
 (`tests/test_tables_edge.py`: wrapped and short lines flagged; paragraph, heading, caption,
 title, a note off the columns and a paragraph that follows the table closely not): on the 183

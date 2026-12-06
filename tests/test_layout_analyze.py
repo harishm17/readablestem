@@ -167,6 +167,154 @@ def test_vector_fraction_bar_ties_numerator_and_denominator_into_one_display_equ
     assert x0 <= 280.5 and x1 >= 316 and y0 <= 128 and y1 >= 152  # covers d, bar and t
     assert equation.score is not None and equation.score >= 0.5
     assert not any(" d " in t or t.endswith(" t") for t in texts(elements, Kind.PARAGRAPH))
+    assert not equation.ink_near  # its own fraction bar is no drawing
+
+
+def test_a_display_equation_with_a_drawn_shape_against_it_records_the_ink():
+    def fill(page):
+        fraction_page(page)
+        page.draw_polyline([(318, 152), (338, 152), (328, 134), (318, 152)], width=0.8)
+
+    equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
+    assert equation.ink_near
+
+
+def test_which_drawn_things_make_an_equation_box_a_drawings_label():
+    """A drawing within a text height of the box counts (a label stands a few points off its
+    vertex or axis); a background, a rule along the box and the box's own frame do not."""
+    square = pymupdf.Rect
+
+    def triangle_6pt_right(page):
+        page.draw_polyline([(322, 152), (352, 152), (337, 126), (322, 152)], width=0.8)
+
+    def axis_ending_8pt_left(page):
+        page.draw_line((180, 140), (272, 140), width=0.8)
+
+    cases = {
+        # drawings: ink
+        "vertex label": (triangle_6pt_right, True),
+        "axis label": (axis_ending_8pt_left, True),
+        # not drawings: a page colour, a shaded or called-out box round the box, the box's own
+        # frame, a header or table rule and an underline along it, a margin bar, a page border
+        "page colour": (
+            lambda p: p.draw_rect(p.rect, color=None, fill=(0.85, 0.9, 1), overlay=False),
+            False,
+        ),
+        "shaded box": (
+            lambda p: p.draw_rect(
+                square(60, 115, 540, 165), color=None, fill=(0.9,) * 3, overlay=False
+            ),
+            False,
+        ),
+        "callout": (
+            lambda p: p.draw_rect(
+                square(60, 115, 540, 165), color=(0,) * 3, fill=(0.95,) * 3, overlay=False
+            ),
+            False,
+        ),
+        "frame": (lambda p: p.draw_rect(square(270, 120, 325, 160), color=(0,) * 3), False),
+        "rule under": (lambda p: p.draw_line((72, 154.5), (540, 154.5), width=0.5), False),
+        "underline": (lambda p: p.draw_line((278, 154), (330, 154), width=0.5), False),
+        "rule at its foot, ending short": (
+            lambda p: p.draw_line((200, 153), (272, 153), width=0.5),
+            False,
+        ),
+        "margin bar": (lambda p: p.draw_line((278, 100), (278, 200), width=1), False),
+    }
+    for name, (ink, expected) in cases.items():
+
+        def fill(page, ink=ink):
+            fraction_page(page)
+            ink(page)
+
+        equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
+        assert equation.ink_near is expected, name
+
+
+def picture(rect: pymupdf.Rect) -> bytes:
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 40), 0)
+    pix.set_rect(pix.irect, (40, 90, 160))
+    return pix.tobytes("png")
+
+
+def test_the_reach_of_a_label_is_one_text_height_of_its_characters_not_its_box():
+    """A one-line label (a box 8 points tall, 12 point type) lies a text height from its
+    drawing: a picture 10 points off is its figure, as is a vertex of a rectangle drawn as four
+    lines and a short stroke beside it; a merged three-line box does not reach 26 points to a
+    figure's caption; a shaded strip round a sentence-wide box, a rule along it and a table's
+    rules round it are no drawing."""
+
+    def label_page(page):
+        write(page, 72, 100, ["The forces on the block are shown in the diagram below here."])
+        page.insert_text((280, 200), "F = m a", fontsize=12, fontname="tiit")
+        write(page, 72, 300, ["The block stays at rest because the forces on it are balanced."])
+
+    def pic(rect):
+        return lambda p: p.insert_image(pymupdf.Rect(*rect), stream=picture(pymupdf.Rect(*rect)))
+
+    def rectangle_of_lines(page):  # the label stands 4 points off the corner of four strokes
+        for a, b in [
+            ((323, 140), (403, 140)),
+            ((403, 140), (403, 188)),
+            ((403, 188), (323, 188)),
+            ((323, 188), (323, 140)),
+        ]:
+            page.draw_line(a, b)
+
+    cases = {
+        "picture 10 pt to the right": (pic((329, 150, 419, 230)), True),
+        "picture 10 pt under": (pic((260, 210, 360, 280)), True),
+        "corner of a rectangle drawn as lines": (rectangle_of_lines, True),
+        "20 pt stroke 3 pt above its corner": (
+            lambda p: p.draw_line((321, 189), (341, 189), width=0.5),
+            True,
+        ),
+        "stroke up to its top, 2 pt to the right": (
+            lambda p: p.draw_line((321.5, 172), (321.5, 192), width=0.5),
+            True,
+        ),
+        "shaded strip round the box": (
+            lambda p: p.draw_rect(
+                pymupdf.Rect(250, 186, 350, 206), color=None, fill=(0.9,) * 3, overlay=False
+            ),
+            False,
+        ),
+        "header rule over its width": (
+            lambda p: p.draw_line((72, 205), (540, 205), width=0.5),
+            False,
+        ),
+        "underline": (lambda p: p.draw_line((279, 202), (320, 202), width=0.5), False),
+        "table rules round the cell": (
+            lambda p: (
+                [p.draw_line((72, y), (540, y), width=0.5) for y in (189, 203)]
+                + [p.draw_line((x, 189), (x, 203), width=0.5) for x in (72, 270, 540)]
+            ),
+            False,
+        ),
+    }
+    for name, (ink, expected) in cases.items():
+
+        def fill(page, ink=ink):
+            label_page(page)
+            ink(page)
+
+        equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
+        assert equation.ink_near is expected, name
+
+    def under_a_caption(page):  # the fraction 4 points under the caption, 16 from the picture
+        write(page, 72, 60, ["Average speed is the distance travelled divided by the time."])
+        page.insert_image(pymupdf.Rect(220, 70, 380, 140), stream=picture(pymupdf.Rect(0, 0, 1, 1)))
+        page.insert_text((220, 152), "Figure 1: the cart on its track", fontsize=10)
+        page.insert_text((280, 173), "v =", fontsize=12)
+        page.insert_text((306, 165), "d", fontsize=12)
+        page.draw_line((302, 169), (316, 169), width=0.6)
+        page.insert_text((306, 182), "t", fontsize=12)
+        write(page, 72, 220, ["Speed is measured in metres per second in the SI system."])
+
+    equation = next(
+        e for e in analyze(one_page(under_a_caption)).elements if e.kind == Kind.EQUATION
+    )
+    assert not equation.ink_near
 
 
 # ---------------------------------------------------------------- inline maths

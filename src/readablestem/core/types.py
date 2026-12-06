@@ -18,7 +18,7 @@ links, language, colour, notation memory) are described in docs/web.md and docs/
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -115,6 +115,10 @@ IMAGE_PAGE_REASON = "image page"
 IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
+# Every element read from an image page whose last reader was not the configured page model
+# (the router's fallback answered): nothing else read the page, so what was made of it asks
+# (`fallback_not_reread`).
+IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
 # A figure element standing for a stretch of the page's ink that no block of the reading
 # accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
 # decision that says the reading left something out.
@@ -188,19 +192,39 @@ class ModelCall(BaseModel):
     # nothing was sent, so its cost, tokens and latency are 0 and it is not in the job's call
     # count. Left out of the JSON when false, so a record of a request that was sent is unchanged.
     shared: bool = Field(default=False, exclude_if=lambda v: not v)
+    # The model that answered, when it is not the one `model` names: Anthropic re-runs a
+    # request its safeguards refused on another model and says so in the reply. `model` stays
+    # the model that was asked (prices, caps and the record of the request follow it); who
+    # read the document is `served_model`. None: the model asked answered (and every record
+    # made before this field), left out of the JSON then.
+    served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @property
+    def served_model(self) -> str:
+        """The model whose reading this call returned: what a test of "did the main model read
+        it" compares, never `model` (which a server-side fallback leaves as asked)."""
+        return self.served_by or self.model
+
+
+def answered_by(calls: Sequence[ModelCall]) -> str | None:
+    """The model that gave the answer of a request made with fallback: the last call that
+    answered, else the last call; None without calls."""
+    answered = [c for c in calls if c.outcome == "ok"]
+    last = answered[-1] if answered else (calls[-1] if calls else None)
+    return None if last is None else last.served_model
 
 
 class Verification(BaseModel):
     """One answer of the second automated check (`models.verifier`). Content-free.
 
     Kept apart from `Fix.calls`: those are the attempts that produced the proposal, and
-    routing, escalation and the eval's route counts read them. This records a probability
+    routing and the eval's route counts read them. This records a probability
     question asked about the proposal afterwards (OpenAI Decisions API).
 
     - `check`: what was asked, "figure_alt" (does the alt text match the image) or
       "equation_match" (does the LaTeX match the equation image);
     - `stage`: "final" (the proposal on the fix) or "cheap" (an equation's cheap-model
-      answer, before it was escalated);
+      answer before it was escalated; results stored before 2026-12-05 only);
     - `mode`: "note" (may add an optional note to an accepted fix) or "shadow" (recorded
       only; changes nothing);
     - `outcome`: "ok" when every question was answered, else why not (`Outcome` codes:
@@ -839,6 +863,11 @@ class Element(BaseModel):
     # table; None on every other element, and left out of the JSON then, so an element without
     # it is stored, hashed and written as before the decode existed.
     outline: OutlineDecode | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
+    # diagram, or a figure's box), recorded by layout for the decision on a box the model says
+    # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
+    # running text. False: none (and every element made before this field).
+    ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only with the page math pass (ADR 0006): its LaTeX reading of this span
     # (a second reading, never output text), and whether the pass placed the span ("span")
     # or only layout found it on a page the pass read ("layout"). None: no pass.
@@ -854,6 +883,13 @@ class Element(BaseModel):
     witness_status: Literal["match", "extent", "added"] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    # The model that made `page_latex` and `witness_latex`, taken from the call that answered
+    # (`ModelCall.served_model`), not from the settings: a main-model outage sends these
+    # requests to the fallback model too, and a reading the fallback model checked against its
+    # own is no check (`equation_step._owes_main_reading`). None: no such reading, or an element
+    # made before these fields.
+    page_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    witness_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # A paragraph that goes on over page breaks is one element with the page and box of its
     # first part (`page`, `bbox`); this is the 0-based page of its last part. None: it ends
     # on its own page. A writer that marks page breaks writes the markers of the pages in
@@ -933,12 +969,12 @@ class Fix(BaseModel):
     # The second automated check's answers about this fix (see `Verification`). Empty
     # when it did not run, and in results stored before it existed.
     verifications: list[Verification] = Field(default_factory=list)
-    # Equations that started on the cheap model: what asking the main model again did.
-    # "same" or "changed" (its LaTeX against the cheap answer's, whitespace aside),
-    # "failed" (it gave no usable answer; the cheap one stands) or "skipped" (the cheap
-    # answer's only reason to be asked again was a confidence just below the accept bar,
-    # `equation_step.SKIP_ESCALATION_FROM`). None when no second reading was due. Left out
-    # of the JSON when None, so a record without it is unchanged.
+    # Results made before the main model read every equation first only: what asking the main
+    # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
+    # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
+    # stood) or "skipped" (the cheap answer's only reason to be asked again was a confidence
+    # just below the accept bar). Never set now. Left out of the JSON when None, so a record
+    # without it is unchanged.
     escalation: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or

@@ -11,7 +11,10 @@ set": `core.types.NotationEntry`, keyed by `core.notation.canonical_symbol`). Wi
   instructions, only into the fenced data, like document text.
 - **Evidence for the style check.** A letter the course writes bold, in a PDF whose text
   layer shows no bold at all (a font that does not mark it), read as a plain variable is
-  suspicious: the step's existing meaning-level `style_mismatch` (`course_bold_letters`).
+  suspicious (`course_bold_letters`), and so is a bold letter of the PDF's own that the reading
+  made plain when the course has settled it: the check `course_notation_mismatch`, which asks
+  (`equation_step.text_layer_style_check`). A plain style difference on a letter the course
+  has said nothing about is a `style_mismatch` note and asks nobody.
 - **Spoken readings.** "vector d" instead of "bold d" when the course says bold d is a
   vector (`readings`, used by `speech.mathml_to_speech`).
 - **Bold letters in prose.** Layout turns a single bold letter in running text into an

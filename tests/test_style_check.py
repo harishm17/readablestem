@@ -75,16 +75,13 @@ def test_no_style_information_is_not_evidence():
 # ---------------------------------------------------------------- the step
 
 
-def test_cheap_model_dropping_bold_escalates_and_main_model_wins(monkeypatch):
+def test_the_main_model_reads_the_bold_and_is_accepted(monkeypatch):
     use_fallback_router(monkeypatch)
     element = equation_element(display="inline", text=f"Δ{BOLD_D}")
-    answers = {
-        CHEAP_MODEL: {"is_equation": True, "latex": r"\Delta d", "confidence": 0.99},
-        MAIN_MODEL: {"is_equation": True, "latex": r"\Delta \mathbf{d}", "confidence": 0.97},
-    }
-    client = FakeVisionClient(responders={"equation": lambda request: answers[request.model]})
+    answer = {"is_equation": True, "latex": r"\Delta \mathbf{d}", "confidence": 0.97}
+    client = FakeVisionClient(responders={"equation": lambda request: answer})
     fix = transcribe(element, b"png", client=client, settings=make_settings())
-    assert [c.model for c in fix.calls] == [CHEAP_MODEL, MAIN_MODEL]
+    assert [c.model for c in fix.calls] == [MAIN_MODEL]
     assert fix.equation is not None and fix.equation.latex == r"\Delta \mathbf{d}"
     assert fix.status == Status.ACCEPTED
 
@@ -174,8 +171,7 @@ def test_cosmetic_difference_is_accepted_with_a_note(monkeypatch):
     fix = transcribe(
         element, b"png", client=_style_client(r"\mathbf{d}_0"), settings=make_settings()
     )
-    # The main model is asked too (a second reading), and says the same: still a note.
-    assert [c.model for c in fix.calls] == [CHEAP_MODEL, MAIN_MODEL]
+    assert [c.model for c in fix.calls] == [MAIN_MODEL]
     assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert fix.confidence == 0.97  # not lowered
     assert [c.code for c in fix.failed_checks] == ["style_cosmetic"]
@@ -196,9 +192,11 @@ def test_a_fallback_answer_the_main_model_would_have_re_read_is_a_decision(monke
     assert {c.code for c in fix.failed_checks} == {"style_cosmetic", "fallback_not_reread"}
 
 
-def test_meaning_level_difference_needs_a_decision(monkeypatch):
+def test_meaning_level_difference_is_a_note(monkeypatch):
+    # A style the PDF's text layer shows differently is a heuristic about a font: it is shown as a
+    # note and asks nobody (core.triage.REASONS, 2026-12-05).
     use_fallback_router(monkeypatch)
     element = equation_element(display="block", text=BOLD_OMEGA)
     fix = transcribe(element, b"png", client=_style_client(r"\omega"), settings=make_settings())
-    assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
+    assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert [c.code for c in fix.failed_checks] == ["style_mismatch"]

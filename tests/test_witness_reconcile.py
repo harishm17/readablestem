@@ -31,9 +31,17 @@ def drawn(
 
 
 def formula(
-    row_id: str, start: int, end: int, latex: str = "x", *, display="inline", where="text"
+    row_id: str,
+    start: int,
+    end: int,
+    latex: str = "x",
+    *,
+    display="inline",
+    where="text",
+    model="served",
 ) -> Formula:
-    return Formula(Span((Segment(row_id, start, end),), display, "math", latex), where)
+    # `model` answered the formula's window: the element it lands on carries it
+    return Formula(Span((Segment(row_id, start, end),), display, "math", latex), where, model)
 
 
 def plan(formulas: list[Formula]) -> WitnessPlan:
@@ -77,6 +85,7 @@ def test_an_equation_whose_edges_are_within_one_glyph_of_the_witness_matches():
     out = reconcile([el], [formula("L0", 0, 5, "x=5")], row)
     (done,) = out.elements
     assert (done.witness_status, done.witness_latex) == ("match", "x=5")
+    assert done.witness_model == "served"
     assert out.stats.matched == 1 and out.stats.added == 0
     assert witness_reconcile.reading(done) == "x=5"
 
@@ -121,6 +130,7 @@ def test_a_formula_only_the_witness_read_becomes_a_new_element_when_its_glyphs_a
     new = out.elements[1]
     assert new.kind is Kind.EQUATION and new.display == "block"
     assert new.witness_status == "added" and new.witness_latex == "E=mc"
+    assert new.witness_model == "served"
     assert witness_reconcile.WITNESS_ADDED_REASON in new.reasons
     assert new.text == "E = m c" and new.bbox == (150, 200, 150 + 7 * W, 200 + H)
 

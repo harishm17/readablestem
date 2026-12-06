@@ -155,10 +155,12 @@ def test_plain_body_size_numbered_lines_in_sequence_are_headings():
     assert [(f.status, f.review) for f in fixes] == [(Status.ACCEPTED, "optional")] * 2
 
 
-def test_a_long_numbered_title_is_a_decision():
+def test_a_long_numbered_title_is_a_note_not_a_decision():
+    # a title that reads like a sentence is a note (core.triage.REASONS, 2026-12-05)
     titles = ("Forces", "Energy and Work in a Closed System")
     fixes = heading_fixes(analyze(pdf_of(numbered_page(titles=titles))).elements)
-    assert [f.review for f in fixes] == ["optional", "required"]
+    assert [f.review for f in fixes] == ["optional", "optional"]
+    assert [c.code for c in fixes[1].checks if not c.passed]  # it says why, as a note
 
 
 def test_numbered_exercises_and_questions_are_paragraphs_not_headings():
