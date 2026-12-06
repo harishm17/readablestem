@@ -487,6 +487,36 @@ SHRINK_TO_DPI = 150
 SHRINK_QUALITY = 80
 
 
+def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
+    """The catalog keys the conversion reads and `Document.select` drops: `/MarkInfo` (without
+    its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`) and
+    `/Lang` (the part's language). The rest `select` drops (`/Metadata`, `/ViewerPreferences`,
+    `/AcroForm`, `/Names`) is not read from a part, or is the document-wide embedded files that
+    the part is cut to leave behind."""
+    import pymupdf
+
+    catalog = doc.pdf_catalog()
+    keys: dict[str, str] = {}
+    try:
+        kind, value = doc.xref_get_key(catalog, "MarkInfo/Marked")
+        if kind == "bool" and value.strip() == "true":
+            keys["MarkInfo"] = "<< /Marked true >>"
+        kind, value = doc.xref_get_key(catalog, "Lang")
+        if kind == "string":
+            keys["Lang"] = pymupdf.get_pdf_str(value)
+        elif kind == "name":
+            keys["Lang"] = value
+    except Exception:  # a malformed catalog is one without these keys
+        return {}
+    return keys
+
+
+def _restore_catalog_keys(doc: pymupdf.Document, keys: dict[str, str]) -> None:
+    catalog = doc.pdf_catalog()
+    for key, value in keys.items():
+        doc.xref_set_key(catalog, key, value)
+
+
 def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
     """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected."""
     doc = _open(data)
@@ -496,7 +526,9 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
         if any(p < 0 or p >= doc.page_count for p in pages):
             raise ProbeRejected("no_such_page")
         labels = [doc[p].get_label() for p in pages]  # `select` drops them
+        kept = _catalog_keys(doc)  # so does it drop the catalog keys the conversion reads
         doc.select(pages)
+        _restore_catalog_keys(doc, kept)
         if any(labels):  # keep the printed page numbers: the part is read as pages of the file
             doc.set_page_labels(
                 [
