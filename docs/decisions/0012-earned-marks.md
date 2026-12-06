@@ -38,15 +38,17 @@
    than the course says. That is held against something the file's owner said.
 4. **"Not an equation".** Only the main model's verdict counts. The main model reads every
    box first, so a cheap verdict exists only when the main model could not be asked: it gets the
-   check `not_equation_unconfirmed`, which asks. The verdict is the trigger, and one rule then decides the route (`not_equation.is_prose`,
-   stated once in that module): typed characters that are prose (word-like letter runs, counted
-   inside each space-separated token, so neighbouring labels never join into a word; lines of
-   ordinary length; not mostly symbols) become text, through `pipeline/not_equation.to_text`,
-   the one function the reviewer action also calls. A display box with no characters, or with
-   characters that are not prose (a drawing's labels, spaced single letters such as `A B C D E`, a scatter of letters), goes to the figure
-   step, described by the main model with its characters in reach. Neither is a decision. A box
-   that can be neither (a table's cell, a box inside a line with no prose, a mark gone from its
-   line, a block of an image page) keeps its decision.
+   check `not_equation_unconfirmed`, which asks. The verdict is the trigger, and the page then decides the route
+   (`not_equation.is_prose`, stated once in that module): letter shape cannot tell `I am a TA` from
+   `AB AC BC`, so layout records whether drawing ink lies in or against the box
+   (`Element.ink_near`: a drawn shape, a line that runs out of the box, or a figure's box, within
+   3 pt). A box with no ink near it, and typed characters that are not mostly symbols and have
+   letters, becomes text, through `pipeline/not_equation.to_text`, the one function the reviewer
+   action also calls. A display box with drawing ink at it (a drawing's labels), with no
+   characters, or with characters that are mostly symbols, without letters, or a scatter of short
+   merged lines, goes to the figure step, described by the main model with its characters in
+   reach. Neither is a decision. A box that can be neither (a table's cell, a box inside a line
+   with no prose, a mark gone from its line, a block of an image page) keeps its decision.
 5. **Pictures:** a picture that is under the line after the main model stays a required
    decision.
 6. **The main model reads first, everywhere; a reading only the cheap model made asks.**

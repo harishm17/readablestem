@@ -863,6 +863,11 @@ class Element(BaseModel):
     # table; None on every other element, and left out of the JSON then, so an element without
     # it is stored, hashed and written as before the decode existed.
     outline: OutlineDecode | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
+    # diagram, or a figure's box), recorded by layout for the decision on a box the model says
+    # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
+    # running text. False: none (and every element made before this field).
+    ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only with the page math pass (ADR 0006): its LaTeX reading of this span
     # (a second reading, never output text), and whether the pass placed the span ("span")
     # or only layout found it on a page the pass read ("layout"). None: no pass.

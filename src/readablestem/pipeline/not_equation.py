@@ -9,7 +9,8 @@ decides the route, by one rule (`is_prose`):
   paragraph where it stands, one inside a line the words of the line it was cut from. Nobody
   has to decide it.
 - no typed characters (a picture), or characters that are not prose (the typed labels of a
-  drawing, a scatter of single letters, mostly symbols): a display box goes to the figure step
+  drawing: drawing ink in or against the box, `Element.ink_near`, which layout records; or
+  mostly symbols): a display box goes to the figure step
   (`as_figure`, called by `run._run_step`), which describes it as any other picture, with its
   characters in reach of the description. Turning them into a paragraph would read a drawing's
   labels aloud as running text, with no figure and no mark.
@@ -39,12 +40,11 @@ NO_TEXT: Final = "no_text"
 IN_TABLE: Final = "in_table"
 NOT_WHERE: Final = "not_where"
 
-# The one rule of what is prose (`is_prose`). Measured on the 15 stored boxes, 2026-12-05: what
-# the main model called plain words had letters in runs of two or more (or was one letter or
-# word alone) and no symbols; what it called a drawing's labels or a relation had a scatter of
-# single letters, no letters at all, or a third of its characters were symbols. Words that are
-# each one character (spaced single letters or symbols) are labels: no prose has that shape.
-PROSE_MIN_WORD_LETTERS: Final = 0.6  # of its letters, in word-like runs (two or more in a row)
+# What is prose when no drawing is near (`is_prose`). Letter shape cannot tell a drawing's
+# labels from a short sentence (`I am a TA` and `AB AC BC` have the same letters), so the page
+# decides that (`Element.ink_near`); these two limits only keep what no sentence reads like: a
+# box of mostly symbols or with no letters is a relation, and a scatter of short merged lines is
+# a diagram's callouts, however they are drawn.
 PROSE_MAX_SYMBOLS: Final = 0.2  # of its characters
 PROSE_MIN_LINE: Final = 6  # characters per merged line, from three merged lines on
 _MERGED_LINES = re.compile(r"^(\d+) lines merged$")
@@ -60,6 +60,7 @@ EQUATION_ONLY: Final = {
     "equation_label": None,
     "regular_letters": None,
     "glyphs": None,
+    "ink_near": False,
     "page_latex": None,
     "page_status": None,
     "witness_latex": None,
@@ -107,36 +108,15 @@ def _symbol(char: str) -> bool:
 
 def is_prose(element: Element) -> bool:
     """Are the typed characters under the box prose, words a student can hear as running text?
-    Word-like letter runs (most of its letters in runs of two or more, counted inside each
-    space-separated token, so neighbouring labels never join into a word: `F1 F2 m g θ` and
-    `A B C AB BC` are a drawing's labels; a box of one run, a letter or a word, is one), not
-    mostly symbols, not a row of single letters or symbols set apart by spaces (a drawing's
-    labels: taking the spaces out would make them one word), and not a scatter of many short
-    lines layout merged (`N lines merged`: from three on, at least `PROSE_MIN_LINE` characters
-    a line). False for no characters at all. One rule, stated here:
-    `settle` and `to_figure` both ask it."""
-    words = typed_words(element).split()
-    compact = "".join(words)
-    if not compact:
+    Drawing ink under or around the box (`Element.ink_near`: the box is a label of a drawing)
+    says no, whatever the letters; with no ink near it, the characters are words unless they are
+    mostly symbols, have no letters, or are a scatter of many short lines layout merged
+    (`N lines merged`: from three on, at least `PROSE_MIN_LINE` characters a line). False for no
+    characters at all. One rule, stated here: `settle` and `to_figure` both ask it."""
+    compact = "".join(typed_words(element).split())
+    if not compact or element.ink_near:
         return False
-    if len(words) >= 2 and all(len(w) == 1 for w in words):
-        return False
-    runs: list[int] = []
-    for word in words:
-        run = 0
-        for char in word:
-            if _letter(char):
-                run += 1
-            elif run:
-                runs.append(run)
-                run = 0
-        if run:
-            runs.append(run)
-    letters = sum(runs)
-    if not letters:
-        return False
-    word_letters = sum(r for r in runs if r >= 2 or len(runs) == 1)
-    if word_letters / letters < PROSE_MIN_WORD_LETTERS:
+    if not any(_letter(c) for c in compact):
         return False
     if sum(_symbol(c) for c in compact) / len(compact) > PROSE_MAX_SYMBOLS:
         return False

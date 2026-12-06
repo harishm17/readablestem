@@ -167,6 +167,16 @@ def test_vector_fraction_bar_ties_numerator_and_denominator_into_one_display_equ
     assert x0 <= 280.5 and x1 >= 316 and y0 <= 128 and y1 >= 152  # covers d, bar and t
     assert equation.score is not None and equation.score >= 0.5
     assert not any(" d " in t or t.endswith(" t") for t in texts(elements, Kind.PARAGRAPH))
+    assert not equation.ink_near  # its own fraction bar is no drawing
+
+
+def test_a_display_equation_with_a_drawn_shape_against_it_records_the_ink():
+    def fill(page):
+        fraction_page(page)
+        page.draw_polyline([(318, 152), (338, 152), (328, 134), (318, 152)], width=0.8)
+
+    equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
+    assert equation.ink_near
 
 
 # ---------------------------------------------------------------- inline maths

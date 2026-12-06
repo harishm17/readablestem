@@ -737,8 +737,72 @@ def _page_blocks(
         )
     )
     outlines.resolve(paths, outlines.pictures_of(final))
+    _mark_ink(final, paths)
     lap("blocks")
     return _PageBlocks(number, size, final, left_out, unread)
+
+
+# How far from a formula's box a drawn shape still touches it (pt): a stroke's width is not in
+# its box, and a label stands a hair off the line it names.
+INK_REACH = 3.0
+# A shape this small (a list bullet, a dot) is no drawing.
+INK_MIN_SIZE = 5.0
+
+
+def _drawn_ink(path: _Path) -> bool:
+    """A path layout reads as part of a drawing: a shape or a line (not a radical sign, paper
+    rules or the frame of its own box) that is not a dot."""
+    if path.kind not in ("shape", "hrule", "vrule") or path.frame or path.rules:
+        return False
+    x0, y0, x1, y1 = path.bbox
+    return path.curved or max(x1 - x0, y1 - y0) >= INK_MIN_SIZE
+
+
+def _touches(a: BBox, b: BBox, reach: float) -> bool:
+    return (
+        a[0] - reach <= b[2]
+        and b[0] - reach <= a[2]
+        and a[1] - reach <= b[3]
+        and b[1] - reach <= a[3]
+    )
+
+
+def _inside(a: BBox, b: BBox, reach: float) -> bool:
+    return (
+        b[0] - reach <= a[0]
+        and b[1] - reach <= a[1]
+        and a[2] <= b[2] + reach
+        and a[3] <= b[3] + reach
+    )
+
+
+def _meets_ink(box: BBox, shapes: Sequence[BBox], lines: Sequence[BBox]) -> bool:
+    """Drawn ink lies in `box` or against it. A line counts only where it runs out of the box
+    (a graph's grid, an axis, a vector's shaft): a line inside the box is a fraction bar or an
+    underline of its own text."""
+    return any(_touches(box, s, INK_REACH) for s in shapes) or any(
+        _touches(box, ln, INK_REACH) and not _inside(ln, box, INK_REACH) for ln in lines
+    )
+
+
+def _mark_ink(blocks: Sequence[_Block], paths: Sequence[_Path]) -> None:
+    """Record on each equation box of the page, display or inline, whether drawing ink lies in
+    it or against it: a drawn shape, a line that runs out of the box, or a figure's box (a
+    picture or a cluster of drawings layout made a figure of). Characters set in a drawing are
+    its labels: a box the model says is no equation belongs to that drawing
+    (`not_equation.is_prose`)."""
+    ink = [p for p in paths if _drawn_ink(p)]
+    shapes = [p.bbox for p in ink if p.kind == "shape"]
+    shapes.extend(b.bbox for b in blocks if b.kind == Kind.FIGURE)
+    lines = [p.bbox for p in ink if p.kind != "shape"]
+    if not shapes and not lines:
+        return
+    for block in blocks:
+        if block.kind == Kind.EQUATION:
+            block.inked = _meets_ink(block.bbox, shapes, lines)
+        for piece in (*block.pieces, *block.cell_inlines.values(), *(block.caption_pieces or ())):
+            if isinstance(piece, _Inline):
+                piece.inked = _meets_ink(piece.bbox, shapes, lines)
 
 
 def _runs_by_answer(

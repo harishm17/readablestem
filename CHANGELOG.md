@@ -19,6 +19,11 @@
   always go to the main model first (tiny ones at low image detail). A "not an equation" box
   becomes words only when what is under it is prose; a display box with no characters or only a
   drawing's labels goes to the figure step.
+- A "not an equation" box is text or a drawing's label by the page, not by letter shape: layout
+  records drawing ink in or against each equation box (`Element.ink_near`); a box with ink goes
+  to the figure step, one without it that is not mostly symbols is words (`I am a TA` and
+  `AB AC BC` are told apart by the drawing, not by their letters). The per-token and
+  single-letter rules are deleted. ADR 0012.
 - The main model reads every equation, figure, table and image page first; the cheap start,
   the escalation from it and the skipped second reading are gone (their settings too). The cheap
   model is the router's fallback and a second reader; a reading only the fallback model made asks

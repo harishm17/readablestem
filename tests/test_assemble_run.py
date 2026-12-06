@@ -629,8 +629,9 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
 ):
     """The verdict is the trigger and the characters under the box decide the route: prose goes
     back as words (at the marker in a line, as a paragraph for a display), a box with no
-    characters or only a drawing's labels is a figure with alt text. Checked in the page a
-    student is given, through the real equation and figure steps."""
+    characters, only a drawing's labels (drawing ink at the box) or only symbols is a figure
+    with alt text. Checked in the page a student is given, through the real equation and
+    figure steps."""
     import pymupdf
 
     def crop(pdf, element, **kw) -> bytes:
@@ -638,7 +639,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
         pixmap.set_rect(pixmap.irect, (30, 30, 30))
         return pixmap.tobytes("png")
 
-    def box(number: int, text: str | None, display: str) -> Element:
+    def box(number: int, text: str | None, display: str, ink_near: bool = False) -> Element:
         return el(
             f"p1-e{number}",
             Kind.EQUATION,
@@ -647,6 +648,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
             display=display,
             text=text,
             parent_id="p1-e0" if display == "inline" else None,
+            ink_near=ink_near,
         )
 
     document = Layout(
@@ -656,8 +658,8 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
             box(2, "Where speed is small", "block"),
             box(3, None, "block"),
             box(4, "A → B ⊕ C", "block"),
-            box(5, "A B C D E", "block"),  # spaced single letters: a drawing's labels
-            box(6, "F1 F2 m g θ", "block"),  # mixed labels: no word, however they are set
+            box(5, "AB AC BC", "block", ink_near=True),  # labels over a drawing
+            box(6, "I am a TA", "block"),  # the same letters as labels, no drawing: a sentence
         ],
         page_count=1,
         pages=[0],
@@ -682,8 +684,9 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
     result = convert_pdf(b"%PDF-", settings=settings(), client=client).result
     assert "so then holds" in result.html  # a word in its line, where its mark was
     assert "Where speed is small" in result.html  # a display of words: a paragraph
-    # no characters; labels with symbols; spaced single letters; mixed labels
-    assert result.html.count("A bar chart of three values.") == 4
+    assert "I am a TA" in result.html
+    # no characters; symbols; labels over a drawing
+    assert result.html.count("A bar chart of three values.") == 3
     assert "<math" not in result.html and "⟦" not in result.html
     assert result.stats.required_decisions == 0
     assert {f.kind for f in result.fixes} == {Kind.FIGURE}

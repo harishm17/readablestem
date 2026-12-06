@@ -152,10 +152,10 @@ picture's `no_text_layer` and the flag policy are notes now.)
 
 **Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts, and it
 is the trigger; the PDF's characters under the box then decide the route by one rule
-(`not_equation.is_prose`: letters mostly in word-like runs, lines of ordinary length, not mostly
-symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
+(`not_equation.is_prose`: no drawing ink in or against the box, `Element.ink_near`, which layout
+records; lines of ordinary length; not mostly symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
 inside a line the words of its line, in the place of its mark). No characters, or characters that are
-not prose (a drawing's labels), send a display box to the figure step as a picture, described by the
+not prose (a drawing's labels: ink at the box), send a display box to the figure step as a picture, described by the
 main model with the characters in reach as the labels printed in it, and a picture that came this way
 is kept in the step cache as the figure it is. Nobody decides either. The words are made by
 `not_equation.to_text`, the one function the review's "Not an equation" action
