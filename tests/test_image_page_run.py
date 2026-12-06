@@ -149,8 +149,13 @@ def test_a_page_only_the_fallback_model_read_asks_on_every_fix():
         f.review == "required" and "fallback_not_reread" in {c.code for c in f.failed_checks}
         for f in made
     )
-    [display] = [f for f in result.fixes if f.kind is Kind.EQUATION and f.review == "required"]
-    assert "fallback_not_reread" in {c.code for c in display.failed_checks}
+    # both equations ask: the page's inline one, and the display one read from its crop (the
+    # only other reading it agrees with is the page's, by the same cheap model)
+    equations = [f for f in result.fixes if f.kind is Kind.EQUATION]
+    assert len(equations) == 2 and all(
+        f.review == "required" and "fallback_not_reread" in {c.code for c in f.failed_checks}
+        for f in equations
+    )
 
 
 def test_the_output_page_has_the_notice_and_the_original_page_to_open():
