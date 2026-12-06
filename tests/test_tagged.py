@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import random
 import re
+import time
 from pathlib import Path
 
 import pymupdf
@@ -485,6 +486,40 @@ def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
     assert source_facts.measure(plain, pages=[0, 1], elements=[], fixes=[]).tagged is False
     both = pdf_probe.extract(book, [3, 4])  # one plain page, one in the tree
     assert [f.alt for f in tagged.read(both, [0, 1]).figures] == ["Figure 4"]
+
+
+def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():
+    # One element that is not of a standard type, listed 45 times at each of four levels: a
+    # search for the Figure below it that visits every listing again takes half a minute.
+    n = 45
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "x")
+    doc.update_stream(page.get_contents()[0], b"/Figure <</MCID 0>> BDC 72 600 50 50 re f EMC")
+    root, d, a, f, parents, b, c, e, g = (doc.get_new_xref() for _ in range(9))
+    at = f"/Pg {page.xref} 0 R"
+
+    def listing(x):
+        return " ".join([f"{x} 0 R"] * n)
+
+    doc.update_object(g, f"<< /S /Zz /P {e} 0 R /K [] >>")
+    doc.update_object(e, f"<< /S /Zz /P {c} 0 R /K [{listing(g)}] >>")
+    doc.update_object(c, f"<< /S /Zz /P {b} 0 R /K [{listing(e)}] >>")
+    doc.update_object(b, f"<< /S /Zz /P {d} 0 R /K [{listing(c)}] >>")
+    doc.update_object(f, f"<< /S /Figure /P {a} 0 R {at} /K 0 /Alt (pic) >>")
+    doc.update_object(a, f"<< /S /Zz /P {d} 0 R {at} /K [{f} 0 R] >>")
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{listing(b)} {a} 0 R] >>")
+    doc.update_object(parents, f"<< /Nums [0 [{f} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    data = doc.tobytes()
+    start = time.monotonic()
+    found = tagged.read(data, [0])
+    stated.read_page(pymupdf.open(stream=data)[0])
+    assert time.monotonic() - start < 5
+    assert [x.alt for x in found.figures] in ([], ["pic"])  # a page too much work says nothing
 
 
 # ----------------------------------------------------------------- the figure step

@@ -125,6 +125,15 @@ MAX_CALLS = 1_500_000  # painting calls on one page
 MAX_OPS = 6_000_000  # operators the processor looks at on one page
 MAX_SEQUENCES = 400_000  # marked-content sequences on one page
 MAX_FORMS = 200_000  # form XObjects run on one page
+MAX_TREE_WORK = 3_000_000  # steps of looking at the file's tree and what it names, on one page
+# Work on a whole document: every operator the processor looks at, every painting call MuPDF
+# makes and every step of a walk over the tree counts one, on every page the reader is asked for.
+# About one second of Python per million; a 737-page textbook is a few millions (see the result of
+# the measurement in the tests' neighbour, `MAX_DOC_WORK`'s commit message), a document of pages
+# that each come near the page bounds is cut off at this many, and the pages not reached say
+# `LIMIT`.
+MAX_DOC_WORK = 60_000_000
+LOOKUP_COST = 64  # steps one lookup in the `ParentTree` costs (MuPDF walks the number tree)
 
 # The calls that paint, in the classes the alignment tells apart.
 _FILL, _STROKE, _TEXT, _IMAGE, _SHADE = range(5)
@@ -230,6 +239,9 @@ class _Tree:
         self.roles: Any = None
         self.objects: dict[Chain, Any] = {}
         self.values: dict[int, Any] = {}
+        self.page_work = 0  # steps taken on this page, and on the document so far
+        self.doc_work = 0
+        self.limited: set[int] = set()  # pages (their numbers) that `figures` ended in `LIMIT`
         try:
             trailer = mupdf.pdf_trailer(pymupdf._as_pdf_document(doc))
             root = mupdf.pdf_dict_get(
@@ -246,15 +258,38 @@ class _Tree:
             log.warning("stated: the structure tree could not be opened: %s", type(exc).__name__)
             self.root = None
 
+    # -- work. Every walk over what the file controls (its tree, its number tree, its content)
+    # visits an object once and counts its steps here: a page is cut off at `MAX_TREE_WORK`, a
+    # document at `MAX_DOC_WORK`, both as `LIMIT`.
+    def begin_page(self) -> None:
+        """Start a page's count. Raises `_Failed(LIMIT)` where the document has spent its work."""
+        self.page_work = 0
+        if self.doc_work > MAX_DOC_WORK:
+            raise _Failed(LIMIT)
+
+    def spend(self, steps: int = 1) -> None:
+        self.page_work += steps
+        self.doc_work += steps
+        if self.page_work > MAX_TREE_WORK or self.doc_work > MAX_DOC_WORK:
+            raise _Failed(LIMIT)
+
+    def charge(self, steps: int) -> None:
+        """Count work done outside the tree (operators, painting calls) against the document."""
+        self.doc_work += steps
+
     def object_of(self, chain: Chain) -> Any:
-        """The element `chain` names, or None when the file's tree has none there."""
+        """The element `chain` names, or None when the file's tree has none there. Raises
+        `_Failed(LIMIT)` where finding it takes more work than a page or a document may."""
         if chain in self.objects:
             return self.objects[chain]
+        self.spend(len(chain))
         found = None
         try:
             parent = self.root if len(chain) == 1 else self.object_of(chain[:-1])
             if parent is not None:
-                found = self._child(parent, chain[-1]) or self._below_skipped(parent, chain[-1], 0)
+                found = self._child(parent, chain[-1]) or self._below_skipped(parent, chain[-1])
+        except _Failed:
+            raise
         except Exception as exc:
             log.warning("stated: a tree element could not be read: %s", type(exc).__name__)
         self.objects[chain] = found
@@ -276,29 +311,41 @@ class _Tree:
         named = mupdf.pdf_to_name(mupdf.pdf_dict_get(child, mupdf.PDF_ENUM_NAME_S))
         return child if named == link[0] else None
 
-    def _below_skipped(self, parent: Any, link: Link, depth: int) -> Any:
+    def _below_skipped(self, parent: Any, link: Link) -> Any:
         """MuPDF reports no element whose type is neither standard nor in the `RoleMap` (a file
         that breaks the standard), so what is below one is reported as the child of the element
         above it, indexed in the skipped one's `/K`. The one element so named below the skipped
-        children of `parent`; None where there is none or more than one."""
-        if depth >= 4:
-            return None
-        kids = mupdf.pdf_dict_get(parent, mupdf.PDF_ENUM_NAME_K)
-        listed = (
-            [mupdf.pdf_array_get(kids, i) for i in range(mupdf.pdf_array_len(kids))]
-            if mupdf.pdf_is_array(kids)
-            else [kids]
-        )
-        found = []
-        for kid in listed:
-            if (
-                not mupdf.pdf_is_dict(kid)
-                or mupdf.fz_structure_from_string(self.standard(kid)) >= 0
-            ):
-                continue
-            below = self._child(kid, link) or self._below_skipped(kid, link, depth + 1)
-            if below is not None:
-                found.append(below)
+        children of `parent`; None where there is none or more than one. A skipped element the
+        file lists in many places is looked at once (a tree is a graph in a hostile file)."""
+        found: list[Any] = []
+        seen: set[int] = set()
+
+        def search(holder: Any, level: int) -> None:
+            kids = mupdf.pdf_dict_get(holder, mupdf.PDF_ENUM_NAME_K)
+            count = mupdf.pdf_array_len(kids) if mupdf.pdf_is_array(kids) else 1
+            self.spend(count)
+            for i in range(count):
+                kid = mupdf.pdf_array_get(kids, i) if mupdf.pdf_is_array(kids) else kids
+                if len(found) > 1:
+                    return  # two different elements: no answer
+                if (
+                    not mupdf.pdf_is_dict(kid)
+                    or mupdf.fz_structure_from_string(self.standard(kid)) >= 0
+                ):
+                    continue
+                number = int(mupdf.pdf_to_num(kid))
+                if number:
+                    if number in seen:
+                        continue
+                    seen.add(number)
+                below = self._child(kid, link)
+                if below is not None:
+                    if not any(_same(below, other) for other in found):
+                        found.append(below)
+                elif level + 1 < 4:
+                    search(kid, level + 1)
+
+        search(parent, 0)
         return found[0] if len(found) == 1 else None
 
     def parent_value(self, key: int) -> Any:
@@ -307,6 +354,7 @@ class _Tree:
         if self.parents is None:
             return None
         if key not in self.values:
+            self.spend(LOOKUP_COST)
             value = None
             with contextlib.suppress(Exception):
                 found = mupdf.pdf_lookup_number(self.parents, key)
@@ -340,10 +388,11 @@ class _Tree:
     def chain_of(self, element: Any) -> Chain | None:
         """The chain of `/K` indexes from the root to `element`, found by its `/P` links; None
         where they do not lead to the root, or are deeper than `MAX_DEPTH`. It is the chain
-        MuPDF reports for an element it reports."""
+        MuPDF reports for an element it reports. Raises `_Failed(LIMIT)` where finding it takes
+        more work than a page or a document may."""
         out: list[Link] = []
         node = element
-        with contextlib.suppress(Exception):
+        try:
             for _ in range(MAX_DEPTH + 1):
                 up = mupdf.pdf_dict_get(node, mupdf.PDF_ENUM_NAME_P)
                 if not mupdf.pdf_is_dict(up):
@@ -351,11 +400,14 @@ class _Tree:
                 kids = mupdf.pdf_dict_get(up, mupdf.PDF_ENUM_NAME_K)
                 index = -1
                 if mupdf.pdf_is_array(kids):
-                    for i in range(mupdf.pdf_array_len(kids)):
+                    count = mupdf.pdf_array_len(kids)
+                    self.spend(count)
+                    for i in range(count):
                         if _same(mupdf.pdf_array_get(kids, i), node):
                             index = i
                             break
                 elif mupdf.pdf_is_dict(kids) and _same(kids, node):
+                    self.spend()
                     index = 0
                 if index < 0:
                     return None
@@ -364,6 +416,10 @@ class _Tree:
                 if _same(up, self.root):
                     return tuple(reversed(out))
                 node = up
+        except _Failed:
+            raise
+        except Exception:
+            return None
         return None
 
     def standard(self, element: Any) -> str:
@@ -949,9 +1005,11 @@ def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
         mupdf.fz_run_page(page.this, device, mupdf.FzMatrix(), device.cookie)
         mupdf.fz_close_device(device)
     except Exception:
+        tree.charge(len(device.kinds))
         if device.over:
             raise _Failed(LIMIT) from None
         raise
+    tree.charge(len(device.kinds))
     if device.over:
         raise _Failed(LIMIT)
     if device.stack:
@@ -974,6 +1032,7 @@ def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:
         raise
     finally:
         mupdf.pdf_close_processor(marks)
+        tree.charge(marks.ops)
     if marks.over:
         raise _Failed(LIMIT)
     return _Run(device, marks)
@@ -986,6 +1045,7 @@ def _figures_of(run: _Run, tree: _Tree, page: pymupdf.Page) -> tuple[Figure, ...
     device = run.device
     for node, code in enumerate(device.standards):
         if _standard_name(code) == "Figure":
+            tree.spend(device.depths[node])
             element = tree.object_of(_chain(device, node))
             if element is not None:
                 figure = tree.figure_of(element, page)
@@ -1006,6 +1066,14 @@ def _figures_of(run: _Run, tree: _Tree, page: pymupdf.Page) -> tuple[Figure, ...
     return tuple(f for _, _, f in sorted(found, key=lambda item: item[:2]))
 
 
+def too_much(page: pymupdf.Page) -> bool:
+    """True where `figures` gave up on this page for the work it asks (`LIMIT`): a caller that
+    reads the page another way for the same file, at a cost the file controls, can leave it."""
+    with contextlib.suppress(Exception):
+        return page.number in _tree_of(page).limited
+    return False
+
+
 def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figure]:
     """The `Figure` elements the page's structure tree names and the page paints, in the object
     order of the file (the same list as `Statement.figures`). A caller that already holds the
@@ -1017,10 +1085,13 @@ def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figu
         tree = _tree_of(page)
         if tree.root is None:
             return []
+        tree.begin_page()
         page_type.turn_page(page)
         return list(_figures_of(_scan(page, tree, lite=True), tree, page))
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
+        with contextlib.suppress(Exception):
+            _tree_of(page).limited.add(page.number)
         return []
     except Exception as exc:
         log.warning("stated: a page's figures could not be read: %s", type(exc).__name__)
@@ -1181,6 +1252,7 @@ def _adopt(
     chain = tree.chain_of(element)
     if chain is None:
         return -3
+    tree.spend(len(chain) * len(chain))  # the element of each prefix of the chain is looked up
     standards = [
         int(mupdf.fz_structure_from_string(tree.standard(tree.object_of(chain[:k]))))
         for k in range(1, len(chain) + 1)
@@ -1203,6 +1275,7 @@ def _tree_owners(run: _Run, tree: _Tree) -> list[int]:
     device, marks = run.device, run.marks
     by_num: dict[int, int] = {}
     direct: list[tuple[int, Any]] = []
+    tree.spend(sum(device.depths))  # a pass over every chain
     for node in range(len(device.links)):
         element = tree.object_of(_chain(device, node))
         if element is None:
@@ -1222,6 +1295,8 @@ def _tree_owners(run: _Run, tree: _Tree) -> list[int]:
             node = -1
             if element is not None:
                 number = int(mupdf.pdf_to_num(element))
+                if not number:
+                    tree.spend(len(direct))
                 node = (
                     by_num.get(number, -3)
                     if number
@@ -1284,6 +1359,7 @@ def _tree_statement(
     if not device.balanced:
         raise _Failed(STACK)
     owners = _tree_owners(run, tree)  # first: it adds the elements MuPDF did not report
+    tree.spend(sum(device.depths))  # another pass over every chain, and the reading order's
     chains = [_chain(device, node) for node in range(len(device.links))]
     reached: dict[int, Chain] = {}
     for chain in chains:
@@ -1483,8 +1559,13 @@ def read_page(page: pymupdf.Page) -> Statement:
 
 def _read(page: pymupdf.Page) -> Statement:
     tree = _tree_of(page)
+    try:
+        tree.begin_page()
+    except _Failed:  # the document has spent its work: this page is not read
+        return Statement(ORDER, LIMIT, ())
     page_type.turn_page(page)
     drawings: list[dict] = page.get_cdrawings()
+    tree.charge(len(drawings))
     why = NO_TREE
     tags: tuple[Figure, ...] = ()
     if tree.root is not None or _has_marks(page):

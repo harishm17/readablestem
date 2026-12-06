@@ -267,7 +267,11 @@ def _bold_plain_letters(page, element: Element, letters: list[tuple[float, float
 
 
 def _from_pdf(
-    pdf_bytes: bytes, pages: list[int], equations: list[Element], facts: SourceFacts
+    pdf_bytes: bytes,
+    pages: list[int],
+    equations: list[Element],
+    facts: SourceFacts,
+    figures_with_alt: int | None,
 ) -> SourceFacts:
     try:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
@@ -303,7 +307,8 @@ def _from_pdf(
                 log.warning("source facts: a page could not be read: %s", type(exc).__name__)
         update |= {"images": images, "links": links, "bold_maths_letters": bold}
         if tagged:
-            update["images_with_alt"] = min(_figures_with_alt(doc, pages), images)
+            alt = _figures_with_alt(doc, pages) if figures_with_alt is None else figures_with_alt
+            update["images_with_alt"] = min(alt, images)
         return facts.model_copy(update=update)
     except Exception as exc:
         log.warning("source facts: the PDF could not be read: %s", type(exc).__name__)
@@ -318,9 +323,12 @@ def measure(
     pages: Iterable[int],
     elements: Iterable[Element],
     fixes: Iterable[Fix],
+    figures_with_alt: int | None = None,
 ) -> SourceFacts:
     """The facts for the analysed `pages` (0-based) of this PDF, given what layout found
     (`elements`) and the steps proposed (`fixes`, the first per element). Never raises.
+    `figures_with_alt` is the number of `Figure` elements with alt text on `pages` where the
+    caller has already read them (`tagged.read`); without it the structure tree is read here.
 
     PyMuPDF is not thread-safe: this holds layout's lock (when it has one), like every
     other PyMuPDF call in the pipeline, and quiets MuPDF's messages, which can quote the
@@ -341,7 +349,7 @@ def measure(
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
-            return _from_pdf(pdf_bytes, sorted(set(pages)), equations, facts)
+            return _from_pdf(pdf_bytes, sorted(set(pages)), equations, facts, figures_with_alt)
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store can quote the PDF
 

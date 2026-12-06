@@ -138,15 +138,14 @@ def _key_of(doc: pymupdf.Document, xref: int, key: str) -> tuple[str, str]:
     return str(kind), str(value)
 
 
-def _struct_figures(doc: pymupdf.Document, pages: set[int]) -> list[TaggedFigure]:
-    """The `Figure` elements with alt text on `pages`, as the one reader of the structure tree
-    states them (`layout.stated`), in the object order of the file."""
-    found: list[tuple[int, TaggedFigure]] = []
-    for number in sorted(n for n in pages if 0 <= n < doc.page_count):
-        for figure in stated.figures(doc[number]):
-            if figure.alt.strip():
-                found.append((figure.xref, TaggedFigure(number, figure.alt, figure.bbox)))
-    return [tag for _, tag in sorted(found, key=lambda item: item[0])]
+def _struct_figures(page: pymupdf.Page, number: int) -> list[tuple[int, TaggedFigure]]:
+    """The `Figure` elements with alt text on a page, as the one reader of the structure tree
+    states them (`layout.stated`), each with the element's object number."""
+    return [
+        (figure.xref, TaggedFigure(number, figure.alt, figure.bbox))
+        for figure in stated.figures(page)
+        if figure.alt.strip()
+    ]
 
 
 def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
@@ -168,17 +167,22 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
             if not (kind == "bool" and value.strip() == "true") or kind_root == "null":
                 return TaggedPdf()
             tagged = TaggedPdf()
+            figures: list[tuple[int, TaggedFigure]] = []
             for number in sorted(wanted):
                 if 0 <= number < doc.page_count:
+                    page = doc[number]
                     try:
-                        page_type.turn_page(doc[number])
-                        tagged.headings.extend(_struct_headings(doc[number], number))
+                        figures.extend(_struct_figures(page, number))
+                    except Exception as exc:
+                        log.warning("tagged: figures could not be read: %s", type(exc).__name__)
+                    if stated.too_much(page):
+                        continue  # the reader gave up on this page: MuPDF's own walk is not asked
+                    try:
+                        page_type.turn_page(page)
+                        tagged.headings.extend(_struct_headings(page, number))
                     except Exception as exc:  # one page's tags unreadable: the others count
                         log.warning("tagged: a page could not be read: %s", type(exc).__name__)
-            try:
-                tagged.figures = _struct_figures(doc, wanted)
-            except Exception as exc:
-                log.warning("tagged: figures could not be read: %s", type(exc).__name__)
+            tagged.figures = [tag for _, tag in sorted(figures, key=lambda item: item[0])]
             return tagged
         except Exception as exc:
             log.warning("tagged: the PDF could not be read: %s", type(exc).__name__)
