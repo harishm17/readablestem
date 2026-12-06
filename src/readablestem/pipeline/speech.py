@@ -1075,12 +1075,36 @@ def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | Non
     return None
 
 
+_CONDITION_SIGNS = frozenset("=<>≤≥⩽⩾≠≈∈∉⊂⊆")
+
+
+def _states_a_condition(table: ET.Element) -> bool:
+    """Does a column after the first of `table` hold a condition: text (`if x > 0`,
+    `otherwise`) or a relation (`x > 0`)? Only then is the brace round it a definition by cases."""
+    for cells in _table_cells(table, empty=True):
+        for cell in cells[1:]:
+            tokens = [node for node in cell.iter() if node.tag in {"mo", "mtext"}]
+            if any(
+                node.tag == "mtext" or _text_of(node) in _CONDITION_SIGNS for node in tokens
+            ):
+                return True
+    return False
+
+
 def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[str], int] | None:
-    """Cases: a lone opening brace, then the table (an empty or "." closing fence belongs to
-    the brace)."""
+    """A lone opening brace, then the table (an empty or "." closing fence belongs to the
+    brace). It is cases only when the converter did not record the rows of one equation and a
+    column after the first states a condition (`_states_a_condition`); the rows of a system
+    of equations are said as rows ("row 1: x plus y equals 1; ..."), and a table of values
+    with a brace is a matrix. Decided once, here, from the record and the cells."""
     if opener != "{":
         return None
-    words = _speak_cases(table)
+    if _aligned(table) or _width(next(iter(_table_cells(table, empty=True)), [])) < 2:
+        words = _speak_mtable(table)
+    elif not _states_a_condition(table):
+        words = _speak_matrix(table, opener) or []
+    else:
+        words = _speak_cases(table) or []
     return (words, 3 if closer in {"", "."} else 2) if words else None
 
 

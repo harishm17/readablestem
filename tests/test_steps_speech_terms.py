@@ -143,6 +143,16 @@ def test_matrices_read_with_their_size(latex, expected):
             "the absolute value of x equals cases: case 1: x, if x greater than or equal "
             "to 0; case 2: minus x, if x less than 0; end cases",
         ),
+        # a brace round the rows of one equation is a system, and one round plain values a matrix:
+        # neither states a condition
+        (
+            r"\left\{\begin{aligned}x+y&=1\\x-y&=0\end{aligned}\right.",
+            "row 1: x plus y equals 1; row 2: x minus y equals 0",
+        ),
+        (
+            r"\left\{\begin{matrix}1&2\\3&4\end{matrix}\right.",
+            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
+        ),
     ],
 )
 def test_cases_read_as_a_piecewise_definition(latex, expected):
