@@ -3,15 +3,12 @@ the bracket-script grouping, and the MathML a converted species ends up as."""
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
-
 import pytest
 
 from readablestem.core.latex_groups import group_delimited_scripts
 from readablestem.pipeline.chem import CeError, ce_to_latex, convert_ce_commands
+from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import check_latex, has_errors, safe_latex_to_mathml
-
-NS = "{http://www.w3.org/1998/Math/MathML}"
 
 
 @pytest.mark.parametrize(
@@ -228,33 +225,20 @@ def test_bracket_scripts_are_grouped(latex, grouped):
     assert group_delimited_scripts(latex) == grouped
 
 
-def local(node: ET.Element) -> str:
-    return node.tag.rsplit("}", 1)[-1]
-
-
-def parse(latex: str) -> ET.Element:
-    return ET.fromstring(safe_latex_to_mathml(latex, "inline"))
+def speech(latex: str) -> str:
+    return mathml_to_speech(safe_latex_to_mathml(latex, "inline"))
 
 
 def test_a_charge_on_a_mathrm_symbol_hangs_on_the_whole_symbol():
-    # What a model writes without \ce: the converter hangs the charge on the lowercase letter
-    # (N, msup(a, +)); it belongs to "Na", which is then one upright `mi`.
-    root = parse(r"\mathrm{Na^+}")
-    (msup,) = [n for n in root.iter() if local(n) == "msup"]
-    assert local(msup[0]) == "mi" and msup[0].get("mathvariant") is None
-    assert "".join(msup[0].itertext()) == "Na" and "".join(msup[1].itertext()) == "+"
-    root = parse(r"\mathrm{Cl_2}")
-    (msub,) = [n for n in root.iter() if local(n) == "msub"]
-    assert "".join(msub[0].itertext()) == "Cl" and "".join(msub[1].itertext()) == "2"
-    # Two symbols side by side are chemistry: the letters are paired into one `mi` each.
-    root = parse(r"\mathrm{CaO}")
-    assert ["".join(n.itertext()) for n in root.iter() if local(n) == "mi"] == ["Ca", "O"]
-    # A symbol alone is left as the converter wrote it (a lone `\mathrm{Cl}` is not evidence).
-    root = parse(r"\mathrm{Cl}")
-    assert ["".join(n.itertext()) for n in root.iter() if local(n) == "mi"] == ["C", "l"]
+    # What a model writes without \ce: the charge belongs to the whole symbol "Na", and the
+    # reading says the symbol then its charge, never "a to the power plus".
+    assert speech(r"\mathrm{Na^+}") == "N a plus"
+    assert speech(r"\mathrm{Na^+}+\mathrm{Cl^-}") == "N a plus, plus C l minus"
+    # Two symbols side by side spell their letters; a symbol alone is not made a formula.
+    assert speech(r"\mathrm{CaO}") == "C a O"
+    assert speech(r"\mathrm{Cl}") == "C l"
 
 
 def test_symbols_that_are_not_elements_are_not_grouped():
-    root = parse(r"\mathrm{Hz_2}\ \mathrm{km^2}")
-    tokens = ["".join(n.itertext()) for n in root.iter() if local(n) == "mi"]
-    assert tokens == ["H", "z", "k", "m"]
+    # `Hz` and `km` are not elements: each is one word with its script, not an element's reading.
+    assert speech(r"\mathrm{Hz_2}\ \mathrm{km^2}") == "Hz sub 2 end sub km squared"
