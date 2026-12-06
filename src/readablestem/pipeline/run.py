@@ -769,7 +769,9 @@ class _PageAnswers:
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
-        if parsed is not None and call.outcome == "ok":
+        if parsed is not None and call.outcome == "ok" and not call.is_fallback:
+            # (an answer the fallback model gave to a request for another model is not kept:
+            # the next run asks the model it meant to ask, which may be back)
             self._cache.keep(
                 key,
                 {"payload": parsed.model_dump(mode="json"), "call": call.model_dump(mode="json")},
@@ -787,8 +789,16 @@ _TRANSIENT_REASONS = frozenset({"internal_error", "crop_error"})
 _TRANSIENT_PREFIXES = ("model_", "budget_")
 
 
+# The check code of a reading only the fallback model made, which nobody read again.
+FALLBACK_NOT_REREAD = "fallback_not_reread"
+
+
 def reusable(fix: Fix) -> bool:
-    """Whether a later run may use this fix as it is instead of asking again."""
+    """Whether a later run may use this fix as it is instead of asking again. Not a reading the
+    fallback model alone made (`fallback_not_reread`): the main model was out when it was asked,
+    and a resumed job asks it again."""
+    if any(c.code == FALLBACK_NOT_REREAD for c in fix.checks if not c.passed):
+        return False
     if fix.status is not Status.FAILED:
         return True
     reason = fix.reason or ""

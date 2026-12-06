@@ -19,12 +19,20 @@
   always go to the main model first (tiny ones at low image detail). A "not an equation" box
   becomes words only when what is under it is prose; a display box with no characters or only a
   drawing's labels goes to the figure step.
+- The main model reads every equation, figure, table and image page first; the cheap start,
+  the escalation from it and the skipped second reading are gone (their settings too). The cheap
+  model is the router's fallback and a second reader; a reading only the fallback model made asks
+  (`fallback_not_reread`, a cheap "not a data table" verdict included) and is not kept in the
+  step cache, so a resumed job asks the main model again. When the budget refuses the main call
+  the element is not read at all: a failed decision (`budget_*`), not a cheap stand-in. The eval
+  guard counts a module that decides what is accepted whole (private helpers and constants too),
+  and `pipeline/not_equation.py` always. `triage.required` no longer raises on a pair the list
+  does not hold: it asks and logs, and the test lists every call.
 - A difference between the PDF's letter style and a reading is a note for tables as it is for
   equations; one against what the instructor stated about a letter (course notation) is its own
   decision (`course_notation_mismatch`). A reading that differs from the table's own reading asks
   (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
-  `triage.required(code, kind)`, which refuses a code that is not on the closed list; a test lists
-  the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
+  `triage.required(code, kind)`; a test lists the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
   asks it for a tier changes.
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
