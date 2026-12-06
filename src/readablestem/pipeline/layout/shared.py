@@ -717,8 +717,9 @@ class _Inline:
     # is the sentence's off an edge of them as it does off a picture's.
     typed: tuple[_Char, ...] = ()
     # The typed characters of the halves of a formula that wrapped from one row to the next
-    # (`blocks._wrapped_inline`): the element holds them (`Element.owned_glyphs`) but the outline
-    # decode does not read them, so a joined formula decodes as it always did.
+    # (`blocks._wrapped_inline`), or of a formula that is a table cell (`tables._cell_maths`): the
+    # element holds them (`Element.owned_glyphs`) but the outline decode does not read them, so a
+    # joined formula decodes as it always did.
     wrapped: tuple[_Char, ...] = ()
 
     @property

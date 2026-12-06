@@ -81,6 +81,9 @@ def test_a_table_cell_that_is_a_formula_is_an_equation_of_the_table():
         child = by_id[equation_id]
         assert child.kind == Kind.EQUATION and child.display == "inline"
         assert child.parent_id == table.id
+        assert child.owned_glyphs  # the formula's glyphs are the equation's...
+        held = {(p, g) for p, a, z in child.owned_glyphs for g in range(a, z)}
+        assert not held & {(p, g) for p, a, z in table.owned_glyphs for g in range(a, z)}  # ...only
 
 
 def symbol_page(producer: str, marks: list[tuple[str, str]]) -> bytes:

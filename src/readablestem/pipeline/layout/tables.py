@@ -251,6 +251,7 @@ def _cell_maths(
             [CELL_MATHS_REASON, *runs[0][2]],
             _dominant_size([row]),
             _regular_letters(shown),
+            wrapped=tuple(span),  # the equation holds the cell's glyphs (`Element.owned_glyphs`)
         )
     return found if len(found) <= MAX_CELL_EQUATIONS else {}
 

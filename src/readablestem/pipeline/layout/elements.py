@@ -357,6 +357,7 @@ def _page_elements(
                 child_id = next(ids)
                 caption_children.append((child_id, inline, frozenset()))
                 cell_ids[key] = child_id
+                release(mine, page.number, inline.own)  # the formula's glyphs are the equation's
             table = table.model_copy(
                 update={
                     "cells": [
