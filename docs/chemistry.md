@@ -50,7 +50,8 @@ text and on display lines"); in short:
 - The evidence has to be something only chemistry has: a **lowered count** on an element or a
   bracket (`H2O`, `Al2(SO4)3`), a **raised charge** (`Na+`, `SO4 2-`: digits then a sign, never a
   sign then digits, which is an exponent), or a **state symbol** (`(aq)`, `(s)`, `(l)`, `(g)`; in MathML one `(s)`, `(l)` or `(g)` is
-  not enough, since `\mathrm{Re}(s)` is a function of s: `(aq)` or two state symbols are).
+  not enough, since `\mathrm{Re}(s)` is a function of s, and neither are two of them
+  (`\mathrm{Y}(s)=\mathrm{H}(s)`): only `(aq)` is, and the species it follows).
 - Every letter must belong to an element symbol. `cm3`, `m2`, `mol-1`, `Kw`, `Nature1`, `NASA1`,
   `pH` and ordinary words are not formulas.
 - **Scripts are required.** Plain letters and digits that the PDF set at one size (`H2O`) cannot
@@ -162,9 +163,20 @@ and a long arrow is an operator and not an identifier.
 ## Reading it aloud
 
 `pipeline/speech_chem.py`; the same strings are on the review screen and in `alttext` when
-`MATHML_ALTTEXT` is on. A row of MathML counts as chemistry only with evidence (a lowered count or
-a raised charge on an upright element symbol, `(aq)` or two state symbols, two element symbols side by side, a
-bracket around one species), so a variable that is set upright is not "H". Both shapes of MathML
+`MATHML_ALTTEXT` is on. One predicate, `speech_chem.is_species`, decides whether a token is a
+species by itself, and every chemistry reading asks only it: the state symbols, the reaction
+arrow, "the concentration of" and the chemistry-row test (`is_chem_row`). **Yes:** a formula with
+a count (`H_2O`, `CO_2`), two or more element symbols that spell elements all the way through
+(`NaCl`, `NaHCO_3`), a nuclide, any charged species (`H^+`, `Cl^-`, `SO_4^{2-}`), a letter with a
+count of two or more beside another species, and anything after `(aq)`. **No:** one upright
+capital or lowercase letter however often it repeats and whatever stands beside it (a state
+symbol, an arrow, a bracket, a number), one element symbol (`Na`, `Re`), and a letter with a
+plain script (`\mathrm{C}_1`, `\mathrm{x}^-`), because each is the same token as a variable, a
+constant or a name. A row is chemistry only when it holds at least one such species, so a
+variable that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
+`T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow". A bracket around lone capitals
+(`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket, and so is `[\ce{N2}]` once
+the `\ce` is written out as plain LaTeX: spelled is safe, a wrong "concentration of" is not. Both shapes of MathML
 are read: the converter's (one `mi` per element symbol, see "MathML shape" below) and
 OpenStax's (`mtext` for `HSO` or `2e`, an empty-based charge). A state is read as `(` `aq` `)` or as
 one `mtext (aq)`, a nuclide as `mmultiscripts` or as an empty base with its numbers.
@@ -398,7 +410,8 @@ is not a symbol. `tests/test_chem_mathml.py` keeps a list of words, acronyms and
 convert exactly as before.
 
 A row is chemistry only with evidence: a symbol with a count or a charge, a nuclide prefix, two
-symbols side by side, a state after a species, or an arrow with symbols on both sides. A lone
+or more symbols side by side that spell elements, or a state after `(aq)` (the reading of a row
+follows `speech_chem.is_species`, above; this paragraph is the converter's shape). A lone
 `\text{H}` (hydrogen or a variable), `\text{No}`, `\text{Pa}` or `\mathrm{d}x` is left as it was.
 Chemistry beside other math (`rate = k[NO2]^m`, `K_w = [H3O+][OH-]`, `ΔG°`) is reshaped but gets no
 `intent`: MathCAT would read the whole expression as one formula, and an `intent` on a part of a

@@ -66,20 +66,25 @@ def say(latex: str) -> str:
         (r"[\ce{NH3}]^2", "the concentration of N H 3 squared"),
         (
             r"K = \frac{[\ce{NH3}]^2}{[\ce{N2}][\ce{H2}]^3}",
-            "cap K equals the fraction the concentration of N H 3 squared over the"
-            " concentration of N 2 the concentration of H 2 cubed end fraction",
+            "cap K equals the fraction the concentration of N H 3 squared over open bracket"
+            " cap N sub 2 close bracket open bracket cap H sub 2 close bracket cubed end fraction",
         ),
-        # an element written tight against a whole number is a coefficient, a bracketed
-        # formula with a count is a formula, even after a name that is also a function
-        (r"3\mathrm{Fe}", "3, F e"),
-        (r"2\mathrm{Mg}", "2, M g"),
-        (r"2\mathrm{C}", "2, C"),
+        # one element symbol is the same token as a variable or a name: it is spelled, with no
+        # pause, whatever count or state or arrow stands beside it
+        (r"3\mathrm{Fe}", "3 F e"),
+        (r"2\mathrm{C}", "2 cap C"),
         (r"\mathrm{Pr}(\mathrm{NO}_3)_3", "P r open parenthesis N O 3 close parenthesis 3"),
-        # a bracket that holds a species makes every bracketed upright letter a concentration
         (
-            r"K=\frac{[\mathrm{A}][\mathrm{B}]}{[\mathrm{C}]}",
-            "cap K equals the fraction the concentration of A the concentration of B over"
-            " the concentration of C end fraction",
+            r"\mathrm{Y}(s)=\mathrm{H}(s)\mathrm{U}(s)",
+            "cap Y open parenthesis s close parenthesis equals cap H open parenthesis s close"
+            " parenthesis cap U open parenthesis s close parenthesis",
+        ),
+        (r"T:\mathrm{V}\rightarrow\mathrm{W}", "cap T colon cap V right arrow cap W"),
+        # brackets of lone capitals are brackets: no species, no concentration
+        (
+            r"[\mathrm{M}]\ddot x+[\mathrm{C}]\dot x+[\mathrm{K}]x=F",
+            "open bracket cap M close bracket x double dot plus open bracket cap C close bracket"
+            " x dot plus open bracket cap K close bracket x equals cap F",
         ),
         # a charged species is a species too: every bracket of the expression reads alike
         (

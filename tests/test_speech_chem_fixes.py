@@ -63,7 +63,7 @@ def test_openstax_couple_shape() -> None:
         (r"a/b = 3", "a divided by b equals 3"),
         (
             r"[\text{A}]/[\text{B}]",
-            "open bracket A close bracket divided by the concentration of B",
+            "open bracket A close bracket divided by open bracket B close bracket",
         ),
         (r"\text{mol/L}", "mol/L"),
         # italic letters are variables, not species: no evidence of a couple

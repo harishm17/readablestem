@@ -465,8 +465,8 @@ def _is_element_name(node: ET.Element) -> bool:
 def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
     """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
     The one rule: it is only where the row is chemistry on evidence other than element names
-    (`speech_chem.is_chem_row`): a second species, a charge, an arrow between species, a
-    formula with a count (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself,
+    (`speech_chem.is_chem_row`, which asks `speech_chem.is_species`): a second species, a
+    charge, an arrow beside a species, a formula with a count (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself,
     and neither is another occurrence of it (`\\Pr(A)+\\Pr(B)`) or any other name the markup
     writes as an operator (`\\operatorname{Re}(s)+\\operatorname{Si}(z)`): such a name is a
     function and says so, and a state symbol after it (`(s)`) is the argument of one.
