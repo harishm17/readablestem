@@ -1081,17 +1081,40 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
 
 def _speak_cases(table: ET.Element) -> list[str] | None:
     """ "cases: case 1: x squared, if x greater than 0; case 2: 0, otherwise; end cases"
-    for a table after an opening brace. A condition that does not start with a word like
-    "if" or "otherwise" gets an "if"."""
+    for a table after an opening brace. A condition gets an "if" only when it states one (a
+    relation or a word) and does not start with its own word ("if", "otherwise"); a cell of
+    plain values is read as written."""
     cases = []
     for index, cells in enumerate(_table_cells(table, empty=True), 1):
         spoken = [text for text in _row_words(cells) if text]
         value, condition = spoken[0], " ".join(spoken[1:])
         if condition:
-            first = condition.split()[0].lower().rstrip(",.;:")
-            value += (", " if first in _CASE_WORDS or condition == BLANK else ", if ") + condition
+            stated = not all(_plain_values(cell) for cell in cells[1:])
+            value += (", if " if stated and _case_word(condition) is None else ", ") + condition
         cases.append(f"case {index}: {value}")
     return [f"cases: {'; '.join(cases)}; end cases"] if cases else None
+
+
+def _case_word(text: str) -> str | None:
+    """The word a condition starts with when it is one of `_CASE_WORDS` ("if", "otherwise")."""
+    first = text.split()[0].lower().rstrip(",.;:") if text.split() else ""
+    return first if first in _CASE_WORDS else None
+
+
+def _states_conditions(table: ET.Element) -> bool:
+    """Is a braced table with no environment recorded a piecewise definition as typed? Every
+    row's first cell is a value (no relation, no text) and some later cell states a condition:
+    a relation or a typed condition word ("if", "otherwise"). Labelled rows of equations
+    ("2x + 3y = 5, (1)") are not."""
+    rows = _table_cells(table, empty=True)
+    if not rows or any(len(cells) < 2 or not _plain_values(cells[0]) for cells in rows):
+        return False
+    return any(
+        not _plain_values(cell) or _case_word(" ".join(_speak(cell))) not in {None, "where"}
+        for cells in rows
+        for cell in cells[1:]
+        if _filled(cell)
+    )
 
 
 def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
@@ -1119,9 +1142,9 @@ _VALUE_OPERATORS = frozenset(
 
 
 def _plain_values(table: ET.Element) -> bool:
-    """Does every cell of `table` hold only values: numbers, single letters, function names and
-    the operators of `_VALUE_OPERATORS`? Then a brace round it is a matrix's; otherwise (a
-    relation, text, an upright word) it is read as written, never as a matrix."""
+    """Does `table` (or one cell) hold only values: numbers, single letters, function names and
+    the operators of `_VALUE_OPERATORS`? Then a brace round it is a matrix's; a relation, text
+    or an upright word is not a value."""
     for node in table.iter():
         text = _text_of(node) if node.tag in {"mo", "mi", "mtext"} else ""
         if node.tag == "mtext" and text.strip():
@@ -1135,16 +1158,17 @@ def _plain_values(table: ET.Element) -> bool:
 
 def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[str], int] | None:
     """A lone opening brace, then the table (an empty or "." closing fence belongs to the
-    brace). The author's environment decides, from the converter's record, never from a list
-    of signs in the cells: `cases` (`data-cases`) is cases, unless the record says its rows are
-    aligned equations (a system, "row 1: ..."). A brace round a table with no `cases` record
-    is a system when aligned, a matrix when every cell holds a plain value, and otherwise read
-    as written ("brace, row 1: ...", never "matrix", never "cases")."""
+    brace). What the author typed decides, never a list of signs: `cases` (`data-cases`, the
+    converter's record) is cases, unless the record says its rows are aligned equations (a
+    system, "row 1: ..."). A brace round a table with no `cases` record is a system when
+    aligned; cases when each row is a value and a stated condition (`_states_conditions`); a
+    matrix when every cell holds a plain value; otherwise read as written ("brace, row 1: ...",
+    never "matrix", never "cases")."""
     if opener != "{":
         return None
     if _aligned(table) or _width(next(iter(_table_cells(table, empty=True)), [])) < 2:
         words = _speak_mtable(table)
-    elif table.get(CASES) == "true":
+    elif table.get(CASES) == "true" or _states_conditions(table):
         words = _speak_cases(table) or []
     elif _plain_values(table):
         words = _speak_matrix(table, opener) or []

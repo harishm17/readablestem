@@ -170,12 +170,14 @@ LaTeXML source MathML at ingest:
   is never guessed away (a trailing `&` is read as the blank it typed), and bars round a table
   that is not square make a matrix (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}` is "the 2 by 3
   matrix"). A `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. Braces around a table
-  are a matrix fence (`Bmatrix`). A lone `{` is cases only when the writer wrote `cases`: the
+  are a matrix fence (`Bmatrix`). A lone `{` is cases when the writer wrote `cases`: the
   converter records the environment (`data-cases="true"`, from `mathml_shape.record_tables`),
   and a `cases` whose rows are aligned equations (`x+y&=1`) is a system. A brace drawn round any
-  other table (`\left\{\begin{array}...\right.`) is a system when aligned, a matrix when every
-  cell holds a plain value, and otherwise read as written ("brace, row 1: ..."), never "matrix"
-  and never "cases": no sign list in the cells decides it. An augmented matrix says its bar where the
+  other table (`\left\{\begin{array}...\right.`) is a system when aligned; cases when every row
+  is a value and a typed condition (a relation or a word such as "if" or "otherwise" after it);
+  a matrix when every cell holds a plain value; otherwise read as written ("brace, row 1: ..."),
+  never "matrix" and never "cases". A condition gets "if" only when it states one; a `cases`
+  cell of plain values is read as written. An augmented matrix says its bar where the
   column changes ("row 1: 1, 0, vertical line, 5"); a bar in a ruled or value table
   (`\begin{array}{c|c}`, `\hline`) is not said.
 - Every `mtable` the converter writes carries `data-aligned-rows`, "true" for the rows of one

@@ -156,11 +156,17 @@ def test_matrices_read_with_their_size(latex, expected):
             r"\begin{cases}1 & p\mid n\\0 & p\nmid n\end{cases}",
             "cases: case 1: 1, if p divides n; case 2: 0, if p does not divide n; end cases",
         ),
-        # a brace drawn round a table is not cases: round rows of equations a system, round plain
-        # values a matrix, and round anything else read as written
+        # a brace drawn round a table: a value and a stated condition in each row is cases, rows
+        # of equations a system, plain values a matrix, and anything else read as written
         (
             r"\left\{\begin{array}{ll}x^2 & x>0\\0 & x\le 0\end{array}\right.",
-            "brace, row 1: x squared, x greater than 0; row 2: 0, x less than or equal to 0",
+            "cases: case 1: x squared, if x greater than 0; case 2: 0, if x less than or equal "
+            "to 0; end cases",
+        ),
+        (
+            r"\left\{\begin{array}{ll}2x+3y=5&(1)\\x-y=0&(2)\end{array}\right.",
+            "brace, row 1: 2 x plus 3 y equals 5, open parenthesis 1 close parenthesis; "
+            "row 2: x minus y equals 0, open parenthesis 2 close parenthesis",
         ),
         (
             r"\left\{\begin{aligned}x+y&=1\\x-y&=0\end{aligned}\right.",
