@@ -9,7 +9,7 @@ import bisect
 import math
 from collections import Counter
 from collections.abc import Collection, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, cast
 
@@ -737,16 +737,31 @@ def _page_blocks(
         )
     )
     outlines.resolve(paths, outlines.pictures_of(final))
-    _mark_ink(final, paths)
+    _mark_ink(final, paths, size)
     lap("blocks")
     return _PageBlocks(number, size, final, left_out, unread)
 
 
-# How far from a formula's box a drawn shape still touches it (pt): a stroke's width is not in
-# its box, and a label stands a hair off the line it names.
-INK_REACH = 3.0
+# A box is a drawing's label when it lies within about one text height of the drawing: its own
+# height, no more than this many points (a merged region of several lines is not a text height).
+INK_MAX_REACH = 30.0
 # A shape this small (a list bullet, a dot) is no drawing.
 INK_MIN_SIZE = 5.0
+# A filled shape is a background (a page colour, a shaded example box, a callout fill), not a
+# drawing, when it holds the box with room to spare on every side (this share of the box's
+# height) and covers this many times its area: a circle round a label (a graph's node) does not.
+INK_ROOM = 0.25
+INK_BACKGROUND_AREA = 6.0
+# A rule runs along the box (a header or table rule, an underline, a margin bar) when it lies
+# over at least this share of the box's extent in its own direction, or stands at the box's
+# edge (outside the middle of it, by this share of its height or width across); a line that ends
+# short of the box and meets it at its middle (an axis, a leader, an arrow's shaft) does not.
+INK_RULE_SHARE = 0.5
+INK_RULE_EDGE = 0.25
+# A figure this share of the page or more is a page picture, not a drawing a label belongs to.
+INK_PAGE_FIGURE = 0.9
+# A stroke's width is not in its box: a line this close inside the box's edge is inside it.
+INK_STROKE = 1.5
 
 
 def _drawn_ink(path: _Path) -> bool:
@@ -767,42 +782,88 @@ def _touches(a: BBox, b: BBox, reach: float) -> bool:
     )
 
 
-def _inside(a: BBox, b: BBox, reach: float) -> bool:
+def _holds_with_room(outer: BBox, box: BBox) -> bool:
+    """Does `outer` hold `box` with room to spare on every side, and cover much more than it?"""
+    room = INK_ROOM * (box[3] - box[1])
+    area = (box[2] - box[0]) * (box[3] - box[1])
     return (
-        b[0] - reach <= a[0]
-        and b[1] - reach <= a[1]
-        and a[2] <= b[2] + reach
-        and a[3] <= b[3] + reach
+        outer[0] + room <= box[0]
+        and outer[1] + room <= box[1]
+        and box[2] <= outer[2] - room
+        and box[3] <= outer[3] - room
+        and (outer[2] - outer[0]) * (outer[3] - outer[1]) >= INK_BACKGROUND_AREA * area
     )
 
 
-def _meets_ink(box: BBox, shapes: Sequence[BBox], lines: Sequence[BBox]) -> bool:
-    """Drawn ink lies in `box` or against it. A line counts only where it runs out of the box
-    (a graph's grid, an axis, a vector's shaft): a line inside the box is a fraction bar or an
-    underline of its own text."""
-    return any(_touches(box, s, INK_REACH) for s in shapes) or any(
-        _touches(box, ln, INK_REACH) and not _inside(ln, box, INK_REACH) for ln in lines
-    )
+@dataclass(frozen=True)
+class _Ink:
+    """One piece of drawing a label can stand by: a drawn shape or line, or a figure layout
+    made of a picture or a cluster of drawings (the extent of that drawing)."""
+
+    bbox: BBox
+    kind: str  # "shape" | "hrule" | "vrule" | "figure"
+    filled: bool = False
 
 
-def _mark_ink(blocks: Sequence[_Block], paths: Sequence[_Path]) -> None:
-    """Record on each equation box of the page, display or inline, whether drawing ink lies in
-    it or against it: a drawn shape, a line that runs out of the box, or a figure's box (a
-    picture or a cluster of drawings layout made a figure of). Characters set in a drawing are
-    its labels: a box the model says is no equation belongs to that drawing
+def _runs_along(rule: _Ink, box: BBox) -> bool:
+    """Is the line the box's own or a rule beside it: inside the box (a fraction bar, an
+    underline of its text), lying over it along its own direction (a header or table rule, a
+    margin bar), or standing at its edge (the underline of the line it stands in, running up to
+    it), whatever its length?"""
+    x0, y0, x1, y1 = rule.bbox
+    grown = (box[0] - INK_STROKE, box[1] - INK_STROKE, box[2] + INK_STROKE, box[3] + INK_STROKE)
+    if grown[0] <= x0 and grown[1] <= y0 and x1 <= grown[2] and y1 <= grown[3]:
+        return True
+    if rule.kind == "hrule":
+        low, high, start, end = box[0], box[2], rule.bbox[0], rule.bbox[2]
+        across, edge = (y0 + y1) / 2, box[1:4:2]
+    else:
+        low, high, start, end = box[1], box[3], rule.bbox[1], rule.bbox[3]
+        across, edge = (x0 + x1) / 2, box[0:3:2]
+    if min(high, end) - max(low, start) >= INK_RULE_SHARE * (high - low):
+        return True
+    margin = INK_RULE_EDGE * (edge[1] - edge[0])
+    return not edge[0] + margin <= across <= edge[1] - margin
+
+
+def _meets_ink(box: BBox, drawing: Sequence[_Ink]) -> bool:
+    """Does `box` lie within one text height (its own, `INK_MAX_REACH` at most) of a drawing?
+    Not drawings: a filled shape holding the box with room to spare, and a line that runs
+    along the box (`_runs_along`)."""
+    reach = min(INK_MAX_REACH, box[3] - box[1])
+    for ink in drawing:
+        if not _touches(box, ink.bbox, reach):
+            continue
+        if ink.kind in ("hrule", "vrule"):
+            if _runs_along(ink, box):
+                continue
+        elif ink.kind == "shape" and ink.filled and _holds_with_room(ink.bbox, box):
+            continue
+        return True
+    return False
+
+
+def _mark_ink(blocks: Sequence[_Block], paths: Sequence[_Path], size: tuple[float, float]) -> None:
+    """Record on each equation box of the page, display or inline, whether it lies against a
+    drawing: a drawn shape or line, or a figure layout made (a picture, or the cluster of
+    drawings `_vector_figures` groups: its box is the drawing's extent). Characters set in a
+    drawing are its labels: a box the model says is no equation belongs to that drawing
     (`not_equation.is_prose`)."""
-    ink = [p for p in paths if _drawn_ink(p)]
-    shapes = [p.bbox for p in ink if p.kind == "shape"]
-    shapes.extend(b.bbox for b in blocks if b.kind == Kind.FIGURE)
-    lines = [p.bbox for p in ink if p.kind != "shape"]
-    if not shapes and not lines:
+    drawing = [_Ink(p.bbox, p.kind, p.filled) for p in paths if _drawn_ink(p)]
+    page_area = size[0] * size[1]
+    for b in blocks:
+        if b.kind == Kind.FIGURE:
+            x0, y0, x1, y1 = b.bbox
+            if (x1 - x0) * (y1 - y0) < INK_PAGE_FIGURE * page_area:
+                drawing.append(_Ink(b.bbox, "figure"))
+    if not drawing:
         return
     for block in blocks:
         if block.kind == Kind.EQUATION:
-            block.inked = _meets_ink(block.bbox, shapes, lines)
+            block.inked = _meets_ink(block.bbox, drawing)
         for piece in (*block.pieces, *block.cell_inlines.values(), *(block.caption_pieces or ())):
             if isinstance(piece, _Inline):
-                piece.inked = _meets_ink(piece.bbox, shapes, lines)
+                piece.inked = _meets_ink(piece.bbox, drawing)
 
 
 def _runs_by_answer(

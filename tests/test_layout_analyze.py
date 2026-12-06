@@ -179,6 +179,58 @@ def test_a_display_equation_with_a_drawn_shape_against_it_records_the_ink():
     assert equation.ink_near
 
 
+def test_which_drawn_things_make_an_equation_box_a_drawings_label():
+    """A drawing within a text height of the box counts (a label stands a few points off its
+    vertex or axis); a background, a rule along the box and the box's own frame do not."""
+    square = pymupdf.Rect
+
+    def triangle_6pt_right(page):
+        page.draw_polyline([(322, 152), (352, 152), (337, 126), (322, 152)], width=0.8)
+
+    def axis_ending_8pt_left(page):
+        page.draw_line((180, 140), (272, 140), width=0.8)
+
+    cases = {
+        # drawings: ink
+        "vertex label": (triangle_6pt_right, True),
+        "axis label": (axis_ending_8pt_left, True),
+        # not drawings: a page colour, a shaded or called-out box round the box, the box's own
+        # frame, a header or table rule and an underline along it, a margin bar, a page border
+        "page colour": (
+            lambda p: p.draw_rect(p.rect, color=None, fill=(0.85, 0.9, 1), overlay=False),
+            False,
+        ),
+        "shaded box": (
+            lambda p: p.draw_rect(
+                square(60, 115, 540, 165), color=None, fill=(0.9,) * 3, overlay=False
+            ),
+            False,
+        ),
+        "callout": (
+            lambda p: p.draw_rect(
+                square(60, 115, 540, 165), color=(0,) * 3, fill=(0.95,) * 3, overlay=False
+            ),
+            False,
+        ),
+        "frame": (lambda p: p.draw_rect(square(270, 120, 325, 160), color=(0,) * 3), False),
+        "rule under": (lambda p: p.draw_line((72, 154.5), (540, 154.5), width=0.5), False),
+        "underline": (lambda p: p.draw_line((278, 154), (330, 154), width=0.5), False),
+        "rule at its foot, ending short": (
+            lambda p: p.draw_line((200, 153), (272, 153), width=0.5),
+            False,
+        ),
+        "margin bar": (lambda p: p.draw_line((278, 100), (278, 200), width=1), False),
+    }
+    for name, (ink, expected) in cases.items():
+
+        def fill(page, ink=ink):
+            fraction_page(page)
+            ink(page)
+
+        equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
+        assert equation.ink_near is expected, name
+
+
 # ---------------------------------------------------------------- inline maths
 
 

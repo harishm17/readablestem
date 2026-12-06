@@ -42,9 +42,11 @@ NOT_WHERE: Final = "not_where"
 
 # What is prose when no drawing is near (`is_prose`). Letter shape cannot tell a drawing's
 # labels from a short sentence (`I am a TA` and `AB AC BC` have the same letters), so the page
-# decides that (`Element.ink_near`); these two limits only keep what no sentence reads like: a
-# box of mostly symbols or with no letters is a relation, and a scatter of short merged lines is
-# a diagram's callouts, however they are drawn.
+# decides that (`Element.ink_near`). Three limits hold whatever the ink, because no sentence
+# reads like them: a row of single characters set apart by spaces (`A B C D E`: no sentence is
+# made only of those, so it is no ambiguity, and it catches labels the ink does not reach), a
+# box of mostly symbols or with no letters (a relation), and a scatter of short merged lines (a
+# diagram's callouts).
 PROSE_MAX_SYMBOLS: Final = 0.2  # of its characters
 PROSE_MIN_LINE: Final = 6  # characters per merged line, from three merged lines on
 _MERGED_LINES = re.compile(r"^(\d+) lines merged$")
@@ -108,13 +110,18 @@ def _symbol(char: str) -> bool:
 
 def is_prose(element: Element) -> bool:
     """Are the typed characters under the box prose, words a student can hear as running text?
-    Drawing ink under or around the box (`Element.ink_near`: the box is a label of a drawing)
-    says no, whatever the letters; with no ink near it, the characters are words unless they are
-    mostly symbols, have no letters, or are a scatter of many short lines layout merged
-    (`N lines merged`: from three on, at least `PROSE_MIN_LINE` characters a line). False for no
-    characters at all. One rule, stated here: `settle` and `to_figure` both ask it."""
-    compact = "".join(typed_words(element).split())
+    Drawing ink near the box (`Element.ink_near`: the box lies within a text height of a
+    drawing, so it is a label of that drawing) says no, whatever the letters. Without ink the
+    characters are words unless they are two or more single characters set apart by spaces
+    (a drawing's labels: `A B C D E`; taking the spaces out would make them one word), mostly
+    symbols, without letters, or a scatter of many short lines layout merged (`N lines merged`:
+    from three on, at least `PROSE_MIN_LINE` characters a line). False for no characters at
+    all. One rule, stated here: `settle` and `to_figure` both ask it."""
+    words = typed_words(element).split()
+    compact = "".join(words)
     if not compact or element.ink_near:
+        return False
+    if len(words) >= 2 and all(len(w) == 1 for w in words):
         return False
     if not any(_letter(c) for c in compact):
         return False
