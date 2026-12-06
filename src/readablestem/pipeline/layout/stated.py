@@ -937,8 +937,9 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         self.pending = False
         self.pending_mode = 0
         self.pending_seq = -1
-        # text was shown that paints nothing (a clip): its characters have no call
-        self.unpainted = False
+        # text was shown that paints nothing (a clip): its characters have no call. The
+        # sequences it was shown in (-1: none), which are the owners of those characters.
+        self.unpainted: set[int] = set()
         # The fill and stroke colour: 0 plain, 1 tiling, 2 shading pattern; and the pattern names.
         self.pat: tuple[int, int, str, str] = (0, 0, "", "")
         self.unknown = False  # painting MuPDF's device calls for in a way not modelled
@@ -985,7 +986,8 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         self._tick()
         if self.pending:
             self.pending = False
-            self.unpainted |= _TEXT_MODES.get(self.pending_mode, 1) == 0
+            if _TEXT_MODES.get(self.pending_mode, 1) == 0:
+                self.unpainted.add(self.pending_seq)
             if (self.pat[0] and self.pending_mode in (0, 2, 4, 6)) or (
                 self.pat[1] and self.pending_mode in (1, 2, 5, 6)
             ):
@@ -1741,6 +1743,19 @@ def _check_reported(run: _Run, owners: list[int]) -> None:
 _UNMARKED, _ARTIFACT, _MASKED = -1, -2, -4
 
 
+def _shown_owners(run: _Run, owners: list[int]) -> set[int]:
+    """The owners of the marked content that text which paints nothing (a clip) was shown in,
+    from the processor. Raises `_Failed(MCID)` for one in a sequence whose element the file's
+    tree does not hold (`_check_reported`)."""
+    found: set[int] = set()
+    for seq in run.marks.unpainted:
+        owner = owners[seq] if seq >= 0 else _UNMARKED
+        if owner == -3:
+            raise _Failed(MCID)
+        found.add(owner)
+    return found
+
+
 def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
     if run.device.nested[call]:
         return _MASKED
@@ -1749,7 +1764,9 @@ def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
     return owners[seq] if seq >= 0 else _UNMARKED
 
 
-def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
+def _collect(
+    facts: _Facts, owner: Any, shown: set[int]
+) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
     """The drawings and the characters by owner, where `owner(call)` names it. Every character
     that a call painted goes to one owner; none is left out. Where calls of different owners may
     have painted it:
@@ -1764,25 +1781,31 @@ def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int,
     - any other character with an element among its owners is one the page cannot give to an
       owner: `_Failed(CHARS)`.
 
-    A character no call painted (a space nothing painted, text that is only a clip) goes to the
-    owner of the character before it in the reading, and one before every painted character to
-    that of the first; a page that paints no character gives them to `_UNMARKED`."""
+    A character no call painted (a space nothing painted, a ligature's second letter, text that
+    is only a clip) goes to the owner of the character before it where it is in the same span, as
+    the space and the letter are the span's, as is a blank that starts one. Any other that starts
+    a span is text that only a clip showed: it goes to the owner of the marked content that text
+    was shown in, which the processor knows (`shown`, the owners of every such show on the page),
+    where there is one; where there are several the page cannot say whose it is and
+    `_Failed(CHARS)` is raised."""
     paths: dict[int, list[int]] = {}
     for index, call in enumerate(facts.drawing_call):
         paths.setdefault(owner(call), []).append(index)
     owned: dict[int, int] = {}
     sure: int | None = None  # the single owner of the character before, in the same span
     last: int | None = None  # the owner of the character before, whatever it was
-    lead: list[int] = []  # characters before the first that a call painted
     for ordinal, calls in enumerate(facts.char_calls):
         if ordinal in facts.starts:
             sure = None
         if calls is None:
             sure = None
-            if last is None:
-                lead.append(ordinal)
-            else:
-                owned[ordinal] = last
+            blank = all(_blank(ord(c)) for c in facts.plain[ordinal][1])
+            if ordinal in facts.starts and not (blank and last is not None):
+                # text only a clip showed: the marked content the processor saw it shown in
+                if len(shown) != 1:
+                    raise _Failed(CHARS)
+                last = next(iter(shown))
+            owned[ordinal] = last if last is not None else _UNMARKED
             continue
         owners = {owner(call) for call in calls}
         if len(owners) == 1:
@@ -1794,11 +1817,6 @@ def _collect(facts: _Facts, owner: Any) -> tuple[dict[int, list[int]], dict[int,
         else:
             raise _Failed(CHARS)
         owned[ordinal] = last = which
-        for early in lead:
-            owned[early] = which
-        lead = []
-    for early in lead:  # the page paints no character
-        owned[early] = _UNMARKED
     chars: dict[int, list[int]] = {}
     for ordinal in sorted(owned):
         chars.setdefault(owned[ordinal], []).append(ordinal)
@@ -1831,7 +1849,9 @@ def _tree_statement(
         if element is None or (number and reached.setdefault(number, chain) != chain):
             raise _Failed(TREE_MISMATCH)
     _check_reported(run, owners)
-    paths, chars = _collect(facts, lambda call: _owner_of_call(run, owners, call))
+    paths, chars = _collect(
+        facts, lambda call: _owner_of_call(run, owners, call), _shown_owners(run, owners)
+    )
     order = sorted(range(len(chains)), key=lambda n: tuple(i for _, i in chains[n]))
     rank = {node: r for r, node in enumerate(order)}
     groups: list[Group] = []
@@ -1880,7 +1900,9 @@ def _marked_statement(
         up = seq.parent if seq.parent < 0 or kind[seq.parent] >= 0 else above[seq.parent]
         above.append(up)
         levels.append(levels[up] + 1 if up >= 0 else 0)
-    paths, chars = _collect(facts, lambda call: _marked_owner(run, resolved, call))
+    paths, chars = _collect(
+        facts, lambda call: _marked_owner(run, resolved, call), _shown_owners(run, resolved)
+    )
     held = {g for g in (*paths, *chars) if g >= 0}
     for s in range(len(marks.seqs) - 1, -1, -1):  # a group that holds something: so do those above
         if kind[s] in held and above[s] >= 0:

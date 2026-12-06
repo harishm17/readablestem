@@ -643,8 +643,29 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     assert (unmarked.level, unmarked.why) == (stated.TREE, "")
     assert [_text(unmarked, g) for g in unmarked.groups if g.standard == "P"] == ["AB"]
     assert (_text(unmarked, unmarked.unmarked), _text(unmarked, unmarked.artifact)) == ("CDCD", "")
+
+    # Text the page shows only as a clip (it paints nothing) belongs to the marked content it
+    # was shown in, not to the element whose text came before it: an artifact's clip text after
+    # an element's words stays out of the element's. Where the page shows such text in more than
+    # one place the page cannot say which is which, and does not say.
+    def clipped(*shows):
+        def content(f):
+            return f"/P << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (Hi) Tj ET EMC\n" + "".join(
+                shows
+            ).replace("FONT", f)
+
+        return stated.read_page(_marked_page(content, [("P", 0, ""), ("H1", 1, "")]))
+
+    watermark = "/Artifact BMC BT 7 Tr /FONT 11 Tf 72 650 Td (WM) Tj ET EMC\n"
+    after = clipped(watermark)
+    assert (after.level, after.why) == (stated.TREE, "")
+    assert [_text(after, g) for g in after.groups if g.standard == "P"] == ["Hi"]
+    assert (_text(after, after.artifact), _text(after, after.unmarked)) == ("WM", "")
+    heading = "/H1 << /MCID 1 >> BDC BT 7 Tr /FONT 11 Tf 72 600 Td (Cl) Tj ET EMC\n"
+    both = clipped(watermark, heading)
+    assert (both.level, both.why) == (stated.ORDER, stated.CHARS)
     # no character of any page read is left in no group
-    assert [_in_no_group(s) for s in (distinct, spaced, unmarked)] == [0, 0, 0]
+    assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after)] == [0, 0, 0, 0]
 
 
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():
