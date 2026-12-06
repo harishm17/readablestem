@@ -36,11 +36,13 @@ the fixed words below, so the web app, the ops aggregates and the eval can all u
 from __future__ import annotations
 
 import logging
+import threading
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from functools import cache
 from typing import Literal
+
+import structlog
 
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
@@ -392,27 +394,35 @@ def reason_of(kind: Kind, code: str | None) -> Reason | None:
     return _BY_KIND.get((kind, code)) if code else None
 
 
-def _report(
-    kind: Kind, code: str, row: Reason | None, element_id: str | None, job_id: str | None
-) -> None:
-    """Log a pair the closed list does not make a decision of: a code it does not hold for this
-    kind, or holds as a note. Category codes and ids only (never the document's text)."""
+# Pairs already logged, by (job, kind, code): a mistake in a step is the same mistake on every
+# element of the job, and a pair `asks` meets is asked again at every page view. The job's id is
+# on every log line (the worker binds it, `observability.logging.job_log_context`), so a line says
+# which upload; code that runs with no job (a command line run, a thread that did not copy the
+# context) is one job, None. Bounded: the oldest are forgotten first.
+_REPORTED_MAX = 512
+_reported: dict[tuple[str | None, str, str], None] = {}
+_reported_lock = threading.Lock()
+
+
+def _report(kind: Kind, code: str, row: Reason | None, element_id: str | None) -> None:
+    """Log, once per job, a pair the closed list does not make a decision of: a code it does not
+    hold for this kind, or holds as a note. Category codes and ids only (never the document's
+    text); `element_id` is the first element that met it."""
+    job = structlog.contextvars.get_contextvars().get("job_id")
+    key = (job, kind.value, code)
+    with _reported_lock:
+        if key in _reported:
+            return
+        _reported[key] = None
+        while len(_reported) > _REPORTED_MAX:
+            del _reported[next(iter(_reported))]
     _log.error(
-        "a decision for %s was asked for %r, which the closed list of reasons %s "
-        "(element %s, job %s)",
+        "a decision for %s was asked for %r, which the closed list of reasons %s (element %s)",
         kind.value,
         code,
         "does not hold" if row is None else "holds as a note",
         element_id or "unknown",
-        job_id or "unknown",
     )
-
-
-@cache
-def _report_once(kind: Kind, code: str, element_id: str | None, job_id: str | None) -> None:
-    """`_report` for a pair `asks` met: asked again at every page view of the same element, it is
-    logged once per process."""
-    _report(kind, code, None, element_id, job_id)
 
 
 def asks(
@@ -420,18 +430,18 @@ def asks(
     code: str | None,
     *,
     element_id: str | None = None,
-    job_id: str | None = None,
 ) -> bool:
     """Does this reason ask a person to decide, on this kind of fix? The one function every step
     asks. A code the list does not hold asks (fail closed) and is logged, like `required` does,
-    with the element and job ids the caller has: nobody checked what it means, and the test that
-    scrapes the pipeline's codes (`tests/test_web_review_messages.py`) fails until it is a row."""
+    once per job with the element id the caller has: nobody checked what it means, and the test
+    that scrapes the pipeline's codes (`tests/test_web_review_messages.py`) fails until it is a
+    row."""
     if code and code.startswith(NOTHING_MADE_PREFIXES):
         return True
     row = reason_of(kind, code)
     if row is None:
         if code:
-            _report_once(kind, code, element_id, job_id)
+            _report(kind, code, None, element_id)
         return True
     return row.asks
 
@@ -441,7 +451,6 @@ def asks_check(
     check: Check,
     *,
     element_id: str | None = None,
-    job_id: str | None = None,
 ) -> bool:
     """Does this check, as it stands on a fix, ask a person to decide? A check that passed does
     not; an error-level check (the output would be unusable) does; a warning goes by its code."""
@@ -449,7 +458,7 @@ def asks_check(
         return False
     if check.severity == "error":
         return True
-    return asks(kind, check.code or check.name, element_id=element_id, job_id=job_id)
+    return asks(kind, check.code or check.name, element_id=element_id)
 
 
 def required(
@@ -457,12 +466,11 @@ def required(
     kind: Kind,
     *,
     element_id: str | None = None,
-    job_id: str | None = None,
 ) -> Literal["required"]:
     """The tier of a fix a step makes a decision of for this reason: the one place a step says
     "required" about a reason. Always "required": a step that asks has a reason to. A pair the
     list does not hold for this kind (nobody classified it) or holds as a note is a mistake in
-    the code, and it is logged with the element and job ids the caller has; it still asks, and
+    the code, and it is logged once per job with the element id the caller has; it still asks, and
     never raises out of a step or a source reader (a job must not fail for a reason a person can
     decide). `tests/test_web_review_messages.py` reads every call of this function and fails
     until each pair it can make is a row that asks (a person's own edit, `web.page_edits`, is no
@@ -471,7 +479,7 @@ def required(
         return "required"
     row = reason_of(kind, code)
     if row is None or not row.asks:
-        _report(kind, code, row, element_id, job_id)
+        _report(kind, code, row, element_id)
     return "required"
 
 

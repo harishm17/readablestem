@@ -26,6 +26,7 @@ import pytest
 import readablestem
 from readablestem.core import triage
 from readablestem.core.types import Check, Kind
+from readablestem.observability.logging import job_log_context
 from readablestem.web.messages import (
     explain_check,
 )
@@ -343,15 +344,23 @@ def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_
         ("style_mismatch", Kind.EQUATION),  # a note: it does not ask
     ):
         caplog.clear()
-        assert triage.required(code, kind) == "required"
+        with job_log_context(f"job-{code}-{kind.value}"):
+            assert triage.required(code, kind) == "required"
         assert [r.levelname for r in caplog.records] == ["ERROR"] and code in caplog.text
-    # `asks` fails closed the same way and says which element it was (and, where the caller has
-    # it, which job); the log names ids and codes only
+    # `asks` fails closed the same way and says which element met it first; the log names ids
+    # and codes only. A pair is logged once per job (the same mistake on every element and at
+    # every page view is one line), and again for another job; the job's id is on the line by
+    # the worker's log context.
     caplog.clear()
-    assert triage.asks(Kind.EQUATION, "another_unlisted_code", element_id="p3-e7", job_id="j1")
-    assert "p3-e7" in caplog.text and "j1" in caplog.text
+    with job_log_context("j1"):
+        for element in ("p3-e7", "p3-e8"):
+            assert triage.asks(Kind.EQUATION, "another_unlisted_code", element_id=element)
+        assert [r.getMessage().count("p3-e") for r in caplog.records] == [
+            1
+        ] and "p3-e7" in caplog.text
     caplog.clear()
-    assert triage.required("not_a_listed_code", Kind.EQUATION, element_id="p9-e1")
+    with job_log_context("j2"):
+        assert triage.required("another_unlisted_code", Kind.EQUATION, element_id="p9-e1")
     assert "p9-e1" in caplog.text
 
 
