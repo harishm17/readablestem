@@ -45,20 +45,25 @@ _TOKEN = re.compile(r"°[CF]|[A-Za-zμµΩ]+|\d+|[*/()^-]|\s+")
 # Prefix-and-unit spellings that are something else written upright: the acidity, the negative
 # log of a constant and pressure times volume (`\\mathrm{pH}`, `\\mathrm{pK}_a`, `\\mathrm{pV}`).
 _NOT_UNITS = frozenset({"pH", "pK", "pV"})
+# The capital-prefixed units of one letter that courses use after a number (`500 MW`, `1.2 GW`,
+# `3 MJ`, `2 MV`, `5 MN`, `10 MΩ`): the one list. The other capital pairs (`MC`, `TC`, `MS`,
+# `TA`, `ML`, `MT`, `MH`) are acronyms as often (marginal cost, a score) and stay spelled.
+_COURSE_UNITS = frozenset({"MW", "GW", "TW", "MJ", "GJ", "MV", "MN", "MΩ", "GΩ"})
 
 
 def is_unit_symbol(text: str, after_number: bool = False) -> bool:
     """Is `text` a unit symbol standing alone (`mol`, `kg`, `Hz`, `mL`, `MPa`)? The one test:
     the word of an atom (`_atom_name`) is given only to a symbol this accepts. Capitals that
     happen to be a prefix and a one-letter unit (`TC`, `MW`, `GL`) are an acronym as often as a
-    unit, so they are a unit only after a number (`500 MW`, `1.2 GW`, `3 MJ`, `10 MΩ`), never
-    on their own or after a variable (`q MC`). `pH`, `pK` and `pV` are never units."""
+    unit, so only the ones courses use (`_COURSE_UNITS`) are a unit, and only after a number
+    (`500 MW`, `1.2 GW`, `3 MJ`, `10 MΩ`), never on their own or after a variable (`q MW`).
+    `pH`, `pK` and `pV` are never units."""
     if text in UNITS:
         return True
     prefix, rest = text[:1], text[1:]
     if text in _NOT_UNITS or prefix not in PREFIXES or rest not in PREFIXABLE:
         return False
-    return prefix.islower() or len(rest) >= 2 or after_number
+    return prefix.islower() or len(rest) >= 2 or (after_number and text in _COURSE_UNITS)
 
 
 def _atom_name(symbol: str, after_number: bool) -> str | None:
@@ -156,7 +161,7 @@ class _Parser:
 
 def _plural(name: str) -> str:
     head, _, last = name.rpartition(" ")
-    if last in PLURAL_SAME:
+    if last.endswith(tuple(PLURAL_SAME)):  # siemens, millisiemens, megahertz
         return name
     if last in PLURAL_OF:
         return f"{head} {PLURAL_OF[last]}".strip()
@@ -174,8 +179,8 @@ def _power(name: str, exp: int) -> str:
 def unit_words(text: str, count: str | None = None) -> str | None:
     """The reading of a unit string after a number `count` ("1" reads singular; "" is after a
     variable, any amount), or None when `text` is not wholly a unit: "kg*m/s^2" -> "kilogram
-    meters per second squared". A capital prefix and a one-letter unit (`MW`) is one only after
-    a number, which is any `count` that is not empty."""
+    meters per second squared". A capital prefix and a one-letter unit (`MW`, `_COURSE_UNITS`)
+    is one only after a number, which is any `count` that is not empty."""
     tokens = _tokens(text.strip())
     if not tokens:
         return None

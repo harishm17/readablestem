@@ -245,6 +245,8 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"\Delta\,\mathrm{pH}=0.5", "cap delta p H equals 0.5"),
         # but after a number a capital prefix and a one-letter unit is the unit
         (r"500\,\mathrm{MW}", "500 megawatts"),
+        # the list is closed: an economics acronym (marginal revenue, marginal cost) is no unit
+        (r"\text{MR}=2\text{MC}", "MR equals 2 MC"),
         (r"101\,\text{kPa}", "101 kilopascals"),
         (r"3\times10^8\,\text{m/s}", "3 times 10 to the power 8 end power meters per second"),
         (r"5\,\mathrm{J/(kg\cdot K)}", "5 joules per kilogram kelvin"),
@@ -296,6 +298,8 @@ def test_units_after_a_number_read_as_unit_names(latex, expected):
         ("m/s/s", "2", None),
         ("MW", "500", "megawatts"),  # an acronym after a variable (count ""), a unit after a number
         ("MW", "", None),
+        ("MC", "2", None),
+        ("MHz", "2", "megahertz"),  # hertz and siemens are their own plural, prefixed or not
         ("xyz", "2", None),
         ("", "2", None),
         ("m/", "2", None),

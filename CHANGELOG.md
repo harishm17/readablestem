@@ -26,6 +26,12 @@
   letter) is indexed wherever it is scripted in the expression (`speech_chem.mark_indices`:
   `\mathrm{CF}_0+\mathrm{CF}_1+\mathrm{CF}_2`, `\mathrm{CS}_1\rightarrow\mathrm{CS}_2`).
 
+- Review 107, units: after a number a capital prefix and a one-letter unit is a unit only in one
+  list, `speech_units._COURSE_UNITS` (`MW`, `GW`, `TW`, `MJ`, `GJ`, `MV`, `MN`, `M\Omega`,
+  `G\Omega`); `MC`, `TC`, `MS`, `TA`, `ML`, `MT` and the like are acronyms and stay spelled
+  (`\text{MR}=2\text{MC}`). The plural of a unit whose name ends in hertz, siemens, lux or kelvin
+  is the name ("2 megahertz", "3 millisiemens").
+
 - Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
   `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
   single capitals (`NP`, `PV`, `ON`, `CPU`) is a species only with a coefficient, a count or a
