@@ -1318,8 +1318,6 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
         spaced = bool(kids[i - 1].get(SPACED))
         rest = kids[:i] + kids[i + found[1] :]
         return found if spaced and not speech_chem.is_chem_row(rest) else None
-    if found[1] != 1:
-        return None
     following = kids[i + found[1]] if i + found[1] < len(kids) else None
     if following is not None and (
         following.tag in _SCRIPTS or speech_chem.starts_species(kids, i + found[1])

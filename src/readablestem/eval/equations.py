@@ -281,6 +281,15 @@ def _is_space(elem: ET.Element) -> bool:
     return elem.tag in TOKEN_TAGS and not _token_text(elem) and bool("".join(elem.itertext()))
 
 
+def _leads_with_space(elem: ET.Element) -> bool:
+    """A token whose text starts with a space the writer typed (`\\text{ K}`, `<mtext> K</mtext>`,
+    a no-break space): the space is before it, as a token of a space alone is."""
+    if elem.tag not in TOKEN_TAGS:
+        return False
+    text = "".join(elem.itertext()).translate(ZERO_WIDTH)
+    return text[:1].isspace() and bool(text.strip())
+
+
 def _mark_spaced(node: ET.Element) -> None:
     while node.tag == "mrow" and len(node) and not node.attrib:
         node = node[-1]
@@ -353,7 +362,9 @@ def _normalize_node(
     children: list[ET.Element] = []
     for child in elem:
         kept = _normalize_node(child, inherited_variant, for_speech)
-        if for_speech and children and kept is not None and _is_space(child):
+        if for_speech and children and kept is not None and (
+            _is_space(child) or _leads_with_space(child)
+        ):
             _mark_spaced(children[-1])
         if kept is not None:
             children.append(kept)
