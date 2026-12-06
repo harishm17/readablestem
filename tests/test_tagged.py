@@ -6,6 +6,7 @@ auto-generated one, none)."""
 
 from __future__ import annotations
 
+import random
 import re
 from pathlib import Path
 
@@ -14,7 +15,7 @@ import pytest
 
 from readablestem.core.types import Kind, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import figure_step, tagged
+from readablestem.pipeline import figure_step, source_facts, tagged
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
@@ -355,6 +356,112 @@ def test_text_after_text_that_also_clips_is_in_its_own_element():
     texts = {g.standard: _text(statement, g) for g in statement.groups if g.chars}
     assert (texts["H1"], texts["H2"]) == ("BBBB", "DDDD")
     assert set(texts["P"]) == {"A"}  # the text layer reads the clipping text again: still the P's
+
+
+def _book(pages: int = 6, *, tagged_from: int = 0, weight: int = 0) -> bytes:
+    """A tagged book: each page a heading "Chapter n", a Figure with alt text "Figure n" and a
+    paragraph holding a link to the next page (an object reference in the tree), all in one
+    structure tree whose number tree sits in the root. Pages before `tagged_from` are
+    plain text, outside the tree. Each page carries `weight` bytes that no one draws."""
+    rng = random.Random(7)
+    doc = pymupdf.open()
+    fonts = []
+    for _ in range(pages):
+        page = doc.new_page()
+        page.insert_text((72, 100), "x")
+        fonts.append(next(iter(page.get_fonts()))[4])
+        if weight:
+            pad = doc.get_new_xref()
+            doc.update_object(pad, "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] >>")
+            doc.update_stream(pad, rng.randbytes(weight))
+            doc.xref_set_key(page.xref, "Pad", f"{pad} 0 R")
+    for n in range(tagged_from, pages):
+        doc[n].insert_link(
+            {
+                "kind": pymupdf.LINK_GOTO,
+                "from": pymupdf.Rect(72, 495, 120, 510),
+                "page": min(n + 1, pages - 1),
+                "to": pymupdf.Point(72, 72),
+            }
+        )
+    root, top = doc.get_new_xref(), doc.get_new_xref()
+    nums = []
+    kids = []
+    for n in range(pages):
+        page, font = doc[n], fonts[n]
+        if n < tagged_from:
+            doc.update_stream(
+                page.get_contents()[0], f"BT /{font} 11 Tf 72 700 Td (Chapter {n}) Tj ET".encode()
+            )
+            continue
+        content = (
+            f"/H1 << /MCID 0 >> BDC BT /{font} 18 Tf 72 700 Td (Chapter {n}) Tj ET EMC\n"
+            "/Figure << /MCID 1 >> BDC 0 g 100 600 20 0.6 re f EMC\n"
+            f"/P << /MCID 2 >> BDC BT /{font} 11 Tf 72 500 Td (Body {n}) Tj ET EMC\n"
+        )
+        doc.update_stream(page.get_contents()[0], content.encode())
+        annotation = doc.page_annot_xrefs(n)[0][0]
+        made = []
+        for kind, alt, kid in (
+            ("H1", "", "0"),
+            ("Figure", f"/Alt (Figure {n})", "1"),
+            ("P", "", f"[2 << /Type /OBJR /Pg {page.xref} 0 R /Obj {annotation} 0 R >>]"),
+        ):
+            element = doc.get_new_xref()
+            doc.update_object(
+                element,
+                f"<< /Type /StructElem /S /{kind} /P {top} 0 R /Pg {page.xref} 0 R /K {kid} "
+                f"{alt} >>",
+            )
+            made.append(element)
+        kids += made
+        doc.xref_set_key(page.xref, "StructParents", str(2 * n))
+        doc.xref_set_key(annotation, "StructParent", str(2 * n + 1))
+        # the page's entry is an object of its own; the annotation's is its element
+        array = doc.get_new_xref()
+        doc.update_object(array, f"[{' '.join(f'{e} 0 R' for e in made)}]")
+        nums.append(f"{2 * n} {array} 0 R {2 * n + 1} {made[2]} 0 R")
+    refs = " ".join(f"{e} 0 R" for e in kids)
+    doc.update_object(top, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{refs}] >>")
+    # the number tree is written into the root itself, as some producers do
+    doc.update_object(
+        root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree << /Nums [{' '.join(nums)}] >> >>"
+    )
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    doc.xref_set_key(doc.pdf_catalog(), "Lang", "(en)")
+    doc.set_toc([[1, f"Chapter {n}", n + 1] for n in range(tagged_from, pages)])
+    return doc.tobytes()
+
+
+def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
+    book = _book(8, weight=60_000)
+    part = pdf_probe.extract(book, [4, 5])
+    found = tagged.read(part, [0, 1])
+    assert [(h.page, h.text) for h in found.headings] == [(0, "Chapter 4"), (1, "Chapter 5")]
+    assert [(f.page, f.alt) for f in found.figures] == [(0, "Figure 4"), (1, "Figure 5")]
+    parts = pymupdf.open(stream=part)
+    assert [stated.read_page(parts[i]).level for i in (0, 1)] == [stated.TREE, stated.TREE]
+    # the tree names only the part's pages, so the other pages are not kept alive by it
+    assert len(part) < 2.5 * 60_000
+    # its outline is the book's entries that land on it, and a link to a page it does not hold
+    # is gone, so it cannot keep that page
+    assert parts.get_toc() == [[1, "Chapter 4", 1], [1, "Chapter 5", 2]]
+    assert [link["page"] for link in parts[0].get_links()] == [1]
+    assert parts[1].get_links() == []
+    facts = source_facts.measure(part, pages=[0, 1], elements=[], fixes=[])
+    assert (facts.tagged, facts.has_lang) == (True, True)
+
+
+def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
+    # Pages 0 to 3 are outside the tree: a part of them has no tags to keep, and /MarkInfo
+    # says "tagged" only when the part's own tree resolves.
+    book = _book(8, tagged_from=4)
+    plain = pdf_probe.extract(book, [1, 2])
+    assert not tagged.read(plain, [0, 1])
+    assert source_facts.measure(plain, pages=[0, 1], elements=[], fixes=[]).tagged is False
+    both = pdf_probe.extract(book, [3, 4])  # one plain page, one in the tree
+    assert [f.alt for f in tagged.read(both, [0, 1]).figures] == ["Figure 4"]
 
 
 # ----------------------------------------------------------------- the figure step

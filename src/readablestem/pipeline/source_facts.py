@@ -49,6 +49,7 @@ from readablestem.core.types import (
     SourceFacts,
 )
 from readablestem.pipeline import font_codes, layout, page_type, text_pass
+from readablestem.pipeline.layout import stated
 from readablestem.pipeline.notices import CUT_OFF, REPAIRED
 
 log = logging.getLogger(__name__)
@@ -72,10 +73,6 @@ _PRIMES = frozenset("′″‴'")
 _MAX_MATHML_CHARS = 200_000
 # Bold faces as layout recognises them: font flags bit 4, or the font's name.
 _BOLD_FLAG = 16
-# Walking every object of a hostile file is bounded: past this many, alt text is
-# reported as unknown rather than counted.
-_MAX_OBJECTS = 250_000
-_ROLE = re.compile(r"/([A-Za-z0-9_.#-]{1,64})\s*/Figure\b")
 
 
 # --------------------------------------------------------------------------- equations
@@ -204,36 +201,15 @@ def _has_title(doc) -> bool:
     return layout._meaningful_title((doc.metadata or {}).get("title")) is not None
 
 
-def _figure_roles(doc) -> set[str]:
-    """Structure types that mean a figure: /Figure and any role mapped to it."""
-    roles = {"Figure"}
-    kind, value = _key(doc, doc.pdf_catalog(), "StructTreeRoot/RoleMap")
-    if kind == "dict":
-        roles.update(_ROLE.findall(value))
-    elif kind == "xref":
-        with contextlib.suppress(Exception):
-            xref = int(value.split()[0])
-            roles.update(_ROLE.findall(doc.xref_object(xref, compressed=True)))
-    return roles
-
-
-def _figures_with_alt(doc) -> int | None:
-    """Structure elements of a figure type with alt text, or None when the file has too
-    many objects to look at. Every object is looked at once (no tree walk, so a cycle in
-    a hostile structure tree cannot loop)."""
-    count = doc.xref_length()
-    if count > _MAX_OBJECTS:
-        return None
-    roles = _figure_roles(doc)
-    found = 0
-    for xref in range(1, count):
-        kind, value = _key(doc, xref, "S")
-        if kind != "name" or value.lstrip("/") not in roles:
-            continue
-        alt_kind, alt = _key(doc, xref, "Alt")
-        if alt_kind == "string" and alt.strip():
-            found += 1
-    return found
+def _figures_with_alt(doc, pages: list[int]) -> int:
+    """`Figure` elements with alt text on the analysed `pages`, as the structure tree states
+    them (`layout.stated`: the reader that also gives the conversion its figure alt text). A
+    file's other pages say nothing about this job's pictures."""
+    count = 0
+    for number in pages:
+        if 0 <= number < doc.page_count:
+            count += sum(1 for figure in stated.figures(doc[number]) if figure.alt.strip())
+    return count
 
 
 def _pictures(page) -> int:
@@ -327,8 +303,7 @@ def _from_pdf(
                 log.warning("source facts: a page could not be read: %s", type(exc).__name__)
         update |= {"images": images, "links": links, "bold_maths_letters": bold}
         if tagged:
-            with_alt = _figures_with_alt(doc)
-            update["images_with_alt"] = None if with_alt is None else min(with_alt, images)
+            update["images_with_alt"] = min(_figures_with_alt(doc, pages), images)
         return facts.model_copy(update=update)
     except Exception as exc:
         log.warning("source facts: the PDF could not be read: %s", type(exc).__name__)

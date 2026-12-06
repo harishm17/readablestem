@@ -52,8 +52,11 @@ The review screen uses the same child, with the same memory cap, for two more th
   are saved at `SHRINK_TO_DPI` first (`Document.rewrite_images`), which is what makes a part
   of a heavy file small enough to convert. A page's own label ("iv", "12") is kept on its
   page of the part, so the output's page markers can say it. Unused objects of the pages
-  left out are dropped, so the part is smaller than the file in proportion. On any failure
-  it writes nothing and exits with status 2.
+  left out are dropped, so the part is smaller than the file in proportion. A tagged file's
+  structure tree is cut to the part's pages (`tagged_cut`); a part whose tree cannot be cut
+  right has none and does not say it is tagged. The bookmarks and named destinations that
+  land on the part's pages are kept, and the links to pages it does not hold are removed. On
+  any failure it writes nothing and exits with status 2.
 - `python -m readablestem.web.pdf_probe outline` prints {"ok": true, "starts": [P, ...]}: the
   0-based pages where the PDF's top-level bookmarks point (chapter starts), for suggesting
   where to cut a large file in parts.
@@ -70,12 +73,16 @@ exits after one answer.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import unicodedata
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from readablestem.core import content_budget
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
+from readablestem.web import tagged_cut
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     import pymupdf
@@ -488,11 +495,14 @@ SHRINK_QUALITY = 80
 
 
 def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
-    """The catalog keys the conversion reads and `Document.select` drops: `/MarkInfo` (without
-    its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`) and
-    `/Lang` (the part's language). The rest `select` drops (`/Metadata`, `/ViewerPreferences`,
-    `/AcroForm`, `/Names`) is not read from a part, or is the document-wide embedded files that
-    the part is cut to leave behind."""
+    """What the source says that a tagged part keeps: `/MarkInfo` (without its `/Marked true`
+    the part's structure tree is not read, `pipeline.tagged.read`) and `/Lang` (the language the
+    tags are read in). `Document.select` drops both, and `/Outlines`, `/Names`, `/AcroForm`,
+    `/ViewerPreferences` and `/Metadata` with them. The outline and the named destinations are
+    cut to the part's pages and put back (`_kept_outline`, `_kept_names`); a form's fields are
+    the widgets on the page, which `select` leaves; the rest is not read from a part. They are
+    restored by `_restore_catalog_keys`, and only on a part whose structure tree resolves
+    (`tagged_cut.TreeCut.attach`): a part with no tree does not say it is tagged."""
     import pymupdf
 
     catalog = doc.pdf_catalog()
@@ -517,8 +527,77 @@ def _restore_catalog_keys(doc: pymupdf.Document, keys: dict[str, str]) -> None:
         doc.xref_set_key(catalog, key, value)
 
 
+MAX_KEPT_NAMES = 100_000  # named destinations written to a part
+
+
+def _kept_outline(doc: pymupdf.Document, pages: list[int]) -> list[list[Any]]:
+    """The outline entries that land on `pages`, with their pages as numbers in the part (1-based)
+    and their levels made valid again where an entry above them was dropped. The conversion reads
+    them as heading evidence (`pipeline.outline`)."""
+    index = {p: i for i, p in enumerate(pages)}
+    kept: list[list[Any]] = []
+    previous = 0
+    try:
+        for entry in doc.get_toc(simple=True):
+            level, title, target = int(entry[0]), str(entry[1]), int(entry[2]) - 1
+            if target in index:
+                level = max(1, min(level, previous + 1))
+                kept.append([level, title, index[target] + 1])
+                previous = level
+    except Exception as exc:  # a broken outline is one the part does not have
+        log.warning("pdf_probe: the outline could not be read: %s", type(exc).__name__)
+        return []
+    return kept
+
+
+def _kept_names(doc: pymupdf.Document, pages: list[int]) -> list[tuple[str, int, float, float]]:
+    """The named destinations (name, page of the part, x, y) that land on `pages`: the footnote
+    anchors `pipeline.named_links` reads. Only plain ASCII names are kept (a name tree is sorted
+    by the bytes of its keys)."""
+    index = {p: i for i, p in enumerate(pages)}
+    found: list[tuple[str, int, float, float]] = []
+    try:
+        for name, dest in doc.resolve_names().items():
+            page, to = dest.get("page"), dest.get("to")
+            if page in index and to is not None and name.isascii():
+                found.append((name, index[page], float(to[0]), float(to[1])))
+    except Exception as exc:  # a broken name tree: no names
+        log.warning("pdf_probe: the named destinations could not be read: %s", type(exc).__name__)
+        return []
+    return sorted(found)[:MAX_KEPT_NAMES]
+
+
+def _write_names(doc: pymupdf.Document, names: list[tuple[str, int, float, float]]) -> None:
+    import pymupdf
+
+    if not names:
+        return
+    entries = " ".join(
+        f"{pymupdf.get_pdf_str(name)} [{doc.page_xref(page)} 0 R /XYZ {x:.3f} {y:.3f} 0]"
+        for name, page, x, y in names
+    )
+    doc.xref_set_key(doc.pdf_catalog(), "Names", f"<< /Dests << /Names [{entries}] >> >>")
+
+
+def _drop_outside_links(doc: pymupdf.Document, pages: list[int]) -> None:
+    """Delete, on the pages kept, the links whose destination page the part does not hold: they
+    would keep that page, and what it holds, in the part."""
+    import pymupdf
+
+    keep = set(pages)
+    for number in pages:
+        page = doc[number]
+        for link in page.get_links():
+            target = link.get("page", -1)
+            if link.get("kind") == pymupdf.LINK_GOTO and target >= 0 and target not in keep:
+                page.delete_link(link)
+
+
 def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
-    """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected."""
+    """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected.
+    The part is a small PDF of its pages: its structure tree is cut to them (`tagged_cut`) or,
+    when that cannot be done right, left out and the part not marked as tagged; its outline and
+    named destinations are the source's that land on them; the links to other pages are gone."""
     doc = _open(data)
     try:
         if not pages or len(set(pages)) != len(pages):
@@ -527,8 +606,16 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
             raise ProbeRejected("no_such_page")
         labels = [doc[p].get_label() for p in pages]  # `select` drops them
         kept = _catalog_keys(doc)  # so does it drop the catalog keys the conversion reads
+        outline = _kept_outline(doc, pages)
+        names = _kept_names(doc, pages)
+        _drop_outside_links(doc, pages)
+        cut = tagged_cut.prune(doc, pages)  # before `select`: it would work on the whole tree
         doc.select(pages)
-        _restore_catalog_keys(doc, kept)
+        if cut is not None and cut.attach(doc):
+            _restore_catalog_keys(doc, kept)
+        if outline:
+            doc.set_toc(outline)
+        _write_names(doc, names)
         if any(labels):  # keep the printed page numbers: the part is read as pages of the file
             doc.set_page_labels(
                 [

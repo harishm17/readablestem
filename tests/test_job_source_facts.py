@@ -18,7 +18,6 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
-from readablestem.pipeline import source_facts
 from readablestem.pipeline.source_facts import flattened_parts, measure, structure_parts
 from test_layout_analyze import font_page
 
@@ -31,24 +30,56 @@ def png(width: int = 60, height: int = 40) -> bytes:
     return pixmap.tobytes("png")
 
 
-def tagged_pdf(*, alts: list[str | None], role_map: bool = False) -> bytes:
-    """Two pictures; a structure tree with one figure element per entry of `alts` (None:
-    no /Alt). With `role_map`, the second element uses a custom type mapped to Figure."""
+def tagged_pdf(*, alts: list[str | None], role_map: bool = False, later: list[str] = ()) -> bytes:
+    """A page of two pictures, each painted inside a marked-content sequence, and a structure
+    tree with one figure element per entry of `alts` (None: no /Alt). With `role_map`, the
+    second element uses a custom type mapped to Figure. `later` adds a second page whose
+    pictures carry those alt texts."""
     doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 72), "Tagged")
-    page.insert_image(pymupdf.Rect(72, 100, 272, 200), stream=png())
-    page.insert_image(pymupdf.Rect(72, 220, 272, 320), stream=png())
-    kids = []
-    for i, alt in enumerate(alts):
+    elements: list[tuple[int, int, str | None, bool]] = []  # page, mcid, alt, custom type
+    for number, texts in enumerate([alts, list(later)]):
+        if number and not texts:
+            break
+        page = doc.new_page()
+        page.insert_text((72, 72), "Tagged")
+        for i in range(len(texts)):
+            top = 100 + 120 * i
+            page.insert_image(pymupdf.Rect(72, top, 272, top + 100), stream=png())
+        font = next(iter(page.get_fonts()))[4]
+        names = [image[7] for image in page.get_images()]
+        stream = f"/P << /MCID 0 >> BDC BT /{font} 11 Tf 72 720 Td (Tagged) Tj ET EMC\n"
+        for i, (name, alt) in enumerate(zip(names, texts, strict=True)):
+            top = 500 - 120 * i
+            draw = f"q 200 0 0 100 72 {top} cm /{name} Do Q"
+            stream += f"/Figure << /MCID {i + 1} >> BDC {draw} EMC\n"
+            elements.append((number, i + 1, alt, role_map and number == 0 and i == 1))
+        first, *rest = page.get_contents()
+        doc.update_stream(first, stream.encode())
+        for extra in rest:
+            doc.update_stream(extra, b"")
+    root, top, parents = (doc.get_new_xref() for _ in range(3))
+    made: dict[int, list[int]] = {}
+    for number, mcid, alt, custom in elements:
         xref = doc.get_new_xref()
-        kind = "/Diagram" if role_map and i == 1 else "/Figure"
         alt_entry = f" /Alt ({alt})" if alt is not None else ""
-        doc.update_object(xref, f"<< /Type /StructElem /S {kind}{alt_entry} >>")
-        kids.append(f"{xref} 0 R")
-    root = doc.get_new_xref()
+        doc.update_object(
+            xref,
+            f"<< /Type /StructElem /S {'/Diagram' if custom else '/Figure'}{alt_entry} "
+            f"/P {top} 0 R /Pg {doc[number].xref} 0 R /K {mcid} >>",
+        )
+        made.setdefault(number, []).append(xref)
+    kids = " ".join(f"{x} 0 R" for xs in made.values() for x in xs)
+    doc.update_object(top, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{kids}] >>")
+    nums = " ".join(
+        f"{n} [null {' '.join(f'{x} 0 R' for x in xs)}]" for n, xs in sorted(made.items())
+    )
+    doc.update_object(parents, f"<< /Nums [{nums}] >>")
     roles = " /RoleMap << /Diagram /Figure >>" if role_map else ""
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K [{' '.join(kids)}]{roles} >>")
+    doc.update_object(
+        root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R{roles} >>"
+    )
+    for number in made:
+        doc.xref_set_key(doc[number].xref, "StructParents", str(number))
     catalog = doc.pdf_catalog()
     doc.xref_set_key(catalog, "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(catalog, "MarkInfo", "<< /Marked true >>")
@@ -135,7 +166,14 @@ def test_a_bold_symbol_font_code_is_not_a_bold_plain_letter(font, lost):
     assert facts.bold_maths_letters == lost
 
 
-def test_too_many_objects_leave_alt_text_unknown(monkeypatch):
-    monkeypatch.setattr(source_facts, "_MAX_OBJECTS", 3)
-    facts = measure(tagged_pdf(alts=["A cart"]), pages=[0], elements=[], fixes=[])
-    assert facts.tagged is True and facts.images_with_alt is None
+def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
+    # Page 1 has a figure with alt text too: a job that analysed page 0 alone does not claim it.
+    data = tagged_pdf(alts=["A cart", "A graph"], role_map=True, later=["Another cart"])
+    one = measure(data, pages=[0], elements=[], fixes=[])
+    assert (one.tagged, one.images, one.images_with_alt) == (True, 2, 2)
+    both = measure(data, pages=[0, 1], elements=[], fixes=[])
+    assert (both.images, both.images_with_alt) == (3, 3)
+    bare = measure(
+        tagged_pdf(alts=[None, "A graph"], later=["Another cart"]), pages=[0], elements=[], fixes=[]
+    )
+    assert bare.images_with_alt == 1
