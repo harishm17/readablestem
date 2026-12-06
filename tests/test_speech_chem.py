@@ -80,6 +80,12 @@ def say(latex: str) -> str:
             "cap K equals the fraction the concentration of A the concentration of B over"
             " the concentration of C end fraction",
         ),
+        # a charged species is a species too: every bracket of the expression reads alike
+        (
+            r"K_a=\frac{[\mathrm{H}^+][\mathrm{A}^-]}{[\mathrm{HA}]}",
+            "cap K sub a equals the fraction the concentration of H plus the concentration of A"
+            " minus over the concentration of H A end fraction",
+        ),
         # nuclides keep their reading
         (r"\ce{^{14}_{6}C}", "carbon 14, atomic number 6"),
         (

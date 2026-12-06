@@ -269,31 +269,48 @@ def _tight_coefficient(kids: list[ET.Element], i: int) -> bool:
     )
 
 
+def _bracket_species(inner: ET.Element) -> tuple[ET.Element, bool] | None:
+    """What a bracket round `inner` holds when it is an upright thing a concentration can be
+    taken of: the token or row of upright letters to mark, and whether it is evidence of a
+    species by itself (an element symbol, a charge, a count). A letter, a formula or a charged
+    letter (`[\\mathrm{A}^-]`) is one; a variable is not."""
+    while inner.tag == "mrow" and len(inner) == 1:
+        inner = inner[0]
+    base, evidence = inner, False
+    if inner.tag in _SCRIPTS and len(inner):
+        base = inner[0]
+        while base.tag == "mrow" and len(base) == 1:
+            base = base[0]
+        evidence = _script_is_charge(inner) or (
+            inner.tag in {"msub", "msubsup"} and (_is_count(inner[1]) or _species_base(inner[1]))
+        )
+    upright = base.tag == "mi" and (base.get("mathvariant") == "normal" or len(_text(base)) > 1)
+    if upright or (base.tag == "mrow" and len(base) and all(_upright_letter(k) for k in base)):
+        return base, evidence or _species_base(inner)
+    return None
+
+
 def mark_concentrations(root: ET.Element) -> None:
     """Decide "the concentration of" once for the expression: when any `[ x ]` holds a species
-    every bracketed upright letter or formula in it is a concentration (`[A][B]/[C]` with B
-    and C elements), otherwise none is. Marked with `CONCENTRATION`, which `is_element` honours."""
-    held: list[ET.Element] = []
+    (an element or a formula, or a letter with a charge or a count: `[\\mathrm{H}^+]`,
+    `[\\mathrm{A}^-]`) every bracketed upright letter, formula or charged species in it is a
+    concentration (`[A][B]/[C]`, `[HA]`), otherwise none is. Marked with `CONCENTRATION`, which
+    `is_element` honours."""
+    held: list[tuple[ET.Element, bool]] = []
     for parent in root.iter():
         kids = list(parent)
         for i in range(len(kids) - 2):
-            if not (
+            if (
                 kids[i].tag == "mo"
                 and _text(kids[i]) == "["
                 and _is_closing(kids[i + 2])
                 and _text(kids[i + 2]) == "]"
             ):
-                continue
-            inner = kids[i + 1]
-            while inner.tag == "mrow" and len(inner) == 1:
-                inner = inner[0]
-            upright = inner.tag == "mi" and (
-                inner.get("mathvariant") == "normal" or len(_text(inner)) > 1
-            )
-            if upright or (inner.tag == "mrow" and all(_upright_letter(k) for k in inner)):
-                held.append(inner)
-    if any(_species_base(node) for node in held):
-        for node in held:
+                found = _bracket_species(kids[i + 1])
+                if found is not None:
+                    held.append(found)
+    if any(evidence for _, evidence in held):
+        for node, _ in held:
             node.set(CONCENTRATION, "true")
 
 
