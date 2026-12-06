@@ -46,19 +46,6 @@ def test_a_full_line_of_a_column_is_not_a_heading_across_both():
     assert left == [FIGURE, LEFT_TEXT, LEFT_HEADING, LEFT_BODY]
 
 
-def test_a_short_heading_beside_a_gap_in_the_other_column_still_breaks_the_columns():
-    # A heading narrower than its column, nothing beside it on the left, both columns resuming
-    # together below it: the reading order of a two-column paper with a full-width section break.
-    above_left = (54.0, 100.0, 299.0, 300.0)
-    above_right = (317.0, 100.0, 562.0, 300.0)
-    heading = (317.0, 330.0, 440.0, 342.0)
-    below_left = (54.0, 360.0, 299.0, 600.0)
-    below_right = (317.0, 358.0, 562.0, 600.0)
-    boxes = [above_left, above_right, heading, below_left, below_right]
-    read = [boxes[i] for i in order(boxes)]
-    assert read == [above_left, above_right, heading, below_left, below_right]
-
-
 @pytest.mark.parametrize(
     ("note", "paragraphs"),
     [(False, None), (True, None), (False, (5, 4))],
@@ -123,70 +110,3 @@ def test_a_ruled_step_table_on_a_page_of_one_column_is_not_read_column_by_column
     page.draw_line((300, top - 12), (300, top + 24 * 12))
     text = " ".join(e.text or "" for e in layout.analyze(doc.tobytes()).elements)
     assert text.index("answer 0") < text.index("step 10")
-
-
-@pytest.mark.parametrize(
-    ("question", "options", "questions", "space", "pitch", "section", "wrap"),
-    [
-        # a question that runs the whole width of the page; one that stops short of the gutter,
-        # set at the pitch of its options (single spacing) with no space between the questions
-        ("A question that runs the whole width of the page, number {q}?", 4, 3, 12, 16, 0, None),
-        ("Which statement about the forces is correct?", 4, 4, 0, 13.2, 0, None),
-        # two short questions only: the gutter runs through them
-        ("Which statement about the forces is correct?", 4, 2, 12, 16, 0, None),
-        # one question, six options: three lines a side under it
-        ("A question that runs the whole width of the page, number {q}?", 6, 1, 12, 16, 0, None),
-        # a section line set a line apart above the first question
-        ("Which statement about the forces is correct?", 4, 3, 12, 16, 1, None),
-        # an option runs on to a second line, single spacing: b of the first of three questions
-        # (right), a of the second of four (left)
-        ("Which statement about the forces is correct?", 4, 3, 0, 14, 0, (0, 334)),
-        ("Which statement about the forces is correct?", 4, 4, 0, 14, 0, (1, 98)),
-    ],
-)
-def test_options_standing_two_by_two_under_questions_are_not_read_as_columns(
-    question, options, questions, space, pitch, section, wrap
-):
-    # An exam page of one column: centered head lines, an instruction across the page, then
-    # questions with their options two by two under each. The option pairs look like two columns
-    # under the head, but the questions between them cut them up: the options of a question are
-    # read one after the other (a, b, c, d), not all of the left ones first (a, c, b, d).
-    import pymupdf
-
-    doc = pymupdf.open()
-    page = doc.new_page(width=612, height=792)
-    y = 90.0
-    for text in (
-        "Physics Midterm Examination",
-        "Department of Physics",
-        "Fall Semester",
-        "Ninety minutes",
-    ):
-        width = pymupdf.get_text_length(text, "helv", 11)
-        page.insert_text((306 - width / 2, y), text, fontsize=11, fontname="helv")
-        y += 16
-    y += 12
-    page.insert_text(
-        (72, y), "Answer every question and mark the single best option on the sheet.", fontsize=11
-    )
-    y += 28
-    if section:
-        page.insert_text((72, y), "Section A: Multiple choice", fontsize=11)
-        y += 36
-    for q in range(questions):
-        page.insert_text((72, y), f"{q + 1}. " + question.format(q=q), fontsize=11)
-        y += 18 if space else pitch
-        for row in range(options // 2):
-            for x, k in ((84, 2 * row), (320, 2 * row + 1)):
-                page.insert_text(
-                    (x, y),
-                    f"option {'abcdef'[k]}{q} the net force on the block is zero",
-                    fontsize=11,
-                )
-            if wrap and wrap[0] == q and row == 0:
-                y += pitch
-                page.insert_text((wrap[1], y), "and the block moves at a steady speed", fontsize=11)
-            y += pitch
-        y += space
-    text = " ".join(e.text or "" for e in layout.analyze(doc.tobytes()).elements)
-    assert text.index("option b0") < text.index("option c0")

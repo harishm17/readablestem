@@ -25,7 +25,7 @@ def _makefile_tag() -> str:
 
 
 def test_ci_replays_at_the_makefile_tag() -> None:
-    ci = _read(".github/workflows/ci.yml")
+    ci = _read(".github/workflows/proof.yml")
     refs = re.findall(r"^\s*ref:\s*(\S+)\s*$", ci, re.MULTILINE)
     assert _makefile_tag() in refs
     # Every tag-shaped name in the workflow is that tag: no stale second one.

@@ -80,15 +80,6 @@ def test_four_lines_with_only_the_first_returned_are_one_unaccounted_region():
     assert region.share > 0.6
 
 
-def test_a_running_header_and_a_page_number_are_not_content():
-    def extra(draw: ImageDraw.ImageDraw) -> None:
-        writing(draw, 40, 200, 900)  # running header, top strip
-        writing(draw, H - 90, 700, 1000)  # page number, bottom strip
-
-    image = page(LINES, extra=extra)
-    assert om.find(mask_of(image), [units(y) for y in LINES]) == []
-
-
 # ----------------------------------------------------------------------- inside build()
 
 

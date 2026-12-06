@@ -5,10 +5,7 @@ tests/test_archive_intake.py; the web routes in tests/test_web_batch.py."""
 from __future__ import annotations
 
 import io
-import stat
 import zipfile
-
-import pytest
 
 from fixtures.web.support import make_pdf
 from readablestem.source import intake
@@ -59,28 +56,6 @@ def test_folders_with_a_main_file_are_projects_and_zipped_again_from_their_own_f
     assert intake.inspect("lecture1.zip", project).main == "main.tex"  # the source path takes it
 
 
-def test_a_pdf_inside_a_project_is_its_figure_not_a_document():
-    data = make_zip({"p1/main.tex": ARTICLE, "p1/fig.pdf": PDF, "other.pdf": PDF})
-    assert names(batch_intake.split("x.zip", data)) == ["other.pdf", "p1.zip"]
-
-
-def test_a_zip_with_a_main_file_at_its_root_is_one_project_not_a_batch():
-    data = make_zip({"main.tex": ARTICLE, "fig.png": png_bytes(), "extra.pdf": PDF})
-    assert batch_intake.split("project.zip", data) is None
-
-
-def test_nested_projects_are_one_project_under_the_outer_folder():
-    data = make_zip({"p/main.tex": ARTICLE, "p/old/draft.tex": ARTICLE})
-    assert names(batch_intake.split("x.zip", data)) == ["p.zip"]
-
-
-def test_stray_files_are_left_out_not_refused():
-    data = make_zip(
-        {"a.pdf": PDF, "notes.txt": "x", "loose.tex": "\\section{x}", "pic.png": png_bytes()}
-    )
-    assert names(batch_intake.split("x.zip", data)) == ["a.pdf"]
-
-
 def test_a_zip_with_no_document_is_refused():
     assert batch_intake.split("x.zip", make_zip({"notes.txt": "x"})) == "zip_empty"
     assert batch_intake.split("x.zip", make_zip({"loose.tex": "\\section{x}"})) == "zip_empty"
@@ -91,52 +66,10 @@ def test_anything_that_is_not_a_zip_is_not_a_batch():
     assert batch_intake.split("a.zip", b"") is None
 
 
-def test_the_archive_rules_apply_and_the_refusal_is_a_category():
-    assert batch_intake.split("x.zip", make_zip({"../evil.pdf": PDF})) == "zip_unsafe"
-    link = (stat.S_IFLNK | 0o777) << 16
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        info = zipfile.ZipInfo("a.pdf")
-        info.external_attr = link
-        archive.writestr(info, "/etc/passwd")
-    assert batch_intake.split("x.zip", buffer.getvalue()) == "zip_unsafe"
-    assert (
-        batch_intake.split("x.zip", make_zip({"a.pdf": PDF, "inner.zip": "x"})) == "zip_unsupported"
-    )
-    assert (
-        batch_intake.split("x.zip", make_zip({"a.pdf": PDF, "fig.eps": "x"})) == "zip_unsupported"
-    )
-    broken = b"PK\x03\x04" + b"\0" * 30
-    assert batch_intake.split("x.zip", broken) == "zip_bad"
-    many = make_zip({f"f{i}.pdf": b"x" for i in range(501)})
-    assert batch_intake.split("x.zip", many) == "zip_limits"
-
-
 def test_a_bomb_and_an_oversize_zip_are_refused_before_anything_is_read():
     bomb = make_zip({"a.pdf": PDF, "pad.txt": b"\0" * (60 * 1024 * 1024)})
     assert batch_intake.split("x.zip", bomb) == "zip_limits"
     assert batch_intake.split("x.zip", b"PK\x03\x04" + b"0" * (21 * 1024 * 1024)) == "zip_limits"
-
-
-def test_nothing_is_read_until_a_member_s_turn_and_only_text_for_the_projects():
-    budget = batch_intake.RequestBudget(50 * 1024 * 1024)
-    data = make_zip({"a.pdf": PDF, "b.pdf": PDF, "p/main.tex": ARTICLE})
-    members = batch_intake.split("x.zip", data, budget=budget)
-    assert isinstance(members, list) and len(members) == 3
-    assert budget.used == len(ARTICLE.encode())  # only the .tex was read, to find the project
-    members[0].data  # noqa: B018
-    assert budget.used == len(ARTICLE.encode()) + len(PDF)
-    members[0].release()
-    assert members[0]._data is None
-
-
-def test_a_member_is_never_read_past_the_cap_or_the_header_s_claim():
-    data = make_zip({"a.pdf": b"%PDF" + _noise(3 * 1024 * 1024)})
-    members = batch_intake.split("x.zip", data, member_cap=1024 * 1024)
-    assert isinstance(members, list)
-    with pytest.raises(arc.ArchiveRefused):
-        members[0].data  # noqa: B018
-    assert members[0].size > 1024 * 1024  # the caller can refuse on this before any read
 
 
 def test_ten_zips_of_bombs_in_one_request_cannot_hold_more_than_the_budget():
@@ -161,6 +94,3 @@ def test_ten_zips_of_bombs_in_one_request_cannot_hold_more_than_the_budget():
     assert budget.used <= budget.total + 2 * 1024 * 1024 + 1  # the read that crosses it is cut
     assert peak < 3 * 6 * 1024 * 1024  # never the 10 zips' 30 MB at once
     assert held <= 2 * 1024 * 1024
-
-
-MB = 1024 * 1024

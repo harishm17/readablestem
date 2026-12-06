@@ -29,14 +29,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from readablestem.gold.openstax import Book, BookPin, Fetcher, GoldError, PageResult, fetch_gold
+from readablestem.gold.openstax import Book, BookPin, Fetcher, PageResult, fetch_gold
 
 HELDOUT_SET = "heldout"
 SHOWN_PATHS = 4  # file names listed in one problem line
-
-
-class HeldoutError(GoldError):
-    """The held-out gold on disk is not the registered one (or cannot be checked)."""
 
 
 @dataclass(frozen=True)
@@ -358,12 +354,3 @@ def verify_gold(gold_dir: Path, registration: Registration | None = None) -> lis
         elif file_sha256(path) != expected:
             problems.append(f"{name} is not the registered one (sha256 {file_sha256(path)[:12]}…)")
     return problems + _book_file_problems(gold_dir, registration)
-
-
-def require_gold(gold_dir: Path, registration: Registration | None = None) -> None:
-    """Raise `HeldoutError` unless `gold_dir` is the registered held-out gold."""
-    problems = verify_gold(gold_dir, registration)
-    if problems:
-        raise HeldoutError(
-            "this is not the pre-registered held-out gold:\n  - " + "\n  - ".join(problems)
-        )

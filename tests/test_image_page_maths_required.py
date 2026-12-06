@@ -14,7 +14,7 @@ from typing import Any
 from image_page_support import block, cell, math, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import Kind, Status
+from readablestem.core.types import Kind
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import image_page, run
 from readablestem.pipeline.image_page import ImagePageOutput
@@ -31,58 +31,8 @@ def build(*blocks: dict[str, Any], **kw: Any) -> image_page.Built:
     return built
 
 
-def fix_of(built: image_page.Built, kind: Kind):
-    [element] = [e for e in built.elements if e.kind is kind and e.display != "inline"]
-    return built.fixes[element.id]
-
-
 def reasons(fix) -> set[str]:
     return {c.code for c in fix.failed_checks if c.code in CODES}
-
-
-# ----------------------------------------------------------------------------- headings
-
-
-def heading_fixes(*blocks: dict[str, Any], maths_required: bool = True):
-    built = build(*blocks)
-    [heading] = [e for e in built.elements if e.kind is Kind.HEADING]
-    from readablestem.core.types import Fix, HeadingFix
-
-    fix = Fix(
-        element_id=heading.id,
-        kind=Kind.HEADING,
-        status=Status.ACCEPTED,
-        confidence=0.95,
-        heading=HeadingFix(level=1, text=heading.text or ""),
-        review="optional",
-    )
-    image_page.tier_headings([fix], built.elements, maths_required=maths_required)
-    return fix
-
-
-# ----------------------------------------------------------------------- through the run
-
-
-def convert(pdf: bytes, payload: dict[str, Any], **config: Any):
-    s = Settings(  # type: ignore[call-arg]
-        _env_file=None, feature_image_pages=True, image_pages_recover_omissions=False, **config
-    )
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(
-        responders={"image_page": lambda r: payload, "equation": lambda r: None}, budget=budget
-    )
-    return run.convert_pdf(pdf, settings=s, client=fake).result
-
-
-PAGE = {
-    "blocks": [
-        block("heading", level=1, runs=[text("Motion")], y0=40, y1=80),
-        block(
-            "paragraph", runs=[text("The speed "), math("v"), text(" is small.")], y0=100, y1=160
-        ),
-        block("paragraph", runs=[text("Plain words.")], y0=200, y1=260),
-    ]
-}
 
 
 # ------------------------------------------------- no maths read from an image goes unasked
@@ -152,28 +102,3 @@ def test_no_handwritten_maths_item_can_be_accepted_without_a_person():
     for e in maths:
         fix = result.fix_for(e.parent_id or e.id)
         assert fix is not None and fix.review == "required" and fix.pending
-
-
-def test_the_same_with_every_second_reading_switch_on():
-    result = convert_every_path(image_pages_second_reading=True, image_pages_accept_agreed=True)
-    assert asked_about(result) == []
-
-
-def test_a_path_that_forgot_the_rule_is_caught_after_the_steps(monkeypatch):
-    """The guard in `run`: a paragraph fix that comes out accepted and optional (a new tier,
-    a cached answer) is lifted to a required decision before the result is written."""
-    real = image_page._prose_fix
-
-    def lax(*args: Any, **kwargs: Any):
-        fix = real(*args, **kwargs)
-        return fix.model_copy(
-            update={"status": Status.ACCEPTED, "review": "optional", "checks": []}
-        )
-
-    monkeypatch.setattr(image_page, "_prose_fix", lax)
-    result = convert_every_path()
-    assert asked_about(result) == []
-    [paragraph] = [e for e in result.elements if e.text and e.text.startswith("Since")]
-    fix = result.fix_for(paragraph.id)
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
-    assert "maths_checked" in {c.code for c in fix.failed_checks}

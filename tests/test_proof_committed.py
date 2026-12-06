@@ -1,9 +1,9 @@
 """The recorded run and the report committed in this repository.
 
-The cheap half of what CI's `proof-replay` job does: the pins and the hashes of the committed
-recorded run, and what the committed PROOF.md says about it. The full replay (the pipeline
-and the scoring run again on the recorded answers) is `make proof`; it is not repeated here
-because it takes a minute or more and CI runs it.
+The cheap half of the proof replay: the pins and the hashes of the committed recorded run,
+and what the committed PROOF.md says about it, on every change. The full replay (the pipeline
+and the scoring run again on the recorded answers, at the tag) is `make proof`, run by
+proof.yml's `replay` job weekly and by hand.
 """
 
 from __future__ import annotations

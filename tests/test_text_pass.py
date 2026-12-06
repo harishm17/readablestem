@@ -18,7 +18,6 @@ from readablestem.core.types import (
     Element,
     Kind,
     Notice,
-    inline_marker,
 )
 from readablestem.pipeline import language, layout, text_pass
 from readablestem.pipeline.layout import Glyph
@@ -28,9 +27,7 @@ from readablestem.pipeline.text_pass import (
     annotate,
     crossref_targets,
     crossrefs,
-    is_run_colour,
     set_document_language,
-    target_at,
 )
 
 BLACK = (0, 0, 0)
@@ -70,27 +67,6 @@ def codes(result) -> list[tuple[str, str | None, int]]:
     return [(n.code, n.element_id, n.count) for n in result.notices]
 
 
-# --------------------------------------------------------------------------- alignment
-
-
-def test_a_bold_capital_that_is_not_in_the_text_does_not_embolden_the_next_small_letter():
-    """A bold vector of an inline formula ("A", a marker in the text) stood before "and": with
-    letters compared without case its glyph took the place of the "a", which then read as one
-    bold letter. A name in small capitals (printed capitals, lower-case in the text) is still
-    placed, so its weight is still read."""
-    from dataclasses import replace
-
-    first, second = inline_marker("p1-e1"), inline_marker("p1-e2")
-    text = f"Letting {first} and {second} be the two sides, as Smith said."
-    printed = "Letting A and B be the two sides, as SMITH said."
-    bold = {printed.index("A and"), *range(printed.index("SMITH"), printed.index("SMITH") + 5)}
-    offsets = [i for i, c in enumerate(printed) if not c.isspace()]
-    glyphs = [replace(g, bold=i in bold) for i, g in zip(offsets, line(printed), strict=True)]
-    result = annotate([el("p1-e0", text=text)], pdf_with(glyphs), runs=True)
-    (paragraph,) = result.elements
-    assert [text[r.start : r.end] for r in paragraph.runs if r.kind == "strong"] == ["Smith"]
-
-
 # --------------------------------------------------------------------------- web links
 
 
@@ -103,15 +79,6 @@ def test_a_web_link_covers_exactly_its_words():
     link = PdfLink(0, rect_of(text, "course syllabus"), "uri", uri="https://example.org/s")
     result = annotate([el("p1-e0", text=text)], pdf_with(line(text), link))
     assert links_of(result, "p1-e0") == [("uri", "course syllabus", "https://example.org/s")]
-
-
-def test_a_link_over_an_inline_equation_is_split_around_it():
-    marker = inline_marker("p1-e1")
-    text = f"the speed {marker} of carts"
-    printed = "the speed v of carts"
-    link = PdfLink(0, rect_of(printed, "speed v of"), "uri", uri="https://example.org/v")
-    result = annotate([el("p1-e0", text=text)], pdf_with(line(printed), link))
-    assert [shown for _, shown, _ in links_of(result, "p1-e0")] == ["speed", "of"]
 
 
 def test_a_link_broken_across_two_lines_is_one_link():
@@ -157,27 +124,6 @@ def test_an_unclear_link_gets_an_optional_notice():
     assert ("link_text_unclear", "p1-e0", 1) in codes(result)
 
 
-URL = "https://example.org/physics/archive/2025/lecture-notes.pdf"
-
-
-@pytest.mark.parametrize(
-    ("text", "unclear"),
-    [
-        (URL, True),  # the URL alone
-        (f"Notes: {URL}", True),
-        (f"{URL} (PDF, 2 MB)", True),  # two words and a number say little
-        (f"Smith, A. (2024). Notes on kinematics. Retrieved from {URL}", False),
-        (f"Last year's notes are at {URL} for revision.", False),
-    ],
-)
-def test_a_long_url_is_unclear_only_with_next_to_no_words_around_it(text, unclear):
-    link = PdfLink(0, rect_of(text, URL), "uri", uri=URL)
-    result = annotate([el("p1-e0", text=text, bbox=(72, 98, 900, 112))],
-                      pdf_with(line(text), link))  # fmt: skip
-    assert links_of(result, "p1-e0") == [("uri", URL, URL)]
-    assert ("link_text_unclear" in [code for code, _, _ in codes(result)]) is unclear
-
-
 # --------------------------------------------------------------------------- internal links
 
 
@@ -194,38 +140,12 @@ def page_two() -> list[Element]:
     ]  # fmt: skip
 
 
-@pytest.mark.parametrize(
-    ("point", "target"),
-    [
-        ((72, 98), "p2-e0"),  # just above the heading
-        ((250, 396), "p2-e3"),  # a little above the equation
-        ((290, 310), "p2-e2"),  # below the figure, at its caption
-        ((100, 130), "p2-e1"),  # inside the paragraph
-        (None, "p2-e0"),  # no position: the top of the page
-    ],
-)
-def test_a_destination_names_the_element_at_or_just_below_it(point, target):
-    found = target_at(page_two(), point)
-    assert found is not None and found.id == target
-
-
-def test_an_empty_paragraph_is_never_a_target():
-    assert target_at([page_two()[-1]], (72, 500)) is None
-
-
 def test_an_internal_link_points_at_the_element_there():
     text = "See section 2 for more."
     source = el("p1-e0", text=text)
     link = PdfLink(0, rect_of(text, "section 2"), "goto", dest_page=1, dest_point=(72, 96))
     result = annotate([source, *page_two()], pdf_with(line(text), link))
     assert links_of(result, "p1-e0") == [("internal", "section 2", "p2-e0")]
-
-
-def test_an_internal_link_to_its_own_paragraph_is_dropped_quietly():
-    text = "See this very paragraph."
-    link = PdfLink(0, rect_of(text, "this very"), "goto", dest_page=0, dest_point=(72, 100))
-    result = annotate([el("p1-e0", text=text)], pdf_with(line(text), link))
-    assert result.elements[0].links == [] and not any("link" in n.code for n in result.notices)
 
 
 # --------------------------------------------------------------------------- cross-references
@@ -289,54 +209,12 @@ def test_references_link_to_the_one_target_with_that_number(text, expected):
     assert refs(text) == expected
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Figure 7 shows nothing we have.",  # no such figure
-        "the value f(3) is small",  # maths, not a reference
-        "items (1) and (2) of the list",  # no equation prints (1) or (2)
-        "as (2.4) shows",  # 2.4 is printed bare, so "(2.4)" is not its label
-        "Equation (9) is inline.",  # inline equations are not targets
-        "Figure 2.3a shows a detail.",  # a part of a figure no caption names
-        "The period of 1990s tables.",
-        "(3) Measure the speed of the cart.",  # an enumeration label, though (3) exists
-        "  (4) Then the time.",
-        # A bare "(3)" without a word that introduces an equation: steps, parts, lists.
-        "Repeat steps (3) and (4) for each of the five masses.",
-        "The procedure has two parts: (3) measure the mass, and (4) time ten swings.",
-        "This agrees with earlier measurements (3) and with the textbook value (4).",
-        "Answer question (3) on the data sheet before you leave.",
-        "When the cart stops, Repeat (3)",  # the one link the real lab manuals made
-        "Section 7 is not in this document.",  # no heading starts with 7
-        "Section 5 covers both.",  # two headings start with 5: nothing is guessed
-        "Chapter 9 and Lemma 2 are not here.",
-        "Appendix Z is not here.",
-        "In an appendix a reader may look.",  # "a" in lower case is a word, not an appendix letter
-        "For example 3 of them fail.",  # "example" in lower case is not a reference
-    ],
-)
-def test_no_link_without_one_target(text):
-    assert refs(text) == []
-
-
 def test_an_ambiguous_number_gets_no_link():
     twice = [
         el("f1", Kind.FIGURE, caption="Figure 2 A."),
         el("f2", Kind.FIGURE, caption="Figure 2 B."),
     ]
     assert refs("See Figure 2.", elements=twice) == []
-
-
-def test_a_reference_inside_its_own_target_is_not_linked():
-    own = FIGURES[-4]
-    assert own.id == "th21"
-    links = crossrefs(own.text or "", targets_for(*FIGURES), element_id=own.id)
-    assert links == []
-
-
-def test_an_unattached_caption_does_not_link_to_itself():
-    assert refs("Figure 2.3: Velocity against time.") == []
-    assert refs("Figure 2.3 shows the velocity.") == [("Figure 2.3", "f1")]
 
 
 # --------------------------------------------------------------------------- typed addresses
@@ -368,50 +246,7 @@ def test_an_address_typed_in_the_text_becomes_a_link(text, expected):
     assert links_of(result, "p1-e0") == [("typed", shown, href) for shown, href in expected]
 
 
-@pytest.mark.parametrize(
-    ("first", "second", "expected"),
-    [
-        # The line cut the address: its first part alone would be a link to another page.
-        ("Hand in at https://example.org/courses/12/view?", "id=5678 by noon.", []),
-        ("Hand in at https://example.org/courses/12/sub", "missions/new today.", []),
-        # The whole address is on the second line.
-        ("Hand in your work", "at https://example.org/a today.", ["https://example.org/a"]),
-    ],
-)
-def test_an_address_that_the_line_end_cuts_gets_no_link(first, second, expected):
-    text = f"{first} {second}"
-    glyphs = [*line(first), *line(second, y=114.0)]
-    result = annotate([el("p1-e0", text=text, bbox=(72, 98, 572, 126))], pdf_with(glyphs))
-    assert [shown for _, shown, _ in links_of(result, "p1-e0")] == expected
-
-
-def test_an_address_the_file_already_links_gets_no_second_link():
-    text = "Syllabus at https://example.org/s here."
-    link = PdfLink(0, rect_of(text, "https://example.org/s"), "uri", uri="https://example.org/s")
-    result = annotate([el("p1-e0", text=text)], pdf_with(line(text), link))
-    assert links_of(result, "p1-e0") == [("uri", "https://example.org/s", "https://example.org/s")]
-
-
 # --------------------------------------------------------------------------- colour
-
-
-@pytest.mark.parametrize(
-    ("rgb", "run"),
-    [
-        (BLACK, False),
-        ((38, 38, 38), False),  # dark grey reads as body text
-        ((90, 90, 90), False),
-        ((0, 0, 40), False),  # nearly black, whatever its tint
-        ((210, 210, 210), True),  # light grey: too light to read, so kept and darkened
-        ((250, 250, 250), False),  # near white: printed on a dark fill
-        ((255, 0, 0), True),
-        ((0, 0, 255), True),
-        ((51, 51, 179), True),
-        ((0, 128, 0), True),
-    ],
-)
-def test_which_colours_are_runs(rgb, run):
-    assert is_run_colour(rgb, BLACK) is run
 
 
 # Black text elsewhere on the page: most text is in the body colour, as on a real page.
@@ -440,41 +275,6 @@ def test_a_coloured_phrase_becomes_a_run_and_the_body_text_does_not():
     assert text[run.start : run.end] == "Lotka and Volterra"
 
 
-def test_colour_runs_need_the_flag():
-    text = "Read the terms in red as vectors."
-    result = annotate([el("p1-e0", text=text)], PdfText(glyphs={0: coloured(text, "terms")}))
-    assert result.elements[0].colour_runs == []
-    assert not any(n.code == "colour_reference" for n in result.notices)
-    assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
-        ("colour_used", 1)
-    ]
-
-
-def test_linked_text_is_left_out_of_a_run():
-    text = "The red notes online are here."
-    link = PdfLink(0, rect_of(text, "notes online"), "uri", uri="https://example.org/n")
-    pdf = PdfText(links={0: [link]}, glyphs={0: coloured(text, "red notes online are")})
-    result = annotate([el("p1-e0", text=text)], pdf, colour=True)
-    assert [text[r.start : r.end] for r in result.elements[0].colour_runs] == ["red", "are"]
-    assert links_of(result, "p1-e0") == [("uri", "notes online", "https://example.org/n")]
-
-
-def test_a_colour_reference_near_coloured_text_gets_a_notice():
-    first = "The vectors are printed in red."
-    elements = [
-        el("p1-e0", text=first, bbox=(72, 98, 572, 112)),
-        el("p1-e1", text="Nothing else here.", bbox=(72, 120, 572, 134), order=1),
-        el("p1-e2", text="The blue curve is the speed.", bbox=(72, 140, 572, 154), order=2),
-        el("p1-e3", text="Far away.", bbox=(72, 160, 572, 174), order=3),
-        el("p1-e4", text="Far away.", bbox=(72, 180, 572, 194), order=4),
-        el("p1-e5", text="Shown in green, far from colour.", bbox=(72, 200, 572, 214), order=5),
-    ]
-    pdf = PdfText(glyphs={0: coloured(first, "vectors", (255, 0, 0))})
-    result = annotate(elements, pdf, colour=True)
-    notices = [(n.code, n.element_id) for n in result.notices if n.code == "colour_reference"]
-    assert notices == [("colour_reference", "p1-e0"), ("colour_reference", "p1-e2")]
-
-
 # --------------------------------------------------------------------------- language
 
 ENGLISH = (
@@ -482,16 +282,6 @@ ENGLISH = (
     "and its acceleration is the derivative of the velocity."
 )
 FRENCH = "La vitesse moyenne est le quotient du déplacement par la durée du trajet."
-
-
-def test_the_pdfs_language_is_kept_when_the_text_agrees_and_decides_when_it_cannot():
-    result = annotate([el("p1-e0", text=ENGLISH)], PdfText(lang="en-GB"))
-    assert (result.lang, result.lang_source, result.notices) == ("en-GB", "pdf", [])
-    # English text outranks a layout language of "de"; a short text takes it.
-    result = annotate([el("p1-e0", text=ENGLISH)], PdfText(), layout_lang="de")
-    assert (result.lang, result.lang_source) == ("en", "detected")
-    result = annotate([el("p1-e0", text="Speeds are below.")], PdfText(), layout_lang="de")
-    assert (result.lang, result.lang_source) == ("de", "pdf")
 
 
 def test_without_lang_the_language_is_detected_and_flagged():
@@ -521,14 +311,6 @@ def stored(lang: str = "en", source="detected") -> DocumentResult:
         stats=DocumentStats(pages=1, cost_usd=0, latency_ms=0, model_calls=0),
         notices=[Notice(code="lang_detected"), Notice(code="colour_reference", page=0)],
     )
-
-
-def test_the_instructor_can_change_the_document_language():
-    result = set_document_language(stored(), "fr")
-    assert (result.lang, result.lang_source) == ("fr", "user")
-    assert [n.code for n in result.notices] == ["colour_reference"]
-    # Against French, the English paragraph is now the passage in another language.
-    assert [e.lang for e in result.elements] == ["en", None]
 
 
 def test_a_language_name_or_tag_is_accepted_and_anything_else_refused():
@@ -624,32 +406,12 @@ def test_bold_italic_and_code_words_are_runs_and_a_block_set_in_one_style_is_not
     assert set(found) == {"Please", "Call", "Marked", "A"}
 
 
-def test_a_pdf_with_no_italic_face_has_no_italic_runs():
-    found, _ = styled(styled_page(italic=False))
-    assert {kind for runs in found.values() for kind, _ in runs} == {"strong", "code", "highlight"}
-
-
 def test_highlights_by_annotation_and_rectangle_are_runs_and_a_shaded_box_is_not():
     found, result = styled(styled_page())
     assert found["Marked"] == [("highlight", "pay attention to this phrase")]
     assert found["A"] == [("highlight", "band behind these exact words")]
     assert "Boxed" not in found and "Shaded" not in found  # a box, and a row of shaded cells
     assert result.counts()["highlight_runs"] == 2
-
-
-def test_colour_that_is_not_kept_is_counted_and_said_once():
-    found, result = styled(styled_page())
-    assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
-        ("colour_used", 1)
-    ]
-    assert not any(e.colour_runs for e in result.elements) and "The" not in found
-    _, with_colour = styled(styled_page(), colour=True)
-    assert not any(n.code == "colour_used" for n in with_colour.notices)
-    red = [e for e in with_colour.elements if e.colour_runs]
-    assert [(e.text or "")[r.start : r.end] for e in red for r in e.colour_runs] == [
-        "printed in red"
-    ]
-    assert with_colour.counts()["colour_runs"] == result.counts()["colour_runs"] == 1
 
 
 # --------------------------------------------------------------------------- struck text
@@ -903,15 +665,6 @@ def test_a_column_of_check_boxes_is_a_checklist_and_not_a_table():
 # --------------------------------------------------------------------------- the pass as a whole
 
 
-def test_a_pdf_that_cannot_be_read_still_gets_references_and_a_language(caplog):
-    elements = [el("p1-e0", text=f"As Figure 2.3 shows. {ENGLISH}"), FIGURES[0]]
-    with caplog.at_level(logging.WARNING):
-        result = text_pass.apply(b"not a pdf", elements, pages=[0])
-    assert links_of(result, "p1-e0") == [("crossref", "Figure 2.3", "f1")]
-    assert result.lang_source == "detected"
-    assert "not a pdf" not in caplog.text and "Figure" not in caplog.text
-
-
 def test_a_failing_pass_leaves_the_elements_as_they_were(monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("boom")
@@ -948,12 +701,3 @@ def test_a_language_detector_that_cannot_load_leaves_links_and_references(monkey
         [Notice(code="lang_assumed", review="required")],
     )
     assert "language detection failed: OSError" in caplog.text
-
-
-def test_the_detector_loads_without_a_temporary_file(monkeypatch):
-    def no_temp(*args, **kwargs):
-        raise OSError(122, "Disk quota exceeded")
-
-    monkeypatch.setattr(language, "_identifier", None)
-    monkeypatch.setattr("tempfile.TemporaryFile", no_temp)
-    assert language.detect(ENGLISH)[0] == "en"

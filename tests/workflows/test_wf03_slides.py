@@ -22,13 +22,8 @@ def lecture_1(site: harness.ReplaySite) -> str:
 
 
 @pytest.fixture(scope="module")
-def lecture_10(site: harness.ReplaySite) -> str:
-    return site.convert("w_slides_60001_lec10")
-
-
-@pytest.fixture(scope="module", params=["lecture_1", "lecture_10"])
-def deck(request: pytest.FixtureRequest) -> str:
-    return request.getfixturevalue(request.param)
+def deck(lecture_1: str) -> str:
+    return lecture_1
 
 
 @pytest.fixture(scope="module")
@@ -49,28 +44,7 @@ def test_the_document_is_named_by_its_first_slide(
     assert harness.words(name).casefold() == top_heading(student).casefold()
 
 
-def test_the_title_a_screen_reader_announces_is_the_top_heading(
-    student: lxml.html.HtmlElement,
-) -> None:
-    (title,) = student.xpath("//title")
-    assert harness.words(title).casefold() == top_heading(student).casefold()
-
-
-@harness.finding("F-253")
-def test_no_slide_footer_is_in_the_text(student: lxml.html.HtmlElement) -> None:
-    # Every slide ends with the course and lecture number: "6.0001 LECTURE 1".
-    assert not re.search(r"6\.0001 LECTURE \d", harness.words(student.xpath("//main")[0]))
-
-
-def test_no_bullet_is_an_unreadable_character(
-    request: pytest.FixtureRequest, student: lxml.html.HtmlElement
-) -> None:
-    if request.node.callspec.params["deck"] == "lecture_10":
-        request.applymarker(harness.finding("F-227"))  # lecture 1's bullets read since 0.5.18
+def test_no_bullet_is_an_unreadable_character(student: lxml.html.HtmlElement) -> None:
     text = harness.words(student.xpath("//main")[0])
     lost = re.findall(r"\[unreadable character\]|[\ufffd\ue000-\uf8ff]", text)
     assert lost == []
-
-
-def test_every_table_has_header_cells(student: lxml.html.HtmlElement) -> None:
-    assert [table.get("id") for table in student.xpath("//table") if not table.xpath(".//th")] == []

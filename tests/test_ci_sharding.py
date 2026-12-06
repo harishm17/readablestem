@@ -5,25 +5,27 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
-from types import SimpleNamespace
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.testclient import TestClient
 
 import _routes
+import _sharding
+
+
+def test_an_unrecorded_test_lands_in_exactly_one_shard():
+    nodeids = [f"tests/test_new_{i}.py::test_x" for i in range(7)]
+    placed = _sharding.assign(nodeids, 3, {})
+    assert sorted(placed) == sorted({n.split("::")[0] for n in nodeids})
+    assert set(placed.values()) <= {1, 2, 3}
+
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("check_shards", ROOT / "scripts" / "check_shards.py")
 assert spec and spec.loader
 check_shards = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_shards)
-
-pytest_plugins = ["pytester"]
-
-
-def items(*nodeids):
-    return [SimpleNamespace(nodeid=n) for n in nodeids]
 
 
 def report(shard, collected, ran):

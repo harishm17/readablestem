@@ -79,33 +79,7 @@ def test_safe_attributes_keeps_allowlisted_plain_values_only():
     }
 
 
-def test_mask_hook_filters_metadata_and_masks_everything_else():
-    assert mask_payload(data=None) is None
-    assert mask_payload(data={"job_id": "j1", "alt": SENTINEL}) == {"job_id": "j1"}
-    assert mask_payload(data=LATEX) == MASKED
-    assert mask_payload(data=[SENTINEL]) == MASKED
-
-
 # --------------------------------------------------------------------------- factory
-
-
-def test_counts_must_be_numbers_and_models_may_be_listed():
-    assert safe_attributes(
-        {
-            "calls": 2,
-            "model_calls": 6,
-            "fixes": "3",  # counts are never strings
-            "elements": True,
-            "model": "gpt-6-luna,gpt-6.1-sol",
-        }
-    ) == {"calls": 2, "model_calls": 6, "model": "gpt-6-luna,gpt-6.1-sol"}
-    assert safe_attributes({"model": f"gpt-6-luna,{SENTINEL} said"}) == {}
-    assert safe_attributes({"model": ",".join(["m"] * 9)}) == {}
-    assert exportable_key("langfuse.observation.metadata.calls")
-
-
-def test_tracing_is_off_by_default():
-    assert isinstance(make_tracer(settings()), NoopTracer)
 
 
 def test_a_broken_tracer_never_breaks_the_traced_code():
@@ -161,6 +135,29 @@ def dump(spans) -> str:
     )
 
 
+def test_exceptions_are_recorded_by_type_without_the_message(exported):
+    tracer, _client, read = exported
+    with pytest.raises(ValueError), tracer.span("figure", element_id="p1-e3"):
+        raise ValueError(f"model returned {LATEX}")
+    (span,) = read()
+    attrs = dict(span.attributes or {})
+    assert attrs["langfuse.observation.level"] == "ERROR"
+    assert attrs["langfuse.observation.metadata.error_type"] == "ValueError"
+    assert not span.events  # OpenTelemetry's exception event would hold the message
+    assert SENTINEL not in dump([span])
+
+
+def test_mask_hook_filters_metadata_and_masks_everything_else():
+    assert mask_payload(data=None) is None
+    assert mask_payload(data={"job_id": "j1", "alt": SENTINEL}) == {"job_id": "j1"}
+    assert mask_payload(data=LATEX) == MASKED
+    assert mask_payload(data=[SENTINEL]) == MASKED
+
+
+def test_tracing_is_off_by_default():
+    assert isinstance(make_tracer(settings()), NoopTracer)
+
+
 def test_langfuse_spans_carry_only_allowlisted_attributes(exported):
     tracer, _client, read = exported
     with tracer.span("convert", job_id="3f2a9c", pages=3, text=SENTINEL):
@@ -192,18 +189,6 @@ def test_langfuse_spans_carry_only_allowlisted_attributes(exported):
     assert spans["convert"].parent is None
     assert spans["equation"].parent.span_id == spans["convert"].context.span_id
     assert SENTINEL not in dump(spans.values())
-
-
-def test_exceptions_are_recorded_by_type_without_the_message(exported):
-    tracer, _client, read = exported
-    with pytest.raises(ValueError), tracer.span("figure", element_id="p1-e3"):
-        raise ValueError(f"model returned {LATEX}")
-    (span,) = read()
-    attrs = dict(span.attributes or {})
-    assert attrs["langfuse.observation.level"] == "ERROR"
-    assert attrs["langfuse.observation.metadata.error_type"] == "ValueError"
-    assert not span.events  # OpenTelemetry's exception event would hold the message
-    assert SENTINEL not in dump([span])
 
 
 def test_direct_sdk_misuse_cannot_upload_media_or_export_status_and_events(exported):

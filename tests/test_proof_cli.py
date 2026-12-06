@@ -23,6 +23,11 @@ def test_a_missing_recording_is_a_clear_error_with_exit_code_3(project, capsys):
     assert "proof --live --max-usd" in err
 
 
+def test_a_live_run_without_a_cap_is_exit_code_2(project, capsys):
+    assert cli_main.main(["proof", "--live"]) == 2
+    assert "--max-usd is required" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     "argv",
     [
@@ -40,8 +45,3 @@ def test_bad_numbers_and_dates_are_refused_by_the_parser(argv, project, capsys):
         cli_main.main(argv)
     assert stop.value.code == 2
     assert "error" in capsys.readouterr().err
-
-
-def test_a_live_run_without_a_cap_is_exit_code_2(project, capsys):
-    assert cli_main.main(["proof", "--live"]) == 2
-    assert "--max-usd is required" in capsys.readouterr().err

@@ -209,9 +209,6 @@ def emitted() -> Emitted:
     return total
 
 
-# --------------------------------------------------------------------------- the collector
-
-
 # --------------------------------------------------------------------------- coverage
 
 
@@ -222,6 +219,3 @@ def test_every_check_the_pipeline_can_fail_has_a_message(emitted):
         if not explain_check(Check(name=pair[0], passed=False, code=pair[1])).known
     )
     assert not missing, f"add these to web/messages.py CHECK_MESSAGES: {missing}"
-
-
-# --------------------------------------------------------------------------- fallbacks

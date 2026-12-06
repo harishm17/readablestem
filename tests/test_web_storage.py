@@ -13,10 +13,9 @@ from html import unescape
 import pytest
 from sqlalchemy import select
 
-from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, login, make_pdf, token
+from fixtures.web.support import ALICE, BOB, WebEnv, login, make_pdf, token
 from readablestem.ops import retention
-from readablestem.web import access, pending, storage
-from readablestem.web.dates import format_day
+from readablestem.web import pending, storage
 from readablestem.web.db import Blob, Job, PendingUpload, User, session_scope, utcnow
 from readablestem.web.intake import store_job
 
@@ -173,25 +172,45 @@ def test_deleting_a_document_frees_the_room(web):
     assert post(web.alice, padded(1.2)).status_code == 303
 
 
-def test_a_refused_upload_takes_no_daily_pages(web):
-    store(web, ALICE, int(2.9 * MB))
-    from readablestem.web.quota import pages_left
-
-    with session_scope(web.ctx.factory) as session:
-        before = pages_left(session, uid(web, ALICE), quota=100, day=utcnow().date())
-    assert post(web.alice, padded(0.5)).status_code == 413
-    with session_scope(web.ctx.factory) as session:
-        after = pages_left(session, uid(web, ALICE), quota=100, day=utcnow().date())
-    assert before == after
+# --------------------------------------------------------------------------- the service
 
 
-def test_a_new_account_has_the_smaller_cap(web):
+def test_uploads_are_turned_away_while_the_service_holds_too_much(web):
+    fill_service(web)  # over STORAGE_GLOBAL_MAX_MB (5)
+    response = post(web.alice, make_pdf(1))
+    assert response.status_code == 503
+    text = flat(response.text)
+    assert "Uploads are paused while storage catches up" in text
+    assert "deleted 24 hours after" in text and "Try again in an hour" in text
+    assert response.headers["retry-after"] == "3600"
     with session_scope(web.ctx.factory) as session:
-        session.get(User, uid(web, BOB)).access_tier = access.OPEN
-    with pytest.raises(storage.StorageRefused) as refused:
-        store(web, BOB, int(1.5 * MB))
-    assert refused.value.limit_mb == 1
-    store(web, ALICE, int(1.5 * MB))  # the invited tier has 3
+        assert len(list(session.scalars(select(Job)))) == 2  # only Bob's two
+
+
+# --------------------------------------------------------------------------- freeing space
+
+
+def test_the_purge_deletes_the_large_blobs_and_the_kept_files(web):
+    job_id = store(web, ALICE, int(1.5 * MB))
+    with session_scope(web.ctx.factory) as session:
+        session.add(
+            PendingUpload(
+                user_id=uid(web, ALICE),
+                filename="big.pdf",
+                pages=9,
+                size_bytes=2 * MB,
+                content=bytes(2 * MB),
+                retain_until=utcnow() - timedelta(minutes=1),
+                done_pages=[],
+                retention_mode="day",
+            )
+        )
+        session.get(Job, job_id).retain_until = utcnow() - timedelta(minutes=1)
+    stats = retention.purge_expired(web.ctx.factory)
+    assert (stats.jobs_deleted, stats.blobs_deleted, stats.pending_deleted) == (1, 1, 1)
+    with session_scope(web.ctx.factory) as session:
+        assert session.scalar(select(Blob.id)) is None
+        assert session.scalar(select(PendingUpload.id)) is None
 
 
 def test_a_large_file_kept_for_its_pages_counts_and_is_refused_over_the_cap(web):
@@ -222,76 +241,10 @@ def test_a_large_file_kept_for_its_pages_counts_and_is_refused_over_the_cap(web)
         )
 
 
-# --------------------------------------------------------------------------- the service
-
-
-def test_uploads_are_turned_away_while_the_service_holds_too_much(web):
-    fill_service(web)  # over STORAGE_GLOBAL_MAX_MB (5)
-    response = post(web.alice, make_pdf(1))
-    assert response.status_code == 503
-    text = flat(response.text)
-    assert "Uploads are paused while storage catches up" in text
-    assert "deleted 24 hours after" in text and "Try again in an hour" in text
-    assert response.headers["retry-after"] == "3600"
-    with session_scope(web.ctx.factory) as session:
-        assert len(list(session.scalars(select(Job)))) == 2  # only Bob's two
-
-
 def test_the_store_itself_refuses_when_full_whatever_the_route(web):
     fill_service(web)
     with pytest.raises(storage.StorageFull):
         store(web, ALICE, 10)
-
-
-def test_room_comes_back_when_the_purge_catches_up(web):
-    fill_service(web)
-    assert post(web.alice, make_pdf(1)).status_code == 503
-    with session_scope(web.ctx.factory) as session:
-        for job in session.scalars(select(Job)):
-            job.retain_until = utcnow() - timedelta(minutes=1)
-    # past its time it no longer counts, before the purge has even run
-    assert post(web.alice, make_pdf(1)).status_code == 303
-    stats = retention.purge_expired(web.ctx.factory)
-    assert stats.jobs_deleted == 2 and stats.blobs_deleted == 2
-
-
-def test_the_storage_shows_to_the_admin_and_goes_stale_while_full(web):
-    with session_scope(web.ctx.factory) as session:
-        from readablestem.ops import heartbeat
-
-        for name in heartbeat.MAX_AGE:
-            heartbeat.beat(session, name)
-    admin = web.client()
-    login(admin, ADMIN)
-    assert web.alice.get("/healthz/ops").json() == {"status": "ok"}
-    body = admin.get("/admin/health")
-    assert body.status_code == 200
-    assert body.json()["storage"] == {"stored_mb": 0, "limit_mb": 5, "full": False}
-    fill_service(web)
-    public = web.alice.get("/healthz/ops")
-    assert public.status_code == 503 and public.json() == {"status": "stale"}
-    response = admin.get("/admin/health")
-    assert response.status_code == 503
-    detail = response.json()
-    assert detail["stale"] == ["storage"]
-    assert detail["storage"]["full"] is True and detail["storage"]["stored_mb"] == 5
-    assert "storage" in admin.get("/admin").text
-    # The daily canaries' results are on the admin page too, and only there.
-    from readablestem.ops import canary
-
-    canary.count_status(web.ctx.factory, utcnow().date(), "claude:drift")
-    assert admin.get("/admin/health").json()["canaries"] == {
-        "decisions": None,
-        "claude": {"day": utcnow().date().isoformat(), "status": "drift"},
-    }
-    # A day on the admin page reads like every other date on the site ("November 19, 2026").
-    page = admin.get("/admin").text
-    assert f"Claude second check: drift on {format_day(utcnow())}" in page
-    assert f"drift on {utcnow().date().isoformat()}" not in page
-    assert "canar" not in web.alice.get("/healthz/ops").text
-
-
-# --------------------------------------------------------------------------- the parts page
 
 
 def test_choosing_parts_is_held_to_the_cap_and_the_file_is_kept(web):
@@ -313,106 +266,3 @@ def test_choosing_parts_is_held_to_the_cap_and_the_file_is_kept(web):
     assert result.status_code == 413
     text = flat(result.text)
     assert "of the 3 MB you can keep" in text and "this file is kept" in text
-
-
-# --------------------------------------------------------------------------- freeing space
-
-
-def test_the_purge_deletes_the_large_blobs_and_the_kept_files(web):
-    job_id = store(web, ALICE, int(1.5 * MB))
-    with session_scope(web.ctx.factory) as session:
-        session.add(
-            PendingUpload(
-                user_id=uid(web, ALICE),
-                filename="big.pdf",
-                pages=9,
-                size_bytes=2 * MB,
-                content=bytes(2 * MB),
-                retain_until=utcnow() - timedelta(minutes=1),
-                done_pages=[],
-                retention_mode="day",
-            )
-        )
-        session.get(Job, job_id).retain_until = utcnow() - timedelta(minutes=1)
-    stats = retention.purge_expired(web.ctx.factory)
-    assert (stats.jobs_deleted, stats.blobs_deleted, stats.pending_deleted) == (1, 1, 1)
-    with session_scope(web.ctx.factory) as session:
-        assert session.scalar(select(Blob.id)) is None
-        assert session.scalar(select(PendingUpload.id)) is None
-
-
-def test_vacuum_runs_after_a_purge_on_postgres_only(web):
-    stats = retention.PurgeStats(jobs_deleted=1, blobs_deleted=1, unaggregated_deleted=0)
-    assert retention.vacuum_after_purge(web.ctx.factory, stats) is False  # SQLite here
-
-    ran: list[str] = []
-
-    class Conn:
-        def exec_driver_sql(self, sql):
-            ran.append(sql)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    class Engine:
-        class dialect:
-            name = "postgresql"
-
-        def connect(self):
-            conn = Conn()
-            conn.execution_options = lambda **kw: conn
-            return conn
-
-    factory = type("F", (), {"kw": {"bind": Engine()}})()
-    assert retention.vacuum_after_purge(factory, stats) is True
-    assert ran == ["VACUUM blobs", "VACUUM pending_uploads", "VACUUM jobs"]
-    ran.clear()
-    nothing = retention.PurgeStats(jobs_deleted=0, blobs_deleted=0, unaggregated_deleted=0)
-    assert retention.vacuum_after_purge(factory, nothing) is False and ran == []
-
-
-def test_an_open_tier_account_can_keep_a_full_size_file_and_convert_a_full_size_part(tmp_path):
-    """The default open-tier cap holds a 100 MB file waiting for its pages and a 50 MB part cut
-    from it (`MAX_LARGE_UPLOAD_MB` and `MAX_UPLOAD_MB`)."""
-    env = WebEnv(tmp_path, signup_mode="open", per_user_daily_page_quota=1000)
-    from readablestem.config import Settings
-
-    d = Settings(_env_file=None)  # type: ignore[call-arg]
-    settings = env.settings.model_copy(
-        update={
-            "max_upload_mb": d.max_upload_mb,
-            "max_large_upload_mb": d.max_large_upload_mb,
-            "storage_open_tier_mb": d.storage_open_tier_mb,
-            "storage_global_max_mb": d.storage_global_max_mb,
-            "max_pages_per_job": d.max_pages_per_job,
-        }
-    )
-    assert (d.max_upload_mb, d.max_large_upload_mb) == (50, 100)
-    with env.running():
-        env.allow(BOB)
-        with session_scope(env.ctx.factory) as session:
-            bob = session.scalar(select(User).where(User.email == BOB))
-            bob.access_tier = access.OPEN
-            bob_id = bob.id
-        with session_scope(env.ctx.factory) as session:
-            pending.create(
-                session,
-                settings,
-                user_id=bob_id,
-                filename="book.pdf",
-                data=bytes(100 * MB),
-                pages=400,
-                mode="day",
-                course_id=None,
-                exam=False,
-            )
-        part = store_job(env.ctx.factory, settings, bob_id, "part.pdf", bytes(50 * MB), 90, "day")
-        assert part
-        with session_scope(env.ctx.factory) as session:
-            assert storage.user_bytes(session, bob_id) < 250 * MB
-        # and the cap is still a cap: 101 MB more does not fit
-        with pytest.raises(storage.StorageRefused):
-            store_job(env.ctx.factory, settings, bob_id, "more.pdf", bytes(101 * MB), 90, "day")

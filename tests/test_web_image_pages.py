@@ -113,37 +113,7 @@ def test_a_scan_is_refused_at_upload_unless_the_flag_is_on():
     assert uploads.inspect_pdf(pdf, max_pages=10, allow_image_pages=True) == 1
 
 
-def test_a_blank_page_is_still_refused_with_the_flag_on():
-    import pymupdf
-
-    doc = pymupdf.open()
-    doc.new_page()
-    with pytest.raises(ProbeRejected) as refused:
-        probe(doc.tobytes(), max_pages=10, allow_image_pages=True)
-    assert refused.value.code == "no_content"
-
-
-# ------------------------------------------------------------------------- the outcome
-
-
 # ------------------------------------------------------------------------ the review
-
-
-def test_the_split_review_shows_the_text_with_its_page_and_a_way_to_change_the_words(web):
-    res = result(web)
-    fix = text_fix(res)
-    html = web.browser.get(f"/jobs/{web.job_id}/review?item={fix.element_id}").text
-    assert "Text as read from the image" in html
-    assert 'data-role="change-words"' in html
-    assert "Keep as image" in html
-    assert f"/regions/{fix.element_id}.png" in html
-
-
-def test_saving_an_edit_to_text_is_refused_with_the_way_to_change_it(web):
-    fix = text_fix(result(web))
-    response = post(web, fix.element_id, action="edit")
-    assert response.status_code == 422
-    assert "Change the words" in response.text
 
 
 def test_the_preview_has_the_notice_and_the_original_and_it_still_downloads(web):

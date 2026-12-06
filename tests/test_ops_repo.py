@@ -36,6 +36,25 @@ def test_actions_are_pinned_to_commit_shas(path):
         assert PINNED.match(ref), f"{path.name}: not pinned to a SHA with a tag comment: {ref}"
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/deploy.md",
+        "docs/deploy-railway.md",
+        "docs/operations.md",
+        "deploy/deploy.sh",
+        "Dockerfile",
+    ],
+)
+def test_ops_files_never_claim_compliance(path):
+    text = (ROOT / path).read_text().lower()
+    assert "compliant" not in text
+    assert "ensures compliance" not in text
+
+
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+
+
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
 def test_workflows_are_least_privilege_on_a_fixed_runner(path):
     data = workflow(path)
@@ -93,6 +112,14 @@ def test_dockerfile_builds_a_locked_non_root_image():
     assert "USER 10001:10001" in text
     assert 'CMD ["readablestem", "serve", "--host", "0.0.0.0", "--port", "8080"]' in text
     assert "EXPOSE 8080" in text
+    # Cloud Build may use the legacy builder (deploy/deploy.sh), which rejects BuildKit-only syntax:
+    # no `# syntax=` line, no heredoc instruction, and only the flags the legacy builder knows.
+    assert not re.search(r"^# *syntax=", text, re.MULTILINE)
+    for line in text.splitlines():
+        found = re.match(r"(RUN|COPY|ADD|FROM)\s+((?:--\S+\s+)*)(.*)", line)
+        if found:
+            assert set(re.findall(r"--([a-z-]+)", found[2])) <= {"from", "chown", "platform"}, line
+            assert not found[3].startswith("<<"), line
 
 
 def test_dockerignore_keeps_private_and_local_files_out():
@@ -103,22 +130,3 @@ def test_dockerignore_keeps_private_and_local_files_out():
     }
     for required in (".env", ".local", ".cache", "private-inputs", "tests", ".git", ".venv"):
         assert required in entries, required
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "docs/deploy.md",
-        "docs/deploy-railway.md",
-        "docs/operations.md",
-        "deploy/deploy.sh",
-        "Dockerfile",
-    ],
-)
-def test_ops_files_never_claim_compliance(path):
-    text = (ROOT / path).read_text().lower()
-    assert "compliant" not in text
-    assert "ensures compliance" not in text
-
-
-CI = ROOT / ".github" / "workflows" / "ci.yml"

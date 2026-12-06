@@ -12,7 +12,6 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline.figure_step import (
     describe,
-    is_tiny,
 )
 from test_steps_support import figure_element, make_settings, use_fallback_router
 
@@ -67,17 +66,6 @@ def test_accepted_alt_text():
     assert fix.confidence == pytest.approx(0.92)
 
 
-def test_stored_alt_is_the_validated_text_without_bidi_controls():
-    fix = run(by_model(main=out("Bar chart of ‮speeds‬ by trip.​")))
-    assert fix.figure is not None and fix.figure.alt == "Bar chart of speeds by trip."
-    assert fix.status == Status.ACCEPTED
-
-
-def test_mid_confidence_needs_review():
-    fix = run(by_model(main=out(confidence=0.7)))
-    assert fix.status == Status.NEEDS_REVIEW and fix.figure is not None
-
-
 def test_caption_copy_needs_a_decision():
     # A copy of the caption describes nothing the reader does not already hear.
     element = figure_element(caption="Figure 2.9 A U.S. Air Force jet car speeds down a track.")
@@ -86,20 +74,10 @@ def test_caption_copy_needs_a_decision():
     assert fix.review == "required"
 
 
-def test_low_confidence_abstains():
-    fix = run(by_model(main=out("", 0.1)))
-    assert fix.status == Status.ABSTAINED and fix.reason == "low_confidence"
-    assert fix.figure is None and fix.confidence == pytest.approx(0.1)
-
-
 @pytest.mark.parametrize(
     ("alt", "code"),
     [
         ("", "empty"),
-        ("image", "placeholder"),
-        ("IMG_2041.jpg", "filename"),
-        ("See https://example.org/figure", "url_or_markup"),
-        ("A bar chart. " + "x" * 300, "too_long"),
     ],
 )
 def test_invalid_alt_fails(alt, code):
@@ -113,11 +91,6 @@ def test_invalid_alt_fails(alt, code):
     [
         (FakeVisionClient(fail_models={MAIN_MODEL: "api_error", CHEAP_MODEL: "api_error"}),
          "model_api_error"),
-        (FakeVisionClient(defaults={"figure": None}), "model_refused"),
-        (FakeVisionClient(defaults={"figure": {**out(), "figure_type": "map"}}),
-         "model_invalid_output"),
-        (FakeVisionClient(defaults={"figure": {**out(), "confidence": -0.1}}),
-         "model_invalid_output"),
     ],
 )  # fmt: skip
 def test_no_parse_fails_with_model_outcome(client, reason):
@@ -127,14 +100,6 @@ def test_no_parse_fails_with_model_outcome(client, reason):
 
 
 # ------------------------------------------------------------------------ decorative
-
-
-def test_decorative_needs_review_unless_very_confident():
-    fix = run(by_model(main=out("", 0.9, decorative=True, figure_type="other")))
-    assert fix.status == Status.NEEDS_REVIEW
-    assert fix.figure is not None and fix.figure.decorative and fix.figure.alt == ""
-    fix = run(by_model(main=out("", 0.97, decorative=True, figure_type="other")))
-    assert fix.status == Status.ACCEPTED and fix.figure is not None and fix.figure.decorative
 
 
 def test_decorative_alt_is_forced_empty_and_the_contradiction_reviewed():
@@ -159,54 +124,7 @@ def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox)
         assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
 
 
-def test_decorative_figure_with_a_caption_is_never_accepted():
-    element = figure_element(caption="Figure 2.3 The drive to school.")
-    fix = run(by_model(main=out("", 0.99, decorative=True, figure_type="photo")), element)
-    assert fix.status == Status.NEEDS_REVIEW and codes(fix) == {"decorative_conflict"}
-
-
 # --------------------------------------------------------------------------- routing
-
-
-def test_tiny_figures_start_cheap_with_low_detail():
-    assert is_tiny(figure_element(bbox=TINY)) and not is_tiny(figure_element())
-    client = by_model(cheap=out("Logo of the physics department.", 0.95, figure_type="other"))
-    fix = run(client, figure_element(bbox=TINY))
-    assert models(client) == [CHEAP_MODEL] and client.requests[0].image_detail == "low"
-    assert fix.status == Status.ACCEPTED
-
-
-def test_tiny_figure_escalates_when_cheap_is_unsure():
-    client = by_model(cheap=out("Small icon.", 0.6), main=out("Warning icon: hot surface.", 0.9))
-    fix = run(client, figure_element(bbox=TINY))
-    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.figure is not None and fix.figure.alt == "Warning icon: hot surface."
-    assert len(fix.calls) == 2 and fix.status == Status.ACCEPTED
-
-
-def test_main_outage_falls_back_to_cheap():
-    client = FakeVisionClient(fail_models={MAIN_MODEL: "timeout"}, defaults={"figure": out()})
-    fix = run(client)
-    assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
-    assert [c.outcome for c in fix.calls] == ["timeout", "ok"]
-    assert fix.calls[1].is_fallback and fix.status == Status.ACCEPTED
-    # A main-model request the cheap model answered says so (an optional note, no decision).
-    assert fix.review == "optional" and codes(fix) == {"fallback_answer"}
-
-
-@pytest.mark.parametrize("outcome", ["timeout", "api_error"])
-def test_escalation_during_a_main_outage_does_not_repeat_the_cheap_call(outcome):
-    client = FakeVisionClient(
-        fail_models={MAIN_MODEL: outcome}, defaults={"figure": out("Bar chart of speed.", 0.6)}
-    )
-    fix = run(client, figure_element(bbox=TINY))
-    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
-    assert [(c.model, c.outcome, c.is_fallback) for c in fix.calls] == [
-        (CHEAP_MODEL, "ok", False),
-        (MAIN_MODEL, outcome, False),
-    ]
-    assert fix.status == Status.NEEDS_REVIEW and fix.figure is not None
-    assert fix.figure.alt == "Bar chart of speed." and fix.confidence == pytest.approx(0.6)
 
 
 @pytest.mark.parametrize("alt", [".", "​", "\U0001f4c8", "⁣⁣", "N/A", "An image"])

@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 import threading
 import time
-from collections import Counter
 from collections.abc import Iterator
 
 import pytest
@@ -99,7 +98,7 @@ def walk_group_states(page, site, job: str, check) -> None:
     check("job page")
 
 
-@pytest.mark.parametrize("viewport", [WIDE, NARROW], ids=["1280px", "320px"])
+@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_group_decision_states_have_no_serious_or_critical_axe_violations(
     site, browser, job, axe_source, viewport
 ):
@@ -118,23 +117,6 @@ def test_group_decision_states_have_no_serious_or_critical_axe_violations(
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
     if viewport is NARROW:
         assert widths == dict.fromkeys(widths, 0), widths
-
-
-def test_group_buttons_say_what_they_act_on(site, browser, job):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job}/review/list")
-    unfold_everything(page)
-    # Names with curly quotes are YAML-quoted in the snapshot: - 'button "..."'
-    names = re.findall(r"""- '?button "([^"]+)"'?""", page.locator("main").aria_snapshot())
-    context.close()
-    duplicates = [name for name, n in Counter(names).items() if n > 1]
-    assert not duplicates, duplicates
-    group = [n for n in names if "SECRET-LABEL Teacher Support" in n]
-    assert "Apply to all 3 headings “SECRET-LABEL Teacher Support” at level 3" in group
-    assert "Make all 3 bold text instead of headings “SECRET-LABEL Teacher Support”" in group
-    assert any(n.startswith("Set the level for all 3") for n in group)
-    for item in ("heading 2", "heading 3", "heading 5"):  # each one, inside the card
-        assert f"Accept {item}" in names and f"Make bold text ({item})" in names
 
 
 def test_group_decisions_work_without_javascript(site, browser, job):

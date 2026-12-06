@@ -60,7 +60,7 @@ _RANGES = [
     "\x0e-\x1f",
     "\x7f-\x9f",  # DEL and the C1 controls
     # Lone surrogates, escaped for `re` (raw string): a str literal holding them cannot be
-    # encoded as UTF-8 (tests/test_source_portability.py).
+    # encoded as UTF-8.
     r"\ud800-\udfff",
     "\ue000-\uf8ff",  # private use
     "\ufdd0-\ufdef",  # noncharacters

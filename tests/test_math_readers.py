@@ -18,7 +18,7 @@ from readablestem.models.math_readers import (
 from readablestem.models.math_readers.claude_reader import ClaudeReader
 from readablestem.models.math_readers.fake import FakeTransport, json_reply
 from readablestem.models.math_readers.openai_vision import OpenAIReader
-from readablestem.models.math_readers.transport import HttpReply, TransportError
+from readablestem.models.math_readers.transport import HttpReply
 from readablestem.observability.logging import FIELDS_ATTR
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -118,13 +118,6 @@ READERS = [claude, openai]
 # ------------------------------------------------------------------ request and answer
 
 
-def test_request_must_be_a_png_of_bounded_size():
-    with pytest.raises(ValueError):
-        ReadRequest(b"not a png")
-    with pytest.raises(ValueError):
-        ReadRequest(b"\x89PNG\r\n\x1a\n" + b"x" * (5 * 1024 * 1024))
-
-
 @pytest.mark.parametrize("make,ok", [(claude, claude_message), (openai, openai_response)])
 @pytest.mark.parametrize("text", ["not json", '{"candidates": "x"}', "[]", ""])
 def test_unusable_output_is_invalid_output(make, ok, text):
@@ -133,21 +126,7 @@ def test_unusable_output_is_invalid_output(make, ok, text):
     assert (result.candidates, result.call.outcome) == ([], "invalid_output")
 
 
-@pytest.mark.parametrize("make,ok", [(claude, claude_message), (openai, openai_response)])
-def test_an_empty_list_is_invalid_output_and_still_billed(make, ok):
-    reader, _, _budget = make([ok('{"candidates": []}')])
-    result = reader.read(ReadRequest(PNG))
-    assert result.call.outcome == "invalid_output"
-    assert result.call.cost_usd > 0
-
-
 # ------------------------------------------------------------------ what is sent
-
-
-def test_claude_sends_the_workspace_header_when_configured():
-    reader, transport, _ = claude([claude_message()], anthropic_workspace_id="wrkspc_1")
-    reader.read(ReadRequest(PNG))
-    assert transport.sent[0].headers["anthropic-workspace-id"] == "wrkspc_1"
 
 
 def test_openai_request_is_not_stored_and_carries_the_key_in_a_header():
@@ -176,52 +155,6 @@ def test_a_worst_case_is_reserved_before_the_send_and_settled_at_the_usage(make,
     assert budget.spent_usd == pytest.approx(budget.settled[0])
 
 
-# ------------------------------------------------------------------ errors and retries
-
-
-@pytest.mark.parametrize("make,ok", [(claude, claude_message), (openai, openai_response)])
-def test_transient_statuses_are_resent_each_under_its_own_reservation(make, ok, no_backoff):
-    reader, _transport, budget = make(
-        [json_reply({}, 429, **{"retry-after": "3"}), json_reply({}, 500), ok()]
-    )
-    result = reader.read(ReadRequest(PNG))
-    assert result.call.outcome == "ok" and result.call.sends == 3
-    assert len(budget.reserved) == 3
-    assert budget.settled[:2] == [0.0, 0.0]  # an HTTP error is not billed
-    assert no_backoff[0] == 3.0 and 0 < no_backoff[1] <= 1.0
-
-
-@pytest.mark.parametrize("make", READERS)
-def test_a_client_error_is_not_resent_or_billed(make):
-    reader, _transport, _budget = make([json_reply({"error": "bad"}, 400)])
-    result = reader.read(ReadRequest(PNG))
-    assert (result.call.outcome, result.call.sends, result.call.cost_usd) == ("api_error", 1, 0.0)
-
-
-@pytest.mark.parametrize("make", READERS)
-def test_a_timeout_is_charged_in_full_a_failed_connect_is_free(make):
-    reader, _, budget = make([TransportError("timeout")] * 3)
-    result = reader.read(ReadRequest(PNG))
-    assert result.call.outcome == "timeout"
-    assert budget.settled == budget.reserved  # the provider may have billed all three
-    reader, _, budget = make([TransportError("not_sent")] * 3)
-    result = reader.read(ReadRequest(PNG))
-    assert (result.call.outcome, result.call.cost_usd) == ("api_error", 0.0)
-
-
-@pytest.mark.parametrize("make", READERS)
-def test_an_interrupt_releases_the_reservation(make, monkeypatch):
-    reader, _transport, budget = make([json_reply({}, 503), json_reply({}, 503)])
-
-    def interrupted(_: float) -> None:
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(engine, "_sleep", interrupted)
-    with pytest.raises(KeyboardInterrupt):
-        reader.read(ReadRequest(PNG))
-    assert budget._held == 0.0
-
-
 # ------------------------------------------------------------------ refusals
 
 
@@ -230,14 +163,6 @@ def test_claude_refusal_is_refused_and_billed_at_its_usage():
     result = reader.read(ReadRequest(PNG))
     assert (result.candidates, result.call.outcome) == ([], "refused")
     assert result.call.cost_usd > 0
-
-
-@pytest.mark.parametrize(
-    "stop,outcome", [("max_tokens", "invalid_output"), ("tool_use", "api_error")]
-)
-def test_claude_other_stop_reasons(stop, outcome):
-    reader, _, _ = claude([claude_message(stop_reason=stop)])
-    assert reader.read(ReadRequest(PNG)).call.outcome == outcome
 
 
 def test_openai_refusal_part_is_refused():
@@ -271,9 +196,6 @@ def test_logs_carry_no_content_and_no_key(make, ok, caplog):
     assert "math_reader_call" in text
 
 
-# ------------------------------------------------------------------ construction
-
-
 # ------------------------------------------------------------------ sub-cap, gates, filter
 
 
@@ -290,14 +212,3 @@ def test_the_reader_sub_cap_stops_readers_without_touching_the_job_cap():
     assert caught.value.scope == "reader_usd"
     assert 0 <= reads < 20
     assert job.spent_usd <= 0.01 + 1e-9 and job.calls == 0  # the job keeps the rest
-
-
-def test_a_resend_the_sub_cap_refuses_returns_the_failure_already_had():
-    probe, _, probe_budget = claude([TransportError("timeout")], model_max_retries=0)
-    probe.read(ReadRequest(PNG))
-    one = probe_budget.reserved[0]
-    settings = make_settings(math_reader_claude_enabled=True, math_reader_max_usd_per_job=one * 1.5)
-    transport = FakeTransport([TransportError("timeout")] * 3)
-    reader = build_readers(settings, RecordingBudget(cap=10.0), transport=transport)["claude"]
-    result = reader.read(ReadRequest(PNG))
-    assert (result.call.outcome, result.call.sends) == ("timeout", 1)

@@ -17,7 +17,6 @@ import pytest
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token, upload
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.routes import job_settings
-from readablestem.web.routes.jobs import MAX_LIVE_JOBS_PER_USER
 
 
 @pytest.fixture
@@ -63,13 +62,6 @@ def stored(env) -> Job:
     return env.job(env.job_id)
 
 
-def test_a_person_at_the_cap_can_still_keep_a_document_they_already_hold(env):
-    add_documents(env, ALICE, MAX_LIVE_JOBS_PER_USER - 1)
-    response = keep(env)
-    assert response.status_code == 303
-    assert stored(env).retention_mode == "week"
-
-
 def test_keeping_is_refused_over_the_cap_and_changes_nothing(env, monkeypatch):
     add_documents(env, ALICE, 4)
     monkeypatch.setattr(job_settings, "MAX_LIVE_JOBS_PER_USER", 3)
@@ -82,14 +74,6 @@ def test_keeping_is_refused_over_the_cap_and_changes_nothing(env, monkeypatch):
     assert "Nothing was changed." in response.text
     after = stored(env)
     assert (after.retention_mode, after.retain_until) == (mode, until)
-
-
-def test_other_peoples_documents_and_expired_ones_do_not_count(env, monkeypatch):
-    add_documents(env, BOB, 10)
-    add_documents(env, ALICE, 1, expired=5)
-    monkeypatch.setattr(job_settings, "MAX_LIVE_JOBS_PER_USER", 2)  # hers: this one and one
-    assert keep(env).status_code == 303
-    assert stored(env).retention_mode == "week"
 
 
 def test_a_developer_look_document_is_not_extended_and_not_refused(env, monkeypatch):

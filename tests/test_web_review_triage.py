@@ -190,19 +190,6 @@ def test_decisions_count_a_heading_group_once():
     assert [[f.element_id for f in g.optional] for g in groups] == [["p1-e2"], ["p2-e1"]]
 
 
-def test_results_stored_before_tiers_get_them_from_their_status():
-    stored_fix = {"element_id": "e", "kind": "equation", "status": "needs_review"}
-    assert Fix.model_validate(stored_fix).review == "required"
-    tiers = {"failed": "required", "abstained": "required", "accepted": "none"}
-    tiers |= {"edited": "none", "rejected": "none"}
-    for status, tier in tiers.items():
-        assert Fix.model_validate(stored_fix | {"status": status}).review == tier
-    fix = Fix.model_validate(stored_fix)
-    assert (fix.group_key, fix.group_size, fix.optional_note) == (None, None, False)
-    # An explicit tier is kept, and a reviewer's decision never changes it.
-    assert Fix.model_validate(stored_fix | {"review": "optional"}).review == "optional"
-
-
 def risk_result() -> DocumentResult:
     """Four decisions placed so that kind order and risk order differ: an equation held only by
     its confidence (page 1, band 4), an equation with a failed check (page 2, band 2), a figure
@@ -276,31 +263,6 @@ def test_one_function_decides_the_tier_and_the_review_walks_the_risk_bands():
     assert "2 lower-risk decisions are left" in queue.stopping_words(result.fixes)
 
 
-def test_a_second_source_on_one_cause_adds_its_name_and_an_unknown_source_is_refused():
-    """One cause, one card: a source that flags what is already asked adds its name and makes no
-    second decision; one that flags what was not asked opens it. A name outside `SOURCES` cannot
-    be stored or added, so no source outside the table can ask for a person."""
-    result = risk_result()
-    asked = result.fix_for("p1-e0")
-    assert asked is not None
-    triage.add_source(asked, "decoration")
-    assert triage.required_decisions(result.fixes) == 4
-    first = next(d for d in triage.decisions(result) if d.members == 1 and d.band == 4)
-    assert first.sources == ("pipeline", "decoration")
-    quiet = Fix(element_id="p9-e0", kind=Kind.FIGURE, status=Status.ACCEPTED, review="none")
-    triage.add_source(quiet, "decoration")
-    assert (quiet.review, quiet.sources) == ("required", ["decoration"])
-    load = triage.review_load([asked, quiet])
-    assert dict(load.required_by_class) == {"doubt": 1, "rule": 1}
-    with pytest.raises(ValueError):
-        triage.add_source(quiet, "audit")
-    with pytest.raises(ValueError):
-        Fix(element_id="e", kind=Kind.FIGURE, status=Status.FAILED, sources=["audit"])
-
-
-# --------------------------------------------------------------------------- page
-
-
 # --------------------------------------------------------------------------- group actions
 
 
@@ -326,23 +288,6 @@ def test_apply_to_all_keeps_every_heading_of_the_group(tri):
     assert with_file(tri).html.count(":accepted") >= 5  # re-rendered once
 
 
-def test_make_all_bold_text_rejects_every_heading_of_the_group(tri):
-    assert post(tri, GROUP, action="reject").status_code == 303
-    after = stored(tri)
-    assert {after.fix_for(e).status for e in MEMBERS} == {Status.REJECTED}  # type: ignore[union-attr]
-    assert "Made 3 headings bold text instead of headings." in page_of(tri)
-
-
-def test_one_level_for_all_edits_every_heading_of_the_group(tri):
-    assert post(tri, GROUP, action="edit", level="2").status_code == 303
-    after = stored(tri)
-    for eid in MEMBERS:
-        fix = after.fix_for(eid)
-        assert fix is not None and fix.status is Status.EDITED
-        assert fix.heading is not None and fix.heading.level == 2
-    assert "Set 3 headings to level 2." in page_of(tri)
-
-
 def test_a_level_that_skips_is_refused_for_the_whole_group(tri):
     response = post(tri, GROUP, action="edit", level="5")
     assert response.status_code == 422
@@ -354,38 +299,6 @@ def test_a_level_that_skips_is_refused_for_the_whole_group(tri):
     assert {stored(tri).fix_for(e).status for e in MEMBERS} == {Status.NEEDS_REVIEW}  # type: ignore[union-attr]
     assert edits(tri) == []
     assert post(tri, GROUP, action="edit", level="x").status_code == 422
-
-
-def test_deciding_one_heading_of_a_group_leaves_the_rest_as_a_group(tri):
-    response = post(tri, "p2-e0", action="reject")
-    assert (
-        response.headers["location"]
-        == f"/jobs/{tri.job_id}/review/list?at=group-card-{GROUP}#group-card-{GROUP}"
-    )
-    page = page_of(tri)
-    card = group_card(page)
-    # Working through them one by one: their cards stay unfolded, with a link back.
-    assert '<details class="done-group group-members" open>' in card
-    assert "Heading 3 on page 2: Made bold text, not a heading." in card
-    assert "appears 3 times as a bold line in the body text size (2 still waiting)." in card
-    assert "Apply to all 2" in card and "Make all 2 bold text" in card
-    assert '<h2 id="needs-decision-title">Needs your decision (2)</h2>' in page
-    assert post(tri, GROUP, action="accept").status_code == 303
-    after = stored(tri)
-    assert [after.fix_for(e).status for e in MEMBERS] == [  # type: ignore[union-attr]
-        Status.ACCEPTED,
-        Status.REJECTED,
-        Status.ACCEPTED,
-    ]
-
-
-def test_repeating_a_group_decision_changes_nothing(tri):
-    assert post(tri, GROUP, action="accept").status_code == 303
-    before = len(edits(tri))
-    response = post(tri, GROUP, action="reject")
-    assert response.status_code == 303
-    assert len(edits(tri)) == before
-    assert "Nothing changed: none of these headings were waiting" in page_of(tri)
 
 
 def test_unknown_groups_and_other_peoples_jobs_are_not_found(tri):

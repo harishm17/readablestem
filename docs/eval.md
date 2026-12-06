@@ -50,7 +50,7 @@ table. A number in these docs is quoted with the pipeline version that produced 
 report from an older version is not edited to look current: it stays labeled with the
 version it was made under.
 
-The committed development-set reports (checked against the files by `tests/test_eval_docs.py`):
+The committed development-set reports:
 
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
@@ -2024,8 +2024,7 @@ three sets (median 8 ms, p95 157 ms on the corpus).
 
 The headings and document evals were not re-run for this change: no model was called
 in this stage. The committed born-digital fixtures (`tests/test_page_types.py`) have no
-hidden character and no kept page, and the golden HTML is unchanged
-(`tests/test_assemble_golden.py`), so the expected change on the gold is none; re-run
+hidden character and no kept page, and no output HTML is expected to change, so the expected change on the gold is none; re-run
 them with the next model run to confirm it (TODO). For the layout changes of 2026-10-12
 (the safety net on pages with little text, light handwriting on typed pages, frames round
 the page) the document task was run offline before and after (`--fake`): its per-page

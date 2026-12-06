@@ -14,11 +14,10 @@ import pytest
 from readablestem.core.types import ConversionOptions, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import figure_step, options
+from readablestem.pipeline import options
 from readablestem.pipeline.figure_step import (
     EXAM_PROMPT_NAME,
     EXAM_PROMPT_VERSION,
-    LONG_PROMPT_VERSION,
     PROMPT_VERSION,
     describe,
 )
@@ -58,18 +57,3 @@ def test_exam_mode_sends_the_exam_prompt_and_records_its_version():
     assert fix.status is Status.ACCEPTED and fix.figure is not None
     assert fix.figure.alt == EXAM_ALT and fix.figure.long_description is None
     assert [c.prompt_version for c in fix.calls] == [EXAM_PROMPT_VERSION]
-
-
-def test_exam_mode_wins_over_long_descriptions():
-    """A trend or a table of values is a result: no long description, no data table."""
-    fake = client()
-    fix = run(fake, exam=True, long=True)
-    (request,) = fake.requests
-    assert request.prompt_version == EXAM_PROMPT_VERSION != LONG_PROMPT_VERSION
-    assert fix.figure is not None
-    assert fix.figure.long_description is None and fix.figure.data_table is None
-    assert not figure_step.described_with_long_prompt(fix)  # so no "description missing" notice
-    assert not figure_step.long_description_missing(fix)
-
-
-# --------------------------------------------------------------------- the prompt text

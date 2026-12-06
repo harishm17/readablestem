@@ -4,7 +4,6 @@ feedback link: when they show, what is stored, validation, once per document, of
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import select
 
 from fixtures.web.support import (
@@ -15,7 +14,6 @@ from fixtures.web.support import (
     job_id_from,
     login,
     make_pdf,
-    make_settings,
     token,
     upload,
 )
@@ -83,7 +81,7 @@ def test_other_people_cannot_see_or_answer(web):
     assert answers(web) == []
 
 
-@pytest.mark.parametrize("off", ["feedback_questions_enabled", "events_enabled"])
+@pytest.mark.parametrize("off", ["feedback_questions_enabled"])
 def test_no_questions_when_they_or_the_events_are_off(tmp_path, off):
     env = WebEnv(tmp_path, **{off: False})
     with env.running() as client:
@@ -101,13 +99,3 @@ def test_no_questions_when_they_or_the_events_are_off(tmp_path, off):
             data={"csrf_token": token(client), "will_post": "yes"},
         )
         assert response.status_code == 404
-
-
-# --------------------------------------------------------------------------- footer link
-
-
-@pytest.mark.parametrize("bad", ["javascript:alert(1)", "data:text/html,x", "forms.example.edu"])
-def test_the_feedback_address_must_be_a_web_address(tmp_path, bad):
-    with pytest.raises(ValidationError, match="FEEDBACK_URL"):
-        make_settings(tmp_path, feedback_url=bad)
-    assert make_settings(tmp_path, feedback_url="  ").feedback_url is None

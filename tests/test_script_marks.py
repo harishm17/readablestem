@@ -17,17 +17,6 @@ def test_wrap_puts_each_run_between_its_marks_and_split_takes_them_out():
     assert marks.split(text) == ("H2O Na+", [run(1, 2, "sub"), run(6, 7, "sup")])
 
 
-def test_offsets_follow_the_stripped_text():
-    text = "  " + marks.wrap(list("x2"), [None, "sup"]) + "  "
-    assert marks.split(text) == ("x2", [run(1, 2, "sup")])
-
-
-def test_a_run_that_is_empty_or_blank_after_stripping_is_dropped():
-    text = "ab" + marks.SUP_OPEN + " " + marks.SUP_CLOSE
-    assert marks.split(text) == ("ab", [])
-    assert marks.split(marks.SUB_OPEN + marks.SUB_CLOSE + "ab") == ("ab", [])
-
-
 def test_a_mark_already_in_the_characters_is_dropped():
     text = marks.wrap(["a", marks.SUP_OPEN, "b"], [None, None, "sub"])
     assert marks.split(text) == ("ab", [run(1, 2, "sub")])

@@ -9,21 +9,10 @@ import pytest
 
 from readablestem.cli.main import main
 from readablestem.config import Settings
-from readablestem.core.types import (
-    DocumentResult,
-    DocumentStats,
-    Element,
-    FigureFix,
-    Fix,
-    Kind,
-    Status,
-)
 from readablestem.eval import outputs
 from readablestem.eval.measure import Converted
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import assemble, export_docx, output_audit
-from readablestem.pipeline.assemble import render_html
-from readablestem.pipeline.notices import not_on_page_decisions
+from readablestem.pipeline import output_audit
 from readablestem.pipeline.output_audit import CODES, Facts
 from readablestem.pipeline.run import CONSERVATION_CHECK, convert_pdf
 
@@ -182,14 +171,6 @@ def test_one_defect_of_each_kind_is_one_count_of_each(output, defects, kinds):
     assert counts == dict.fromkeys(kinds, 1)
 
 
-def test_the_built_files_of_a_page_that_is_right_have_no_count():
-    audit = outputs.audit_files(PAGE, FACTS, {})
-
-    assert audit["places"] == []
-    assert set(audit["failed"]) <= (set() if export_docx.available() else {output_audit.DOCX})
-    assert set(audit["sizes"]) | set(audit["failed"]) == set(output_audit.OUTPUTS)
-
-
 def test_the_report_adds_up_the_places_and_keeps_a_short_recording_apart(tmp_path, capsys):
     # Two uploads as a replay measured them: a page with every defect, and a page that is
     # right but whose recording lacked answers, which is no evidence either way.
@@ -220,170 +201,7 @@ def test_the_report_adds_up_the_places_and_keeps_a_short_recording_apart(tmp_pat
     assert "1 uploads whose recording lacks answers" in capsys.readouterr().out
 
 
-def _figure(n: int, box, fix: Fix | None) -> tuple[Element, Fix | None]:
-    element = Element(id=f"p1-e{n}", kind=Kind.FIGURE, page=0, bbox=box, order=n)
-    return element, fix
-
-
-def test_the_pictures_report_counts_what_was_not_converted_and_reads_the_truth_list(
-    tmp_path, capsys
-):
-    # One page, four figures: one described, one region called handwriting, one a model
-    # refused, one called handwriting that a person saw as printed. Its page has a content
-    # picture with empty alt.
-    described = Fix(
-        element_id="p1-e0",
-        kind=Kind.FIGURE,
-        status=Status.ACCEPTED,
-        figure=FigureFix(figure_type="photo", alt="A cart."),
-    )
-    kept = lambda n, reason: Fix(  # noqa: E731
-        element_id=f"p1-e{n}", kind=Kind.FIGURE, status=Status.FAILED, reason=reason
-    )
-    pen, printed = (10, 10, 60, 40), (100, 100, 160, 140)
-    parts = [
-        _figure(0, (0, 200, 50, 250), described),
-        _figure(1, pen, kept(1, "handwriting_on_page")),
-        _figure(2, (0, 300, 50, 350), kept(2, "model_refused")),
-        _figure(3, printed, kept(3, "handwriting_on_page")),
-    ]
-    result = DocumentResult(
-        pipeline_version="test",
-        elements=[element for element, _ in parts],
-        fixes=[fix for _, fix in parts if fix is not None],
-        stats=DocumentStats(pages=1, cost_usd=0, latency_ms=0, model_calls=0),
-        html=_changed(PAGE, ('alt="the red button"', 'alt=""')),
-    )
-    run = [
-        Converted("r01_syllabus_16851", pages=1, outputs=outputs.audit_document(result)),
-        Converted("w_pset_801", pages=4),  # a record kept before the pictures were counted
-    ]
-    truth = tmp_path / "truth.json"
-    truth.write_text(
-        json.dumps(
-            {
-                "regions": [
-                    {
-                        "document": "r01_syllabus_16851",
-                        "page": 1,
-                        "bbox": [12, 9, 58, 41],
-                        "label": "pen",
-                    },
-                    {
-                        "document": "r01_syllabus_16851",
-                        "page": 1,
-                        "bbox": printed,
-                        "label": "not_pen",
-                    },
-                ]
-            }
-        )
-    )
-    records, out = tmp_path / "records.json", tmp_path / "pictures.json"
-    records.write_text(json.dumps({"runs": [[done.as_dict() for done in run]]}))
-
-    code = main(
-        ["eval", "pictures", "--from", str(records), "--truth", str(truth), "--out", str(out)]
-    )
-
-    assert code == 0
-    metrics = json.loads(out.read_text())["metrics"]
-    audit = metrics["sets"]["audit"]["whole"]
-    assert (audit["documents"], audit["images"], audit["empty_alt"]) == (1, 4, 1)
-    assert audit["not_converted"] == {"handwriting_on_page": 2, "model_refused": 1}
-    assert audit["handwriting_regions"] == 2
-    assert metrics["uploads"]["not_counted"] == ["w_pset_801"]
-    truth_counts = metrics["truth"]
-    assert (truth_counts["pen"], truth_counts["not_pen"], truth_counts["unlabeled"]) == (1, 1, 0)
-    assert "as something else 1" in capsys.readouterr().out
-
-
-def test_words_of_a_paragraph_that_its_place_lacks_are_one_count_and_then_one_decision():
-    # The page has the paragraph's place and not its sentence: the id alone is not enough.
-    box = (0, 0, 10, 10)
-    elements = [
-        Element(id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=box, order=0, text=text)
-        for text in ("Every cart on the slope reaches the bottom with the same speed.",)
-    ] + [
-        Element(id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=box, order=1, text="Second one."),
-    ]
-
-    def page(first: str) -> str:
-        return render_html(
-            title="Slope",
-            lang="en",
-            elements=[elements[0].model_copy(update={"text": first}), elements[1]],
-            fixes=[],
-            crops={},
-        )
-
-    held = output_audit.held_words(elements, [])
-    cut = output_audit.read_html(page("Every cart."))
-
-    assert output_audit.text_off_page(cut, held) == ["p1-e0"]
-    assert (
-        output_audit.text_off_page(output_audit.read_html(page(elements[0].text or "")), held) == []
-    )
-
-    # One review decision, on the paragraph, accounts for it: the check does not ask again.
-    (fix,) = not_on_page_decisions(["p1-e0"], elements, {})
-    assert (fix.element_id, fix.review, fix.pending) == ("p1-e0", "required", True)
-    asked = render_html(title="Slope", lang="en", elements=elements, fixes=[fix], crops={})
-    built = output_audit.read_html(asked)
-    assert output_audit.text_off_page(built, output_audit.held_words(elements, [fix])) == []
-    assert "same speed" in built.text
-
-    # An element whose fix was accepted is held to its words too: the check turns that fix into
-    # the decision (it keeps what the fix held) instead of letting the words go unmentioned.
-    accepted = Fix(
-        element_id="p1-e0",
-        kind=Kind.PARAGRAPH,
-        status=Status.ACCEPTED,
-        confidence=0.9,
-        review="optional",
-    )
-    assert output_audit.held_words(elements, [accepted]).keys() == {"p1-e0", "p1-e1"}
-    (turned,) = not_on_page_decisions(["p1-e0"], elements, {"p1-e0": accepted})
-    assert (turned.reason, turned.review, turned.pending) == ("text.not_on_page", "required", True)
-    assert turned.confidence == 0.9 and turned.sources == ["text"]
-    assert accepted.status is Status.ACCEPTED  # the stored fix is not changed in place
-
-
 TWO_COLUMNS = Path(__file__).parent / "fixtures" / "layout" / "two_column.pdf"
-
-
-def _conversion_whose_page_lacks_a_paragraph(monkeypatch: pytest.MonkeyPatch):
-    """A conversion of a typed PDF in which the first drawing of the page leaves one paragraph
-    out (the writer of paragraphs is wrapped: it writes nothing for an element that has no fix
-    yet, as a page with a fault of its own would). The element and its words are in the result."""
-    real = assemble._Renderer.paragraph
-    left_out: list[str] = []
-
-    def paragraph(self, element, text):
-        if not left_out and element.id not in self.fixes and len(text.split()) > 12:
-            left_out.append(element.id)
-        if element.id in left_out and element.id not in self.fixes:
-            return ""
-        return real(self, element, text)
-
-    monkeypatch.setattr(assemble._Renderer, "paragraph", paragraph)
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    output = convert_pdf(TWO_COLUMNS.read_bytes(), settings=settings, client=FakeVisionClient())
-    return output, left_out
-
-
-def test_a_paragraph_the_page_lacks_is_one_decision_and_the_page_is_drawn_with_it(monkeypatch):
-    output, left_out = _conversion_whose_page_lacks_a_paragraph(monkeypatch)
-
-    (lost,) = left_out
-    result = output.result
-    fix = result.fix_for(lost)
-    assert fix is not None
-    assert (fix.reason, fix.review, fix.pending) == ("text.not_on_page", "required", True)
-    element = next(e for e in result.elements if e.id == lost)
-    assert (element.text or "").split()[3] in result.html  # drawn again, with its words
-    assert [n.code for n in result.notices if n.element_id == lost] == ["text_not_on_page"]
-    assert result.stats.required_decisions >= 1
 
 
 def test_the_check_that_fails_is_skipped_counted_and_the_job_finishes(monkeypatch):

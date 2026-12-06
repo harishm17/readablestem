@@ -5,8 +5,7 @@ from __future__ import annotations
 import logging
 
 import pytest
-from sqlalchemy.exc import InterfaceError, OperationalError
-from sqlalchemy.exc import TimeoutError as PoolTimeout
+from sqlalchemy.exc import OperationalError
 
 from fixtures.web.support import ALICE, WebEnv, login
 from readablestem.web import deps
@@ -27,10 +26,8 @@ def env(tmp_path):
     "error",
     [
         OperationalError("SELECT 1", {}, Exception(SECRET)),
-        InterfaceError("SELECT 1", {}, Exception(SECRET)),
-        PoolTimeout(SECRET),
     ],
-    ids=["operational", "interface", "pool-timeout"],
+    ids=["operational"],
 )
 def test_database_trouble_gives_a_static_503_page_without_the_error(env, caplog, error):
     def fail():

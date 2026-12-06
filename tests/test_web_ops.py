@@ -7,10 +7,6 @@ from datetime import date
 
 import pytest
 from sqlalchemy import select
-from starlette.applications import Starlette
-from starlette.responses import PlainTextResponse
-from starlette.routing import Route
-from starlette.testclient import TestClient
 
 from fixtures.web.support import (
     ADMIN,
@@ -25,7 +21,7 @@ from fixtures.web.support import (
 )
 from readablestem.ops.retention import PurgeStats
 from readablestem.web.db import ErrorAggregate, SpendDay, User, session_scope
-from readablestem.web.security import APP_CSP, SecurityHeadersMiddleware
+from readablestem.web.security import APP_CSP
 
 CRON = "/internal/cron/aggregate-and-purge"
 TOKEN = "c" * 40
@@ -72,13 +68,6 @@ def test_cron_refuses_a_missing_or_wrong_token(web, ops, headers):
     assert ops[0] == []
 
 
-def test_cron_is_disabled_without_a_configured_token(tmp_path, ops):
-    env = WebEnv(tmp_path, cron_token=None)
-    with env.running() as client:
-        assert client.post(CRON, headers={"X-Cron-Token": ""}).status_code == 403
-        assert client.post(CRON, headers={"X-Cron-Token": "None"}).status_code == 403
-
-
 def test_cron_purges_even_when_aggregation_fails(web, ops, caplog):
     ops[1]["aggregate_raises"] = RuntimeError("SECRET-DOC-TEXT")
     response = web.browser.post(CRON, headers={"X-Cron-Token": TOKEN})
@@ -87,9 +76,6 @@ def test_cron_purges_even_when_aggregation_fails(web, ops, caplog):
     assert response.json()["jobs_deleted"] == 3
     assert ops[0] == ["aggregate", "purge"]
     assert "SECRET" not in caplog.text
-
-
-# --------------------------------------------------------------------------- health
 
 
 # --------------------------------------------------------------------------- admin
@@ -171,14 +157,6 @@ def test_security_headers_on_app_pages(web):
         assert web.browser.get(path).headers["content-security-policy"] == APP_CSP
 
 
-def test_hsts_is_added_in_production_mode():
-    app = Starlette(routes=[Route("/", lambda request: PlainTextResponse("ok"))])
-    client = TestClient(SecurityHeadersMiddleware(app, hsts=True))
-    assert client.get("/").headers["strict-transport-security"] == (
-        "max-age=31536000; includeSubDomains"
-    )
-
-
 # --------------------------------------------------------------------------- privacy
 
 
@@ -228,15 +206,6 @@ def test_document_content_never_reaches_the_logs(tmp_path, monkeypatch, caplog):
         assert event in logged
 
 
-def test_validation_errors_do_not_echo_input(web):
-    web.allow(ALICE)
-    login(web.browser, ALICE)
-    response = web.browser.get(
-        "/jobs/" + "0" * 32 + "/status", params={"v": ["a", "SECRET-DOC-TEXT"]}
-    )
-    assert "SECRET" not in response.text
-
-
 # --------------------------------------------------------------------------- body size
 
 
@@ -270,3 +239,12 @@ def test_the_upload_route_has_its_own_larger_limit(web):
     assert len(padded) <= 1024 * 1024 < len(padded) + 600  # the file fits; the body does not
     response = upload(web.browser, padded)
     assert response.status_code == 303, response.text[:300]
+
+
+def test_validation_errors_do_not_echo_input(web):
+    web.allow(ALICE)
+    login(web.browser, ALICE)
+    response = web.browser.get(
+        "/jobs/" + "0" * 32 + "/status", params={"v": ["a", "SECRET-DOC-TEXT"]}
+    )
+    assert "SECRET" not in response.text

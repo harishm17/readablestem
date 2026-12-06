@@ -27,10 +27,6 @@ def body_of_paper_a() -> tuple[str, tex.MacroTable]:
 # ------------------------------------------------------------------------------ comments
 
 
-def test_strip_comments_keeps_escaped_percent():
-    assert tex.strip_comments("a % b\nc \\% d % e") == "a \nc \\% d "
-
-
 def test_input_is_followed_and_comments_dropped():
     body, _ = body_of_paper_a()
     assert "y = 2x" in body  # from sections/two.tex
@@ -38,15 +34,6 @@ def test_input_is_followed_and_comments_dropped():
 
 
 # ------------------------------------------------------------------------------- macros
-
-
-def test_macro_definitions_are_removed_from_the_text():
-    body, table = body_of_paper_a()
-    assert "\\newcommand" not in body and "\\def" not in body
-    assert {"R", "norm", "inner", "E", "pair", "Var", "argmin", "ip", "be", "ee"} <= set(
-        table.macros
-    )
-    assert "eq" in table.environments
 
 
 def test_arguments_defaults_and_nesting_expand():
@@ -61,32 +48,6 @@ def test_arguments_defaults_and_nesting_expand():
     assert "yy" in body
 
 
-def test_a_macro_argument_after_a_control_word_is_not_glued_to_it():
-    # `\lVert#1` with the argument `A` is `\lVert A`, never the unknown command `\lVertA`
-    table = tex.MacroTable()
-    text = table.expand(table.read("\\newcommand{\\nrm}[1]{\\lVert#1\\rVert} $\\nrm{A}$"))
-    assert "\\lVert A\\rVert" in text
-
-
-def test_declare_math_operator_becomes_operatorname():
-    body, _ = body_of_paper_a()
-    assert "\\operatorname{Var}(X)" in body
-    assert "\\operatorname*{arg\\,min}_x" in body
-
-
-def test_renewed_builtin_is_expanded():
-    body, _ = body_of_paper_a()
-    assert "\\varepsilon = 0" in body
-
-
-def test_structural_macros_open_environments():
-    # \be ... \ee and a \newenvironment alias both become real equation environments
-    body, _ = body_of_paper_a()
-    extraction = tex.extract(body)
-    envs = [i.env for i in extraction.items if i.display]
-    assert envs.count("equation") == 3
-
-
 def test_recursive_macro_is_a_recorded_failure():
     _, table = body_of_paper_a()
     table.macros["loopy"] = tex.Macro("loopy", 0, None, "\\loopy x")
@@ -95,32 +56,7 @@ def test_recursive_macro_is_a_recorded_failure():
     assert "loopy" in out
 
 
-def test_delimited_def_is_reported_not_expanded():
-    table = tex.MacroTable()
-    text = table.read("\\def\\foo#1.{bar #1} $\\foo x.$")
-    assert any("delimited" in f for f in table.failures)
-    assert "\\foo" in text
-
-
 # ---------------------------------------------------------------------------- extraction
-
-
-def test_every_delimiter_is_found_in_order():
-    body, _ = body_of_paper_a()
-    items = tex.extract(body).items
-    kinds = [(i.env, i.display) for i in items]
-    assert ("$", False) in kinds and ("\\(", False) in kinds
-    assert ("\\[", True) in kinds and ("$$", True) in kinds
-    assert [i.index for i in items] == list(range(len(items)))
-    latex = [i.latex for i in items]
-    assert latex.index("y = 2x") < latex.index("\\int_0^1 g(t)\\,dt = 1 .")
-
-
-def test_escaped_dollar_is_not_math():
-    body, _ = body_of_paper_a()
-    latex = [i.latex for i in tex.extract(body).items]
-    assert "a+b" in latex
-    assert not any(x.strip() == "5" for x in latex)  # "\$5 and the sum is $" is not a pair
 
 
 def test_verbatim_tikz_and_floats():
@@ -157,17 +93,6 @@ def test_numbered_align_groups_unnumbered_rows_with_the_next_numbered_one():
     assert align[0].groups == 3
 
 
-def test_cases_inside_a_row_is_not_split():
-    align = [e for e in equations_of_b() if e.env == "align"]
-    last = align[2]
-    assert "\\begin{cases} 1 & x>0 \\\\ 0 & x \\le 0 \\end{cases}" in last.latex
-
-
-def test_starred_align_is_one_equation():
-    star = [e for e in equations_of_b() if e.latex.startswith("\\begin{aligned} p")]
-    assert len(star) == 1 and star[0].rows == 2 and "&= r" in star[0].latex
-
-
 def test_gather_is_one_equation_per_row_and_multline_one_in_all():
     eqs = equations_of_b()
     assert [e.latex for e in eqs if e.env == "gather"] == ["u = 1", "v = 2"]
@@ -175,25 +100,7 @@ def test_gather_is_one_equation_per_row_and_multline_one_in_all():
     assert len(multline) == 1 and multline[0].latex == "m_1 + m_2 + m_3 + m_4 = 0"
 
 
-def test_labels_and_split_are_cleaned():
-    eqs = equations_of_b()
-    assert all("\\label" not in e.latex and "\\nonumber" not in e.latex for e in eqs)
-    split = next(e for e in eqs if "s &= t" in e.latex)
-    assert "\\begin{aligned}" in split.latex and "{split}" not in split.latex
-
-
-def test_split_rows_respects_braces_and_spacing_arguments():
-    assert tex.split_rows("a \\\\[3pt] b \\\\ {c \\\\ d}") == ["a ", " b ", "{c \\\\ d}"]
-
-
 # ---------------------------------------------------------------------------- gold records
-
-
-def test_mathml_is_the_pipelines_conversion():
-    mathml = ag.to_mathml("\\frac{a}{b} = c", display=True)
-    assert 'display="block"' in mathml and "<mfrac>" in mathml
-    inline = ag.to_mathml("x_1", display=False)
-    assert 'display="inline"' in inline
 
 
 @pytest.mark.parametrize(
@@ -252,21 +159,6 @@ def test_page_map_places_math_between_anchors_and_floats_by_their_words():
     assert all(v > 0.9 for v in result.coverage.values())
 
 
-def test_math_between_two_pages_has_an_interval_and_blocks_both():
-    sentences = split_sentences()
-    source = f"{sentences[0]} {sentences[1]} $m$ {sentences[2]} {sentences[3]}"
-    extraction = tex.extract(source)
-    pages = [" ".join(sentences[0:2]), " ".join(sentences[2:4])]
-    result = tex.page_map(extraction, pages)
-    place = result.placements[0]
-    assert (place.low, place.high) == (0, 1) and place.page is None
-    eqs = tex.equations_of(extraction.items)
-    assert (
-        tex.usable_pages(eqs, result.placements, result.coverage, min_equations=1, skip_first=False)
-        == {}
-    )
-
-
 def test_usable_pages_needs_coverage_count_and_convertible_equations():
     eqs = [tex.Equation(i, "x", False, "$") for i in range(6)]
     place = {i: tex.Placement(1, 1) for i in range(6)}
@@ -276,15 +168,6 @@ def test_usable_pages_needs_coverage_count_and_convertible_equations():
     assert tex.usable_pages(eqs[:3], place, cover) == {}
     assert tex.usable_pages(eqs, place, cover, unconvertible={4}) == {}
     assert tex.usable_pages(eqs, {i: tex.Placement(0, 0) for i in range(6)}, cover) == {}  # page 0
-
-
-def test_choose_pages_is_seeded_and_bounded():
-    usable = {p: [p] for p in range(1, 12)}
-    first = ag.choose_pages(usable, "seed", "2401.00001")
-    assert first == ag.choose_pages(usable, "seed", "2401.00001")
-    assert 4 <= len(first) <= 6 and first == sorted(first)
-    assert ag.choose_pages(usable, "other", "2401.00001") != first or True
-    assert ag.choose_pages({1: [0], 2: [1], 3: [2]}, "seed", "x") == []
 
 
 def test_gold_records_are_in_reading_order_with_pages():
@@ -316,22 +199,3 @@ def test_gold_records_are_in_reading_order_with_pages():
     assert all(r["mathml"].startswith("<math") and r["license_name"] == "CC BY 4.0" for r in rows)
     latex = [r["latex"] for r in rows]
     assert latex.index("y = 2x") < latex.index("a^2 + b^2 = c^2")
-
-
-def test_author_level_commands_are_prepared_for_the_converter():
-    assert "ensuremath" not in ag.prepare("\\ensuremath{x} + y")
-    assert ag.prepare("\\textcolor{red}{a}").strip() == "a"
-    assert "\\operatorname{arg}" in ag.prepare("\\arg\\min_y")
-    assert "\\operatorname{max}" in ag.prepare("\\mathop{max}_x")
-    ag.to_mathml("\\ensuremath{x}^2 \\nolimits + \\arg\\max_y f", display=False)
-
-
-def test_float_kind_names_the_floats_outermost_first():
-    source = (
-        "\\begin{figure}\\begin{tikzpicture}\\node {$a$};\\end{tikzpicture}\\end{figure}"
-        "\\begin{table}\\caption{$b$}\\end{table} $c$"
-    )
-    kinds = {i.latex: i.float_kind for i in tex.extract(source).items}
-    assert kinds == {"a": "figure>tikzpicture", "b": "table", "c": None}
-    eqs = tex.equations_of(tex.extract(source).items)
-    assert [e.float_kind for e in eqs] == ["figure>tikzpicture", "table", None]

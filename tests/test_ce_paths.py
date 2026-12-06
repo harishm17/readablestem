@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from image_page_support import block, math, text
+from image_page_support import block, math
 from readablestem.core.types import (
     Element,
     EquationFix,
@@ -18,9 +18,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import image_page, validate
 from readablestem.web import edit_check
-from test_image_page import build, by_kind
 
-WATER = r"\text{H}_2\text{O}"
 BAD = r"\ce{N2 <=>> NO}"  # an unequal equilibrium arrow: outside the subset
 
 
@@ -40,9 +38,6 @@ def equation_case(text_: str = "H2O") -> tuple[Element, Fix]:
     return element, fix
 
 
-# ------------------------------------------------------------------------- the one entry
-
-
 # ----------------------------------------------------------------------- the review edit
 
 
@@ -58,15 +53,6 @@ def test_a_ce_edit_outside_the_subset_is_refused_in_words():
 # --------------------------------------------------------------------------- image pages
 
 
-def test_an_inline_ce_formula_outside_the_subset_stays_in_the_text_and_asks_a_person():
-    built = build(block("paragraph", runs=[text("Take "), math(BAD), text(" of it.")]))
-    [paragraph] = by_kind(built, Kind.PARAGRAPH)
-    assert by_kind(built, Kind.EQUATION) == []
-    fix = built.fixes[paragraph.id]
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
-    assert "inline_math_invalid" in {c.code for c in fix.failed_checks}
-
-
 def _block(**kw: Any) -> image_page.Block:
     return image_page.Block.model_validate(block("paragraph", **kw))
 
@@ -75,9 +61,3 @@ def test_a_lone_ce_formula_line_becomes_a_display_equation():
     lone = image_page.lone_formula(_block(runs=[math(r"\ce{CaCO3 -> CaO + CO2}")]))
     assert lone is not None and lone.kind == "equation" and r"\ce" not in lone.latex
     assert image_page.lone_formula(_block(runs=[math(BAD)])) is None
-
-
-# ------------------------------------------------------------------------------ tables
-
-
-# ------------------------------------------------------------------------------ page math

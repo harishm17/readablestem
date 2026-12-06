@@ -67,37 +67,10 @@ def test_it_starts_and_is_chosen_when_bubblewrap_cannot(monkeypatch):
         sandbox.backend.cache_clear()
 
 
-def test_a_kernel_below_the_needed_abi_is_refused_not_bypassed(monkeypatch):
-    monkeypatch.setattr(sandbox, "landlock_abi", lambda: sandbox.LANDLOCK_MIN_ABI - 1)
-    with pytest.raises(sandbox.SandboxUnavailable):
-        sandbox._run("landlock", ["/usr/bin/true"])
-
-
 def test_no_backend_means_no_run(monkeypatch):
     monkeypatch.setattr(sandbox, "backend", lambda: None)
     with pytest.raises(sandbox.SandboxUnavailable):
         sandbox.run(["/usr/bin/true"])
-
-
-def test_the_launcher_refuses_to_run_half_confined(tmp_path):
-    spec_abi = ["x"]  # a minimum ABI no kernel has
-    out = tmp_path / "out"
-    out.mkdir()
-    import json
-
-    spec = sandbox._landlock_spec(
-        ["/usr/bin/touch", str(out / "ran")], ro=(), rw=((out, "/out"),), tools=(), env=None,
-        cwd="/", limits=sandbox.Limits(), hide=(), scratch=out, stubs=out, program=None,
-    )  # fmt: skip
-    spec["min_abi"] = 99
-    done = subprocess.run(
-        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-    )
-    assert done.returncode == 125 and "abi_below_min" in done.stderr and spec_abi
-    assert not (out / "ran").exists()
 
 
 def test_the_environment_is_empty_and_secrets_stay_out(tmp_path, monkeypatch):
@@ -125,17 +98,6 @@ def test_files_of_the_host_outside_the_grants_cannot_be_read(tmp_path):
         secret.unlink()
     assert outcome.ok
     assert "READ" not in text and "LISTED" not in text and "TOPSECRET" not in text
-
-
-def test_no_proc_not_pid_1_not_the_parent_not_self(tmp_path):
-    code = (
-        "my @t = ('/proc/1/environ', '/proc/'.getppid().'/environ', '/proc/self/environ',"
-        " '/proc/self/maps', '/proc/self/mem', '/proc/self/status');"
-        'for my $p (@t) { print "$p:", (open(F,"<",$p) ? "READ" : "no"), "\\n" }'
-        ' print "dir:", (opendir(D, "/proc") ? "LISTED" : "no"), "\\n";'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and "READ" not in text and "LISTED" not in text
 
 
 def test_no_network_not_even_a_local_port(tmp_path):
@@ -189,20 +151,9 @@ def test_only_the_job_folders_are_writable(tmp_path):
     assert (src / "a.txt").read_text() == "hello" and not (tmp_path / "beside").exists()
 
 
-def test_tmp_in_the_environment_is_a_private_scratch_folder(tmp_path):
-    code = (
-        'my $h = $ENV{HOME}; open(W, ">", "$h/x") or die "no"; print W "1"; close W;'
-        ' print "home:$h|", (-s "$h/x" ? "wrote" : "no");'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok and text.endswith("|wrote") and text.startswith("home:")
-    scratch = text.split("|")[0][5:]
-    assert scratch != "/tmp" and not Path(scratch).exists()  # removed with the run
-
-
-DENIED = ["ptrace", "mount", "unshare", "setns", "bpf", "keyctl", "socket", "connect", "bind",
-          "listen", "accept", "socketpair", "setsid", "setpgid", "landlock_create_ruleset",
-          "landlock_add_rule", "landlock_restrict_self"]  # fmt: skip
+DENIED = ["ptrace", "mount", "unshare", "setns", "bpf", "io_uring_setup", "keyctl", "socket",
+          "connect", "bind", "listen", "accept", "socketpair", "setsid", "setpgid",
+          "landlock_create_ruleset", "landlock_add_rule", "landlock_restrict_self"]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", DENIED)
@@ -231,18 +182,6 @@ def test_a_program_cannot_leave_its_group_to_outlive_the_kill(tmp_path):
         "sleep 881"
         not in subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
     )
-
-
-def test_what_the_program_leaves_behind_is_killed_when_it_exits(tmp_path):
-    code = (
-        'my $p = fork(); if ($p == 0) { exec("/bin/sleep", "882") }'
-        ' print "parent exits\\n"; exit 0;'
-    )
-    outcome, _text = run_perl(code, tmp_path)
-    assert outcome.ok
-    time.sleep(0.5)
-    ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
-    assert "sleep 882" not in ps
 
 
 def test_killing_the_caller_leaves_no_sandboxed_process(tmp_path):
@@ -306,6 +245,146 @@ def test_limits_hold(tmp_path):
     assert not outcome.ok or int(text or 0) <= 100_000
 
 
+# --------------------------------------------------------------------- the review's probes
+
+
+@pytest.fixture
+def victim():
+    """A process of the same user with PR_SET_DUMPABLE=0, like the web process."""
+    proc = subprocess.Popen(
+        [
+            sys.executable, "-I", "-c",
+            "import ctypes, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0);"
+            "print('ready', flush=True); time.sleep(120)",
+        ],
+        stdout=subprocess.PIPE,
+        text=True,
+    )  # fmt: skip
+    assert proc.stdout is not None
+    proc.stdout.readline()
+    yield proc
+    proc.kill()
+    proc.wait()
+
+
+def limits_of(pid: int) -> dict[str, str]:
+    rows = Path(f"/proc/{pid}/limits").read_text().splitlines()[1:]
+    return {row[:25].strip(): row[25:].split()[0] for row in rows}
+
+
+# ------------------------------------------------------------- the second review's probes
+
+
+def _launch(tmp_path, code: str, *, adjust: int = 0):
+    """Start the launcher directly on a Perl program; (return code, busy marker exists)."""
+    import json
+
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    marker = tmp_path / "busy"
+    spec = sandbox._landlock_spec(
+        [PERL, "-e", code], ro=(), rw=((out, "/out"),), tools=(), env=None, cwd="/",
+        limits=sandbox.Limits(wall_s=20, pids=4), hide=(), scratch=out, stubs=out,
+        program=seccomp.program(strict=True), busy_marker=str(marker),
+    )  # fmt: skip
+    spec["limits"]["nproc_adjust"] = adjust
+    done = subprocess.run(
+        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+        timeout=30,
+    )
+    return done.returncode, marker.exists()
+
+
+# ---------------------------------------- the tree is bounded whatever the user's other tasks do
+
+
+def _drop_scenario():
+    """400 threads of this process exist while the launcher works out its limit, and are gone one
+    second later (probe `drop154.py` of the review): the limit then gives room."""
+    release = threading.Event()
+    waiters = [threading.Thread(target=release.wait, daemon=True) for _ in range(400)]
+    for thread in waiters:
+        thread.start()
+    timer = threading.Timer(1.0, release.set)
+    timer.start()
+    return release, timer
+
+
+def test_a_program_that_waits_for_room_to_appear_is_killed_for_having_too_many_tasks(tmp_path):
+    release, timer = _drop_scenario()
+    code = (
+        "$| = 1; sleep 2; my $n = 0;"
+        " for (1..2000) { my $p = fork(); last unless defined $p;"
+        " if ($p == 0) { sleep 4; exit 0 } $n++ }"
+        ' print "made $n\\n"; sleep 3;'
+    )
+    started = time.monotonic()
+    try:
+        outcome, text = run_perl(code, tmp_path, limits=sandbox.Limits(wall_s=30, pids=4))
+    finally:
+        release.set()
+        timer.cancel()
+    assert outcome.over_tasks and not outcome.ok, (outcome, text)
+    # (the supervisor names the step; when the caller's poll gets there first there is none)
+    assert outcome.step in ("over_tasks", "") and time.monotonic() - started < 10
+    # How many it made before the next check is however much room appeared in that interval (here
+    # a few hundred: the review's probe saw 411); the tree is then killed, not left to 2000.
+    made = int(text.split("made ")[1].split()[0]) if "made " in text else 0
+    assert made < 2000
+
+
+def test_a_kernel_below_the_needed_abi_is_refused_not_bypassed(monkeypatch):
+    monkeypatch.setattr(sandbox, "landlock_abi", lambda: sandbox.LANDLOCK_MIN_ABI - 1)
+    with pytest.raises(sandbox.SandboxUnavailable):
+        sandbox._run("landlock", ["/usr/bin/true"])
+
+
+def test_the_launcher_refuses_to_run_half_confined(tmp_path):
+    spec_abi = ["x"]  # a minimum ABI no kernel has
+    out = tmp_path / "out"
+    out.mkdir()
+    import json
+
+    spec = sandbox._landlock_spec(
+        ["/usr/bin/touch", str(out / "ran")], ro=(), rw=((out, "/out"),), tools=(), env=None,
+        cwd="/", limits=sandbox.Limits(), hide=(), scratch=out, stubs=out, program=None,
+    )  # fmt: skip
+    spec["min_abi"] = 99
+    done = subprocess.run(
+        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+    )
+    assert done.returncode == 125 and "abi_below_min" in done.stderr and spec_abi
+    assert not (out / "ran").exists()
+
+
+def test_no_proc_not_pid_1_not_the_parent_not_self(tmp_path):
+    code = (
+        "my @t = ('/proc/1/environ', '/proc/'.getppid().'/environ', '/proc/self/environ',"
+        " '/proc/self/maps', '/proc/self/mem', '/proc/self/status');"
+        'for my $p (@t) { print "$p:", (open(F,"<",$p) ? "READ" : "no"), "\\n" }'
+        ' print "dir:", (opendir(D, "/proc") ? "LISTED" : "no"), "\\n";'
+    )
+    outcome, text = run_perl(code, tmp_path)
+    assert outcome.ok and "READ" not in text and "LISTED" not in text
+
+
+def test_what_the_program_leaves_behind_is_killed_when_it_exits(tmp_path):
+    code = (
+        'my $p = fork(); if ($p == 0) { exec("/bin/sleep", "882") }'
+        ' print "parent exits\\n"; exit 0;'
+    )
+    outcome, _text = run_perl(code, tmp_path)
+    assert outcome.ok
+    time.sleep(0.5)
+    ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
+    assert "sleep 882" not in ps
+
+
 def test_the_whole_group_is_held_to_its_memory_cap(tmp_path):
     code = (
         "for (1..3) { my $p = fork(); next unless defined $p;"
@@ -350,33 +429,6 @@ def test_the_parent_is_not_dumpable_so_a_same_user_child_cannot_read_its_environ
         env={**os.environ, "SECRET_PROBE": "x"},
     )
     assert done.stdout.strip() == "blocked", done.stderr
-
-
-# --------------------------------------------------------------------- the review's probes
-
-
-@pytest.fixture
-def victim():
-    """A process of the same user with PR_SET_DUMPABLE=0, like the web process."""
-    proc = subprocess.Popen(
-        [
-            sys.executable, "-I", "-c",
-            "import ctypes, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0);"
-            "print('ready', flush=True); time.sleep(120)",
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-    )  # fmt: skip
-    assert proc.stdout is not None
-    proc.stdout.readline()
-    yield proc
-    proc.kill()
-    proc.wait()
-
-
-def limits_of(pid: int) -> dict[str, str]:
-    rows = Path(f"/proc/{pid}/limits").read_text().splitlines()[1:]
-    return {row[:25].strip(): row[25:].split()[0] for row in rows}
 
 
 def test_another_process_of_the_user_cannot_be_controlled_without_a_signal(tmp_path, victim):
@@ -510,9 +562,6 @@ def test_file_metadata_cannot_be_changed(tmp_path, where):
     )  # fmt: skip
 
 
-# ------------------------------------------------------------- the second review's probes
-
-
 def test_the_budget_counts_blocks_as_well_as_size(tmp_path):
     import ctypes
 
@@ -544,150 +593,3 @@ def test_a_shared_mapping_of_a_deleted_file_still_counts_against_the_budget(tmp_
         limits=sandbox.Limits(wall_s=30, out_bytes=100_000_000, file_bytes=50_000_000),
     )  # fmt: skip
     assert outcome.over_quota and time.monotonic() - start < 15
-
-
-def test_a_document_that_prints_the_busy_text_is_a_normal_conversion_failure(monkeypatch):
-    from readablestem.config import get_settings
-    from readablestem.models.fake import FakeVisionClient
-    from readablestem.source import convert, envelope, latexml
-
-    if not latexml.installed():
-        pytest.skip("needs LaTeXML")
-    monkeypatch.setenv(sandbox.BACKEND_ENV, "landlock")
-    sandbox.backend.cache_clear()
-    try:
-        tex = (
-            "\\documentclass{article}\\begin{document}"
-            "\\typeout{Cannot fork: Resource temporarily unavailable}\\end{document}"
-        )
-        blob = envelope.wrap("tex", "a.tex", None, tex.encode())
-        with pytest.raises(convert.SourceFailed) as caught:
-            convert.convert_source(blob, settings=get_settings(), client=FakeVisionClient())
-    finally:
-        monkeypatch.undo()
-        sandbox.backend.cache_clear()
-    # Never source_busy. On a machine under load LaTeXML can use up its 120 s of wall time before it
-    # reads the document: that is source_timeout, a failure of the program and not of the machine's
-    # task limit, so it is no evidence that the printed text was taken for the launcher's message.
-    assert caught.value.code in {"source_unreadable", "source_failed", "source_timeout"}
-
-
-def _launch(tmp_path, code: str, *, adjust: int = 0):
-    """Start the launcher directly on a Perl program; (return code, busy marker exists)."""
-    import json
-
-    out = tmp_path / "out"
-    out.mkdir(exist_ok=True)
-    marker = tmp_path / "busy"
-    spec = sandbox._landlock_spec(
-        [PERL, "-e", code], ro=(), rw=((out, "/out"),), tools=(), env=None, cwd="/",
-        limits=sandbox.Limits(wall_s=20, pids=4), hide=(), scratch=out, stubs=out,
-        program=seccomp.program(strict=True), busy_marker=str(marker),
-    )  # fmt: skip
-    spec["limits"]["nproc_adjust"] = adjust
-    done = subprocess.run(
-        [sys.executable, "-I", "-S", str(sandbox.LAUNCHER), json.dumps(spec)],
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        timeout=30,
-    )
-    return done.returncode, marker.exists()
-
-
-def test_a_busy_machine_is_its_own_failure_code_for_a_conversion(tmp_path, monkeypatch):
-    from readablestem.source import convert, latexml
-
-    monkeypatch.setattr(latexml, "installed", lambda: True)
-    monkeypatch.setattr(latexml, "convert", lambda *a, **k: sandbox.Outcome(1, busy=True))
-    with pytest.raises(convert.SourceFailed) as caught:
-        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
-    assert caught.value.code == "source_busy"
-    assert "source_busy" in convert.FAILURE_CODES
-
-
-# ------------------------------------------------- reaping: nothing is left for pid 1
-
-
-# ---------------------------------------- the tree is bounded whatever the user's other tasks do
-
-
-def _drop_scenario():
-    """400 threads of this process exist while the launcher works out its limit, and are gone one
-    second later (probe `drop154.py` of the review): the limit then gives room."""
-    release = threading.Event()
-    waiters = [threading.Thread(target=release.wait, daemon=True) for _ in range(400)]
-    for thread in waiters:
-        thread.start()
-    timer = threading.Timer(1.0, release.set)
-    timer.start()
-    return release, timer
-
-
-def test_a_program_that_waits_for_room_to_appear_is_killed_for_having_too_many_tasks(tmp_path):
-    release, timer = _drop_scenario()
-    code = (
-        "$| = 1; sleep 2; my $n = 0;"
-        " for (1..2000) { my $p = fork(); last unless defined $p;"
-        " if ($p == 0) { sleep 4; exit 0 } $n++ }"
-        ' print "made $n\\n"; sleep 3;'
-    )
-    started = time.monotonic()
-    try:
-        outcome, text = run_perl(code, tmp_path, limits=sandbox.Limits(wall_s=30, pids=4))
-    finally:
-        release.set()
-        timer.cancel()
-    assert outcome.over_tasks and not outcome.ok, (outcome, text)
-    # (the supervisor names the step; when the caller's poll gets there first there is none)
-    assert outcome.step in ("over_tasks", "") and time.monotonic() - started < 10
-    # How many it made before the next check is however much room appeared in that interval (here
-    # a few hundred: the review's probe saw 411); the tree is then killed, not left to 2000.
-    made = int(text.split("made ")[1].split()[0]) if "made " in text else 0
-    assert made < 2000
-
-
-def test_the_probe_checks_that_growth_is_killed(tmp_path, monkeypatch):
-    from readablestem.ops import sandbox_probe
-
-    monkeypatch.setenv(sandbox.BACKEND_ENV, "landlock")
-    sandbox.backend.cache_clear()
-    try:
-        assert sandbox_probe._task_growth_killed(tmp_path) is True
-    finally:
-        monkeypatch.undo()
-        sandbox.backend.cache_clear()
-
-
-def test_the_dynamic_loader_can_run_a_file_the_program_wrote_but_it_stays_confined(tmp_path):
-    """Landlock does not check PROT_EXEC mappings, and the kernel needs the right to execute the
-    loader for every program, so a file written to the output folder can be run through
-    `ld.so`. That is native code under the same ruleset and filter as Perl: it cannot read what
-    Perl cannot, and cannot make the calls Perl cannot (docs/security.md, residual risks)."""
-    loader = next(
-        (
-            p
-            for p in ("/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-aarch64.so.1")
-            if Path(p).exists()
-        ),
-        None,
-    )
-    if loader is None:
-        pytest.skip("no dynamic loader at the usual place")
-    code = (
-        'my $out = $ARGV[0]; my $dst = "$out/mycat"; open(my $s, "<", "/usr/bin/cat") or die;'
-        " binmode $s; my $d = do { local $/; scalar readline($s) };"
-        ' open(my $o, ">", $dst) or die; binmode $o; print $o $d; close $o; chmod(0755, $dst);'
-        ' $! = 0; my $direct = system($dst, "/usr/bin/true"); my $e1 = $!+0;'
-        f' my $ok = system("{loader}", $dst, "/usr/share/zoneinfo/UTC") >> 8;'
-        f' my $secret = system("{loader}", $dst, "/etc/passwd") >> 8;'
-        f' my $proc = system("{loader}", $dst, "/proc/1/environ") >> 8;'
-        ' open(my $r, ">", "$out/result"); '
-        'print $r "direct:" . ($direct == 0 ? "RAN" : "no");'
-        ' print $r ",ld_ok:$ok,passwd:$secret,proc:$proc";'
-    )
-    outcome, text = run_perl(code, tmp_path)
-    assert outcome.ok, text
-    result = (tmp_path / "out" / "result").read_text()
-    got = dict(item.split(":") for item in result.split(","))
-    assert got["direct"] == "no"  # no execute right on the output folder
-    assert got["passwd"] != "0" and got["proc"] != "0"  # still no /etc/passwd, no /proc

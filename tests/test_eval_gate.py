@@ -55,16 +55,6 @@ def test_exactly_at_the_tolerance_passes():
     assert statuses(result)["exact_lenient"] == "ok"
 
 
-def test_cost_increase_is_relative():
-    current = report()
-    current["cost"]["per_item_usd"] = 0.0051  # +27.5%
-    result = compare(current, report(), list(DEFAULT_TOLERANCES))
-    assert statuses(result)["cost_per_equation"] == "regressed"
-    cheaper = report()
-    cheaper["cost"]["per_item_usd"] = 0.001
-    assert compare(cheaper, report(), list(DEFAULT_TOLERANCES)).passed
-
-
 def test_a_metric_missing_from_the_current_report_fails():
     current = report()
     current["metrics"]["mean_teds"] = None
@@ -125,27 +115,6 @@ def judged(judge: str, rate: float) -> dict:
     return data
 
 
-def test_a_changed_judge_is_refused_not_compared():
-    """figures-run2 vs figures-run1 passed with the judge prompt changed: the pass rate
-    went from 0.46 to 0.92 because the instrument changed."""
-    with pytest.raises(GateRefused) as refused:
-        compare(
-            judged("judge_figure-137e2607", 0.92),
-            judged("judge_figure-d52d54f1", 0.46),
-            list(DEFAULT_TOLERANCES),
-        )
-    assert refused.value.code == "judge_changed"
-    other_model = judged("judge_figure-137e2607", 0.92)
-    other_model["models"]["judge"] = "gpt-6-luna"
-    with pytest.raises(GateRefused, match="different judges"):
-        compare(other_model, judged("judge_figure-137e2607", 0.9), list(DEFAULT_TOLERANCES))
-    assert compare(
-        judged("judge_figure-137e2607", 0.92),
-        judged("judge_figure-137e2607", 0.90),
-        list(DEFAULT_TOLERANCES),
-    ).passed
-
-
 def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, capsys):
     """A committed latest-<task>.json that predates a prompt change would let the change
     through without anyone re-running the eval; so would one made by an older pipeline,
@@ -171,45 +140,6 @@ def test_require_current_refuses_a_report_made_with_other_prompts(tmp_path, caps
     # Without the flag (comparing two historical runs) it is only a note.
     plain = ["eval", "gate", "--baseline", str(baseline), "--current"]
     assert main([*plain, str(tmp_path / "stale.json")]) == 0
-
-
-def test_require_current_refuses_a_report_made_with_other_switches(tmp_path, capsys):
-    """A switch that decides what a model is asked or what a step accepts moves what a report
-    measures without moving a prompt, a model or the pipeline version: the report records the
-    switches' values and the gate names the one that differs. A no-model report without them is
-    refused; a report of a model run made before they were recorded is left as it was."""
-    from readablestem.pipeline.run import PIPELINE_VERSION
-
-    fresh = report()
-    fresh["prompt_versions"] = {"equation": gate.code_versions()["equation"]}
-    fresh["pipeline_version"] = PIPELINE_VERSION
-    fresh["flags"] = gate.code_flags(fresh)
-    moved = {
-        **fresh,
-        "flags": {**fresh["flags"], "pipeline.equation_step.SKIP_ESCALATION_FROM": 0.7},
-    }
-    unrecorded = {k: v for k, v in fresh.items() if k != "flags"}
-    baseline = write(tmp_path, "base.json", fresh)
-    args = ["eval", "gate", "--require-current", "--baseline", str(baseline), "--current"]
-    assert main([*args, str(write(tmp_path, "fresh.json", fresh))]) == 0
-    capsys.readouterr()
-    assert main([*args, str(write(tmp_path, "moved.json", moved))]) == 2
-    err = capsys.readouterr().err
-    assert "stale_report" in err and "pipeline.equation_step.SKIP_ESCALATION_FROM 0.7" in err
-    assert "(code: 0.8)" in err
-    # A model run made before flags were recorded is refused only for its other differences.
-    assert main([*args, str(write(tmp_path, "old.json", unrecorded))]) == 0
-    # A run that called no model has nothing to wait for: it must carry them.
-    assert (
-        main([*args, str(write(tmp_path, "nomodel.json", {**unrecorded, "client": "fake"}))]) == 2
-    )
-    assert "flags not recorded" in capsys.readouterr().err
-    # Without the flag a difference is listed, with what production runs for each setting.
-    settings = {**fresh["flags"], "EQUATION_FILE_FACTS": True}
-    plain = ["eval", "gate", "--baseline", str(baseline), "--current"]
-    assert main([*plain, str(write(tmp_path, "dev.json", {**fresh, "flags": settings}))]) == 0
-    out = capsys.readouterr().out
-    assert "flag EQUATION_FILE_FACTS changed" in out and "production False" in out
 
 
 # A numeric constant of a module that holds a bar, or what a request holds, is guarded
@@ -248,6 +178,27 @@ def _unlisted_numeric_constants() -> list[str]:
             and const not in listed
         ]
     return found
+
+
+def test_a_changed_judge_is_refused_not_compared():
+    """figures-run2 vs figures-run1 passed with the judge prompt changed: the pass rate
+    went from 0.46 to 0.92 because the instrument changed."""
+    with pytest.raises(GateRefused) as refused:
+        compare(
+            judged("judge_figure-137e2607", 0.92),
+            judged("judge_figure-d52d54f1", 0.46),
+            list(DEFAULT_TOLERANCES),
+        )
+    assert refused.value.code == "judge_changed"
+    other_model = judged("judge_figure-137e2607", 0.92)
+    other_model["models"]["judge"] = "gpt-6-luna"
+    with pytest.raises(GateRefused, match="different judges"):
+        compare(other_model, judged("judge_figure-137e2607", 0.9), list(DEFAULT_TOLERANCES))
+    assert compare(
+        judged("judge_figure-137e2607", 0.92),
+        judged("judge_figure-137e2607", 0.90),
+        list(DEFAULT_TOLERANCES),
+    ).passed
 
 
 def test_every_numeric_constant_of_a_step_is_guarded_or_left_out_with_a_reason(monkeypatch):

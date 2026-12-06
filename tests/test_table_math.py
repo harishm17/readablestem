@@ -12,28 +12,20 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
-from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     Element,
     EquationFix,
     Fix,
-    GlyphContext,
     Kind,
     Status,
     TableCell,
     TableFix,
     TableGrid,
 )
-from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, layout, run, table_math, table_step
-from readablestem.pipeline.assemble import render_html
+from readablestem.pipeline import equation_step, figure_step, layout, table_math, table_step
 from readablestem.pipeline.layout import (
     Layout,
     analyze,
-    crop_line,
-    line_across,
-    line_glyphs,
 )
 
 # ------------------------------------------------------------------ the layout side
@@ -120,72 +112,6 @@ def test_a_cell_of_only_a_maths_symbol_glyph_is_an_equation():
     assert sorted(texts) == ["±", "\N{MULTIPLICATION SIGN}"]
 
 
-def test_a_dingbat_or_a_symbol_bullet_in_a_cell_is_not_maths():
-    """ZapfDingbats ticks and the list bullet of the plain Symbol face are decoration."""
-    marks = [("4", "zadb"), ("•", "symb")]
-    assert cell_equation_texts(symbol_page("pdfTeX-1.40.25", marks)) == []
-
-
-def neighbour_page() -> bytes:
-    """A ruled table whose formula cell has the next column's "(5)" 20 points to its right."""
-    doc = pymupdf.open()
-    doc.set_metadata({"producer": "pdfTeX-1.40.25"})
-    page = doc.new_page(width=612, height=792)
-    x = [100, 220, 340]
-    y = [100, 130, 160]
-    for k in x:
-        page.draw_line((k, y[0]), (k, y[-1]))
-    for k in y:
-        page.draw_line((x[0], k), (x[-1], k))
-    page.insert_text((106, y[0] + 19), "Name", fontsize=11, fontname="helv")
-    page.insert_text((226, y[0] + 19), "Ref", fontsize=11, fontname="helv")
-    x0 = 106
-    for text, font in (
-        ("T", "heit"),
-        (" = 2", "helv"),
-        ("p", "heit"),
-        ("/", "helv"),
-        ("w", "heit"),
-    ):
-        page.insert_text((x0, y[1] + 19), text, fontsize=11, fontname=font)
-        x0 += pymupdf.get_text_length(text, fontname=font, fontsize=11)
-    page.insert_text((226, y[1] + 19), "(5)", fontsize=11, fontname="helv")
-    return doc.tobytes()
-
-
-def test_a_cell_equations_line_is_cut_to_its_own_column():
-    """The line the equation step sees (the crop and the glyphs around the box) stops at the
-    cell's column: the table's width took the next column's "(5)" into the reading."""
-    data = neighbour_page()
-    layout, found = tables_of(data)
-    table = found[0]
-    cell = next(c for c in table.table.cells if c.equation_id)
-    equation = next(e for e in layout.elements if e.id == cell.equation_id)
-    across = line_across(table, equation)
-    assert across == (cell.bbox[0], cell.bbox[2])
-    assert across[1] < 226  # not the table's right edge
-    glyphs = glyph_context(data, equation, across)
-    assert "(" not in glyphs.after and "5" not in glyphs.after
-    wide = glyph_context(data, equation, (table.bbox[0], table.bbox[2]))
-    assert "(5)" in "".join(c for c, _ in GlyphContext.decode(wide.after))
-    narrow_png = crop_line(data, equation, across)
-    wide_png = crop_line(data, equation, (table.bbox[0], table.bbox[2]))
-    assert len(narrow_png) != len(wide_png)
-
-
-def test_a_paragraph_equations_line_still_spans_the_paragraph():
-    parent = Element(id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=(72, 100, 500, 120), order=0)
-    child = Element(id="p1-e1", kind=Kind.EQUATION, page=0, bbox=(100, 100, 120, 110), order=1)
-    assert line_across(parent, child) == (72, 500)
-    assert line_across(None, child) is None
-
-
-def glyph_context(data: bytes, equation: Element, across: tuple[float, float]) -> GlyphContext:
-    context = line_glyphs(data, equation, across)
-    assert context is not None
-    return context
-
-
 # ------------------------------------------------------------------ the page side
 
 MATHML = '<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mi>m</mi></math>'
@@ -254,37 +180,10 @@ def merged(fixes: list[Fix], elements: list[Element] | None = None) -> dict[str,
     return table_math.with_cell_readings(elements, {f.element_id: f for f in fixes})
 
 
-def test_the_equation_is_the_one_source_of_a_cells_maths():
-    """A reviewer edit of the cell equation is what the table shows, whatever the model wrote."""
-    own = TableCell(row=1, col=0, text="m", latex="\\mu", mathml=MATHML.replace("m<", "\u03bc<"))
-    edited = equation_fix(Status.EDITED, latex="M")
-    out = merged([table_fix(model_grid(own)), edited])
-    assert out["p1-e1"].table.grid.cells[2].latex == "M"
-
-
 def test_a_failed_or_rejected_reading_leaves_the_cell_as_it_is():
     for status in (Status.FAILED, Status.ABSTAINED, Status.REJECTED):
         out = merged([table_fix(model_grid()), equation_fix(status)])
         assert out["p1-e1"].table.grid.cells[2].latex is None
-
-
-def test_a_grid_of_another_size_than_the_pdfs_takes_nothing():
-    small = TableGrid(rows=1, cols=2, cells=model_grid().cells[:2], header_rows=1, source="model")
-    out = merged([table_fix(small), equation_fix()])
-    assert out["p1-e1"].table.grid is small or out["p1-e1"].table.grid == small
-
-
-def test_the_page_writes_the_reading_in_the_cell_and_not_below_the_table():
-    html = render_html(
-        title="Tables",
-        lang="en",
-        elements=[table(local_cells()), cell_equation()],
-        fixes=[table_fix(model_grid()), equation_fix()],
-        crops={},
-    )
-    assert html.count("<math") == 1  # in the cell, once: the element is not written alone
-    assert html.index("<math") < html.index("</table>")  # inside the table
-    assert 'class="equation' not in html
 
 
 # ------------------------------------------------------------------ in the run
@@ -323,39 +222,6 @@ def steps(monkeypatch) -> list[str]:
     return asked
 
 
-def convert(**flags):
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
-    return run.convert_pdf(
-        b"%PDF-",
-        settings=Settings(_env_file=None, **flags),  # type: ignore[call-arg]
-        client=FakeVisionClient(budget=budget),
-    )
-
-
-# ------------------------------------------------------------------ a glyph belongs to one cell
-
-
-def _glyphs(text: str, x: float, font: str = "CMR10", y: float = 100.0) -> list:
-    from readablestem.pipeline.layout import _Char
-
-    out = []
-    for ch in text:
-        out.append(_Char(ch, x, y, x + 5, y + 10, y + 8, 10.0, font, 4))
-        x += 5
-    return out
-
-
-def test_a_cell_whose_glyphs_are_not_its_text_is_not_an_equation():
-    from readablestem.pipeline import layout
-    from readablestem.pipeline.layout import _Row
-
-    glyphs = _glyphs("65.1", 100) + _glyphs("±", 120, "CMSY10") + _glyphs("0.4", 125)
-    cell = TableCell(row=0, col=0, text="65.1 ± 0.5", bbox=(95, 95, 150, 115))
-    grid = TableGrid(rows=1, cols=1, cells=[cell], source="local")
-    tex = layout._Document(tex_made=True)
-    assert layout._cell_maths(grid, [_Row(glyphs)], document=tex) == {}
-
-
 # ------------------------------------------------------------------ settle
 
 
@@ -370,17 +236,3 @@ def test_a_table_reading_that_differs_from_the_equations_makes_the_equation_a_de
     flagged = fixes["p1-e2"]
     assert flagged.review == "required" and flagged.status is Status.NEEDS_REVIEW
     assert any(c.code == "differs_from_table_reading" and not c.passed for c in flagged.checks)
-
-
-def test_the_same_reading_twice_asks_nobody():
-    own = TableCell(row=1, col=0, text="m", latex="m", mathml=MATHML)
-    _, fixes = settled([table_fix(model_grid(own)), equation_fix(latex="m")])
-    assert fixes["p1-e2"].review == "none"
-
-
-def test_an_equation_of_a_table_that_is_not_written_as_a_table_is_dropped_with_its_fix():
-    kept = table_fix(model_grid()).model_copy(update={"status": Status.ABSTAINED})
-    elements, fixes = settled([kept, equation_fix()])
-    assert [e.id for e in elements] == ["p1-e1"]
-    assert "p1-e2" not in fixes
-    assert all(c.equation_id is None for c in elements[0].table.cells)

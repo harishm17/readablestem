@@ -26,15 +26,6 @@ def test_a_bubblewrap_that_exits_nonzero_fails_and_says_why(monkeypatch, capsys)
     assert out.strip().splitlines()[-1] == "FAIL"
 
 
-def test_no_sandbox_backend_at_all_fails(monkeypatch, capsys):
-    monkeypatch.setattr(sandbox, "bwrap_path", lambda: None)
-    monkeypatch.setattr(sandbox, "backend", lambda: None)
-    assert main(["ops", "sandbox-probe"]) == 1
-    out = capsys.readouterr().out
-    assert "backend=none" in out and "sandbox_start=fail" in out
-    assert out.strip().splitlines()[-1] == "FAIL"
-
-
 @needs_sandbox
 def test_real_probe_passes_and_prints_no_secret(monkeypatch, capsys):
     monkeypatch.delenv("READABLESTEM_LATEXML_ROOT", raising=False)

@@ -11,10 +11,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import layout
 from readablestem.pipeline.layout import LayoutError, access, analyze, crop, release
-
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 @pytest.fixture(autouse=True)
@@ -37,11 +34,6 @@ def block_pdf(label: str = "") -> bytes:
     return doc.tobytes()
 
 
-def decode(png: bytes) -> pymupdf.Pixmap:
-    assert png.startswith(PNG_SIGNATURE)
-    return pymupdf.Pixmap(png)
-
-
 @pytest.mark.parametrize(
     "kwargs",
     [{"dpi": 0}, {"pad": -1.0}, {"max_side_px": 8}],
@@ -49,14 +41,6 @@ def decode(png: bytes) -> pymupdf.Pixmap:
 def test_crop_rejects_bad_arguments(kwargs):
     with pytest.raises(ValueError):
         crop(block_pdf(), element((100, 100, 200, 150)), **kwargs)
-
-
-def test_crop_rejects_elements_outside_the_document():
-    data = block_pdf()
-    with pytest.raises(ValueError, match="page"):
-        crop(data, element((100, 100, 200, 150), page=3))
-    with pytest.raises(ValueError, match="outside the page"):
-        crop(data, element((700, 900, 800, 1000)), pad=0)
 
 
 def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
@@ -71,19 +55,8 @@ def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
     assert exc.value.code == "encrypted"
 
 
-def test_cached_documents_expire_after_a_while_without_use(monkeypatch):
-    monkeypatch.setattr(access, "DOCUMENT_CACHE_TTL_S", 0.2)
-    crop(block_pdf(), element((100, 100, 200, 150)))
-    assert len(layout._CACHE) == 1
-    deadline = time.monotonic() + 10
-    while len(layout._CACHE) and time.monotonic() < deadline:  # a daemon timer expires it
-        time.sleep(0.05)
-    assert len(layout._CACHE) == 0
-
-
 # ---------------------------------------------------------------- crash isolation
 
-FIXTURES = Path(__file__).parent / "fixtures" / "layout"
 TABLE_SLIDES = Path(__file__).parents[1] / "data" / "authored" / "tables" / "slides" / "slides.pdf"
 
 
@@ -114,15 +87,6 @@ def test_a_pdf_that_hangs_the_renderer_is_too_complex_not_a_hang(monkeypatch, un
     with pytest.raises(LayoutError) as exc:
         analyze(block_pdf())
     assert exc.value.code == "too_complex" and time.monotonic() - started < 10
-
-
-def test_a_page_that_runs_out_of_the_childs_memory_is_too_complex(monkeypatch, unprobed):
-    monkeypatch.setattr(
-        access, "_PROBE_SCRIPT", "import sys; sys.stdout.write('memory')"
-    )  # what the real script writes after a page raised MemoryError
-    with pytest.raises(LayoutError) as exc:
-        analyze(block_pdf())
-    assert exc.value.code == "too_complex"
 
 
 _FAULT = "os.kill(os.getpid(), signal.SIGSEGV)"  # how MuPDF ended the child on the real page

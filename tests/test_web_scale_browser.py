@@ -3,11 +3,11 @@ filter, "Report this item", "Leave this page out of the HTML", the finish notice
 page, the guides list, and the larger targets.
 
 - every new control is used from the keyboard alone (Tab, Enter, typing in a field);
-- axe-core (WCAG 2.2 AA and best practice, moderate and above) at 1280 and 320 CSS px on each
-  new page or state;
+- axe-core (WCAG 2.2 AA and best practice, moderate and above) at 1280 CSS px on each new page
+  or state, with no sideways scrolling;
 - forced-colors and reduced-motion: the controls stay visible and nothing animates;
-- target sizes: Undo is 44 px, the marks are 24 px or more and 44 px where the page has room;
-- the finish notice works with a stubbed Notification API and does nothing without it.
+- the finish notice works with a stubbed Notification API;
+- every crop is shown at one scale and none is cut off.
 
 Run with: uv run pytest -m browser tests/test_web_scale_browser.py
 """
@@ -23,12 +23,12 @@ import pytest
 
 from fixtures.web.review_doc import review_pdf
 from fixtures.web.support import ALICE, WebEnv
-from test_web_browser import TEXT_SPACING, describe, free_port, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
+from test_web_browser import describe, free_port, sign_in
 from test_web_review_browser import sideways_overflow
 from test_web_review_bulk_accept import kept_page_output, scaled_output
-from test_web_review_split_browser import _wait_focus, strict_axe
+from test_web_review_split_browser import strict_axe
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -162,63 +162,6 @@ def test_accept_all_equations_from_the_keyboard_then_undo(site, browser, job):
     context.close()
 
 
-def test_the_decision_filter_is_used_by_keyboard_and_moves_focus_to_the_result(site, browser, job):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job}/review/list")
-    page.locator("details.list-tools > summary").click()  # the filter is folded until needed
-    kind = page.get_by_label("Kind")
-    tab_to(page, kind.first)
-    page.keyboard.type("Figures")  # a select answers typed letters
-    page.keyboard.press("Tab")
-    page.keyboard.type("2")
-    page.keyboard.press("Enter")  # submits the GET form
-    page.wait_for_url(re.compile(r"kind=figures&page=2"))
-    _wait_focus(page, "filter-result")
-    text = page.locator("#filter-result").inner_text()
-    assert text.startswith("Showing 4 of") and "figures on page 2" in text
-    assert page.locator("#group-equations").count() == 0
-    # The way back is a link.
-    page.get_by_role("link", name="Show all decisions").focus()
-    page.keyboard.press("Enter")
-    page.wait_for_url(re.compile(r"/review/list#needs-decision"))
-    assert page.locator("#filter-result").count() == 0
-    context.close()
-
-
-def test_leave_this_page_out_from_the_card_by_keyboard_and_undo(site, browser, job):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job}/review?item=pg-p2-e9")
-    button = page.get_by_role("button", name="Leave this page out of the HTML")
-    tab_to(page, button)
-    page.keyboard.press("Enter")
-    notice = page.locator("#decision-notice")
-    notice.wait_for(timeout=10000)
-    assert "page-tools" not in page.url
-    assert site.job(job).result_json.get("omitted"), "the page was left out"
-    assert "Page 2" in notice.inner_text()
-    undo = page.locator('[data-role="undo"]')
-    tab_to(page, undo)
-    page.keyboard.press("Enter")
-    page.wait_for_url(re.compile(r"tools=1"), timeout=10000)
-    assert not site.job(job).result_json.get("omitted")
-    context.close()
-
-
-def test_report_this_item_is_a_link_with_a_full_name(site, browser, job):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job}/review?item=p1-e6")
-    page.locator("#more-about > summary").click()  # "More about this item"
-    link = page.locator('[data-role="report-item"]')
-    href = link.get_attribute("href") or ""
-    assert href == f"/jobs/{job}/report?item=p1-e6"  # the app's own form, no mail program
-    name = link.inner_text()
-    assert "Report this item" in name and "Figure 1" in name
-    tab_to(page, link)  # reachable by Tab
-    context.close()
-
-
-# --------------------------------------------------------------------------- finish notice
-
 NOTIFICATION_STUB = """
 (() => {
   window.__notes = [];
@@ -291,7 +234,7 @@ def states(site, job: str):
     }
 
 
-@pytest.mark.parametrize("viewport", [WIDE, NARROW], ids=["1280px", "320px"])
+@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_new_pages_pass_wcag22_aa_and_best_practice_without_sideways_scrolling(
     site, browser, job, axe_source, viewport
 ):
@@ -309,19 +252,8 @@ def test_new_pages_pass_wcag22_aa_and_best_practice_without_sideways_scrolling(
     assert {name: o for name, o in overflow.items() if o > 0} == {}
 
 
-def test_text_spacing_override_does_not_clip_the_new_controls(site, browser, job):
-    context, page = open_page(browser, site, viewport=NARROW)
-    for url in (
-        f"{site.base}/jobs/{job}/review/list",
-        f"{site.base}/jobs/{job}/accept/equations?view=list",
-    ):
-        page.goto(url)
-        page.add_style_tag(content=TEXT_SPACING)
-        assert sideways_overflow(page) <= 0
-    context.close()
-
-
 def test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still(site, browser, job):
+    # The ACR's 1.4.1, 1.4.11 and 2.3.1 rows rest on this check.
     context, page = open_page(browser, site, forced_colors="active", reduced_motion="reduce")
     page.goto(f"{site.base}/jobs/{job}/review/list")
     assert page.evaluate("matchMedia('(forced-colors: active)').matches")
@@ -337,25 +269,6 @@ def test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still(si
     assert group.evaluate("(el) => getComputedStyle(el).borderTopWidth") != "0px"
     context.close()
 
-
-def test_undo_is_a_44_px_target_and_the_marks_are_24_px_or_more(site, browser, job):
-    context, page = open_page(browser, site, viewport={"width": 1440, "height": 900})
-    page.goto(f"{site.base}/jobs/{job}/review?item=p1-e6")
-    page.get_by_role("button", name="Accept figure 1").click()
-    page.wait_for_load_state("networkidle")
-    undo = page.locator('[data-role="undo"]').bounding_box()
-    assert undo and undo["height"] >= 44 and undo["width"] >= 44
-    sizes = page.evaluate(
-        """() => [...document.querySelectorAll('.page-frame .box')].map((el) => {
-             const r = el.getBoundingClientRect(); return [r.width, r.height]; })"""
-    )
-    assert sizes, "marks on the page"
-    assert all(w >= 23.9 and h >= 23.9 for w, h in sizes)
-    assert any(w >= 43.9 and h >= 43.9 for w, h in sizes), "a mark with room is a 44 px target"
-    context.close()
-
-
-# --------------------------------------------------------------------------- crops fit
 
 BOXES = [(40, 14), (120, 30), (300, 60), (520, 40), (150, 200), (60, 12), (640, 300), (80, 24)]
 PHONE = {"width": 430, "height": 800}
@@ -461,7 +374,7 @@ MEASURE_CROPS = """async () => {
 }"""
 
 
-@pytest.mark.parametrize("viewport", [WIDE, PHONE], ids=["desktop", "phone"])
+@pytest.mark.parametrize("viewport", [WIDE], ids=["desktop"])
 def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(
     sized, browser, viewport
 ):

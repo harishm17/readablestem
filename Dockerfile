@@ -9,8 +9,7 @@
 # No BuildKit-only syntax (RUN --mount, COPY --chmod/--link, heredocs, a `# syntax=` line).
 # `gcloud builds submit --tag` (deploy/deploy.sh) runs a plain `docker build` in Cloud
 # Build's docker 20.10 builder image, which has no buildx and can fall back to the legacy
-# builder; the legacy builder rejects those flags. CI's docker job builds this file with
-# DOCKER_BUILDKIT=0 as well, and tests/test_ops_repo.py checks for the syntax.
+# builder; the legacy builder rejects those flags. tests/test_ops_repo.py checks for the syntax.
 
 FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b AS uv
 

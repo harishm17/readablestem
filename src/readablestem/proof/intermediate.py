@@ -24,13 +24,10 @@ Logs and reports never hold the text in these files; only counts and codes.
 
 from __future__ import annotations
 
-import json
 import re
-from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from readablestem.proof.bundle import SECTION_SEP, Bundle
 from readablestem.proof.errors import BundleError
 
 STATUSES = ("ok", "crashed", "timeout", "empty", "truncated")
@@ -84,28 +81,3 @@ def parse_system_section(data: dict[str, Any], *, where: str, run: int = 1) -> S
         html_path=data.get("html_path"),
         **lists,
     )
-
-
-def load_systems(bundle: Bundle) -> dict[str, dict[str, list[SystemSection]]]:
-    """arm -> section id -> its outputs (one per repeat), read from `systems/`."""
-    out: dict[str, dict[str, list[SystemSection]]] = defaultdict(lambda: defaultdict(list))
-    root = bundle.systems_dir
-    if not root.is_dir():
-        return {}
-    for arm_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        for path in sorted(arm_dir.glob("*.json")):
-            match = _FILE.match(path.name)
-            if match is None:
-                continue
-            where = f"systems/{arm_dir.name}/{path.name}"
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                raise BundleError(f"{where}: cannot be read: {exc}") from exc
-            run = int(match.group("run") or 1)
-            parsed = parse_system_section(data, where=where, run=run)
-            expected = match.group("section").replace(SECTION_SEP, "/", 1)
-            if parsed.section != expected or parsed.arm != arm_dir.name:
-                raise BundleError(f"{where}: arm or section does not match the file's place")
-            out[arm_dir.name][parsed.section].append(parsed)
-    return {arm: dict(sections) for arm, sections in out.items()}

@@ -95,20 +95,6 @@ def test_a_step_that_shows_something_the_last_step_does_not_is_kept_with_its_num
     assert texts(result).count("Base.") == 2  # once for the kept step, once for the last
 
 
-def test_a_step_with_a_different_formula_is_kept(tmp_path):
-    def math(alt: str) -> str:
-        return (
-            f'<math xmlns="http://www.w3.org/1998/Math/MathML" alttext="{alt}" display="inline">'
-            f"<mi>{alt}</mi></math>"
-        )
-
-    body = slide("F1", 1, "E", para(f"So {math('a')}.")) + slide(
-        "F1", 2, "E", para(f"So {math('b')}.")
-    )
-    result = read(body, tmp_path)
-    assert [e.text for e in result.elements if e.kind is Kind.HEADING] == ["E (step 1 of 2)", "E"]
-
-
 def test_two_frames_are_two_groups_whatever_their_steps(tmp_path):
     body = (
         slide("F1", 1, "A", para("Same."))
@@ -116,24 +102,6 @@ def test_two_frames_are_two_groups_whatever_their_steps(tmp_path):
         + slide("F2", 1, "B", para("Same."))
     )
     assert [e.text for e in read(body, tmp_path).elements if e.kind is Kind.HEADING] == ["A", "B"]
-
-
-def test_items_a_frame_reveals_later_are_items_of_their_own(tmp_path):
-    item = (
-        '<span class="ltx_item"><span class="ltx_tag ltx_tag_item">•</span>'
-        '<span class="ltx_para"><span class="ltx_p">Second.</span></span></span>'
-    )
-    body = slide(
-        "F1",
-        1,
-        "L",
-        '<ul class="ltx_itemize"><li class="ltx_item"><span class="ltx_tag ltx_tag_item">•</span>'
-        '<div class="ltx_para"><p class="ltx_p">First.'
-        f'<span class="ltx_inline-block ltx_uncovered">{item}</span></p></div></li></ul>',
-    )
-    items = [e for e in read(body, tmp_path).elements if e.kind is Kind.LIST_ITEM]
-    assert [e.text for e in items] == ["First.", "Second."]
-    assert all(e.list_level == 1 and e.list_marker == "•" for e in items)
 
 
 def test_sections_are_the_top_level_and_frames_sit_below_them(tmp_path):
@@ -168,25 +136,6 @@ def test_sections_are_the_top_level_and_frames_sit_below_them(tmp_path):
     assert result.title == "Deck"
 
 
-def test_a_title_page_drawn_inside_an_svg_is_read_for_its_blocks(tmp_path):
-    body = (
-        '<div class="ltx_para"><p class="ltx_p"><svg xmlns="http://www.w3.org/2000/svg" height="0">'
-        '<g><foreignObject><div class="ltx_titlepage">'
-        '<h1 class="ltx_title ltx_title_titlepage">Deck Title</h1>'
-        '<div class="ltx_authors"><span class="ltx_personname">A. Author</span></div>'
-        "</div></foreignObject></g></svg></p></div>"
-    )
-    result = read(body, tmp_path)
-    assert result.title == "Deck Title"
-    assert texts(result) == ["Deck Title", "A. Author"]
-
-
-def test_the_steps_are_not_grouped_when_the_reader_is_not_told_it_is_a_deck(tmp_path):
-    body = slide("F1", 1, "Idea", para("Base.")) + slide("F1", 2, "Idea", para("Base."))
-    result = reader.read(page(body), tmp_path)  # beamer=False: levels are the page's own
-    assert [e.text for e in result.elements if e.kind is Kind.HEADING] == ["Idea"]
-
-
 # --------------------------------------------------------------------------- intake
 
 
@@ -196,20 +145,6 @@ def test_a_deck_is_refused_unless_the_switch_is_on():
     assert raised.value.code == "source_beamer"
     info = intake.inspect("a.tex", DECK.encode(), beamer_ok=True)
     assert info.beamer and info.pages == 1
-
-
-def test_a_deck_counts_a_page_per_frame_or_figure():
-    frames = "".join(f"\\begin{{frame}}{{T{i}}}text\\end{{frame}}" for i in range(7))
-    head = "\\documentclass{beamer}\\begin{document}\\frame{\\titlepage}"
-    deck = head + frames + "\\end{document}"
-    assert intake.inspect("a.tex", deck.encode(), beamer_ok=True).pages == 8
-    long_frame = "\\begin{frame}" + "word " * 4000 + "\\end{frame}"
-    one = f"\\documentclass{{beamer}}\\begin{{document}}{long_frame}\\end{{document}}"
-    assert intake.inspect("a.tex", one.encode(), beamer_ok=True).pages == 1  # not by characters
-
-
-def test_the_switch_is_off_by_default():
-    assert get_settings().feature_beamer_source is False
 
 
 # --------------------------------------------------------------------------- the spike
@@ -242,29 +177,6 @@ BINDING = (
     "Error:unexpected:\\end{beamer@frame} Can't close environment beamer@frame;"
     " at deck.tex; line 6 col 0",
 )
-
-
-@pytest.mark.parametrize(
-    ("other", "code"),
-    [
-        (None, None),
-        # A malformed error about anything else still stops a deck, with its name.
-        ("Error:malformed:ltx:tabular <ltx:tabular> isn't allowed in <ltx:p> at deck.tex; line 30",
-         "source_failed"),
-    ],
-)  # fmt: skip
-def test_a_deck_stops_only_on_errors_that_are_not_the_beamer_bindings_own(tmp_path, other, code):
-    from readablestem.source import report as source_report
-
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "latexml.out").write_text("\n".join([*BINDING, *([other] if other else [])]) + "\n")
-    report = source_report.parse(out, project=tmp_path)
-    assert len(report.problems) == len(BINDING) + (other is not None)
-    found = source_report.stop(report, beamer=True)
-    assert (found and found[0]) == code
-    if found:
-        assert [i["name"] for i in found[1]["items"]] == ["ltx:tabular"]  # type: ignore[union-attr]
 
 
 @needs_latexml

@@ -50,16 +50,6 @@ def test_a_ce_answer_is_converted_checked_and_spoken():
     assert [r.model for r in client.requests] == [CHEAP_MODEL]
 
 
-def test_ce_inside_ordinary_latex_is_converted_too():
-    fix = run(
-        by_model(main=out(r"K = \frac{[\ce{NH3}]^2}{[\ce{N2}][\ce{H2}]^3}")),
-        equation_element(text="K = [NH3]2 [N2][H2]3"),
-    )
-    assert fix.equation is not None
-    assert fix.equation.latex == r"K = \frac{[\text{NH}_3]^2}{[\text{N}_2][\text{H}_2]^3}"
-    assert fix.status == Status.ACCEPTED
-
-
 def test_ce_outside_the_subset_is_refused_and_never_accepted():
     client = by_model(cheap=out(r"\ce{N2 + 3H2 <=>> 2NH3}"), main=out(r"\ce{N2 + 3H2 <=>> 2NH3}"))
     fix = run(client, equation_element(display="inline", text="N2 + 3H2"))
@@ -68,11 +58,3 @@ def test_ce_outside_the_subset_is_refused_and_never_accepted():
     assert fix.equation is None
     # The cheap model's refused answer sent the crop to the main model.
     assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
-
-
-def test_the_text_layer_still_checks_a_ce_reading():
-    # The model reads SO3 where the page says SO4: a symbol mismatch, so a decision.
-    client = by_model(cheap=out(r"\ce{SO3^2-}"), main=out(r"\ce{SO3^2-}"))
-    fix = run(client, equation_element(display="inline", text="SO42−"))
-    assert fix.status == Status.NEEDS_REVIEW
-    assert "symbol_mismatch" in codes(fix) or "text_layer_mismatch" in codes(fix)

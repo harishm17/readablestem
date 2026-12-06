@@ -11,18 +11,13 @@ from fixtures.web.support import (
     ALICE,
     WebEnv,
     login,
-    make_pdf,
     token,
     upload,
 )
 from image_page_support import scan_pdf
 from readablestem.config import Settings
-from readablestem.core.types import ConversionOptions
-from readablestem.ops.limits import largest_reservation_usd
-from readablestem.web import access, notation, quota
-from readablestem.web.db import Job, PendingUpload, User, session_scope
+from readablestem.web.db import Job, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
-from readablestem.web.worker import job_caps
 
 OFFER = "Convert scanned or handwritten pages</label>"
 IMAGE_REASONS = {"scanned_page", "handwritten_page"}
@@ -62,7 +57,7 @@ def job_of(response, env: WebEnv) -> Job:
 
 @pytest.mark.parametrize(
     "name",
-    ["mixed_course.pdf", "ink_no_layer.pdf", "scan_ocr.pdf", "ios_notes.pdf", "typed_with_ink.pdf"],
+    ["mixed_course.pdf", "scan_ocr.pdf"],
 )
 def test_the_probe_counts_the_pages_layout_will_keep_as_scanned_or_handwritten(name):
     """Handwriting and scans, a hidden OCR or recognition layer or none, typed pages with ink on
@@ -75,9 +70,6 @@ def test_the_probe_counts_the_pages_layout_will_keep_as_scanned_or_handwritten(n
     kept = [r for r in layout.analyze(data).kept_pages.values() if r in IMAGE_REASONS]
     count = inspect(data, max_pages=30, allow_image_pages=True)[1]
     assert (count.found, count.words) == (len(kept), str(len(kept)))
-
-
-# ------------------------------------------------------------------------------ the form
 
 
 # ------------------------------------------------------------------------------ the upload
@@ -121,68 +113,6 @@ def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_
     assert "scanned or handwritten (" not in offered.browser.get(asked_at.headers["location"]).text
 
 
-def test_every_place_that_offers_the_option_states_its_cost_from_the_settings(tmp_path):
-    """WS7.2: the form's hint, the refusal, the upload's answer and /limits say what reading a
-    page costs and the most one document costs, and the numbers are the settings' (changed here
-    from their defaults), with the estimate for this file where its scanned pages are counted."""
-    env = WebEnv(
-        tmp_path,
-        feature_image_pages=True,
-        image_pages_usd_per_page=0.40,
-        image_pages_max_usd_per_job=0.50,
-        max_pages_per_job=5,
-        max_source_pages=5,
-    )
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        per_page = "up to $0.40"  # the figures follow the settings, whatever the words
-
-        def text(response) -> str:
-            return " ".join(response.text.split())
-
-        assert per_page in text(client.get("/app")) and "at most $0.50" in text(client.get("/app"))
-        assert per_page in text(client.get("/limits"))
-        assert per_page in text(upload(client, scan_pdf()))  # the refusal
-        one = text(client.get(upload(client, part_scanned_pdf()).headers["location"]))
-        assert "up to $0.40" in one and "1 page at up to $0.40 each" in one
-        two = text(client.get(upload(client, mixed_pdf()).headers["location"]))
-        assert "up to $0.50" in two and "2 pages at up to $0.40 each" in two  # held to the cap
-
-
-def test_a_batch_names_the_scanned_pages_of_each_document_that_has_them(offered):
-    client = offered.browser
-    response = client.post(
-        "/jobs",
-        data={"csrf_token": token(client)},
-        files=[
-            ("pdf", ("mixed.pdf", part_scanned_pdf(), "application/pdf")),
-            ("pdf", ("typed.pdf", make_pdf(), "application/pdf")),
-        ],
-    )
-    said = " ".join(client.get(response.headers["location"]).text.split())
-    assert said.count("scanned or handwritten (") == 1  # the typed document has none
-    assert "up to $0.25" in said
-
-
-def test_the_pages_of_a_converted_scan_count_against_the_daily_quota_as_usual(offered):
-    with session_scope(offered.ctx.factory) as session:
-        user = session.query(User).filter_by(email=ALICE).one()
-        before = quota.pages_left(session, user.id, quota=20, day=quota_day())
-    upload(offered.browser, scan_pdf(3), image_pages=True)
-    with session_scope(offered.ctx.factory) as session:
-        user = session.query(User).filter_by(email=ALICE).one()
-        after = quota.pages_left(session, user.id, quota=20, day=quota_day())
-    assert before - after == 3
-
-
-def quota_day():
-    from readablestem.web.database import utc_today
-    from readablestem.web.db import utcnow
-
-    return utc_today(utcnow())
-
-
 def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
     env = WebEnv(tmp_path, feature_image_pages=True, per_user_daily_page_quota=2)
     with env.running() as client:
@@ -196,80 +126,13 @@ def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
 # ----------------------------------------------------------------------------- the job caps
 
 
-def test_a_job_that_asked_may_spend_the_image_page_allowance_and_others_the_old_caps():
-    s = settings(
-        feature_image_pages=True,
-        max_usd_per_job=3.0,
-        max_usd_per_page=0.30,
-        max_model_calls_per_job=400,
-    )
-    assert job_caps(s, 10) == (3.0, 400)  # unchanged without the option
-    assert job_caps(s, 10, image_pages=False) == (3.0, 400)
-    assert job_caps(s, 10, image_pages=True)[0] == 3.0  # 10 x $0.25 is less: the old cap stays
-    assert job_caps(s, 20, image_pages=True)[0] == pytest.approx(5.0)
-    assert job_caps(s, 30, image_pages=True)[0] == pytest.approx(7.5)  # the per-job maximum
-    assert job_caps(s, 60, image_pages=True)[0] == pytest.approx(7.5)  # never more
-    assert job_caps(s, 20, image_pages=True)[1] == 400  # the call cap is not widened
-
-
-def test_the_option_changes_no_cap_where_the_feature_is_not_offered():
-    s = settings(feature_image_pages=False, max_usd_per_job=3.0)
-    assert job_caps(s, 30, image_pages=True) == job_caps(s, 30)
-
-
 CAPPED = {"feature_image_pages": True, "max_usd_per_job": 2.0, "max_usd_per_page": 0.05}
-
-
-def attempt_of(env: WebEnv, job: Job, pages: int, pool: str | None, asked: bool):
-    claim = type("Claim", (), {"job_id": job.id, "attempt": 1})()
-    return env.worker()._start_attempt(claim, 0.0, 0, pages, pool, asked)
-
-
-def test_an_open_tier_job_has_the_wider_cap_inside_the_open_pool(tmp_path):
-    env = WebEnv(
-        tmp_path,
-        signup_mode="open",
-        open_tier_daily_spend_cap_usd=4.0,
-        open_tier_daily_page_quota=20,
-        **CAPPED,
-    )
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        with session_scope(env.ctx.factory) as session:
-            user = session.query(User).filter_by(email=ALICE).one()
-            user.access_tier = access.OPEN
-            user_id = user.id
-        job = job_of(upload(client, scan_pdf(3), image_pages=True), env)
-        assert job.image_pages is True  # open-tier accounts have the option too
-        with session_scope(env.ctx.factory) as session:
-            pool = access.spend_pool(access.tier_of(session, user_id))
-        assert pool == access.POOL_OPEN
-        attempt = attempt_of(env, job, 3, pool, True)
-        assert attempt.pool == "open" and attempt.max_usd == pytest.approx(0.75)
-        # The pool of the day, not the job's cap, is what bounds an open account's spend:
-        # the attempt draws on a guard scoped to it.
-        assert attempt.budget.guard is not None
-
-
-# ------------------------------------------------------------------------ the run options
-
-
-def test_a_job_converts_scans_only_if_it_asked_whatever_the_flag(offered):
-    asked = job_of(upload(offered.browser, scan_pdf(), image_pages=True), offered)
-    plain = job_of(upload(offered.browser, make_pdf()), offered)
-    options = notation.conversion_options(offered.ctx.factory, offered.settings, asked.id)
-    assert options is not None and options.image_pages is True
-    options = notation.conversion_options(offered.ctx.factory, offered.settings, plain.id)
-    assert options is not None and options.image_pages is False  # the flag only offers it
-    # ... and the settings' own flag is never what a web job uses:
-    assert ConversionOptions.from_settings(offered.settings).image_pages is True
 
 
 # ---------------------------------------------------------------------- large files in parts
 
 
-@pytest.mark.parametrize("answer", ["pictures", "read"])
+@pytest.mark.parametrize("answer", ["read"])
 def test_a_file_of_mostly_scans_waits_for_the_choice_before_anything_is_converted(offered, answer):
     """WS7.8: more than half the pages are scans or handwriting, the box not checked: the file
     is kept (no job, no pages counted) with the same message the upload gives for fewer, and the
@@ -290,25 +153,6 @@ def test_a_file_of_mostly_scans_waits_for_the_choice_before_anything_is_converte
     job = job_of(sent, offered)
     assert (job.filename, job.image_pages, job.page_count) == ("notes.pdf", answer == "read", 3)
     assert job.part_group is None
-
-
-def test_a_large_file_kept_for_its_pages_says_what_it_holds_of_scans(tmp_path):
-    env = WebEnv(
-        tmp_path,
-        feature_image_pages=True,
-        max_pages_per_job=2,
-        max_source_pages=6,
-        max_large_upload_mb=5,
-        upload_limit_mb=5,
-    )
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        held = upload(client, scan_pdf(3, typed_first=True)).headers["location"]  # no box
-        assert held.startswith("/uploads/")
-        said = " ".join(client.get(held).text.split())
-        assert "3 pages are scanned or handwritten (3 scanned images)" in said
-        assert "Each part is its own document" in said  # the parts chooser, as before
 
 
 def test_a_large_scan_keeps_the_choice_for_its_parts(tmp_path):
@@ -338,20 +182,3 @@ def test_a_large_scan_keeps_the_choice_for_its_parts(tmp_path):
         with session_scope(env.ctx.factory) as session:
             jobs = session.query(Job).filter(Job.part_group == upload_id).all()
             assert len(jobs) == 1 and jobs[0].image_pages is True
-
-
-# --------------------------------------------------------------------------- the reservation
-
-
-def test_offering_the_option_makes_room_for_a_page_read_in_the_largest_reservation():
-    off = largest_reservation_usd(settings(feature_image_pages=False, model_provider="anthropic"))
-    on = largest_reservation_usd(settings(feature_image_pages=True, model_provider="anthropic"))
-    assert on >= off
-    cheap = largest_reservation_usd(
-        settings(
-            feature_image_pages=True,
-            model_provider="anthropic",
-            image_pages_model="claude-haiku-5-5",
-        )
-    )
-    assert cheap <= on

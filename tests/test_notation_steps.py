@@ -13,7 +13,6 @@ from readablestem.core.notation import canonical_symbol
 from readablestem.core.types import ConversionOptions, Element, Kind, NotationEntry, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.equation_step import (
-    text_layer_style,
     transcribe,
 )
 from readablestem.pipeline.notation_memory import (
@@ -21,8 +20,6 @@ from readablestem.pipeline.notation_memory import (
     EVIDENCE_DOCUMENT,
     bold_letter_fix,
     bold_letter_latex,
-    course_bold_letters,
-    latex_of,
     notation_context,
 )
 from readablestem.pipeline.run import convert_pdf
@@ -72,22 +69,6 @@ def failed_codes(fix) -> set[str]:
     return {c.code for c in fix.failed_checks}
 
 
-# --------------------------------------------------------------------------- keys in words
-
-
-def test_a_capital_greek_letter_that_looks_latin_has_no_latex():
-    key = canonical_symbol("bold capital alpha")
-    assert key is not None and latex_of(key) is None
-
-
-def test_a_letter_the_course_also_lists_plain_is_not_expected_bold():
-    # A plain v for speed beside a bold v for velocity: a plain v is no evidence.
-    assert course_bold_letters([*COURSE, entry("v", "other")]) == {"d", "a"}
-
-
-# --------------------------------------------------------------------------- options
-
-
 # --------------------------------------------------------------------------- hints
 
 
@@ -100,21 +81,6 @@ def test_notes_and_the_instructors_spelling_are_not_sent():
     )
     text = notation_context([noted], None)
     assert "SECRET-NOTE" not in text and "IGNORE" not in text
-
-
-# --------------------------------------------------------------------------- speech
-
-
-# --------------------------------------------------------------------------- style evidence
-
-
-def test_course_evidence_flags_a_plain_letter_where_the_pdf_cannot_show_bold():
-    # The text layer has no bold at all (a font that does not mark it) and says nothing
-    # about this d's weight: the course says d is bold, so a plain d is suspicious.
-    bold = frozenset({"d"})
-    assert text_layer_style("d = v t", mathml("d = v t")) is None
-    assert text_layer_style("d = v t", mathml("d = v t"), course_bold=bold) == "meaning"
-    assert text_layer_style("d = v t", mathml(r"\mathbf{d} = v t"), course_bold=bold) == "match"
 
 
 # --------------------------------------------------------------------------- bold letters

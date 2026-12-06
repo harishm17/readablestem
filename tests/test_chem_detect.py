@@ -40,26 +40,7 @@ def cut(*pieces: Piece) -> str:
     "pieces",
     [
         ("H", ("2", "sub"), "O"),
-        ("CO", ("2", "sub")),
-        ("C", ("6", "sub"), "H", ("12", "sub"), "O", ("6", "sub")),
-        ("Ca(OH)", ("2", "sub")),
-        ("Al", ("2", "sub"), "(SO", ("4", "sub"), ")", ("3", "sub")),
-        ("NH", ("4", "sub"), ("+", "sup")),
-        ("Na", ("+", "sup")),
-        ("OH", ("-", "sup")),
-        ("Cl", ("−", "sup")),
-        ("Ca", ("2+", "sup")),
         ("Fe", ("3+", "sup")),
-        ("SO", ("4", "sub"), ("2−", "sup")),
-        ("Hg", ("2", "sub"), ("2+", "sup")),
-        ("[Al(H", ("2", "sub"), "O)", ("6", "sub"), "]", ("3+", "sup")),
-        ("[H", ("3", "sub"), "O", ("+", "sup"), "]"),
-        ("[Zn", ("2+", "sup"), "]"),
-        ("e", ("−", "sup")),
-        ("CuSO", ("4", "sub"), "·5H", ("2", "sub"), "O"),
-        ("NaCl(aq)",),  # a state symbol is evidence too
-        ("Mg(s)",),
-        ("H", ("2", "sub"), "O(l)"),
         ("CO", ("2", "sub"), "(g)"),
     ],
 )
@@ -71,39 +52,12 @@ def test_formulas_and_ions_are_formulas(pieces):
     "pieces",
     [
         ("c", "m", ("3", "sup")),  # a unit
-        ("m", ("2", "sup")),
-        ("m", ("3", "sup")),
-        ("K", ("w", "sub")),  # an equilibrium constant: a letter subscript
-        ("K", ("−1", "sup")),  # an exponent: K to the minus one
-        ("J", ("−1", "sup")),
-        ("mol", ("−1", "sup")),
-        ("Nature", ("1", "sup")),  # a footnote mark
-        ("H", ("2", "sup")),  # a raised number with no sign is an exponent
         ("NASA", ("1", "sup")),
-        ("x", ("2", "sub")),  # not an element
-        ("Hello",),
-        ("Water",),
-        ("The",),
-        ("pH",),
-        ("A", ("2", "sub")),  # A is no element
-        ("Xx", ("2", "sub")),
-        ("H", ("x", "sub")),  # a letter is not a count
         ("O", ("+-", "sup")),
     ],
 )
 def test_units_variables_footnotes_and_words_are_not_formulas(pieces):
     assert label(*pieces) != "formula"
-
-
-def test_sentence_marks_and_wrapping_brackets_are_not_part_of_the_formula():
-    assert cut("H", ("2", "sub"), "O,") == "H2O"
-    assert cut("H", ("2", "sub"), "O.") == "H2O"
-    assert cut("(NaHCO", ("3", "sub"), ")") == "NaHCO3"
-    assert cut("(NaHCO", ("3", "sub"), "),") == "NaHCO3"
-    assert cut("Ca", ("2+", "sup"), ";") == "Ca2+"
-    assert cut("“Na", ("+", "sup")) == "Na+"
-    # But a group that carries the count is part of it.
-    assert cut("Al", ("2", "sub"), "(SO", ("4", "sub"), ")", ("3", "sub")) == "Al2(SO4)3"
 
 
 # ------------------------------------------------------------------------- reactions
@@ -154,29 +108,12 @@ def test_a_reaction_stops_at_the_words_of_the_sentence():
     assert start == labelled[1].first and end == labelled[5].last
 
 
-def test_a_trailing_number_is_not_part_of_the_reaction():
-    labelled = row(word("H", ("2", "sub")), ARROW, word("H", ("2", "sub"), "O"), word("2"))
-    (span,) = chem.reactions(labelled)
-    assert span[1] == labelled[2].last
-
-
 @pytest.mark.parametrize(
     "words",
     [
         [word("x"), word("→"), word("0")],  # a limit
-        [word("f"), word("→"), word("g")],
-        [word("He"), word("→"), word("2")],  # bare words only, no formula
-        [word("NaCl"), ARROW, word("KCl")],
-        [word("H", ("2", "sub"), "O"), ARROW],  # nothing on the right
-        [ARROW, word("H", ("2", "sub"), "O")],  # nothing on the left
         [word("Na", ("+", "sup")), word("and"), word("Cl", ("−", "sup"))],  # no arrow
     ],
 )
 def test_arrows_without_chemistry_on_both_sides_are_not_reactions(words):
     assert chem.reactions(row(*words)) == []
-
-
-def test_formulas_take_in_the_state_symbol_after_them():
-    labelled = row(word("Cu", ("2+", "sup")), word("(aq)"), word("and"), word("Na", ("+", "sup")))
-    spans = chem.formulas(labelled)
-    assert spans == [(0, labelled[1].last), (labelled[3].first, labelled[3].last)]

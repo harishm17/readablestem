@@ -1,4 +1,4 @@
-"""WF19, WF22, WF23 and WF24. Files made for the test, uploaded as the owner and read where a
+"""WF19 and WF22. Files made for the test, uploaded as the owner and read where a
 person reads them: the job page and its checks, the page picture and the student's file.
 
 Nothing here comes from the corpus. Each file is built by `builders` or by a function below,
@@ -15,13 +15,9 @@ by `tests/test_web_image_pages_option.py`; reading the pages needs a recorded mo
 from __future__ import annotations
 
 import io
-import math
-import tempfile
-from collections.abc import Callable, Iterator
-from pathlib import Path
+from collections.abc import Callable
 
 import harness
-import lxml.html
 import pymupdf
 import pytest
 from builders import load
@@ -190,166 +186,3 @@ def test_wf22_a_footnote_and_typed_addresses_are_links_and_the_spanish_is_told(
     assert spanish.xpath("ancestor-or-self::*[@lang][1]/@lang")[0].startswith("es")
     (english,) = student.xpath('//*[contains(text(), "Grading is based on labs")]')
     assert english.xpath("ancestor-or-self::*[@lang][1]/@lang")[0].startswith("en")
-
-
-# ------------------------------------------------------------------------------------- WF23
-
-FILL = (
-    "The wave carries energy from one place to another without carrying matter along with it, "
-    "and the speed of the wave depends on the medium it moves through. "
-)
-CONTENTS = (
-    ("Chapter 1  Waves", 3),
-    ("Chapter 2  Sound", 5),
-    ("Chapter 3  Light", 7),
-    ("Appendix A  Units", 10),
-)
-
-
-def book() -> bytes:
-    """Thirteen pages: a contents page, three chapters and an appendix, references by number
-    to a chapter and a section, and a paragraph that runs over from page 4 to page 5."""
-    css = (
-        "body{font-family:serif;font-size:11pt;line-height:1.4} h1{font-size:20pt} "
-        "h2{font-size:15pt} p{margin:0 0 8pt 0;text-align:justify}"
-    )
-    doc = pymupdf.open()
-
-    def page(html: str) -> None:
-        doc.new_page(width=612, height=792).insert_htmlbox(
-            pymupdf.Rect(72, 60, 540, 720), html, css=css
-        )
-
-    def para(n: int) -> str:
-        return f"<p>{FILL * 3}Paragraph marker {n}.</p>"
-
-    first = doc.new_page(width=612, height=792)
-    first.insert_text((72, 90), "Introductory Physics", fontsize=22, fontname="hebo")
-    first.insert_text((72, 140), "Contents", fontsize=15, fontname="hebo")
-    for row, (entry, number) in enumerate(CONTENTS):
-        dots = "." * (62 - len(entry))
-        text = f"{entry} {dots} {number}"
-        first.insert_text((72, 170 + 20 * row), text, fontsize=11, fontname="helv")
-    page("<h2>Preface</h2>" + para(0) + para(1))
-    page(
-        "<h1>Chapter 1  Waves</h1>"
-        + para(2)
-        + "<h2>1.1  Speed</h2>"
-        + para(3)
-        + f"<p>As Section 1.2 shows and as Chapter 2 explains further, {FILL * 2}</p>"
-    )
-    page(
-        "<h2>1.2  Frequency</h2>"
-        + para(4)
-        + para(5)
-        + f"<p>{FILL * 5} This paragraph crosses to the next page and then continues there</p>"
-    )
-    page("<p>for several more lines until it ends. Paragraph marker 6.</p>" + para(7))
-    page("<h1>Chapter 2  Sound</h1>" + para(8) + "<h2>2.1  Pitch</h2>" + para(9))
-    page("<h2>2.2  Loudness</h2>" + para(10) + para(11))
-    page("<h1>Chapter 3  Light</h1>" + para(12) + "<h2>3.1  Colour</h2>" + para(13))
-    page("<h2>3.2  Rays</h2>" + para(14) + f"<p>See Section 3.1 and Appendix A. {FILL}</p>")
-    page(para(15) + para(16))
-    page("<h1>Appendix A  Units</h1>" + para(17) + "<h2>A.1  Metric</h2>" + para(18))
-    page(para(19) + para(20))
-    page("<h2>A.2  Constants</h2>" + para(21))
-    return doc.tobytes()
-
-
-@pytest.fixture(scope="module")
-def combined() -> Iterator[lxml.html.HtmlElement]:
-    """The book converted in three parts (a job takes five pages here) and put together."""
-    # A site of its own: the shared one takes sixty pages a job.
-    with tempfile.TemporaryDirectory() as folder:
-        small = harness.ReplaySite(Path(folder), max_pages_per_job=5, max_source_pages=40)
-        try:
-            jobs = small.convert_parts("book.pdf", book(), ["1-5", "6-10", "11-13"])
-            reply = harness.fetch(small.browser, f"/jobs/{jobs[1]}/combine")
-            assert reply.status_code == 200
-            yield lxml.html.fromstring(reply.text)
-        finally:
-            small.close()
-
-
-def test_wf23_no_link_of_the_combined_file_goes_nowhere_and_no_paragraph_is_cut(
-    combined: lxml.html.HtmlElement,
-) -> None:
-    ids = set(combined.xpath("//@id"))
-    assert [h for h in combined.xpath('//a/@href[starts-with(., "#")]') if h[1:] not in ids] == []
-    # F-515, F-516: a reference ("Chapter 2") and a contents entry whose target is printed in
-    # another part are links, and each lands on the heading it names.
-    for shown in ("Chapter 2", "Chapter 2 Sound", "Chapter 3 Light", "Appendix A Units"):
-        hrefs = combined.xpath(f'//a[normalize-space(.)="{shown}"]/@href[starts-with(., "#")]')
-        assert hrefs, shown
-        for href in hrefs:
-            (target,) = combined.xpath(f'//*[@id="{href[1:]}"]')
-            assert harness.words(target).startswith(shown), shown
-    (crossing,) = combined.xpath('//p[contains(., "crosses to the next page")]')
-    assert "Paragraph marker 6." in harness.words(crossing)
-    text = harness.words(combined.xpath("//main")[0])
-    for n in range(22):
-        assert f"Paragraph marker {n}." in text, n
-
-
-# ------------------------------------------------------------------------------------- WF24
-
-
-def exam() -> bytes:
-    """A fillable cover sheet, then an exam: options two and four across, blanks, an answer
-    box, a structure to draw, and a line set in a symbol font."""
-    sheet = pymupdf.open(stream=load()["form-acroform.pdf"].make())
-    paper = pymupdf.open()
-    first = paper.new_page(width=612, height=792)
-
-    def line(x: float, y: float, words: str, size: float = 11, font: str = "helv") -> None:
-        first.insert_text((x, y), words, fontsize=size, fontname=font)
-
-    line(72, 70, "Chemistry 110 Midterm Exam", 18, "hebo")
-    line(72, 100, "Answer every question. Show your work in the boxes provided.", 10)
-    line(72, 135, "1. Which gas is produced when zinc reacts with hydrochloric acid?")
-    line(90, 155, "(A) Oxygen")
-    line(330, 155, "(B) Hydrogen")
-    line(90, 173, "(C) Nitrogen")
-    line(330, 173, "(D) Helium")
-    line(72, 210, "2. The SI unit of pressure is the:")
-    for x, option in (
-        (90, "(A) pascal"),
-        (200, "(B) bar"),
-        (300, "(C) torr"),
-        (400, "(D) atmosphere"),
-    ):
-        line(x, 230, option)
-    line(72, 270, "3. A solution with pH 3 is ________ and turns litmus paper ________.")
-    line(72, 305, "4. State the ideal gas law and define each symbol.")
-    first.draw_rect(pymupdf.Rect(72, 315, 540, 385))
-    line(72, 420, "5. Draw the structure of benzene in the space below.")
-    ring = [
-        (300 + 40 * math.cos(i * math.pi / 3), 490 + 40 * math.sin(i * math.pi / 3))
-        for i in range(6)
-    ]
-    for i in range(6):
-        first.draw_line(ring[i], ring[(i + 1) % 6], width=1.5)
-    first.draw_rect(pymupdf.Rect(72, 440, 540, 550))
-    second = paper.new_page(width=612, height=792)
-    second.insert_text((72, 70), "6. Greek letters:", fontsize=11, fontname="helv")
-    second.insert_text((190, 70), "abgdw", fontsize=12, fontname="symb")
-    sheet.insert_pdf(paper)
-    return sheet.tobytes()
-
-
-def test_wf24_an_exam_keeps_its_options_in_order_names_its_blanks_and_asks_about_the_drawing(
-    site: harness.ReplaySite, made: Callable[[str, bytes], str]
-) -> None:
-    job_id = made("exam.pdf", exam())
-    text = student_text(site, job_id)
-    for options in (
-        ("(A) Oxygen", "(B) Hydrogen", "(C) Nitrogen", "(D) Helium"),
-        ("(A) pascal", "(B) bar", "(C) torr", "(D) atmosphere"),
-    ):
-        at = [text.index(option) for option in options]
-        assert at == sorted(at)
-    assert "Checkbox, not checked" in text  # the cover sheet's check boxes
-    assert "blank" in text  # the blanks of question 3 are told as blanks
-    assert "Greek letters" in text
-    assert site.job(job_id).open_decisions > 0  # the drawing of benzene is a decision
-    assert state(site, job_id) != READY

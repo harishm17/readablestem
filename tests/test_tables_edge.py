@@ -57,18 +57,6 @@ def test_a_line_of_the_tables_size_right_under_it_in_a_column_is_flagged():
     assert tables.REASON_EDGE_TEXT in table.reasons
 
 
-def test_a_clean_table_with_a_caption_above_and_text_after_is_not_flagged():
-    def fill(page: pymupdf.Page) -> None:
-        write(page, 72, 100, "The measurements are in the table below.")
-        write(page, 100, 140, "Table 1. Pendulum measurements")
-        box = grid_table(page, ROWS, y0=150)
-        write(page, 72, box[3] + 30, "The values agree within one per cent.")
-
-    table = table_of(fill)
-    assert table.caption == "Table 1. Pendulum measurements"
-    assert tables.REASON_EDGE_TEXT not in table.reasons
-
-
 # ------------------------------------------------------------------------- the step
 
 

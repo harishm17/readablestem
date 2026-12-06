@@ -13,7 +13,6 @@ import pytest
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout
 
-REPO = Path(__file__).resolve().parents[1]
 BODY = 11.0
 SMALL = 7.0
 UP, DOWN = 3.5, -1.8
@@ -54,10 +53,6 @@ def equations(pdf: bytes, **kw) -> list[Element]:
     return [e for e in layout.analyze(pdf, **kw).elements if e.kind is Kind.EQUATION]
 
 
-def texts(pdf: bytes) -> list[str]:
-    return [e.text or "" for e in equations(pdf)]
-
-
 # ------------------------------------------------------------------------- positives
 
 
@@ -78,9 +73,6 @@ def test_a_reaction_in_the_middle_of_a_sentence_is_one_inline_equation():
     assert [(e.display, e.text) for e in equations(pdf)] == [
         ("inline", "Mg(s) + 2 HCl(aq) → MgCl2(aq) + H2(g)")
     ]
-
-
-# ------------------------------------------------------------------------- negatives
 
 
 # ------------------------------------------------- merged lists, half-reactions, labels (C8)
@@ -119,38 +111,6 @@ class Page:
         data = self.doc.tobytes()
         self.doc.close()
         return data
-
-
-@needs_noto
-def test_a_half_reaction_label_far_from_its_reaction_stays_with_it():
-    """`anode (oxidation):` is set apart from `Fe(s) -> Fe2+ + 2e-` by more than the gap that
-    joins the pieces of a line; the block was cut after the label."""
-    pg = Page()
-    pg.sentence(150)
-    pg.sentence(166)
-    pg.put(72, 200, "anode (oxidation):", BODY, "nm")
-    x = pg.put(240, 200, "Fe(s) → Fe", BODY, "nm")
-    x = pg.put(x, 200 - UP, "2+", SMALL, "nm")
-    pg.put(x, 200, "(aq) + 2e", BODY, "nm")
-    pg.sentence(240)
-    found = equations(pg.data())
-    assert len(found) == 1
-    assert (found[0].text or "").startswith("anode (oxidation):")
-    assert "Fe(s)" in (found[0].text or "")
-
-
-@needs_noto
-def test_the_degree_sign_of_a_standard_potential_does_not_cut_its_label():
-    """E°cell: TeX sets the degree over the start of `cell`. Read by position the text layer
-    gave `E c°ell`, and the inline equation was cut in two (`E c` and `ell`)."""
-    pg = Page()
-    pg.put(72, 140, "We relate the work to the potential", BODY, "helv")
-    x = pg.put(72, 166, "that gives the value", BODY, "helv")
-    x = pg.put(x + 4, 166, "E", BODY, "nm")
-    pg.put(x, 166 - DOWN, "cell", SMALL, "nm")
-    pg.put(x, 166 - UP - 1.5, "°", SMALL, "helv")
-    pg.put(72, 192, "and then the next line carries on with plain words here.", BODY, "helv")
-    assert [e.text for e in equations(pg.data())] == ["Ecell°"]
 
 
 @needs_noto

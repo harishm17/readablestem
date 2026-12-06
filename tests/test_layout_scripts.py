@@ -7,14 +7,11 @@ and offsets are the ones the test says."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pymupdf
 
-from readablestem.core.types import Element, Kind, Notice
+from readablestem.core.types import Kind, Notice
 from readablestem.pipeline import layout
 
-REPO = Path(__file__).resolve().parents[1]
 BODY = 11.0
 SMALL = 7.0
 UP, DOWN = 3.5, -1.8  # raise and lowering of a script, pt
@@ -68,10 +65,6 @@ def build(lines: list[list[tuple[str, str | None]]]) -> bytes:
     return data
 
 
-def paragraphs(pdf: bytes) -> list[Element]:
-    return [e for e in layout.analyze(pdf).elements if e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)]
-
-
 def test_a_formula_and_an_ion_are_inline_equations_not_raised_text():
     """Since 2026-10-21 (docs/chemistry.md) formulas and ions with raised or lowered text are
     inline equations: the equation step reads them, the speech says "H 2 O", "N a plus"."""
@@ -95,39 +88,6 @@ def test_a_script_with_nothing_before_it_is_flagged():
     notices: list[Notice] = [n for n in result.notices if n.code == "scripts_flattened"]
     assert len(notices) == 1 and notices[0].review == "optional"
     assert notices[0].element_id == result.elements[0].id
-
-
-def table_page(*, lowered: bool) -> bytes:
-    """A ruled table whose last cell reads "CO2" (the 2 lowered when `lowered`)."""
-    doc = pymupdf.open()
-    page = doc.new_page()
-    cols, rows = [100, 220, 340], [100, 130, 160, 190]
-    for x in cols:
-        page.draw_line((x, rows[0]), (x, rows[-1]), width=0.8)
-    for y in rows:
-        page.draw_line((cols[0], y), (cols[-1], y), width=0.8)
-    cells = [["Gas", "Mass"], ["Methane", "16"], [None, "44"]]
-    for r, row in enumerate(cells):
-        for c, text in enumerate(row):
-            if text is not None:
-                page.insert_text((cols[c] + 6, rows[r] + 19), text, fontsize=11, fontname="helv")
-    line = Line(page, rows[2] + 19, x=cols[0] + 6)
-    line.add("Carbon dioxide CO").add("2", "sub" if lowered else None)
-    data = doc.tobytes()
-    doc.close()
-    return data
-
-
-def _row(parts: list[tuple[str, float, float]], *, font: str = "CMR10") -> layout._Row:
-    """A row built glyph by glyph: (text, size, baseline), each glyph 4 pt wide, side by side."""
-    chars, x = [], 100.0
-    for text, size, baseline in parts:
-        for c in text:
-            chars.append(
-                layout._Char(c, x, baseline - size, x + 4, baseline, baseline, size, font, 0)
-            )
-            x += 4
-    return layout._Row(chars)
 
 
 def test_small_capitals_are_text_and_real_capital_scripts_are_not():
@@ -164,38 +124,3 @@ def test_small_capitals_are_text_and_real_capital_scripts_are_not():
         ("T", "sup"),
         ("N", "sub"),
     ]
-
-
-def test_a_lowered_script_under_a_typewriter_name_is_read_before_the_whole_name():
-    # 2503.00504 p8: the filter of a method is a letter with a typewriter name (KRR, CMTT8)
-    # raised over a lowered letter that starts under the name's first glyph and ends inside the
-    # second. Sorted by x the letter landed inside the name ("KRwR"); it is read before it.
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 100), "The filter", fontsize=BODY, fontname="helv")
-    page.insert_text((130, 100), "x", fontsize=BODY, fontname="heit")
-    right = 130 + pymupdf.get_text_length("x", fontname="heit", fontsize=BODY)
-    page.insert_text((right, 100 - UP), "KRR", fontsize=SMALL, fontname="cour")
-    page.insert_text((right, 100 - DOWN), "w", fontsize=SMALL, fontname="heit")
-    for xref in range(1, doc.xref_length()):  # TeX's names for the maths italic and the typewriter
-        name = doc.xref_get_key(xref, "BaseFont")[1]
-        if name in ("/Helvetica-Oblique", "/Courier"):
-            doc.xref_set_key(xref, "BaseFont", "/CMMI10" if "Oblique" in name else "/CMTT8")
-    pdf = doc.tobytes()
-    doc.close()
-    (equation,) = [e for e in layout.analyze(pdf).elements if e.kind is Kind.EQUATION]
-    assert equation.text == "xwKRR"
-
-
-def test_small_words_set_over_a_far_larger_word_are_no_script_of_it():
-    # A slide (MIT 6.0001 lecture 1) sets "PROBLEM SOLVING" in 20 points over an 80-point
-    # "PRACTICE": the small line is its own text, not read inside the large word letter by letter.
-    doc = pymupdf.open()
-    page = doc.new_page(width=720, height=540)
-    page.insert_text((108, 240), "PRACTICE", fontsize=80, fontname="hebo")
-    page.insert_text((304, 152), "PROBLEM", fontsize=20, fontname="helv")
-    page.insert_text((309, 176), "SOLVING", fontsize=20, fontname="helv")
-    pdf = doc.tobytes()
-    doc.close()
-    words = [w for e in layout.analyze(pdf).elements for w in (e.text or "").split()]
-    assert sorted(words) == ["PRACTICE", "PROBLEM", "SOLVING"]

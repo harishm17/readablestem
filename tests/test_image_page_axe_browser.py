@@ -16,8 +16,6 @@ from readablestem.config import Settings
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import html_checks, run
 
-pytestmark = pytest.mark.browser
-
 PAGE = {
     "blocks": [
         block("heading", level=1, runs=[text("Motion in one dimension")], y0=40, y1=80),

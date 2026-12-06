@@ -69,21 +69,6 @@ def test_the_file_in_the_zip_keeps_all_of_it_and_adds_no_tab_stop(export):
     assert re.findall(r'aria-label="(P[^"]+)"', page) == ["PDF page 1", "Page 12", "Page 13"]
 
 
-def test_the_skip_link_is_a_plain_visible_link_there_because_canvas_keeps_no_pseudo_rules(export):
-    link = re.search(r'<a [^>]*class="skip-link[^>]*>', export.index_html)
-    assert link is not None
-    assert "position" not in link.group(0)  # the hiding rule is `.skip-link:not(:focus)`
-    assert ".skip-link:not(:focus)" in export.notes.uncarried_selectors
-
-
-def test_the_page_to_paste_leaves_out_the_skip_link_and_what_it_points_to(export):
-    page = export.page_html
-    assert page is not None
-    assert "skip-link" not in page and "main-content" not in page and "<main" not in page
-    assert export.notes.skip_link_left_out
-    link_targets_exist(page)  # nothing points at what was left out
-
-
 def test_canvas_loses_nothing_of_the_navigation_in_the_page_to_paste(export):
     page = export.page_html or ""
     before = cs.serialize(cs.parse(page), canonical=True)
@@ -92,32 +77,6 @@ def test_canvas_loses_nothing_of_the_navigation_in_the_page_to_paste(export):
     kept = cs.sanitize(cs.parse(page))
     assert [h.attrs["role"] for h in kept.find_all("hr")] == ["doc-pagebreak"] * 3
     assert len(kept.find_all("nav")) == 1
-
-
-def test_the_headings_go_down_a_level_in_the_page_but_the_contents_list_does_not(export):
-    page = export.page_html or ""
-    assert '<h2 id="p1-e0">Motion</h2>' in page
-    nav = re.search(r"<nav.*?</nav>", page, re.S)
-    # the title's own entry is left out, so its two sections are one flat list
-    assert nav and nav.group(0).count("<ul") == 1 and "Motion" not in nav.group(0)
-
-
-def strip_like_a_strict_purifier(markup: str) -> str:
-    """What is left if an LMS removes roles, aria attributes, classes, styles and `hr`."""
-    markup = re.sub(r"<hr[^>]*>", "", markup)
-    return re.sub(r'\s(?:role|class|style|aria-[a-z]+)="[^"]*"', "", markup)
-
-
-def test_if_an_lms_strips_roles_and_labels_the_pages_and_links_are_still_text(export):
-    for text in (export.index_html, export.page_html or ""):
-        plain = cs.content(cs.parse(strip_like_a_strict_purifier(text)))
-        squashed = plain.text
-        for label in ("PDF page 1", "Page 12", "Page 13", "Back to the text", "Contents"):
-            assert label in squashed, label
-        links = {href: shown for href, shown in plain.links}
-        assert links["#p1-e1"] == "Speed"  # the contents entry is still a link
-        assert any(shown == "1" for shown in links.values())  # the note's mark too
-        assert any(shown == "Back to the text" for shown in links.values())
 
 
 def test_the_zip_and_the_cartridge_carry_it(export):

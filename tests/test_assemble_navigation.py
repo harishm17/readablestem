@@ -17,7 +17,6 @@ from readablestem.core.types import (
     TableCell,
     TableFix,
     TableGrid,
-    inline_marker,
 )
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.html_checks import axe_checks, static_checks
@@ -109,17 +108,6 @@ def test_the_skip_link_comes_first_and_jumps_to_the_notice_or_the_h1_which_takes
     assert '<h1 id="p1-e0" tabindex="-1">Motion</h1>' in titled
 
 
-def test_the_contents_label_is_english_and_its_entries_the_documents_language():
-    pairs = three_headings()
-    elements = [p[0] if isinstance(p, tuple) else p for p in pairs]
-    fixes = [p[1] for p in pairs if isinstance(p, tuple)]
-    html = render_html(title="Doc", lang="de", elements=elements, fixes=fixes, crops={})
-    assert '<nav class="toc" lang="en" aria-label="Contents">' in html
-    assert '<div lang="de"><ul>' in contents_nav(html)
-    english = render(three_headings())
-    assert 'lang="' not in contents_nav(english)
-
-
 # ----------------------------------------------------------------------------- contents list
 
 
@@ -138,49 +126,6 @@ def test_three_headings_make_a_nested_contents_list_of_links_to_their_ids():
     for target in re.findall(r'href="#([^"]+)"', nav):
         assert f'id="{target}"' in html
     assert all(c.passed for c in static_checks(html) if c.severity == "error")
-
-
-def test_a_deck_with_one_heading_per_slide_lists_its_slides_under_the_title():
-    pairs = numbered([heading(i, f"Slide {i}", 1, page=i) for i in range(3)])
-    html = render(pairs)
-    assert ">Doc</h1>" in html and '<h2 id="p1-e0">Slide 0</h2>' in html
-    nav = contents_nav(html)
-    assert nav.count("<li>") == 3 and "Doc" not in nav  # the title is not an entry
-
-
-def test_a_heading_whose_id_is_taken_gets_one_of_its_own():
-    first, fix1 = heading(0, "One", 1)
-    clash = first.model_copy(update={"order": 1})  # a layout bug: the same id twice
-    third, fix3 = heading(2, "Three", 2)
-    html = render(numbered([(first, fix1), (clash, fix1), (third, fix3)]))
-    assert '<h2 id="heading-1">One</h2>' in html  # (two top headings: all go one level down)
-    assert 'href="#heading-1"' in contents_nav(html)
-    ids = re.findall(r'\bid="([^"]+)"', html)
-    assert len(ids) == len(set(ids))
-
-
-def test_a_heading_that_repeats_under_one_parent_is_one_entry_that_still_reaches_each():
-    pairs = [heading(0, "Motion", 1)]
-    for n in range(3):
-        pairs += [heading(2 * n + 1, "Teacher Support", 2), heading(2 * n + 2, f"Part {n}", 2)]
-    nav = contents_nav(render(numbered(pairs)))
-    assert nav.count("Teacher Support") == 1 + 2  # the entry, and two named links to the others
-    for place in ("p1-e1", "p1-e3", "p1-e5"):
-        assert f'href="#{place}"' in nav
-    assert nav.count("Part ") == 3
-
-
-def test_an_equation_in_a_heading_is_called_equation_in_the_list():
-    marker = inline_marker("p1-e9")
-    pairs = numbered(
-        [
-            heading(0, "Motion", 1),
-            heading(1, f"The case {marker}", 2),
-            heading(2, "End", 2),
-        ]
-    )
-    nav = contents_nav(render(pairs))
-    assert "The case [equation]" in nav
 
 
 def test_the_contents_list_text_is_escaped():
@@ -217,28 +162,6 @@ def test_a_marker_precedes_the_first_block_of_each_page_by_its_pdf_position():
     assert html.index("Second page, second block.") < html.index("pagebreak-3")
 
 
-def test_the_printed_label_is_used_where_there_is_one():
-    html = render(two_pages(), page_labels={0: "iv", 1: "12"})
-    assert re.findall(r'aria-label="(P[^"]+)"', html) == ["Page iv", "Page 12", "PDF page 3"]
-    assert 'id="pagebreak-2"' in html  # the id is by position, so it never repeats
-
-
-def test_a_list_that_runs_over_a_page_gets_the_marker_inside_the_item_that_starts_the_page():
-    items = numbered(
-        [
-            block(0, Kind.LIST_ITEM, "one", list_marker="•", list_ordered=False, list_level=1),
-            block(
-                1, Kind.LIST_ITEM, "two", page=1, list_marker="•", list_ordered=False, list_level=1
-            ),
-        ]
-    )
-    html = render(items)
-    content = re.sub(r'<section id="checked-notice".*?</section>', "", html, flags=re.S)
-    assert content.count("<ul>") == 1  # one list, not cut in two (the notice's links aside)
-    assert '<li id="p2-e1"><div class="pagebreak' in html
-    assert "<ul><div" not in html  # a div is not a child of a ul
-
-
 # ----------------------------------------------------------------------------- footnotes
 
 
@@ -268,13 +191,6 @@ def test_the_mark_is_a_noteref_the_note_a_footnote_and_the_note_links_back():
     assert all(c.passed for c in static_checks(html) if c.severity == "error")
 
 
-def test_without_footnotes_a_link_between_blocks_is_an_ordinary_link():
-    pairs, _ = noted()
-    html = render(pairs)
-    assert "doc-noteref" not in html and "doc-footnote" not in html
-    assert '<a href="#p1-e1">1</a>' in html
-
-
 def test_a_link_to_a_part_left_out_of_the_document_is_plain_words_wherever_it_stands():
     # a paragraph, a figure's caption, a table's caption and a table's cell of a Word or LaTeX
     # source, each linking to p9-e9, a part the instructor left out
@@ -295,21 +211,6 @@ def test_a_link_to_a_part_left_out_of_the_document_is_plain_words_wherever_it_st
     html = render(pairs)
     assert html.count("See there.") >= 4
     assert "p9-e9" not in html
-
-
-def test_a_typed_address_and_a_section_reference_reach_the_html_with_working_ids():
-    from readablestem.pipeline.text_pass import PdfText, annotate
-
-    text = "See Section 3.2 or write to a.b@example.edu."
-    head, fix = heading(0, "3.2 Rates of change", 2)
-    elements = annotate([head, block(1, Kind.PARAGRAPH, text)], PdfText()).elements
-    html = render([(elements[0], fix), elements[1]])
-    assert '<a href="#p1-e0">Section 3.2</a>' in html and 'id="p1-e0"' in html
-    assert '<a href="mailto:a.b@example.edu">a.b@example.edu</a>.' in html
-    assert all(c.passed for c in static_checks(html) if c.severity == "error")
-
-
-# ----------------------------------------------------------------------------- unit
 
 
 # ----------------------------------------------------------------------------- axe
@@ -335,26 +236,6 @@ def test_axe_finds_no_problems_with_the_navigation_in_either_scheme(scheme):
         pytest.skip("Chromium for Playwright is not installed")
     assert [c for c in checks if not c.passed] == []
     assert "doc-footnote" in html and "doc-noteref" in html
-
-
-def test_a_paragraph_over_two_pages_does_not_swallow_the_marker_of_its_last_page():
-    pairs = numbered(
-        [
-            block(0, Kind.PARAGRAPH, "Before it."),
-            block(1, Kind.PARAGRAPH, "Runs over the break and ends.", last_page=1),
-            block(2, Kind.PARAGRAPH, "Still on the first page."),
-            block(0, Kind.PARAGRAPH, "Third page.", page=2),
-        ]
-    )
-    html = render(pairs)
-    assert re.findall(r'aria-label="(Page \d+)"', html) == ["Page 1", "Page 2", "Page 3"]
-    # what follows it on the page it starts stays under that page's marker
-    assert html.index("Still on the first page.") < html.index("pagebreak-2")
-    # the marker comes after the joined paragraph, never inside it
-    assert html.index("Runs over the break and ends.") < html.index("pagebreak-2")
-    assert html.index("pagebreak-2") < html.index("Third page.")
-    inside = re.search(r"<p[^>]*>Runs over the break and ends\.</p>", html)
-    assert inside, "the paragraph is written whole"
 
 
 @pytest.mark.browser

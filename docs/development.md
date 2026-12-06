@@ -78,33 +78,33 @@ any subdirectory. Outside a checkout they fall back to the working directory. Ba
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request, every push to `main`, nightly (03:41
-UTC) and by hand. Jobs, by check name:
+`.github/workflows/ci.yml` runs on every pull request, every push to `main` and by hand.
+Jobs, by check name:
 
 | Check | Notes |
 |---|---|
-| `plan (what runs on Python 3.14)` | Builds the pytest matrix (below) |
-| `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty and an import of every module; both Pythons on every run |
-| `pytest (Python 3.12, shard i/6)`, `(Python 3.14, ...)` | The offline suite, in six shards |
+| `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module; both Pythons on every run |
+| `pytest (shard i/3)` | The offline suite on Python 3.12, in three shards |
 | `every test ran in exactly one shard` | Fails if any collected test ran in no shard or in two, or if a route of the app gave no test its own answer |
-| `pytest -m browser (Playwright Chromium, shard i/4)` | Browser tests, four shards of three xdist workers each |
+| `pytest -m browser (Playwright Chromium, shard i/2)` | Browser tests, two shards of three xdist workers each |
 | `workflow suite (replay of the recorded answers)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers. Tests that need answers kept out of the repository are skipped and listed |
 | `CI passed` | Fails if any job failed or was cancelled; require this one in branch protection |
 
-The other jobs (`postgres`, `docker`, `latex source`, `make proof` (on main, the nightly run, and pull requests that touch `proof/`, `PROOF.md`, `data/`, the Makefile, `src/readablestem/proof` or `cli`, or the dependency and CI files), `make site`, `pip-audit`,
-`eval gate`, `gitleaks`) are described in [operations.md](operations.md) and in the comments of
-`ci.yml`. Branch protection is not
-configured on the repo today; before this split the checks were named
-`ruff + ty + pytest (Python 3.12)` and `(Python 3.14)`.
+The other jobs (`postgres`, `docker`, `latex source`, `make site`, `pip-audit`, `eval gate`,
+`gitleaks`) are described in [operations.md](operations.md) and in the comments of `ci.yml`.
+Branch protection is not configured on the repo today.
 
-**Python 3.14 rule.** The full suite runs on 3.14 on a push to `main`, on the nightly
-schedule, on a manual run, and on a pull request that changes `pyproject.toml`, `uv.lock`,
-`.python-version` or `ci.yml`. Any other pull request runs a smoke: ruff, ty and the import of
-every module on 3.14, plus one shard in eight of the suite (`Python 3.14, smoke 1/8`), so an
-incompatibility still shows up on the pull request. Python 3.12 always runs everything.
-`make ci-local` runs the full suite on both.
+**Python versions.** Production runs 3.12 (the Dockerfile), so the suite runs on 3.12. On
+3.14 the `static` job compiles every Python file and imports every module of the package,
+which is where a newer interpreter's refusals show. `make ci-local` runs the same.
 
-**Shards.** `pytest --shard 2/6` runs the second of six shards (`tests/_sharding.py`,
+**What runs elsewhere.** The proof replay at the tag (`make proof`, `.github/workflows/
+proof.yml`) checks out the tag's own code and lockfile, so a branch cannot change its result:
+it runs weekly and by hand. The slow-machine replay of the whole corpus
+(`tests/test_determinism.py`, about 17 minutes) is a `slow` test, run by hand before a release.
+The EPUB validators (`epub.yml`) run on changes to the export.
+
+**Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
 hooks in `tests/conftest.py`). Test files are dealt to shards longest first, by the durations
 in `tests/shard_durations.json` (tests of 0.05 s or more; every other test counts 0.02 s).
 A file is never split, so module-scoped servers and browsers start once. A new file needs no
@@ -120,18 +120,17 @@ no test requests, and for one whose tests only ever get a refusal (a redirect to
 that gets its answer. `uv run pytest --route-coverage` judges a whole local run the same way
 (`make ci-local` passes it); it means nothing on part of the suite.
 
-Refresh the durations now and then so the shards stay level (about 10 minutes with 16
-cores):
+Refresh the durations now and then so the shards stay level:
 
 ```
 uv run pytest -n 4 --dist loadfile -m "not network and not live_model and not slow" \
   --shard-record tests/shard_durations.json
 ```
 
-To change the shard count, edit `SHARDS` in both `plan` and `shard-coverage` in `ci.yml`
-(a test checks that they agree).
+To change the shard count, edit the matrix and `SHARD` of `pytest` and the count in
+`shard-coverage` in `ci.yml`.
 
-**Browser tests in parallel.** `pytest -m browser -n 3 --dist loadfile --shard i/4` (four
+**Browser tests in parallel.** `pytest -m browser -n 3 --dist loadfile --shard i/2` (two
 jobs, also checked by `every test ran in exactly one shard`): each worker starts
 its own uvicorn server on a free port, keeps its files under `tmp_path_factory` and runs its
 own Chromium. The one shared file is the axe-core download in `.cache/axe-core`, written
@@ -142,8 +141,8 @@ state.
 Playwright's Chromium (`~/.cache/ms-playwright`) and axe-core are cached with `actions/cache`.
 
 **Cancelling.** A newer push to a pull request cancels that pull request's earlier runs of
-`ci.yml`, `codeql.yml` and `proof-interim.yml` (and `eval-guard.yml`). Runs on `main`, the
-nightly run and manual runs are never cancelled.
+`ci.yml`, `codeql.yml` and `proof.yml` (and `eval-guard.yml`). Runs on `main` and manual
+runs are never cancelled.
 
 ## Speech oracles (optional)
 

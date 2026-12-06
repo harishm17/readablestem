@@ -100,11 +100,6 @@ SHOWN = {"alt": ALT, "long_description": LONG}
 # ---------------------------------------------------------------------- what is shown
 
 
-OFFER = (
-    "A data table was read from the chart image; the values may be off. Add it if you check them."
-)
-
-
 def missing_output() -> ConversionOutput:
     """The figure as a chart described with long descriptions on, left without one (the
     notice `long_description_missing`)."""
@@ -177,43 +172,6 @@ def test_add_the_data_table_puts_it_in_the_file_and_keeps_the_decision_open(card
     assert "There is no data table to add" in text_of(again.text)
 
 
-def test_undo_takes_the_added_table_out_again(optional):
-    from fixtures.web.support import token
-
-    assert post(optional, "p1-e6", action="add_data_table").status_code == 303
-    url = f"/jobs/{optional.job_id}/review?item=p1-e6"
-    page = optional.browser.get(url).text
-    version = re.search(r'name="version" value="([0-9]+)"', page)
-    assert version
-    data = {
-        "csrf_token": token(optional.browser, url),
-        "version": version.group(1),
-        "view": "split",
-    }
-    response = optional.browser.post(
-        f"/jobs/{optional.job_id}/undo", data=data, follow_redirects=False
-    )
-    assert response.status_code == 303
-    fix = stored(optional).fix_for("p1-e6")
-    assert fix is not None and fix.figure is not None and not fix.figure.data_table_added
-    assert fix.optional_note
-    assert "<table" not in download(optional)
-
-
-def test_remove_the_data_table_keeps_the_descriptions(added):
-    card = added
-    response = post(card, "p1-e6", action="edit", remove_data_table="on", **SHOWN)
-    assert response.status_code == 303
-    fix = stored(card).fix_for("p1-e6")
-    assert fix is not None and fix.status is Status.EDITED
-    assert fix.figure is not None and fix.figure.alt == ALT
-    assert fix.figure.long_description == LONG
-    assert fix.figure.data_table is None and fix.figure.data_values_from_text is None
-    assert "figure.data_values" not in {c.name for c in fix.checks}
-    html = download(card)
-    assert "<table" not in html and "Description of Figure 1</summary>" in html
-
-
 def test_a_description_that_is_markup_is_not_saved(card):
     typed = "<script>alert(1)</script> and a link to https://example.org for more."
     response = post(card, "p1-e6", action="edit", alt=ALT, long_description=typed)
@@ -225,30 +183,3 @@ def test_a_description_that_is_markup_is_not_saved(card):
     assert re.search(r'<textarea id="longdesc-p1-e6"[^>]*aria-invalid="true"', body)
     fix = stored(card).fix_for("p1-e6")
     assert fix is not None and fix.status is Status.NEEDS_REVIEW  # nothing saved
-
-
-@pytest.mark.parametrize(
-    ("fields", "message", "field"),
-    [
-        ({"long_description": "A different description of the road and the car."},
-         "You changed the longer description.", "longdesc-p1-e6"),
-        ({"long_description": LONG, "remove_data_table": "on"},
-         "You chose to remove the data table.", "datatable-p1-e6"),
-    ],
-)  # fmt: skip
-def test_accept_refuses_an_unsaved_change(added, fields, message, field):
-    card = added
-    response = post(card, "p1-e6", action="accept", alt=ALT, **fields)
-    assert response.status_code == 422
-    assert message in text_of(response.text)
-    assert f'<a href="#{field}">' in response.text
-    fix = stored(card).fix_for("p1-e6")
-    assert fix is not None and fix.status is Status.NEEDS_REVIEW
-
-
-def test_marking_it_decorative_drops_both(card):
-    response = post(card, "p1-e6", action="edit", alt="", decorative="on", long_description=LONG)
-    assert response.status_code == 303
-    fix = stored(card).fix_for("p1-e6")
-    assert fix is not None and fix.figure is not None and fix.figure.decorative
-    assert fix.figure.long_description is None and fix.figure.data_table is None

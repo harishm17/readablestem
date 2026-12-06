@@ -267,7 +267,7 @@ Things that differ from OpenAI, all on by default and safe to leave:
   job or day cap while other calls of the job are in flight waits for one of them to settle
   (at most 120 s) and is tried once more; the job stops only if it still does not fit. A
   `--max-usd`, or a `MAX_USD_PER_JOB` set in production, below one largest reservation for
-  each step the job runs at once (`ops.limits.in_flight_usd`) is refused when it is set.
+  each step the job runs at once (`ops.limits.run_cap_problem`) is refused when it is set.
 - **Spent and held.** `jobs.cost_usd` is spent plus what the calls in flight hold, because
   the caps count both. `jobs.held_usd` is the part of it that is held, and
   `Job.settled_usd` (`cost_usd - held_usd`) is what the job has spent. A page that shows a
@@ -616,7 +616,7 @@ in order (run any subset with `./deploy/deploy.sh STEP ...`):
 | `apis` | Enables Cloud Run, Artifact Registry, Cloud Build, Compute, Secret Manager, Cloud SQL Admin, Cloud Scheduler, Monitoring, Billing Budgets and IAM |
 | `iam` | Creates the `readablestem-run` service account (Cloud SQL client, secret accessor); gives the build account `roles/cloudbuild.builds.builder` |
 | `registry` | Creates the Docker repository in Artifact Registry |
-| `build` | `gcloud builds submit --tag ...`: Cloud Build builds the `Dockerfile` (tag = git commit). This runs a plain `docker build` in Cloud Build's docker 20.10 image, which may use the legacy builder, so the Dockerfile uses no BuildKit-only syntax (CI builds it both ways) |
+| `build` | `gcloud builds submit --tag ...`: Cloud Build builds the `Dockerfile` (tag = git commit). This runs a plain `docker build` in Cloud Build's docker 20.10 image, which may use the legacy builder, so the Dockerfile uses no BuildKit-only syntax (`tests/test_ops_repo.py` checks) |
 | `database` | Cloud SQL Postgres 16, `db-f1-micro`, Enterprise edition (shared-core tiers need it; Postgres 16+ defaults to Enterprise Plus); database `a11y`. Daily backups, of which only `SQL_RETAINED_BACKUPS` (default 1) are kept, and no point-in-time recovery (see "Backups and deleted documents" below). An existing instance is patched down to that count. Skipped with `DB_MODE=external` |
 | `secrets` | `anthropic-api-key` (or `openai-api-key`; prompted), `google-client-secret` (prompted), `session-secret`, `cron-token` (random), `database-url` (built from a random database password, or your external URL), and `ms-client-secret` (prompted) only when `MS_CLIENT_ID` is set. Existing secrets are kept |
 | `migrate` | Cloud Run job `readablestem-migrate` runs `readablestem db upgrade`, and waits for it |

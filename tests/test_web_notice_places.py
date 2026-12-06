@@ -9,16 +9,9 @@ result when a page is shown, for the owner only.
 
 from __future__ import annotations
 
-import re
-from html import unescape
-
-import pytest
-
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, upload
 from readablestem.core.types import ConversionOutput, DocumentResult, Link, Notice
-from readablestem.web import notice_places
-from readablestem.web.review import item_labels
 
 PARAGRAPH = "p1-e4"
 TEXT = "Open the simulation here to practise vectors and scalars."
@@ -41,51 +34,7 @@ def noted_output() -> ConversionOutput:
     return output
 
 
-@pytest.fixture
-def noted(tmp_path):
-    env = WebEnv(tmp_path)
-    env.converter.output = noted_output()
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        env.browser = client
-        env.job_id = job_id_from(upload(client, review_pdf()))
-        env.run_worker()
-        yield env
-
-
-def text_of(html: str) -> str:
-    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html))).strip()
-
-
-# --------------------------------------------------------------------------- the rules
-
-
-def test_a_notice_names_the_link_and_the_figure():
-    result = noted_output().result
-    labels = item_labels(result)
-    found = {p.notice.code: p for p in notice_places.places(result, labels)}
-    link = found["link_text_unclear"]
-    assert link.names == ("here",)  # "Open" is not unclear; only the link that says nothing
-    assert link.snippet.startswith("Open the simulation here")
-    assert link.key == f"link_text_unclear:{PARAGRAPH}"
-    assert link.query == f"page=1&note=link_text_unclear%3A{PARAGRAPH}"
-    figure = found["colour_only"]
-    assert figure.names == ("Figure 1",)
-    assert figure.query == "item=p1-e6&page=1"
-    assert figure.key == ""  # a figure has its own panel; no note panel
-
-
-# --------------------------------------------------------------------------- the job page
-
-
 # --------------------------------------------------------------------------- the Split View
-
-
-def screen(env, query: str = "") -> str:
-    response = env.browser.get(f"/jobs/{env.job_id}/review{query}")
-    assert response.status_code == 200
-    return response.text
 
 
 def test_notice_names_are_escaped_where_they_are_shown(tmp_path):

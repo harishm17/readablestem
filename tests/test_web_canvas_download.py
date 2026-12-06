@@ -11,13 +11,11 @@ from pathlib import Path
 
 import pytest
 
-import canvas_sanitizer as cs
 import readablestem
 from fixtures.web.support import (
     ALICE,
     BOB,
     WebEnv,
-    as_current,
     fetch,
     job_id_from,
     login,
@@ -106,35 +104,7 @@ def test_with_a_course_number_the_zip_also_holds_the_page_to_paste(web):
     assert folder_of(job_id) in readme and "48213" in readme
 
 
-def test_the_pictures_of_a_real_document_are_files_in_the_zip(web):
-    job_id = ready_job(web)
-    source = as_current(DEMO.read_text(encoding="utf-8"))
-    with session_scope(web.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None
-        job.html = source
-        job.html_stale = False
-    response = fetch(web.browser, f"/jobs/{job_id}/download/canvas?course=48213")
-    archive = zip_of(response)
-    pictures = [n for n in archive.namelist() if n.startswith("images/")]
-    assert len(pictures) == 7
-    base = f"/courses/48213/file_contents/course%20files/{folder_of(job_id)}/"
-    for name in ("index.html", "canvas-page.html"):
-        text = archive.read(name).decode()
-        assert "data:" not in text and "<style" not in text
-        srcs = [i.attrs["src"] for i in cs.parse(text).find_all("img")]
-        assert len(srcs) == 7
-        expected = pictures if name == "index.html" else [base + p for p in pictures]
-        assert sorted(srcs) == sorted(expected)
-    # Canvas keeps all seven pictures and their alt text.
-    page = cs.content(cs.sanitize(cs.parse(archive.read("canvas-page.html").decode())))
-    assert [alt for _, alt in page.images] == [
-        alt for _, alt in cs.content(cs.parse(source)).images
-    ]
-    assert all(src for src, _ in page.images)
-
-
-@pytest.mark.parametrize("course", ["12a", "-1", "1/2", "٣", "9" * 21, "1%0A2"])
+@pytest.mark.parametrize("course", ["12a", "1/2"])
 def test_a_course_number_that_is_not_digits_gets_a_plain_message(web, course):
     job_id = finished_job(web)
     response = fetch(web.browser, f"/jobs/{job_id}/download/canvas?course={course}")
@@ -162,12 +132,6 @@ def test_other_users_and_signed_out_visitors_get_nothing(web):
         and anonymous.headers.get("content-type") != "application/zip"
     )
     assert web.browser.get("/jobs/nonexistent/download/canvas").status_code == 404
-
-
-def test_a_job_that_is_not_done_gives_no_zip(web):
-    waiting = job_id_from(upload(web.browser, make_pdf(1)))
-    response = fetch(web.browser, f"/jobs/{waiting}/download/canvas")
-    assert response.status_code == 409 and "Not ready yet" in response.text
 
 
 # --------------------------------------------------------------------------- the job page

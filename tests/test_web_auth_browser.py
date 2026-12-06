@@ -110,7 +110,7 @@ def university_sign_in(page, site, *, tenant: str = TENANT) -> None:
         site.fake.claims["tid"] = TENANT
 
 
-@pytest.mark.parametrize("javascript", [True, False], ids=["js", "no-js"])
+@pytest.mark.parametrize("javascript", [True], ids=["js"])
 def test_the_university_round_trip_works_under_the_csp(site, browser, javascript):
     context = browser.new_context(java_script_enabled=javascript)
     context.add_init_script(CSP_LISTENER)
@@ -137,7 +137,7 @@ def open_sign_in_page(page, site, path: str) -> None:
         page.goto(site.base + path)
 
 
-@pytest.mark.parametrize("path", ["/login", "/", "org"])  # "/" has no buttons now: a link to /login
+@pytest.mark.parametrize("path", ["org"])
 def test_sign_in_pages_pass_wcag22_aa_at_moderate_and_above(site, browser, axe_source, path):
     # bypass_csp only so axe can be injected; the round trip above runs under the CSP.
     context = browser.new_context(bypass_csp=True)

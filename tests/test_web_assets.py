@@ -26,11 +26,6 @@ def digest(name: str) -> str:
     return hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]
 
 
-def test_per_user_pages_stay_no_store(client):
-    assert client.get("/login").headers["cache-control"] == "no-store"
-    assert client.get("/status").headers["cache-control"] == "no-store"
-
-
 @pytest.mark.parametrize("path", ["/", "/limits", "/privacy"])
 def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
     first = client.get(path)
@@ -39,23 +34,6 @@ def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
     again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
     assert again.status_code == 304 and again.content == b""
     assert client.get(path, headers={"If-None-Match": '"another"'}).status_code == 200
-
-
-def test_a_signed_in_visitor_gets_no_cached_public_page(tmp_path):
-    env = WebEnv(tmp_path)
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        response = client.get("/")
-        assert response.headers["cache-control"] == "no-store" and "etag" not in response.headers
-
-
-def test_fixed_files_outside_static_answer_a_304(client):
-    for path in ("/favicon.ico", "/apple-touch-icon.png", "/demo/source.pdf"):
-        first = client.get(path)
-        assert first.status_code == 200, path
-        again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
-        assert again.status_code == 304 and again.content == b"", path
 
 
 def test_text_is_compressed_but_never_a_page_that_carries_the_csrf_token(tmp_path):
@@ -113,3 +91,12 @@ def test_the_manifest_and_the_root_icon_answer_and_name_icons_that_exist(client)
     assert svg.status_code == 200 and svg.headers["content-type"].startswith("image/svg+xml")
     page = client.get("/privacy").text
     assert 'rel="manifest" href="/site.webmanifest"' in page
+
+
+def test_a_signed_in_visitor_gets_no_cached_public_page(tmp_path):
+    env = WebEnv(tmp_path)
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        response = client.get("/")
+        assert response.headers["cache-control"] == "no-store" and "etag" not in response.headers

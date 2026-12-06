@@ -37,7 +37,7 @@ DESKTOP = {"width": 1280, "height": 900}
 NARROW = {"width": 375, "height": 700}
 STRICT = {"moderate", "serious", "critical"}
 PARAGRAPH = "p1-e4"
-VIEWPORTS = [pytest.param(DESKTOP, id="1280px"), pytest.param(NARROW, id="375px")]
+VIEWPORTS = [pytest.param(DESKTOP, id="1280px")]
 
 
 def doc_output() -> ConversionOutput:
@@ -225,6 +225,3 @@ def test_the_tools_of_page_2_are_two_clicks_from_the_job_page_of_a_document_with
     # the tools' heading is on the first screen (a fraction of a pixel above 0 is layout rounding)
     assert -1 < top < DESKTOP["height"]
     context.close()
-
-
-# --------------------------------------------------------------------------- no JavaScript

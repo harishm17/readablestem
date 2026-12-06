@@ -328,15 +328,6 @@ def test_cli_writes_an_epub(tmp_path, capsys):
         assert b"<dc:title>Chosen</dc:title>" in archive.read(ee.PACKAGE)
 
 
-def test_cli_reports_a_missing_file_without_a_traceback(tmp_path, capsys):
-    assert cli.main(["export", "epub", str(tmp_path / "none.html"), str(tmp_path / "o.epub")]) == 2
-    assert "cannot read" in capsys.readouterr().err
-    bad = tmp_path / "bad.html"
-    bad.write_text("plain", encoding="utf-8")
-    assert cli.main(["export", "epub", str(bad), str(tmp_path / "o.epub")]) == 2
-    assert not (tmp_path / "o.epub").exists()
-
-
 # ------------------------------------------------------------- what the book does not carry
 
 
@@ -378,13 +369,6 @@ def test_nothing_loads_runs_or_submits():
     assert "A remote chart" in text and "A local one" in text  # alt text stays as text
     assert "border-color: red" in text and "margin: 0" in text and "color: blue" in text
     assert 'xlink:href="#h"' in text
-
-
-def test_remote_pictures_do_not_count_as_alt_text_or_pictures():
-    _, parts = make(DIRTY)
-    meta = metadata(parts)
-    assert "alternativeText" not in meta["schema:accessibilityFeature"]
-    assert meta["schema:accessMode"] == ["textual"]
 
 
 def test_features_need_every_item_to_have_them():

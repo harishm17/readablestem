@@ -781,12 +781,6 @@ def _course_bold_unseen(pdf: dict[str, _LetterStyles], course_bold: frozenset[st
     return {ch for ch in course_bold if ch in pdf and not pdf[ch].known_plain}
 
 
-def text_layer_style_mismatch(text_layer: str | None, mathml: str) -> bool | None:
-    """Any style difference at all, meaning-level or cosmetic (None: no style info)."""
-    verdict = text_layer_style(text_layer, mathml)
-    return None if verdict is None else verdict != "match"
-
-
 def text_layer_similarity(text_layer: str | None, mathml: str) -> float | None:
     """Dice similarity of the symbol bags of the PDF text layer and the MathML.
 

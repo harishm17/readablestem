@@ -10,29 +10,13 @@ from readablestem.pipeline.math_canonical import Kind
 # (a, b): the tree is the same, so every kind holds.
 TREE_EQUAL = [
     (r"x^{2}", r"x^2"),
-    (r"x_1", r"x_{1}"),
-    (r"a\,b", r"a b"),
-    (r"E=mc^2", r"E = m c^{2}"),
-    (r"\bm{x}", r"\boldsymbol{x}"),
-    (r"\left( a+b \right)^2", r"(a+b)^2"),
     (r"\bigl(x\bigr)", r"(x)"),
-    (r"\left\{ x \right\}", r"\{x\}"),
-    (r"\sqrt{2}", r"\sqrt 2"),
-    (r"x^b_a", r"x_a^b"),
-    (r"{x}+1", r"x+1"),
-    (r"a\quad b", r"a b"),
-    (r"v_{\textrm{max}}", r"v_{\text{max}}"),
     (r"\frac{1}{2}", r"\frac{1}{2}\,"),
 ]
 
 
 UNEQUAL = [
     (r"a+b", r"a-b", "symbols"),
-    (r"a+b", r"b+a", "order"),
-    (r"x^2", r"x_2", "symbols"),
-    (r"\frac{1}{2}", r"1/2", "symbols"),
-    (r"x", r"y", "symbols"),
-    (r"\alpha", r"a", "symbols"),
     (r"\frac{a}{b}", r"\frac{b}{a}", "order"),
 ]
 

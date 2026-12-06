@@ -216,17 +216,6 @@ def tag_box(mark: Mark, page_width: float) -> BBox:
     return (left, middle - height / 2, left + width, middle + height / 2)
 
 
-def overlapping_tags(placed: dict[str, Mark], page_width: float) -> list[tuple[str, str]]:
-    """Pairs of numbers that still cover each other (for tests and the docs' claim)."""
-    items = [(m.element_id, tag_box(m, page_width)) for m in placed.values()]
-    return [
-        (a, b)
-        for i, (a, box_a) in enumerate(items)
-        for b, box_b in items[i + 1 :]
-        if _overlaps_box(box_a, box_b)
-    ]
-
-
 def _space_tags(
     marks: list[Mark], page_size: tuple[float, float], text: tuple[float, float] | None
 ) -> None:

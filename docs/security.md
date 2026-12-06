@@ -529,8 +529,7 @@ leaves):
   mappings, and the kernel needs the right to execute the loader (`/lib*/ld-linux*`) to start
   any dynamically linked program (granting `EXECUTE` only on Perl makes Perl itself fail with
   `EACCES`), so `ld.so /out/file` runs native code. Not mitigated: it is the same ruleset and
-  filter as for Perl, so it reads nothing Perl cannot and makes no call Perl cannot
-  (`test_the_dynamic_loader_can_run_a_file_the_program_wrote_but_it_stays_confined`); the output
+  filter as for Perl, so it reads nothing Perl cannot and makes no call Perl cannot; the output
   folder has no execute right, so the file cannot be executed directly. This is also what
   makes the memory burst above fast: native code (not Perl) is what can touch gigabytes
   within one 0.1 s poll, so the burst figure under "Worst case for memory" and this

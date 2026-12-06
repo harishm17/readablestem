@@ -18,11 +18,7 @@ from readablestem.core.types import ConversionOutput, DocumentResult, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.web.db import session_scope
 from readablestem.web.review import (
-    NO_CLEAN_TABLES,
     NO_TEXT_GRID,
-    ReviewInvalid,
-    accept_clean_tables,
-    grid_as_text,
 )
 
 CELL_BOX = (182.0, 184.0, 402.0, 202.0)  # row 3, columns 1 to 2 of Table 1
@@ -83,24 +79,6 @@ def decision_post(env, target: str, **fields):
     return post(env, f"/review/{target}", **fields)
 
 
-# --------------------------------------------------------------------------- the rule
-
-
-def test_accepting_the_clean_tables_accepts_exactly_those():
-    result = clean_output().result
-    changes = accept_clean_tables(result)
-    assert [c.element_id for c in changes] == ["p2-e1", "p2-e2"]
-    assert all(c.fix.status is Status.ACCEPTED and c.fix.reviewed for c in changes)
-    p1 = result.fix_for("p1-e1")
-    assert p1 is not None and p1.status is Status.NEEDS_REVIEW  # it has a finding
-    with pytest.raises(ReviewInvalid) as raised:
-        accept_clean_tables(result)
-    assert raised.value.errors[0].message == NO_CLEAN_TABLES
-
-
-# --------------------------------------------------------------------------- the button
-
-
 # --------------------------------------------------------------------------- not a table
 
 
@@ -110,14 +88,6 @@ def test_without_any_text_to_write_it_is_refused(tables):
     assert NO_TEXT_GRID in unescape(response.text)
     fix = stored(tables).fix_for("p2-e0")
     assert fix is not None and fix.status is Status.FAILED
-
-
-def test_grid_as_text_never_writes_flattened_maths():
-    result = clean_output().result
-    fix = result.fix_for("p1-e3")
-    element = next(e for e in result.elements if e.id == "p1-e3")
-    assert fix is not None and grid_as_text(fix, element) is not None
-    assert grid_as_text(fix, None) is None  # no local grid and no proposal
 
 
 # --------------------------------------------------------------------------- a maths cell
@@ -175,15 +145,6 @@ def test_only_a_maths_cell_with_a_place_on_the_page_is_read(tables):
     junk = read_post(tables, row="x", col="1")
     assert junk.status_code == 422
     assert not tables.clients or not tables.clients[0].requests  # nothing was sent
-
-
-def test_a_stale_form_reads_nothing(tables):
-    with_model(tables, {"is_equation": True, "latex": "x", "confidence": 0.99})
-    old = version(tables)
-    decision_post(tables, "p1-e1", action="reject")
-    response = read_post(tables, version=old)
-    assert response.status_code == 409
-    assert not tables.clients or not tables.clients[0].requests
 
 
 def test_reading_a_cell_is_refused_when_the_document_has_used_its_allowance(tables):

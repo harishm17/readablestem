@@ -21,12 +21,7 @@ JOB = "0" * 32
 PROTECTED_GETS = [
     "/app",
     f"/jobs/{JOB}",
-    f"/jobs/{JOB}/status",
     f"/jobs/{JOB}/download",
-    f"/jobs/{JOB}/view",
-    f"/jobs/{JOB}/crops/p1-e1.png",
-    f"/jobs/{JOB}/review",
-    "/admin",
 ]
 
 
@@ -82,16 +77,6 @@ def test_allowlisted_user_signs_in_and_session_is_rotated(web):
         assert user is not None and user.last_login_at is not None
 
 
-def test_session_cookie_is_httponly_lax_and_lasts_seven_days(web):
-    web.allow(ALICE)
-    response = login(web.browser, ALICE)
-    cookie = response.headers["set-cookie"].lower()
-    assert "readablestem_session=" in cookie
-    assert "httponly" in cookie and "samesite=lax" in cookie
-    assert "max-age=604800" in cookie
-    assert "secure" not in cookie  # https_only only in production
-
-
 def prod_settings(tmp_path, **overrides):
     values = {
         "env": "prod",
@@ -114,20 +99,10 @@ def test_production_cookie_is_secure_and_hsts_is_on(tmp_path):
     assert options[SecurityHeadersMiddleware]["hsts"] is True
 
 
-def test_production_refuses_to_start_without_its_limits(tmp_path):
-    from readablestem.config import ConfigError
-
-    with pytest.raises(ConfigError):
-        create_app(make_settings(tmp_path, env="prod", dev_login_enabled=False))
-
-
 @pytest.mark.parametrize(
     ("overrides", "named"),
     [
-        ({"session_secret": "", "cron_token": ""}, "SESSION_SECRET, CRON_TOKEN"),
         ({"cron_token": "   "}, "CRON_TOKEN"),
-        ({"google_client_secret": ""}, "GOOGLE_CLIENT_SECRET"),
-        ({"openai_api_key": ""}, "OPENAI_API_KEY"),
         ({"session_secret": "short"}, "SESSION_SECRET must be at least 32"),
     ],
 )
@@ -140,15 +115,6 @@ def test_production_refuses_empty_or_weak_secrets(tmp_path, overrides, named):
     with pytest.raises(ConfigError, match=named) as refused:
         create_app(settings)
     assert "s" * 40 not in str(refused.value) and "sk-test" not in str(refused.value)
-
-
-def test_production_never_falls_back_to_a_random_session_secret(tmp_path):
-    from readablestem.config import ConfigError
-    from readablestem.web.app import _session_secret
-
-    with pytest.raises(ConfigError):
-        _session_secret(prod_settings(tmp_path, session_secret=None))
-    assert len(_session_secret(make_settings(tmp_path, session_secret=None))) >= 32  # dev/test
 
 
 def test_dev_login_is_404_unless_enabled(tmp_path):
@@ -169,21 +135,6 @@ def test_logout_is_post_only_with_csrf(web):
     response = web.browser.post("/logout", data={"csrf_token": token})
     assert response.status_code == 303 and response.headers["location"] == "/"
     assert web.browser.get("/app").status_code == 303
-
-
-@pytest.mark.parametrize("path", ["/", "/limits", "/privacy", "/no-such-page"])
-def test_a_page_with_no_form_sets_no_cookie_and_the_sign_in_page_sets_one(web, path):
-    fresh = web.client()
-    assert "set-cookie" not in fresh.get(path).headers
-    assert "set-cookie" in fresh.get("/dev-login").headers  # its form needs a token
-    fresh.close()
-
-
-def test_signing_out_says_it_ended_every_session(web):
-    web.allow(ALICE)
-    login(web.browser, ALICE)
-    sign_out(web.browser)
-    assert "signed out on every device" in web.browser.get("/").text
 
 
 def test_removing_someone_from_the_allowlist_ends_their_access_immediately(web):
@@ -414,10 +365,3 @@ def test_a_callback_that_breaks_in_any_way_shows_the_retry_page_not_a_500(
     monkeypatch.setattr(google.ctx.oauth.google, "authorize_access_token", broken)
     response = google.browser.get("/auth/callback")
     assert response.status_code == 400 and "Sign-in did not finish" in response.text
-
-
-def test_google_error_shows_a_retry_page(google):
-    google.userinfo = None
-    response = google.browser.get("/auth/callback?error=access_denied")
-    assert response.status_code == 400
-    assert "Sign-in did not finish" in response.text

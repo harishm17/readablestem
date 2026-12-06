@@ -263,5 +263,4 @@ names replaced by its length and the `wording` notes left out.
 Needs the cached runs (`~/.cache/readablestem/realworld/runs`, `~/.cache/a11y-stem/round4/on.jsonl`), which are
 not in the repository. `report` says whether the constants in `flag_policy.py` equal the fit it just made.
 `scripts/realworld_run.py rs --flag-policy` runs the pipeline with the setting on (a live run: replays
-only through recorded answers). Tests: `tests/test_flag_policy.py` (features, add-only, the step, the fit on
-a fixture).
+only through recorded answers). The step and its refusals are tested with the other pipeline steps.

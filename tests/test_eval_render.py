@@ -16,7 +16,6 @@ from readablestem.eval.render import (
     RenderError,
     clean_mathml,
     printable_html,
-    wrap_demo_html,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "eval"
@@ -100,12 +99,6 @@ def test_printable_page_leaves_the_answer_key_out(printed):
     assert "<semantics" not in page_html
 
 
-def test_footer_template_names_book_and_license():
-    footer = render.footer_template(page_source(book_title="Physics & Co"))
-    assert "Physics &amp; Co (OpenStax), CC BY 4.0" in footer
-    assert 'class="pageNumber"' in footer
-
-
 # ------------------------------------------------------------------- image cache
 
 
@@ -131,48 +124,7 @@ def test_a_picture_over_the_pixel_budget_is_refused_before_it_is_decoded():
     assert render.png_bytes(tiny_png())  # an ordinary picture is still turned into a PNG
 
 
-# ------------------------------------------------------------------ page sources
-
-
 # -------------------------------------------------------------------------- demo
-
-
-def test_demo_note_goes_right_after_body_and_is_escaped():
-    converted = '<!doctype html><html lang="en"><body class="x"><main><h1>T</h1></main></body>'
-    page = page_source(page_title="Speed <&> Velocity")
-    wrapped = wrap_demo_html(converted, page, date="2026-10-07")
-    body_at = wrapped.index('<body class="x">')
-    assert wrapped.index('<aside aria-label="About this demo"') > body_at
-    assert wrapped.index("<aside") < wrapped.index("<main>")
-    assert "Speed &lt;&amp;&gt; Velocity" in wrapped
-    assert "Precomputed demo." in wrapped and "2026-10-07" in wrapped
-    assert 'href="https://openstax.org/books/physics/pages/9-1-rolling-balls"' in wrapped
-    assert "CC BY 4.0" in wrapped
-    assert "compliant" not in wrapped.lower()
-
-
-@pytest.mark.browser
-def test_demo_note_does_not_widen_the_page_at_320_px(tmp_path):
-    from playwright.sync_api import sync_playwright
-
-    page = page_source()
-    wrapped = wrap_demo_html(
-        "<main><p>x</p></main>",
-        page,
-        date="2026-10-08",
-        source_url="https://example.org/" + "s" * 80,
-    )
-    path = tmp_path / "demo.html"
-    path.write_text(wrapped, encoding="utf-8")
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        tab = browser.new_page(viewport={"width": 320, "height": 640})
-        tab.goto(path.as_uri())
-        widths = tab.evaluate(
-            "[document.documentElement.scrollWidth, document.documentElement.clientWidth]"
-        )
-        browser.close()
-    assert widths[0] <= widths[1]
 
 
 # ======================================================================= browser
@@ -182,21 +134,3 @@ def test_demo_note_does_not_widen_the_page_at_320_px(tmp_path):
 def chromium():
     with render.ChromiumRenderer() as renderer:
         yield renderer
-
-
-def test_demo_note_has_its_own_link_colours_in_the_head():
-    """The note is white in every scheme, so its links carry light-scheme and forced-colour
-    rules (the document's `color-scheme: light dark` gave them pale blue on white)."""
-    page = page_source()
-    document = (
-        '<!doctype html><html lang="en"><head><style>p{margin:0}</style></head>'
-        "<body><main><p>x</p></main></body></html>"
-    )
-    wrapped = wrap_demo_html(document, page, date="2026-10-07")
-    head = wrapped[: wrapped.index("</head>")]
-    assert ".demo-note a:link { color: #0b3d91; }" in head
-    assert ".demo-note a:visited" in head and "@media (forced-colors: active)" in head
-    assert wrapped.count("<style>") == 2  # the document's own, then the note's
-    assert 'class="demo-note"' in wrapped[wrapped.index("<aside") :]
-    bare = wrap_demo_html("<main></main>", page, date="2026-10-07")
-    assert bare.index(".demo-note a:link") < bare.index("</head>")

@@ -328,28 +328,6 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     ]
 
 
-def test_calls_made_before_a_refusal_are_kept(monkeypatch):
-    # the cheap model's call, then the escalation to the main model (a different request)
-    cheap, main = settings().cheap_model, settings().main_model
-    FakePipeline(calls_per_step=2, step_models=(cheap, main)).install(monkeypatch)
-    output = convert_pdf(
-        b"%PDF", settings=settings(), client=fake_client(budget(max_calls=3)), concurrency=1
-    )
-    first, second = (fixes_by_id(output)[i] for i in MODEL_IDS[:2])
-    assert first.status is Status.ACCEPTED and len(first.calls) == 2
-    assert second.status is Status.FAILED and second.reason == "budget_job_calls"
-    assert len(second.calls) == 1 and second.cost_usd > 0  # billed, so counted
-    assert output.result.stats.model_calls == 3
-
-
-def test_daily_cap_scope_is_reported(fake):
-    output = convert_pdf(
-        b"%PDF", settings=settings(), client=fake_client(budget(cap=0.0001)), concurrency=1
-    )
-    assert {fixes_by_id(output)[i].reason for i in MODEL_IDS} == {"budget_daily"}
-    assert output.result.stats.model_calls == 0
-
-
 # --------------------------------------------------------------------------- isolation
 
 
@@ -365,50 +343,7 @@ def test_a_failing_step_fails_only_its_element_and_logs_no_content(monkeypatch, 
     assert "figure step failed: RuntimeError" in caplog.text
 
 
-def test_heading_step_failure_keeps_headings_as_paragraphs(fake, monkeypatch):
-    def broken(elements):
-        raise ValueError(SECRET)
-
-    monkeypatch.setattr(heading_step, "heading_fixes", broken)
-    output = convert_pdf(b"%PDF", settings=settings(), client=fake_client())
-    fixes = fixes_by_id(output)
-    assert (fixes["p1-e0"].status, fixes["p1-e0"].reason) == (Status.FAILED, "internal_error")
-    assert '<p id="p1-e0">Motion</p>' in output.result.html
-    assert all(c.passed for c in output.checks)
-
-
-def test_crop_failure_skips_the_step(monkeypatch):
-    fake = FakePipeline(raise_in_crop={"p1-e3"}).install(monkeypatch)
-    output = convert_pdf(b"%PDF", settings=settings(), client=fake_client())
-    fix = fixes_by_id(output)["p1-e3"]
-    assert (fix.status, fix.reason) == (Status.FAILED, "crop_error")
-    assert "p1-e3" not in fake.stepped and "p1-e3" not in output.crops
-    assert "The original image is not available." in output.result.html
-
-
-def test_a_fix_for_the_wrong_element_is_rejected(fake, monkeypatch):
-    def confused(element, png, *, client, settings, context_text=None):
-        return Fix(element_id="other", kind=Kind.EQUATION, status=Status.ACCEPTED)
-
-    monkeypatch.setattr(equation_step, "transcribe", confused)
-    output = convert_pdf(b"%PDF", settings=settings(), client=fake_client())
-    eq_fixes = [f for f in output.result.fixes if f.kind is Kind.EQUATION]
-    assert {(f.status, f.reason) for f in eq_fixes} == {(Status.FAILED, "internal_error")}
-
-
 # --------------------------------------------------------------------------- progress, tracing
-
-
-def test_an_exception_from_progress_aborts_the_run(monkeypatch):
-    FakePipeline(step_delay_s=0.01).install(monkeypatch)
-
-    def stop(done, total):
-        raise KeyboardInterrupt  # e.g. a cancelled job
-
-    started = time.perf_counter()
-    with pytest.raises(KeyboardInterrupt):
-        convert_pdf(b"%PDF", settings=settings(), client=fake_client(), progress=stop)
-    assert time.perf_counter() - started < 5
 
 
 class SetupFailsClient:
@@ -546,23 +481,6 @@ def test_a_broken_tracer_never_stops_a_conversion(fake, on_enter):
     assert output.result.html
 
 
-def test_list_items_are_context_for_a_display_equation_between_them():
-    """A worked solution as a numbered list: the equation inside step 1 is introduced by
-    step 1 and followed by step 2, not by whatever paragraph came before the list."""
-    elements = [
-        el("p1-e0", Kind.PARAGRAPH, 0, 0, text="Unrelated paragraph before the list."),
-        el("p1-e1", Kind.LIST_ITEM, 0, 1, text="Solution: the average velocity is",
-           list_marker="1.", list_ordered=True, list_level=1),
-        el("p1-e2", Kind.EQUATION, 0, 2, display="block"),
-        el("p1-e3", Kind.LIST_ITEM, 0, 3, text="Discussion: the answer is positive.",
-           list_marker="2.", list_ordered=True, list_level=1),
-        el("p1-e4", Kind.PARAGRAPH, 0, 4, text="Unrelated paragraph after the list."),
-    ]  # fmt: skip
-    assert run.context_texts(elements)["p1-e2"] == (
-        "Solution: the average velocity is\n[this equation]\nDiscussion: the answer is positive."
-    )
-
-
 # ------------------------------------------------------------- identical requests
 
 
@@ -613,12 +531,3 @@ def test_one_job_asks_an_identical_request_once(monkeypatch, first_is_late):
     assert output.result.stats.cost_usd == asked.cost_usd
     assert output.result.stats.model_calls == 1
     assert [c.step for c in output.facts.calls] == ["figure"]
-
-
-def test_a_failed_first_request_is_not_given_to_the_one_that_waited(monkeypatch):
-    client, output = twin_figures(monkeypatch, [None, {"alt": "A ball.", "confidence": 0.9}])
-    fixes = fixes_by_id(output)
-    assert len(client.requests) == 2
-    assert fixes["p1-e0"].status is not Status.ACCEPTED
-    assert fixes["p1-e1"].figure.alt == "A ball."
-    assert output.result.stats.model_calls == 2

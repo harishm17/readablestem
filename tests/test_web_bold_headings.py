@@ -21,7 +21,6 @@ import pytest
 from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core.types import DocumentResult
-from readablestem.web import job_page
 
 
 @pytest.fixture
@@ -51,19 +50,6 @@ def decide(env, target: str, **fields) -> None:
 
 def stored(env) -> DocumentResult:
     return DocumentResult.model_validate(env.job(env.job_id).result_json)
-
-
-def test_bold_headings_are_not_counted_as_images():
-    result = review_output().result
-    for fix in result.fixes:
-        if fix.group_key == GROUP:
-            fix.status = fix.status.REJECTED
-            fix.reviewed = True
-    counts = job_page.breakdown(result.fixes)
-    assert counts.as_image == 0
-    # The three headings are one decision made by the instructor.
-    assert counts.decided == 3
-    assert counts.decided_units == 1
 
 
 def test_a_heading_group_made_bold_leaves_the_job_ready_when_the_rest_is_decided(ux):

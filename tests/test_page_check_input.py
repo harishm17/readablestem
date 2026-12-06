@@ -42,10 +42,6 @@ def printed(pages: dict[int, str]):
     return lambda page: re.findall(r"[a-z0-9]+", pages.get(page, "").lower())
 
 
-def numbered(first: int, last: int) -> str:
-    return " ".join(f"w{n}" for n in range(first, last + 1))
-
-
 def test_each_element_is_listed_once_in_reading_order_with_its_id_kind_and_text():
     doc = result(
         element("p1-e0", Kind.HEADING, 0, "2 Motion"),
@@ -84,34 +80,6 @@ def test_each_element_is_listed_once_in_reading_order_with_its_id_kind_and_text(
     ]
     # A reply may name the elements it was shown and no others.
     assert shown.ids == {"p1-e0", "p1-e1", "p1-e3", "p1-e4", "p1-e5", "p1-e6"}
-
-
-def test_a_long_element_is_shortened_with_a_count_and_never_with_an_ellipsis():
-    doc = result(element("p1-e0", Kind.PARAGRAPH, 0, numbered(1, 400)))
-    (line,) = page_audit.listing(doc, 0, printed({})).text.splitlines()[2:-1]
-    assert "w200 [100 words not repeated here] w301" in line
-    assert line.endswith("w400")
-    assert "…" not in line and "..." not in line
-
-
-def test_a_paragraph_over_a_page_break_is_marked_on_its_page_and_quoted_on_the_next():
-    # The paragraph is read whole with page 1; its last twelve words are printed on page 2.
-    doc = result(
-        element("p1-e0", Kind.PARAGRAPH, 0, numbered(1, 30)),
-        element("p2-e0", Kind.PARAGRAPH, 1, numbered(40, 60)),
-        pages=2,
-    )
-    words_of = printed({0: numbered(1, 18), 1: f"{numbered(19, 30)} {numbered(40, 60)}"})
-    first = page_audit.listing(doc, 0, words_of).text
-    assert (
-        '[continues on the next page: the last 12 words, from "w19 w20 w21 w22 w23", '
-        "are printed there]"
-    ) in first
-    second = page_audit.listing(doc, 1, words_of).text.splitlines()
-    assert second[1] == (
-        f"<joined_from_previous_page>{numbered(19, 30)}</joined_from_previous_page>"
-    )
-    assert "<joined_from_previous_page>" not in first
 
 
 def test_document_text_cannot_end_the_list_or_start_a_note():

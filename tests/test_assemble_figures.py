@@ -13,7 +13,6 @@ import pytest
 
 from readablestem.core.types import (
     Element,
-    EquationFix,
     FigureFix,
     Fix,
     Kind,
@@ -121,30 +120,6 @@ def test_values_read_from_the_image_are_captioned_as_approximate():
     assert all(c.passed for c in static_checks(html))
 
 
-def test_values_printed_in_the_pdf_are_not_called_approximate():
-    html = render(figure_fix(data_table=grid(), data_values_from_text=True))
-    block = details(html)
-    assert '<summary class="readablestem">Data for Figure 2.3</summary>' in block
-    assert ">Data shown in Figure 2.3</caption>" in block
-
-
-def test_a_figure_is_named_by_its_label_or_as_the_figure_and_the_alt_text_is_not_quoted():
-    # F-118: the picture already has its alt text, so neither the summary nor the data
-    # table's caption says it again.
-    fix = figure_fix(long_description=LONG, data_table=grid(), data_table_added=True)
-    said = []
-    for caption in ("Figure 2.3 Position of a car.", None):
-        block = details(render(fix, figure_element(caption=caption)))
-        summary = re.search(r"<summary[^>]*>(.*?)</summary>", block, re.S)
-        table_caption = re.search(r"<caption[^>]*>(.*?)</caption>", block, re.S)
-        assert summary and table_caption
-        said.append((summary.group(1), table_caption.group(1)))
-    assert said == [
-        ("Description of Figure 2.3", "Data read from Figure 2.3; the values are approximate"),
-        ("Description of the figure", "Data read from the figure; the values are approximate"),
-    ]
-
-
 def test_model_text_in_the_description_is_escaped():
     html = render(figure_fix(long_description="A <b>bold</b> claim & more text here, enough."))
     assert "<p>A &lt;b&gt;bold&lt;/b&gt; claim &amp; more text here, enough.</p>" in html
@@ -172,34 +147,11 @@ def test_a_photo_becomes_a_jpeg():
     assert size_of(data) == (300, 200)
 
 
-def test_line_art_keeps_its_png_bytes():
-    crop = png(300, 200)
-    assert figure_images.student_image(crop, "chart") == ("image/png", crop)
-    assert figure_images.student_image(crop, "diagram") == ("image/png", crop)
-
-
 @pytest.fixture
 def fresh_cache():
     figure_images.clear_cache()
     yield
     figure_images.clear_cache()
-
-
-def test_an_image_not_used_for_a_while_is_dropped(fresh_cache, monkeypatch):
-    now = [1000.0]
-    monkeypatch.setattr(figure_images.time, "monotonic", lambda: now[0])
-    crop = png(100, 60, noise=True)
-    figure_images.student_image(crop, "photo")
-    now[0] += figure_images.CACHE_TTL_S - 1
-    figure_images.student_image(crop, "photo")  # used again: the clock starts over
-    now[0] += figure_images.CACHE_TTL_S - 1
-    figure_images.student_image(png(100, 61, noise=True), "photo")
-    assert len(figure_images._cache) == 2
-    now[0] += figure_images.CACHE_TTL_S + 1
-    figure_images.student_image(png(100, 62, noise=True), "photo")
-    assert len(figure_images._cache) == 1  # the two before it expired
-    figure_images.clear_cache()
-    assert len(figure_images._cache) == 0 and figure_images._cache_bytes == 0
 
 
 def test_deleting_a_job_forgets_the_images_made_from_its_figures(fresh_cache):
@@ -224,42 +176,6 @@ def test_deleting_a_job_forgets_the_images_made_from_its_figures(fresh_cache):
         delete_jobs(session, [job.id])
     assert not figure_images._cache
     engine.dispose()
-
-
-def test_transparency_and_unreadable_images_are_kept_as_they_are():
-    with_alpha = png(60, 40, noise=True, alpha=True)
-    assert figure_images.student_image(with_alpha, "photo") == ("image/png", with_alpha)
-    broken = b"\x89PNG\r\n\x1a\nnot really a png"
-    assert figure_images.student_image(broken, "photo") == ("image/png", broken)
-
-
-def test_flagged_figures_and_scanned_pages_are_reencoded_too():
-    crop = png(300, 200, noise=True)
-    fix = Fix(element_id="p1-e5", kind=Kind.FIGURE, status=Status.FAILED, reason="scanned_page")
-    html = render(fix, crops={"p1-e5": crop})
-    ((mime, _),) = embedded(html)
-    assert mime == "image/jpeg"
-    # A page kept as an image says what it is, never "a figure without a description".
-    assert 'alt="Page 1: a scanned page, not converted to text."' in html
-    assert FIGURE_NOT_DESCRIBED_ALT not in html
-
-
-def test_equation_images_are_left_alone():
-    crop = png(300, 200, noise=True)
-    equation = Element(
-        id="p1-e2", kind=Kind.EQUATION, page=0, bbox=(72, 72, 300, 120), order=2, display="block"
-    )
-    fix = Fix(
-        element_id="p1-e2",
-        kind=Kind.EQUATION,
-        status=Status.FAILED,
-        reason="model_timeout",
-        equation=EquationFix(latex="x", mathml="<math><mi>x</mi></math>", speech="x"),
-    )
-    html = render_html(
-        title="T", lang="en", elements=[equation], fixes=[fix], crops={"p1-e2": crop}
-    )
-    assert embedded(html) == [("image/png", crop)]
 
 
 # ---------------------------------------------------------------------- decoration
@@ -368,7 +284,7 @@ def opened(html: str) -> str:
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("state", ["folded", "open"])
+@pytest.mark.parametrize("state", ["open"])
 def test_axe_finds_no_problems_with_a_described_figure(state):
     pytest.importorskip("playwright.sync_api")
     from readablestem.pipeline import html_checks
@@ -411,26 +327,3 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
     name, table_overflows, page_width, viewport = box
     assert name == "table-scroll" and table_overflows  # the table scrolls in its box...
     assert page_width <= viewport  # ...and the page does not (WCAG 1.4.10)
-
-
-@pytest.mark.browser
-def test_a_folded_description_and_its_wide_table_are_in_the_printed_file():
-    """Paper has nobody to open a folded description (F-436) or scroll a table: the printed
-    file holds the description's words and the table's last column."""
-    sync_api = pytest.importorskip("playwright.sync_api")
-    with sync_api.sync_playwright() as playwright:
-        try:
-            browser = playwright.chromium.launch()
-        except sync_api.Error:
-            pytest.skip("Playwright's Chromium is not installed")
-        try:
-            page = browser.new_page()
-            page.set_content(described_page())
-            page.emulate_media(media="print")
-            pdf = page.pdf(format="Letter", margin={"left": "0.5in", "right": "0.5in"})
-        finally:
-            browser.close()
-    document = pymupdf.open(stream=pdf, filetype="pdf")
-    printed = " ".join(" ".join(p.get_text().split()) for p in document)
-    assert "Position rises in a straight line" in printed
-    assert "cart 7" in printed

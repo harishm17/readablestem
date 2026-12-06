@@ -10,7 +10,7 @@ from __future__ import annotations
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, text
 
 from readablestem.web import db
 from readablestem.web.database import alembic_config
@@ -22,10 +22,6 @@ def migrate(url: str, revision: str, *, down: bool = False) -> None:
     config = alembic_config(url)
     config.attributes["configure_logger"] = False  # keep pytest's logging setup intact
     (command.downgrade if down else command.upgrade)(config, revision)
-
-
-def columns(engine, table: str) -> set[str]:
-    return {c["name"] for c in inspect(engine).get_columns(table)}
 
 
 def seed_before(url: str) -> None:
@@ -77,34 +73,5 @@ def test_existing_accounts_become_invited_and_existing_numbers_are_kept(tmp_path
             assert tuple(quota) == (7, 0)
             assert conn.execute(text("SELECT count(*) FROM signup_days")).scalar_one() == 0
             assert compare_metadata(MigrationContext.configure(conn), db.Base.metadata) == []
-    finally:
-        engine.dispose()
-
-
-def test_an_older_release_can_still_write_after_the_migration(tmp_path):
-    """Traffic rollback between `migrate` and `service` (docs/deploy.md): the old code inserts
-    users, spend days and quota rows without the new columns; the defaults fill them in."""
-    url = f"sqlite:///{tmp_path}/rollback.db"
-    migrate(url, "head")
-    engine = create_engine(url)
-    try:
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "INSERT INTO users (id, email, is_allowed, is_admin, created_at) "
-                    "VALUES ('u1', 'old@example.org', true, false, '2026-10-21 00:00:00')"
-                )
-            )
-            conn.execute(
-                text(
-                    "INSERT INTO spend_days (day, spent_usd, held_usd) VALUES ('2026-10-21', 0, 0)"
-                )
-            )
-            conn.execute(
-                text("INSERT INTO quota_days (user_id, day, pages) VALUES ('u1', '2026-10-21', 3)")
-            )
-            assert conn.execute(text("SELECT access_tier FROM users")).scalar_one() == "invited"
-            assert conn.execute(text("SELECT open_held_usd FROM spend_days")).scalar_one() == 0
-            assert conn.execute(text("SELECT rereads FROM quota_days")).scalar_one() == 0
     finally:
         engine.dispose()

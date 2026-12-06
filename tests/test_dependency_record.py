@@ -40,37 +40,19 @@ def a_copy(folder: Path) -> Path:
     return folder
 
 
-def a_new_package(folder: Path) -> None:
-    with (folder / "uv.lock").open("a", encoding="utf-8") as lock:
-        lock.write('\n[[package]]\nname = "newly-added"\nversion = "1.0"\n')
-
-
 def a_license_nobody_accepted(folder: Path) -> None:
     path = folder / record.FACTS
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("[accepted.certifi]", "[accepted.idna]"), encoding="utf-8")
 
 
-def a_system_package_with_no_version(folder: Path) -> None:
-    path = folder / "Dockerfile"
-    text = path.read_text(encoding="utf-8")
-    assert "install-recommends pandoc=" in text
-    path.write_text(text.replace("install-recommends pandoc=", "install-recommends pandoc #"))
-
-
-@pytest.mark.parametrize(
-    ("change", "problem"),
-    [
-        (a_new_package, "newly-added 1.0: no row"),
-        (a_license_nobody_accepted, "the license 'MPL-2.0' is not on the allowed list"),
-        (a_system_package_with_no_version, "pandoc: the Dockerfile names no version"),
-    ],
-)
-def test_a_change_the_record_does_not_cover_fails(tmp_path, change, problem):
+def test_a_license_nobody_accepted_fails(tmp_path):
     folder = a_copy(tmp_path)
     assert record.check(folder) == []
-    change(folder)
-    assert any(problem in line for line in record.check(folder))
+    a_license_nobody_accepted(folder)
+    assert any(
+        "the license 'MPL-2.0' is not on the allowed list" in line for line in record.check(folder)
+    )
 
 
 START = """

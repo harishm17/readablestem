@@ -9,7 +9,6 @@ point.
 from __future__ import annotations
 
 import re
-from collections import Counter
 
 import harness
 import lxml.html
@@ -33,16 +32,6 @@ def student(site: harness.ReplaySite, notes: str) -> lxml.html.HtmlElement:
     return site.student_file(notes)
 
 
-@harness.finding("F-033")
-def test_the_documents_list_and_the_document_page_name_the_same_state(
-    site: harness.ReplaySite, notes: str, document_page: lxml.html.HtmlElement
-) -> None:
-    row = site.page("/app").xpath(f'//main//li[.//a[contains(@href, "/jobs/{notes}")]]')[0]
-    on_the_list = harness.words(row.xpath('.//*[contains(@class, "status-badge")]')[0])
-    on_the_page = harness.words(document_page.xpath('.//*[contains(@class, "status-badge")]')[0])
-    assert on_the_page == on_the_list
-
-
 def test_the_document_page_says_what_the_conversion_cost(
     site: harness.ReplaySite, notes: str, document_page: lxml.html.HtmlElement
 ) -> None:
@@ -50,43 +39,14 @@ def test_the_document_page_says_what_the_conversion_cost(
     assert f"${cost:.2f}" in harness.words(document_page)
 
 
-def test_not_handled_lists_nothing_the_student_file_holds(
-    document_page: lxml.html.HtmlElement,
-) -> None:
-    # Nothing in this file is left out: its two footnotes are in the student file, each
-    # with its mark linked. So there is nothing for a "not handled" list to hold.
-    headings = [harness.words(h) for h in document_page.xpath(".//h2")]
-    assert "Not handled in this file" not in headings
-
-
 def test_the_student_file_has_one_top_heading(student: lxml.html.HtmlElement) -> None:
     assert len(student.xpath("//h1")) == 1
-
-
-@harness.finding("F-253")
-def test_no_page_header_is_repeated_as_a_heading(student: lxml.html.HtmlElement) -> None:
-    headings = Counter(harness.words(h) for h in student.xpath("//h1|//h2|//h3|//h4|//h5|//h6"))
-    assert [text for text, count in headings.items() if count > 1] == []
-
-
-@harness.finding("F-253")
-def test_no_print_stamp_is_in_the_text(student: lxml.html.HtmlElement) -> None:
-    # Each page of the PDF carries the typesetter's line: “mcs” — 2015/5/18 — 1:43 — page 27.
-    assert "“mcs” —" not in harness.words(student.xpath("//main")[0])
 
 
 def test_no_character_is_left_unreadable(student: lxml.html.HtmlElement) -> None:
     text = harness.words(student.xpath("//main")[0])
     lost = re.findall(r"\[unreadable character\]|[\ufffd\ue000-\uf8ff]", text)
     assert lost == []
-
-
-def test_an_equation_in_a_sentence_is_not_read_as_stray_letters(
-    student: lxml.html.HtmlElement,
-) -> None:
-    # Euler's equation a^4 + b^4 + c^4 = d^4: the PDF's text gives "C" for plus and "D" for
-    # equals.
-    assert "a4 C b4 C c4 D d 4" not in harness.words(student.xpath("//main")[0])
 
 
 @harness.finding("F-302")

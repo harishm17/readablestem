@@ -47,7 +47,13 @@ from readablestem.web.messages import NOTICE_MESSAGES
 from readablestem.web.review import rerender_html
 
 LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex"
-FIXTURES = sorted(p.name for p in LATEX.glob("*.pdf"))
+# The fixtures the feature tests below read: tables, links/language/colour, figures, bold letters.
+FIXTURES = [
+    "tables.pdf",
+    "links_language_colour.pdf",
+    "calculus_notes.pdf",
+    "linear_algebra_twocol.pdf",
+]
 OPTIONS = ConversionOptions(
     tables=True,
     long_descriptions=True,

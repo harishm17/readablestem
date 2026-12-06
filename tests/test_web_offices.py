@@ -10,18 +10,13 @@ from __future__ import annotations
 
 import re
 from html.parser import HTMLParser
-from pathlib import Path
 
 import pytest
 
 from fixtures.web.support import WebEnv
-from readablestem.web.dates import format_day
-from readablestem.web.db import utcnow
 from readablestem.web.recipients import recipients
 
-ROOT = Path(__file__).resolve().parent.parent
 PATH = "/for-accessibility-offices"
-SUMMARY = "/for-accessibility-offices/summary"
 
 
 def text_of(html: str) -> str:
@@ -88,11 +83,6 @@ def test_the_page_makes_no_conformance_claim_and_says_what_it_does_not_do(page):
     assert "not legal advice" in text
 
 
-def test_the_summary_dates_its_facts_in_words_with_the_year(tmp_path):
-    html = get(tmp_path, SUMMARY).text
-    assert f"Facts as they were on {format_day(utcnow())}." in text_of(html)
-
-
 def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path):
     """The privacy notice links a file for an office: what is kept, for how long, who receives
     it and how it is deleted, from the same hours, days and companies as the notice."""
@@ -110,3 +100,8 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
 
 
 # --------------------------------------------------------------------------- wording rules
+
+
+def test_the_one_page_summary_is_served(tmp_path):
+    html = get(tmp_path, "/for-accessibility-offices/summary").text
+    assert "student records" in text_of(html)

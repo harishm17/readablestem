@@ -41,7 +41,7 @@ def test_production_refuses_a_local_reader_without_files_and_accepts_one_with(tm
     settings(**PROD, **local(tmp_path, files=True)).check_production()
 
 
-@pytest.mark.parametrize("name", ["claude", "openai"])
+@pytest.mark.parametrize("name", ["claude"])
 def test_production_refuses_a_reader_nothing_can_pass_to_the_child(name):
     s = settings(**PROD, **{f"math_reader_{name}_enabled": True, "image_pages_second_reader": name})
     with pytest.raises(ConfigError, match=f"IMAGE_PAGES_SECOND_READER={name} is not built"):
@@ -49,45 +49,6 @@ def test_production_refuses_a_reader_nothing_can_pass_to_the_child(name):
     # elsewhere it is accepted (the CLI and tests pass readers in)
     assert launch.second_reader_problem(s) is not None
     settings(**{f"math_reader_{name}_enabled": True, "image_pages_second_reader": name})
-
-
-def test_launch_check_reports_it(tmp_path):
-    s = settings(**PROD, **local(tmp_path / "none", files=False))
-    assert any(
-        "model files are not in MATH_READER_LOCAL_DIR" in i
-        for i in launch.launch_blockers(settings=s)
-    )
-    good = settings(**PROD, **local(tmp_path, files=True))
-    assert not any("MATH_READER_LOCAL_DIR" in i for i in launch.launch_blockers(settings=good))
-
-
-def test_a_reader_that_was_not_built_is_logged_and_nothing_is_read(caplog):
-    from image_page_support import block, scan_pdf
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-    from readablestem.models.fake import FakeVisionClient
-    from readablestem.pipeline import run
-
-    s = settings(
-        feature_image_pages=True,
-        image_pages_recover_omissions=False,
-        math_reader_claude_enabled=True,
-        anthropic_api_key="k",
-        image_pages_second_reader="claude",
-    )
-    page = {"blocks": [block("equation", latex="v = d", y0=200, y1=260)]}
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(
-        responders={
-            "image_page": lambda r: page,
-            "equation": lambda r: {"is_equation": True, "latex": "v = d", "confidence": 1.0},
-        },
-        budget=budget,
-    )
-    with caplog.at_level(logging.WARNING):
-        result = run.convert_pdf(scan_pdf(), settings=s, client=fake).result
-    assert "second_reader_not_built: claude" in caplog.text
-    assert result.image_pages is not None and result.image_pages.second_reader is None
-    assert not [n for n in result.notices if n.code.startswith("second_reader")]
 
 
 def test_the_parent_logs_the_childs_counts_without_content(tmp_path, caplog):

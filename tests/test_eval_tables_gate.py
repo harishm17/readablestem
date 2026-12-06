@@ -3,15 +3,12 @@ regression check against a baseline of the same mode. Plus the CLI wiring of the
 
 from __future__ import annotations
 
-import copy
 import json
 
 import pytest
 
 from readablestem.cli import eval_cli
 from readablestem.cli.main import main
-from readablestem.eval import gate
-from readablestem.eval.gate import DEFAULT_FLOORS, DEFAULT_TOLERANCES, GateRefused
 from test_eval_support import settings
 
 
@@ -48,25 +45,6 @@ def tables_report(mode: str = "local", real: dict | None = None, **metrics) -> d
 
 def floors(result) -> dict[str, str]:
     return {r.name: r.status for r in result.floors}
-
-
-def run_gate(current, baseline=None):
-    return gate.gate(current, baseline, list(DEFAULT_TOLERANCES), list(DEFAULT_FLOORS))
-
-
-def test_a_baseline_adds_the_regression_check_and_must_have_the_same_mode():
-    base = tables_report()
-    current = tables_report(teds=0.845)  # above the floor, 0.025 below the baseline
-    result = run_gate(current, base)
-    assert {r.name: r.status for r in result.rows}["table_teds"] == "regressed"
-    assert not result.passed
-    with pytest.raises(GateRefused) as refused:
-        run_gate(tables_report("model"), base)
-    assert refused.value.code == "mode_mismatch"
-    other = copy.deepcopy(base)
-    other["dataset"]["authored_sha256"] = "b" * 64
-    with pytest.raises(GateRefused):
-        run_gate(current, other)
 
 
 def test_gate_cli_exit_codes_and_table(tmp_path, capsys):

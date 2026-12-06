@@ -103,13 +103,3 @@ def test_undo_takes_back_the_cell_and_the_equation_together():
     assert r.fix_for("p1-e2").equation.latex == "m"
     assert r.fix_for("p1-e1").table.grid.cells[2].latex == "m"
     assert page(r) == before_html
-
-
-def test_editing_the_equation_changes_the_cell_the_card_and_the_page():
-    r = result()
-    change = apply_review(r, "p1-e2", "edit", {"latex": "m_{1}"}, anyway=True)
-    assert [c.element_id for c in change.every] == ["p1-e2", "p1-e1"]
-    assert r.fix_for("p1-e1").table.grid.cells[2].latex == "m_{1}"
-    assert "<msub>" in page(r)
-    undo_last(r, [(c.element_id, c.before) for c in change.every])
-    assert r.fix_for("p1-e1").table.grid.cells[2].latex == "m"

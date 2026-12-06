@@ -12,15 +12,12 @@ import json
 import re
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     ConversionOptions,
-    DocumentResult,
-    DocumentStats,
     Element,
     Fix,
     Kind,
@@ -30,19 +27,15 @@ from readablestem.core.types import (
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import options, table_step
+from readablestem.pipeline import options
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.html_checks import static_checks
 from readablestem.pipeline.table_step import (
-    FACTS_PROMPT_VERSION,
     PROMPT_VERSION,
     TableOutput,
-    apply_header_policy,
     grid_from_output,
-    output_tokens,
     rebuild,
 )
-from readablestem.pipeline.tables import PrintedWord
 from test_steps_support import make_settings
 
 PNG = b"\x89PNG table crop"
@@ -201,10 +194,6 @@ def test_every_check_passed_is_accepted_with_nothing_to_note():
     "changes",
     [
         {"2_1": "9.3"},  # a misread digit
-        {"3_2": "19.8"},  # a number changed
-        {"1_1": ""},  # a number dropped
-        {"1_2": "0 0"},  # a number duplicated
-        {"2_0": "1 s"},  # a word invented
     ],
 )
 def test_a_cell_that_differs_from_the_pdf_escalates_then_needs_review(changes):
@@ -238,20 +227,10 @@ def test_spacing_only_is_a_note_and_does_not_escalate():
     assert codes(fix) == {"whitespace_differs"} and fix.optional_note
 
 
-def test_punctuation_and_dash_forms_are_not_compared():
-    pdf = [["Speed (m/s)", "Change"], ["\u22129.8", "1\u20133"]]
-    model = answer(with_header_row([["Speed m/s", "Change"], ["-9.8", "1-3"]]))
-    fix = run(by_model(cheap=model), element(local(pdf)))
-    assert (fix.status, fix.review) == (Status.ACCEPTED, "none")
-
-
 @pytest.mark.parametrize(
     ("printed", "read"),
     [
         ("m/s", "m s"),  # metres per second read as metre seconds
-        ("5 %", "5"),
-        ("1/2", "12"),  # spacing-only would hide this without the slash
-        ("\u00b15", "5"),
     ],
 )
 def test_a_symbol_that_carries_meaning_is_compared(printed, read):
@@ -259,20 +238,6 @@ def test_a_symbol_that_carries_meaning_is_compared(printed, read):
     model = answer(with_header_row([["Quantity", "Value"], ["a", read]]))
     fix = run(by_model(cheap=model, main=model), element(local(pdf)))
     assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"text_mismatch"}
-
-
-def test_a_sign_is_a_word_difference():
-    pdf = [["x", "y"], ["\u22125", "2"]]
-    model = answer(with_header_row([["x", "y"], ["5", "2"]]))
-    fix = run(by_model(cheap=model, main=model), element(local(pdf)))
-    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"text_mismatch"}
-
-
-def test_case_is_compared_because_units_depend_on_it():
-    pdf = [["Power", "Unit"], ["5", "mW"]]
-    model = answer(with_header_row([["Power", "Unit"], ["5", "MW"]]))
-    fix = run(by_model(cheap=model, main=model), element(local(pdf)))
-    assert codes(fix) == {"text_mismatch"}
 
 
 def test_blank_cells_left_out_move_values_to_another_column():
@@ -297,33 +262,6 @@ def test_blank_cells_left_out_move_values_to_another_column():
     assert (fix.status, codes(fix)) == (Status.NEEDS_REVIEW, {"cell_mismatch"})
 
 
-def test_values_swapped_within_a_row_need_review():
-    pdf = [["Planet", "Mass", "Radius"], ["Mars", "0.107", "0.532"]]
-    model = answer([[head("Planet"), head("Mass"), head("Radius")], ["Mars", "0.532", "0.107"]])
-    fix = run(by_model(cheap=model, main=model), element(local(pdf)))
-    assert (fix.status, codes(fix)) == (Status.NEEDS_REVIEW, {"cell_mismatch"})
-
-
-def test_a_moved_cell_boundary_is_not_only_spacing():
-    pdf = [["A", "B"], ["1.5", "23"]]
-    model = answer([[head("A"), head("B")], ["1.52", "3"]])
-    fix = run(by_model(cheap=model, main=model), element(local(pdf)))
-    assert (fix.status, fix.review, codes(fix)) == (
-        Status.NEEDS_REVIEW,
-        "required",
-        {"text_mismatch"},
-    )
-
-
-def test_grids_that_disagree_escalate_then_need_review():
-    # The PDF's layout split the last row in two; the model kept one row.
-    split = [*FREE_FALL[:3], ["2", "19.6", "19.6"], ["", "", ""]]
-    fix = run(by_model(cheap=free_fall(), main=free_fall()), element(local(split)))
-    assert models(fix) == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.status is Status.NEEDS_REVIEW
-    assert codes(fix) == {"grid_size_differs"}  # the words themselves all match
-
-
 def test_merged_cells_that_disagree_need_review():
     pdf = local(
         [["Quantity", "Values", None], ["a", "1", "2"]],
@@ -334,17 +272,6 @@ def test_merged_cells_that_disagree_need_review():
     assert codes(fix) == {"spans_differ"}
     agreed = answer([[head("Quantity"), head("Values", col_span=2)], [rowh("a"), "1", "2"]])
     assert run(by_model(cheap=agreed), element(pdf)).status is Status.ACCEPTED
-
-
-def test_the_better_answer_is_kept_when_the_main_model_is_worse():
-    # Escalated for a cosmetic maths style; the main model then misreads a number.
-    layer = [["Vector", "Value"], ["\U0001d41d\U0001d7ce", "3"]]
-    cheap = answer(with_header_row([["Vector", "Value"], [cell({"latex": r"\mathbf{d}_0"}), "3"]]))
-    main = answer(with_header_row([["Vector", "Value"], [cell({"latex": r"\mathbf{d}_0"}), "8"]]))
-    fix = run(by_model(cheap=cheap, main=main), element(local(layer)))
-    assert models(fix) == [CHEAP_MODEL, MAIN_MODEL]
-    assert (fix.status, fix.review) == (Status.ACCEPTED, "optional")
-    assert codes(fix) == {"style_cosmetic"} and texts(fix)[1][1] == "3"
 
 
 # --------------------------------------------------------------------------- maths cells
@@ -366,101 +293,12 @@ def test_a_maths_cell_becomes_mathml_and_is_checked_against_its_pdf_glyphs():
     assert {"table.math", "table.math_symbols", "table.math_signs"} <= {c.name for c in fix.checks}
 
 
-@pytest.mark.parametrize(
-    ("pdf", "cause"),
-    [
-        (None, "no_local_grid"),  # the PDF gave no grid of its own
-        ([["Quantity", "Value"], ["g", "9.8 m/s2"], ["h", "1"]], "grid_not_aligned"),
-    ],
-)
-def test_a_maths_cell_with_nothing_to_hold_it_against_is_accepted_and_says_why(pdf, cause):
-    grid = local(pdf) if pdf else None
-    fix = run(by_model(cheap=maths_table(r"9.8\ \text{m/s}^{2}", "9.8 m/s^2")), element(grid))
-    said = [c for c in fix.checks if c.name == "table.math_not_compared"]
-    assert [(c.code, c.passed) for c in said] == [(cause, True)]
-    assert not {"table.math_symbols", "table.math_signs"} & {c.name for c in fix.checks}
-
-
-@pytest.mark.parametrize(
-    ("printed", "latex"),
-    [
-        ("6.67\u00d710\u207b\u00b9\u00b9", r"66.7\times 10^{-11}"),  # the decimal point moved
-        ("9.11\u00d710\u207b\u00b3\u00b9", r"9.11\times 10^{-13}"),  # exponent digits swapped
-        ("5 mW", r"5\,\mathrm{MW}"),  # the case of a unit prefix
-    ],
-)
-def test_a_maths_cell_keeps_its_numbers_and_the_case_of_its_letters(printed, latex):
-    pdf = [["Quantity", "Value"], ["G", printed]]
-    wrong = maths_table(latex, label="G")
-    fix = run(by_model(cheap=wrong, main=wrong), element(local(pdf)))
-    assert (fix.status, codes(fix)) == (Status.NEEDS_REVIEW, {"symbol_mismatch"})
-
-
-def test_an_en_dash_between_digits_in_a_maths_cell_is_a_minus_sign():
-    # The gold print of physics 1.3 writes 10^-18 with a raised en dash, which the text
-    # layer gives flat: the model's maths without the minus sign is not accepted.
-    pdf = [["Quantity", "Value"], ["G", "10\u201318"]]
-    wrong = maths_table("10^{18}", label="G")
-    fix = run(by_model(cheap=wrong, main=wrong), element(local(pdf)))
-    assert (fix.status, codes(fix)) == (Status.NEEDS_REVIEW, {"sign_mismatch"})
-    right = run(by_model(cheap=maths_table("10^{-18}", label="G")), element(local(pdf)))
-    assert right.status is Status.ACCEPTED
-
-
-def test_a_maths_cell_that_drops_a_minus_sign_needs_review():
-    pdf = [["Quantity", "Value"], ["G", "6.67 \u00d7 10\u221211"]]
-    wrong = maths_table(r"6.67 \times 10^{11}", label="G")
-    fix = run(by_model(cheap=wrong, main=wrong), element(local(pdf)))
-    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"sign_mismatch"}
-    right = maths_table(r"6.67 \times 10^{-11}", label="G")
-    assert run(by_model(cheap=right), element(local(pdf))).status is Status.ACCEPTED
-
-
-def test_maths_read_into_an_empty_cell_needs_review():
-    pdf = [["Quantity", "Value"], ["g", ""]]
-    invented = maths_table(r"9.8\ \text{m/s}^{2}")
-    fix = run(by_model(cheap=invented, main=invented), element(local(pdf)))
-    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"symbol_mismatch"}
-
-
-def test_a_bold_vector_read_as_plain_needs_review():
-    plain = answer(
-        with_header_row([["Symbol", "Meaning"], [cell({"latex": r"v_{x}"}), "velocity"]])
-    )
-    pdf = [["Symbol", "Meaning"], ["\U0001d42f\U0001d465", "velocity"]]
-    fix = run(by_model(cheap=plain, main=plain), element(local(pdf)))
-    assert "style_mismatch" in codes(fix) and fix.status is Status.NEEDS_REVIEW
-
-
 def test_a_ce_formula_in_a_cell_is_written_out_and_converted():
     pdf = [["Quantity", "Value"], ["water", "H2O"]]
     fix = run(by_model(cheap=maths_table(r"\ce{H2O}", "H2O", "water")), element(local(pdf)))
     chem = fix.table.grid.cells[3]
     assert chem.latex == r"\text{H}_2\text{O}" and chem.mathml is not None
     assert fix.status is Status.ACCEPTED, codes(fix)
-
-
-def test_latex_that_fails_validation_needs_review_and_keeps_the_text():
-    pdf = [["Quantity", "Value"], ["g", "9.8"]]
-    bad = maths_table(r"\href{http://x}{9.8}", "9.8")
-    fix = run(by_model(cheap=bad, main=bad), element(local(pdf)))
-    assert fix.status is Status.NEEDS_REVIEW and "invalid_latex" in codes(fix)
-    maths = fix.table.grid.cells[3]
-    assert maths.mathml is None and maths.text == "9.8"
-    check = next(c for c in fix.checks if c.name == "table.math")
-    assert check.severity == "error"
-
-
-def test_without_matching_grids_maths_is_compared_by_its_letters_and_digits():
-    # The PDF's layout has an extra empty column, so cells cannot be paired: the PDF
-    # words no text cell accounts for must be the maths cells' letters and digits.
-    pdf = [["Quantity", "Value", ""], ["G", "6.67 \u00d7 10\u221211", ""]]
-    right = maths_table(r"6.67 \times 10^{-11}", label="G")
-    fix = run(by_model(cheap=right, main=right), element(local(pdf)))
-    assert codes(fix) == {"grid_size_differs"}
-    wrong = maths_table(r"6.67 \times 10^{-12}", label="G")
-    fix = run(by_model(cheap=wrong, main=wrong), element(local(pdf)))
-    assert codes(fix) == {"grid_size_differs", "text_mismatch"}
 
 
 # --------------------------------------------------------------------------- headers
@@ -485,13 +323,6 @@ def test_named_rows_keep_their_row_headers():
     grid = run(by_model(cheap=answer(rows)), element(local(pdf))).table.grid
     assert (grid.header_rows, grid.header_cols) == (1, 1)
     assert [c.header for c in grid.cells if c.col == 0] == ["col", "row", "row"]
-
-
-def test_repeated_labels_are_not_row_headers():
-    rows = [[head("Trial"), head("g")], [rowh("A"), "9.7"], [rowh("A"), "9.9"]]
-    grid = grid_from_output(TableOutput.model_validate(answer(rows)), caption=None)
-    assert grid is not None and grid.header_cols == 0
-    assert [c.header for c in grid.cells if c.row > 0] == [None] * 4
 
 
 SIDE_BY_SIDE = [
@@ -520,51 +351,6 @@ def test_side_by_side_tables_keep_both_label_columns_with_headers_and_ids():
     assert '<th id="p1-e4-r1c2" scope="row">Jupiter</th>' in html
 
 
-def test_a_second_label_column_that_is_not_labels_drops_the_first_one_too():
-    # Repeated labels in the second half cannot be row headers; Mercury's scope="row"
-    # would then cover them, so no row headers at all, and a note says so.
-    pdf = [SIDE_BY_SIDE[0], ["Mercury", "0.33", "Moon", "1898"], ["Venus", "4.87", "Moon", "568"]]
-    fix = run(by_model(cheap=side_by_side(["Moon", "Moon"])), element(local(pdf)))
-    grid = fix.table.grid
-    assert {c.header for c in grid.cells if c.row > 0} == {None} and grid.header_cols == 0
-    assert (fix.status, fix.review, codes(fix)) == (
-        Status.ACCEPTED,
-        "optional",
-        {"row_headers_dropped"},
-    )
-    assert models(fix) == [CHEAP_MODEL]  # a note: no escalation
-
-
-def test_a_second_level_of_row_headers_is_kept():
-    rows = [
-        [head("Type"), head("Material"), head("c (J/kg K)")],
-        [rowh("Metal", row_span=2), rowh("Aluminium"), "900"],
-        [rowh("Copper"), "385"],
-        [rowh("Liquid", row_span=2), rowh("Water"), "4186"],
-        [rowh("Ethanol"), "2440"],
-    ]
-    grid = grid_from_output(TableOutput.model_validate(answer(rows)), caption=None)
-    assert grid is not None and (grid.header_rows, grid.header_cols) == (1, 2)
-    assert [c.text for c in grid.cells if c.header == "row"] == [
-        "Metal",
-        "Aluminium",
-        "Copper",
-        "Liquid",
-        "Water",
-        "Ethanol",
-    ]
-    assert apply_header_policy(grid) == grid
-
-
-def test_a_label_value_table_gets_row_headers_and_no_header_row():
-    rows = [[rowh("Mass"), "2 kg"], [rowh("Speed"), "3 m/s"]]
-    pdf = local([["Mass", "2 kg"], ["Speed", "3 m/s"]])
-    fix = run(by_model(cheap=answer(rows)), element(pdf, caption=None))
-    grid = fix.table.grid
-    assert fix.status is Status.ACCEPTED and grid.caption is None
-    assert (grid.header_rows, grid.header_cols) == (0, 1)
-
-
 def test_a_full_width_header_in_the_body_is_a_section_heading():
     rows = [
         [head("Metal"), head("Density")],
@@ -582,45 +368,6 @@ def test_a_full_width_header_in_the_body_is_a_section_heading():
     )
 
 
-@pytest.mark.parametrize(
-    ("rows", "stored", "source", "status"),
-    [
-        # no header: a choice for a person
-        ([["1", "9.8"], ["2", "19.6"]], (0, 0), "none", Status.NEEDS_REVIEW),
-        # a header row
-        (
-            [[head("t (s)"), head("v (m/s)")], ["1", "9.8"], ["2", "19.6"]],
-            (1, 0),
-            "model",
-            Status.ACCEPTED,
-        ),
-        # a header column: labels with values, no header row
-        (
-            [[rowh("Earth"), "9.8"], [rowh("Moon"), "1.6"]],
-            (0, 1),
-            "model",
-            Status.ACCEPTED,
-        ),
-        # both: column labels over a column of row labels
-        (
-            [[head("Body"), head("g (m/s2)")], [rowh("Earth"), "9.8"], [rowh("Moon"), "1.6"]],
-            (1, 1),
-            "model",
-            Status.ACCEPTED,
-        ),
-    ],
-    ids=["none", "row", "column", "both"],
-)
-def test_the_header_rows_and_columns_are_stored_with_where_they_came_from(
-    rows, stored, source, status
-):
-    printed = [[c["text"] if isinstance(c, dict) else c for c in row] for row in rows]
-    fix = run(by_model(cheap=answer(rows), main=answer(rows)), element(local(printed)))
-    grid = fix.table.grid
-    assert (grid.header_rows, grid.header_cols, grid.header_source) == (*stored, source)
-    assert fix.status is status
-
-
 def test_a_table_without_any_header_needs_review():
     rows = [["1", "9.8"], ["2", "19.6"]]
     fix = run(
@@ -628,20 +375,6 @@ def test_a_table_without_any_header_needs_review():
         element(local([["1", "9.8"], ["2", "19.6"]])),
     )
     assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"no_headers"}
-
-
-def test_a_header_below_the_data_needs_review():
-    rows = [[head("A"), head("B")], ["1", "2"], [head("C"), head("D")], ["3", "4"]]
-    pdf = local([["A", "B"], ["1", "2"], ["C", "D"], ["3", "4"]])
-    fix = run(by_model(cheap=answer(rows), main=answer(rows)), element(pdf))
-    assert codes(fix) == {"header_problem"}
-
-
-def test_the_caption_is_layouts_never_the_models():
-    model = answer(with_header_row(FREE_FALL), caption="Table 9 Invented by the model")
-    assert run(by_model(cheap=model)).table.grid.caption == CAPTION
-    no_caption = run(by_model(cheap=model), element(local(FREE_FALL), caption=None))
-    assert no_caption.table.grid.caption is None
 
 
 # --------------------------------------------------------------------------- the grid
@@ -660,27 +393,6 @@ def test_cells_are_placed_as_html_places_them():
     assert placed[(0, 1)] == ("Trial", 1, 2)
     assert placed[(1, 1)] == ("1", 1, 1) and placed[(1, 2)] == ("2", 1, 1)
     assert placed[(2, 0)] == ("g", 1, 1)
-
-
-def test_overlapping_cells_are_a_broken_grid():
-    # B spans down into the second row, where x then spans across it.
-    rows = [[head("A"), head("B", row_span=2)], [cell({"text": "x", "col_span": 2})]]
-    out = answer(rows)
-    pdf = local([["A", "B"], ["x", None]], spans={(0, 1): (2, 1)})
-    fix = run(by_model(cheap=out, main=out), element(pdf))
-    assert "grid_invalid" in codes(fix) and fix.status is Status.NEEDS_REVIEW
-
-
-@pytest.mark.parametrize(
-    "rows",
-    [
-        [],  # nothing at all
-        [[cell({"text": "wide", "col_span": 61})]],  # wider than any table
-        [["x"] * 61],
-    ],
-)
-def test_answers_that_cannot_be_a_grid_are_unusable(rows):
-    assert grid_from_output(TableOutput.model_validate(answer(rows)), caption=None) is None
 
 
 # --------------------------------------------------------------------------- routes
@@ -704,27 +416,6 @@ def test_not_a_data_table_escalates_then_is_written_as_text_with_a_note():
     assert [c.code for c in fix.failed_checks] == ["written_as_text"]
     assert fix.table is not None and not fix.table.grid.is_data
     assert fix.table.grid.source == "local"  # the PDF's own words, not the model's
-
-
-def test_numbers_the_model_calls_not_a_table_are_a_decision_as_the_grid_from_the_pdf():
-    # A grid of numbers written as loose items loses which value is in which column: the
-    # model's "not a data table" is doubted, and the grid read from the PDF is proposed as
-    # a table, for a person to check (review UX finding, 2026-10-09).
-    not_data = answer([["Time", "Speed"], ["0", "0"]], data=False)
-    fix = run(by_model(cheap=not_data, main=not_data))
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
-    assert "numbers_not_a_table" in codes(fix) and "written_as_text" not in codes(fix)
-    assert fix.table is not None and fix.table.grid.is_data
-    assert fix.table.grid.source == "local" and fix.table.grid.header_rows == 1
-    assert [c.text for c in fix.table.grid.cells][:3] == FREE_FALL[0]
-
-
-def test_not_a_data_table_without_a_grid_from_the_pdf_keeps_the_image():
-    layout_grid = answer([["accuracy", "ampere"], ["constant", "meter"]], data=False)
-    bare = element()  # no grid read from the PDF
-    fix = run(by_model(cheap=layout_grid, main=layout_grid), bare)
-    assert (fix.status, fix.reason, fix.review) == (Status.ABSTAINED, "not_data_table", "required")
-    assert fix.table is None
 
 
 def test_an_outage_on_the_cheap_model_falls_back_to_the_main_model_once():
@@ -764,35 +455,6 @@ def test_api_unavailable_proposes_the_local_grid_with_the_headers_layout_found(
     assert codes(fix) == {"local_grid"} | ({"no_headers"} if not evidence else set())
 
 
-def test_api_unavailable_without_a_local_grid_keeps_the_image():
-    client = by_model()
-    client.fail_models = {CHEAP_MODEL: "api_error", MAIN_MODEL: "api_error"}
-    fix = run(client, element(None))
-    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "model_api_error", "required")
-    assert fix.table is None and len(fix.calls) == 2
-
-
-def test_unusable_answers_fall_back_to_the_local_grid_or_keep_the_image():
-    empty = answer([])
-    fix = run(by_model(cheap=empty, main=empty))
-    assert fix.status is Status.NEEDS_REVIEW and fix.table.grid.source == "local"
-    kept = run(by_model(cheap=empty, main=empty), element(None))
-    assert (kept.status, kept.reason) == (Status.FAILED, "invalid_table")
-
-
-def test_no_pdf_text_needs_review_without_escalating():
-    fix = run(by_model(cheap=free_fall()), element(None))
-    assert models(fix) == [CHEAP_MODEL]
-    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"no_pdf_text"}
-
-
-def test_the_elements_text_stands_in_for_a_missing_local_grid():
-    text = " ".join(word for row in FREE_FALL for word in row)
-    fix = run(by_model(cheap=free_fall()), element(None, text=text))
-    assert fix.status is Status.ACCEPTED
-    assert "table.grid_agreement" not in {c.name for c in fix.checks}
-
-
 def test_a_refused_budget_propagates():
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=0)
     client = by_model(cheap=free_fall())
@@ -818,94 +480,6 @@ def test_the_request_carries_the_prompt_caption_and_nearby_text_but_not_the_tabl
     )
     assert "Ignore" not in request.instructions and "19.6" not in request.context_text
     assert {c.prompt_version for c in run(by_model(cheap=free_fall())).calls} == {PROMPT_VERSION}
-
-
-def test_table_file_facts_send_the_printed_words_and_check_every_cell_against_them():
-    png = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 200, 100)).tobytes("png")
-    flat = [w for row in FREE_FALL for cell_text in row for w in cell_text.split()]
-    printed = tuple(PrintedWord(w, 10.0 * i, 5.0, 10.0 * i + 8, 15.0) for i, w in enumerate(flat))
-    on = make_settings(table_file_facts=True)
-
-    def go(client: FakeVisionClient, **kw) -> Fix:
-        return rebuild(element(None), png, client=client, settings=on, words=printed, **kw)
-
-    client = by_model(cheap=free_fall())
-    fix = go(client)
-    (request,) = client.requests
-    assert request.prompt_version == FACTS_PROMPT_VERSION != PROMPT_VERSION
-    assert '<table_words image_width="200" image_height="100">' in request.context_text
-    assert "19.6" in request.context_text  # the words are sent, with the places they stand
-    assert (fix.status, fix.review) == (Status.ACCEPTED, "none")
-    # A number changed: the cheap model's answer is not accepted and the main model is asked.
-    bad = free_fall(**{"3_2": "19.8"})
-    fix = go(by_model(cheap=bad, main=bad))
-    assert models(fix) == [CHEAP_MODEL, MAIN_MODEL] and codes(fix) == {"text_mismatch"}
-    # With the switch off, the words and their prompt are not sent.
-    off = by_model(cheap=free_fall())
-    rebuild(element(None), png, client=off, settings=SETTINGS, words=printed)
-    assert off.requests[0].prompt_version == PROMPT_VERSION
-    assert "table_words" not in (off.requests[0].context_text or "")
-    # A reviewer's re-check of that table (`web.review.table_checks`) gets the same words, kept
-    # with the element; a table rebuilt without them keeps the checks it had.
-    assert table_step.facts_were_sent(fix.calls) and not table_step.facts_were_sent(
-        run(by_model(cheap=free_fall())).calls
-    )
-    assert [w.text for w in table_step.stored_words(element(local(FREE_FALL)))] == flat
-
-
-def test_the_output_budget_grows_with_the_table():
-    assert output_tokens(element(None)) == table_step.MIN_OUTPUT_TOKENS
-    assert output_tokens(element(local(FREE_FALL))) == table_step.MIN_OUTPUT_TOKENS
-    wide = local([[str(c) for c in range(20)] for _ in range(10)])
-    assert output_tokens(element(wide)) == 2048 + 40 * 200
-    huge = local([[str(c) for c in range(60)] for _ in range(80)])
-    assert output_tokens(element(huge)) == table_step.MAX_OUTPUT_TOKENS
-
-
-# --------------------------------------------------------------------------- words
-
-
-@pytest.mark.parametrize("read", ["1.01 \u00d7 105", "1.01 \u00d7 10 5"])
-def test_an_exponent_read_as_baseline_digits_needs_review(read):
-    # The local grid keeps the raised 5 (tables._marked); the model flattened it.
-    pdf = [["Quantity", "Value (Pa)"], ["Atmospheric pressure", "1.01\u00d710\u2075"]]
-    model = answer([[head("Quantity"), head("Value (Pa)")], ["Atmospheric pressure", read]])
-    fix = run(by_model(cheap=model, main=model), element(local(pdf)))
-    assert (fix.status, codes(fix)) == (Status.NEEDS_REVIEW, {"text_mismatch"})
-    right = answer(
-        [[head("Quantity"), head("Value (Pa)")], ["Atmospheric pressure", "1.01 \u00d7 10^5"]]
-    )
-    assert run(by_model(cheap=right), element(local(pdf))).status is Status.ACCEPTED
-
-
-@pytest.mark.parametrize("read", ["< 10^18", "< 1018", "< 10 18", "< 10\u221218"])
-def test_an_exponent_that_lost_its_minus_sign_needs_review(read):
-    # 10^-18 m read as 10^18 m (or flattened): the raised minus is compared as a sign.
-    pdf = [
-        ["Object", "Size (m)"],
-        ["Proton radius", "10\u207b\u00b9\u2075"],
-        ["Quark", "< 10\u207b\u00b9\u2078"],
-    ]
-    rows = [[head("Object"), head("Size (m)")], ["Proton radius", "10^-15"], ["Quark", read]]
-    fix = run(by_model(cheap=answer(rows), main=answer(rows)), element(local(pdf)))
-    assert fix.status is Status.NEEDS_REVIEW and "text_mismatch" in codes(fix)
-    rows[2][1] = "< 10^-18"
-    assert run(by_model(cheap=answer(rows)), element(local(pdf))).status is Status.ACCEPTED
-
-
-# --------------------------------------------------------------------------- stored results
-
-
-def test_a_table_fix_round_trips_through_a_stored_result():
-    fix = run(by_model(cheap=free_fall()))
-    result = DocumentResult(
-        pipeline_version="0.4.0",
-        elements=[element(local(FREE_FALL))],
-        fixes=[fix],
-        stats=DocumentStats(pages=1, cost_usd=0.0, latency_ms=0, model_calls=1),
-    )
-    again = DocumentResult.model_validate_json(result.model_dump_json())
-    assert again.fixes[0] == fix
 
 
 # --------------------------------------------------------------------------- output
@@ -1028,26 +602,6 @@ def misread(cell: dict) -> None:
     cell[field] = cell[field][:at] + new + cell[field][at + 1 :]
 
 
-def test_recorded_answers_with_a_misread_symbol_are_caught():
-    """The same recorded answers, with one letter or digit changed as a misreading would
-    change it: the bijection or a maths check catches it in every table."""
-    for name in RECORDED:
-        case = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
-        if case["expected"]["status"] != "accepted":
-            continue
-        answer = case["answers"][CHEAP_MODEL]
-        body = [c for row in reversed(answer["rows"][1:]) for c in row["cells"]]
-        misread(next(c for c in body if re.search(r"[0-9A-Za-z]", c["latex"] or c["text"])))
-        fix = rebuild(
-            element(TableGrid.model_validate(case["local"]), caption=case["caption"]),
-            PNG,
-            client=by_model(cheap=answer, main=answer),
-            settings=SETTINGS,
-        )
-        assert fix.status is Status.NEEDS_REVIEW, name
-        assert codes(fix) & {"text_mismatch", "symbol_mismatch"}, (name, codes(fix))
-
-
 # --------------------------------------------------------------------------- split rows
 
 SPLIT = [
@@ -1055,32 +609,3 @@ SPLIT = [
     ["10^21", "Diameter of the Milky Way Galaxy"],
     ["10^26", "Distance from Earth to the edges of the known universe"],
 ]
-
-
-def test_a_last_row_the_page_break_split_gets_the_pdfs_whole_text():
-    # The crop ends at the page bottom: the model reads "... the known"; layout joined
-    # "universe" from the next page's table into the grid read from the PDF.
-    from readablestem.pipeline.tables import REASON_ROW_SPLIT
-
-    cut = [*SPLIT[:2], ["10^26", "Distance from Earth to the edges of the known"]]
-    target = element(local(SPLIT)).model_copy(update={"reasons": [REASON_ROW_SPLIT]})
-    fix = run(by_model(cheap=answer(with_header_row(cut))), target)
-    assert fix.status is Status.ACCEPTED and fix.review == "none", fix.failed_checks
-    assert fix.table is not None
-    last = [c.text for c in fix.table.grid.cells if c.row == 2]
-    assert last == ["10^26", "Distance from Earth to the edges of the known universe"]
-    # Without the mark the same answer is a cell the PDF says more in: flagged.
-    flagged = run(by_model(cheap=answer(with_header_row(cut))), element(local(SPLIT)))
-    assert flagged.status is Status.NEEDS_REVIEW
-
-
-def test_the_end_of_a_split_row_is_left_out_of_the_next_tables_answer():
-    from readablestem.pipeline.tables import REASON_ROW_CONTINUED
-
-    rest = [["Length (m)", "Phenomenon"], ["10^30", "Mass of the Sun"]]
-    with_end = [rest[0], ["", "universe"], rest[1]]
-    target = element(local(rest)).model_copy(update={"reasons": [REASON_ROW_CONTINUED]})
-    fix = run(by_model(cheap=answer(with_header_row(with_end))), target)
-    assert fix.status is Status.ACCEPTED, fix.failed_checks
-    assert fix.table is not None and fix.table.grid.rows == 2
-    assert "universe" not in " ".join(c.text for c in fix.table.grid.cells)

@@ -29,12 +29,6 @@ def test_the_manifest_and_attribution_match_the_files():
     assert "Barbara Illowsky" in attribution and "Paul Peter Urone" in attribution
 
 
-# ------------------------------------------------------------------------- authored
-
-
-# --------------------------------------------------------------------- gold fetch
-
-
 # ------------------------------------------------------------------------ print styles
 
 

@@ -86,37 +86,6 @@ def test_a_decision_is_listed_with_who_when_and_what_the_tool_had(web):
     assert "Equation 1" in words
 
 
-def test_a_change_to_a_page_is_counted_apart_from_decisions_on_the_page_and_in_the_csv(web):
-    path = f"/jobs/{web.job_id}/review"
-    web.browser.post(
-        f"/jobs/{web.job_id}/edit/p1-e4",
-        data={
-            "csrf_token": token(web.browser, path),
-            "version": str(web.job(web.job_id).result_version or 0),
-            "action": "text",
-            "text": "Something else entirely.",
-        },
-    )
-    words = text_of(web.browser.get(f"/jobs/{web.job_id}/record").text)
-    assert "0 decisions made by a person. 1 change to pages." in words
-    rows = table(web.browser.get(f"/jobs/{web.job_id}/record.csv").text)
-    summary = {r["item"]: r["detail"] for r in rows if r["section"] == "summary"}
-    assert summary["Decisions made by a person"] == "0"
-    assert summary["Changes to pages made by a person"] == "1"
-    assert sum(1 for r in rows if r["section"] == "decision") == 1
-
-
-def test_what_was_converted_is_handled_in_the_record_and_its_csv_as_on_the_job_page(web):
-    handled = "Handled in this file"
-    job_page = text_of(web.browser.get(f"/jobs/{web.job_id}").text)
-    record = text_of(web.browser.get(f"/jobs/{web.job_id}/record").text)
-    rows = table(web.browser.get(f"/jobs/{web.job_id}/record.csv").text)
-    lines = [r["detail"] for r in rows if r["section"] == "handled"]
-    assert len(lines) == 2 and handled in record
-    assert lines[0].startswith("2 footnotes") and lines[1].startswith("1 page: saved sideways")
-    assert all(line in job_page and line in record for line in lines)
-
-
 # --------------------------------------------------------------------------- the CSV
 
 

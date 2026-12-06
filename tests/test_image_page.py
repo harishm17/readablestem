@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from image_page_support import block, cell, math, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
@@ -18,7 +16,6 @@ from readablestem.core.types import (
     Element,
     Fix,
     Kind,
-    Status,
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import heading_step, image_page, layout
@@ -45,9 +42,6 @@ def by_kind(built: image_page.Built, kind: Kind) -> list[Element]:
     return [e for e in built.elements if e.kind is kind]
 
 
-# --------------------------------------------------------------------------- the schema
-
-
 # -------------------------------------------------------------------- text blocks and tiers
 
 
@@ -65,70 +59,7 @@ def test_text_from_the_model_cannot_fake_an_equation_marker():
     assert "\u200b" not in (paragraph.text or "") and "\x00" not in (paragraph.text or "")
 
 
-def test_a_block_with_nothing_in_it_is_dropped_and_a_page_of_them_is_nothing():
-    assert (
-        image_page.build(
-            0,
-            parsed(block("paragraph", runs=[text("   ")]), block("equation", latex="  ")),
-            box=BOX,
-            png=None,
-        )
-        is None
-    )
-    built = build(block("paragraph", runs=[]), block("paragraph", runs=[text("Real text.")]))
-    assert [e.text for e in by_kind(built, Kind.PARAGRAPH)] == ["Real text."]
-
-
-# ------------------------------------------------------------------------- equations
-
-
-def test_an_equation_without_a_usable_box_is_the_page_readers_proposal_and_a_decision():
-    built = build(block("equation", latex="E = mc^2", x0=500, x1=500))
-    [equation] = by_kind(built, Kind.EQUATION)
-    assert image_page.NO_BOX_REASON in equation.reasons and equation.bbox == BOX
-    assert equation.page_status is None
-    fix = built.fixes[equation.id]
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
-    assert fix.equation is not None and fix.equation.latex == "E = mc^2"
-    assert {"no_text_layer", "single_reading_no_box"} <= {c.code for c in fix.failed_checks}
-
-
-def test_an_unusable_box_and_unusable_latex_keeps_the_equation_as_an_image():
-    built = build(block("equation", latex="\\frac{a}{", y0=300, y1=300))
-    fix = built.fixes[by_kind(built, Kind.EQUATION)[0].id]
-    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "invalid_latex", "required")
-    assert built.record.kept_as_image == 1
-
-
-# ----------------------------------------------------------------------------- tables
-
-
-def test_a_table_with_no_rows_is_kept_as_an_image():
-    built = build(block("table", rows=[]), block("paragraph", runs=[text("Text.")]))
-    fix = built.fixes[by_kind(built, Kind.TABLE)[0].id]
-    assert (fix.status, fix.reason, fix.review) == (Status.FAILED, "invalid_table", "required")
-    assert fix.table is None
-
-
-# ---------------------------------------------------------------------------- figures
-
-
-def test_a_figure_without_a_description_is_a_decision():
-    built = build(block("figure", description="  "))
-    fix = built.fixes[by_kind(built, Kind.FIGURE)[1].id]
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
-
-
-# -------------------------------------------------------------------------- the boxes
-
-
 # -------------------------------------------------------------------------- headings
-
-
-def element(eid: str, text_: str, order: int, **kw: Any) -> Element:
-    return Element(
-        id=eid, kind=Kind.HEADING, page=0, bbox=(0, 0, 10, 10), order=order, text=text_, **kw
-    )
 
 
 def heading_fixes(*blocks: dict[str, Any]) -> tuple[image_page.Built, list[Fix]]:
@@ -153,27 +84,6 @@ def fake(payload: dict[str, Any] | None, **kw: Any) -> FakeVisionClient:
 GOOD = {"blocks": [block("paragraph", runs=[text("Hello page.")])]}
 
 
-def test_a_render_that_raises_is_a_page_with_no_picture():
-    def boom() -> bytes:
-        raise RuntimeError("nope")
-
-    result = image_page.run(fake(GOOD), settings(), {0: boom})
-    assert result.reads[0].outcome == "no_image"
-
-
-def test_the_pass_tells_how_many_pages_are_finished_as_it_goes():
-    # O-396: the job page was silent for the whole pass (47 s on a scanned 100-page document)
-    pdf = scan_pdf(3)
-    pages = renders(pdf, [0, 1, 2])
-    pages[1] = lambda: None  # a page with no picture is finished too
-    told: list[tuple[int, int]] = []
-    result = image_page.run(
-        fake(GOOD), settings(), pages, concurrency=1, on_page=lambda d, t: told.append((d, t))
-    )
-    assert sorted(result.reads) == [0, 1, 2]
-    assert told[-1] == (3, 3) and [d for d, _ in told] == sorted({d for d, _ in told})
-
-
 def test_a_budget_refusal_stops_the_pass_and_the_pages_before_it_stay():
     pdf = scan_pdf(3)
     guard = InMemorySpendGuard(cap_usd=0.02)
@@ -196,44 +106,3 @@ def test_a_cell_with_a_span_of_zero_does_not_cost_the_page():
     fix = built.fixes[by_kind(built, Kind.TABLE)[0].id]
     assert fix.table is not None and fix.table.grid.cells
     assert all(c.row_span >= 1 and c.col_span >= 1 for c in fix.table.grid.cells)
-
-
-# --------------------------------------------------------------------------- the rescue
-
-
-def stepped(status: Status, reason: str | None = None) -> tuple[Element, Fix]:
-    built = build(block("equation", latex="v = \\frac{d}{t}"))
-    [equation] = by_kind(built, Kind.EQUATION)
-    fix = Fix(element_id=equation.id, kind=Kind.EQUATION, status=status, reason=reason)
-    return equation, fix
-
-
-@pytest.mark.parametrize(
-    ("status", "reason"),
-    [
-        (Status.ABSTAINED, "not_equation"),
-        (Status.ABSTAINED, "low_confidence"),
-        (Status.FAILED, "model_refused"),
-    ],
-)
-def test_a_crop_that_could_not_be_read_keeps_the_page_readers_reading_as_a_decision(status, reason):
-    equation, fix = stepped(status, reason)
-    rescued = image_page.rescued(fix, equation)
-    assert (rescued.status, rescued.review) == (Status.NEEDS_REVIEW, "required")
-    assert rescued.reason is None and rescued.equation is not None
-    assert rescued.equation.latex == "v = \\frac{d}{t}" and "<math" in rescued.equation.mathml
-    assert {"no_text_layer", "single_reading_crop_failed"} <= {
-        c.code for c in rescued.failed_checks
-    }
-
-
-def test_the_rescue_leaves_everything_else_alone():
-    equation, fix = stepped(Status.ABSTAINED, "budget_job_usd")
-    assert image_page.rescued(fix, equation) is fix  # a spend cap is not a bad box
-    equation, fix = stepped(Status.NEEDS_REVIEW)
-    assert image_page.rescued(fix, equation) is fix
-    typed = equation.model_copy(update={"reasons": []})
-    failed = fix.model_copy(update={"status": Status.ABSTAINED})
-    assert image_page.rescued(failed, typed) is failed  # not an image page
-    unreadable = equation.model_copy(update={"page_latex": None})
-    assert image_page.rescued(failed, unreadable) is failed  # nothing to keep

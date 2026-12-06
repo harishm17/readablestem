@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from readablestem.core.types import Element, Kind, Status
-from readablestem.pipeline.heading_step import heading_fixes
+from readablestem.core.types import Element, Kind
 from readablestem.pipeline.layout import (
     REASON_BOLD_BODY,
     REASON_LARGER_FONT,
     REASON_NUMBERED,
     heading_levels,
 )
-
-FIXTURES = Path(__file__).parent / "fixtures" / "layout"
 
 
 def heading(
@@ -56,26 +51,3 @@ def test_heading_levels_cluster_sizes_and_put_bold_lines_below():
         "p1-e5": 4,
         "p1-e6": 5,  # one number deeper than "2.2.1" among the bold headings
     }
-
-
-def by_id(elements: list[Element]):
-    fixes = heading_fixes(elements)
-    return {f.element_id: f for f in fixes}
-
-
-def failed_codes(fix) -> list[str]:
-    return [c.code for c in fix.failed_checks]
-
-
-def test_empty_heading_text_abstains_with_a_category_code():
-    (fix,) = heading_fixes([large(0, "   ", 20.0)])
-    assert (fix.status, fix.reason, fix.heading, fix.confidence, fix.review) == (
-        Status.ABSTAINED,
-        "heading.empty_text",
-        None,
-        None,
-        "required",
-    )
-
-
-# ----------------------------------------------------------------- T2-8: lines of one heading

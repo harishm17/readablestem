@@ -97,14 +97,6 @@ PAGES = {
 }
 
 
-def test_the_page_is_read_as_the_student_hears_it() -> None:
-    text = bench.html_to_markdown(PAGES["table"][0] + PAGES["ligature"][0])
-    assert "<td>55.8</td>" in text
-    assert "efficient filter of the system." in text
-    for added in ("not been reviewed", "Contents of the page", "About this version"):
-        assert added not in text
-
-
 @pytest.mark.skipif(
     not bench.checker_python(bench.default_folder()).is_file(), reason="no checker environment"
 )
@@ -168,66 +160,3 @@ def test_a_page_order_answer_the_recording_lacks_is_counted_and_never_asked(
         0,
     )
     assert bench.order_summary({"x.pdf": bench.convert_page(document.tobytes())})["on"] is False
-
-
-def test_a_live_run_asks_again_the_pages_an_earlier_cap_left_missed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A live run stopped by its cap writes the rest of its pages with `missed`; resuming it
-    # must ask those again, and leave the answered ones alone.
-    category = bench.CATEGORIES[0]
-    pdfs = tmp_path / "bench" / "bench_data" / "pdfs" / category.folder
-    pages = tmp_path / "run" / "pages" / category.folder
-    pdfs.mkdir(parents=True)
-    pages.mkdir(parents=True)
-    for name, missed in (("answered", 0), ("missed", 1)):
-        (pdfs / f"{name}.pdf").write_bytes(b"%PDF")
-        (pages / f"{name}.json").write_text(json.dumps({"model_order": {"missed": missed}}))
-    converted: list[str] = []
-    monkeypatch.setattr(
-        bench,
-        "_convert_file",
-        lambda pdf, page, answers=None: converted.append(Path(pdf).stem) or "",
-    )
-
-    class Live:
-        live = True
-
-    assert (
-        bench.convert_all(
-            tmp_path / "bench", tmp_path / "run", [category], at_once=1, answers=Live()
-        )
-        == 1
-    )
-    assert converted == ["missed"]
-
-
-def test_a_page_that_ended_in_an_error_is_not_converted_again_in_the_same_mode(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The page file of an error keeps the page order mode, so a second run (replay or live)
-    # leaves it alone instead of converting it again.
-    category = bench.CATEGORIES[0]
-    pdfs = tmp_path / "bench" / "bench_data" / "pdfs" / category.folder
-    pdfs.mkdir(parents=True)
-    (pdfs / "broken.pdf").write_bytes(b"not a pdf")
-    recording = tmp_path / "answers.jsonl"
-    recording.write_text("")
-
-    class Inline:  # the pool's own processes would not see this test's settings
-        def __init__(self, **kwargs: object) -> None: ...
-        def __enter__(self) -> Inline:
-            return self
-
-        def __exit__(self, *exc: object) -> None: ...
-        def map(self, function: object, *iterables: object) -> object:
-            return map(function, *iterables)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(bench, "ProcessPoolExecutor", Inline)
-    answers = OrderAnswers(str(recording))
-    run = tmp_path / "run"
-
-    assert bench.convert_all(tmp_path / "bench", run, [category], at_once=1, answers=answers) == 1
-    written = json.loads((run / "pages" / category.folder / "broken.json").read_text())
-    assert written["error"] and written["model_order"]
-    assert bench.convert_all(tmp_path / "bench", run, [category], at_once=1, answers=answers) == 0

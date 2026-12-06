@@ -515,13 +515,6 @@ def field_id(prefix: str, element_id: str) -> str:
     return f"{prefix}-{element_id}"
 
 
-def describe_failed(checks: list[Check]) -> str:
-    """The reviewer-facing sentences for failed checks, with their codes in brackets."""
-    explained = [explain_check(c) for c in checks]
-    sentences = " ".join(e.text for e in explained)
-    return f"{sentences} ({'; '.join(e.code for e in explained)})"
-
-
 def offered_latex(
     element: Element | None, fix: Fix, origin: str = CHOICE_ORIGIN, *, witness: bool = True
 ) -> set[str]:

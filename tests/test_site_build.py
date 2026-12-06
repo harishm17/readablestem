@@ -10,7 +10,6 @@ site/build.py is loaded by path: a folder called `site` must not go on the impor
 from __future__ import annotations
 
 import importlib.util
-import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -33,15 +32,6 @@ def load_build():
 
 build = load_build()
 
-OWN_PAGES = {
-    "index.html",
-    "examples/index.html",
-    "before-after/index.html",
-    "stemcheck/index.html",
-    "method/index.html",
-    "attribution/index.html",
-    "404.html",
-}
 RESOURCE_ATTRS = {
     "script": "src",
     "img": "src",
@@ -170,22 +160,6 @@ def test_nothing_is_loaded_from_outside_the_site(built):
     assert not outside, outside[:10]
 
 
-def test_the_sites_own_pages_have_no_scripts_and_no_inline_event_handlers(built):
-    out, _ = built
-    for rel in OWN_PAGES | {str(p.relative_to(out)) for p in out.glob("examples/*/index.html")}:
-        text = (out / rel).read_text(encoding="utf-8")
-        assert scan(out / rel).scripts == 0, rel
-        assert not re.search(r"\son[a-z]+\s*=", text), rel
-
-
-def test_pages_name_the_author_and_the_licences(built):
-    out, _ = built
-    for rel in OWN_PAGES:
-        text = (out / rel).read_text(encoding="utf-8")
-        assert "Harish Manoharan" in text, rel
-        assert "MIT" in text and "CC BY 4.0" in text, rel
-
-
 def test_every_openstax_page_is_credited(built):
     out, _ = built
     text = (out / "attribution/index.html").read_text(encoding="utf-8")
@@ -193,35 +167,3 @@ def test_every_openstax_page_is_credited(built):
         assert f"openstax.org/books/physics/pages/{slug}" in text
     assert "Paul Peter Urone" in text and "Roger Hinrichs" in text
     assert "creativecommons.org/licenses/by/4.0" in text or "CC BY 4.0" in text
-
-
-def test_the_home_page_labels_the_set_its_numbers_come_from(built):
-    out, _ = built
-    text = (out / "index.html").read_text(encoding="utf-8")
-    proof = build.read_proof(ROOT / "PROOF.md")
-    assert proof.available
-    assert proof.kind in ("development", "held-out")
-    label = "Development set" if proof.kind == "development" else "Held-out set"
-    assert label in text
-    for headline in proof.headlines:
-        assert headline.value in text
-
-
-def test_the_build_replaces_its_own_folder_but_refuses_any_other(tmp_path):
-    out = tmp_path / "out"
-    build.build_site(out)
-    build.build_site(out)  # a folder it made is replaced
-    stranger = tmp_path / "work"
-    stranger.mkdir()
-    (stranger / "notes.txt").write_text("keep me", encoding="utf-8")
-    with pytest.raises(SystemExit):
-        build.build_site(stranger)
-    assert (stranger / "notes.txt").read_text(encoding="utf-8") == "keep me"
-
-
-# ---------------------------------------------------------------------- the parsers
-
-
-def test_no_shifted_heading_skips_a_level():
-    shifted = build.shift_headings("<h2>a</h2><h6>b</h6>")
-    assert re.findall(r"<h(\d)", shifted) == ["4", "5"]

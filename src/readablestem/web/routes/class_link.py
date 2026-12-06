@@ -5,7 +5,7 @@ It serves the document's published copy of the student version and nothing else.
 ask who the visitor is: no `job_access`, no session, no user, so a signed-in stranger who holds
 the token gets what a signed-out one gets, and the page never reaches a `/jobs/...` address.
 Because it never reads or writes the session, the session middleware sets no cookie on it
-(`tests/test_class_link.py` checks the answer carries no `Set-Cookie`). The answer is the bare
+(`tests/test_job_shares.py` checks the answer carries no `Set-Cookie`). The answer is the bare
 student HTML that `/jobs/{id}/view` serves (`routes.jobs.student_page`: the same sandboxing
 policy, so no script runs in it and it cannot reach the app), with headers that keep it out of
 search engines, caches and referrers.

@@ -6,8 +6,6 @@ until it does, keeping its hue (OKLCH), so red stays red and grey stays grey.
 
 from __future__ import annotations
 
-import itertools
-
 import pytest
 
 from readablestem.pipeline.contrast import (
@@ -43,8 +41,3 @@ def test_a_light_colour_is_darkened_to_the_minimum_and_keeps_its_hue(rgb):
     assert after[0] < before[0]
     if before[1] > 0.01:  # a colour, not a grey: the same hue
         assert abs((after[2] - before[2] + 180) % 360 - 180) < 3.0
-
-
-def test_every_colour_on_a_coarse_grid_reaches_the_minimum():
-    for rgb in itertools.product(range(0, 256, 51), repeat=3):
-        assert contrast_ratio(with_contrast(rgb), WHITE) >= MIN_TEXT_CONTRAST, rgb

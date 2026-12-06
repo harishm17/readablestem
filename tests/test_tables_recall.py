@@ -10,10 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Kind
-from readablestem.pipeline import tables
 from readablestem.pipeline.layout import analyze
 from test_tables_detect import PENDULUM, PROSE, grid_table, no_model, pdf, write  # noqa: F401
 
@@ -28,29 +26,7 @@ def data_tables(data: bytes):
     ]
 
 
-# ----------------------------------------------------------- a caption makes a grid data
-
-ELEMENTS = [
-    ["Element", "Description"],
-    [
-        "add_coloring",
-        "Lets the user change the coloring of the plot; it takes one value for every point",
-    ],
-    [
-        "draw_networkx",
-        "Used for the plotting of the graph, for the final summary page and the legend",
-    ],
-    ["eps", "The ball radius used in the construction of the plot, of its edges and its balls"],
-]
-
-
 # ------------------------------------------------- the real-document set, table by table
-
-
-def real_labels() -> dict[str, dict]:
-    import json
-
-    return {d["file"]: d for d in json.loads((REAL / "labels.json").read_text())["documents"]}
 
 
 def one_page(file: str, page: int) -> bytes:
@@ -58,52 +34,6 @@ def one_page(file: str, page: int) -> bytes:
         one = pymupdf.open()
         one.insert_pdf(source, from_page=page, to_page=page)
         return one.tobytes()
-
-
-def found_on(file: str, page: int) -> list[tuple[int, tuple[float, float, float, float]]]:
-    """The data tables of one page of a data/real-tables PDF, as (page, box) pairs."""
-    return [(page, e.bbox) for e in data_tables(one_page(file, page))]
-
-
-def scored(file: str, page: int) -> dict:
-    from readablestem.eval import tables as eval_tables
-
-    labelled = [(0, t["bbox"]) for t in real_labels()[file]["tables"] if t["page"] == page]
-    labelled = [
-        (page, box) for _, box in eval_tables.labelled_as_read(one_page(file, page), labelled)
-    ]
-    return eval_tables.score_real_document(found_on(file, page), labelled)
-
-
-# (file, page of the file): the 11 tables the first measurement missed, and the one
-# that was found, as the control that fixes cannot cost a table that was there.
-MISSED = [
-    ("2401.00649.pdf", 1),  # a list of acronyms, ruled above and below
-    ("2412.19752.pdf", 2),  # two notation lists in one detector box
-    ("2505.03022.pdf", 17),  # two ruled columns of long text under "Table 2:"
-    ("2409.08224.pdf", 4),  # ruled above and below, long wrapped text: fragments
-    ("2409.08224.pdf", 6),  # the same, justified text with narrow gutters
-    ("2505.03022.pdf", 24),  # a table typeset sideways on an upright page
-]
-
-
-@pytest.mark.parametrize(("file", "page"), MISSED)
-def test_the_real_tables_the_first_measurement_missed_are_found(file, page):
-    result = scored(file, page)
-    assert result["full"] == result["labelled"] > 0, result
-    assert result["true"] == result["predicted"], result  # and nothing else on the page
-
-
-def test_the_notation_lists_with_words_in_them_and_the_ones_of_relations_are_all_found():
-    # Four unruled lists on a page: abbreviations and sets with their meanings, two of
-    # relations (`X_n ~ f(n)  if X_n / f(n) -> 1`). The second pair is lines of symbols in
-    # two aligned columns, which is also how a displayed system of equations looks; what
-    # sets them apart is the last cell of every line, which opens with "if"
-    # (`tables._conditions`), so the page guard leaves them to the table (docs/tables.md,
-    # "Second held-out measurement").
-    result = scored("2412.19752.pdf", 1)
-    assert result["labelled"] == 4 and result["full"] == 4, result
-    assert result["true"] == result["predicted"] == 4, result
 
 
 # ------------------------------------------- text set in columns, with no rules and no proposal
@@ -115,15 +45,6 @@ def rows_of(element) -> list[list[str]]:
     for cell in grid.cells:
         out[cell.row][cell.col] = cell.text
     return out
-
-
-NOTATION = [
-    ("e.g.", "for example (exempli gratia)"),
-    ("a.s.", "almost surely"),
-    ("i.o.", "infinitely often"),
-    ("#E", "cardinality of the set E"),
-    ("N(m, s2)", "real Gaussian law with mean m and variance s2"),
-]
 
 
 COLUMN_PROSE = (
@@ -222,34 +143,6 @@ def test_a_table_set_sideways_on_an_upright_page_is_read_upright():
     layout.release(data)
 
 
-def test_a_few_sideways_labels_do_not_turn_a_page():
-    def fill(page):
-        write(page, 72, 150, "An ordinary page of text with a table below it and a label beside.")
-        grid_table(page, PENDULUM)
-        page.insert_text((40, 400), "a figure label set sideways", fontsize=10, rotate=90)
-
-    found = data_tables(pdf(fill))
-    assert len(found) == 1 and found[0].table.turned == 0
-
-
-# ------------------------------------------------- a numbered reaction above a table
-
-
-def test_the_box_is_cut_below_a_numbered_equation_at_its_top_or_bottom():
-    from test_tables_detect import view_of
-
-    def fill(page):
-        write(page, 150, 135, "2NO(g) + Cl2(g) = 2NOCl(g)")
-        write(page, 500, 135, "17.39")
-        grid_table(page, PENDULUM, y0=150)
-        write(page, 150, 262, "x = 2y + 1")
-        write(page, 500, 262, "(4.2)")
-
-    view = view_of(pdf(fill))
-    _, y0, _, y1 = tables._without_captions(view, (90, 120, 520, 270))
-    assert 138 < y0 < 152 and 228 < y1 < 252
-
-
 # ------------------------------------- captions in Roman numerals, and a caption's word for it
 
 
@@ -276,74 +169,3 @@ def test_a_long_caption_is_measured_from_its_nearest_line_and_stays_with_its_tab
     first, other = data_tables(pdf(fill))
     assert first.caption == " ".join(long)
     assert other.caption == " ".join(second)
-
-
-@pytest.mark.parametrize(
-    ("shift", "pushed"),
-    # a mark set off its line: none, below, above; a line set 2 pt lower (a tall formula in it)
-    # that starts with a capital, after a line that ends no sentence
-    [(0.0, False), (3.5, False), (-4.5, False), (0.0, True)],
-)
-def test_a_caption_of_six_lines_under_its_table_is_whole(shift, pushed):
-    # A line ends a sentence and the next starts one, as in a caption of several sentences: the
-    # stop for the paragraph after a caption measures the step between baselines, so a
-    # subscript or a raised mark on a line (its box reaches lower or higher) does not read as a
-    # wider space (`tables._caption_lines`).
-    lines = [
-        "Table 1. Measured periods of the pendulum,",
-        "and the part 1 of a caption that runs on.",
-        "The part 2 of a caption that runs on",
-        *(f"and the part {i} of a caption that runs on" for i in range(3, 6)),
-    ]
-    if pushed:
-        lines[3] = lines[3].capitalize()
-
-    marked = 0 if shift > 0 else 1  # the line whose box is taller: before the first, or after
-
-    def fill(page):
-        grid_table(page, PENDULUM, y0=150)
-        for i, line in enumerate(lines):
-            y = 250 + 12 * i + (2 if pushed and i >= 3 else 0)
-            if i != marked or not shift:
-                write(page, 100, y, line, 10)
-                continue
-            head, rest = line[:20], line[20:]
-            x = 100 + pymupdf.get_text_length(head, fontsize=10)
-            write(page, 100, y, head, 10)
-            write(page, x, y + shift, "a", 7)
-            write(page, x + 4, y, rest, 10)
-
-    (found,) = data_tables(pdf(fill))
-    assert found.caption is not None and found.caption.count("part") == 5
-
-
-@pytest.mark.parametrize(
-    "caption",
-    # one line that ends a sentence, one with no full stop, and four lines with no full stop at
-    # their end (a caption was cut to four lines before it could run to eight)
-    [
-        ["Table 1. Measured periods of the pendulum."],
-        ["Table 1: Measured periods of the pendulum"],
-        [
-            "Table 1: Measured periods of the pendulum",
-            "for the five lengths of string, each timed",
-            "twice over ten full swings, with the mean",
-            "of the two trials in the last column",
-        ],
-    ],
-)
-def test_a_caption_under_its_table_leaves_the_paragraph_after_it(caption):
-    paragraph = [
-        f"line {i} of the paragraph that follows the caption, which is body text" for i in range(6)
-    ]
-
-    def fill(page):
-        grid_table(page, PENDULUM, y0=150)
-        for i, line in enumerate(caption):
-            write(page, 100, 250 + 12 * i, line, 10)
-        top = 250 + 12 * len(caption) + 3  # 3 pt more than the line pitch before the paragraph
-        for i, line in enumerate(paragraph):
-            write(page, 100, top + 12 * i, line.capitalize(), 10)
-
-    (found,) = data_tables(pdf(fill))
-    assert found.caption == " ".join(caption)

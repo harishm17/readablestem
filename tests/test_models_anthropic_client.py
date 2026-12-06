@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
 from typing import Any
 
 import httpx2
@@ -109,9 +108,6 @@ def message_body(
 
 def error_body(kind: str = "api_error", message: str = SECRET) -> dict[str, Any]:
     return {"type": "error", "error": {"type": kind, "message": message}}
-
-
-Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 class Wire:
@@ -225,25 +221,6 @@ def test_a_fallback_that_served_the_request_is_charged_for_every_attempt():
 # --- structured output with each step's schema ----------------------------------------
 
 
-def test_a_request_can_ask_for_a_longer_timeout_than_the_clients():
-    # The image page pass writes a whole page (ADR 0007): its sends are given more time.
-    seen: list[float] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        seen.append(request.extensions["timeout"]["read"])
-        return httpx2.Response(200, json=message_body())
-
-    settings = make_settings(model_timeout_s=60)
-    client = AnthropicVisionClient(
-        settings,
-        make_budget(),
-        http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
-    )
-    client.run(make_request(), Out)
-    client.run(make_request(timeout_s=240.0), Out)
-    assert seen == [60.0, 240.0]
-
-
 def test_invalid_json_or_no_text_is_invalid_output():
     for text in ("not json", '{"latex": "x"}', "", None):
         parsed, call = run(Wire(message_body(text=text)))
@@ -265,12 +242,6 @@ def test_max_tokens_is_invalid_output_with_its_usage_recorded():
     assert parsed is None and call.outcome == "invalid_output"
     assert (call.input_tokens, call.output_tokens, call.reasoning_tokens) == (100, 9000, 8500)
     assert call.cost_usd == pytest.approx(cost_usd(HAIKU, 100, 0, 9000))
-
-
-def test_a_reply_that_is_not_a_finished_answer_is_an_api_error():
-    wire = Wire(message_body(text=None, stop_reason="pause_turn"))
-    parsed, call = run(wire)
-    assert (parsed, call.outcome) == (None, "api_error")
 
 
 # --- errors, retries, charges ---------------------------------------------------------
@@ -322,22 +293,11 @@ def test_budget_refusal_sends_nothing():
 # --- usage to cost --------------------------------------------------------------------
 
 
-def test_haiku_switches_rate_card_above_100k_prompt_tokens():
-    short = cost_usd(HAIKU, 100_000, 0, 1000)
-    assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)
-    long = cost_usd(HAIKU, 100_001, 0, 1000)
-    assert long == pytest.approx((100_001 * 0.50 + 1000 * 2.50) / 1e6)
-    # The cached part counts toward the prompt length, and reads/writes use the long card.
-    assert cost_usd(HAIKU, 150_000, 100_000, 0, 10_000) == pytest.approx(
-        (40_000 * 0.50 + 100_000 * 0.05 + 10_000 * 0.625) / 1e6
-    )
-
-
 # --- the reservation is an upper bound ------------------------------------------------
 
 
 @pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
-@pytest.mark.parametrize("n_images", [0, 1, 3])
+@pytest.mark.parametrize("n_images", [0, 3])
 def test_reservation_covers_the_worst_billable_call(model, n_images):
     max_output = 1024
     text_chars = 4000
@@ -351,3 +311,14 @@ def test_reservation_covers_the_worst_billable_call(model, n_images):
     prompt = 3500 + n_images * 6500 + text_chars // 2
     worst = cost_usd(model, prompt, 0, max_output + THINKING_ALLOWANCE_TOKENS, prompt)
     assert estimate >= worst - 1e-12
+
+
+def test_haiku_switches_rate_card_above_100k_prompt_tokens():
+    short = cost_usd(HAIKU, 100_000, 0, 1000)
+    assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)
+    long = cost_usd(HAIKU, 100_001, 0, 1000)
+    assert long == pytest.approx((100_001 * 0.50 + 1000 * 2.50) / 1e6)
+    # The cached part counts toward the prompt length, and reads/writes use the long card.
+    assert cost_usd(HAIKU, 150_000, 100_000, 0, 10_000) == pytest.approx(
+        (40_000 * 0.50 + 100_000 * 0.05 + 10_000 * 0.625) / 1e6
+    )

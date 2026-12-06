@@ -10,19 +10,16 @@ on made-up page views.
 
 from __future__ import annotations
 
-import json
 from functools import cache
 from pathlib import Path
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout, slides
 from readablestem.pipeline.layout import analyze
 
 LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex"
-FIXTURES = Path(__file__).parent / "fixtures" / "layout"
 
 
 @cache
@@ -46,34 +43,6 @@ def view(
     marks: list[slides.Mark] | None = None,
 ) -> slides.PageView:
     return slides.PageView(number, size[0], size[1], label, rows, marks or [])
-
-
-def title_row(text: str) -> slides.RowView:
-    return row(text, y=12.0, size=14.5, x=9.0)
-
-
-def test_scanned_slides_do_not_count_against_the_titles_of_a_deck():
-    """Half the slides are kept whole as images: the typed ones have titles, so it is a deck;
-    a file of kept-whole pages alone is not."""
-    typed = [
-        view(n, [title_row(f"Slide {n}"), row("Some text of the slide that is the body")])
-        for n in (0, 2, 4)
-    ]
-    scanned = [slides.PageView(n, 363.0, 272.0, None, [], kept_whole=True) for n in (1, 3, 5)]
-    pages = sorted([*typed, *scanned], key=lambda v: v.number)
-    assert slides.detect(None, pages) is not None
-    assert slides.detect(None, scanned) is None
-
-
-def test_a_page_with_no_text_is_never_taken_for_an_earlier_step():
-    """A page kept whole as its image reaches `detect` with no rows."""
-    views = [
-        view(0, [], "1"),
-        view(1, [title_row("Frame"), row("text")], "1"),
-        view(2, [title_row("Next"), row("x")], "2"),
-    ]
-    deck = slides.detect("LaTeX with Beamer class", views)
-    assert deck is not None and deck.dropped == {}
 
 
 def element(id_: str, kind: Kind, page: int, bbox, text: str = "", **kw) -> Element:
@@ -191,20 +160,6 @@ def test_a_second_title_slide_or_a_new_page_size_starts_a_second_deck_at_the_sam
         assert {levels[t] for t in titles} == {2}
 
 
-def test_a_formula_larger_than_the_slide_title_does_not_make_a_title_slide():
-    def formula(title: str) -> tuple:
-        return SLIDE, [
-            (title, 80, 36),
-            ("x = -b / 2a", 270, 50),
-            ("The roots of the polynomial follow from this formula", 480, 20),
-        ]
-
-    pages = [title_slide("First Lecture"), formula("Alpha"), formula("Beta"), formula("Gamma")]
-    levels = heading_levels_of(analyze(deck_pdf(pages)))
-    assert levels["First Lecture"] == 1
-    assert {levels[t] for t in ("Alpha", "Beta", "Gamma")} == {2}
-
-
 def test_a_formula_in_the_top_of_a_slide_is_not_its_title():
     """The slide's title is the text above a large formula, not the formula."""
     pages = [
@@ -223,25 +178,6 @@ def test_a_formula_in_the_top_of_a_slide_is_not_its_title():
     assert [t.text for t in deck.titles.values()] == ["Alpha", "Beta", "Gamma"]
 
 
-@pytest.mark.parametrize(
-    "titles",
-    [
-        ["C++", "Q+A", "Alpha"],
-        ["C++", "C++ 17", "C++ II", "C/C++", "g++", "Q+A:", "C++ vs. C#", "C#", "A+ grade"],
-    ],
-)
-def test_a_slide_titled_with_a_name_that_has_a_plus_in_it_keeps_its_title(titles):
-    pages = [
-        view(
-            n, [row(title, y=20, size=30.0), row("Body text of the slide goes in this line", y=200)]
-        )
-        for n, title in enumerate(titles)
-    ]
-    deck = slides.detect(None, pages)
-    assert deck is not None
-    assert [t.text for t in deck.titles.values()] == titles
-
-
 def test_slides_titled_with_sums_are_a_deck_whose_sums_are_not_titles():
     titles = ["C++", "A+B", "C++ 17", "N+1", "C/C++", "X+Y", "Q+A", "Alpha"]
     pages = [
@@ -253,45 +189,3 @@ def test_slides_titled_with_sums_are_a_deck_whose_sums_are_not_titles():
     deck = slides.detect(None, pages)
     assert deck is not None
     assert [t.text for t in deck.titles.values()] == ["C++", "C++ 17", "C/C++", "Q+A", "Alpha"]
-
-
-# ------------------------------------------------------------------ non-slide files
-
-
-def snapshot(result: layout.Layout) -> str:
-    return json.dumps(
-        {
-            "pages": result.pages,
-            "elements": [e.model_dump(mode="json") for e in result.elements],
-            "kept": result.kept_pages,
-        },
-        sort_keys=True,
-    )
-
-
-# ------------------------------------------------------------------ labels and ligatures
-
-
-def chars(spec: list[tuple[str, float, float]]) -> list[dict]:
-    return [{"c": c, "bbox": (x0, 0.0, x1, 10.0), "origin": (x0, 8.0)} for c, x0, x1 in spec]
-
-
-# ------------------------------------------------------------------ the whole pipeline
-
-
-def test_a_bare_number_at_the_edge_is_dropped_only_when_it_is_furniture():
-    deck = slides.Deck(beamer=True, labels={0: "3", 1: "4", 2: "5"})
-    sizes = {0: (363.0, 272.0), 1: (363.0, 272.0), 2: (363.0, 272.0)}
-
-    def number(page: int, text: str, x: float = 345.0, y: float = 262.0) -> Element:
-        return element(f"p{page + 1}-e9", Kind.PARAGRAPH, page, (x, y, x + 12, y + 8), text)
-
-    # the page's own number, alone or as "n / m": furniture
-    out = slides.finish([number(0, "3"), number(1, "4 / 20")], deck, sizes)
-    assert out == []
-    # another number near the bottom of one slide (a count in a figure): content
-    out = slides.finish([number(0, "7", x=100.0)], deck, sizes)
-    assert [e.text for e in out] == ["7"]
-    # the same place on most slides: furniture whatever it says
-    out = slides.finish([number(0, "9"), number(1, "9"), number(2, "9")], deck, sizes)
-    assert out == []

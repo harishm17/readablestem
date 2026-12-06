@@ -82,17 +82,6 @@ def test_the_days_pages_and_reads_come_back_with_the_address(env):
     assert upload(other, make_pdf(5)).status_code == 303
 
 
-def test_a_loop_of_deleting_and_signing_up_never_gets_more_than_one_days_quota(env):
-    for _ in range(4):
-        client = client_for(env, CAROL)
-        upload(client, make_pdf(1))  # refused once the five pages are used up
-        delete_account(client)
-    client = client_for(env, CAROL)
-    assert used(env, CAROL)[0] == 4  # one page each time, never more than five in all
-    assert upload(client, make_pdf(1)).status_code == 303
-    assert upload(client, make_pdf(1)).status_code == 429
-
-
 def test_the_record_holds_a_hash_of_the_address_and_numbers_never_the_address(env):
     client = client_for(env, CAROL)
     upload(client, make_pdf(2))

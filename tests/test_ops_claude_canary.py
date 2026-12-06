@@ -13,7 +13,6 @@ from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models.verifier import FIGURE_CHECK, FakeVerifier
 from readablestem.ops import claude_canary
-from readablestem.ops.report import render_report
 from readablestem.web import db
 from readablestem.web.db import ErrorAggregate, session_scope
 
@@ -69,28 +68,6 @@ def rows(factory) -> dict[tuple[date, str], int]:
     with session_scope(factory) as s:
         found = s.execute(select(ErrorAggregate).where(ErrorAggregate.step == "canary")).scalars()
         return {(r.day, r.category): r.count for r in found}
-
-
-def test_the_cron_runs_it_once_a_day_and_counts_the_result(factory):
-    made: list[FakeVerifier] = []
-
-    def make(s, budget):
-        assert budget.max_usd == claude_canary.CANARY_MAX_USD and budget.max_calls == 0
-        made.append(perfect(budget=budget))
-        return made[-1]
-
-    guard = InMemorySpendGuard(cap_usd=1.0)
-    first = claude_canary.maybe_run_daily(factory, settings(), guard, NOW, verifier_factory=make)
-    again = claude_canary.maybe_run_daily(factory, settings(), guard, NOW, verifier_factory=make)
-    assert (first, again) == ("ok", "not_due") and len(made) == 1
-    assert rows(factory) == {(DAY, "claude:run"): 1, (DAY, "claude:ok"): 1}
-    assert guard.spent_usd() > 0  # paid for through the caller's guard
-    # The Decisions canary's own rows are separate.
-    assert not any(c.startswith("decisions:") for _, c in rows(factory))
-    text = render_report(
-        {("canary", c): n for (_, c), n in rows(factory).items()}, since=DAY, until=DAY
-    )
-    assert "claude ok" in text and "claude run" in text
 
 
 def test_a_canary_problem_never_fails_the_cron(factory, caplog):

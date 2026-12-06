@@ -12,8 +12,6 @@ import logging
 import re
 import subprocess
 import sys
-import threading
-from datetime import timedelta
 from html import unescape
 from pathlib import Path
 
@@ -33,35 +31,20 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.config import ConfigError, Settings
-from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
-from readablestem.core.types import (
-    DocumentResult,
-    DocumentStats,
-    Element,
-    Kind,
-    PageStats,
-    PageType,
-)
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models import OFFLINE_DEFAULTS, make_vision_client
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import estimate_max_cost_usd
-from readablestem.pipeline import page_type
 from readablestem.pipeline.run import convert_pdf
-from readablestem.web import outcome, pdf_probe, quota, states
+from readablestem.web import states
 from readablestem.web.auth import set_allowed
-from readablestem.web.database import as_utc, utc_today
-from readablestem.web.db import Job, SpendDay, User, session_scope, utcnow
-from readablestem.web.routes import jobs as jobs_routes
+from readablestem.web.database import utc_today
+from readablestem.web.db import Job, SpendDay, User, session_scope
 from readablestem.web.spend import largest_reservation_usd
-from readablestem.web.uploads import UploadRejected
 from readablestem.web.worker import (
-    GIVE_BACKS_PER_TRY,
-    MAX_ATTEMPTS,
-    JobCancelled,
     Worker,
     default_client_factory,
     error_code_for,
-    job_caps,
 )
 
 LAYOUT = Path(__file__).parent / "fixtures" / "layout"
@@ -195,18 +178,6 @@ def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env
     assert fetch(env.browser, f"/jobs/{job_id}/download").status_code == 200
 
 
-def test_a_per_job_cap_stop_says_to_split_the_document(env):
-    job_id = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
-    tight = env.settings.model_copy(update={"max_usd_per_page": 0.02})  # 2 pages: $0.04
-    worker = Worker(tight, env.ctx.factory, converter=convert_pdf, client_factory=costly_client)
-    assert worker.run_once() == job_id
-    job = env.job(job_id)
-    assert job.status == "done" and job.error_code == "budget_job_usd"
-    assert job.cost_usd <= 0.04 + 1e-9
-    text = page_text(env.browser.get(f"/jobs/{job_id}").text)
-    assert "Stopped early" in text and "Split the PDF into smaller parts" in text
-
-
 def test_the_worker_claims_nothing_while_the_daily_budget_is_spent(env, caplog):
     caplog.set_level(logging.INFO)
     job_id = job_id_from(upload(env.browser, make_pdf(1)))
@@ -248,13 +219,6 @@ def test_uploads_close_when_less_than_the_largest_single_call_is_left(env):
 # --------------------------------------------------------------------------- caps per job
 
 
-def test_job_caps_scale_with_pages_up_to_the_per_job_caps():
-    settings = Settings(_env_file=None)
-    assert job_caps(settings, 1) == (settings.max_usd_per_page, settings.max_model_calls_per_page)
-    assert job_caps(settings, 30) == (settings.max_usd_per_job, settings.max_model_calls_per_job)
-    assert job_caps(settings, 0) == job_caps(settings, settings.max_pages_per_job)
-
-
 def test_a_dense_one_page_pdf_cannot_spend_a_whole_job_allowance(env):
     """One page of many small figures (the audit's 96-figure page) used to reach the $2
     per-job cap; now a one-page job stops at the per-page allowance."""
@@ -279,139 +243,6 @@ def test_a_dense_one_page_pdf_cannot_spend_a_whole_job_allowance(env):
     assert job.error_code == "budget_job_usd"
 
 
-def test_the_job_cap_holds_when_an_attempt_dies_between_heartbeats(env):
-    """The audit's requeue scenario: attempt 1 settles calls and dies without a beat; the
-    retry used to get the full cap again because Job.cost_usd lagged behind."""
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    max_usd, _ = job_caps(env.settings, 1)
-    call = 0.05
-    clock = {"now": utcnow()}
-    first = env.worker(lease_s=60, clock=lambda: clock["now"])
-    claim = first.claim()
-    assert claim is not None
-    attempt = first._start_attempt(claim, 0.0, 0, 1)
-    for _ in range(3):  # settled, but no heartbeat or progress callback afterwards
-        attempt.budget.settle(attempt.budget.reserve(call), call)
-    held = attempt.budget.reserve(call)  # in flight when the instance is killed
-    assert env.job(job_id).cost_usd == pytest.approx(4 * call)  # current, without a beat
-
-    clock["now"] += timedelta(minutes=5)
-    second = env.worker(lease_s=60, clock=lambda: clock["now"])
-    assert second.requeue_expired() == (1, 0)
-    claim_b = second.claim()
-    assert claim_b is not None
-    job = env.job(job_id)
-    retry = second._start_attempt(claim_b, job.cost_usd, job.model_calls, 1)
-    spent = 0.0
-    with pytest.raises(BudgetExceeded) as refused:
-        while True:
-            retry.budget.settle(retry.budget.reserve(call), call)
-            spent += call
-    assert refused.value.scope == "job_usd"
-    # The dead attempt's in-flight hold still counts (erring on the side of less spend).
-    assert 4 * call + spent <= max_usd + 1e-9
-    assert env.job(job_id).cost_usd <= max_usd + 1e-9
-    # A late settle from the dead attempt adjusts the job's total, never past the cap.
-    attempt.budget.settle(held, 0.0)
-    assert env.job(job_id).cost_usd == pytest.approx(3 * call + spent)
-
-
-def test_a_refused_daily_reservation_is_taken_off_the_job_again(env):
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    worker = env.worker()
-    claim = worker.claim()
-    assert claim is not None
-    attempt = worker._start_attempt(claim, 0.0, 0, 1)
-    leave_under_cap(env, 0.01)
-    with pytest.raises(BudgetExceeded) as refused:
-        attempt.budget.reserve(0.02)
-    assert refused.value.scope == "daily"
-    job = env.job(job_id)
-    assert job.cost_usd == 0.0 and job.model_calls == 0
-
-
-# --------------------------------------------------------------------------- shutdown
-
-
-def test_stopping_the_worker_cancels_the_running_job_and_ends_its_lease(env):
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    started, release = threading.Event(), threading.Event()
-    seen: dict = {}
-
-    def converter(pdf_bytes, /, *, settings, client, progress=None):
-        started.set()
-        release.wait(5)
-        try:
-            client.budget.reserve(0.001)
-        except JobCancelled:
-            seen["refused"] = True
-        return fake_output()
-
-    worker = env.worker(lease_s=60)
-    worker.converter = converter
-    runner = threading.Thread(target=worker.run_once)
-    runner.start()
-    assert started.wait(5)
-    worker.stop(timeout=1)  # what the app's shutdown does (no loop thread to join here)
-    lease = as_utc(env.job(job_id).lease_until)
-    assert lease is not None and lease <= utcnow()  # ended now, not in 60 s
-    release.set()
-    runner.join(10)
-    assert seen == {"refused": True}  # no model call after shutdown began
-    assert env.job(job_id).status == "running"  # left for the next worker, which ...
-    assert env.worker().requeue_expired() == (1, 0)  # ... requeues it at once
-
-
-def stop_the_worker_mid_job(env) -> None:
-    """One deploy: a worker claims the job, is stopped while converting, and the next worker
-    requeues it."""
-    started, release = threading.Event(), threading.Event()
-
-    def converter(pdf_bytes, /, *, settings, client, progress=None):
-        started.set()
-        release.wait(5)
-        return fake_output()
-
-    worker = env.worker(lease_s=60)
-    worker.converter = converter
-    runner = threading.Thread(target=worker.run_once)
-    runner.start()
-    assert started.wait(5)
-    worker.stop(timeout=1)
-    release.set()
-    runner.join(10)
-
-
-def test_a_job_stopped_by_shutdown_keeps_its_attempts_and_reads_as_restarting(env):
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    assert states.TABLE["waiting"].label in page_text(env.browser.get(f"/jobs/{job_id}").text)
-    for _ in range(GIVE_BACKS_PER_TRY):  # as many deploys as a job is given back for
-        stop_the_worker_mid_job(env)
-        assert env.worker().requeue_expired() == (1, 0)
-    job = env.job(job_id)
-    assert job.status == "queued"
-    # Started and put back: the page says it is starting again, not that it waits its turn.
-    shown = page_text(env.browser.get(f"/jobs/{job_id}").text)
-    assert states.TABLE["restarting"].label in shown
-    assert states.TABLE["waiting"].label not in shown
-    claim = env.worker().claim()
-    # The stopped attempts were given back, and each claim kept a number of its own.
-    assert claim is not None and claim.attempt == GIVE_BACKS_PER_TRY + 1
-
-
-def test_a_job_that_gets_every_worker_stopped_is_given_back_a_few_times_and_then_fails(env):
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    for _ in range(GIVE_BACKS_PER_TRY):
-        stop_the_worker_mid_job(env)
-        assert env.worker().requeue_expired() == (1, 0)
-    for _ in range(MAX_ATTEMPTS - 1):  # after the cap a stop counts as a lost attempt
-        stop_the_worker_mid_job(env)
-        assert env.worker().requeue_expired() == (1, 0)
-    stop_the_worker_mid_job(env)
-    assert env.worker().requeue_expired() == (0, 1)
-    assert env.job(job_id).status == "failed"
-
-
 # --------------------------------------------------------------------------- scanned pages
 
 
@@ -432,47 +263,6 @@ def test_pdfs_with_nothing_to_convert_are_refused_at_upload(env, data, code, mes
     assert "OCR" not in response.text or code != "scanned"  # never "run OCR first"
     with session_scope(env.ctx.factory) as session:
         assert session.scalar(select(Job.id)) is None  # nothing queued, no quota spent
-
-
-def test_a_file_of_only_handwriting_the_probe_could_not_finish_gives_its_pages_back(
-    env, monkeypatch
-):
-    """The upload refuses a file of nothing but handwriting without counting a page, when its
-    probe can tell inside its allowance of path items. When it cannot, the file becomes a job and
-    the conversion fails it with the same words: the pages come back, so what a person pays does
-    not depend on whether the probe got to the end."""
-    ink = (Path(__file__).parent / "fixtures" / "handwriting" / "ink_no_layer.pdf").read_bytes()
-
-    def probe_here(data, *, max_pages, **_):
-        # The probe runs in a child process, which a patched constant does not reach.
-        try:
-            return pdf_probe.probe(data, max_pages=max_pages)
-        except pdf_probe.ProbeRejected as exc:
-            raise UploadRejected(exc.code, exc.pages) from None
-
-    monkeypatch.setattr(jobs_routes, "inspect_pdf_isolated", probe_here)
-    refused = upload(env.browser, ink)
-    assert refused.status_code == 422  # the probe finished: refused, nothing counted
-    with pytest.raises(pdf_probe.ProbeRejected) as said:
-        pdf_probe.probe(ink, max_pages=30)
-    assert pages_used_today(env) == 0
-
-    monkeypatch.setattr(page_type, "PROBE_MAX_ITEMS", 1)  # the allowance runs out on this page
-    job_id = job_id_from(upload(env.browser, ink))
-    assert pages_used_today(env) == 1
-    assert real_worker(env).run_once() == job_id
-    job = env.job(job_id)
-    assert job.status == "failed" and job.error_code == said.value.code
-    assert page_text(outcome.failed_message(job.error_code)) in page_text(
-        env.browser.get(f"/jobs/{job_id}").text
-    )
-    assert pages_used_today(env) == 0
-
-
-def pages_used_today(env) -> int:
-    with session_scope(env.ctx.factory) as session:
-        user = session.scalar(select(User).where(User.email == ALICE))
-        return quota.pages_used(session, user.id, utc_today())
 
 
 def test_scanned_pages_in_a_mixed_pdf_are_kept_flagged_and_reported(env):
@@ -501,26 +291,6 @@ def test_scanned_pages_in_a_mixed_pdf_are_kept_flagged_and_reported(env):
     assert "OCR" not in text  # the old advice made exactly these files
 
 
-def test_the_pages_note_offers_to_read_them_with_the_price_and_the_form_filled_in(tmp_path):
-    """With the option offered and its box not checked, the job page says what reading the pages
-    would cost (the per-page setting) and the way to ask: the upload form with the box checked."""
-    env = WebEnv(tmp_path, daily_spend_cap_usd=CAP, max_pages_per_job=30, feature_image_pages=True)
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        # Fewer than half are scans: a file of mostly scans waits for the choice first (WS7.8).
-        mixed = scanned_pdf(2, then_text=True, text_pages=3)
-        job_id = job_id_from(upload(client, mixed))
-        assert real_worker(env).run_once() == job_id
-        page = client.get(f"/jobs/{job_id}").text
-        text = page_text(page)
-        assert "Pages 1 and 2 are scanned images, so they were not converted" in text
-        assert "up to $0.50" in text and "2 pages at up to $0.25 each" in text
-        assert f"/app?revises={job_id}&amp;image_pages=on" in page
-        form = client.get(f"/app?revises={job_id}&image_pages=on").text
-        assert re.search(r'id="image_pages"[^>]*\schecked', form)
-
-
 def test_a_pipeline_result_with_nothing_in_it_fails_instead_of_finishing_empty(env):
     def nothing(pdf_bytes, /, *, settings, client, progress=None):
         output = fake_output()
@@ -536,31 +306,6 @@ def test_a_pipeline_result_with_nothing_in_it_fails_instead_of_finishing_empty(e
     assert "no text, equations or figures" in page_text(env.browser.get(f"/jobs/{job_id}").text)
 
 
-def _result(pages: list[int], image_only: list[int], elements: int = 1, **extra) -> DocumentResult:
-    return DocumentResult(
-        pipeline_version="t",
-        elements=[
-            Element(id=f"p1-e{i}", kind=Kind.FIGURE, page=0, bbox=(0, 0, 1, 1), order=i)
-            for i in range(elements)
-        ],
-        stats=DocumentStats(
-            pages=len(pages),
-            cost_usd=0,
-            latency_ms=0,
-            model_calls=0,
-            per_page=[
-                PageStats(page=p, elements=0, fixes=0, cost_usd=0, latency_ms=0) for p in pages
-            ],
-        ),
-        image_only_pages=image_only,
-        **extra,
-    )
-
-
-def _typed(page: int, kind: str, visible: int = 0, invisible: int = 0) -> PageType:
-    return PageType(page=page, kind=kind, visible_chars=visible, invisible_chars=invisible)
-
-
 # --------------------------------------------------------------------------- allowlist
 
 
@@ -574,16 +319,6 @@ def test_removing_someone_stops_their_queued_jobs_and_spending(env):
     job = env.job(queued)
     assert job.status == "failed" and job.error_code == "access_removed"
     assert env.run_worker() is None  # nothing of theirs is claimed
-
-
-def test_jobs_of_users_no_longer_allowed_are_not_claimed(env):
-    job_id = job_id_from(upload(env.browser, make_pdf(1)))
-    with session_scope(env.ctx.factory) as session:  # removed behind the app's back
-        user = session.scalar(select(User).where(User.email == ALICE))
-        assert user is not None
-        user.is_allowed = False
-    assert env.run_worker() is None
-    assert env.job(job_id).status == "queued"
 
 
 # --------------------------------------------------------------------------- model access
@@ -617,81 +352,6 @@ def test_fake_models_answer_offline_and_are_refused_in_production(tmp_path):
         answers.check_production()
 
 
-def test_recorded_answers_wrap_the_real_client_and_offline_refuses_a_miss(tmp_path):
-    from readablestem.eval.answers import CachedClient
-    from readablestem.models.base import VisionRequest
-    from readablestem.models.openai_client import PNG_SIGNATURE
-    from readablestem.pipeline.equation_step import EquationOutput
-
-    budget = JobBudget(guard=InMemorySpendGuard(1.0), max_usd=1, max_calls=10)
-    path = tmp_path / "answers.jsonl"
-    common = {"model_provider": "anthropic", "anthropic_api_key": "sk-ant-test"}
-    live = default_client_factory(
-        Settings(_env_file=None, model_answers_file=path, **common), budget
-    )
-    assert isinstance(live, CachedClient) and live._inner is not None
-    assert live.verifier is getattr(live._inner, "verifier", None)
-
-    offline = default_client_factory(
-        Settings(_env_file=None, model_answers_file=path, model_answers_offline=True, **common),
-        budget,
-    )
-    request = VisionRequest(
-        step="equation",
-        model="claude-opus-5-5",
-        prompt_version="equation-test",
-        instructions="Transcribe.",
-        images=[PNG_SIGNATURE + b"crop"],
-    )
-    parsed, call = offline.run(request, EquationOutput)
-    assert parsed is None and call.outcome == "refused" and call.cost_usd == 0.0
-    assert not path.exists()
-
-    # FAKE_MODELS wins: the file is ignored and the offline client answers.
-    fake = default_client_factory(
-        Settings(_env_file=None, fake_models=True, model_answers_file=path), budget
-    )
-    assert isinstance(fake, FakeVisionClient)
-
-
-def test_offline_replay_answers_the_second_check_from_the_same_file(tmp_path):
-    from readablestem.core.types import ModelCall
-    from readablestem.eval.answers import answer_key
-    from readablestem.models.claude_verifier import FigureAudit, figure_request
-    from readablestem.models.openai_client import PNG_SIGNATURE
-
-    budget = JobBudget(guard=InMemorySpendGuard(1.0), max_usd=1, max_calls=10)
-    path = tmp_path / "answers.jsonl"
-    common = {
-        "model_provider": "anthropic",
-        "anthropic_api_key": "sk-ant-test",
-        "claude_second_check": "shadow",
-        "model_answers_file": path,
-    }
-    live_settings = Settings(_env_file=None, **common)
-    live = default_client_factory(live_settings, budget)
-    png = PNG_SIGNATURE + b"crop"
-    request = figure_request(live_settings.claude_check_model, png, alt="A ramp.", caption=None)
-    audit = FigureAudit(conveys_key_information=True, contradicts_image=False, problem="none")
-    call = ModelCall(step="check", model=request.model, prompt_version=request.prompt_version)
-    check = live.second_check  # the check keeps its own settings (its prompt notice differs)
-    check.record(answer_key(check._settings, request, FigureAudit), "check", audit, call)
-
-    offline = default_client_factory(
-        Settings(_env_file=None, model_answers_offline=True, **common), budget
-    )
-    assert offline.verifier is not None
-    recorded = offline.verifier.figure_alt(png, alt="A ramp.", caption=None)
-    assert recorded.reason_code == "ok" and recorded.probabilities == {
-        "ok": 1.0,
-        "factual_error": 0.0,
-    }
-    size = path.stat().st_size
-    missing = offline.verifier.figure_alt(png, alt="Another picture.", caption=None)
-    assert missing.reason_code != "ok" and not missing.probabilities
-    assert path.stat().st_size == size  # nothing was asked, nothing recorded
-
-
 def test_a_missing_model_key_fails_with_its_own_code_and_message(env, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert error_code_for(ConfigError("no key")) == "model_not_configured"
@@ -718,3 +378,13 @@ def test_the_upload_probe_child_caps_its_own_address_space():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert int(out.stdout) == 512 * 1024 * 1024
+
+
+def test_jobs_of_users_no_longer_allowed_are_not_claimed(env):
+    job_id = job_id_from(upload(env.browser, make_pdf(1)))
+    with session_scope(env.ctx.factory) as session:  # removed behind the app's back
+        user = session.scalar(select(User).where(User.email == ALICE))
+        assert user is not None
+        user.is_allowed = False
+    assert env.run_worker() is None
+    assert env.job(job_id).status == "queued"

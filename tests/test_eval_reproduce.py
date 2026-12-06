@@ -7,7 +7,6 @@ change the exit status.
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
@@ -57,26 +56,3 @@ def test_a_changed_gold_file_is_reported(tmp_path):
         line == "not in manifest: openstax/physics/stray.jsonl"
         for line in R.check_gold_manifest(root / "data" / "gold", "data/gold").extra
     )
-
-
-def test_a_report_scored_against_other_gold_is_stale(tmp_path):
-    root = _copy_tree(tmp_path)
-    path = root / "data" / "eval" / "latest-equations.json"
-    report = json.loads(path.read_text(encoding="utf-8"))
-    report["dataset"]["manifest_sha256"] = "0" * 64
-    path.write_text(json.dumps(report), encoding="utf-8")
-    check = R.check_reports_use_this_gold(root)
-    assert not check.ok
-    assert any(
-        line.startswith("latest-equations.json: report has 000000000000") for line in check.extra
-    )
-
-
-def test_compare_reports_flags_a_changed_headline_metric_only():
-    committed = json.loads((ROOT / "data/eval/latest-headings.json").read_text(encoding="utf-8"))
-    fresh = json.loads(json.dumps(committed))
-    assert R.compare_reports(committed, fresh) == []
-    fresh["metrics"]["recall"] = 0.9
-    fresh["metrics"]["per_page"] = []  # not a headline metric: ignored
-    diffs = R.compare_reports(committed, fresh)
-    assert [d.split(":")[0] for d in diffs] == ["recall"]

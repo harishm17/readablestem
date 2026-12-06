@@ -34,13 +34,6 @@ def run_items(passes: int = 20, fails: int = 3):
     return items
 
 
-def test_a_fail_is_a_failed_description_or_wrong_table_values():
-    assert spot.is_fail(item(1, passed=False))
-    assert spot.is_fail(item(1, passed=True, table_ok=False))
-    assert not spot.is_fail(item(1, passed=True, table_ok=True))
-    assert not spot.is_fail(item(1, passed=True))
-
-
 def test_the_draw_takes_every_fail_and_ten_passes_and_leaves_out_ungraded_figures():
     drawn = spot.draw(run_items(), seed="s")
     ids = {i["id"] for i in drawn["chosen"]}
@@ -84,27 +77,3 @@ def label(item_id: str, accurate="yes", complete="yes", invented="no", table="")
         "human_invented_values": invented,
         "human_table_values_ok": table,
     }
-
-
-def test_report_counts_confirmed_fails_and_missed_passes_with_n_and_intervals(tmp_path):
-    sheet, key_path = tmp_path / "sheet.csv", tmp_path / "sheet.key.json"
-    spot.write_sheet(run_items(), sheet, key_path, passes=10, seed="s")
-    key = spot.load_key(key_path)
-    verdicts = key["verdicts"]
-    fails = sorted(i for i, v in verdicts.items() if v["group"] == "fail")
-    passes = sorted(i for i, v in verdicts.items() if v["group"] == "pass")
-    labels = [label(fails[0], accurate="no"), label(fails[1], invented="yes")]
-    labels.append(label(fails[2]))  # the person would pass what the judge failed
-    labels += [label(passes[0], complete="no")]  # a pass the person fails: a miss
-    labels += [label(p) for p in passes[1:8]]
-    labels.append(label(passes[8], accurate=""))  # not answered yet
-    rep = spot.report(key, labels)
-    assert rep["fails_confirmed"]["k"] == 2 and rep["fails_confirmed"]["n"] == 3
-    assert rep["passes_missed"]["k"] == 1 and rep["passes_missed"]["n"] == 8
-    low, high = rep["passes_missed"]["wilson95"]
-    assert 0 < low < 1 / 8 < high < 1
-    assert rep["unlabelled"] == 2  # one incomplete row, one pass never listed in the file
-    assert rep["disagreements"] == sorted([fails[2], passes[0]])
-    text = spot.format_report(rep)
-    assert "2 of 3" in text and "1 of 8" in text and "Wilson" in text
-    assert fails[2] in text

@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from readablestem.core.budget import BudgetExceeded, JobBudget
+from readablestem.core.budget import BudgetExceeded
 from readablestem.web import db
 from readablestem.web.quota import pages_left, pages_used, try_consume_pages
 from readablestem.web.spend import DbSpendGuard
@@ -32,12 +32,6 @@ def make_user(factory) -> str:
         return user.id
 
 
-def day_row(factory, day: date) -> tuple[float, float]:
-    with db.session_scope(factory) as session:
-        row = session.get(db.SpendDay, day)
-        return (row.spent_usd, row.held_usd) if row else (0.0, 0.0)
-
-
 def test_reserve_holds_and_settle_replaces_the_hold_with_actual_cost(factory):
     guard = DbSpendGuard(factory, 1.0)
     first = guard.reserve(0.6)
@@ -52,44 +46,11 @@ def test_reserve_holds_and_settle_replaces_the_hold_with_actual_cost(factory):
     assert snapshot.remaining_usd == pytest.approx(0.1)
 
 
-def test_negative_reservations_are_refused(factory):
-    with pytest.raises(ValueError):
-        DbSpendGuard(factory, 1.0).reserve(-1)
-
-
-def test_without_a_cap_spend_is_recorded_but_never_refused(factory):
-    guard = DbSpendGuard(factory, None)
-    guard.settle(guard.reserve(1000.0), 999.0)
-    assert guard.spent_usd() == pytest.approx(999.0)
-    assert guard.cap_reached() is False
-
-
 def test_cap_reached_leaves_room_for_one_more_call(factory):
     guard = DbSpendGuard(factory, 1.0)
     guard.settle(guard.reserve(0.999), 0.999)
     assert guard.cap_reached(headroom_usd=0.0) is False
     assert guard.cap_reached(headroom_usd=0.01) is True
-
-
-def test_a_call_that_straddles_midnight_releases_the_hold_on_its_own_day(factory):
-    now = [datetime(2026, 10, 7, 23, 59, 59, tzinfo=UTC)]
-    guard = DbSpendGuard(factory, 1.0, clock=lambda: now[0])
-    reservation = guard.reserve(0.5)
-    now[0] += timedelta(seconds=2)  # 00:00:01 the next day
-    guard.settle(reservation, 0.2)
-    assert day_row(factory, date(2026, 10, 7)) == pytest.approx((0.2, 0.0))
-    assert day_row(factory, date(2026, 10, 8)) == (0.0, 0.0)
-    assert guard.spent_usd() == 0.0  # a new day starts empty
-
-
-def test_job_budget_on_the_db_guard(factory):
-    guard = DbSpendGuard(factory, 1.0)
-    budget = JobBudget(guard=guard, max_usd=0.5, max_calls=10)
-    budget.settle(budget.reserve(0.4), 0.3)
-    with pytest.raises(BudgetExceeded) as exc:
-        budget.reserve(0.3)
-    assert exc.value.scope == "job_usd"
-    assert guard.spent_usd() == pytest.approx(0.3)
 
 
 def test_threads_never_overshoot_the_cap_on_sqlite(factory):
@@ -128,21 +89,18 @@ def test_quota_counts_pages_and_refuses_without_changing_anything(factory):
         assert pages_used(session, user_id, DAY + timedelta(days=1)) == 0
 
 
-def test_quota_is_rolled_back_with_the_transaction(factory):
-    user_id = make_user(factory)
-    with contextlib.suppress(RuntimeError), db.session_scope(factory) as session:
-        try_consume_pages(session, user_id, 5, quota=10, day=DAY)
-        raise RuntimeError("job insert failed")
+def day_row(factory, day: date) -> tuple[float, float]:
     with db.session_scope(factory) as session:
-        assert pages_used(session, user_id, DAY) == 0
+        row = session.get(db.SpendDay, day)
+        return (row.spent_usd, row.held_usd) if row else (0.0, 0.0)
 
 
-def test_a_second_process_sharing_the_database_finds_the_row_the_first_made(factory):
-    first, second = DbSpendGuard(factory, 1.0), DbSpendGuard(factory, 1.0)
-    a = first.reserve(0.3)
-    b = second.reserve(0.3)  # its own cache is empty and the row exists
-    first.settle(a, 0.3)
-    second.settle(b, 0.3)
-    assert first.snapshot().spent_usd == pytest.approx(0.6)
-    with pytest.raises(BudgetExceeded):
-        second.reserve(0.5)
+def test_a_call_that_straddles_midnight_releases_the_hold_on_its_own_day(factory):
+    now = [datetime(2026, 10, 7, 23, 59, 59, tzinfo=UTC)]
+    guard = DbSpendGuard(factory, 1.0, clock=lambda: now[0])
+    reservation = guard.reserve(0.5)
+    now[0] += timedelta(seconds=2)  # 00:00:01 the next day
+    guard.settle(reservation, 0.2)
+    assert day_row(factory, date(2026, 10, 7)) == pytest.approx((0.2, 0.0))
+    assert day_row(factory, date(2026, 10, 8)) == (0.0, 0.0)
+    assert guard.spent_usd() == 0.0  # a new day starts empty

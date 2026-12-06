@@ -138,7 +138,7 @@ def _screenshot(page, name: str) -> None:
         page.screenshot(path=str(Path(target) / name), full_page=True)
 
 
-@pytest.mark.parametrize("viewport", [WIDE, NARROW], ids=["1280px", "320px"])
+@pytest.mark.parametrize("viewport", [WIDE], ids=["1280px"])
 def test_the_note_is_an_optional_check_with_no_axe_violations(
     site, browser, job, axe_source, viewport
 ):

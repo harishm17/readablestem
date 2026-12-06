@@ -151,8 +151,7 @@ no private file, nothing cropped or edited afterwards). It is shown whole, in a 
 in dark mode, and a click opens `/demo` (no lightbox). Below 60rem it drops under the text. On a phone it stays: it is a
 link to the demo, shown whole and never cropped, so at 320 px it is 288 px wide and its small text is a picture of the page,
 not something to read. Take it again when the
-demo page or the student page's look changes (a step of "Ship a new version" in `deploy.md`); `tests/test_hero_assets.py` does not compare it.
+demo page or the student page's look changes (a step of "Ship a new version" in `deploy.md`).
 The landing page's "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/` (an
-equation-only crop of the PDF page, text layer, MathML, reading, font subset into `web/static/hero/` and `vendor/fonts/`); the app never runs it and
-`tests/test_hero_assets.py` regenerates and compares. The proof tiles on /limits and the comparison chart (compact on the landing page) come from `web/proof_facts.py` (PROOF.md, parsed once into `proof_facts.json`).
-The icons and the social card are drawn from `web/static/icon.svg` (the header's mark in the accent color) by `scripts/brand_icons.py`, offline, with PyMuPDF and Pillow and the vendored fonts; the same test compares them. After a change to the mark, the accent or the card's words, run the script and commit its output. The showcase links `assets/icon.svg` and `assets/favicon.ico` (copied by `site/build.py`) and gives the same `theme-color`.
+equation-only crop of the PDF page, text layer, MathML, reading, font subset into `web/static/hero/` and `vendor/fonts/`); the app never runs it, and a change to the demo means running it again and committing its output. The proof tiles on /limits and the comparison chart (compact on the landing page) come from `web/proof_facts.py` (PROOF.md, parsed once into `proof_facts.json`).
+The icons and the social card are drawn from `web/static/icon.svg` (the header's mark in the accent color) by `scripts/brand_icons.py`, offline, with PyMuPDF and Pillow and the vendored fonts; after a change to the mark, the accent or the card's words, run the script and commit its output. The showcase links `assets/icon.svg` and `assets/favicon.ico` (copied by `site/build.py`) and gives the same `theme-color`.

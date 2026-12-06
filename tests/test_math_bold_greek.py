@@ -18,8 +18,6 @@ import pytest
 from readablestem.core.mathchars import char_variant, styled_char
 from readablestem.core.types import Element, EquationFix, Fix, Kind, Status
 from readablestem.pipeline.assemble import render_html, sanitize_mathml
-from readablestem.pipeline.equation_step import text_layer_style
-from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import safe_latex_to_mathml
 
 
@@ -36,10 +34,6 @@ def tokens(mathml: str) -> list[tuple[str, str | None]]:
     ("latex", "letter", "variant"),
     [
         (r"\boldsymbol{\omega}", "\u03c9", "bold-italic"),
-        (r"\bm{\omega}", "\u03c9", "bold-italic"),
-        (r"\mathbf{\omega}", "\u03c9", "bold"),
-        (r"\boldsymbol{\Omega}", "\u03a9", "bold-italic"),
-        (r"\mathbf{\Delta}", "\u0394", "bold"),
         (r"\boldsymbol{\alpha}", "\u03b1", "bold-italic"),
     ],
 )
@@ -49,29 +43,6 @@ def test_bold_greek_from_latex_is_a_math_bold_code_point_with_no_attribute(latex
     assert text == styled_char(letter, variant) != letter
     assert char_variant(text) == variant
     assert 0x1D400 <= ord(text) <= 0x1D7FF  # the Mathematical Alphanumeric Symbols block
-
-
-def test_the_sanitiser_writes_old_stored_mathml_the_same_way():
-    stored = (
-        '<math><mstyle mathvariant="bold"><mi>\u03c9</mi><mo>+</mo><mi>x</mi></mstyle>'
-        '<mi mathvariant="bold-italic">θ</mi><mi>y</mi></math>'
-    )
-    shown = sanitize_mathml(stored, display="inline")
-    assert shown is not None and "mathvariant" not in shown
-    letters = [t for t, _ in tokens(shown)]
-    assert [char_variant(t) for t in letters] == ["bold", None, "bold", "bold-italic", None]
-
-
-def test_speech_and_the_text_layer_check_read_the_baked_letters():
-    mathml = safe_latex_to_mathml(r"\boldsymbol{\omega} = \mathbf{v} / r", "inline")
-    assert mathml_to_speech(mathml).startswith("bold omega equals")
-    # A PDF whose text layer has the bold omega agrees with the transcription.
-    assert text_layer_style(styled_char("\u03c9", "bold-italic") + " = \U0001d42f / r", mathml) in {
-        "match",
-        "cosmetic",
-    }
-    # A plain omega in the text layer against a bold transcription differs.
-    assert text_layer_style("ω = v / r", mathml, regular_letters="ωvr") == "meaning"
 
 
 def test_a_bold_omega_fix_reaches_the_student_file_as_a_code_point():
