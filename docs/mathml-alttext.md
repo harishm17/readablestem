@@ -150,9 +150,14 @@ LaTeXML source MathML at ingest:
   with a script (`\mathrm{C}_1 e^x + \mathrm{C}_2`, `\mathrm{B}_0`, `\mathrm{H}_0`) is a
   constant and one upright `e` with a power (`3\mathrm{e}^{i\pi}`) is Euler's number, each read as
   the capital with its subscript or the letter. "The concentration of" is decided once for an
-  expression: when any bracket holds a species, every bracketed upright letter or formula in it
-  is a concentration (`[A][B]/[C]`), otherwise none is; a bracket round a charged letter, a
-  count or a formula counts (`K_a=[\mathrm{H}^+][\mathrm{A}^-]/[\mathrm{HA}]`: all three are concentrations).
+  expression: when any bracket holds a species, or a delta stands before a bracket of a formula
+  (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets each hold only an upright formula (a run
+  of capitals, a letter with a count: `k[\mathrm{NO}]^2[\mathrm{O}_2]`), every bracketed upright
+  letter or formula in it is a concentration (`[A][B]/[C]`), otherwise none is; a bracket round a
+  charged letter, a count or a formula counts (`K_a=[\mathrm{H}^+][\mathrm{A}^-]/[\mathrm{HA}]`: all
+  three are concentrations). A two-letter element symbol with a count of two or more is a formula
+  (`\mathrm{Cl}_2`) unless it names a dimensionless group (`\mathrm{Re}_2` keeps "sub"). Capitals in
+  an `mtext` that spell element symbols (`NO`, `CO`) are said as letters.
 - TeX's function names are one list, `core.tex_functions` (the 32 names the LaTeX kernel defines,
   the ten of them that take limits, and the one name added, `mod`). The speech tables, the
   name pass, the canonical form, the layout's maths words, the slide text rule, the allowed

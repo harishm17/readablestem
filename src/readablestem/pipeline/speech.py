@@ -460,7 +460,10 @@ def _speak_mo(node: ET.Element) -> list[str]:
 
 
 def _speak_mtext(node: ET.Element) -> list[str]:
-    """Text verbatim, except words that are exactly one maths symbol or Greek letter."""
+    """Text verbatim, except words that are exactly one maths symbol or Greek letter, and capitals
+    that spell element symbols (`NO`, `CO`), which are said as the letters."""
+    if speech_chem.capital_symbols((node.text or "").strip()):
+        return [" ".join((node.text or "").strip())]
     words = []
     for word in (node.text or "").split():
         symbol = _symbol_text(word)

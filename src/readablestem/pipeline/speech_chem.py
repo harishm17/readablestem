@@ -4,7 +4,8 @@ reaction arrows and concentrations, read the way a chemistry teacher says them.
 `pipeline.speech` hands a row of MathML siblings to `read_at` before it reads one sibling
 at a time. There is one test of chemistry evidence, `is_species`: is this token, by itself, a
 species nothing but chemistry writes? Yes for a formula with a count of two or more (`H_2O`,
-`SO_4`, `(NO_3)_3`), a run that spells elements with a lowercase letter in it (`NaCl`), any
+`SO_4`, `(NO_3)_3`, `Cl_2`: a two-letter symbol with a count, unless it names a dimensionless
+group), a run that spells elements with a lowercase letter in it (`NaCl`), any
 species with a charge (`H^+`, `SO_4^{2-}`) and anything before `(aq)`. A run of single capitals
 (`NO`, `HI`, `NP`, `CPU`) is one only with a count, a coefficient or a state of its own, or
 beside such a species in the row (`CO + NO_2`): it is an acronym or a product of letters as
@@ -18,8 +19,9 @@ number before it (`\\mathrm{V}(s)`, `\\mathrm{V}\\rightarrow\\mathrm{W}`, `[\\ma
 nothing else makes it one: the state symbols, the arrow and "the concentration of" read only
 in a row that is. An arrow reads as a reaction only when a side holds a species (`_reacts`),
 and only a reaction arrow: `\\implies` is logic. "The concentration of" is decided once per
-bracket (`mark_concentrations`): a bracket whose content is a species by itself, or any
-bracket when another one holds a species, reads as a concentration.
+expression (`mark_concentrations`): a bracket whose content is a species by itself, any
+bracket when another one holds a species, and every bracket of an expression that has two or
+more brackets of an upright formula (`k[\\mathrm{NO}]^2[\\mathrm{O}_2]`) read as a concentration.
 Both shapes of MathML are read: the converter's (`\\mathrm{H_2O}`: one `mi` per element) and
 OpenStax's (one `mtext` for "HSO" or "2e", `mn` for a count or a charge).
 
@@ -56,6 +58,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from typing import NamedTuple
 
 from readablestem.eval.equations import APPLIED, SPACED
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
@@ -75,7 +78,14 @@ CONCENTRATION = "data-concentration"
 FORMULA = "data-formula"  # on every node of a root the converter marked a chemical formula
 INDEXED = "data-indexed"  # on a run of capitals the expression indexes (`CF_0`, `CF_1`, `CF_2`)
 
+# Two-letter element symbols that name a dimensionless group as often as an element (Reynolds,
+# Froude, Prandtl, capillary, Schmidt, Biot, Rayleigh, Archimedes, Euler, Galileo): with a count
+# they stay a letter pair with an index (Re_2). The other group names (`Nu`, `Ma`, `Gr`, `St`,
+# `Pe`, `We`, `Le`, `Kn`, `Da`, `Bo`) are no element symbol, so no list is needed for them.
+_GROUP_NAMES = frozenset({"Re", "Fr", "Pr", "Ca", "Sc", "Bi", "Ra", "Ar", "Eu", "Ga"})
+
 Speak = Callable[[ET.Element], list[str]]
+_DELTA = {"Δ", "∆"}
 
 
 def _text(node: ET.Element) -> str:
@@ -222,16 +232,21 @@ def _script_is_charge(node: ET.Element) -> bool:
 
 
 def _is_weak_scripted(node: ET.Element) -> bool:
-    """One element symbol, of one letter or two, with a script that is not a charge
-    (`\\mathrm{C}_1`, `\\mathrm{Fr}_1`, `\\mathrm{Re}_2`, `\\mathrm{e}^{i\\pi}`): by itself it is a
-    constant, a dimensionless number or Euler's number, not a formula."""
+    """One element symbol with a script that is not a charge (`\\mathrm{C}_1`, `\\mathrm{O}_2`,
+    `\\mathrm{Fr}_1`, `\\mathrm{Re}_2`, `\\mathrm{e}^{i\\pi}`): by itself it is a constant, a
+    dimensionless number or Euler's number, not a formula. Not a symbol of two letters with a count
+    of two or more that names no dimensionless group (`\\mathrm{Cl}_2`, `\\mathrm{Br}_2`): that is a
+    formula."""
     if not _scripted_species(node) or _script_is_charge(node):
         return False
     base = node[0]
     while base.tag == "mrow" and len(base) == 1:
         base = base[0]
     text = _text(base)
-    return _is_species_token(base) and (len(text) == 1 or text in ELEMENTS)
+    if not (_is_species_token(base) and (len(text) == 1 or text in ELEMENTS)):
+        return False
+    counted = node.tag in {"msub", "msubsup"} and _is_script_count(node[1])
+    return len(text) == 1 or text in _GROUP_NAMES or not counted
 
 
 def _is_chem_script(node: ET.Element) -> bool:
@@ -275,13 +290,25 @@ def _counted(node: ET.Element) -> bool:
     return count is not None and count >= 2
 
 
-def _bracket_species(inner: ET.Element) -> tuple[ET.Element, bool] | None:
+class _Bracket(NamedTuple):
+    """A bracket `mark_concentrations` found: the node to mark, whether what it holds is a species
+    by itself (`is_species`, or a formula of counted letters), and whether it holds only an
+    upright formula (a species, a run of capitals, an element letter with a count)."""
+
+    node: ET.Element
+    evidence: bool
+    formula: bool
+
+
+def _bracket_species(inner: ET.Element) -> _Bracket | None:
     """What a bracket round `inner` holds when it is an upright thing a concentration can be
-    taken of: the token or row of upright letters to mark, and whether `inner` is a species by
-    itself (`is_species`: `[\\mathrm{H}^+]`, `[\\mathrm{NH}_3]`). A lone capital, a run of capitals
-    (`[\\mathrm{NO}]`), a letter with a plain script (`[\\mathrm{T}_1]`) and a charge on a letter
-    that is no element (`[\\mathrm{A}^+]`, `[\\mathrm{x}^-]`) are not evidence, though each reads as
-    a concentration once another bracket holds a species."""
+    taken of: the token or row of upright letters to mark, whether `inner` is a species by itself
+    (`is_species`: `[\\mathrm{H}^+]`, `[\\mathrm{NH}_3]`) and whether it is a formula. A lone
+    capital, a run of capitals (`[\\mathrm{NO}]`), a letter with a plain script (`[\\mathrm{T}_1]`)
+    and a charge on a letter that is no element (`[\\mathrm{A}^+]`, `[\\mathrm{x}^-]`) are not
+    evidence, though each reads as a concentration once another bracket holds a species; a run of
+    capitals or a letter with a count (`[\\mathrm{O}_2]`) is a formula, and two formulas are
+    evidence (`k[\\mathrm{NO}]^2[\\mathrm{O}_2]`), a lone capital is not."""
     while inner.tag == "mrow" and len(inner) == 1:
         inner = inner[0]
     base = inner
@@ -293,8 +320,56 @@ def _bracket_species(inner: ET.Element) -> tuple[ET.Element, bool] | None:
         base.tag == "mi" and (base.get("mathvariant") == "normal" or len(_text(base)) > 1)
     )
     if upright or (base.tag == "mrow" and len(base) and all(_upright_letter(k) for k in base)):
-        return base, is_species([inner], 0)
+        evidence = is_species([inner], 0)
+        formula = evidence or _counted(inner) or capital_symbols(_text(base))
+        return _Bracket(base, evidence, formula)
     return None
+
+
+def _closing_power(node: ET.Element) -> bool:
+    """`]` with a power on it alone, as OpenStax writes `[A]^m`: `msup(mo ], m)`."""
+    if node.tag != "msup" or len(node) != 2:
+        return False
+    base = node[0]
+    while base.tag == "mrow" and len(base) == 1:
+        base = base[0]
+    return base.tag == "mo" and _text(base) == "]"
+
+
+def _nest_bracket_powers(root: ET.Element) -> None:
+    """`[ NO_2 ]^m` with the power on the `]` alone (`mo [`, tokens, `msup(mo ], m)`) is the bracket
+    with its power: `msup(mrow([, tokens, ]), m)`, the shape every other bracket has, so one
+    reading and one test serve both. Only a bracket of upright species tokens is regrouped."""
+    for parent in list(root.iter()):
+        i = 0
+        while i < len(parent) - 2:
+            if not (parent[i].tag == "mo" and _text(parent[i]) == "["):
+                i += 1
+                continue
+            end = next(
+                (
+                    j
+                    for j in range(i + 2, min(len(parent), i + 9))
+                    if _closing_power(parent[j]) or _is_closing(parent[j])
+                ),
+                None,
+            )
+            inner = list(parent[i + 1 : end]) if end is not None else []
+            if (
+                end is not None
+                and _closing_power(parent[end])
+                and not any("(" in _text(k) or "[" in _text(k) for k in inner)
+                and all(_is_species_token(k) or _scripted_species(k) for k in inner)
+            ):
+                closing = parent[end][0]
+                while closing.tag == "mrow":
+                    closing = closing[0]
+                grouped = ET.Element("msup")
+                row = ET.SubElement(grouped, "mrow")
+                row.extend([parent[i], *inner, closing])
+                grouped.append(parent[end][1])
+                parent[i : end + 1] = [grouped]
+            i += 1
 
 
 def _capitals_of(base: ET.Element) -> str:
@@ -336,8 +411,8 @@ def mark_concentrations(root: ET.Element) -> None:
     (`is_species`: `[\\mathrm{H}^+]`, `[\\mathrm{NH}_3]`) every bracketed upright letter, formula
     or charged species in it is a concentration (`[\\mathrm{A}^-]`, `[\\mathrm{HA}]`), otherwise
     none is. Marked with `CONCENTRATION`, which `is_element` honours."""
-    held: list[tuple[ET.Element, bool]] = []
-    several = False  # a bracket of several tokens that together are a species (`[H_3O^+]`)
+    _nest_bracket_powers(root)
+    held: list[_Bracket] = []
     for parent in root.iter():
         kids = list(parent)
         for i in range(len(kids) - 2):
@@ -349,15 +424,18 @@ def mark_concentrations(root: ET.Element) -> None:
             ):
                 found = _bracket_species(kids[i + 1])
                 if found is not None:
-                    held.append(found)
+                    change = i > 0 and _text(kids[i - 1]) in _DELTA  # a change of it: Δ[NO]
+                    held.append(
+                        found._replace(evidence=found.evidence or (change and found.formula))
+                    )
             elif _bracket_end(kids, i) is not None:
-                several = True
-                held.append((kids[i], True))
+                held.append(_Bracket(kids[i], True, True))  # `[H_3O^+]`: a species of tokens
             elif _bracket_end(kids, i, shape_only=True) is not None:
-                held.append((kids[i], False))  # `[N_2O_4]`: a concentration beside a species
-    if several or any(evidence for _, evidence in held):
-        for node, _ in held:
-            node.set(CONCENTRATION, "true")
+                held.append(_Bracket(kids[i], False, True))  # `[N_2O_4]`: beside a species
+    formulas = sum(1 for bracket in held if bracket.formula)
+    if formulas >= 2 or any(bracket.evidence for bracket in held):
+        for bracket in held:
+            bracket.node.set(CONCENTRATION, "true")
 
 
 _CONDITION = re.compile(r"^(\d+(?:\.\d+)?)\s*([A-Za-zΩ°/]+)$")
@@ -530,6 +608,13 @@ def _evidence(kids: list[ET.Element], i: int) -> bool:
 
 def _is_capitals(text: str) -> bool:
     return text.isalpha() and text.isupper()
+
+
+def capital_symbols(text: str) -> bool:
+    """Is `text` two or more ASCII capitals that spell element symbols (`NO`, `CO`, `HI`)? Said as
+    a word it is "no", "co" or "hi": a voice is told the letters."""
+    symbols = element_symbols(text) if text.isascii() and _is_capitals(text) else None
+    return symbols is not None and len(symbols) >= 2
 
 
 def _capital_run(kids: list[ET.Element], i: int) -> bool:
@@ -805,6 +890,12 @@ def scripted_words(node: ET.Element, speak: Speak, *, in_row: bool = False) -> l
     return [*words, *(charge or [])]
 
 
+def _holds_formula(inner: list[ET.Element]) -> bool:
+    """Do the tokens inside a bracket spell a formula: a species (`is_chem_row`) or letters with a
+    count of two or more, two or more of them (`N_2 O_5`, `C_4 H_6`)?"""
+    return is_chem_row(inner) or sum(_counted(k) for k in inner) >= 2
+
+
 def _bracket_end(kids: list[ET.Element], i: int, *, shape_only: bool = False) -> int | None:
     """The `]` of `[ a b ]` at kids[i] when what is inside, several tokens, is a species
     (`[H_3O^+]`: `is_chem_row`, and every token a species token or a script on one), or, with
@@ -818,7 +909,7 @@ def _bracket_end(kids: list[ET.Element], i: int, *, shape_only: bool = False) ->
             if (
                 inner
                 and not any("(" in _text(k) or "[" in _text(k) for k in inner)
-                and (shape_only or kids[i].get(CONCENTRATION) or is_chem_row(inner))
+                and (shape_only or kids[i].get(CONCENTRATION) or _holds_formula(inner))
                 and all(
                     _is_species_token(k) or _scripted_species(k) or _is_closing(k) for k in inner
                 )

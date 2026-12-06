@@ -32,6 +32,17 @@
   (`\text{MR}=2\text{MC}`). The plural of a unit whose name ends in hertz, siemens, lux or kelvin
   is the name ("2 megahertz", "3 millisiemens").
 
+- Review 107, chemistry in OpenStax's shapes: a two-letter element symbol with a count of two or
+  more is a formula unless it names a dimensionless group (`\mathrm{Cl}_2(g)`,
+  `\mathrm{PCl}_5\rightleftharpoons\mathrm{PCl}_3+\mathrm{Cl}_2` read as chemistry; `\mathrm{Re}_2`,
+  `\mathrm{Fr}_2` keep "sub"). Two or more brackets that each hold only an upright formula (a run
+  of capitals, a letter with a count) are concentrations (`k[\mathrm{NO}]^2[\mathrm{O}_2]`,
+  `K_c=[\mathrm{HI}]^2/([\mathrm{H}_2][\mathrm{I}_2])`), as is a bracket of two or more counted
+  letters (`[\mathrm{N}_2\mathrm{O}_5]`) or a bracket of a formula after a delta
+  (`\Delta[\mathrm{NO}]/\Delta t`); `[\mathrm{F}]=[\mathrm{M}][\mathrm{L}]` stays brackets.
+  `[ x ]^m` with the power on `]` is regrouped (`_nest_bracket_powers`). An `mtext` of capitals
+  that spell element symbols (`NO`, `CO`) is said as letters.
+
 - Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
   `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
   single capitals (`NP`, `PV`, `ON`, `CPU`) is a species only with a coefficient, a count or a

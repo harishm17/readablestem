@@ -58,6 +58,15 @@ def say(latex: str) -> str:
         ),
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),
         (r"\ce{H2 + I2 <-> 2 HI}", "H 2 plus I 2 left right arrow 2, H I"),
+        # two-letter symbols with a count are formulas: the state, the arrow and the brackets read
+        (
+            r"\mathrm{PCl}_5\rightleftharpoons\mathrm{PCl}_3+\mathrm{Cl}_2",
+            "P C l sub 5 is in equilibrium with P C l sub 3 end sub plus C l 2",
+        ),
+        (
+            r"\mathrm{rate}=k[\mathrm{N}_2\mathrm{O}_5]",
+            "rate equals k the concentration of N 2 O 5",
+        ),
         # a thin space after a coefficient does not make a letter of the formula a unit
         (
             r"2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2",
@@ -141,11 +150,27 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "the fraction the concentration of C o 2 plus over the concentration of F e 2 plus"
             " end fraction",
         ),
-        # a bracket around one mtext species with its count as a number
+        # the book's rate law: two brackets of upright formulas (a run of capitals as text, a
+        # letter with a count) are concentrations, though neither is a species by itself
         (
-            "<mi>k</mi><msup><mrow><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
-            "<mn>2</mn></msup>",
-            "k the concentration of N O 2 squared",
+            "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>2</mn></msup>"
+            "<msup><mrow><mo>[</mo><msub><mtext>O</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
+            "<mn>1</mn></msup>",
+            "k the concentration of N O squared the concentration of O 2 to the power 1",
+        ),
+        # the book puts the power of a bracket on the closing bracket alone
+        (
+            "<mi>k</mi><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub>"
+            "<msup><mrow><mo>]</mo></mrow><mi>m</mi></msup>"
+            "<msup><mrow><mo>[</mo><mtext>CO</mtext><mo>]</mo></mrow><mi>n</mi></msup>",
+            "k the concentration of N O 2 to the power m end power the concentration of C O"
+            " to the power n",
+        ),
+        # the rate of change of a concentration: one bracket of a run of capitals after a delta
+        (
+            "<mo>−</mo><mfrac><mrow><mtext>Δ</mtext><mrow><mo>[</mo><mrow><mtext>NO</mtext></mrow>"
+            "<mo>]</mo></mrow></mrow><mrow><mtext>Δ</mtext><mi>t</mi></mrow></mfrac>",
+            "minus the fraction cap delta the concentration of N O over cap delta t end fraction",
         ),
         # an ion saved by an earlier version: the charge on the lowercase letter of the symbol
         (
@@ -212,6 +237,10 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
             r"\mathrm{Fr}_1>1\implies\text{supercritical}",
             "F r sub 1 greater than 1 implies supercritical",
         ),
+        # a name of a dimensionless group keeps its index, and capitals that spell element symbols
+        # are letters, not a word
+        (r"\mathrm{Re}_2", "R e sub 2"),
+        (r"\text{CO}+\text{NO}", "C O plus N O"),
         # a letter below a run of capitals is an index, in a row that is no chemistry
         (
             r"\mathrm{SS}_{\mathrm{T}}=\mathrm{SS}_{\mathrm{B}}+\mathrm{SS}_{\mathrm{W}}",

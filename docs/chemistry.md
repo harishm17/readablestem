@@ -166,7 +166,9 @@ and a long arrow is an operator and not an identifier.
 `MATHML_ALTTEXT` is on. One predicate, `speech_chem.is_species`, decides whether a token is a
 species by itself, and every chemistry reading asks only it: the state symbols, the reaction
 arrow, "the concentration of" and the chemistry-row test (`is_chem_row`). **Yes:** a formula with
-a count of two or more (`H_2O`, `CO_2`), two or more element symbols that spell elements with a
+a count of two or more (`H_2O`, `CO_2`), a two-letter element symbol with a count of two or more
+(`Cl_2`, `Br_2`) unless it names a dimensionless group (`Re`, `Fr`, `Pr`, `Ca`, `Sc`, `Bi`, `Ra`,
+`Ar`, `Eu`, `Ga`: `\mathrm{Re}_2` is "R e sub 2"), two or more element symbols that spell elements with a
 lowercase letter in them (`NaCl`, `HCl`), a nuclide (its mass number and atomic number, or its
 mass number before a plain element symbol; `{}^2\mathrm{B}_2` is not one), any charged species
 (`H^+`, `Cl^-`, `SO_4^{2-}`), a letter with a count of two or more beside an element symbol, no
@@ -191,8 +193,14 @@ follows (`\mathrm{NO}(s)=\mathrm{Y}(s)` reads "Y open parenthesis s close parent
 around lone capitals (`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled
 is safe, a wrong "concentration of" is not. "The concentration of" is decided once per
 expression: when any bracket holds a species (`[\mathrm{H}^+]`, `[\mathrm{H_3O^+}]`,
-`[\mathrm{NH_3}]`) every bracketed upright letter or formula in it reads as one (`[\mathrm{N_2}]`,
-`[\mathrm{HA}]`). A charged capital in a bracket is a species like any other (`[\mathrm{A}^+]`
+`[\mathrm{NH_3}]`, two or more counted letters `[\mathrm{N}_2\mathrm{O}_5]`) or a delta stands
+before a bracket of a formula (`\Delta[\mathrm{NO}]/\Delta t`), or two or more brackets each hold
+only an upright formula (a run of capitals, or a letter with a count: `k[\mathrm{NO}]^2[\mathrm{O}_2]`,
+`[\mathrm{HI}]^2/([\mathrm{H}_2][\mathrm{I}_2])`), every bracketed upright letter or formula in it
+reads as one (`[\mathrm{N_2}]`, `[\mathrm{HA}]`); `[\mathrm{F}]=[\mathrm{M}][\mathrm{L}]` holds no
+formula and stays brackets. OpenStax's `]^m` (the power on the closing bracket alone) is the
+bracket with its power (`_nest_bracket_powers`). Capitals that spell element symbols as text
+(`<mtext>NO</mtext>`) are said as letters, whatever the row: "N O", never the word "no". A charged capital in a bracket is a species like any other (`[\mathrm{A}^+]`
 beside `[\mathrm{HA}]`), and in a row with no species it is read as written (`x=[\mathrm{A}^+]b`).
 Both shapes of MathML
 are read: the converter's (one `mi` per element symbol, see "MathML shape" below) and
