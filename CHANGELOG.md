@@ -13,8 +13,8 @@
   "not an equation" action runs the same function. A verdict the main model could not confirm
   still asks. ADR 0012.
 - A reading that nothing on the list could hold against the file is no longer accepted on a cheap
-  model's word: an equation whose last reading was the cheap model's, with no text layer, page
-  reading or witness to compare, is read by the main model before it is accepted; when the main
+  model's word: an equation whose only reading is the cheap model's (no page-pass or witness reading
+  agrees with it, the text layer compared or not) is read by the main model before it is accepted; when the main
   model cannot be asked it asks a person (`fallback_not_reread`, equations and pictures). Pictures
   always go to the main model first (tiny ones at low image detail). A "not an equation" box
   becomes words only when what is under it is prose; a display box with no characters or only a

@@ -63,11 +63,12 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
 (`core.triage.REASONS`). The model may still answer that the picture is not an equation (rule 2);
-the main model's verdict then sends the box to the figure step. Because the note asks nobody, a
-reading the cheap model made last and that nothing on the list could test (no text layer to
-compare, no page pass or witness reading) is read by the main model before the tier is decided
-(`_owes_main_reading`), and is accepted only on the main model's reading; when that cannot be
-made the answer stands with the check `fallback_not_reread`, which asks.
+the main model's verdict then sends the box to the figure step. Because the note asks nobody,
+and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
+made (no page pass or witness reading to agree with it) is read by the main model before the
+tier is decided (`_owes_main_reading`), and is accepted only on the main model's reading or
+confirmation; when that cannot be made the answer stands with the check `fallback_not_reread`,
+which asks.
 
 What asks a person is the closed list `core.triage.REASONS`, through `triage.asks_check`: the
 model's own confidence is not on it. A valid reading from the main model that fails no check on
@@ -595,8 +596,7 @@ NO_TEXT_LAYER_CODE = "no_text_layer"
 # check with the cause as its code, so the record says it and no card is made: these were
 # 0.6% of accepted equations when counted, too few and too rarely fixable to ask a person.
 NOT_COMPARED = "equation.not_compared"
-# The check of the reading's letters and digits against the text layer: its being on a fix says a
-# listed check was able to fire (`_owes_main_reading`).
+# The check of the reading's letters and digits against the text layer.
 TEXT_LAYER_CHECK = "equation.text_layer"
 BOLD_LETTER_CAUSE = "bold_letter"
 # Layout found a fraction bar against the equation's region with the bar's other side
@@ -1521,23 +1521,22 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
 def _owes_main_reading(
     candidate: _Candidate, element: Element, agrees_with_page: bool | None, settings: Settings
 ) -> bool:
-    """The cheap model's usable reading is the last one and nothing on the closed list can hold
-    it against anything: the PDF gives no characters to compare (a picture of the equation, no
-    characters, operators only, a font with no mapping), the page pass made no reading of the
-    span to compare, and the page witness has none. Accepted as it stands, it would reach a
-    student read by the cheap model alone, so the main model reads it before the tier is
+    """The cheap model's usable reading is the only reading: the page pass made no reading of
+    the span to compare, and the page witness has none. Accepted as it stands, it would reach a
+    student on the cheap model's word alone, so the main model reads it before the tier is
     decided (`transcribe`) and the reading is accepted only on the main model's reading or
-    confirmation. A reading the text layer was compared with (`equation.text_layer`, passed or
-    failed) or a second reader met is not owed: a check was able to fire."""
+    confirmation. This holds when the text layer was compared with it too: that comparison
+    checks the letters and digits, not the structure (a stray piece, a fraction put as two
+    lines, a script on the wrong symbol pass it). A reading the main model gave or confirmed,
+    or that a second reader (page pass, witness) agrees with, is not owed. Nor is a box that
+    asks whatever a second reading says (half a fraction)."""
     if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
         return False
     if candidate.calls and candidate.calls[-1].model == settings.main_model:
         return False
-    return (
-        agrees_with_page is None
-        and element.witness_latex is None
-        and not any(c.name == TEXT_LAYER_CHECK for c in candidate.checks)
-    )
+    if layout.REASON_HALF_FRACTION in element.reasons:
+        return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
+    return agrees_with_page is None and element.witness_latex is None
 
 
 def _band_only(candidate: _Candidate, settings: Settings) -> bool:

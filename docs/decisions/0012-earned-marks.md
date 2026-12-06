@@ -39,15 +39,16 @@
    line, a block of an image page) keeps its decision.
 5. **Pictures:** a picture that is under the line after the main model stays a required
    decision.
-6. **A cheap reading nothing can test is not delivered unmarked.** An equation whose last
-   reader was the cheap model, with no text layer check able to fire, no second reading to
-   compare and no witness, is read by the main model before its tier is decided; if the main
+6. **A reading only the cheap model made is not delivered unconfirmed.** An equation whose last
+   reader was the cheap model and that has no second reading to agree with it (page pass,
+   witness) is read by the main model before its tier is decided, whether or not the text layer
+   was compared with it (that comparison checks symbols, not structure); if the main
    model cannot be asked, the reading carries `fallback_not_reread` and asks. A figure goes to
    the main model first (nothing on the list holds a description against the file), and a
    description only the fallback model wrote asks for the same reason.
 7. **Unchanged:** `decoration_unproven` (see the result file of the step), the escalation from
-   the cheap model to the main model, `single_reading` (a single reading that a check could
-   test and that passed).
+   the cheap model to the main model, `single_reading` (a cheap reading that a second reader
+   agrees with and that failed no check).
 
 ## Why
 

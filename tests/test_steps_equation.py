@@ -75,7 +75,7 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
 
 
 def test_inline_display_is_kept():
-    client = by_model(cheap=out("x_0", 0.97))
+    client = by_model(cheap=out("x_0", 0.97), main=out("x_0", 0.97))
     fix = run(client, equation_element(display="inline", text="x0"))
     assert fix.status == Status.ACCEPTED
     assert fix.equation is not None and fix.equation.display == "inline"
@@ -171,9 +171,9 @@ def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, mon
 @pytest.mark.parametrize(
     ("display", "text", "asked"),
     [
-        ("inline", "x0", [CHEAP_MODEL]),
-        # no characters to hold the cheap reading against: nothing on the list can test it, so
-        # the main model reads it too before it is accepted
+        # a cheap reading alone is read by the main model before it is accepted, whether the
+        # text layer was compared with it (the comparison checks symbols, not structure) or not
+        ("inline", "x0", [CHEAP_MODEL, MAIN_MODEL]),
         ("inline", None, [CHEAP_MODEL, MAIN_MODEL]),
         ("inline", "\u2192", [CHEAP_MODEL, MAIN_MODEL]),  # an arrow only: nothing to compare
         ("inline", "v = d / t = 12 m / 4 s, which is", [MAIN_MODEL]),  # long: main
@@ -204,15 +204,15 @@ def test_cheap_invalid_latex_escalates_even_when_confident():
     assert all(c.passed for c in fix.checks)  # checks belong to the chosen answer
 
 
-def test_confident_valid_cheap_answer_is_not_escalated():
-    client = by_model(cheap=out("x_0", 0.9), main=out("x_0", 0.99))
+def test_a_cheap_reading_nothing_else_read_is_read_by_the_main_model_before_it_is_accepted():
+    # A confident cheap answer whose letters match the text layer is the only reading: the
+    # comparison checks symbols, not structure, so it is not accepted on the cheap model's word.
+    client = by_model(cheap=out("x_0", 0.99), main=out("x_0", 0.99))
     fix = run(client, equation_element(display="inline", text="x0"))
-    assert models(client) == [CHEAP_MODEL] and fix.status == Status.ACCEPTED
+    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
+    assert fix.status == Status.ACCEPTED and fix.calls[-1].model == MAIN_MODEL
 
-
-def test_a_cheap_reading_nothing_can_test_is_read_by_the_main_model_before_it_is_accepted():
-    # No text layer, no second reading, no witness: no listed check could fire on the cheap
-    # answer, so a mark of "accepted" would rest on its word alone.
+    # Nor one with no text layer at all.
     client = by_model(cheap=out("x_0", 0.99), main=out("x_0", 0.99))
     fix = run(client, equation_element(display="inline"))
     assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
@@ -247,9 +247,9 @@ def test_main_outage_falls_back_to_cheap():
     assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
     assert [c.outcome for c in fix.calls] == ["api_error", "ok"]
     assert [c.is_fallback for c in fix.calls] == [False, True]
-    # A main-model request the cheap model answered says so (an optional note, no decision).
-    assert fix.status == Status.ACCEPTED and fix.review == "optional"
-    assert codes(fix) == {"fallback_answer"}
+    # The cheap model's answer is the only reading and the main model cannot read it: asks.
+    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
+    assert codes(fix) == {"fallback_not_reread"}
 
 
 def test_no_escalation_when_the_fallback_already_was_the_main_model():
@@ -450,7 +450,7 @@ def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_r
     fix = run(client, equation_element(display="inline", text=text_layer))
     assert codes(fix) == {equation_step.ACCENT_CODE}
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
-    assert models(client) == [CHEAP_MODEL]  # the check asks no model for anything
+    assert models(client) == [CHEAP_MODEL, MAIN_MODEL]  # the check itself asks no model
 
 
 @pytest.mark.parametrize(

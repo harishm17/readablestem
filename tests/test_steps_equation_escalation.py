@@ -35,9 +35,12 @@ def by_model(**answers) -> FakeVisionClient:
     return FakeVisionClient(responders={"equation": lambda req: table[req.model]})
 
 
-def run(client, **element):
+def run(client, witness: str | None = None, **element):
     element = {"display": "inline", "text": "x0"} | element
-    return transcribe(equation_element(**element), PNG, client=client, settings=SETTINGS)
+    el = equation_element(**element)
+    if witness is not None:  # a second reader that agrees
+        el = el.model_copy(update={"witness_latex": witness, "witness_status": "match"})
+    return transcribe(el, PNG, client=client, settings=SETTINGS)
 
 
 def models(client: FakeVisionClient) -> list[str]:
@@ -46,8 +49,9 @@ def models(client: FakeVisionClient) -> list[str]:
 
 @pytest.mark.parametrize("confidence", [0.80, 0.82, 0.849])
 def test_a_confidence_in_the_band_with_every_check_passing_is_not_asked_again(confidence):
+    # (a second reader agrees with the cheap answer: alone it would be read by the main model)
     client = by_model(cheap=out("x_0", confidence), main=out("x_0", 0.99))
-    fix = run(client)
+    fix = run(client, witness="x_0")
     assert models(client) == [CHEAP_MODEL]
     assert fix.escalation == "skipped"
     assert [c.model for c in fix.calls] == [CHEAP_MODEL]

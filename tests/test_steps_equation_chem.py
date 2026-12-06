@@ -39,7 +39,7 @@ def codes(fix) -> set[str | None]:
 
 
 def test_a_ce_answer_is_converted_checked_and_spoken():
-    client = by_model(cheap=out(r"\ce{H3O+}"))
+    client = by_model(cheap=out(r"\ce{H3O+}"), main=out(r"\ce{H3O+}"))
     fix = run(client, equation_element(display="inline", text="H3O+"))
     assert fix.status == Status.ACCEPTED
     assert fix.equation is not None
@@ -47,7 +47,7 @@ def test_a_ce_answer_is_converted_checked_and_spoken():
     assert fix.equation.speech == "H 3 O plus"
     assert "<mi>H</mi>" in fix.equation.mathml
     assert 'intent=":chemical-formula"' in fix.equation.mathml
-    assert [r.model for r in client.requests] == [CHEAP_MODEL]
+    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
 
 
 def test_ce_inside_ordinary_latex_is_converted_too():

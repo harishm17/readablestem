@@ -99,9 +99,9 @@ cosmetic one, or a page-pass disagreement) the second reading cannot be made, si
 model has just failed and no new call is made: the code is `fallback_not_reread` and the fix
 is a decision. A figure's answer from the fallback model is a decision for the same reason
 (`fallback_not_reread`): no listed check holds a description against the file. A cheap
-equation reading that no listed check could test (no text-layer check, no page-pass
-comparison, no witness) goes to the main model too before it is accepted
-(`equation_step._owes_main_reading`, 2026-12-05); if that call fails it is the same
+equation reading that is the only reading (no page-pass comparison, no witness, whether or not
+the text layer was compared: that comparison checks symbols, not structure) goes to the main model
+too before it is accepted (`equation_step._owes_main_reading`, 2026-12-05); if that call fails it is the same
 `fallback_not_reread` decision. Measured on the 12 development papers (1,018 equation readings) and
 the 73 recorded corpus uploads: no main-model request was answered by the cheap model, so the
 rule changes no recorded result; it covers a path that production can take during a main-model
@@ -113,7 +113,9 @@ bar, with every check passing (a failed speech note counts as a failed check), k
 cheap answer and is not sent to the main model. It is ACCEPTED with review `optional` and
 the note `equation.single_reading` / `single_reading` (it was read once), so the skip does
 not turn into a decision: the cheap model's confidence comes in steps and 0.80 is its
-usual "fairly sure", so without the acceptance every such answer would wait for a person
+usual "fairly sure", so without the acceptance every such answer would wait for a person. Since
+2026-12-05 the skip applies only when a second reader (the page pass or the witness) agrees with
+the cheap answer: a cheap answer alone is read by the main model before it is accepted
 (the setting that kept the old status rules, NEEDS_REVIEW and required, was removed
 2026-12-05: a single reading is a note).
 Measured on the development set (3 OpenStax sections, 13-16 pages each, Claude, recorded

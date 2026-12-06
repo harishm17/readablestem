@@ -1,8 +1,9 @@
 """Equation step with the page witness's reading (`FEATURE_PAGE_WITNESS`): agreement is a note
-only (no lift, no lower review level, no skipped escalation: P(correct | agree) was 94.8% on the
-D2 oracle, under 97%); a disagreement is a required decision that shows both readings, the one
-nearer the extent's glyphs first; a witness-only element and a differing extent are required
-decisions; with no witness reading nothing changes."""
+only (no lift, no lower review level: P(correct | agree) was 94.8% on the D2 oracle, under 97%;
+it is a second reader, so an answer it agrees with is not read again for want of one); a
+disagreement is a required decision that shows both readings, the one nearer the extent's
+glyphs first; a witness-only element and a differing extent are required decisions; with no
+witness reading nothing changes."""
 
 from __future__ import annotations
 
@@ -59,15 +60,23 @@ def witness_checks(fix) -> dict[str, bool]:
 # --------------------------------------------------------------------------------- agree
 
 
-def test_agreement_lifts_nothing_and_lowers_no_review_level():
-    """The same answers with and without the witness: same status, review, confidence, calls."""
-    for cheap in (out("x = 5", 0.7), out("x = 5", 0.82), out("x = 5", 0.9)):
-        plain = by_model(cheap=cheap, main=out("x = 5", 0.6))
+def test_agreement_lifts_nothing_and_only_stands_in_for_the_main_models_reading():
+    """An agreeing witness is a second reader: the cheap answer is not read again by the main
+    model for want of one (alone it would be), but its confidence is not lifted, and an unsure
+    answer is read again as without a witness."""
+    for cheap in (out("x = 5", 0.82), out("x = 5", 0.9)):
+        alone = by_model(cheap=cheap, main=out("x = 5", 0.6))
         witnessed = by_model(cheap=cheap, main=out("x = 5", 0.6))
-        a = run(plain, element())
+        run(alone, element())
         b = run(witnessed, element(witness="x = 5"))
-        assert (b.status, b.review, b.confidence) == (a.status, a.review, a.confidence)
-        assert models(witnessed) == models(plain) and b.escalation == a.escalation
+        assert models(alone) == [CHEAP_MODEL, MAIN_MODEL] and models(witnessed) == [CHEAP_MODEL]
+        assert b.status is Status.ACCEPTED and b.confidence == cheap["confidence"]
+    unsure = out("x = 5", 0.7)
+    a = run(by_model(cheap=unsure, main=out("x = 5", 0.6)), element())
+    witnessed = by_model(cheap=unsure, main=out("x = 5", 0.6))
+    b = run(witnessed, element(witness="x = 5"))
+    assert models(witnessed) == [CHEAP_MODEL, MAIN_MODEL]
+    assert (b.status, b.review, b.confidence) == (a.status, a.review, a.confidence)
 
 
 # ------------------------------------------------------------------------------ disagree

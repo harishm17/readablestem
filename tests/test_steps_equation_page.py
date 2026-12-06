@@ -115,9 +115,9 @@ def test_a_main_first_reading_the_page_contradicts_has_no_one_left_to_ask():
 
 
 def test_a_page_reading_that_does_not_convert_is_no_reading():
-    client = by_model(cheap=out("x = 5", 0.9))
+    client = by_model(cheap=out("x = 5", 0.9), main=out("x = 5", 0.9))
     fix = run(client, element(page_latex=r"\begin{unknown"))
-    assert fix.status == Status.ACCEPTED and models(client) == [CHEAP_MODEL]
+    assert fix.status == Status.ACCEPTED and models(client) == [CHEAP_MODEL, MAIN_MODEL]
     assert page_checks(fix) == {}
 
 
