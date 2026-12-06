@@ -1999,6 +1999,8 @@ def _layout_switches(settings: Settings) -> dict[str, Any]:
         switches["figure_art"] = True
     if settings.layout_matching_under:
         switches["matching_under"] = True
+    if settings.feature_image_pages:  # not a rule of the page: no paragraph goes on to a read page
+        switches["image_pages"] = True
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2541,11 +2543,7 @@ def _convert(
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
                 ledgers = getattr(doc, "glyphs", None) or {}
-                for e in elements:  # what layout read there is the pass's: it is let go of
-                    if e.page in image_built:
-                        for page, first, stop in e.owned_glyphs:
-                            if page in ledgers:
-                                ledgers[page].drop("image_page", range(first, stop))
+                replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
                         *(e for e in elements if e.page not in image_built),
@@ -2557,6 +2555,22 @@ def _convert(
                     ],
                     key=lambda e: (e.page, e.order),
                 )
+                # What layout read on a page the pass read is the pass's: let go of, but only
+                # the glyphs of those pages (layout does not join a paragraph onto them) and
+                # not what the pass kept of it (`image_page._kept_typed`: a title it passed over).
+                still = {
+                    (page, g)
+                    for e in elements
+                    for page, first, stop in e.owned_glyphs
+                    for g in range(first, stop)
+                }
+                for e in replaced:
+                    for page, first, stop in e.owned_glyphs:
+                        if page in image_built and page in ledgers:
+                            ledgers[page].drop(
+                                "image_page",
+                                (g for g in range(first, stop) if (page, g) not in still),
+                            )
             page_list = list(dict.fromkeys([*doc.pages, *(e.page for e in elements)]))
             # A page the probe could not draw is never opened in this process again: nothing
             # reads its tags, links or images (it has only its note).

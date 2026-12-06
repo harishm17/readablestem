@@ -10,15 +10,14 @@ vector strokes, and made-up text layers.
 from __future__ import annotations
 
 import io
-import random
 from pathlib import Path
 from typing import Any
 
 import pymupdf
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image
 
-from image_page_support import block, math, text
+from image_page_support import block, math, notebook_jpeg, text
 from layout_synth import _append, _strokes
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
@@ -28,26 +27,6 @@ from readablestem.pipeline import layout, page_type, run
 WORDS = "The quick brown fox jumps over the lazy dog while a small cat watches quietly. "
 TITLE = "Chapter 3: Linear maps and their matrices"
 HEADER = "Telegram: https://example.org/notes channel for lecture notes"
-
-
-def notebook_jpeg(seed: int = 1) -> bytes:
-    """A photographed notebook page: paper tone, sixteen lines of pen scribble."""
-    rnd = random.Random(seed)
-    image = Image.new("RGB", (1000, 1400), (235, 232, 222))
-    draw = ImageDraw.Draw(image)
-    for row in range(16):
-        y, x = 120 + row * 75, 90
-        while x < 900:
-            w = rnd.randint(30, 120)
-            draw.line(
-                [(x + i * w / 8, y + rnd.randint(-22, 22)) for i in range(9)],
-                fill=(25, 30, 90),
-                width=5,
-            )
-            x += w + rnd.randint(15, 40)
-    out = io.BytesIO()
-    image.save(out, "JPEG", quality=80)
-    return out.getvalue()
 
 
 def watermark(page: pymupdf.Page, header: bool = True) -> None:

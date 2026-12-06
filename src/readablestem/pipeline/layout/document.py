@@ -140,6 +140,7 @@ def analyze(
     join_panels: bool = False,
     figure_art: bool = False,
     matching_under: bool = False,
+    image_pages: bool = False,
     table_search_limited: bool = True,
     on_page: Callable[[int, int], None] | None = None,
 ) -> Layout:
@@ -193,6 +194,12 @@ def analyze(
     read after them ("The region tree", rule 8, in docs/layout.md). Off, the output is what it
     was before the rule existed.
 
+    `image_pages` (`FEATURE_IMAGE_PAGES`): the image page pass reads the pages kept with their
+    typed text (`page_type.reads_image`) and what it reads replaces what layout read there, so a
+    paragraph does not go on over a page break from or onto one of them (`_join_page_splits`): its
+    words would be said by the element of the page next to it and again by the read page, or go
+    with the replaced elements. Off, such a paragraph is joined, as the pass would not read it.
+
     `table_search_limited` False (`TABLE_SEARCH_UNLIMITED`, evals and replays): the table
     search has no time limit (`tables.DetectorBudget`), and neither have the children that
     try the detector's reading (`access.hunt_failures`), so what it finds never depends on
@@ -231,6 +238,7 @@ def analyze(
                         panels=join_panels,
                         figure_art=figure_art,
                         matching_under=matching_under,
+                        image_pages=image_pages,
                         detector=tables.DetectorBudget(None if table_search_limited else math.inf),
                         detector_sources=unhunted,
                         trace=PageTrace(),
@@ -678,7 +686,11 @@ def _analyze_document(
     _settle_bold_letters(pages)
     _promote_numbered_lines(pages, ctx)
     _mark_run_in_labels(pages, ctx)
-    _join_page_splits(pages, ctx)
+    _join_page_splits(
+        pages,
+        ctx,
+        {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])},
+    )
     block_ids: dict[int, str] = {}
     elements = outline.apply(
         _to_elements(pages, ctx, block_ids, guard, document=document), outline.read(doc), selected

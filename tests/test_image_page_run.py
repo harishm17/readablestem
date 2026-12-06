@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import pymupdf
+import pytest
 
-from image_page_support import block, cell, math, scan_pdf, text
+from image_page_support import block, cell, math, notebook_jpeg, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core import triage
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
@@ -226,6 +227,54 @@ def test_a_page_of_ink_the_guard_stopped_is_read_and_keeps_its_typed_title(monke
     # With the box off no page is read, and nothing says one was.
     off = convert(doc.tobytes(), on=False)
     assert off.image_pages is None and off.image_only_pages == [0]
+
+
+@pytest.mark.parametrize("scan_first", [False, True], ids=["typed_then_scan", "scan_then_typed"])
+def test_a_paragraph_does_not_go_on_over_a_break_onto_a_page_the_pass_reads(scan_first):
+    """A paragraph that went on from a typed page to the typed words over a photographed page
+    was said by the typed page's element and again by the pass's reading of the photograph (or
+    went with the replaced elements). Nothing joins a page the pass reads: each sentence is said
+    once, and every glyph is either held by an element or on the page's record."""
+    ran = "the result was written down at once."
+    stop = "the last row of the notes was only"
+    body = [
+        f"The measurement was repeated with care on day {i} of the long series" for i in range(8)
+    ]
+    out = pymupdf.open()
+
+    def typed(lines: list[str]) -> None:
+        page = out.new_page(width=612, height=792)
+        for i, line in enumerate(lines):
+            page.insert_text((72, 72 + 15 * i), line, fontsize=12)
+
+    def photo(line: str) -> None:
+        page = out.new_page(width=612, height=792)
+        page.insert_image(page.rect, stream=notebook_jpeg())
+        page.insert_text((72, 735), line, fontsize=12)
+
+    if scan_first:
+        photo(stop)
+        typed(["and then the last of the readings was written down by the student", *body])
+    else:
+        typed([*body, "The last reading was written down and so"])
+        photo(ran)
+    read = block("paragraph", runs=[text(stop if scan_first else ran)], y0=100, y1=900)
+    result = convert(out.tobytes(), fake=client({"blocks": [read]}))
+    assert result.image_only_pages == []
+    said = " ".join(e.text or "" for e in result.elements)
+    assert said.count(stop if scan_first else ran) == 1
+    held: set[tuple[int, int]] = set()
+    for e in result.elements:
+        held |= {(p, g) for p, first, end in e.owned_glyphs for g in range(first, end)}
+    for record in result.page_glyphs:
+        left = {
+            (record.page, g)
+            for spans in record.left_out.values()
+            for a, z in spans
+            for g in range(a, z)
+        }
+        assert not held & left
+        assert (held | left) >= {(record.page, g) for g in range(record.glyphs)}
 
 
 # ------------------------------------------------------------- review changes the output
