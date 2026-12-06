@@ -1774,7 +1774,7 @@ def transcribe(
         _lift(first)
     if (
         candidate.output is not None
-        and candidate.output.is_equation  # (a "not an equation" verdict has its own check, in `_fix`)
+        and candidate.output.is_equation  # (a "not an equation" verdict has its own check)
         and first.calls
         and _served(first) != settings.main_model
     ):
