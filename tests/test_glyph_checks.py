@@ -242,18 +242,18 @@ def test_the_request_carries_the_files_characters_only_with_the_setting_on(pdf, 
         assert element.glyphs is not None and not element.glyphs.how  # nothing new is read
 
 
-def test_a_bold_upright_vector_read_as_bold_italic_is_a_decision(pdf):
-    # `v` is Times-Bold on the page
+def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
+    # `v` is Times-Bold on the page; a style is a heuristic about a font, so it is a note
     fix = run(with_glyphs(pdf, span_of(pdf, "v", y=430)), r"\boldsymbol{v}")
     assert "glyph_style_mismatch" in failed_codes(fix)
-    assert fix.review == "required"
+    assert fix.review == "optional"
 
 
-def test_an_upright_d_read_as_italic_is_a_decision_and_the_right_reading_is_not(pdf):
+def test_an_upright_d_read_as_italic_is_a_note_and_the_right_reading_is_not(pdf):
     element = with_glyphs(pdf, span_of(pdf, "d", y=430))
     fix = run(element, "d")
     assert "glyph_style_mismatch" in failed_codes(fix)
-    assert fix.review == "required"
+    assert fix.review == "optional"
     right = run(element, r"\mathrm{d}")
     assert failed_codes(right) == set()
 
@@ -580,7 +580,8 @@ def test_a_formula_drawn_as_outlines_is_checked_against_the_characters_it_draws(
         assert fix.review != "required"
     else:
         assert outcome in codes
-        assert fix.review == "required"
+        # a picture has no text layer to be held against: that is a note, the others ask
+        assert fix.review == ("optional" if outcome == "no_text_layer" else "required")
         assert (outcome == "no_text_layer") == ("no_text_layer" in codes)
 
 

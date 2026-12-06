@@ -196,9 +196,11 @@ def test_a_fallback_answer_the_main_model_would_have_re_read_is_a_decision(monke
     assert {c.code for c in fix.failed_checks} == {"style_cosmetic", "fallback_not_reread"}
 
 
-def test_meaning_level_difference_needs_a_decision(monkeypatch):
+def test_meaning_level_difference_is_a_note(monkeypatch):
+    # A style the PDF's text layer shows differently is a heuristic about a font: it is shown as a
+    # note and asks nobody (core.triage.REASONS, 2026-12-05).
     use_fallback_router(monkeypatch)
     element = equation_element(display="block", text=BOLD_OMEGA)
     fix = transcribe(element, b"png", client=_style_client(r"\omega"), settings=make_settings())
-    assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
+    assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert [c.code for c in fix.failed_checks] == ["style_mismatch"]
