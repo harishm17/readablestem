@@ -146,16 +146,22 @@ OVER_ACCENT: dict[str, str] = {
 }
 
 
-# A name written as an operator token: two or more characters of letters, digits and hyphens that
-# starts with a letter (`Cov`, `det`, `max`, `SHA-256`). `\\operatorname` and the function
-# commands that take limits (`\\det`, `\\max`, `\\Pr`) are written `<mo>`; the normal form writes
-# the name as one `<mi>` (`pipeline/mathml_shape`), and so does the scorers' normaliser
-# (`eval/equations`), so a name compares equal whichever the key has. `mod` and the connectives
-# are operators between two things and stay.
-_NAME_TEXT = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
-_WORD_OPERATORS = frozenset({"mod", "and", "or", "if", "iff"})
+# A name written as an operator token: a run of two or more letters (then letters, digits and
+# hyphens) that starts with letters (`Cov`, `det`, `max`, `SHA-256`). `\operatorname` and the
+# function commands that take limits (`\det`, `\max`, `\Pr`) are written `<mo>`; the normal form
+# writes the name as one `<mi>` (`pipeline/mathml_shape`), and so does the scorers' normaliser
+# (`eval/equations`), so a name compares equal whichever the key has. One letter is never a name
+# (`<mo>d</mo>`, `<mo>T</mo>`, `<mo>x</mo>` between numbers are operators or symbols and keep
+# their token). A word that joins two things stays an operator: what latex2mathml writes as `<mo>`
+# for `\bmod` and LaTeXML for `\bmod`, `\pmod`, `\mathbin{\mathrm{and}}` and
+# `\mathrel{\mathrm{iff}}` (`mod`, `and`, `iff`), and the connectives a reading may write the same
+# way. This is the one list.
+_NAME_TEXT = re.compile(r"[A-Za-z]{2}[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+WORD_OPERATORS = frozenset(
+    {"mod", "and", "or", "xor", "not", "if", "iff", "in", "choose", "otherwise"}
+)
 
 
 def is_name_text(text: str) -> bool:
     """Is the text of an `<mo>` a name (see above)?"""
-    return text not in _WORD_OPERATORS and _NAME_TEXT.fullmatch(text) is not None
+    return text not in WORD_OPERATORS and _NAME_TEXT.fullmatch(text) is not None

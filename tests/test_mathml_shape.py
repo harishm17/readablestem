@@ -141,12 +141,16 @@ def test_mathml_stored_before_the_rules_is_written_in_the_normal_form_on_the_pag
     old = (
         '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>s</mi><mo>⁢</mo><mi>i</mi>'
         '<mo>⁢</mo><mi>n</mi></mrow><mn mathvariant="bold">3</mn><mn>𝟏𝟎</mn>'
-        '<mo mathvariant="bold">⋅</mo><msup><mi>f</mi><mi>′</mi></msup></math>'
+        '<mo mathvariant="bold">⋅</mo><msup><mi>f</mi><mi>′</mi></msup>'
+        "<mo>Cov</mo><mo>T</mo><mo>d</mo><mo>mod</mo><mo>iff</mo></math>"
     )
     page = sanitize_mathml(old, display="inline")
     assert page is not None
     assert "<mi>sin</mi>" in page and "𝟏" not in page and 'mathvariant="bold"' not in page
     assert "<mo>′</mo>" in page
+    # a name of several letters written as an `mo` is an `mi`; one letter and a word that joins
+    # two things (`mod`, `iff`) stay operators
+    assert "<mi>Cov</mi>" in page and "<mo>T</mo><mo>d</mo><mo>mod</mo><mo>iff</mo>" in page
     assert sanitize_mathml(page, display="inline") == page  # writing it again changes nothing
 
 
