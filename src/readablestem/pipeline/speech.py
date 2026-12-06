@@ -102,7 +102,11 @@ MAX_DEPTH = 64
 #    (`eV`, `Hz`, `mol`, `Pa`, `rad`) after a number is read as the unit's words, and a name
 #    applied to an argument (`2\\min(a,b)`, `2\\mathrm{min}\\left(a,b\\right)`; decided on the
 #    MathML as given, `mathml_shape.applies_to_argument`) is never a unit; a sized null
-#    delimiter (`\\Big.`, `\\middle.`) is empty, as `\\left.` is, and says nothing.
+#    delimiter (`\\Big.`, `\\middle.`) is empty, as `\\left.` is, and says nothing; a single
+#    upright letter after a number (`2\\,\\mathrm{h}`), a space between units (`kg\\,m`) and `Pa`,
+#    `eV` after a whole number are units unless the rest of the row is chemistry; a cell the
+#    writer left empty (`data-typed-empty`) is "blank" in any table, book spacing is not said,
+#    and an augmented matrix says its bar.
 SPEECH_VERSION = 5
 
 
@@ -178,8 +182,9 @@ SYMBOLS = {
 }  # fmt: skip
 
 # What each function name is said as: the words of every name in
-# `core.tex_functions.FUNCTION_NAMES` (a name with no word of its own, `arg` and `hom`, is said as
-# its letters). A name missing here fails at import, so the list and the words cannot drift.
+# `core.tex_functions.FUNCTION_NAMES` (`arg` and `hom` have no other word: they are said as the
+# word they are written, "arg" and "hom"). A name missing here fails at import, so the list
+# and the words cannot drift.
 _FUNCTION_WORDS = {
     "sin": "sine", "cos": "cosine", "tan": "tangent", "cot": "cotangent", "sec": "secant",
     "csc": "cosecant", "arcsin": "arc sine", "arccos": "arc cosine",
