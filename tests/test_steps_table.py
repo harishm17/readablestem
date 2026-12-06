@@ -846,6 +846,13 @@ def test_table_file_facts_send_the_printed_words_and_check_every_cell_against_th
         run(by_model(main=free_fall())).calls
     )
     assert [w.text for w in table_step.stored_words(element(local(FREE_FALL)))] == flat
+    # A table too long for the main model is not asked of it: the cheap model's reading asks, and
+    # the check says the table was too long, not that the main model failed.
+    huge = [[str(c) for c in range(60)] for _ in range(80)]
+    client = by_model(cheap=answer(with_header_row(huge)))
+    fix = rebuild(element(local(huge)), png, client=client, settings=on)
+    assert models(fix) == [CHEAP_MODEL] and codes(fix) == {"fallback_not_reread"}
+    assert {c.name for c in fix.failed_checks} == {table_step.TOO_LONG_CHECK}
 
 
 def test_the_output_budget_grows_with_the_table():

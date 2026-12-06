@@ -209,6 +209,9 @@ MATH_NOT_COMPARED = "table.math_not_compared"
 # The cheap model's answer stands for a table the main model did not (or could not) read.
 FALLBACK_CHECK = "table.fallback_reading"
 FALLBACK_CODE = "fallback_not_reread"
+# The same check on a table too long for the main model (`too_long`): the main model was not
+# asked, so the sentence says that and not that it failed.
+TOO_LONG_CHECK = "table.too_long"
 # `grid_problems` codes about the grid itself; the others are about its headers.
 STRUCTURE_PROBLEMS = frozenset({"no_cells", "cell_out_of_bounds", "cells_overlap", "grid_hole"})
 # Placing cells marks each slot it covers; a well-formed grid marks each slot once, so
@@ -1413,6 +1416,11 @@ def rebuild(
         # The cheap model's reading is the only one (the main model failed or was not asked), and
         # nothing on the list can hold structure against the file: it asks.
         candidate.checks.append(
-            Check(name=FALLBACK_CHECK, passed=False, severity="warning", code=FALLBACK_CODE)
+            Check(
+                name=TOO_LONG_CHECK if cheap_alone else FALLBACK_CHECK,
+                passed=False,
+                severity="warning",
+                code=FALLBACK_CODE,
+            )
         )
     return _fix(element, candidate, calls)

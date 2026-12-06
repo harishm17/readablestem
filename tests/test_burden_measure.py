@@ -88,6 +88,8 @@ def test_what_was_not_measured_whole_is_left_out_and_not_judged(tmp_path, capsys
     assert now["uploads"]["answers_missing"] == {"w_scan_slides+image_pages": 3}
     assert now["uploads"]["not_recorded"] == 3  # counted apart, never as a decision
     assert (now["uploads"]["measured"], now["pages"], now["decisions"]) == (1, PAGES, 2)
+    # what was left out is printed with its count, for the person reading the replay
+    assert "w_scan_slides+image_pages (3)" in capsys.readouterr().out
 
     # A record kept before decisions were measured says nothing about them: it is not a
     # document that asks for none.

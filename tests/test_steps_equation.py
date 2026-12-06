@@ -278,6 +278,7 @@ def test_a_fallback_not_an_equation_is_a_decision_the_main_model_did_not_confirm
     assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
     assert fix.status == Status.ABSTAINED and fix.reason == "not_equation"
     assert "not_equation_unconfirmed" in codes(fix)
+    assert "fallback_not_reread" not in codes(fix)  # one cause, one message
 
 
 def test_a_valid_reading_is_delivered_whatever_the_model_says_of_itself():

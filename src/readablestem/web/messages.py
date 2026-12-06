@@ -352,6 +352,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("table.fallback_reading", "fallback_not_reread"): "The main model could not read this "
     "table, so the smaller model did, and nothing else read it again: compare it with the image, "
     "cell by cell.",
+    ("table.too_long", "fallback_not_reread"): "This table is too long for the main model to read "
+    "whole, so the smaller model read it and nothing else read it again: compare it with the "
+    "image, cell by cell.",
     ("table.kind", "written_as_text"): "The model judged that this is not a table of data, so "
     "students get its text in reading order; if it is one, use the grid read from the PDF.",
     ("table.kind", "numbers_not_a_table"): "The model judged that this is not a table of data, "

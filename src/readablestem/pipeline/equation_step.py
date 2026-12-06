@@ -1772,7 +1772,12 @@ def transcribe(
     first_agrees = _agrees(first, page)
     if first_agrees and settings.page_math_agreement_lift:
         _lift(first)
-    if candidate.output is not None and first.calls and _served(first) != settings.main_model:
+    if (
+        candidate.output is not None
+        and candidate.output.is_equation  # (a "not an equation" verdict has its own check, in `_fix`)
+        and first.calls
+        and _served(first) != settings.main_model
+    ):
         # The main model was asked and the router's fallback answered. The main model has just
         # failed, so the answer cannot be read again by it: when it is owed that reading
         # (`_owes_main_reading`: nothing else read it, or it is unsure or fails a check) a
