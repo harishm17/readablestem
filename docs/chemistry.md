@@ -166,23 +166,31 @@ and a long arrow is an operator and not an identifier.
 `MATHML_ALTTEXT` is on. One predicate, `speech_chem.is_species`, decides whether a token is a
 species by itself, and every chemistry reading asks only it: the state symbols, the reaction
 arrow, "the concentration of" and the chemistry-row test (`is_chem_row`). **Yes:** a formula with
-a count (`H_2O`, `CO_2`), two or more element symbols that spell elements all the way through
-(`NaCl`, `NaHCO_3`), a nuclide (its mass number and atomic number, or its mass number before a
-plain element symbol; `{}^2\mathrm{B}_2` is not one), any charged species (`H^+`, `Cl^-`,
-`SO_4^{2-}`), a letter with a count of two or more beside another species, and anything after
-`(aq)`. A count may be text, as a book writes `NO_2`. **No:** one upright
-capital or lowercase letter however often it repeats and whatever stands beside it (a state
-symbol, an arrow, a bracket, a number), one element symbol (`Na`, `Re`), and a letter with a
-plain script (`\mathrm{C}_1`, `\mathrm{x}^-`), because each is the same token as a variable, a
-constant or a name. A row is chemistry only when it holds at least one such species, so a
-variable that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
-`T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow". A bracket around lone capitals
-(`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled is safe, a wrong
-"concentration of" is not. "The concentration of" is decided once per expression: when any bracket
-holds a species (`[\mathrm{H}^+]`, `[\mathrm{H_3O^+}]`, `[\mathrm{NH_3}]`) every bracketed upright
-letter or formula in it reads as one (`[\mathrm{N_2}]`, `[\mathrm{HA}]`). One more thing is a species
-inside a bracket and nowhere else: a charge on an upright capital (`[\mathrm{A}^-]`, the generic ion
-of the Henderson-Hasselbalch fraction); outside a bracket `\mathrm{A}^-` reads as written. Both shapes of MathML
+a count of two or more (`H_2O`, `CO_2`), two or more element symbols that spell elements with a
+lowercase letter in them (`NaCl`, `HCl`), a nuclide (its mass number and atomic number, or its
+mass number before a plain element symbol; `{}^2\mathrm{B}_2` is not one), any charged species
+(`H^+`, `Cl^-`, `SO_4^{2-}`), a letter with a count of two or more beside an element symbol, no
+space between (`H_2O`), and anything after `(aq)`. A count may be text, as a book writes `NO_2`.
+**Only with evidence beside it:** a run of single capitals (`NO`, `HI`, `CO`, and `NP`, `PV`,
+`CPU`, `NPV`, which are as often an acronym or a product): a species with a coefficient, a count
+or a state of its own (`2NO`, `NO_2`, `NO(g)` in a reaction), or beside a species that needs
+nothing beside it (`CO + NO_2`, `2NO + O_2`). **No:** one upright capital or lowercase letter
+however often it repeats and whatever stands beside it (a state symbol, an arrow, a bracket, a
+number), one element symbol (`Na`, `Re`), a letter with a plain script or a subscript of 1
+(`\mathrm{C}_1`, `\mathrm{Fr}_1`, `\mathrm{Re}_2`, `\mathrm{x}^-`), and a count that an author's
+space cuts off (`\mathrm{V}\,\mathrm{I}_2`, `P_2=\mathrm{V}_2\mathrm{I}_2`), because each is the same
+token as a variable, a constant or a name. `\implies` and `\Longrightarrow` are logic and never a
+reaction arrow. A row is chemistry only when it holds at least one such species, so a variable
+that is set upright is not "H", `\mathrm{V}(s)=\mathrm{I}(s)` is not "solid" and
+`T:\mathrm{V}\rightarrow\mathrm{W}` is "right arrow"; a state word belongs to the species it
+follows (`\mathrm{NO}(s)=\mathrm{Y}(s)` reads "Y open parenthesis s close parenthesis"). A bracket
+around lone capitals (`[\mathrm{M}]`, `[\mathrm{A}][\mathrm{B}]/[\mathrm{C}]`) is a bracket: spelled
+is safe, a wrong "concentration of" is not. "The concentration of" is decided once per
+expression: when any bracket holds a species (`[\mathrm{H}^+]`, `[\mathrm{H_3O^+}]`,
+`[\mathrm{NH_3}]`) every bracketed upright letter or formula in it reads as one (`[\mathrm{N_2}]`,
+`[\mathrm{HA}]`). A charged capital in a bracket is a species like any other (`[\mathrm{A}^+]`
+beside `[\mathrm{HA}]`), and in a row with no species it is read as written (`x=[\mathrm{A}^+]b`).
+Both shapes of MathML
 are read: the converter's (one `mi` per element symbol, see "MathML shape" below) and
 OpenStax's (`mtext` for `HSO` or `2e`, an empty-based charge). A state is read as `(` `aq` `)` or as
 one `mtext (aq)`, a nuclide as `mmultiscripts` or as an empty base with its numbers.

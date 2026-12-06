@@ -17,6 +17,17 @@
   another table is a system, a matrix of plain values, or read as written ("brace, row 1: ...").
   `SPEECH_VERSION` stays 5.
 
+- Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
+  `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
+  single capitals (`NP`, `PV`, `ON`, `CPU`) is a species only with a coefficient, a count or a
+  state of its own, or beside a species that needs nothing beside it (`CO + NO_2`). A
+  two-letter symbol with a subscript (`\mathrm{Fr}_1`) keeps "sub" outside a chemistry row; the
+  counted-pair rule respects an author's space; a state word belongs to the species it
+  follows; `mark_concentrations` asks only `is_species`. Deleted: `_charged_capital`, the lone
+  charged capital as separate bracket evidence, `_letter_run`, `_spells_elements`. A bare
+  `[NO]` or `[CO]` with nothing else in the expression is now a bracket, and `[NO]` in a rate
+  law reads as a concentration only beside a species that is one by itself.
+
 - The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
   `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is
   reverted: it could not tell a name from a product (`\mathbf{LUx}` became "bold LUx",

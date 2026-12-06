@@ -130,10 +130,11 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "the fraction the concentration of C o 2 plus over the concentration of F e 2 plus"
             " end fraction",
         ),
-        # a bracket around one mtext species
+        # a bracket around one mtext species with its count as a number
         (
-            "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>2</mn></msup>",
-            "k the concentration of N O squared",
+            "<mi>k</mi><msup><mrow><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
+            "<mn>2</mn></msup>",
+            "k the concentration of N O 2 squared",
         ),
         # an ion saved by an earlier version: the charge on the lowercase letter of the symbol
         (
@@ -154,13 +155,12 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mtext>2</mtext></msub><mo>(</mo><mi>g</mi><mo>)</mo>",
             "reacts to form N O 2 gas",
         ),
-        # a bracket of one letter with a count, as text, beside a bracket of a formula
+        # a bracket of a bare mtext formula, beside a bracket of a formula with a count
         (
-            "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>1</mn></msup>"
-            "<msup><mrow><mo>[</mo><msub><mtext>O</mtext><mn>3</mn></msub><mo>]</mo></mrow>"
+            "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>2</mn></msup>"
+            "<msup><mrow><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
             "<mn>1</mn></msup>",
-            "the concentration of N O to the power 1 end power the concentration of O 3"
-            " to the power 1",
+            "the concentration of N O squared the concentration of N O 2 to the power 1",
         ),
         # a nuclide, its symbol italic as a stored page has it, then the arrow
         (
@@ -196,6 +196,11 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         (r"2^{3+}", "2 to the power 3 plus"),
         (r"5\ \mathrm{m/s}", "5 meters per second"),
         (r"a \to b", "a right arrow b"),
+        # an implication is logic, not a reaction, and a subscript of 1 is no count
+        (
+            r"\mathrm{Fr}_1>1\implies\text{supercritical}",
+            "F r sub 1 greater than 1 implies supercritical",
+        ),
         # an author's space ends a formula: the letter before it is not part of `HCl`
         (r"0.1\,\mathrm{M}\ \mathrm{HCl}", "0.1 cap M H C l"),
         # a mass number before a letter with a script is no nuclide, a count no formula
