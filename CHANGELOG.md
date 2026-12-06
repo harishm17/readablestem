@@ -26,10 +26,40 @@
   letters (`\operatorname*{arg\,max}` was spoken "times a r g maximum"); `pipeline/operator_names`
   now marks each name before the conversion and puts it back after it, outside the library.
   `check_mathml` fails an empty token (`empty_token`), and `check_latex` accepts
-  `\operatorname*`. The normal form turns a name found as `<mo>` into `<mi>`, and
-  `eval/equations.normalize` does the same, so a one-token name scores equal against gold whether
-  the gold has `<mi>Cov</mi>` or `<mo>Cov</mo>`. `\operatorname{Pr}` is two upright letters, not the
-  probability: the speech says "probability" only from `\Pr`.
+  `\operatorname*`. The normal form turns a name of two letters or more found as `<mo>` into
+  `<mi>`, and `eval/equations.normalize` does the same (`core.mathchars.is_name_text`), so a
+  one-token name scores equal against gold whether the gold has `<mi>Cov</mi>` or
+  `<mo>Cov</mo>`. A single letter (`<mo>T</mo>` in `A^T`) and the words that join two things
+  (`mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`, `otherwise`: one list,
+  `core.mathchars.WORD_OPERATORS`) stay operators. Speech of every stored and converted `<mo>`
+  was compared with the speech of 21f6067d: no reading differs, so `SPEECH_VERSION` stays 4.
+- `Pr` is one name like the others: `\Pr`, `\operatorname{Pr}` and `\mathrm{Pr}` are
+  `<mi>Pr</mi>`, read "probability"; an italic `Pr` stays two letters (the Prandtl number). The
+  special cases for `Pr` (`PLAIN_NAMES`, the `Pr` exception in `_join_function_names`) are
+  deleted, and the prompts no longer list `\Pr` among TeX's function commands.
+- `check_mathml`: an empty `<mo>`, `<mi>` or `<mn>` is `empty_token`, but not a null delimiter
+  (`\left.`, `\right.`: an `mo` with `fence` or `stretchy`), the empty base of a script
+  (`{}^{14}C`, `x'`) or a token of no-break spaces (MathML collapses only ASCII whitespace).
+  Before this, the null delimiter failed the check: 31 of the stored and gold LaTeX converted
+  to one; after it, none (the 13 empty `<mi>` cells that remain in the stored MathML of the
+  authored matrices and Word-equation gold are `mtd` cells that never reach `check_mathml`).
+- The name pass (`pipeline/operator_names`) reads a command only where latex2mathml does:
+  `\operatorname` after an even run of backslashes, not inside `\text`-like arguments, `\verb` or
+  a comment; the name goes back only into the token the library wrote for `\operatorname`; and a
+  name that does not come back exactly once, or a placeholder left in the output, raises
+  `LatexConversionError`. The same even-run rule is applied to the `\mathbf` letter and
+  `\operatorname` function-name rewrites in `validate`.
+- The identity of a stored fix (`pipeline.run.code_identity`) covers the `eval/` modules that
+  conversion and speech import (`_CONVERSION_MODULES`: `equations`, `equations_symbols`,
+  `equations_v2`, `ted`); the other scorers are not in it. The scorers' converter
+  (`eval.equations.latex_to_mathml`) stays what it was: it differs from the product's on 297 of
+  2,111 stored and gold LaTeX, and the authored development gold is stored in its form under the
+  release's seal (`docs/steps.md`, "The scorers' converter is not this function").
+- `eval/equations_printed.exact_printed` reads a name the answer marks as the product does
+  (`operator_names.name_of`): `\operatorname*{arg\,max}` against `\mathrm{argmax}`,
+  `SHA-256`, a font inside the mark. The equation checks name the case: a name of several
+  letters is `\operatorname{Cov}` or `\text{Cov}`; plain `Cov` or `\mathrm{Cov}` is a name
+  written as separate letters; `\text` against `\mathrm` on a plain word is ignored.
 - The glyph style check (`compare_letter_styles`, on in production) accepts a name the reading
   marks (`\operatorname`, `\sin`) over upright or bold glyphs; an italic run read as a name still
   fails it. `eval/equations_printed.exact_printed` does the same, and the compare page words it
@@ -39,7 +69,10 @@
   conversion stores changes (one `<mi>` for a name), so the raise is owed with the wave's at
   merge. No reading was re-recorded and no eval report re-made: both are owed
   (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
-  `scripts/eval_guard.py` does not watch prompt text written inline in `.py` files.
+- `scripts/eval_guard.py` now also watches `pipeline/validate.py` and
+  `pipeline/text_layer_compare.py` (every function and constant is an acceptance rule), any
+  pipeline module that makes a `Check`, and prompt text held in a `models/*.py` string constant
+  (`verifier.EQUATION_INSTRUCTIONS`), by its text; `docs/eval.md`, "Eval guard".
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 

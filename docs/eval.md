@@ -1249,7 +1249,19 @@ deciding functions are the rules, and so is a `config.py` setting with `accept` 
 They are compared by parsed value (`ast`; a function without its docstring), so a comment, a
 docstring or `0.80` written `0.8` is no change, and a constant in a module that decides
 nothing (`layout/`) is not a rule. A module is found by what it does, so a new step that
-sets a status is covered without a list to update.
+sets a status or makes a `Check` (what is flagged) is covered without a list to update.
+
+Two modules decide what is flagged without either and are named in the script
+(`WATCHED_MODULES`): `pipeline/validate.py`, which checks a converted reading, and
+`pipeline/text_layer_compare.py`, which compares a reading with the page's text layer. In them
+every function and every constant, private ones included, is a rule.
+
+A prompt held in Python is a prompt too. A string constant of 100 characters or more in a
+module of `src/readablestem/models/` (`verifier.EQUATION_INSTRUCTIONS`, `FIGURE_OK`) is
+instruction text a model is sent. It is compared by its text (a re-wrapped line is no change),
+and a change needs the reports of its task: `EQUATION*` the equations report, `FIGURE*` the
+figures report, any other the document report. A prompt built inside a function is not seen;
+keep prompt text in a constant or a `.md` file.
 
 Opt-out, for a change that does not alter what a model is asked, which model answers or what
 is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request, or put a

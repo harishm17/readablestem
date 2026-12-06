@@ -63,8 +63,9 @@ LaTeXML source MathML at ingest:
 
 - A function name is one identifier, `<mi>`: `sin`, `cos`, `max`, `det`, `gcd` and `lim` are one
   `mi`, never `s` `⁢` `i` `⁢` `n`, which a reader spells; the limits of `\max_x` and `\lim_{x\to 0}`
-  stay a script on that `mi`. An italic run such as `Pr` stays letters (the Prandtl number is not the
-  probability), and only `\Pr` is read "probability".
+  stay a script on that `mi`. `Pr` is one name like the others: `\Pr`, `\operatorname{Pr}` and
+  `\mathrm{Pr}` are `<mi>Pr</mi>` and are read "probability". An italic run `Pr` stays two letters
+  (the Prandtl number is not the probability).
 - A name that is not a standard function is marked by the reading, not guessed by the
   converter: the reading prompts (`models/prompts/`, each prompt that asks for LaTeX) tell the
   model to write an upright, bold or sans-serif name as `\operatorname{...}` and a word, label or
@@ -74,13 +75,28 @@ LaTeXML source MathML at ingest:
   and inner fonts in the argument are dropped, hyphens and digits stay (`SHA-256`,
   `NFA-to-GNFA`), and the weight is not kept (`pipeline/operator_names`, written around
   latex2mathml, whose own tokenizer takes letters only and wrote an empty `mo` for the rest).
-- An argument that is not a name (`\operatorname{log_2}`) is set as upright maths, and an empty
-  `mo`, `mi` or `mn` is a failed check (`mathml.structure`, `empty_token`).
-- A name that the converter finds as `<mo>` (LaTeXML or a stored page) is written as `<mi>` too, so
-  the speech, the comparison with a gold MathML and the scorers see one form; `\mathrm{Cov}` and
-  `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether they are a name.
-- `\operatorname{Pr}` is the two upright letters, not the probability function: the speech says
-  "probability" only from `\Pr`.
+- The pass reads a command only where latex2mathml does: `\operatorname` after an even run of
+  backslashes (`\\operatorname{rank}` is a line break and letters, as in TeX); nothing inside the
+  arguments the library takes as text (`\text`, `\textrm`, `\mbox`, `\hbox`, `\tag`, ...), inside
+  `\verb` or in a comment; and a name is put back only into the `<mo>` the library wrote for
+  `\operatorname`. If a marked name does not come back exactly once, or the placeholder
+  (`qzxjkvwq` and the number of the name in letters, a run of consonants no reading writes by
+  chance) is left anywhere in the output, the writer raises `LatexConversionError` instead of
+  showing it.
+- An argument that is not a name (`\operatorname{log_2}`) is set as upright maths. An empty
+  `mo`, `mi` or `mn` is a failed check (`mathml.structure`, `empty_token`), except what is
+  empty on purpose: a null delimiter (`\left.` and `\right.`, an `mo` with `fence` or `stretchy`),
+  the empty base of a script (`{}^{14}C`, `x'`), and a token that is only no-break spaces.
+- A name of two letters or more that the converter finds as `<mo>` (LaTeXML or a stored page) is
+  written as `<mi>` too, so the speech, the comparison with a gold MathML and the scorers see
+  one form (`core.mathchars.is_name_text`). A single letter stays an operator (`<mo>T</mo>` in
+  `A^T`, `<mo>d</mo>` in a differential), and so do the words that join two things
+  (`WORD_OPERATORS`: `mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`,
+  `otherwise`), which are one list for the normal form, the scorers and the speech.
+  `\mathrm{Cov}` and `\mathbf{LUx}` stay one `mi` per letter, because TeX does not say whether
+  they are a name; the equation checks name that case (`check_equation.md`, `verifier.py`): the
+  same name written as plain letters or in `\mathrm` is a name written as separate letters, and
+  `\text` against `\mathrm` on a plain word is ignored.
 - Digits are never styled: no `𝟏𝟎` and no `mathvariant="bold"` on `mn` (the double-struck digit
   symbol stays).
 - A converter attribute that no engine or MathML Core uses is dropped (`mathvariant` on `mo`).

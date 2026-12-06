@@ -1090,6 +1090,32 @@ The output is therefore safe to insert into HTML even for a caller that skips
 content-free message (the converter's own message, which quotes the input, is dropped).
 Inputs so deeply nested that the converter recurses too far fail the same way.
 
+**Names.** Before step 2, `pipeline/operator_names.mark_names` cuts each `\operatorname`
+argument that spells a name out of the LaTeX and puts letters latex2mathml's tokenizer accepts in
+its place; after step 4 `restore_names` writes the name into that token. It reads a command
+where the library does: `\operatorname` only after an even run of backslashes, nothing inside a
+text argument (`\text`, `\textrm`, `\mbox`, `\hbox`, `\tag`, ...), `\verb` or a comment, and a
+name goes back only into the `<mo>` the library wrote for the command. The placeholder is
+`qzxjkvwq` and the name's number in letters. A marked name that does not come back exactly once,
+or a placeholder left anywhere in the output, raises `LatexConversionError`. The same even-run
+rule applies to the rewrites of `\mathbf` letters and of `\operatorname` function names
+(`_BOLD_LETTER`, `_OPERATOR_NAMES`).
+
+**The scorers' converter is not this function.** `eval.equations.latex_to_mathml`, which the
+scorers use for a prediction in LaTeX, runs the name pass and the library and nothing else: it
+has no alignment rewrite, no bold-letter rewrite, no shape fixes and no normal form (the
+scorers normalise afterwards, `eval.equations.normalize`). It is not harmless: on the LaTeX of
+the stored equations and the authored development gold, 1,814 of 2,111 convert to the same
+normalised MathML by both and 297 do not (96 of the 108 chemistry items among them; by feature,
+113 of 216 that set a word in `\mathrm` or `\text`, 14 of 112 with bold, 15 of 109 with aligned
+rows or arrays; measured 2026-12-05). It
+stays as it is because the authored gold stores its MathML as this function makes it
+(`tests/test_devset_authored.py`), under the release's manifest and seal; making the scorers
+use the product's converter means regenerating that gold and its seal, which is the owner's
+decision. The identity of a stored fix does cover the `eval/` modules that conversion and
+speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbols`,
+`equations_v2`, `ted`), and not the scorers beside them.
+
 ### `check_mathml(mathml)`
 
 | Check name | Code | Fails when |
@@ -1102,6 +1128,7 @@ Inputs so deeply nested that the converter recurses too far fail the same way.
 | `mathml.token_content` | `markup_in_token` | an element inside `mi`, `mn`, `mo`, `mtext` or `ms` (other than `malignmark`); browsers parse children of `<mtext>` as HTML |
 | `mathml.depth` | `too_deep` | nesting deeper than 64 (measured without recursion) |
 | `mathml.structure` | `bad_arity` | `mfrac`, `mroot`, `msub`, `msup`, `munder`, `mover` without 2 children, or `msubsup`, `munderover` without 3 (latex2mathml turns `\frac{a}` into a one-child `mfrac`) |
+| `mathml.structure` | `empty_token` | an `mi`, `mn` or `mo` with no text (a name the converter dropped; it takes precedence over `empty_argument`). Not empty on purpose: a null delimiter (`\left.`, `\right.`: an `mo` with `fence` or `stretchy` true), the base of a script (`{}^{14}C`, `x'`), and a token that is only no-break spaces (MathML collapses ASCII whitespace only) |
 | `mathml.structure` | `empty_argument` | a fraction, root or script with an empty part (`\frac{}{2}`, `\sqrt{}`, `x^{}`, an empty base): the part of the equation that was read is missing, and a reading of the rest would say a different equation |
 | `mathml.converted` | `unconverted_command` | LaTeX left in a token (`<mi>\foo</mi>`, `<mtext>\textbf{x</mtext>`, `<mtext>a\,b</mtext>`: a backslash followed by a command name or any non-alphanumeric character), any `merror`, or a stray alignment `&` in an `mi` |
 

@@ -36,10 +36,13 @@ way. It is idempotent and changes no stored record.
 
 1. A function name is one identifier. A run of single letters that spells a name the speech
    knows (`sin`, `log`, `lim`, `max`) is the same token `\\sin` or `\\max` writes, always an
-   `<mi>`; a name written as an `<mo>` (`\\operatorname`, `\\det`) becomes `<mi>` too. An
-   upright run (`\\mathrm{sin}`) always;
+   `<mi>`; a name of two letters or more written as an `<mo>` (`\\operatorname`, `\\det`)
+   becomes `<mi>` too (one letter, and the words that join two things, `mod`, `and`, `iff`,
+   stay operators: `core.mathchars.WORD_OPERATORS`). An upright run (`\\mathrm{sin}`) always;
    an italic run (`sin x` typed in maths) only for a lower-case name of three letters or
    more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
+   `Pr` is a name like the others: `\\Pr`, `\\operatorname{Pr}` and `\\mathrm{Pr}` are one
+   `<mi>Pr</mi>`, read "probability".
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
