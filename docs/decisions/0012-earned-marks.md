@@ -42,19 +42,23 @@
    than the course says. That is held against something the file's owner said.
 4. **"Not an equation".** Only the main model's verdict counts. The main model reads every
    box first, so a cheap verdict exists only when the main model could not be asked: it gets the
-   check `not_equation_unconfirmed`, which asks. The verdict is the trigger, and the page then decides the route
-   (`not_equation.is_prose`, stated once in that module): letter shape cannot tell `I am a TA` from
-   `AB AC BC`, so layout records whether drawing ink lies in or against the box
-   (`Element.ink_near`: a drawn shape or line, or a figure's box, within one text height of the
-   box: its own height, 30 pt at most. Not drawings: a fill that holds the box with room to spare,
-   and a line that runs along the box, such as a header or table rule, an underline or a margin
-   bar). Where it is unclear the box is the drawing's. A box with no ink near it, and typed characters that are not mostly symbols and have
-   letters, becomes text, through `pipeline/not_equation.to_text`, the one function the reviewer
-   action also calls. A display box with drawing ink at it (a drawing's labels), with no
-   characters, or with characters that are mostly symbols, without letters, or a scatter of short
-   merged lines, goes to the figure step, described by the main model with its characters in
-   reach. Neither is a decision. A box that can be neither (a table's cell, a box inside a line
-   with no prose, a mark gone from its line, a block of an image page) keeps its decision.
+   check `not_equation_unconfirmed`, which asks. The verdict is the trigger, and the page then
+   decides the route (`not_equation.is_prose`, stated once in that module): letter shape cannot
+   tell `I am a TA` from `AB AC BC`, so layout records whether drawing ink lies in or against the
+   box (`Element.ink_near`: a drawn shape or line, or a figure's box, within one text height of
+   the box: the line height of its characters, their font size, 30 pt at most. Not drawings: a
+   fill that holds the box with room on every side, whatever its size; a line over the box
+   along its own direction, such as a header or table rule, an underline or a margin bar; a
+   line that is the box's own edge and much longer than it. A short stroke beside the box, or a
+   side of a figure drawn as lines, is a drawing). Where it is unclear the box is the drawing's.
+   A box with no ink near it that is not two or more single characters set apart (`A B C D E`),
+   whose typed characters have letters and are not mostly symbols, becomes text, through
+   `pipeline/not_equation.to_text`, the one function the reviewer action also calls. A display
+   box with drawing ink at it (a drawing's labels), with no characters, with characters that
+   are mostly symbols or have no letters, with two or more single characters, or a scatter of
+   short merged lines, goes to the figure step, described by the main model with its characters
+   in reach. Neither is a decision. A box that can be neither (a table's cell, a box inside a
+   line with no prose, a mark gone from its line, a block of an image page) keeps its decision.
 5. **Pictures:** a picture that is under the line after the main model stays a required
    decision.
 6. **The main model reads first, everywhere; a reading only the cheap model made asks.**

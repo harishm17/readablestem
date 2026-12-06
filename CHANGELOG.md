@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Review 103 fixes. A box's reach to a drawing is one text height of its characters (their font
+  size, 30 pt at most): a one-line label reaches a picture 10 pt off, and a merged box no longer
+  reaches 26 pt. A line is the box's own only when it lies over the box or is its own long edge;
+  a short stroke beside it is a drawing. A fill that holds the box with room on every side is a
+  background whatever its size (`INK_BACKGROUND_AREA` is deleted). The conversion child sends
+  the pairs the closed list does not hold to its parent, which logs them under the job; the
+  review and re-read paths bind the job id too.
 - Review 101 fixes. A reading's model is the one that answered its own request: an image page
   read by the cheap model stays so after a main-model recovery, a recovered block carries its
   own reader, and a witness formula carries the model of its window (the model of a mixed list

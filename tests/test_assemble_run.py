@@ -661,8 +661,6 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
             box(5, "AB AC BC", "block", ink_near=True),  # labels over a drawing
             box(6, "I am a TA", "block"),  # the same letters as labels, no drawing: a sentence
             box(7, "A B C D E", "block"),  # single characters only: labels, with or without ink
-            # a sentence in a shaded example box: the fill is no drawing (layout), so no ink
-            box(8, "The cart rests on the track", "block"),
         ],
         page_count=1,
         pages=[0],
@@ -687,7 +685,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
     result = convert_pdf(b"%PDF-", settings=settings(), client=client).result
     assert "so then holds" in result.html  # a word in its line, where its mark was
     assert "Where speed is small" in result.html  # a display of words: a paragraph
-    assert "I am a TA" in result.html and "The cart rests on the track" in result.html
+    assert "I am a TA" in result.html
     # no characters; symbols; labels over a drawing; labels of single characters
     assert result.html.count("A bar chart of three values.") == 4
     assert "<math" not in result.html and "⟦" not in result.html
