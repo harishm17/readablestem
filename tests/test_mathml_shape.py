@@ -104,13 +104,40 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
     for latex in (r"2\min(a,b)", r"2\operatorname{min}(a,b)", r"x = 2\min\{a,b\}"):
         assert "minimum" in speech(latex) and "minutes" not in speech(latex), latex
         assert "\u2061" in convert(latex)  # the function application, where the argument starts
-    # an upright name from TeX's list is one too, when its argument opens right after it
-    assert "minimum" in speech(r"2\mathrm{min}(a,b)") and "\u2061" in convert(r"2\mathrm{min}(a,b)")
+    # an upright or italic name from TeX's list is one too, when a group opens after it: a
+    # bracket, a `\left` group, a bar, whichever way the markup writes it
+    for latex in (
+        r"2\mathrm{min}(a,b)",
+        r"2\mathit{min}(a,b)",
+        r"2\mathrm{min}\left(a,b\right)",
+        r"2\mathrm{min}\left\{a,b\right\}",
+        r"2\min\left(a,b\right)",
+        r"2\min|x|",
+        r"2\mathrm{min}|x|",
+        r"2\mathrm{min}\|x\|",
+        r"2\mathrm{min}^2(x)",
+    ):
+        assert "minute" not in speech(latex), latex
+    assert "\u2061" in convert(r"2\mathrm{min}(a,b)")
     assert speech(r"5\,\mathrm{min}") == speech(r"5\,\text{min}") == "5 minutes"
-    assert speech(r"5\,\mathrm{min}\,(\text{approx})").startswith("5 minutes")
+    # the decision is made on the MathML as given: MathML with no function application (stored
+    # before the normal form wrote one, a table's, a book's) reads as the page does
+    wrap = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow>{}</mrow></math>'
+    group = "<mo>(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo>)</mo>"
+    for name in ("<mo>min</mo>", "<mrow><mo>min</mo></mrow>", "<mi>min</mi>"):
+        said = mathml_to_speech(wrap.format(f"<mn>2</mn>{name}{group}"))
+        assert said.startswith("2 minimum") and "minutes" not in said, name
+    left = f"<mrow>{group}</mrow>"
+    assert mathml_to_speech(wrap.format(f"<mn>2</mn><mi>min</mi>{left}")).startswith("2 minimum")
+    assert mathml_to_speech(wrap.format("<mn>5</mn><mi>min</mi>")) == "5 minutes"
     # a coefficient before a function that is also an element (Pr) is not a chemistry coefficient
     assert "," not in speech(r"2\Pr_x f") and "," not in speech(r"2\max_x f")
     assert speech(r"3\,\mathrm{mol}") == "3 moles"
+    # a name inside a chemical formula is an element symbol, never a function
+    for formula in (r"Pr(s) + O2(g) -> Pr2O3(s)", r"Pr2O3(s)"):
+        assert "probability" not in mathml_to_speech(convert(ce_to_latex(formula)))
+    assert "probability" not in speech(r"\mathrm{Pr}(s)")
+    assert speech(r"\Pr(A)").startswith("probability")
 
 
 @pytest.mark.parametrize(

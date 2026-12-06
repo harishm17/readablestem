@@ -47,10 +47,11 @@ way. It is idempotent and changes no stored record.
    more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
    `Pr` is a name like the others: `\\Pr`, `\\operatorname{Pr}` and `\\mathrm{Pr}` are one
    `<mi>Pr</mi>`, read "probability". A name applied to an argument gets the function
-   application U+2061 after it (`_mark_function_names`): one the markup made an operator
-   (`\\min`) before any argument, one written as upright letters (`\\mathrm{min}`) only when its
-   opening bracket follows it directly (`2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays
-   minutes.
+   application U+2061 after it (`mark_function_names`, decided by `applies_to_argument`, which
+   the speech asks again of the MathML it is given): one the markup made an operator (`\\min`)
+   before any argument, one written as letters (`\\mathrm{min}`, `\\mathit{min}`) only when a
+   group opens after it (a bracket, a `\\left(` group, a bar: `2\\mathrm{min}(a,b)`), so
+   `5\\,\\mathrm{min}` stays minutes. A chemical formula (`intent`) has none.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
@@ -76,6 +77,7 @@ from readablestem.core.mathchars import (
     is_name_text,
     styled_char,
 )
+from readablestem.core.mathml_intent import ALLOWED_INTENTS
 from readablestem.core.tex_functions import FUNCTION_NAMES
 
 RING = "∘"
@@ -315,78 +317,110 @@ def _is_name(node: ET.Element) -> bool:
     return not len(node) and is_name_text(node.text or "")
 
 
-# An `mo` that opens an argument (`\min(a,b)`, `\min\{a,b\}`). Any other `mo` after a name
-# (a relation, a comma, a closing fence, a sign) does not: the name stands alone.
-_ARGUMENT_OPENERS = frozenset("([{⟨⌊⌈")
+# What opens a group an argument stands in: a bracket, or a bar (an absolute value, a norm). Any
+# other `mo` after a name (a relation, a comma, a closing fence, a sign) does not.
+_GROUP_OPENERS = frozenset("([{⟨⌊⌈")
+_GROUP_BARS = frozenset("|\u2016\u2223\u2225")  # the bar, the double bar, divides, parallel to
 _NAME_SCRIPTS = _SCRIPTS | _OVER_UNDER
 # The elements whose children are a row (`eval.equations.INFERRED_MROW_TAGS` and the wrappers it
 # folds into one): a function application can stand between two of their children.
 _ROW_PARENTS = frozenset({"math", "mrow", "msqrt", "mtd", "menclose", "mstyle", "mpadded"})
+_WRAPPERS = frozenset({"mrow", "mstyle", "mpadded"})
 
 
-def _name_token(node: ET.Element) -> bool:
-    """Is `node` a name written as an operator (`\\min`, `\\operatorname{rank}`), or a script
-    or limit on one (`\\max_x`)?"""
-    if _local(node) in _NAME_SCRIPTS and len(node):
-        node = node[0]
-    return _local(node) == "mo" and _is_name(node)
-
-
-def _spelled_name(node: ET.Element) -> bool:
-    """Is `node` a function name written as letters (`\\mathrm{min}`, joined to one `mi` by
-    `_join_function_names`), alone or with scripts (`\\mathrm{max}_x`)? Only the names of
-    `core.tex_functions` are: any other upright word may be a unit."""
+def _name_base(node: ET.Element) -> ET.Element:
+    """The token a name sits on: `node`, or the base of a script or limit on it (`\\max_x`)."""
     if _local(node) in _NAME_SCRIPTS and len(node):
         node = node[0]
     while _local(node) == "mrow" and len(node) == 1:
         node = node[0]
-    return _local(node) == "mi" and not len(node) and (node.text or "") in FUNCTION_NAMES
+    return node
 
 
-def _opens_argument(node: ET.Element) -> bool:
-    """Is `node` the bracket an argument opens with, with no space before it?"""
-    return _local(node) == "mo" and (node.text or "").strip() in _ARGUMENT_OPENERS
+def _written_as_operator(node: ET.Element) -> bool:
+    """Is `node` a name written as an operator (`\\min`, `\\operatorname{rank}`, a source's
+    `<mo>min</mo>`), or a script or limit on one? The markup says it is a function name."""
+    base = _name_base(node)
+    return _local(base) == "mo" and _is_name(base)
 
 
-def _applied_to_argument(following: list[ET.Element]) -> bool:
-    """Does an argument start at the first of `following` (spacing skipped)?"""
-    for node in following:
-        tag = _local(node)
-        if tag == "mspace":
-            continue
-        if tag == "mo":
-            return (node.text or "").strip() in _ARGUMENT_OPENERS
-        return tag != "mtext"
+def _spelled_name(node: ET.Element) -> ET.Element | None:
+    """The token of a function name written as letters (`\\mathrm{min}`, joined to one `mi` by
+    `_join_function_names`), alone or with scripts (`\\mathrm{max}_x`). Only the names of
+    `core.tex_functions` are: any other upright word may be a unit."""
+    base = _name_base(node)
+    spelled = _local(base) == "mi" and not len(base) and (base.text or "") in FUNCTION_NAMES
+    return base if spelled else None
+
+
+def _opens_group(node: ET.Element) -> bool:
+    """Does `node` open a group, whichever way the markup writes it: a bracket or a bar as an
+    operator (`(`, `\\{`, `|`), a row that starts with one (what `\\left(`, `\\left\\{` and
+    `\\left|` write), a fenced element, or a script on such a group (`\\left(a\\right)^2`)?"""
+    tag = _local(node)
+    if tag in {"mo", "mi"} and not len(node):
+        text = (node.text or "").strip()
+        return text in _GROUP_BARS or (tag == "mo" and text in _GROUP_OPENERS)
+    if tag == "mfenced":
+        return True
+    if tag in _WRAPPERS:
+        first = next((kid for kid in node if _local(kid) != "mspace"), None)
+        return first is not None and _opens_group(first)
+    if tag in _SCRIPTS | _OVER_UNDER and len(node):
+        return _opens_group(node[0])
     return False
 
 
+def applies_to_argument(name: ET.Element, following: list[ET.Element]) -> bool:
+    """The one decision of function or unit: is `name` (a token, or a script on one) a function
+    name applied to what `following` holds? Spacing is skipped.
+
+    - A name the markup writes as an operator (`\\min`, `\\operatorname{rank}`) is a function when
+      anything it can be applied to follows, a group or an operand (`2\\min x`).
+    - A name written as letters (`\\mathrm{min}`, an upright `<mi>`) is a function when a group
+      follows (`2\\mathrm{min}(a,b)`, `2\\mathrm{min}|x|`); without one it is what the letters
+      are, and `5\\,\\mathrm{min}` is five minutes.
+
+    A name is not applied inside a chemical formula or equation (`mark_function_names`), and
+    `Pr`, the one name that is also an element, is read as the element where the chemistry
+    speech reads its row (`speech._chem_row`).
+
+    The normal form writes the answer into the MathML (the function application,
+    `mark_function_names`), and the speech asks again of the MathML it is given
+    (`speech._parse`), so a reading made from stored MathML, a table's, Listen's or a book's
+    says what the page says."""
+    nodes = [node for node in following if _local(node) != "mspace"]
+    if not nodes or _is_application(nodes[0]):
+        return False
+    first = nodes[0]
+    if _written_as_operator(name):
+        return _opens_group(first) if _local(first) == "mo" else _local(first) != "mtext"
+    token = _spelled_name(name)
+    return token is not None and _opens_group(first)
+
+
 def _mark_function_names(parent: ET.Element) -> None:
-    """A function name followed by its argument gets the function application MathML puts
-    there (`<mo>&#x2061;</mo>`), unless the markup has it already. A name the markup made an
-    operator (`\\min`, `\\operatorname{rank}`) gets it when any argument follows
-    (`_applied_to_argument`).
-    A name of `core.tex_functions` written as upright letters (`\\mathrm{min}`) gets it only when
-    an opening bracket follows it directly (`2\\mathrm{min}(a,b)`): with a space between
-    (`5\\,\\mathrm{min}\\,(\\text{approx})`) or nothing after it, it stays what the letters are, and
-    `5\\,\\mathrm{min}` is five minutes. The speech never reads a marked name as a unit."""
+    """A function name applied to an argument (`applies_to_argument`) gets the function
+    application MathML puts after it (`<mo>&#x2061;</mo>`), unless the markup has one already."""
     if _local(parent) not in _ROW_PARENTS:  # a slot of a fixed number of children has no row
         return
     kids = list(parent)
     out: list[ET.Element] = []
     for index, kid in enumerate(kids):
         out.append(kid)
-        following = kids[index + 1 :]
-        if (
-            following
-            and not _is_application(following[0])
-            and (
-                (_name_token(kid) and _applied_to_argument(following))
-                or (_spelled_name(kid) and _opens_argument(following[0]))
-            )
-        ):
+        if applies_to_argument(kid, kids[index + 1 :]):
             out.append(_application_like(kid))
     if len(out) != len(kids):
         parent[:] = out
+
+
+def mark_function_names(root: ET.Element) -> None:
+    """Write the function application after every name applied to an argument, in place. A
+    chemical formula or equation (`intent`) has none: its names are element symbols."""
+    if root.get("intent") in ALLOWED_INTENTS:
+        return
+    for node in list(root.iter()):
+        _mark_function_names(node)
 
 
 def _is_application(node: ET.Element) -> bool:
@@ -437,8 +471,7 @@ def normal_form(root: ET.Element) -> None:
     _bake_bold(root)
     for node in list(root.iter()):
         _join_function_names(node)
-    for node in list(root.iter()):
-        _mark_function_names(node)
+    mark_function_names(root)
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":

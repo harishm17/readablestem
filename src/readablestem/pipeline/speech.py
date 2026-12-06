@@ -80,6 +80,7 @@ from readablestem.core.tex_functions import (
 from readablestem.core.types import EquationFix
 from readablestem.eval.equations import APPLIED, normalize
 from readablestem.pipeline import speech_chem
+from readablestem.pipeline.mathml_shape import mark_function_names
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
 from readablestem.pipeline.speech_units import unit_words
 
@@ -98,8 +99,9 @@ MAX_DEPTH = 64
 # 5: a name of two letters or more that the markup made an operator (`\\operatorname{..}`,
 #    `\\det`, and an `<mo>` of a source) is one name, so a name that is also a unit symbol
 #    (`eV`, `Hz`, `mol`, `Pa`, `rad`) after a number is read as the unit's words, and a name
-#    applied to an argument (`2\\min(a,b)`, marked by the normal form) is never a unit; a
-#    sized null delimiter (`\\Big.`, `\\middle.`) is empty, as `\\left.` is, and says nothing.
+#    applied to an argument (`2\\min(a,b)`, `2\\mathrm{min}\\left(a,b\\right)`; decided on the
+#    MathML as given, `mathml_shape.applies_to_argument`) is never a unit; a sized null
+#    delimiter (`\\Big.`, `\\middle.`) is empty, as `\\left.` is, and says nothing.
 SPEECH_VERSION = 5
 
 
@@ -244,6 +246,10 @@ def _parse(mathml: str) -> ET.Element:
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
     _join_italic_words(root)
+    # Which names are applied to an argument is decided here, on the MathML as given, by the
+    # rule the normal form writes into the MathML (`mathml_shape.applies_to_argument`): stored
+    # MathML, a table's, Listen's and a book's have no function application until it is asked.
+    mark_function_names(root)
     return normalize(root, keep_application=True)
 
 
@@ -1493,11 +1499,32 @@ def _in_name(kids: list[ET.Element], i: int) -> bool:
     )
 
 
+def _chem_row(kids: list[ET.Element]) -> bool:
+    """Does the chemistry speech read this row? `Pr` is a function name and an element, so one
+    marked as applied (`Pr(s)`) is judged as the element first: where that makes the row
+    chemistry (a state symbol after it) it is the element, and the mark comes off."""
+    names = [
+        kid
+        for kid in kids
+        if kid.get(APPLIED)
+        and kid.tag == "mi"
+        and _text_of(kid) in ELEMENTS
+        and _text_of(kid) in FUNCTION_NAMES
+    ]
+    for kid in names:
+        del kid.attrib[APPLIED]
+    if speech_chem.is_chem_row(kids):
+        return True
+    for kid in names:
+        kid.set(APPLIED, "true")
+    return False
+
+
 def _speak_children(node: ET.Element) -> list[str]:
     words: list[str] = []
     kids = list(node)
     _mark_row(kids)
-    chemistry = speech_chem.is_chem_row(kids)
+    chemistry = _chem_row(kids)
     i = 0
     while i < len(kids):
         found = _fenced_table(kids, i) or _nuclide(kids, i) or _degrees(kids, i)
