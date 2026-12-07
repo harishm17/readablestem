@@ -190,6 +190,9 @@ use = "a time limit for each test"
 [python.python-docx]
 use = "the tests open the Word export with it; never in the image"
 
+[python.fonttools]
+use = "reads the outline fonts that scripts/build_outline_table.py turns into the shipped glyph table; never in the image"
+
 [python.playwright]
 use = "headless Chromium for the axe scans, the browser tests and equation rendering in the evals"
 

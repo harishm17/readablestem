@@ -44,7 +44,7 @@ and never linked may carry another license.
 
 ## Python packages (`uv.lock`)
 
-95 packages. "Where" is the first of: the image, the image's tracing
+96 packages. "Where" is the first of: the image, the image's tracing
 extra, the development tools, the browser checks.
 
 | Package | Version | License, as the package states it | Where | Why it is here |
@@ -68,6 +68,7 @@ extra, the development tools, the browser checks.
 | `fastapi` | 0.143.3 | MIT | image | the web app's routes |
 | `fasteners` | 0.20 | Apache-2.0 | development | needed by pgserver |
 | `flatbuffers` | 25.12.19 | Apache 2.0 | image | needed by onnxruntime |
+| `fonttools` | 4.69.1 | MIT | development | reads the outline fonts that scripts/build_outline_table.py turns into the shipped glyph table; never in the image |
 | `googleapis-common-protos` | 1.75.5 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | browser checks | needed by playwright |
 | `h11` | 0.16.0 | MIT | image | needed by httpcore, httpcore2, uvicorn |
