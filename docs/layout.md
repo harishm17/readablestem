@@ -3913,7 +3913,10 @@ and a figure's labels are held by the element that carries them (a block's `take
 `labels` and `caption_chars`, a table's `claimed`, for the characters that are in no row any
 more; a table that goes on to the next page and takes in the part of that page that carries the
 last row holds those characters too, `claimed_later`: `tables.join_split_row` says which characters it
-moved, with the text, whatever it returns). A table cell that is one formula (`_cell_maths`) holds
+moved, with the text, whatever it returns). A table takes the glyphs it picked
+(`PageTable.picks`: the characters of each line whose centre and whose own centre are in its box,
+a caption line whole); its cells say those and no others, and what a line holds beyond
+its box goes back to the page's text as a row of its own. A table cell that is one formula (`_cell_maths`) holds
 its own glyphs as an inline equation of the table does, and the table releases them. The sets are derived from the rows at the one place the elements are
 written (`elements._page_elements`).
 
@@ -3926,7 +3929,7 @@ page's `PageLedger` (`_Document.ledger`):
 | --- | --- | --- |
 | `hidden` | `rows._page_rows` | text nobody can see: render mode 3, 5 % opacity or less, under 2 pt (`page_type.span_hidden`) |
 | `covered` | `rows._page_rows` | text painted over afterwards by an image or a filled shape, text in the colour of what is behind it (white on white), and clip text nothing was painted through (`page_type` `TextStats.covered`) |
-| `repeated_header` | `layout.tables._claim_tables` | the header rows (and the "Table N" caption) a continued table prints again on its next page, when `tables.join_split_row` leaves it nothing else: the table of the page before says them once |
+| `repeated_header` | `layout.tables._claim_tables` | the header rows (and the "Table N" caption) a continued table prints again on its next page, when `tables.join_split_row` leaves it nothing else: the table of the page before says them once. `join_split_row` returns the glyphs moved, repeated and kept; a glyph outside every cell box is repeated only as part of a caption said already |
 | `furniture` | `page._prepare_rows`, `page._runs_by_answer` | running heads and feet, page numbers, watermarks, and what the model's page order names furniture |
 | `contents` | `page._page_blocks` | leaders and page numbers of a contents line |
 | `teacher_tag` | `page._page_blocks` | a tag at the start of a paragraph that no reader says |
@@ -3944,9 +3947,8 @@ itself, fails a page with text and no record, and compares the characters each e
 the characters of its text. The differences that are by design are named in its docstring (a
 drawn list marker, a hyphen a join takes out, a table cell that is one formula, the marks written
 for raised text, a slide's " (step 1 of 2)", spelling); an image equation holds its number's glyphs,
-a formula that wrapped across lines holds the operator between its halves. Three tables
-(`data/real-tables/2412.19752.pdf` page 2, two tables of one census book) still differ from their
-glyphs, and the script says so.
+a formula that wrapped across lines holds the operator between its halves. A table's cells
+and its claim are one selection, so a table's text is the characters it holds.
 Records written before the field existed load as they were (both fields default to empty).
 
 ## Hidden text and page types (`pipeline/page_type.py`, pipeline 0.4.0)

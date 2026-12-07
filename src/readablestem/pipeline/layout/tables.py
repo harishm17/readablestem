@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 
 import pymupdf
 
@@ -49,6 +50,7 @@ def _claim_tables(
     *,
     document: _Document,
     accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None = None,
+    taken: dict[int, _Row] | None = None,
 ) -> list[tables.PageTable]:
     """Find the page's data tables (`pipeline.tables`) and take their lines (cells and
     "Table N" caption) and rules out of the page, before columns, rows, headings and
@@ -59,7 +61,11 @@ def _claim_tables(
     from its last one is marked, and the end of a row the page break split is joined to
     that row (`tables.join_split_row`). `accept` (with the region tree on) is asked about what
     the detector proposes, before anything is taken out of the page: the tree is built from the
-    whole page, and a proposal it refuses (WS15.2) is left where it is."""
+    whole page, and a proposal it refuses (WS15.2) is left where it is.
+
+    A table takes the glyphs it picked (`PageTable.picks`) and no others: the rest of a line
+    that runs on past its box goes back to the page's text as a row of its own. `taken`, when
+    given, gets for each line that was cut (by the `id` of its row) the row of what was taken."""
     if TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
         found = []  # nothing the detector could find would be kept (`may_hold_table`)
     else:
@@ -96,33 +102,59 @@ def _claim_tables(
         return found
     lines = set().union(*(t.lines for t in found))
     drawn = set().union(*(t.paths for t in found))
+    own: dict[int, set[int]] = {}  # per line, the characters some table took
     for table in found:
+        order = sorted(table.lines)
+        rows = [_part(frags[number][i], table.picks[i]) for i in order]
         # A cell keeps a raised mark as a superscript character (`tables._marked`) but not a
         # lowered one: it is written flat, and the notice `scripts_flattened` says so.
-        cells = _merge_baselines([frags[number][i] for i in sorted(table.lines)], None)
+        cells = _merge_baselines(rows, None)
         if any(
             "sub" in _script_glyphs(row, document=document)[0] for row in cells if not row.vertical
         ):
             table.reasons.append(LOWERED_CELL_REASON)
-        table.cell_maths = _cell_maths(
-            table.grid, [frags[number][i] for i in sorted(table.lines)], document=document
-        )
-        table.claimed = [c for i in sorted(table.lines) for c in frags[number][i].chars]
+        table.cell_maths = _cell_maths(table.grid, rows, document=document)
+        table.claimed = [c for row in rows for c in row.chars]
+        table.caption_chars = {
+            id(c)
+            for i, row in zip(order, rows, strict=True)
+            if i in table.caption_lines
+            for c in row.chars
+        }
         table.page = number
-    frags[number] = [f for i, f in enumerate(frags[number]) if i not in lines]
+        for i in order:
+            own.setdefault(i, set()).update(table.picks[i])
+    rest: dict[int, _Row] = {}  # the cut lines: what no table took of them
+    for i, chars in own.items():
+        row = frags[number][i]
+        left = [k for k in range(len(row.chars)) if k not in chars]
+        if left and taken is not None:
+            taken[id(row)] = _part(row, sorted(chars))
+        if any(not row.chars[k].blank for k in left):
+            rest[i] = _part(row, left)
+    frags[number] = [
+        rest.get(i, f) for i, f in enumerate(frags[number]) if i not in lines or i in rest
+    ]
     paths[number] = [p for i, p in enumerate(paths[number]) if i not in drawn]
     if previous and tables.continues(previous[-1], found[0], page.rect.width):
         found[0].reasons.append(tables.REASON_CONTINUED)
         # A row the page break split: its end, and its characters (`join_split_row` moves
         # them to `claimed_later`), go back to the table it belongs to; a table left with only
         # its repeated header rows is no table: the header it printed again is no element's.
-        if tables.join_split_row(previous[-1], found[0]):
-            previous[-1].claimed_later.append((number, found[0].claimed))
-            document.ledger(number).drop(
-                "repeated_header", (c.gid for c in found[0].repeated_header)
-            )
+        join = tables.join_split_row(previous[-1], found[0])
+        if join.absorbed:
+            document.ledger(number).drop("repeated_header", (c.gid for c in join.repeated))
             found = found[1:]
     return found
+
+
+def _part(row: _Row, indices: Iterable[int]) -> _Row:
+    """The row of just the characters at `indices` (in order) of `row`; `row` itself when
+    that is all of them."""
+    keep = list(indices)
+    if len(keep) == len(row.chars):
+        return row
+    return replace(row, chars=[row.chars[k] for k in keep])
 
 
 def _table_regions(found: Sequence[tables.PageTable], claimed: Sequence[_Row]) -> list[BBox]:

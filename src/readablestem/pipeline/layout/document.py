@@ -581,6 +581,7 @@ def _analyze_document(
             # `previous` is the page before's tables, unless that page failed: a page that is
             # now a picture takes no row the break split.
             unclaimed = frags[number]
+            cut: dict[int, _Row] = {}  # a line a table took part of -> what it took
             refused_before = document.detector.refused
             lap = document.trace.lap(number)
             found[number] = (
@@ -593,6 +594,7 @@ def _analyze_document(
                     paths,
                     found.get(number - 1) if guard.ok(number - 1) else None,
                     document=document,
+                    taken=cut,
                     accept=(
                         partial(
                             _accepted,
@@ -615,7 +617,10 @@ def _analyze_document(
             sources[number].leave_out("hidden", types[number].text.left_out)
             # the rows a table claimed are said by the table, or by the text it becomes
             still = {id(f) for f in frags[number]}
-            for row in _merge_baselines([f for f in unclaimed if id(f) not in still], None):
+            taken_rows = [cut.get(id(f), f) for f in unclaimed]
+            for row in _merge_baselines(
+                [t for f, t in zip(unclaimed, taken_rows, strict=True) if id(f) not in still], None
+            ):
                 sources[number].add_row(row.chars)
             prepared[number] = _prepare_rows(
                 doc[number],
@@ -623,7 +628,7 @@ def _analyze_document(
                 margins,
                 paths[number],
                 sources[number],
-                tables=_table_regions(found[number], unclaimed),
+                tables=_table_regions(found[number], taken_rows),
                 document=document,
             )
             # Axes with tick labels, an axis title or a curve from their corner are a plot's:

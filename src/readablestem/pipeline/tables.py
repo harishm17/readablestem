@@ -394,6 +394,10 @@ class PageTable:
     lines: set[int]  # indices into the page's lines (table and caption)
     paths: set[int]  # indices into the page's paths (rules and cell shading)
     reasons: list[str]
+    # The glyphs the table takes: per line of `lines`, the indices of its characters. A cell's
+    # words and the claim are this one selection (`_PageView.picks`); a caption line is taken
+    # whole. What a line holds beyond it stays in the page's text.
+    picks: dict[int, list[int]] = field(default_factory=dict)
     at_top: bool = False  # nothing but the running header above it on its page
     at_foot: bool = False  # nothing but the running footer under it on its page
     column_edges: list[float] = field(default_factory=list)  # for continued tables
@@ -411,9 +415,12 @@ class PageTable:
     # The page the table is on (0-based; -1 until `layout._claim_tables` sets it): where
     # `join_split_row` says the characters it moves to the table before are.
     page: int = -1
-    # The characters of the header rows (and the caption) this table printed again from the table
-    # before, when `join_split_row` left it nothing else: no element says them again.
-    repeated_header: list[Any] = field(default_factory=list)
+    caption_lines: set[int] = field(
+        default_factory=set
+    )  # the lines of `lines` that are its caption
+    # The characters of the caption lines among `claimed` (`id`s): a caption the table before
+    # already has is not said again (`join_split_row`).
+    caption_chars: set[int] = field(default_factory=set)
 
 
 # ============================================================================ the detector
@@ -1009,6 +1016,26 @@ class _PageView:
                 out.append(chars)
         return out
 
+    def picks(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+        """What a table with this box takes of the page's lines: the characters of each line
+        that lies in the box (its centre inside, grown by `pad`) and whose centre does too, by
+        index. A line running across the box gives only the part in it, and a line that does not
+        lie in it gives nothing (its characters in the box are its own)."""
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        out: dict[int, list[int]] = {}
+        for i, line in enumerate(self.lines):
+            lx0, ly0, lx1, ly1 = line.bbox
+            if line.vertical or not (x0 <= (lx0 + lx1) / 2 <= x1 and y0 <= (ly0 + ly1) / 2 <= y1):
+                continue
+            hit = [
+                k
+                for k, ch in enumerate(line.chars)
+                if x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
+            ]
+            if any(not line.chars[k].blank for k in hit):
+                out[i] = hit
+        return out
+
 
 def _on_a_rule(view: _PageView, point: BBox) -> bool:
     """Does the small square `point` sit on a drawn rule, at a crossing of two or between two
@@ -1395,9 +1422,20 @@ class _Grid:
 
 
 def _text_grid(
-    view: _PageView, box: BBox, column_rules: list[float], *, tolerant: bool = True
+    view: _PageView,
+    box: BBox,
+    column_rules: list[float],
+    *,
+    tolerant: bool = True,
+    picks: dict[int, list[int]] | None = None,
 ) -> _Grid:
-    lines = _visual_lines(view.glyphs_in(box))
+    """The grid of the glyphs in `box`, or of the glyphs of `picks` (what a table takes, whose
+    cells must say just what it claims)."""
+    if picks is None:
+        pieces = view.glyphs_in(box)
+    else:
+        pieces = [[view.lines[i].chars[k] for k in picks[i]] for i in sorted(picks)]
+    lines = _visual_lines(pieces)
     segs, words, crossings = _segments(lines, column_rules)
     size = statistics.median([s.size for s in segs]) if segs else 10.0
     text_x0 = min((s.x0 for s in segs), default=box[0])
@@ -3004,7 +3042,6 @@ def _find_in(
             continue
         tables.append(table)
     for table in tables:
-        table.lines |= _claimed_lines(view, table.bbox)
         table.paths = _claimed_paths(paths, table.bbox)
         table.at_top = _at_top(view, table)
         table.at_foot = _at_foot(view, table)
@@ -3478,7 +3515,8 @@ def _build(
     box = judgement.bbox
     size = _median_size(view, box)
     _, column_rules = _rules(view, box, size)
-    text = _text_grid(view, box, column_rules)
+    picks = view.picks(_rounded(box))  # what the table takes: its cells say these, no others
+    text = _text_grid(view, box, column_rules, picks=picks)
     extended = REASON_EXTENDED in judgement.reasons
     candidates: list[tuple[str, list[Slot], int]] = []
     ruled = _ruled_slots(view, box, size)
@@ -3533,7 +3571,8 @@ def _build(
         bbox=_rounded(box),
         grid=best[2],
         caption=None,
-        lines=set(),
+        lines=set(picks),
+        picks=picks,
         paths=set(),
         reasons=[*judgement.reasons, best[3]],
         column_edges=_column_edges(best[2]),
@@ -3840,6 +3879,9 @@ def _attach_captions(view: _PageView, tables: list[PageTable], clean: Callable[[
         table.caption = clean(" ".join(_line_text(view.lines[m]) for m in members))
         table.caption_above = side == "above"
         table.lines |= set(members)
+        for m in members:  # a caption line is taken whole
+            table.picks[m] = list(range(len(view.lines[m].chars)))
+            table.caption_lines.add(m)
 
 
 def _line_text(line: LineLike) -> str:
@@ -4004,7 +4046,22 @@ def cell_owners(grid: TableGrid, glyphs: Sequence[Any]) -> list[int | None]:
     return owners
 
 
-def join_split_row(previous: PageTable, table: PageTable) -> bool:
+@dataclass(frozen=True)
+class RowJoin:
+    """What `join_split_row` decided about the glyphs `table` claimed. `moved`, `repeated` and
+    `kept` are a partition of them: nothing is in two and nothing is in none."""
+
+    joined: bool  # the end of the last row was joined to it
+    absorbed: bool  # `table` has nothing left (layout drops it)
+    moved: Sequence[Any]  # the row's end: now the table before's, on `table.page`
+    repeated: Sequence[Any]  # header rows (and a caption) printed again: no element says them
+    kept: Sequence[Any]  # still `table`'s, or the table before's when it was absorbed
+
+
+NOT_JOINED = RowJoin(False, False, (), (), ())  # nothing changed
+
+
+def join_split_row(previous: PageTable, table: PageTable) -> RowJoin:
     """A table row broken by a page break (Word and browsers break a tall row across
     pages): `table` goes on from `previous` (`continues`), and its first row after any
     header rows repeated from `previous` is the end of `previous`'s last row: its first
@@ -4014,20 +4071,22 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     "universe" alone in a row of the next table, and the row is taken out of `table`.
 
     Both tables are marked (`REASON_ROW_SPLIT`, `REASON_ROW_CONTINUED`) so the table step
-    can read the model's answers the same way (each sees one page's crop). Returns True
-    when `table` has nothing left but the repeated header rows: layout then drops it,
+    can read the model's answers the same way (each sees one page's crop). `absorbed` is
+    true when `table` has nothing left but the repeated header rows: layout then drops it,
     its "Table N" caption going to `previous` if that has none. Changes nothing and
-    returns False when the rows do not look like that, or when the result would not be
-    a valid grid.
+    returns a `RowJoin` that did not join when the rows do not look like that, or when the
+    result would not be a valid grid.
 
-    The characters of the row's end move with its text, whatever it returns: those of
-    `table.claimed` in the cells of the moved row go to `previous.claimed_later` (on
-    `table.page`), and when `table` is left with nothing else, the header rows it printed
-    again (and a "Table N" caption `previous` does not take) are `table.repeated_header`,
-    which no element says. What `table.claimed` keeps is what the table still holds."""
+    The glyphs `table.claimed` holds are sorted here, once, by the cell box each is in: those
+    of the row's end are `moved` (to `previous.claimed_later`, on `table.page`); when `table` is
+    absorbed, those of the header rows it printed again and of a "Table N" caption `previous`
+    does not take are `repeated`, which no element says; the rest are `kept` (what
+    `table.claimed` keeps and, when absorbed, `previous.claimed_later` as well). A glyph
+    outside every cell box is `repeated` only as part of a caption said already: anything
+    else the table took stays its own."""
     before, after = previous.grid, table.grid
     if before.cols != after.cols or before.rows < 1:
-        return False
+        return NOT_JOINED
     limit = max(before.header_rows, after.header_rows, 1)
     repeated = 0
     while repeated < min(limit, after.rows - 1, before.rows) and _row_texts(
@@ -4037,12 +4096,12 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     last = _row_cells(before, before.rows - 1)
     rest = _row_cells(after, repeated)
     if last is None or rest is None:
-        return False
+        return NOT_JOINED
     if rest[0].text.strip() or not last[0].text.strip():
-        return False
+        return NOT_JOINED
     filled = [(a, b) for a, b in zip(last, rest, strict=True) if b.text.strip()]
     if not filled or not all(_goes_on(a.text.strip(), b.text.strip()) for a, b in filled):
-        return False
+        return NOT_JOINED
     joined = {id(a): _joined_text(a.text.strip(), b.text.strip()) for a, b in filled}
     grown = before.model_copy(
         update={
@@ -4063,7 +4122,7 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     )
     left = shrunk.rows > repeated  # more than the repeated header rows is left
     if grid_problems(grown) or (left and grid_problems(shrunk)):
-        return False
+        return NOT_JOINED
     previous.grid = grown
     previous.reasons.append(REASON_ROW_SPLIT)
     table.grid = shrunk
@@ -4082,21 +4141,22 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
         row = None if owner is None else after.cells[owner].row
         if row == repeated:
             moved.append(char)
-        elif left or (row is None and says_caption):
+        elif left or (row is not None and row > repeated):
             kept.append(char)
-        elif row is None or row < repeated:
-            again.append(char)
+        elif row is None and (says_caption or id(char) not in table.caption_chars):
+            kept.append(char)  # outside every cell: a caption said already is the only repeat
         else:
-            kept.append(char)
+            again.append(char)
     if moved:
         previous.claimed_later.append((table.page, moved))
     table.claimed = kept
-    table.repeated_header = again
     if left:
-        return False
+        return RowJoin(True, False, moved, again, kept)
     if previous.caption is None:
         previous.caption = table.caption
-    return True
+    if kept:
+        previous.claimed_later.append((table.page, kept))
+    return RowJoin(True, True, moved, again, kept)
 
 
 def continues(previous: PageTable, table: PageTable, page_width: float) -> bool:
@@ -4283,7 +4343,8 @@ def _continued_in(
         else:
             rows[-1].append(i)
     box = _union_box([s for r in rows for i in r for s in by_line[i]])
-    text_grid = _text_grid(view, box, cuts)
+    picks = view.picks(_rounded(box))
+    text_grid = _text_grid(view, box, cuts, picks=picks)
     if text_grid.columns != before.cols:
         return None
     xs = [box[0], *cuts, box[2]]
@@ -4302,13 +4363,13 @@ def _continued_in(
         bbox=_rounded(box),
         grid=grid,
         caption=None,
-        lines=set(),
+        lines=set(picks),
+        picks=picks,
         paths=set(),
         reasons=[REASON_TEXT_CELLS],
         at_top=True,
         column_edges=list(previous.column_edges),
     )
-    table.lines = _claimed_lines(view, table.bbox)
     _attach_captions(view, [table], clean)
     return table
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -735,6 +736,30 @@ def test_raised_glyphs_stay_exponents_in_the_cells_and_the_caption():
     assert "CP\u00b3</figcaption>" in html
 
 
+@pytest.mark.parametrize(
+    "x",
+    [105, 340],
+    ids=["a line that runs across and past the box", "a line that starts in it from beside"],
+)
+def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x):
+    """The detector's box is narrower than the line: the part of the line inside the box is the
+    table's, the rest is the page's, and every letter of the page is said once."""
+    box = None
+
+    def fill(page):
+        nonlocal box
+        box = grid_table(page, [*PENDULUM, ["", "", ""]])
+        write(page, x, 244, "a long note running on past the right border of the table and further")
+
+    data = pdf(fill)
+    monkeypatch.setattr(tables, "_detected", lambda *a, **k: [proposal(box)])
+    result = analyze(data)
+    assert [e.kind for e in result.elements].count(Kind.TABLE) == 1
+    said = sorted(c for e in result.elements for c in (e.text or "") if c.isalnum())
+    printed = sorted(c for c in pymupdf.open(stream=data)[0].get_text() if c.isalnum())
+    assert said == printed
+
+
 def test_a_table_at_the_top_of_the_next_page_with_the_same_columns_is_marked_continued():
     def first(page):
         write(page, 72, 100, PROSE[0])
@@ -852,7 +877,13 @@ def test_a_failure_in_table_detection_leaves_the_page_as_it_was(monkeypatch, cap
 
 def page_table(rows: list[list[str]], *, header_rows: int = 1, caption=None) -> tables.PageTable:
     cells = [
-        TableCell(row=r, col=c, text=t, header="col" if r < header_rows and t else None)
+        TableCell(
+            row=r,
+            col=c,
+            text=t,
+            header="col" if r < header_rows and t else None,
+            bbox=(50 + 125 * c, 50 + 20 * r, 175 + 125 * c, 70 + 20 * r),
+        )
         for r, row in enumerate(rows)
         for c, t in enumerate(row)
     ]
@@ -872,15 +903,34 @@ def texts(table: tables.PageTable) -> list[list[str]]:
     return list(rows.values())
 
 
-def test_a_row_the_page_break_split_is_joined_and_an_empty_rest_dropped():
+@pytest.mark.parametrize("earlier_caption", [None, "Table 1.3 Values"], ids=["said", "again"])
+def test_a_row_the_page_break_split_is_joined_and_an_empty_rest_dropped(earlier_caption):
     # The physics orders-of-magnitude table: its last row breaks across the page, and
     # the next page holds the repeated header, "universe" and "limit)", then the caption.
     before = page_table(
         [HEAD, ["1026", "Distance from Earth to the edges of the known", "1053",
-                "Mass of the known universe (current upper"]]
+                "Mass of the known universe (current upper"]],
+        caption=earlier_caption,
     )  # fmt: skip
     after = page_table([HEAD, ["", "universe", "", "limit)"]], caption="Table 1.3 Values")
-    assert tables.join_split_row(before, after)  # nothing left of it: layout drops it
+    # The glyphs the next page's table claimed: a header cell, the end of the row, a mark
+    # outside every cell, and the caption.
+    head, end, mark, caption = (
+        SimpleNamespace(x0=x, y0=y, x1=x + 5, y1=y + 5)
+        for x, y in ((60, 55), (180, 75), (900, 900), (60, 30))
+    )
+    after.claimed = [head, end, mark, caption]
+    after.caption_chars = {id(caption)}
+    after.page = 1
+    join = tables.join_split_row(before, after)
+    assert join.absorbed  # nothing left: layout drops it
+    # Each glyph is in one set: the end of the row moves, the header is printed again, the
+    # caption is said by the table before or is printed again, and a mark no cell holds is not
+    # a repeat of anything.
+    assert join.moved == [end]
+    assert join.repeated == ([head] if earlier_caption is None else [head, caption])
+    assert join.kept == ([mark, caption] if earlier_caption is None else [mark])
+    assert before.claimed_later == [(1, [end]), (1, join.kept)]
     assert texts(before)[-1] == [
         "1026", "Distance from Earth to the edges of the known universe", "1053",
         "Mass of the known universe (current upper limit)",
@@ -893,7 +943,7 @@ def test_a_row_the_page_break_split_is_joined_and_an_empty_rest_dropped():
 def test_a_split_row_with_more_rows_after_it_keeps_the_rest_of_the_table():
     before = page_table([HEAD, ["1", "A wrapped descrip-", "2", "One more"]])
     after = page_table([HEAD, ["", "tion here", "", "line"], ["3", "Next row", "4", "Last"]])
-    assert not tables.join_split_row(before, after)
+    assert not tables.join_split_row(before, after).absorbed
     assert texts(before)[-1] == ["1", "A wrapped description here", "2", "One more line"]
     assert texts(after) == [HEAD, ["3", "Next row", "4", "Last"]]
 
@@ -910,6 +960,6 @@ def test_rows_that_are_not_the_end_of_a_split_row_are_left_alone(rest):
     before = page_table([HEAD, ["1", "Diameter of a proton", "2", "Mass of a bacterium"]])
     after = page_table([HEAD, rest, ["7", "x", "8", "y"]])
     old_before, old_after = before.grid, after.grid
-    assert not tables.join_split_row(before, after)
+    assert not tables.join_split_row(before, after).absorbed
     assert (before.grid, after.grid) == (old_before, old_after)
     assert before.reasons == after.reasons == []

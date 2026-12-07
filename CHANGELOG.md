@@ -18,6 +18,13 @@
   text and counts the page's glyphs itself. The elements the pass output has are unchanged except
   that, in a job that asked for the pass, a paragraph no longer goes on over a break onto a page
   the pass reads; a job that did not ask has its paragraphs joined as before.
+- A table's cell text and the glyphs it claims are one selection. A line that runs on
+  past a table's box is no longer claimed whole (its glyphs outside the box were held by the
+  table and said by nobody), and a paragraph line that only overlaps the box is no longer
+  said by the cells as well as by the paragraph; what a table does not take stays in the
+  page's text. `join_split_row` decides which glyphs move, are printed again or stay, in one
+  place. A table at the edge of its box can read differently from before: the part of such a
+  line outside the box is the paragraph's.
 - The glyph check found three more places where a glyph was on no record or on the wrong
   element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
   of an equation (the equation holds it), and the operator between the halves of a formula that
