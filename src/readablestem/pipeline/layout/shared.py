@@ -721,6 +721,11 @@ class _Inline:
     # element holds them (`Element.owned_glyphs`) but the outline decode does not read them, so a
     # joined formula decodes as it always did.
     wrapped: tuple[_Char, ...] = ()
+    # The inked characters of its row before it, when it is the first formula of the row, and
+    # after it, when it is the last (`blocks._paragraph_pieces`): the characters a formula that
+    # wrapped holds between its halves are the page's own (`blocks._connector_chars`).
+    before: tuple[_Char, ...] = ()
+    after: tuple[_Char, ...] = ()
 
     @property
     def own(self) -> tuple[_Char, ...]:

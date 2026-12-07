@@ -477,7 +477,11 @@ def test_a_compound_written_with_its_hyphen_elsewhere_keeps_it_across_a_line():
 # ------------------------------------------------ 6. inline maths across a line break
 
 
-def wrapped_maths(first_end: str = " =", second_start: str = "z"):
+def wrapped_maths(first_end: str = " =", second_start: str = "z", hidden: bool = False):
+    return analyze(wrapped_pdf(first_end, second_start, hidden))
+
+
+def wrapped_pdf(first_end: str, second_start: str, hidden: bool) -> bytes:
     def fill(number, page):
         x = 72.0
         for text, font in (
@@ -489,6 +493,8 @@ def wrapped_maths(first_end: str = " =", second_start: str = "z"):
         ):
             page.insert_text((x, 100), text, fontsize=BODY, fontname=font)
             x += pymupdf.get_text_length(text, fontname=font, fontsize=BODY)
+        if hidden:  # a glyph nobody sees between the halves: the operator is not the next id
+            page.insert_text((x + 3, 100), "q", fontsize=BODY, fontname="helv", render_mode=3)
         x = 72.0
         for text, font in (
             (second_start, "heit"),
@@ -499,16 +505,30 @@ def wrapped_maths(first_end: str = " =", second_start: str = "z"):
             page.insert_text((x, 114), text, fontsize=BODY, fontname=font)
             x += pymupdf.get_text_length(text, fontname=font, fontsize=BODY)
 
-    return analyze(pdf_of(fill))
+    return pdf_of(fill)
 
 
 def inline_maths(layout) -> list[str]:
     return [e.text or "" for e in layout.elements if e.kind == Kind.EQUATION]
 
 
-def test_inline_maths_wrapped_at_a_relation_is_one_equation():
-    layout = wrapped_maths()
+@pytest.mark.parametrize("hidden", [False, True], ids=["plain", "hidden glyph between"])
+def test_inline_maths_wrapped_at_a_relation_is_one_equation(hidden):
+    data = wrapped_pdf(" =", "z", hidden)
+    layout = analyze(data)
     assert inline_maths(layout) == ["x + y = z + w"]
+    # It holds the page's glyphs of what it says, the relation between the halves included.
+    letters = [
+        ch["c"]
+        for block in pymupdf.open(stream=data, filetype="pdf")[0].get_text("rawdict")["blocks"]
+        for line in block["lines"]
+        for span in line["spans"]
+        for ch in span["chars"]
+        if not ch["c"].isspace()
+    ]
+    equation = next(e for e in layout.elements if e.kind == Kind.EQUATION)
+    held = "".join(letters[g] for _, a, z in equation.owned_glyphs for g in range(a, z))
+    assert held == "x+y=z+w"
     paragraph = layout.elements[0]
     assert paragraph.text.count("⟦") + paragraph.text.count("〖") <= 1 or True
     equation = layout.elements[1]

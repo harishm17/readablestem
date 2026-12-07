@@ -3501,12 +3501,21 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     status,
                     pictures=tuple(c.picture for c in chars if c.picture is not None),
                     typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
+                    before=tuple(c for c in row.chars[cursor:start] if not c.blank)
+                    if not any(isinstance(p, _Inline) for p in row_pieces)
+                    else (),
                 )
             )
             cursor = end
             if _gap_after(row.chars, start, end):
                 row_pieces.append(" ")
         row_pieces.append(_marked(row.chars, kinds, cursor, len(row.chars)))
+        for k in range(len(row_pieces) - 1, -1, -1):  # the row's last formula
+            if isinstance(piece := row_pieces[k], _Inline):
+                row_pieces[k] = replace(
+                    piece, after=tuple(c for c in row.chars[cursor:] if not c.blank)
+                )
+                break
         if block.algo:
             steps.append(_tidy(row_pieces))
             continue
@@ -3625,21 +3634,14 @@ def _wraps_here(first: str, second: str, connector: str) -> bool:
 
 def _connector_chars(first: _Inline, second: _Inline, connector: str) -> tuple[_Char, ...]:
     """The operator characters between the two halves of a formula that wrapped, as characters
-    of the formula (`_Inline.wrapped`): the glyphs with ids between the last of the first half
-    and the first of the second are the connector's, as many as it has characters. The text of
-    the formula says the connector, so the formula holds its glyphs (`Element.owned_glyphs`);
-    only the id and the character are the glyph's, the rest is copied from the half before."""
-    before = [c.gid for c in first.own if c.gid >= 0]
-    after = [c.gid for c in second.own if c.gid >= 0]
-    if not (before and after and connector):
-        return ()
-    between = range(max(before) + 1, min(after))
-    if len(between) != len(connector):
-        return ()
-    template = next(c for c in reversed(first.own) if c.gid >= 0)
-    return tuple(
-        replace(template, c=ch, gid=gid) for gid, ch in zip(between, connector, strict=True)
-    )
+    of the formula (`_Inline.wrapped`): the page's own glyphs, those of the first half's row after
+    it and of the second's before it. The text of the formula says the connector, so the formula
+    holds them (`Element.owned_glyphs`), but only when their characters are the connector's:
+    glyphs of another character are left to whoever else holds them."""
+    chars = (*first.after, *second.before)
+    if connector and "".join(c.c for c in chars) == connector:
+        return chars
+    return ()
 
 
 def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]) -> bool:
