@@ -1090,7 +1090,7 @@ def _convert(latex: str, display: Display) -> tuple[str | None, list[Check]]:
         mathml = safe_latex_to_mathml(latex, display)
     except LatexConversionError:
         return None, [*checks, Check(name="latex.converts", passed=False, code="conversion_failed")]
-    mathml_checks = check_mathml(mathml)
+    mathml_checks = check_mathml(mathml, latex)
     checks = [*checks, Check(name="latex.converts", passed=True), *mathml_checks]
     return (None if has_errors(mathml_checks) else mathml), checks
 

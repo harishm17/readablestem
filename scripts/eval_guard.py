@@ -21,21 +21,48 @@ by `readablestem eval burden` from the recorded answers, and from a recorded run
 replay would leave uploads out; the CI eval gate re-makes it and
 fails on a difference). What counts (`rule_changes`) is read from the code, not from a list
 of modules or lines: a module of `src/readablestem/pipeline/` or `src/readablestem/source/`
-that decides what is accepted or asked, which is one with a function that sets
-`Status.ACCEPTED` or `Status.NEEDS_REVIEW`, asks the closed list of reasons which tier a
-reading gets (a call of `triage.asks`, `asks_check`, `tier_for`, `ask_if_checked`, `required`
-or `add_source`) or routes a "not an equation" box (a call of `not_equation.*`), counts
-whole: every module-level constant (an ALL_CAPS name, a leading underscore included), every
-function and every method, private ones too, by parsed value. A helper such as a fallback's
-`_owes_main_reading` or a step's `transcribe` decides nothing by what it sets, but a change to
-it moves what is accepted. `pipeline/not_equation.py` is always watched whole (its rules say
-which box becomes words or a figure); `pipeline/run.py` is the one orchestrator exempt from
-"whole" (any edit to it would trip the guard): its constants and the functions that decide
-count. The closed list itself, `src/readablestem/core/triage.py`, counts whole as well (its
-rows say which readings ask a person, so a row moved is a rule moved); and a setting of
+that decides what is accepted, asked or flagged, which is one with a function that sets
+`Status.ACCEPTED` or `Status.NEEDS_REVIEW`, makes a `Check` (what is flagged), asks the closed
+list of reasons which tier a reading gets (a call of `triage.asks`, `asks_check`, `tier_for`,
+`ask_if_checked`, `required` or `add_source`) or routes a "not an equation" box (a call of
+`not_equation.*`), counts whole: every module-level constant (an ALL_CAPS name, a leading
+underscore included), every function and every method, private ones too, by parsed value. A
+helper such as a fallback's `_owes_main_reading` or a step's `transcribe` decides nothing by
+what it sets, but a change to it moves what is accepted. The orchestrator `pipeline/run.py`
+counts whole too: it passes the arguments that move a tier (an image page's `fallback`) and
+decides which earlier answers are used again (`reusable`, `_PageAnswers`), and none of that
+sets a status. A module that decides without such a function also counts whole
+(`WATCHED_MODULES`): `pipeline/not_equation.py` (which box becomes words or a figure),
+`pipeline/validate.py` (the checks of a converted reading) and `pipeline/text_layer_compare.py`
+(a reading against the page); so does the closed list itself, `src/readablestem/core/triage.py`
+(its rows say which readings ask a person, so a row moved is a rule moved). A setting of
 `config.py` with "accept" in its name (the confidence a reading must reach) counts. A module
 that decides nothing of this kind, and a comment, a docstring or the formatting of any, is not
 a change.
+
+More modules decide, or are spoken, without a function that sets a `Status` (`watched_paths`;
+there every function and constant counts, by parsed value, as in `WATCHED_MODULES`):
+
+- the conversion identity: the `eval/` modules `pipeline/run.py` hashes into `code_identity`
+  (`_CONVERSION_MODULES`, read from that file, so a module added there is watched at once): the
+  converter's normal form, the scorers' symbols, the tree distance;
+- the speech modules (`pipeline/speech*.py`): what is spoken;
+- the helpers the deciding modules import: a module of `core/` or `pipeline/` that a deciding
+  module (above, or one of `WATCHED_MODULES`) imports, one step (what a helper itself imports is
+  not followed: the closure is most of the package).
+
+A prompt can also live in Python, and the text a request is built from is found by what reaches
+the request, not by how long a string is (`model_texts`): in the modules of `core/`, `models/`,
+`pipeline/` and `source/` (the packages `code_identity` hashes), every function that makes a
+request (`REQUEST_TYPES`: a `VisionRequest`, a `DecisionRequest`, a `TextPart`, a `Question`, a
+`Choice`) and every constant or helper such a function names, all the way down: the strings in
+nested tuples and dicts (`verifier.EQUATION_CHOICES`), f-strings and text put together by
+`+`, and the numbers that cut it (`LATEX_LIMIT`). In a module of `models/` every module-level
+string is one, whatever its length (`EQUATION_INSTRUCTIONS`). Comments, docstrings, line
+breaks and the messages of a `raise`, an `assert` or a log call are not text. A change of it
+needs the reports of its task (`inline_prompt_reports`: `EQUATION*` the equations report,
+`FIGURE*` the figures report, a module `equation*` the equations and document reports, and so
+on; any other the document report).
 
 Opt-out for a change that does not alter what a model is asked or which model answers (a
 rename, a comment, a typo that is not in the prompt text the model sees): the label
@@ -63,10 +90,16 @@ PIPELINE_DIR = "src/readablestem/pipeline/"
 # Where a module that decides a reading's tier lives, and the closed list it asks.
 RULE_DIRS = (PIPELINE_DIR, "src/readablestem/source/")
 TRIAGE = "src/readablestem/core/triage.py"
-# Modules that count whole whatever their functions set: they route a reading to another step.
-WATCHED_MODULES = ("src/readablestem/pipeline/not_equation.py",)
-# The orchestrator: its constants and the functions that decide count, not every function.
-ORCHESTRATOR = "src/readablestem/pipeline/run.py"
+# Modules that count whole whatever their functions set: `not_equation` routes a reading to
+# another step, `validate` turns the checks of a converted reading into a verdict, and
+# `text_layer_compare` compares a reading with the page (numbers, case, letter styles), and the
+# orchestrator `run` passes the arguments that move a tier and decides which answers are reused.
+WATCHED_MODULES = (
+    "src/readablestem/pipeline/run.py",
+    "src/readablestem/pipeline/not_equation.py",
+    "src/readablestem/pipeline/validate.py",
+    "src/readablestem/pipeline/text_layer_compare.py",
+)
 # The run record of the $0 replay that CI's eval gate re-makes and compares
 # (`readablestem eval burden --against data/eval/burden-corpus.json --same`).
 REPLAY_RECORD = "burden-corpus.json"
@@ -101,6 +134,16 @@ _CONSTANT = re.compile(r"_?[A-Z][A-Z0-9_]*")
 _TIER_CALLS = frozenset(
     {"asks", "asks_check", "tier_for", "ask_if_checked", "required", "add_source"}
 )
+# Text that lives in Python and is sent to a model (`model_texts`). The packages are the ones
+# `pipeline.run.code_identity` hashes; a function that makes one of these is a request builder.
+SRC = "src/readablestem/"
+MODELS_DIR = "src/readablestem/models/"
+RUN_MODULE = "src/readablestem/pipeline/run.py"
+SPEECH_MODULES = re.compile(r"src/readablestem/pipeline/speech\w*\.py")
+HELPER_DIRS = ("core", "pipeline")  # where a helper of a deciding module is looked for
+TEXT_DIRS = ("core", "models", "pipeline", "source")
+REQUEST_TYPES = frozenset({"VisionRequest", "DecisionRequest", "TextPart", "Question", "Choice"})
+_LOGGING = frozenset({"debug", "info", "warning", "error", "exception", "critical"})
 _ANSWER_PATTERNS = (
     re.compile(r"anthropic_effort_\w+"),
     re.compile(r"\w*max_output_tokens\w*"),
@@ -143,6 +186,22 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "page_audit": ("latest-page-audit.json",),
 }
 DEFAULT_PROMPT_REPORTS = ("latest-document.json",)
+# Text built in Python: by the start of the constant's name (`verifier.EQUATION_*` is the
+# first-pass check of an equation, as `check_equation.md` is for the second), then by the start
+# of the module's file name (`equation_step.py` builds the equation prompts). Any other is
+# measured by the document task.
+INLINE_PROMPT_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("EQUATION", PROMPT_REPORTS["check_equation"]),
+    ("FIGURE", PROMPT_REPORTS["check_figure"]),
+)
+MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("equation", PROMPT_REPORTS["equation"]),
+    ("figure", PROMPT_REPORTS["figure"]),
+    ("table", PROMPT_REPORTS["table"]),
+    ("image_page", PROMPT_REPORTS["image_page"]),
+    ("math_readers", PROMPT_REPORTS["math_reader"]),
+    ("page_audit", PROMPT_REPORTS["page_audit"]),
+)
 # Model constant (name, lower case) -> the reports that record those models. The OpenAI
 # pair is recorded by the tables report (a local run, no model); the Claude pair by the
 # model tasks. Any other model setting is measured by the document task.
@@ -221,12 +280,20 @@ def changed_model_names(
 
 
 def _decides(node: ast.stmt) -> bool:
-    """A function that sets the status of a reading, or asks the closed list which tier it gets."""
+    """A function that settles a reading (it sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`),
+    flags one (it makes a `Check`), asks the closed list which tier it gets, or routes a "not an
+    equation" box."""
     if not isinstance(node, ast.FunctionDef):
         return False
     for part in ast.walk(node):
         if isinstance(part, ast.Attribute) and part.attr in _DECIDES:
             return True
+        if (
+            isinstance(part, ast.Call)
+            and isinstance(part.func, ast.Name)
+            and part.func.id == "Check"
+        ):
+            return True  # what is flagged
         if (
             isinstance(part, ast.Call)
             and isinstance(part.func, ast.Attribute)
@@ -244,6 +311,12 @@ def _decides(node: ast.stmt) -> bool:
     return False
 
 
+def is_rule_module(path: str) -> bool:
+    """A module whose acceptance rules are read (`acceptance_rules`): one of `RULE_DIRS`, or
+    the closed list."""
+    return path.startswith(RULE_DIRS) or path == TRIAGE
+
+
 def _functions(tree: ast.Module) -> Iterable[tuple[str, ast.FunctionDef]]:
     """Every function of the module, and every method of its classes, by name."""
     for node in tree.body:
@@ -255,22 +328,18 @@ def _functions(tree: ast.Module) -> Iterable[tuple[str, ast.FunctionDef]]:
                     yield f"{node.name}.{part.name}", part
 
 
-def acceptance_rules(source: str, whole: bool = False, force: bool = False) -> dict[str, str]:
-    """Rule name -> parsed value, for a module that decides whether a reading is accepted (it
-    has a function that sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, asks `triage` which
-    tier a reading gets, or routes a "not an equation" box): its module-level constants
-    (private ones too) and its functions. `whole`: every function and method counts, private
-    helpers too (a fallback's `_owes_main_reading` sets no status and still moves what is
-    accepted); otherwise only the functions that decide (the orchestrator, `run.py`). `force`:
-    the module counts although none of its functions decides (the closed list itself, and
-    `pipeline/not_equation.py`, whose rules say which box becomes words or a figure). A
+def acceptance_rules(source: str, force: bool = False) -> dict[str, str]:
+    """Rule name -> parsed value, for a module that decides whether a reading is accepted,
+    asked or flagged (`_decides`): its module-level constants (private ones too) and every
+    function and method, private helpers too (a fallback's `_owes_main_reading` sets no status
+    and still moves what is accepted). `force`: the module counts although none of its
+    functions decides (`WATCHED_MODULES`, the closed list itself and `watched_paths`). A
     function is its arguments and its body without the docstring, so a comment, a docstring
     or the formatting is not a change. Any other module has no rules."""
     tree = ast.parse(source)
     functions = list(_functions(tree))
     if not (force or any(_decides(node) for _, node in functions)):
         return {}
-    deciders = [(name, node) for name, node in functions if whole or force or _decides(node)]
     rules: dict[str, str] = {}
     for node in tree.body:
         if isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -282,7 +351,7 @@ def acceptance_rules(source: str, whole: bool = False, force: bool = False) -> d
         for target in targets:
             if isinstance(target, ast.Name) and _CONSTANT.fullmatch(target.id):
                 rules[target.id] = _value(node.value)  # type: ignore[arg-type]
-    for name, node in deciders:
+    for name, node in functions:
         body = node.body
         if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
             body = body[1:]  # the docstring
@@ -290,15 +359,402 @@ def acceptance_rules(source: str, whole: bool = False, force: bool = False) -> d
     return rules
 
 
-def rule_changes(
-    base_source: str, head_source: str, whole: bool = False, force: bool = False
-) -> list[str]:
+def rule_changes(base_source: str, head_source: str, force: bool = False) -> list[str]:
     """Names of the acceptance rules of a module added, removed or changed."""
-    before = acceptance_rules(base_source, whole, force)
-    after = acceptance_rules(head_source, whole, force)
+    before = acceptance_rules(base_source, force)
+    after = acceptance_rules(head_source, force)
     return sorted(
         name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
     )
+
+
+def _joined(node: ast.AST) -> str | None:
+    """The text of a string expression put together in the source (a literal, an f-string, a
+    sum of them), or None for anything else. A field of an f-string, or a name added to text, is
+    kept as its expression, so another variable in the prompt is a change; how the source breaks
+    the text into pieces is not."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for part in node.values:
+            if isinstance(part, ast.FormattedValue):
+                spec = ast.dump(part.format_spec) if part.format_spec else ""
+                parts.append("{" + ast.dump(part.value) + str(part.conversion) + spec + "}")
+            else:
+                parts.append(_joined(part) or "")
+        return "".join(parts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _joined(node.left), _joined(node.right)
+        if left is not None and right is not None:
+            return left + right
+        if left is not None or right is not None:  # text + a name: the name is part of it
+            return (left or "{" + ast.dump(node.left) + "}") + (
+                right or "{" + ast.dump(node.right) + "}"
+            )
+    return None
+
+
+def _children(node: ast.AST) -> list[ast.AST]:
+    """The parts of a node that can hold text: a function, class or module without its
+    docstring."""
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Module):
+        body = node.body
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            body = body[1:]  # the docstring
+        rest = [c for c in ast.iter_child_nodes(node) if c not in node.body]
+        return [*rest, *body]
+    return list(ast.iter_child_nodes(node))
+
+
+def _leaves(node: ast.AST, out: list[str], numbers: bool) -> None:
+    """The text under `node`, in order (and, with `numbers`, its other literals: a limit that
+    cuts the text is part of what is sent). Nothing under a `raise`, an `assert` or a log call."""
+    if isinstance(node, ast.Raise | ast.Assert):
+        return
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _LOGGING
+    ):
+        return
+    text = _joined(node)
+    if text is not None:
+        out.append(text)
+        return
+    if isinstance(node, ast.Constant):
+        if numbers and not isinstance(node.value, str):
+            out.append(repr(node.value))
+        return
+    for child in _children(node):
+        if not isinstance(child, ast.expr_context):
+            _leaves(child, out, numbers)
+
+
+def _callee(call: ast.Call) -> str:
+    func = call.func
+    return func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+
+
+_DATA = (
+    ast.Constant,
+    ast.JoinedStr,
+    ast.FormattedValue,
+    ast.BinOp,
+    ast.Add,
+    ast.Tuple,
+    ast.List,
+    ast.Dict,
+    ast.Set,
+    ast.Name,
+    ast.Load,
+)
+
+
+def _local_values(function: ast.AST) -> dict[str, list[ast.AST]]:
+    """Local name -> the expressions assigned to it in a function."""
+    found: dict[str, list[ast.AST]] = {}
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    found.setdefault(target.id, []).append(node.value)
+    return found
+
+
+def _flows_into(
+    starts: Sequence[ast.AST], local: dict[str, list[ast.AST]], numbers: bool
+) -> tuple[str, set[str], set[tuple[str, str]]]:
+    """The text under `starts`, and under every local value they name, the module-level names
+    they use, and the `name.attribute` reads (`prompts.NOTE`): what reaches a request, not the
+    rest of the function."""
+    out: list[str] = []
+    names: set[str] = set()
+    attributes: set[tuple[str, str]] = set()
+    work = list(starts)
+    followed: set[str] = set()
+    while work:
+        node = work.pop(0)
+        _leaves(node, out, numbers)
+        for ref in ast.walk(node):
+            if isinstance(ref, ast.Attribute) and isinstance(ref.value, ast.Name):
+                attributes.add((ref.value.id, ref.attr))
+            if not isinstance(ref, ast.Name):
+                continue
+            if ref.id in local:
+                if ref.id not in followed:
+                    followed.add(ref.id)
+                    work += local[ref.id]
+            else:
+                names.add(ref.id)
+    return "\x00".join(out), names, attributes
+
+
+Modules = Callable[[str], str]  # a dotted module name -> its source, "" for one not in `TEXT_DIRS`
+
+
+def _module_index(tree: ast.Module) -> dict[str, ast.AST]:
+    """`NAME` and `name()` -> the value or the function, for the top level of a module."""
+    module: dict[str, ast.AST] = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            module[f"{node.name}()"] = node
+        elif isinstance(node, ast.AnnAssign | ast.Assign) and node.value is not None:
+            targets = [node.target] if isinstance(node, ast.AnnAssign) else node.targets
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    module[target.id] = node.value
+    return module
+
+
+def _import_aliases(tree: ast.Module) -> dict[str, tuple[str, str | None]]:
+    """Name bound by an import of the product -> (dotted module, the name taken from it, or
+    None for `import m as a`). `from p import m` is (p, m): a module or a name of `p`."""
+    found: dict[str, tuple[str, str | None]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                found[alias.asname or alias.name] = (node.module, alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    found[alias.asname] = (alias.name, None)
+    return found
+
+
+def _other_module_reads(
+    names: set[str],
+    attributes: set[tuple[str, str]],
+    imports: dict[str, tuple[str, str | None]],
+    modules: Modules,
+) -> list[tuple[str, str, str]]:
+    """(label, dotted module, name) for each constant or helper of another module of the product
+    that `names` (`from m import NAME`) and `attributes` (`m.NAME`) read."""
+    found = []
+    for alias, attribute in sorted(attributes):
+        if alias in imports:
+            module, taken = imports[alias]
+            dotted = module if taken is None else f"{module}.{taken}"
+            if modules(dotted):
+                found.append((alias, dotted, attribute))
+    for name in sorted(names):
+        if name in imports:
+            module, taken = imports[name]
+            if taken is not None and not modules(f"{module}.{taken}") and modules(module):
+                found.append((module.rpartition(".")[2], module, taken))
+    return found
+
+
+def _reach(
+    module: dict[str, ast.AST],
+    pending: list[str],
+    prefix: str,
+    texts: dict[str, str],
+    others: tuple[dict[str, tuple[str, str | None]], Modules] | None,
+) -> list[tuple[str, str, str]]:
+    """Follow the constants and helpers of one module from `pending`, record the text of each
+    under `prefix + name`; the reads of another module (`others`: the imports of this one and
+    how to read the product) are returned, not followed."""
+    reached: set[str] = set()
+    elsewhere: list[tuple[str, str, str]] = []
+    while pending:
+        name = pending.pop(0)
+        if name in reached or prefix + name in texts:
+            continue
+        reached.add(name)
+        node = module[name]
+        if name.endswith("()"):
+            returned = [n.value for n in ast.walk(node) if isinstance(n, ast.Return) and n.value]
+            text, names, attributes = _flows_into(returned, _local_values(node), True)
+        else:
+            text, names, attributes = _flows_into([node], {}, True)
+        if text:
+            texts.setdefault(prefix + name, text)
+        pending.extend(k for n in sorted(names) for k in (n, f"{n}()") if k in module)
+        if others:
+            elsewhere += _other_module_reads(names, attributes, *others)
+    return elsewhere
+
+
+def model_texts(
+    source: str, in_models: bool = False, modules: Modules | None = None
+) -> dict[str, str]:
+    """Name -> the text a request is built from, for a module of `TEXT_DIRS`. The roots are
+    what a function that makes a request (`REQUEST_TYPES`; in a class or a function too:
+    `Class.method()`) puts into it (the request's arguments, and what is assigned to the local
+    names they use), and in a `models/` module every module-level string, tuple or dict of them,
+    whatever its length. From each root, the module-level constants (`NAME`) it names are
+    followed, and the helper functions (`name()`: what they return), so the constants and
+    helpers a prompt is put together from count, and the rest of the module does not. A constant
+    or helper it takes from another module of the product (`from m import NAME`, `m.name()`;
+    `modules` reads one) is followed one step, into that module, as `m.NAME`. Compared by text
+    (`_joined`, `_leaves`): a comment, a docstring, the line breaks and a log or an error message
+    are not a change."""
+    tree = ast.parse(source)
+    module = _module_index(tree)
+    others = (_import_aliases(tree), modules) if modules else None
+    texts: dict[str, str] = {}
+    pending: list[str] = []
+    elsewhere: list[tuple[str, str, str]] = []
+
+    def record(name: str, text: str, names: set[str], attributes: set[tuple[str, str]]) -> None:
+        if text:
+            texts.setdefault(name, text)
+        pending.extend(k for n in sorted(names) for k in (n, f"{n}()") if k in module)
+        if others:
+            elsewhere.extend(_other_module_reads(names, attributes, *others))
+
+    def find(body: Sequence[ast.stmt], prefix: str) -> None:
+        for node in body:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                calls = [
+                    c
+                    for c in ast.walk(node)
+                    if isinstance(c, ast.Call) and _callee(c) in REQUEST_TYPES
+                ]
+                if calls:
+                    record(
+                        f"{prefix}{node.name}()", *_flows_into(calls, _local_values(node), False)
+                    )
+                find(node.body, f"{prefix}{node.name}.")
+            elif isinstance(node, ast.ClassDef):
+                find(node.body, f"{prefix}{node.name}.")
+
+    find(tree.body, "")
+    if in_models:
+        for name, value in module.items():
+            if not name.endswith("()") and all(isinstance(n, _DATA) for n in ast.walk(value)):
+                record(name, *_flows_into([value], {}, False))
+    elsewhere += _reach(module, pending, "", texts, others)
+    for label, dotted, name in sorted(set(elsewhere)):
+        assert modules is not None
+        index = _module_index(ast.parse(modules(dotted)))
+        starts = [key for key in (name, f"{name}()") if key in index]
+        _reach(index, starts, f"{label}.", texts, None)
+    return {name: text for name, text in texts.items() if text}
+
+
+def inline_prompt_changes(
+    base_source: str,
+    head_source: str,
+    in_models: bool = False,
+    base_modules: Modules | None = None,
+    head_modules: Modules | None = None,
+) -> list[str]:
+    """Names of the texts a request is built from, in one module, added, removed or changed
+    (the ones it takes from another module of the product too: `model_texts`)."""
+    before = model_texts(base_source, in_models, base_modules)
+    after = model_texts(head_source, in_models, head_modules)
+    return sorted(
+        name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
+    )
+
+
+def inline_prompt_reports(where_name: str) -> tuple[str, ...]:
+    """The reports that measure a text held in Python, from `module path: name`: by the name
+    (`EQUATION_*`), then by the module (`equation_step.py`)."""
+    where, _, name = where_name.rpartition(": ")
+    for prefix, reports in INLINE_PROMPT_REPORTS:
+        if name.startswith(prefix):
+            return reports
+    for prefix, reports in MODULE_REPORTS:
+        if prefix in where:
+            return reports
+    return DEFAULT_PROMPT_REPORTS
+
+
+def conversion_modules(run_source: str) -> list[str]:
+    """The `eval/` modules `pipeline/run.py` hashes into `code_identity` (`_CONVERSION_MODULES`),
+    as paths from the repository root."""
+    for node in ast.parse(run_source).body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "_CONVERSION_MODULES" for t in node.targets
+        ):
+            return [
+                SRC + element.value
+                for element in getattr(node.value, "elts", [])
+                if isinstance(element, ast.Constant) and isinstance(element.value, str)
+            ]
+    return []
+
+
+def _imported(
+    path: str, source: str, files: Sequence[str], dirs: Sequence[str] = HELPER_DIRS
+) -> set[str]:
+    """The files of `files` that `source` (the file `path`) imports from `dirs` (`HELPER_DIRS`):
+    the module, and what `from m import name` names when `name` is a module itself."""
+    package = path[len("src/") : path.rindex("/")].replace("/", ".")
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = package.split(".")[: len(package.split(".")) - (node.level - 1)]
+                base = ".".join([*parts, *([node.module] if node.module else [])])
+            else:
+                base = node.module or ""
+            names = [base, *(f"{base}.{alias.name}" for alias in node.names)]
+        elif isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        else:
+            continue
+        for name in names:
+            stem = "src/" + name.replace(".", "/")
+            found |= {f for f in (f"{stem}.py", f"{stem}/__init__.py") if f in files}
+    return {f for f in found if f.startswith(tuple(f"{SRC}{d}/" for d in dirs))}
+
+
+def watched_paths(files: Sequence[str], read: Callable[[str], str]) -> set[str]:
+    """The modules whose every function and constant is a rule, beyond `WATCHED_MODULES`: the
+    conversion identity, the speech modules, and the helpers the deciding modules import (module
+    docstring). `files` lists the repository, `read` gives a file's text."""
+    known = set(files)
+    watched = {f for f in conversion_modules(read(RUN_MODULE) if RUN_MODULE in known else "")}
+    watched |= {f for f in files if SPEECH_MODULES.fullmatch(f)}
+    for path in sorted(known):
+        if not (path.endswith(".py") and is_rule_module(path)):
+            continue
+        source = read(path)
+        if acceptance_rules(source, force=path == TRIAGE or path in WATCHED_MODULES):
+            watched |= _imported(path, source, known)
+    return {f for f in watched if f in known}
+
+
+def _in_text_dirs(path: str) -> bool:
+    return path.endswith(".py") and path.startswith(tuple(f"{SRC}{d}/" for d in TEXT_DIRS))
+
+
+def text_modules_to_read(
+    changed: Iterable[str], files: Sequence[str], read: Callable[[str], str]
+) -> list[str]:
+    """The modules of `TEXT_DIRS` whose request texts may have moved: the ones changed, and the
+    ones that import a changed one (a request built from a helper in another module)."""
+    moved = {path for path in changed if _in_text_dirs(path)}
+    known = set(files)
+    found = set(moved)
+    for path in sorted(known):
+        if (
+            moved
+            and path not in moved
+            and _in_text_dirs(path)
+            and _imported(path, read(path), known, TEXT_DIRS) & moved
+        ):
+            found.add(path)
+    return sorted(found)
+
+
+def _module_reader(ref: str, files: Sequence[str]) -> Modules:
+    """Read a module of `TEXT_DIRS` of the product, from its dotted name, at `ref`."""
+    known = set(files)
+
+    def read(dotted: str) -> str:
+        stem = "src/" + dotted.replace(".", "/")
+        for path in (f"{stem}.py", f"{stem}/__init__.py"):
+            if path in known and _in_text_dirs(path):
+                return _show(ref, path)
+        return ""
+
+    return read
 
 
 def prompt_name(path: str) -> str | None:
@@ -314,12 +770,17 @@ def required_reports(
     changed_files: Iterable[str],
     config_names_changed: Sequence[str],
     rules_changed: Sequence[str] = (),
+    inline_changed: Sequence[str] = (),
 ) -> dict[str, list[str]]:
     """Report file name -> the reasons it must change, for this change set. `rules_changed`
-    names the acceptance rules the change moves (`rule_changes`), each as `where: name`."""
+    names the acceptance rules the change moves (`rule_changes`), each as `where: name`;
+    `inline_changed` the prompts the code holds itself (`inline_prompt_changes`), the same way."""
     needed: dict[str, list[str]] = {}
     for rule in rules_changed:
         needed.setdefault(REPLAY_RECORD, []).append(f"acceptance rule {rule} changed")
+    for where_name in inline_changed:
+        for report in inline_prompt_reports(where_name):
+            needed.setdefault(report, []).append(f"inline prompt {where_name} changed")
     for path in sorted(set(changed_files)):
         name = prompt_name(path)
         if name is None:
@@ -355,15 +816,17 @@ def check(
     labels: Iterable[str] = (),
     commit_messages: Iterable[str] = (),
     rules_changed: Sequence[str] = (),
+    inline_changed: Sequence[str] = (),
 ) -> tuple[int, list[str]]:
     """(exit code, lines to print). `rules_changed`: the acceptance rules of the pipeline the
-    change moves, each as `where: name`; the caller reads them from the two versions of each
+    change moves, each as `where: name`; `inline_changed`: the prompts held in a `models/`
+    module that it rewords, the same way; the caller reads both from the two versions of each
     changed module (`main`)."""
     names = changed_model_names(base_config, head_config) if CONFIG in changed_files else []
     if CONFIG in changed_files:
         names_rules = changed_model_names(base_config, head_config, is_accept_setting)
         rules_changed = [*rules_changed, *(f"{CONFIG}: {name}" for name in names_rules)]
-    needed = required_reports(changed_files, names, rules_changed)
+    needed = required_reports(changed_files, names, rules_changed, inline_changed)
     if not needed:
         return 0, [
             "eval guard: no model constant, prompt or acceptance rule changed; nothing to check"
@@ -448,19 +911,37 @@ def main(argv: Sequence[str] | None = None) -> int:
     changed, config_path = changed_files(args.base, args.head)
     base = _git("merge-base", args.base, args.head).strip()
     messages = _git("log", "--format=%B%x00", f"{args.base}..{args.head}").split("\x00")
+    files = _git("ls-tree", "-r", "--name-only", args.head, "src/readablestem").split()
+    watched = watched_paths(files, lambda path: _show(args.head, path))
     rules = [
-        f"{path.removeprefix('src/readablestem/')}: {name}"
+        f"{path.removeprefix(SRC)}: {name}"
         for path in sorted(set(changed))
-        if (path.startswith(RULE_DIRS) or path == TRIAGE) and path.endswith(".py")
+        if path.endswith(".py") and (is_rule_module(path) or path in watched)
         for name in rule_changes(
             _show(base, path),
             _show(args.head, path),
-            whole=path != ORCHESTRATOR,
-            force=path == TRIAGE or path in WATCHED_MODULES,
+            force=path == TRIAGE or path in WATCHED_MODULES or path in watched,
+        )
+    ]
+    inline = [
+        f"{path.removeprefix(SRC)}: {name}"
+        for path in text_modules_to_read(changed, files, lambda p: _show(args.head, p))
+        for name in inline_prompt_changes(
+            _show(base, path),
+            _show(args.head, path),
+            path.startswith(MODELS_DIR),
+            _module_reader(base, files),
+            _module_reader(args.head, files),
         )
     ]
     code, lines = check(
-        changed, _show(base, config_path), _show(args.head, CONFIG), labels, messages, rules
+        changed,
+        _show(base, config_path),
+        _show(args.head, CONFIG),
+        labels,
+        messages,
+        rules,
+        inline,
     )
     print("\n".join(lines))
     if code:

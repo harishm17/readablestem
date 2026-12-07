@@ -1,8 +1,9 @@
 r"""Equation scoring: MathML normalisation, exact match and tree-edit-distance similarity.
 
 Ground truth is OpenStax presentation MathML. Predictions are either MathML or LaTeX
-(converted with latex2mathml). Both sides go through the same `normalize()` so that
-differences in markup style do not count as errors, while differences in the maths do.
+(converted by the product's converter, `validate.safe_latex_to_mathml`). Both sides go
+through the same `normalize()` so that differences in markup style do not count as errors,
+while differences in the maths do.
 
 Normalisation (strict, the default):
 1. Drop namespaces, `semantics` wrappers, `annotation`/`annotation-xml`, and
@@ -50,8 +51,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
-from latex2mathml.converter import convert as _latex2mathml_convert
-
+from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
+from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, TYPED_EMPTY_CELL
 from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -64,7 +65,14 @@ TRANSPARENT_TAGS = {"mstyle", "mpadded", "merror"}
 # Removed entirely (with their content).
 DROP_TAGS = {"annotation", "annotation-xml", "mspace", "mphantom", "maligngroup", "malignmark"}
 KEEP_ATTRS = {"mathvariant", "linethickness", "notation", "rowspan", "columnspan"}
-INVISIBLE_OPERATORS = {"\u2061", "\u2062", "\u2063", "\u2064"}  # function app, times, sep, plus
+INVISIBLE_OPERATORS = {FUNCTION_APPLICATION, "\u2062", "\u2063", "\u2064"}  # app, times, sep, plus
+# Set on the token (or script) a function application followed, when `normalize` is asked to
+# keep it (`for_speech`): the speech reads it, so a name applied to an argument is not
+# read as a unit.
+APPLIED = "applied"
+# Set, under `for_speech`, on the token a thin or wider space (`\,`, `\quad`) follows:
+# between two units it is a product ("kg m").
+SPACED = "spaced"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -142,11 +150,16 @@ def parse_mathml(source: str | ET.Element) -> ET.Element:
 
 
 def latex_to_mathml(latex: str, display: str = "inline") -> str:
-    """Convert LaTeX to presentation MathML with latex2mathml."""
+    """LaTeX -> MathML by the product's converter (`validate.safe_latex_to_mathml`), so a
+    prediction in LaTeX is scored as the student receives it. Raises `MathMLError` when the
+    product's converter refuses the input. The import is inside the function because
+    `pipeline.speech` imports this module."""
+    from readablestem.pipeline.validate import safe_latex_to_mathml
+
     try:
-        return _latex2mathml_convert(latex, display=display)
-    except Exception as exc:  # latex2mathml raises several exception types
-        raise MathMLError(f"latex2mathml could not convert {latex!r}: {exc}") from exc
+        return safe_latex_to_mathml(latex, display)
+    except Exception as exc:  # LatexConversionError, and a bad `display`
+        raise MathMLError(f"could not convert {latex!r}: {exc}") from exc
 
 
 # ------------------------------------------------------------------ normalisation
@@ -249,10 +262,50 @@ def _is_empty_token(elem: ET.Element) -> bool:
     return elem.tag in TOKEN_TAGS and not elem.text
 
 
-def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> ET.Element | None:
+def _is_application(elem: ET.Element) -> bool:
+    return elem.tag == "mo" and (elem.text or "").strip() == FUNCTION_APPLICATION
+
+
+def _mark_applied(node: ET.Element) -> None:
+    """Set `APPLIED` on the token a function application follows (inside a plain `mrow`)."""
+    while node.tag == "mrow" and len(node) and not node.attrib:
+        node = node[-1]
+    node.set(APPLIED, "true")
+    if node.tag in {"msub", "msup", "msubsup", "munder", "mover", "munderover"} and len(node):
+        _mark_applied(node[0])  # `\Pr_x f`: the name under the script is the applied one
+
+
+def _is_space(elem: ET.Element) -> bool:
+    """An `mspace` with a positive width (a negative one pulls two tokens together), or a
+    token of nothing but a space (`<mtext> </mtext>`, how a book writes `300 K`)."""
+    if elem.tag == "mspace":
+        return is_positive_width(elem.get("width"))
+    return elem.tag in TOKEN_TAGS and not _token_text(elem) and bool("".join(elem.itertext()))
+
+
+def _leads_with_space(elem: ET.Element) -> bool:
+    """A token whose text starts with a space the writer typed (`\\text{ K}`, `<mtext> K</mtext>`,
+    a no-break space): the space is before it, as a token of a space alone is."""
+    if elem.tag not in TOKEN_TAGS:
+        return False
+    text = "".join(elem.itertext()).translate(ZERO_WIDTH)
+    return text[:1].isspace() and bool(text.strip())
+
+
+def _mark_spaced(node: ET.Element) -> None:
+    while node.tag == "mrow" and len(node) and not node.attrib:
+        node = node[-1]
+    node.set(SPACED, "true")
+
+
+def _normalize_node(
+    elem: ET.Element, inherited_variant: str | None = None, for_speech: bool = False
+) -> ET.Element | None:
     """Return a normalised copy of `elem`, or None when it should be dropped.
 
     `inherited_variant` is the nearest ancestor's `mathvariant` (e.g. from `mstyle`).
+    `for_speech`: a function application is dropped like every invisible operator, but
+    the sibling before it is marked `APPLIED`.
     """
     tag = elem.tag
     if tag in DROP_TAGS:
@@ -260,14 +313,22 @@ def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> E
     if tag == "semantics":
         for child in elem:
             if child.tag not in {"annotation", "annotation-xml"}:
-                return _normalize_node(child, inherited_variant)
+                return _normalize_node(child, inherited_variant, for_speech)
         return None
     if tag == "mfenced":
-        return _normalize_node(_fenced_to_mrow(elem), inherited_variant)
+        return _normalize_node(_fenced_to_mrow(elem), inherited_variant, for_speech)
     if tag == "mmultiscripts" and len(elem):
-        return _normalize_node(_multiscripts_to_row(elem), inherited_variant)
+        return _normalize_node(_multiscripts_to_row(elem), inherited_variant, for_speech)
 
     attrs = _normalize_attrs(elem)
+    if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
+        attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
+    if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):
+        attrs[ALIGNED_ROWS] = elem.get(ALIGNED_ROWS, "")  # the converter's record, or the guess
+    if for_speech and tag == "mtable" and elem.get(CASES):
+        attrs[CASES] = elem.get(CASES, "")  # the converter's record of a `cases` environment
+    if for_speech and tag == "mtable" and elem.get("columnlines"):
+        attrs["columnlines"] = " ".join(elem.get("columnlines", "").split())  # an augmented bar
 
     if tag in TOKEN_TAGS:
         out = ET.Element(tag, attrs)
@@ -284,6 +345,8 @@ def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> E
                 return None
             text = MO_ASCII_MAP.get(text, text)
         out.text = text
+        if tag == "mo" and "mathvariant" not in out.attrib and is_name_text(text):
+            out.tag = "mi"  # one name, whichever token the key writes it in
         # Drop default mathvariant values.
         mv = out.get("mathvariant")
         if (tag == "mi" and len(text) == 1 and mv == "italic") or (
@@ -300,9 +363,22 @@ def _normalize_node(elem: ET.Element, inherited_variant: str | None = None) -> E
         tag, attrs = "mrow", {}
     out = ET.Element(tag, attrs)
 
-    children = [
-        c for c in (_normalize_node(child, inherited_variant) for child in elem) if c is not None
-    ]
+    children: list[ET.Element] = []
+    for child in elem:
+        kept = _normalize_node(child, inherited_variant, for_speech)
+        if (
+            for_speech
+            and children
+            and kept is not None
+            and (_is_space(child) or _leads_with_space(child))
+        ):
+            _mark_spaced(children[-1])
+        if kept is not None:
+            children.append(kept)
+        elif for_speech and children and _is_application(child):
+            _mark_applied(children[-1])
+        elif for_speech and children and _is_space(child):
+            _mark_spaced(children[-1])
 
     if tag in INFERRED_MROW_TAGS:
         flat: list[ET.Element] = []
@@ -351,9 +427,13 @@ def _apply_lenient(root: ET.Element) -> None:
     _strip_trailing_punctuation(root)
 
 
-def normalize(source: str | ET.Element, *, lenient: bool = False) -> ET.Element:
-    """Return a normalised MathML tree rooted at <math> (see module docstring)."""
-    root = _normalize_node(parse_mathml(source))
+def normalize(
+    source: str | ET.Element, *, lenient: bool = False, for_speech: bool = False
+) -> ET.Element:
+    """Return a normalised MathML tree rooted at <math> (see module docstring).
+    `for_speech` marks the token a function application follows (`APPLIED`); the scores
+    never set it, so the application changes no comparison."""
+    root = _normalize_node(parse_mathml(source), None, for_speech)
     if root is None:  # pragma: no cover - parse_mathml always returns <math>
         root = ET.Element("math")
     if lenient:

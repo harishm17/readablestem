@@ -21,8 +21,6 @@ from readablestem.models.math_readers.base import (
 )
 from readablestem.models.prompts import load_prompt
 
-PROMPT_VERSION: Final = "math_reader_v1"
-
 # Output limit of one read: the JSON answer (Claude's thinking is allowed on top).
 REPLY_TOKENS: Final = 1024
 

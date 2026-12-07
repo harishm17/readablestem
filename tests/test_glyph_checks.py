@@ -57,7 +57,7 @@ def g(text: str, style: str | None = "italic") -> list[tuple[str, str | None]]:
         (r"\mathbf{v} = \boldsymbol{w}", {("v", "bold"), ("w", "bold-italic")}),
         (r"\bm{F} = m\mathbf a", {("F", "bold-italic"), ("m", "italic"), ("a", "bold")}),
         (r"\mathbb{R}, \mathcal{L}", {("R", "double-struck"), ("L", "script")}),
-        (r"\sin x", {("s", "upright"), ("i", "upright"), ("n", "upright"), ("x", "italic")}),
+        (r"\sin x", {("s", "name"), ("i", "name"), ("n", "name"), ("x", "italic")}),
         (
             r"x_{\text{max}}",
             {("x", "italic"), ("m", "upright"), ("a", "upright"), ("x", "upright")},
@@ -75,6 +75,26 @@ def test_letter_styles_of_a_reading(latex, styles):
 
 def rows(glyphs, latex):
     return [r.letter for r in tl.compare_letter_styles(glyphs, latex)]
+
+
+@pytest.mark.parametrize(
+    ("page", "latex", "differ"),
+    [
+        ("upright", r"\operatorname{Cov}(X)", ""),
+        ("bold", r"\operatorname{rref}", ""),  # the reading does not say the weight of a name
+        ("bold", r"\mathbf{\operatorname{rref}}", ""),
+        ("upright", r"\operatorname{\mathbf{Cov}}", ""),  # nor does a font inside it
+        ("italic", r"\operatorname{Cov}(X)", "Cov"),  # an italic run read as a name: a product
+        ("italic", r"\operatorname{Cov}(X)\operatorname{Cov}", "Cov"),
+        ("bold", r"\mathrm{rref}", "ref"),  # a font still says its style
+    ],
+)
+def test_a_name_the_reading_marks_agrees_with_upright_or_bold_glyphs_not_italic(
+    page, latex, differ
+):
+    word = "rref" if "rref" in latex else "Cov"
+    glyphs = g(word, page) + g("(X)", "italic")
+    assert sorted(set(rows(glyphs, latex))) == sorted(set(differ))
 
 
 # ------------------------------------------------------- the style of one glyph

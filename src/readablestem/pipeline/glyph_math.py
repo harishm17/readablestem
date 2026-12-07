@@ -19,6 +19,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
+
 
 class Glyph(Protocol):
     """What the rules read of a character of a row (`layout._Char`)."""
@@ -90,17 +92,20 @@ def touching(chars: Sequence[Glyph], i: int) -> bool:
 
 
 # Names of operators and functions that papers set upright (`\operatorname{Cov}`, `\mathrm{supp}`,
-# `\Pr`) and that the layout's list of maths words (`layout._MATH_WORDS`) does not hold. The text
+# `\Pr`) and that the layout's list of maths words (`layout._MATH_WORDS`) does not hold: that list
+# has the lower-case TeX function names (`core.tex_functions`), so the ones TeX writes with a
+# capital (`Pr`) are here with the names TeX has no command for. The text
 # layer cannot tell an upright name from a word of the prose (both are in the text font), so the
 # rule never guesses: only these exact spellings count, and an acronym such as ARFIMA(1, d, 1) or
 # a word of the sentence is left alone. A name counts when it touches the bracket of its argument.
 OPERATOR_NAMES = frozenset(
     {
-        "Pr", "Cov", "Corr", "Var", "Std", "Exp", "supp", "vec", "vech", "Vec", "Tr", "Rank",
+        "Cov", "Corr", "Var", "Std", "Exp", "supp", "vec", "vech", "Vec", "Tr", "Rank",
         "Diag", "diag", "Unif", "Bern", "Bin", "Poi", "Cat", "KL", "argmax", "argmin", "softmax",
         "sign", "span", "proj", "dist", "dom", "Re", "Im", "Hess", "Jac", "ReLU", "erfc", "atan",
         "atan2", "expit", "logit", "Ker", "Ran",
     }
+    | {name for name in TEX_FUNCTIONS if not name.islower()}
 )  # fmt: skip
 
 

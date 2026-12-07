@@ -75,7 +75,7 @@ class FakePipeline:
             raise LatexConversionError("cannot convert")
         return f'<math display="{display}"><mi>{escape(latex)}</mi></math>'
 
-    def check_mathml(self, mathml: str) -> list[Check]:
+    def check_mathml(self, mathml: str, latex: str | None = None) -> list[Check]:
         return [Check(name="mathml.well_formed", passed=True)]
 
     def check_alt(self, alt: str, *, decorative: bool, caption: str | None = None) -> list[Check]:

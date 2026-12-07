@@ -172,11 +172,15 @@ def test_mathvariant_inheritance(a, b):
     assert canonical(a) == canonical(b)
 
 
-def test_latex_bold_subscript_matches_bold_mstyle_around_msub():
+def test_bold_subscript_matches_bold_mstyle_around_msub():
     gold = (
         '<math><mstyle mathvariant="bold"><msub><mi>v</mi><mtext>avg</mtext></msub></mstyle></math>'
     )
-    assert score_latex(r"\mathbf{v}_\textbf{avg}", gold).exact_strict
+    pred = (
+        '<math><msub><mi mathvariant="bold">v</mi>'
+        '<mtext mathvariant="bold">avg</mtext></msub></math>'
+    )
+    assert score_mathml(pred, gold).exact_strict
     # A plain-text subscript is a different rendering (avg not bold).
     assert not score_latex(r"\mathbf{v}_\text{avg}", gold).exact_strict
 

@@ -211,6 +211,16 @@ with `element.text` = the equation's text layer and `element.display` = the gold
 `display` (see "How inputs are rebuilt"), then score the proposed MathML with
 `eval.equations.score_mathml`.
 
+**One converter.** A prediction in LaTeX is converted by the product's converter
+(`validate.safe_latex_to_mathml`; `eval.equations.latex_to_mathml` calls it), so every equation
+score measures what a student receives. The gold of an authored equation (`source: authored`,
+the authored documents of dev-v2 and the same generators' check part) is its LaTeX: the loader
+(`gold_scoring.as_scored`, behind `iter_gold_records` and `pipeline_eval.load_gold`) makes its
+MathML again from the LaTeX by the same converter, and the MathML stored in the file (made by an
+older converter, pinned by the manifest and the seal) is not read. OpenStax gold is the book's
+own MathML and an arXiv or handwriting equation's gold was made by the product's converter, so
+neither is changed.
+
 | Metric | Definition |
 |---|---|
 | `exact_strict` | share whose normalised MathML equals the gold exactly (see the `eval/equations.py` docstring for the normalisation) |
@@ -287,7 +297,7 @@ section, the reasons for each tier, `flags` and `flags_excluding_scorer_gaps`
 `wrong_not_required`, `scorer_gap`.
 
 Ceiling: scored with known-correct LaTeX for all 30 sample equations, the scorer gives
-exact_lenient 0.83, exact_strict 0.43, mean TEDS 0.87 (`make eval-latex-check`; 5 known
+exact_lenient 0.80 (24 of 30), exact_strict 0.40, mean TEDS 0.87, with the product's converter (`make eval-latex-check`; 6 known
 normalisation gaps). A perfect transcriber cannot score higher on this sample until
 those gaps are closed.
 
@@ -1242,13 +1252,56 @@ report.
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay
 record"), re-made in the same pull request. The rule is small and has no line numbers. A
-module under `src/readablestem/pipeline/` with a function that sets `Status.ACCEPTED` or
-`Status.NEEDS_REVIEW` decides acceptance: its module-level `UPPER_CASE` constants and those
-deciding functions are the rules, and so is a `config.py` setting with `accept` in its name.
-They are compared by parsed value (`ast`; a function without its docstring), so a comment, a
-docstring or `0.80` written `0.8` is no change, and a constant in a module that decides
-nothing (`layout/`) is not a rule. A module is found by what it does, so a new step that
-sets a status is covered without a list to update.
+module under `src/readablestem/pipeline/` or `src/readablestem/source/` decides acceptance
+when one of its functions sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, makes a `Check`
+(what is flagged), asks `core/triage.py` which tier a reading gets, or routes a "not an
+equation" box. Such a module counts whole: every module-level constant (`UPPER_CASE`, a
+leading underscore included) and every function and method, private helpers too, is a rule,
+because a helper that sets nothing (a fallback's `_owes_main_reading`) still moves what is
+accepted. So is a `config.py` setting with `accept` in its name. They are compared by parsed
+value (`ast`; a function without its docstring), so a comment, a docstring or `0.80` written
+`0.8` is no change, and a constant in a module that decides nothing (`layout/`) is not a rule.
+A module is found by what it does, so a new step that sets a status or makes a `Check` is
+covered without a list to update.
+
+Some modules decide without any of these and are named in the script (`WATCHED_MODULES`):
+`pipeline/run.py`, the orchestrator, which passes the arguments that move a tier (an image
+page's `fallback`) and decides which earlier answers are used again (`reusable`,
+`_PageAnswers`); `pipeline/not_equation.py`, which says which box becomes words or a figure;
+`pipeline/validate.py`, which checks a converted reading; and
+`pipeline/text_layer_compare.py`, which compares a reading with the page's text layer. The
+closed list itself, `core/triage.py`, counts as well (a row moved is a rule moved). In them
+every function and every constant, private ones included, is a rule. Most edits of `run.py`
+therefore ask for the replay record; it is a $0 re-make, or the `Eval-Unchanged` trailer when
+the edit moves nothing.
+
+Three more kinds of module are watched the same way (every function and constant is a rule,
+`watched_paths`): the `eval/` modules `pipeline/run.py` hashes into the identity of a stored fix
+(`_CONVERSION_MODULES`, read from that file: the converter's normal form, the scorers' symbols,
+the tree distance, which are also the page-agreement path); the speech modules
+(`pipeline/speech*.py`); and the helpers the deciding modules import, one step (a module of
+`core/` or `pipeline/` that a module with a rule, above, imports: `mathml_shape`,
+`operator_names`, `core/mathchars`). What a helper itself imports is not followed. The rest of
+the packages `code_identity` hashes (`core`, `models`, `pipeline`, `source`) is not watched
+as a rule: a module that is none of these and builds no request can change what a student is
+given without the guard asking.
+
+Text held in Python and sent to a model is found by what reaches a request, not by its length
+(`model_texts`). In the modules of `core/`, `models/`, `pipeline/` and `source/`, a function
+that makes a `VisionRequest`, `DecisionRequest`, `TextPart`, `Question` or `Choice` is a
+root: what it puts into the request and into the local names that go in is text, and so is
+every module-level constant and helper function that text names, all the way down, with
+the numbers that cut it (`LATEX_LIMIT`). Nested tuples and dicts (`verifier.EQUATION_CHOICES`),
+f-strings and text added together are all compared by their text (a re-wrapped line is no
+change). In a `models/` module every module-level string is also one, whatever its length
+(`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
+and a log message are not text. A change needs the reports of its task: `EQUATION*` the
+equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
+`image_page*`, `page_audit*` or a `math_readers` module that task's reports, any other the
+document report. A constant or helper a request takes from another module of those packages (`from m import
+NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
+imports it, so changing the helper's text asks for the same reports as changing the importer's.
+What is not found: a prompt put together two modules away.
 
 Opt-out, for a change that does not alter what a model is asked, which model answers or what
 is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request, or put a
@@ -5902,8 +5955,8 @@ looked at.
 - **One book.** High-school physics, three sections of one chapter, OpenStax's own
   MathML style. Calculus, chemistry notation, matrices and long derivations are not in the
   sample.
-- **The scorer's ceiling.** A perfect transcriber scores exact_lenient 0.83 here (5 known
-  normalisation gaps), so equation numbers understate quality by up to 17 points.
+- **The scorer's ceiling.** A perfect transcriber scores exact_lenient 0.80 here (6 known
+  normalisation gaps), so equation numbers understate quality by up to 20 points.
   Exact match also ignores how a screen reader speaks the result; two different MathML
   trees can read the same.
 - **The judge is a model.** Its pass rate means "agrees with gpt-6.1-sol reading the

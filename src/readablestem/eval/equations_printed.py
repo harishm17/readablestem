@@ -32,6 +32,8 @@ from collections import Counter
 
 import defusedxml.ElementTree as DET
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
+from readablestem.pipeline.operator_names import name_of, plain_names
 from readablestem.pipeline.text_layer_compare import latex_letter_styles
 
 # Commands that change spacing, size or numbering, never what is printed.
@@ -49,7 +51,9 @@ _DROP = (
 # Upright text in a formula prints the same whichever command sets it.
 _UPRIGHT = r"\\(?:mathrm|textrm|text|mbox|hbox|operatorname)"
 _BOLD = r"\\(?:mathbf|textbf|bm|boldsymbol|pmb)"
-_FUNCTIONS = "exp|sin|cos|tan|log|ln|lim|max|min|sup|inf|det|tr|arg|sgn|deg|dim|ker|gcd|Pr"
+# The names printed upright whichever command sets them: the TeX function names and `tr` and `sgn`,
+# which the readings and the gold write as `\tr` and `\sgn` beside them.
+_FUNCTIONS = "|".join(sorted((*TEX_FUNCTIONS, "tr", "sgn"), key=lambda n: (-len(n), n)))
 _SYNONYMS = (
     ("ast", "*"),
     ("backslash", "\\setminus"),
@@ -452,6 +456,30 @@ def canon(latex: str, keep_styles: bool = True) -> str:
 
 
 _STYLE_COMMANDS = re.compile(r"\\math(?:bf|cal|bb|frak)|\\boldsymbol")
+# A name the answer marks with `\operatorname{rref}` is one name whether the key sets it upright,
+# bold or sans-serif (the reading does not say the weight); in italic it is not the same name
+# (the same rule as `text_layer_compare.compare_letter_styles`). What is a name is what the
+# product reads as one (`operator_names.name_of`): spacing commands, a star, fonts, hyphens and
+# digits do not matter (`\operatorname*{arg\,max}` and `\mathrm{argmax}` are one name), and a
+# name is two letters or more, as for the product's retag.
+_NAME_SETTING = re.compile(
+    r"\\(?:mathrm|mathbf|mathsf|textrm|textbf|textsf|text|mbox)\s*\{([^{}]*)\}"
+)
+
+
+def _names_as_marked(pred_latex: str, gold_latex: str) -> tuple[str, str]:
+    """Both sources with each name the answer marks written `\\operatorname{name}`: in the
+    answer however it is marked, in the key wherever the key sets the same word in a font."""
+    pred_plain, names = plain_names(pred_latex)
+    wanted = {name for name in names if sum(c.isalpha() for c in name) >= 2}
+    if not wanted:
+        return pred_latex, gold_latex
+
+    def setting(match: re.Match[str]) -> str:
+        name = name_of(match.group(1))
+        return f"\\operatorname{{{name}}}" if name in wanted else match.group(0)
+
+    return pred_plain, plain_names(_NAME_SETTING.sub(setting, gold_latex))[0]
 
 
 def exact_printed(pred_latex: str | None, gold_latex: str | None) -> bool:
@@ -463,6 +491,7 @@ def exact_printed(pred_latex: str | None, gold_latex: str | None) -> bool:
     only (a bold letter against a plain one) stays wrong. False when either side has no LaTeX."""
     if not pred_latex or not gold_latex:
         return False
+    pred_latex, gold_latex = _names_as_marked(pred_latex, gold_latex)
     cp, cg = canon(pred_latex), canon(gold_latex)
     if cp == cg:
         return True

@@ -10,7 +10,11 @@ the most common transcription error on the OpenStax gold set).
 
 from __future__ import annotations
 
+import functools
+import re
 import unicodedata
+
+from latex2mathml.symbols_parser import SYMBOLS_FILE
 
 # MathML mathvariant -> the words Unicode uses after "MATHEMATICAL ".
 VARIANT_NAMES = {
@@ -143,3 +147,67 @@ OVER_ACCENT: dict[str, str] = {
     "´": "acute",
     "`": "grave",
 }
+
+
+# A name written as an operator token: a run of two or more letters (then letters, digits and
+# hyphens) that starts with letters (`Cov`, `det`, `max`, `SHA-256`). `\operatorname` and the
+# function commands that take limits (`\det`, `\max`, `\Pr`) are written `<mo>`; the normal form
+# writes the name as one `<mi>` (`pipeline/mathml_shape`), and so does the scorers' normaliser
+# (`eval/equations`), so a name compares equal whichever the key has. One letter is never a name
+# (`<mo>d</mo>`, `<mo>T</mo>`, `<mo>x</mo>` between numbers are operators or symbols and keep
+# their token). A word that joins two things stays an operator: what latex2mathml writes as `<mo>`
+# for `\bmod` and LaTeXML for `\bmod`, `\pmod`, `\mathbin{\mathrm{and}}` and
+# `\mathrel{\mathrm{iff}}` (`mod`, `and`, `iff`), and the connectives a reading may write the same
+# way. This is the one list.
+_NAME_TEXT = re.compile(r"[A-Za-z]{2}[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+WORD_OPERATORS = frozenset(
+    {"mod", "and", "or", "xor", "not", "if", "iff", "in", "choose", "otherwise"}
+)
+
+
+# The function application MathML puts after a function name that is applied to an argument
+# (`<mi>max</mi><mo>&#x2061;</mo><mo>(</mo>`). The normal form (`pipeline/mathml_shape`) writes
+# it after every name the markup made an operator (`\min`, `\max`, `\operatorname{..}`), so a
+# reader of the MathML, the speech included, can tell `2\min(a,b)` from `5\,\mathrm{min}`.
+FUNCTION_APPLICATION = "⁡"
+
+# Signs a table cell can start with to continue an equation (`& = b`): such a table is the rows
+# of one equation, not a matrix.
+RELATIONS = frozenset({"=", "<", ">", "≤", "≥", "≠", "≈", "≃", "≅", "≡", "∝", "→", "⇒", "⇔", "∼"})
+
+
+def is_name_text(text: str) -> bool:
+    """Is the text of an `<mo>` a name (see above)?"""
+    return text not in WORD_OPERATORS and _NAME_TEXT.fullmatch(text) is not None
+
+
+_WIDTH = re.compile(r"-?\d*\.?\d+")
+
+
+def is_positive_width(width: str | None) -> bool:
+    """Is the `width` of an `mspace` a positive space (`\\,`, `\\quad`)? A negative one pulls
+    two tokens together, and none is no space."""
+    value = (width or "").strip()
+    match = _WIDTH.match(value)
+    return bool(match) and not value.startswith("-") and float(match.group()) > 0
+
+
+@functools.lru_cache(maxsize=1)
+def _relation_chars() -> frozenset[str]:
+    """The characters Unicode's math class calls a relation (`R`: `=`, `<`, `∈`, `≤`, `→`,
+    `⟹`), read from the table latex2mathml ships (field 5 of each record; the first record of a
+    character is its class)."""
+    classes: dict[str, str] = {}
+    with open(SYMBOLS_FILE, encoding="utf-8") as table:
+        for line in table:
+            fields = [field.strip() for field in line.split("^")]
+            if line.startswith("#") or len(fields) < 5 or len(fields[1]) != 1:
+                continue
+            classes.setdefault(fields[1], fields[4])
+    return frozenset(char for char, kind in classes.items() if kind == "R")
+
+
+def is_relation(text: str) -> bool:
+    """Does the text of an `<mo>` hold a relation sign (`=`, `<`, `≤`, `∈`, `:=`)? Judged by
+    the operator's class in Unicode's math table, never from a list of signs written here."""
+    return any(char in _relation_chars() for char in text)

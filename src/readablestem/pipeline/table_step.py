@@ -431,7 +431,7 @@ def to_mathml(latex: str) -> str | None:
         mathml = safe_latex_to_mathml(latex, "inline")
     except LatexConversionError:
         return None
-    return None if has_errors(check_mathml(mathml)) else mathml
+    return None if has_errors(check_mathml(mathml, latex)) else mathml
 
 
 def _cell(out: CellOutput, row: int, col: int, row_span: int, col_span: int) -> TableCell:

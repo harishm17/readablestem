@@ -185,6 +185,43 @@ def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> N
     assert guard.main(["--base", "main"]) == 0
 
 
+def test_a_prompt_held_in_python_and_the_converter_checks_are_watched(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`verifier.EQUATION_INSTRUCTIONS` is prompt text and `validate.py` decides what is flagged
+    though it sets no `Status`: both need their reports; re-wrapping the text needs nothing."""
+    verifier = repo / "src/readablestem/models/verifier.py"
+    validate = repo / "src/readablestem/pipeline/validate.py"
+    words = "Compare the mathematics they express and ignore font, spacing and size. "
+    instructions = f'EQUATION_INSTRUCTIONS = ("{words}" "A name written as letters differs.")\n'
+    check_source = "def check_mathml(root):\n    return [x for x in root if x == 1]\n"
+    verifier.parent.mkdir(parents=True, exist_ok=True)
+    verifier.write_text(instructions)
+    validate.write_text(check_source)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "the two modules")
+
+    verifier.write_text(
+        f'EQUATION_INSTRUCTIONS = ("{words}"\n    "A name written as letters differs."\n)\n'
+    )
+    validate.write_text("# a comment\n" + check_source.replace("[x ", "[ x "))
+    _git(repo, "commit", "-qam", "re-wrapped")
+    assert guard.main(["--base", "HEAD~1"]) == 0  # the same text and the same code
+
+    verifier.write_text(instructions.replace("differs", "is different"))
+    validate.write_text(check_source.replace("== 1", "== 2"))
+    _git(repo, "commit", "-qam", "reworded, and another check")
+    assert guard.main(["--base", "HEAD~2"]) == 1
+    out = capsys.readouterr().out
+    assert "latest-equations.json: inline prompt models/verifier.py: EQUATION_INSTRUCTIONS" in out
+    assert "burden-corpus.json: acceptance rule pipeline/validate.py: check_mathml()" in out
+
+    (repo / "data/eval/latest-equations.json").write_text('{"made": "again"}')
+    (repo / RECORD).write_text('{"made": "again"}')
+    _git(repo, "commit", "-qam", "the reports")
+    assert guard.main(["--base", "HEAD~3"]) == 0
+
+
 def test_a_comment_a_docstring_or_a_module_that_decides_nothing_is_no_rule(repo: Path) -> None:
     reworded = STEP_SOURCE.replace("Accept it or ask.", "Say yes or ask.")
     (repo / STEP).write_text("# a comment\n" + reworded.replace("0.80", "0.8"))
@@ -242,13 +279,14 @@ ORCHESTRATOR = "src/readablestem/pipeline/run.py"
 def test_a_deciding_module_counts_whole_and_watched_modules_are_rules(repo: Path) -> None:
     """A fallback reading's escalation lives in private helpers that set no status: reverting
     it must still need the record, whatever the helper or constant is called. The router of
-    "not an equation" boxes counts whole; the orchestrator counts only what it decides."""
+    "not an equation" boxes counts whole, and so does the orchestrator: an image page's
+    fallback flag it passes moves the tier though it sets no status."""
     (repo / FALLBACK).write_text(FALLBACK_SOURCE)
     (repo / NOT_EQUATION).write_text("TIED = 2\n\n\ndef _words(box):\n    return box.words\n")
     (repo / ORCHESTRATOR).write_text(
-        "from readablestem.core.types import Status\n\n"
-        "def _label(fix):\n    return fix.label\n\n"
-        "def decide(fix):\n    return Status.ACCEPTED\n"
+        "from readablestem.pipeline import image_page\n\n"
+        "def _build(read, settings):\n"
+        "    return image_page.build(read, fallback=image_page.read_by_fallback(read, settings))\n"
     )
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "the modules")
@@ -267,5 +305,138 @@ def test_a_deciding_module_counts_whole_and_watched_modules_are_rules(repo: Path
     assert asks_for_the_record(FALLBACK_SOURCE.replace("0.9", "0.5"), FALLBACK)  # private constant
     assert asks_for_the_record("TIED = 3\n\n\ndef _words(box):\n    return 1\n", NOT_EQUATION)
     run = (repo / ORCHESTRATOR).read_text()
-    assert not asks_for_the_record(run.replace("fix.label", "fix.name"), ORCHESTRATOR)
-    assert asks_for_the_record(run.replace("ACCEPTED", "NEEDS_REVIEW"), ORCHESTRATOR)
+    unflagged = run.replace("image_page.read_by_fallback(read, settings)", "False")
+    assert asks_for_the_record(unflagged, ORCHESTRATOR)  # review 100 N3: the flag reverted
+    assert not asks_for_the_record("# a note\n" + run, ORCHESTRATOR)
+
+
+def _moved(repo: Path, files: dict[str, tuple[str, str]], capsys: pytest.CaptureFixture[str]):
+    """Commit `files` (path -> (before, after)) as they were, then as changed; the guard's exit
+    code and its output for that change."""
+    for rel, (before, _) in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(before)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "before", "--allow-empty")
+    capsys.readouterr()
+    for rel, (_, after) in files.items():
+        (repo / rel).write_text(after)
+    _git(repo, "commit", "-qam", "after")
+    code = guard.main(["--base", "HEAD~1"])
+    return code, capsys.readouterr().out
+
+
+def test_the_conversion_identity_and_the_speech_modules_are_watched(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What `run._CONVERSION_MODULES` hashes (read from `run.py`, so a module added there is
+    watched at once) and the speech modules move what is spoken and accepted though they set no
+    `Status`: a changed function or constant needs the replay record; a comment does not."""
+    run = 'ANYTHING = 1\n_CONVERSION_MODULES = ("eval/equations.py",)\n'
+    code, out = _moved(
+        repo,
+        {
+            "src/readablestem/pipeline/run.py": (run, run),
+            "src/readablestem/eval/equations.py": (
+                "def normalize(x):\n    return x\n",
+                "def normalize(x):\n    return x.strip()\n",
+            ),
+            "src/readablestem/pipeline/speech_units.py": (
+                "UNITS = ('Hz',)\n",
+                "UNITS = ('Hz', 'eV')\n",
+            ),
+            "src/readablestem/eval/judge.py": (
+                "def score(x):\n    return x\n",
+                "def score(x):\n    return 0\n",
+            ),
+        },
+        capsys,
+    )
+    assert code == 1
+    assert "acceptance rule eval/equations.py: normalize()" in out
+    assert "acceptance rule pipeline/speech_units.py: UNITS" in out
+    assert "judge.py" not in out  # a scorer the identity does not hash makes no fix
+    comment = (
+        "def normalize(x):\n    return x.strip()\n",
+        "# a note\ndef normalize(x):\n    '''Doc.'''\n    return x.strip()\n",
+    )
+    assert _moved(repo, {"src/readablestem/eval/equations.py": comment}, capsys)[0] == 0
+
+
+def test_a_helper_a_deciding_module_imports_is_watched(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out = _moved(
+        repo,
+        {
+            STEP: (
+                STEP_SOURCE + "\nfrom readablestem.pipeline.shaper import shape\n",
+                STEP_SOURCE + "\nfrom readablestem.pipeline.shaper import shape\n",
+            ),
+            "src/readablestem/pipeline/shaper.py": (
+                "def shape(x):\n    return x\n",
+                "def shape(x):\n    return x + 1\n",
+            ),
+            "src/readablestem/pipeline/other.py": (
+                "def shape(x):\n    return x\n",
+                "def shape(x):\n    return 0\n",
+            ),
+        },
+        capsys,
+    )
+    assert code == 1 and "acceptance rule pipeline/shaper.py: shape()" in out
+    assert "other.py" not in out  # nothing a deciding module imports
+
+
+def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Nested tuples (`EQUATION_CHOICES`), an f-string and text put together in a function are
+    sent to a model, however short; the codes, a log line and a regex beside them are not."""
+    verifier = "src/readablestem/models/verifier.py"
+    step = "src/readablestem/pipeline/figure_step.py"
+    choices = 'CHOICES = (("a", "Same."), ("b", ("A difference", "that matters.")))\nMATCH = "a"\n'
+    request = (
+        "NOTE = 'Alt text:'\n"
+        "def figure_request(alt):\n"
+        "    log.info('sending %s', 'one')\n"
+        "    return VisionRequest(instructions=NOTE, context_text=f'{NOTE} {alt}' + TAIL)\n"
+        "TAIL = ' Done.'\n"
+        "CODE = 'figure_flag'\n"
+    )
+    code, out = _moved(
+        repo,
+        {
+            verifier: (choices, choices.replace("Same.", "The same.")),
+            step: (
+                request,
+                request.replace("'sending %s', 'one'", "'sent'").replace(
+                    "figure_flag", "other_flag"
+                ),
+            ),
+        },
+        capsys,
+    )
+    assert code == 1 and "inline prompt models/verifier.py: CHOICES" in out
+    assert "figure_request()" not in out and "CODE" not in out  # log text and a code: not sent
+    code, out = _moved(repo, {step: (request, request.replace(" Done.", " Finished."))}, capsys)
+    assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: TAIL" in out
+    code, out = _moved(repo, {step: (request, request.replace("{alt}", "{alt.strip()}"))}, capsys)
+    assert code == 1 and "pipeline/figure_step.py: figure_request()" in out
+
+    # a text taken from another module of the product is followed one step into it
+    helper = "src/readablestem/pipeline/figure_texts.py"
+    uses = (
+        "from readablestem.pipeline import figure_texts\n"
+        "def figure_request(alt):\n"
+        "    return VisionRequest(instructions=figure_texts.NOTE, context_text=alt)\n"
+    )
+    code, out = _moved(
+        repo,
+        {
+            helper: ("NOTE = 'Alt text:'\n", "NOTE = 'Alt text is:'\n"),
+            step: (uses, uses),
+        },
+        capsys,
+    )
+    assert code == 1 and "pipeline/figure_step.py: figure_texts.NOTE" in out

@@ -39,6 +39,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from readablestem.core import triage
+from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import (
     IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_REASON,
@@ -471,37 +472,9 @@ _STYLES = frozenset(
         "mbox",
     ]
 )
-_NAMES = frozenset(
-    [
-        "sin",
-        "cos",
-        "tan",
-        "cot",
-        "sec",
-        "csc",
-        "sinh",
-        "cosh",
-        "tanh",
-        "arcsin",
-        "arccos",
-        "arctan",
-        "log",
-        "ln",
-        "exp",
-        "det",
-        "dim",
-        "ker",
-        "arg",
-        "max",
-        "min",
-        "sup",
-        "inf",
-        "gcd",
-        "deg",
-        "lg",
-        "mod",
-    ]
-)
+# Commands that print as the letters of a name (`\sin`): the function names of
+# `core.tex_functions` (`lim` and its two kin are structure above, and never reach this).
+_NAMES = FUNCTION_NAMES
 _QUIET = frozenset(
     {"left", "right", "big", "Big", "bigg", "Bigg", "displaystyle", "textstyle", "limits"}
     | {"nolimits", ",", ";", ":", "!", " ", "quad", "qquad"}

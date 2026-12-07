@@ -40,6 +40,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.eval import equations as eq
 from readablestem.eval import equations_symbols as sym
 from readablestem.pipeline import page_math
@@ -244,13 +245,14 @@ _UPRIGHT_SPEAK = re.compile(
     r"|\{\\rm\s+((?:[^{}\\$_^]|\\[,;: ])*)\}"
 )
 _TEXT_SPACE = re.compile(r"\\[,;: ]|~|\s+")
-_OPERATOR_NAMES = (
-    *("arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "dim"),
-    *("exp", "hom", "ker", "lg", "ln", "log", "sec", "sin", "sinh", "tan", "tanh"),
-    *("min", "max", "sup", "inf", "lim", "liminf", "limsup", "det", "gcd", "Pr"),
+# Limits go under these in display style, so `\max_x` is not `\text{max}_x`. The names are the
+# TeX function commands, `core.tex_functions.TEX_FUNCTIONS` (the longest first, so `\sinh` is
+# not `\sin` and a letter).
+_NAMED_OPERATOR = re.compile(
+    r"\\("
+    + "|".join(sorted(TEX_FUNCTIONS, key=lambda n: (-len(n), n)))
+    + r")(?![A-Za-z])(?!\s*[_^])"
 )
-# Limits go under these in display style, so `\max_x` is not `\text{max}_x`.
-_NAMED_OPERATOR = re.compile(r"\\(" + "|".join(_OPERATOR_NAMES) + r")(?![A-Za-z])(?!\s*[_^])")
 _BOLD_TEXT = re.compile(r"\\textbf\s*\{([^{}]*)\}|\{\\bf\s+([^{}]*)\}")
 _ELLIPSIS = re.compile(r"(?<![.\\])\.\.\.(?!\.)")
 _SIZE_COMMAND = re.compile(r"\\[bB]ig{1,2}[lrm]?(?![A-Za-z])\s*")

@@ -16,11 +16,11 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Kind
-from readablestem.eval.equations import latex_to_mathml
-from readablestem.eval.gold_scoring import score_equations
+from readablestem.eval.gold_scoring import iter_gold_records, score_equations
 from readablestem.gold import devset as ds
 from readablestem.gold import devset_classify as dc
 from readablestem.pipeline.layout import analyze
+from readablestem.pipeline.validate import safe_latex_to_mathml
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "dev-v2" / "dev" / "authored"
 DOCS = sorted(p.name for p in ROOT.iterdir() if p.is_dir()) if ROOT.is_dir() else []
@@ -75,8 +75,11 @@ def test_records_carry_licence_known_kinds_and_classes(doc: str) -> None:
 
 @pytest.mark.parametrize("doc", DOCS)
 def test_equation_gold_is_the_latex_it_was_set_from(doc: str) -> None:
+    # The gold of an authored equation is its LaTeX: the scorers read it through the product's
+    # converter, not the older MathML stored beside it (which the manifest and seal pin).
+    read = {r["id"]: r for r in iter_gold_records(ROOT / doc, kind="equation")}
     for r in (r for r in gold(doc) if r["kind"] == "equation"):
-        assert latex_to_mathml(r["latex"], r["display"]) == r["mathml"], r["id"]
+        assert read[r["id"]]["mathml"] == safe_latex_to_mathml(r["latex"], r["display"]), r["id"]
         assert r["appearance"] in {"text", "image"}
         if r["appearance"] == "image":
             assert "equation_image" in r["classes"] and (ROOT.parent / r["image"]).is_file()
@@ -111,3 +114,12 @@ def test_equation_gold_scores_one_against_itself() -> None:
     summary = score_equations(equations, None)["summary"]
     assert summary["n"] == len(equations) > 200
     assert summary["exact_lenient"] == 1.0
+
+
+@pytest.mark.skipif("latex-chemistry" not in DOCS, reason="the chemistry document is not built")
+def test_a_chemistry_prediction_scores_as_the_product_converts_it() -> None:
+    items = list(iter_gold_records(ROOT / "latex-chemistry", kind="equation"))
+    assert len(items) > 50
+    preds = {r["id"]: {"latex": r["latex"]} for r in items}
+    result = score_equations(items, preds)["summary"]
+    assert result["exact_strict"] == result["exact_lenient"] == 1.0

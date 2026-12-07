@@ -47,6 +47,7 @@ from dataclasses import dataclass
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 
 # A number: a run of digits with its decimal points inside it. A point in front of the
 # digits (".5") is not part of the number: in a text layer it is more often a stray full
@@ -354,11 +355,17 @@ def extend_text_layer(
 # ------------------------------------------------------------------------- styles
 
 ITALIC, UPRIGHT, BOLD, BOLD_ITALIC = "italic", "upright", "bold", "bold-italic"
+# The letters of a name the reading marks (`\operatorname{rref}`, `\sin`): the reading says
+# they are one name, not what weight it is set in, so glyphs upright or bold agree with them. A
+# name on the page is never italic: an italic run read as a name is a product read as a name.
+NAME = "name"
+_NAME_GLYPH_STYLES = (UPRIGHT, BOLD)
 # LaTeX commands that set the style of the letters they apply to: the group that follows them
 # (`\mathrm{d}`), or the single letter (`\mathbf v`). A style the glyph side cannot tell from
 # a font name (sans-serif, monospace) is None: those letters are left out of the comparison.
 _STYLE_COMMANDS: dict[str, str | None] = {
-    **dict.fromkeys(("mathrm", "textrm", "text", "mbox", "textup", "operatorname"), UPRIGHT),
+    **dict.fromkeys(("mathrm", "textrm", "text", "mbox", "textup"), UPRIGHT),
+    "operatorname": NAME,
     **dict.fromkeys(("mathbf", "textbf"), BOLD),
     **dict.fromkeys(("boldsymbol", "bm", "pmb"), BOLD_ITALIC),
     **dict.fromkeys(("mathit", "textit", "mathnormal"), ITALIC),
@@ -381,14 +388,6 @@ _NO_LETTERS = frozenset(
     (
         *("begin", "end", "label", "tag", "ref", "eqref", "cite", "color", "textcolor"),
         *("hspace", "vspace", "phantom", "hphantom", "vphantom", "href", "url"),
-    )
-)
-# Functions TeX sets upright: their letters are upright whatever precedes them.
-_FUNCTIONS = frozenset(
-    (
-        *("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth"),
-        *("arcsin", "arccos", "arctan", "log", "ln", "lg", "exp", "lim", "limsup", "liminf"),
-        *("max", "min", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "hom", "Pr"),
     )
 )
 _COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
@@ -433,7 +432,7 @@ def latex_letter_styles(latex: str) -> Counter[tuple[str, str]]:
                     continue
                 name, i = found.group(1), found.end()
                 if name in _STYLE_SWITCHES:
-                    style = _STYLE_SWITCHES[name]
+                    style = style if style == NAME else _STYLE_SWITCHES[name]
                 elif name in _STYLE_COMMANDS or name in _NO_LETTERS:
                     while i < len(text) and text[i] == " ":
                         i += 1
@@ -442,17 +441,20 @@ def latex_letter_styles(latex: str) -> Counter[tuple[str, str]]:
                     if i < len(text) and text[i] == "{":
                         end = _group_end(text, i)
                         if name in _STYLE_COMMANDS:
-                            walk(text[i + 1 : end], _STYLE_COMMANDS[name])
+                            # inside a name no font command changes what the letters are
+                            inner = style if style == NAME else _STYLE_COMMANDS[name]
+                            walk(text[i + 1 : end], inner)
                         arg_is_name = name == "begin" and text[i + 1 : end].startswith("array")
                         i = end + 1
                         if arg_is_name and text[i : i + 1] == "{":
                             i = _group_end(text, i) + 1  # the column specification
                     elif i < len(text) and name in _STYLE_COMMANDS and text[i].isalpha():
-                        if text[i].isascii() and (named := _STYLE_COMMANDS[name]):
+                        named = style if style == NAME else _STYLE_COMMANDS[name]
+                        if text[i].isascii() and named:
                             out[(text[i], named)] += 1
                         i += 1
-                elif name in _FUNCTIONS:
-                    out.update((letter, UPRIGHT) for letter in name)
+                elif name in TEX_FUNCTIONS:  # TeX sets these upright whatever precedes them
+                    out.update((letter, NAME) for letter in name)
             elif char == "{":
                 end = _group_end(text, i)
                 walk(text[i + 1 : end], style)
@@ -499,8 +501,15 @@ def compare_letter_styles(glyphs: Sequence[Glyph], latex: str) -> tuple[StyleRow
     rows = []
     for letter in sorted(known.keys() & reading.keys()):
         pdf, got = known[letter], reading[letter]
-        leftover_pdf = sum((pdf - got).values())
-        leftover_reading = sum((got - pdf).values())
+        names = got[NAME]
+        spare_pdf, spare_reading = pdf - got, got - pdf
+        spare_reading.pop(NAME, None)
+        for style in _NAME_GLYPH_STYLES:  # a name takes the upright or bold glyphs left over
+            taken = min(names, spare_pdf[style])
+            spare_pdf[style] -= taken
+            names -= taken
+        leftover_pdf = sum(spare_pdf.values())
+        leftover_reading = sum(spare_reading.values()) + names
         # A glyph of unknown style may be the reading's spare letter; the rest must pair up.
         if min(leftover_pdf, max(0, leftover_reading - unknown[letter])) > 0:
             rows.append(StyleRow(letter, tuple(sorted(pdf.items())), tuple(sorted(got.items()))))

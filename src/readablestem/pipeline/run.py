@@ -818,26 +818,44 @@ _KEY_SETTINGS = (
 )
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
+# The `eval/` modules those packages import (`pipeline/speech` reads every MathML through
+# `eval.equations.normalize`; `math_canonical` and `page_math` use `equations_symbols`, which
+# uses `equations_v2`; `equations` uses `ted`). The scorers beside them (`pipeline_eval`,
+# `equations_printed`, `equations_chem`, ...) make no fix, so a change to them keeps every
+# stored fix. Add a module here when a conversion package starts to import it.
+_CONVERSION_MODULES = (
+    "eval/__init__.py",
+    "eval/equations.py",
+    "eval/equations_symbols.py",
+    "eval/equations_v2.py",
+    "eval/ted.py",
+)
 
 
 @cache
 def code_identity() -> str:
     """A digest of the conversion code this process runs: every file of the packages that
-    turn a model's answer into a fix, prompts and data files included. A stored fix is the
-    model's answer after this code has checked and shaped it, so it is good for this code
-    and no other; hashing the files asks nobody to remember a version bump. Where the
-    files cannot be read it is the pipeline version."""
+    turn a model's answer into a fix, prompts and data files included, and the `eval/`
+    modules those packages import (`_CONVERSION_MODULES`). A stored fix is the model's
+    answer after this code has checked and shaped it, so it is good for this code and no
+    other; hashing the files asks nobody to remember a version bump. Where the files cannot
+    be read it is the pipeline version."""
     root = Path(__file__).resolve().parent.parent
     digest = hashlib.sha256()
     count = 0
     try:
-        for package in _CONVERSION_PACKAGES:
-            for path in sorted((root / package).rglob("*")):
-                if path.is_file() and "__pycache__" not in path.parts:
-                    digest.update(path.relative_to(root).as_posix().encode())
-                    digest.update(b"\x00")
-                    digest.update(path.read_bytes())
-                    count += 1
+        paths = [
+            path
+            for package in _CONVERSION_PACKAGES
+            for path in sorted((root / package).rglob("*"))
+            if path.is_file() and "__pycache__" not in path.parts
+        ]
+        paths += [root / module for module in _CONVERSION_MODULES]
+        for path in paths:
+            digest.update(path.relative_to(root).as_posix().encode())
+            digest.update(b"\x00")
+            digest.update(path.read_bytes())
+            count += 1
     except OSError:
         count = 0
     return digest.hexdigest() if count else PIPELINE_VERSION

@@ -55,6 +55,307 @@
   (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
   `triage.required(code, kind)`; a test lists the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
   asks it for a tier changes.
+## Unreleased: the reading marks a name; the converter no longer guesses one
+
+- Review 105: three readings said an interpreting word on evidence that is not unambiguous by
+  itself, each from its own rule. They now ask one test each. Chemistry: `speech_chem.is_species`
+  is the only evidence (a counted formula, two or more element symbols spelling elements, a
+  nuclide, a charge, anything after `(aq)`), and the state symbols, the reaction arrow, "the
+  concentration of" and the chemistry-row test all ask it, so `\mathrm{Y}(s)=\mathrm{H}(s)`,
+  `T:\mathrm{V}\rightarrow\mathrm{W}` and `[\mathrm{M}]\ddot x` are spelled. Deleted:
+  `_tight_coefficient`, `_ends_nuclide`, the lone-capital state and arrow evidence and the
+  per-rule `SPACED` test. Units: `speech_units.is_unit_symbol` is the only unit-symbol test
+  (`\Delta\,\mathrm{pH}`, `q\,\mathrm{MC}` are spelled), and a unit run stops
+  before a bare element symbol after a space (`12.01\,\mathrm{g\,C}` is "12.01 grams C").
+  Cases: the converter records a `cases` environment (`data-cases`, from `CASES_MARK`), the
+  speech reads it, and `_CONDITION_SIGNS` and the text-only test are deleted; a brace drawn round
+  another table is a system, a matrix of plain values, or read as written ("brace, row 1: ...").
+  `SPEECH_VERSION` stays 5.
+
+- Review 107, units and indices: a unit after a number never ends inside upright letters typed
+  together (`_unit_run`, `speech_chem.run_bounds`): `2\,\mathrm{CO}`, `3\,\mathrm{HI}` and
+  `2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2` read as before ("2, H I is in
+  equilibrium with ..."), `2\,\mathrm{C}` and `500\,\mathrm{MW}` keep their units. A letter below
+  a run of capitals is an index, a formula's only in a row that is chemistry
+  (`\mathrm{SS}_{\mathrm{B}}`), and a run of capitals with a subscript no formula writes (0, 1, a
+  letter) is indexed wherever it is scripted in the expression (`speech_chem.mark_indices`:
+  `\mathrm{CF}_0+\mathrm{CF}_1+\mathrm{CF}_2`, `\mathrm{CS}_1\rightarrow\mathrm{CS}_2`).
+
+- Review 107, units: after a number a capital prefix and a one-letter unit is a unit only in one
+  list, `speech_units._COURSE_UNITS` (`MW`, `GW`, `TW`, `MJ`, `GJ`, `MV`, `MN`, `M\Omega`,
+  `G\Omega`); `MC`, `TC`, `MS`, `TA`, `ML`, `MT` and the like are acronyms and stay spelled
+  (`\text{MR}=2\text{MC}`). The plural of a unit whose name ends in hertz, siemens, lux or kelvin
+  is the name ("2 megahertz", "3 millisiemens").
+
+- Review 107, chemistry in OpenStax's shapes: a two-letter element symbol with a count of two or
+  more is a formula unless it names a dimensionless group (`\mathrm{Cl}_2(g)`,
+  `\mathrm{PCl}_5\rightleftharpoons\mathrm{PCl}_3+\mathrm{Cl}_2` read as chemistry; `\mathrm{Re}_2`,
+  `\mathrm{Fr}_2` keep "sub"). Two or more brackets that each hold only an upright formula (a run
+  of capitals, a letter with a count) are concentrations (`k[\mathrm{NO}]^2[\mathrm{O}_2]`,
+  `K_c=[\mathrm{HI}]^2/([\mathrm{H}_2][\mathrm{I}_2])`), as is a bracket of two or more counted
+  letters (`[\mathrm{N}_2\mathrm{O}_5]`) or a bracket of a formula after a delta
+  (`\Delta[\mathrm{NO}]/\Delta t`); `[\mathrm{F}]=[\mathrm{M}][\mathrm{L}]` stays brackets.
+  `[ x ]^m` with the power on `]` is regrouped (`_nest_bracket_powers`). An `mtext` of capitals
+  that spell element symbols (`NO`, `CO`) is said as letters. A group that mixes one-letter and
+  two-letter symbols takes its count as a number too (`\mathrm{PCl}_5`, `\mathrm{CaCl}_2(aq)`,
+  `\mathrm{KMnO}_4`: were "sub 5", "sub 2 end sub open parenthesis a q ...").
+
+- Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
+  `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
+  single capitals (`NP`, `PV`, `ON`, `CPU`) is a species only with a coefficient, a count or a
+  state of its own, or beside a species that needs nothing beside it (`CO + NO_2`). A
+  two-letter symbol with a subscript (`\mathrm{Fr}_1`) keeps "sub" outside a chemistry row; the
+  counted-pair rule respects an author's space; a state word belongs to the species it
+  follows; `mark_concentrations` asks only `is_species`. Deleted: `_charged_capital`, the lone
+  charged capital as separate bracket evidence, `_letter_run`, `_spells_elements`. A bare
+  `[NO]` or `[CO]` with nothing else in the expression is now a bracket, and `[NO]` in a rate
+  law reads as a concentration only beside a species that is one by itself.
+  A run of upright capitals that is no species (`\mathrm{AB}=\mathrm{BC}`) reads as the letters
+  of one word ("A B"), a counted pair is a formula with its own `(g)` or `(l)` state or typed in
+  one `\mathrm{}` group (`speech_chem.FORMULA`, from the root's `:chemical-formula`), and a
+  bracket of several tokens beside a species is a concentration (`K_c=[NO_2]^2/[N_2O_4]`).
+
+- Review 106, units: a capital prefix and a one-letter unit (`MW`, `GW`, `MJ`, `MV`, `MN`,
+  `M\Omega`, `MJ/kg`) is a unit after a number (`500\,\mathrm{MW}` "500 megawatts") and an
+  acronym after a variable (`q\,\mathrm{MC}` is spelled); `pH`, `pK` and `pV` are never units.
+  `speech_units.is_unit_symbol` and `unit_words` take the context (a number's text, or an empty
+  one for a variable). Mega and kilo before ohm read "megohm" and "kilohm".
+
+- Review 106, cases: a value cell of a braced table with no `cases` record is anything with no
+  operator of the relation class and no condition word (`core.mathchars.is_relation`, from
+  Unicode's math class, not a list of signs): `|x|`, `\sum`, `e^{-|x|}` and a text ("no
+  service") are values, and a relation inside a script or a limit (`\sum_{k=1}^n`) is its base's.
+  A word after a variable (`n\ \mathrm{even}`) still states a condition. "If" goes only before a
+  cell that states one, and a cell that starts with a relation (`\in A`) goes on with the value.
+  Gold eq-059 and eq-063 read "cases" again. A braced table of two text cells (`x & \text{apples}`)
+  with no `cases` record is read as written. `_plain_values` is no longer the test of a value cell
+  (it stays for the matrix).
+
+- The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
+  `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is
+  reverted: it could not tell a name from a product (`\mathbf{LUx}` became "bold LUx",
+  `\mathbf{uvw}^T` lost its transpose, `\delta_{\mathrm{ij}}` and `\mathrm{dx}` became words). In
+  TeX `\mathrm` is a font, and only the page says whether an upright run is one name or
+  several symbols. The converter again writes one `mi` per letter for these commands.
+- The prompts that ask a model for LaTeX now say what the sentence means: a name set upright, bold
+  or sans-serif that is not one of TeX's own function commands is `\operatorname{...}`; italic
+  letters stay separate symbols unless the page plainly writes a word; a chemical formula is not a
+  name; a word, label or unit is `\text{...}`. Files: `equation.md` and `equation_notation.md`
+  (rule 4), `image_page.md` (rules 3 and 8), `image_page_crops.md`, `table.md`, `table_facts.md`,
+  `page_math.md`, `page_witness.md`, `math_reader.md` and `math_reader_claude.md`. The equation
+  checks (`check_equation.md` and the second check's text in `models/verifier.py`) ignore only the
+  weight or font of a real name; separate symbols written as one name, or a name split into
+  letters, change the meaning. Prompt versions are the file hash, so the cache keys of these
+  requests change. `math_readers.prompt.PROMPT_VERSION` is deleted (nothing read it).
+- A name is one `<mi>` whichever way it is written: `\operatorname{...}`, `\operatorname*{...}`
+  and TeX's own `\det`, `\Pr`, `\max` (before, `<mo>`), and a name inside or around a weight
+  command (`\operatorname{\mathbf{rref}}`, `\mathbf{\operatorname{rref}}`). Spacing commands and
+  inner fonts in the argument are dropped; hyphens and digits stay (`SHA-256`, `NFA-to-GNFA`).
+  latex2mathml's tokenizer takes letters only, so it wrote an empty `<mo>` and the argument as
+  letters (`\operatorname*{arg\,max}` was spoken "times a r g maximum"); `pipeline/operator_names`
+  now marks each name before the conversion and puts it back after it, outside the library.
+  `check_mathml` fails an empty token (`empty_token`), and `check_latex` accepts
+  `\operatorname*`. The normal form turns a name of two letters or more found as `<mo>` into
+  `<mi>`, and `eval/equations.normalize` does the same (`core.mathchars.is_name_text`), so a
+  one-token name scores equal against gold whether the gold has `<mi>Cov</mi>` or
+  `<mo>Cov</mo>`. A single letter (`<mo>T</mo>` in `A^T`) and the words that join two things
+  (`mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`, `otherwise`: one list,
+  `core.mathchars.WORD_OPERATORS`) stay operators. The speech of the stored and gold
+  MathML and LaTeX is the speech of 21f6067d except where a unit symbol written as an operator
+  follows a number (`5 <mo>eV</mo>` is now "5 electron volts"), so `SPEECH_VERSION` is 5 (the
+  entry on function names below).
+- `Pr` is one name like the others: `\Pr`, `\operatorname{Pr}` and `\mathrm{Pr}` are
+  `<mi>Pr</mi>`, read "probability"; an italic `Pr` stays two letters (the Prandtl number). The
+  special cases for `Pr` (`PLAIN_NAMES`, the `Pr` exception in `_join_function_names`) are
+  deleted, and the prompts no longer list `\Pr` among TeX's function commands.
+- `check_mathml`: an empty `<mo>`, `<mi>` or `<mn>` is `empty_token`, but not a null delimiter
+  (`\left.`, `\right.`: an `mo` with `fence` or `stretchy`), the empty base of a script
+  (`{}^{14}C`, `x'`) or a token of no-break spaces (MathML collapses only ASCII whitespace).
+  Before this, the null delimiter failed the check: 31 of the stored and gold LaTeX converted
+  to one; after it, none (the 13 empty `<mi>` cells that remain in the stored MathML of the
+  authored matrices and Word-equation gold are `mtd` cells that never reach `check_mathml`).
+- The name pass (`pipeline/operator_names`) reads a command only where latex2mathml does:
+  `\operatorname` after an even run of backslashes, not inside `\text`-like arguments, `\verb` or
+  a comment; the name goes back only into the token the library wrote for `\operatorname`; and a
+  name that does not come back exactly once, or a placeholder left in the output, raises
+  `LatexConversionError`. The same even-run rule is applied to the `\mathbf` letter and
+  `\operatorname` function-name rewrites in `validate`.
+- The identity of a stored fix (`pipeline.run.code_identity`) covers the `eval/` modules that
+  conversion and speech import (`_CONVERSION_MODULES`: `equations`, `equations_symbols`,
+  `equations_v2`, `ted`); the other scorers are not in it.
+- The scorers convert LaTeX as the product does: `eval.equations.latex_to_mathml` now calls
+  `validate.safe_latex_to_mathml` (before, the name pass and the library only, which differed
+  from the product's on 297 of 2,111 stored and gold LaTeX, 96 of 108 chemistry items).
+  `operator_names.restore_names_in_text` and its pattern are deleted. The gold of an authored
+  equation is read from its LaTeX at load time (`gold_scoring.as_scored`), so no gold file, manifest
+  hash or seal changes; OpenStax and arXiv gold are read as stored. Scores of an authored equation
+  set move where the two converters differed (120 of 354 development equations).
+- `eval/equations_printed.exact_printed` reads a name the answer marks as the product does
+  (`operator_names.name_of`): `\operatorname*{arg\,max}` against `\mathrm{argmax}`,
+  `SHA-256`, a font inside the mark. The equation checks name the case: a name of several
+  letters is `\operatorname{Cov}` or `\text{Cov}`; plain `Cov` or `\mathrm{Cov}` is a name
+  written as separate letters; `\text` against `\mathrm` on a plain word is ignored.
+- The glyph style check (`compare_letter_styles`, on in production) accepts a name the reading
+  marks (`\operatorname`, `\sin`) over upright or bold glyphs; an italic run read as a name still
+  fails it. `eval/equations_printed.exact_printed` does the same, and the compare page words it
+  "upright (a name)".
+- `SPEECH_VERSION` is 5 (the entry on function names below). `PIPELINE_VERSION` is not bumped here: what a
+  conversion stores changes (one `<mi>` for a name), so the raise is owed with the wave's at
+  merge. No reading was re-recorded and no eval report re-made: both are owed
+  (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
+- `scripts/eval_guard.py` now also watches `pipeline/validate.py` and
+  `pipeline/text_layer_compare.py` (every function and constant is an acceptance rule), any
+  pipeline module that makes a `Check`, and prompt text held in a `models/*.py` string constant
+  (`verifier.EQUATION_INSTRUCTIONS`), by its text; `docs/eval.md`, "Eval guard".
+- A name applied to an argument is decided once, by `mathml_shape.applies_to_argument`, on the
+  MathML as it is given, and marked with the function application U+2061
+  (`<mo>&#x2061;</mo>`) right after it. `normal_form` runs it on every converter output, and the
+  speech runs it again on any MathML it reads (stored readings, tables, the listen view, the
+  edit check, a book's MathML), so no shape is decided in one place and missed in the other.
+  A name written as an operator (`\min`, `\det`, `\operatorname{rank}`, a source's
+  `<mo>min</mo>`) is applied when an operand or a group follows (`2\min x`, `2\sec\theta`); a
+  name written as letters (`\mathrm{min}`, `\mathit{min}`, `<mi>min</mi>`) is applied only when
+  a group follows it: a bracket, `\left(`, `|x|`, `\|x\|`, a bracketed row, an `mfenced`, or a
+  script on a group. A space before the group, or a number and a space before the name, says
+  what the letters say: `5\,\mathrm{min}\,(\text{approx})` reads "5 minutes (approx)" and
+  `2\mathrm{min}(a,b)` "2 minimum open parenthesis ...". Inside a chemical formula or equation no
+  name is applied, and a name that is also an element (`Pr`, `Re`) keeps its function marker and
+  its word unless the row has chemistry evidence other than the name and its own brackets
+  (`\ce{Pr(s)}`: "P r solid"; `\mathrm{Pr}(\mathrm{NO}_3)_3`, which carries no function
+  application on the page); `\mathrm{Pr}(s)`, `\Pr(A)+\Pr(B)`, `\mathrm{Pr}[A]` and
+  `2\Pr_x f` are "probability", with no comma after the 2. The speech never reads a marked name as a unit, and it runs the page's normal
+  form on any MathML it is given, so a stored reading, a table's, Listen's and a book's read as
+  the page does. The scorers drop the marker with the other
+  invisible operators and `normalize(..., for_speech=True)` keeps it for the speech only, so a
+  canonical form, a symbol stream and a tree distance are the same with or without it. Speech
+  Rule Engine reads the operator as a function application: its ClearSpeak says "of" between
+  the name and the group (`2\min(a,b)` is "2 min of open paren a comma b close paren"), its
+  MathSpeak says nothing for it.
+- A script on a name that takes limits is said, not dropped: `\max^2 f` is "the maximum squared
+  of f", `\sup^{*} f` "the supremum star of f", `\max_x^2 f` "the maximum squared over x of f".
+- An upright word is one token (`\mathrm{Hz}`, `\text{min}`, a stored `<mi>` per letter), on the
+  page and in the speech, and a unit written upright after a quantity is a unit, whole: the
+  converter keeps the style of a single upright letter (`\mathrm{h}`, `\mathrm{s}`, `\mathrm{m}`
+  were plain `<mi>`, which reads as a variable), a thin space between two units is a product
+  (`2\,\mathrm{kg\,m/s^2}` is "2 kilogram meters per second squared"), and a quantity is a
+  number, a number times a constant (`2\pi\,\mathrm{rad}`: "2 pi radians") or a variable after a
+  space when the token is a unit word of two letters or more (`n\,\mathrm{mol}`: "n moles";
+  `n\,\mathrm{F}\,E` is "n cap F cap E"); a measurement over a unit is one measurement
+  (`\frac{2\,\mathrm{m}}{\mathrm{s}}`: "2 meters per second"). A token that is an element
+  symbol too (`C`, `H`, `K`, `S`, `Pa`, `Cd`) is the unit when a space follows the number
+  (`2\,\mathrm{C}` is "2 coulombs") and the element when it is tight (`2\mathrm{C}`: "2, C";
+  `2K + 2H_2O` keeps its coefficients); a pure element (`Fe`, `Na`, `Mg`) is never a unit
+  (`3\mathrm{Fe}`: "3, F e"). A change to the stored MathML: 40 of the 1,757 step 0 equations
+  and 35 of the 354 gold LaTeX convert to different MathML than before, from the style of an
+  upright letter and the cell and bar marks below.
+- A row is chemistry only with evidence (`speech_chem.is_chem_row`): two or more species, a
+  reaction arrow between species (a nuclide's symbol included, `{}^{3}_{1}H -> ...`), a state
+  symbol, a charge, `\ce` or the chemistry intent. One scripted upright capital or one upright
+  `e` with a power is not chemistry: `\mathrm{C}_1 e^x + \mathrm{C}_2` is "cap C sub 1 ...",
+  `3\mathrm{e}^{i\pi}` one term, `\mathrm{H}_0 = 70` "cap H sub 0". "The concentration of" is
+  decided once for an expression: when any bracket holds a species every bracketed upright
+  letter or formula is a concentration (`K = [C]^c[D]^d/[A]^a[B]^b`: all four), else none is.
+- TeX's function names are one list, `core/tex_functions.py` (the 32 names the LaTeX kernel
+  defines, the ten that take limits, and `mod` as the one name added). The copies are gone from
+  `math_canonical`, `text_layer_compare`, `eval/equations_printed`, `speech` (the words table
+  `_FUNCTION_WORDS` covers every name; `FUNCTIONS`, `LIMIT_OPERATORS` and `_INVERTIBLE` derive
+  from the list), `mathml_shape`, `image_page_vector`, `pipeline/slides`, `flag_policy`,
+  `glyph_math`, `gold/devset_classify`, `layout/shared` (its maths words are the list in lower
+  case plus the names TeX does not define, `lcm`, `var`, `argmin`, ...) and `validate` (the
+  allowed commands). Each narrower list says what it adds or drops (`slides` leaves `dim`,
+  `deg`, `ker`, `hom` and `Pr`, which are also words; `glyph_math` keeps the capitalised names).
+  Names that join the lists they were missing from: `coth` and `hom` in the speech, `limsup`,
+  `liminf` and `hom` in the layout's maths words and the flag policy's large operators,
+  `arcsin`, `arccos`, `arctan`, `liminf`, `limsup` and `lg` in the slide text rule, `Pr`,
+  `coth` and `hom` in the image-page atoms. Upright `\mathrm{arg}`, `\mathrm{coth}` and
+  `\mathrm{hom}` now join into one `<mi>`: 30 canonical forms of the synthetic set differ,
+  none of any real set.
+- A table says what it is once, where the converter knows. A cell the writer left empty in the
+  LaTeX is an entry in a table of entries, and the converter writes `data-typed-empty="true"` on
+  its `mtd` only there: the matrix family, an `array` of two or more columns, a one-column
+  `array` inside fences (a vector), `cases` (`mathml_shape.mark_typed_empty_cells`, called by
+  `safe_latex_to_mathml` and by nothing that reads other people's MathML). An empty line of
+  `gathered`, of a one-column `array` that is not fenced and of `aligned` is spacing, and the
+  space after a row break (`\\[2pt]`) is not read. Every converter `mtable` carries
+  `data-aligned-rows` ("true" for the rows of one equation, from the environment the converter
+  rewrote, `aligned`, `align`, `split`, `gathered`, an `array` set up as `a & = & b`; "false"
+  otherwise), so the three guesses the speech made (a cell that begins with a relation, a
+  table with no fence, columns set right and left) are one decision; only MathML with no record
+  (a book's, stored before it) is guessed, once, in the normal form. `serialize_mathml`, the
+  page sanitiser and `web.mathml` keep both attributes, and `normalize(for_speech=True)` carries
+  them. A `data-*` attribute is a global attribute of MathML Core, so no browser or screen
+  reader reads it; Speech Rule Engine ignores it and says "blank" for an empty cell itself. The
+  speech says "blank" for every marked cell and counts it. An unmarked empty cell (a book's
+  MathML puts one after every entry) is said as "blank" only inside a column that has an
+  entry; a row or a column of them is spacing. A typed cell is never guessed away (a trailing
+  `&` is read as the blank it typed), and bars round a table that is not square make a matrix
+  (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}`: "the 2 by 3 matrix"). A
+  `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. An augmented matrix is "the 2 by
+  3 augmented matrix" and says its bar where the column changes ("row 1: 1, 0, vertical line,
+  5"), from `columnlines`; the bar of a ruled or value table is not said. A case with no
+  condition does not say "if". No development gold reading says "blank" and no gold matrix reads
+  a spacing column.
+- `SPEECH_VERSION` stays 5. Speech before this branch (660ee85e) and after, over the gold
+  MathML of the development sets (1,839 equations, 365 table cells), the gold LaTeX (354) and the
+  1,757 stored step 0 equations converted again, the test fixtures, the readers' and words'
+  sets and two synthetic sets (4,370 MathML and 3,218 LaTeX, 7,588 readings): 291 differ. By
+  kind: 68 an upright word is one token, so letters read as spelled-out letters now read as the
+  word (`pH`, `sgn`, `Cov`, `Re`, `aq`; 8 gold, 16 step 0, 44 synthetic); 49 a number tight
+  against an element symbol is a coefficient (`5\mathrm{K}`: "5, K"; all synthetic); 41 a scripted
+  upright capital is a constant, not an element (`\mathrm{C}_1`, `\mathrm{O}_2`: "cap C sub 1";
+  1 gold, 7 step 0, 1 readers' set, 32 synthetic); 38 an empty layout row or column no longer
+  said (36 gold MathML, 1 table-gold, 1 synthetic); 18 the bar of an augmented matrix said (9
+  gold MathML, 9 gold LaTeX); 17 a unit or a word read whole where it read as letters (`n\,\mathrm{mol}`,
+  `\mathrm{hom}(x)`; 16 synthetic, 1 readers' set); 17 a number no longer a coefficient
+  (`2\,\mathrm{C}`, `3\mathrm{e}^{i\pi}`; all synthetic); 16 an arrow read as a reaction or as
+  an arrow (14 gold nuclide reactions now read as reactions; 2 step 0, one of them not
+  chemistry); 9 a comma added after a number (all synthetic); 7 a function word or a name
+  read as a function (all synthetic); 4 a typed empty cell said as "blank" (all synthetic); 2 a
+  determinant that is not square read as a matrix (synthetic); 5 other (synthetic). Of the
+  stored shape of the 3,218 LaTeX equations (the MathML the 21f6067d converter made, spoken
+  here), 161 differ. None in the fixtures and the readers' sets other than the 1 above, and in
+  step 0 the 16 + 7 + 2 above. The scorers' canonical form (`equations_printed.canon`) is the
+  same on the gold LaTeX and the step 0 readings. Nothing here reaches a stored equation
+  reading of step 0 except those and the MathML changes above, which the next re-record makes.
+  The page and the alt text agree over all 7,588 (a name applied on the page is never read
+  as a unit or an element; the page is its own normal form; the alt text of the page equals the
+  alt text of the raw MathML); 8 synthetic readings of a spelled name that no group follows
+  (`2\mathrm{Pr}x`, `2\mathrm{min}_x f`, `2\mathrm{Pr}\,(x)`) are read as the word, with no
+  function application on the page, except a name that is also an element (`2\mathrm{Pr}x` is
+  "2, P r x": spelled, since nothing in the expression says probability).
+- `scripts/eval_guard.py` follows a constant or helper a request takes from another module of
+  the product one step (`from m import NAME`, `m.name()`), as `m.NAME`, and reads a module that
+  imports a changed one.
+- The scorers' converter is the page-agreement path of the product: `page_math.latex_stream` ->
+  `equations_symbols.symbols_of_latex` -> `eval.equations.latex_to_mathml` makes the page
+  stream that `equation_step._agrees` compares with the reading's, and `_lift` raises the
+  confidence on. Before this branch that stream came from the library alone and the reading's
+  from the product's converter; now both do. Of the 1,757 stored step 0 equations and 354
+  development gold equations read as both page stream and reading, 6 (all step 0) stopped
+  disagreeing (an `\overline` that the library wrote as a minus and the product as a macron);
+  none began to. Page streams are not stored, so a real page reading is not counted.
+- A table row is no longer lost silently: latex2mathml drops the last row when its final cell
+  is empty, so the writer puts `{}` in such a cell, and `check_mathml(mathml, latex)` fails a
+  table with fewer rows than the LaTeX (`lost_row`; callers with the LaTeX pass it).
+- The name pass and the `validate` rewrites share one text rule (`operator_names.text_spans`),
+  so `\text{\arg}` and `\text{\textbf{F}}` stay as written; an empty `\operatorname{}` is left
+  empty and fails `empty_token`, and the empty-token exemption for a script's base is `mi` only.
+  `plain_names` returns a source that holds the placeholder as it is. The equation check
+  prompt says `\mathrm{max}` and `\mathrm{sin}` are function names, not separate letters.
+- `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the empty fence `\left.` is: they drew and
+  read a period.
+- `scripts/eval_guard.py` now watches the conversion identity (`run._CONVERSION_MODULES`,
+  read from `run.py`), the speech modules, the helpers the deciding modules import (one step)
+  and every text a request is built from, found by what reaches a `VisionRequest`,
+  `DecisionRequest`, `TextPart`, `Question` or `Choice` (nested tuples, f-strings, text built in
+  functions, and the limits that cut it), not by length; `docs/eval.md`, "Eval guard". It
+  is merged with `w15/earned-marks`'s guard into one: a deciding module (status, `Check`,
+  a tier asked of `triage`, a "not an equation" route) counts whole, and `WATCHED_MODULES`
+  names the modules that count whole without deciding, now including the orchestrator
+  `pipeline/run.py` (review 100 N3: reverting an image page's fallback flag, or a rule of
+  which answers are reused, asked for nothing).
+- Two assertions that compared the product's converter with itself are deleted
+  (`tests/test_devset_authored.py`).
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 

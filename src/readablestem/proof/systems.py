@@ -197,7 +197,7 @@ def _allowlist_free(equation: inv_read.Equation) -> str | None:
         mathml = safe_latex_to_mathml(latex, equation.display)
     except (LatexConversionError, Exception):
         return None
-    return None if has_errors(check_mathml(mathml)) else mathml
+    return None if has_errors(check_mathml(mathml, latex)) else mathml
 
 
 def equation_item(
