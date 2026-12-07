@@ -182,6 +182,12 @@ ROWS: tuple[CheckLine, ...] = (
         "a tagged PDF whose structure tree costs more to read than a conversion may spend",
         not_checked=True,
     ),
+    _document(
+        "structure_unread",
+        "optional",
+        "a tagged PDF whose structure tree could not be read, so it was set aside",
+        not_checked=True,
+    ),
     _page("page_omitted", "none", "a page the reviewer left out of the student file"),
     _page("block_omitted", "none", "paragraphs the reviewer left out of the student file"),
     # --- a Word or PowerPoint upload (the census) and a Word file read from the file itself

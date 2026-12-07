@@ -1337,6 +1337,10 @@ def _count_walk(page: pymupdf.Page, tree: _Tree) -> int:
     return units
 
 
+class WalkUnreadable(Exception):
+    """`walk_cost` could not count: MuPDF failed to load a page or to run its operators."""
+
+
 def walk_cost(doc: pymupdf.Document, *, window: int, limit: int | None = None) -> int | None:
     """What MuPDF's walk of the file's structure tree costs the most that one pass over `window`
     pages that collect the structure (a render, the text layer with its structure, the reader)
@@ -1345,7 +1349,8 @@ def walk_cost(doc: pymupdf.Document, *, window: int, limit: int | None = None) -
     the count is made before any pass pays it. 0 for a file with no tree; None where the cost
     cannot be bounded (a page past what a page may spend, a chain of elements deeper than
     `MAX_DEPTH`, a tree MuPDF cannot read). With `limit` it stops as soon as the sum is past it:
-    a page added never lowers it. Never raises."""
+    a page added never lowers it. Raises `WalkUnreadable` where a
+    page could not be read at all."""
     try:
         tree = _Tree(doc)
         if tree.root is None or tree.parents is None:
@@ -1366,7 +1371,7 @@ def walk_cost(doc: pymupdf.Document, *, window: int, limit: int | None = None) -
         return None
     except Exception as exc:
         log.warning("stated: the walk of the tree could not be counted: %s", type(exc).__name__)
-        return None
+        raise WalkUnreadable from None
 
 
 def _scan(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Run:

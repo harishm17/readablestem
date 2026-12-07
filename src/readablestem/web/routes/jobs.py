@@ -132,13 +132,11 @@ from readablestem.web.uploads import (
     UploadRejected,
     check_word_isolated,
     convert_office_isolated,
-    inspect_pdf_detail,
-    inspect_pdf_isolated,
+    inspect_upload,
     is_office_upload,
     max_upload_bytes,
     one_file,
     read_upload_form,
-    settle_structure,
     zip_limits,
 )
 from readablestem.web.views import JobView, combine_view, job_view, last_decision
@@ -1239,26 +1237,19 @@ def _place_files(
                 raise UploadRejected("unreadable")
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
             # With the offer on, the same probe counts the scanned and handwritten pages
-            # (`page_type.ImagePageCount`): they are read when asked, and said when not.
-            if s.feature_image_pages:
-                pages, found = inspect_pdf_detail(
-                    data,
-                    max_pages=s.source_page_limit,
-                    timeout_s=limit_s,
-                    allow_image_pages=image_pages,
-                    count_image_pages=True,
-                )
-                may_have = image_pages and found.possible
-            else:
-                pages = inspect_pdf_isolated(data, max_pages=s.source_page_limit, timeout_s=limit_s)
-                found, may_have = ImagePageCount(), False
-            convert_images = image_pages and may_have
-            # MuPDF's walk of the structure tree costs a pass what the file says, inside calls
-            # no budget stops: bounded once here, by reading the file without a tree that costs
-            # more than a course document's ever has (the conversion says so).
-            data = settle_structure(
-                data, timeout_s=min(INSPECT_TIMEOUT_S, max(deadline - time.monotonic(), 1.0))
+            # (`page_type.ImagePageCount`): they are read when asked, and said when not. It
+            # also counts MuPDF's walk of the structure tree, which costs a pass what the file
+            # says inside calls no budget stops: a file whose walk costs more than a course
+            # document's ever has is read without its tree (the conversion says so).
+            pages, found, data = inspect_upload(
+                data,
+                max_pages=s.source_page_limit,
+                timeout_s=limit_s,
+                allow_image_pages=bool(s.feature_image_pages and image_pages),
+                count_image_pages=s.feature_image_pages,
             )
+            may_have = bool(s.feature_image_pages and image_pages and found.possible)
+            convert_images = image_pages and may_have
             if len(data) > s.upload_limit_bytes:  # the PDF made from a Word file can be big
                 raise UploadRejected("too_large")
         except UploadRejected as exc:

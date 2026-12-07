@@ -1134,8 +1134,10 @@ accessibility summary, the Canvas README, the record) says they are not in the f
 
 `structure_ignored` (optional, one line for the document) says a tagged PDF was read like an
 untagged one: its structure tree would cost more to walk than a conversion may spend, so the
-upload dropped it (`pdf_probe.bound_structure`, `core/structure_bound.py`) and its headings and
+upload dropped it (`pdf_probe.strip_structure`, `core/structure_bound.py`) and its headings and
 picture descriptions come from the page. It is listed under what was not checked.
+`structure_unread` (optional, one line for the document) is the same where a page could not be
+read to count that cost, so the tree was set aside unread.
 
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
 or changes it, the job is not "Ready to post" (the state "Converted: confirm the

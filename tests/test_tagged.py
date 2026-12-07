@@ -14,6 +14,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
+from readablestem.core import structure_bound
 from readablestem.core.types import Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import figure_step, page_links, source_facts, tagged, text_pass
@@ -697,6 +698,29 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after)] == [0, 0, 0, 0]
 
 
+def walled_file(page_stream, listed=100_000):
+    """The file of that page: its two Figures behind `listed` listings of one small element."""
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 100), "x")
+    doc.update_stream(doc[0].get_contents()[0], page_stream.encode())
+    root, d, y, parents, f0, f1 = (doc.get_new_xref() for _ in range(6))
+    for i, f in enumerate((f0, f1)):
+        doc.update_object(f, f"<< /S /Figure /P {d} 0 R /Pg {doc[0].xref} 0 R /K {i} /Alt (pic) >>")
+    doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
+    kids = " ".join([f"{y} 0 R"] * listed + [f"{f0} 0 R", f"{f1} 0 R"])
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
+    doc.update_object(parents, f"<< /Nums [0 [{f0} 0 R {f1} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(doc[0].xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+
+
+def alternating(n):
+    return "".join(f"/Figure <</MCID {i % 2}>> BDC 72 600 5 5 re f EMC\n" for i in range(n))
+
+
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():
     # One element that is not of a standard type, listed 45 times at each of four levels: a
     # search for the Figure below it that visits every listing again takes half a minute.
@@ -831,22 +855,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     # MuPDF walks again at every change of the marked element, not once for each element: a page
     # that alternates between two Figures 10,000 times, behind 100,000 listings of one small
     # element, costs it 15 s, with no more than 100,000 elements and 10,000 changes to be counted.
-    doc = pymupdf.open()
-    doc.new_page().insert_text((72, 100), "x")
-    marks = "".join(f"/Figure <</MCID {i % 2}>> BDC 72 600 5 5 re f EMC\n" for i in range(10_000))
-    doc.update_stream(doc[0].get_contents()[0], marks.encode())
-    root, d, y, parents, f0, f1 = (doc.get_new_xref() for _ in range(6))
-    for i, f in enumerate((f0, f1)):
-        doc.update_object(f, f"<< /S /Figure /P {d} 0 R /Pg {doc[0].xref} 0 R /K {i} /Alt (pic) >>")
-    doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
-    kids = " ".join([f"{y} 0 R"] * 100_000 + [f"{f0} 0 R", f"{f1} 0 R"])
-    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
-    doc.update_object(parents, f"<< /Nums [0 [{f0} 0 R {f1} 0 R]] >>")
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
-    doc.xref_set_key(doc[0].xref, "StructParents", "0")
-    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
-    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    hostile = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+    hostile = walled_file(alternating(10_000))
     start = time.monotonic()
     found = tagged.read(hostile, [0])
     assert time.monotonic() - start < 5  # 16 s with each change charged as one element
@@ -857,8 +866,9 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     # without its tree, as an untagged one, and the conversion says so. A tagged file whose walk
     # is what a course document's is (the book of the cut tests) is left as it is.
     start = time.monotonic()
-    untagged = pdf_probe.bound_structure(hostile)
-    assert untagged is not None
+    verdict = pdf_probe.inspect_structure(hostile, max_pages=10)[2]
+    assert verdict == structure_bound.COST
+    untagged = pdf_probe.strip_structure(hostile, verdict)
     assert time.monotonic() - start < 5
     plain = pymupdf.open(stream=untagged)
     start = time.monotonic()
@@ -868,11 +878,14 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     assert not tagged.read(untagged, [0])
     assert [n.code for n in source_facts.structure_notices(untagged)] == ["structure_ignored"]
     assert source_facts.structure_notices(hostile) == []
-    assert pdf_probe.bound_structure(_book(8)) is None
+    assert pdf_probe.inspect_structure(_book(8), max_pages=10)[2] == ""
     # and a part cut from it keeps the fact
     assert [n.code for n in source_facts.structure_notices(pdf_probe.extract(untagged, [0]))] == [
         "structure_ignored"
     ]
+    # a file this bound could not read says so, not "time"
+    unread = pdf_probe.strip_structure(hostile, structure_bound.UNREADABLE)
+    assert [n.code for n in source_facts.structure_notices(unread)] == ["structure_unread"]
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():

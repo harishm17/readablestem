@@ -1082,8 +1082,10 @@ NOTICE_CODES = frozenset(
         "file_cut_off",
         "file_repaired",
         # A tagged PDF whose structure tree was set aside because reading it would cost more
-        # than a conversion may spend (`pdf_probe.bound_structure`): read as an untagged file.
+        # than a conversion may spend (`pdf_probe.structure_verdict`): read as an untagged file;
+        # "structure_unread" when a page could not be read to count that.
         "structure_ignored",
+        "structure_unread",
         # Review edits (T3-16): a page the reviewer left out of the student file.
         "page_omitted",
         # Review edits: paragraphs or list items of a page the reviewer left out (`count`).

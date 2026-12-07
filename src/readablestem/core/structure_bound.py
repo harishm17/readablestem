@@ -8,11 +8,11 @@ where it is first probed (`web.pdf_probe`), from what the file says, before any 
 - Structure. `MAX_STRUCTURE_WALK` is the most MuPDF's walk of the tree may cost in one pass over
   `WINDOW_PAGES` pages (the `WINDOW_PAGES` largest pages' charges added, in units of about a
   microsecond: `pipeline.layout.stated.walk_cost`). Past it the file is read without its
-  structure (`pdf_probe.bound_structure` drops the tree, as the product reads an untagged file)
+  structure (`pdf_probe.strip_structure` drops the tree, as the product reads an untagged file)
   and says so with the catalog key `IGNORED_KEY`, which `pipeline.source_facts` turns into the
   `structure_ignored` notice. The largest value seen in 321 course files (400 gathered, 79 held
   back) was 39,003 for a whole file and 5,964 for a page, and in five textbook parts 154,963 and
-  6,595; the bound is 13 times the largest.
+  6,595; the bound is 12.9 times the largest of them.
 - Links. A page may list `MAX_ANNOTS_PAGE` annotations and the `WINDOW_PAGES` largest pages
   together `MAX_ANNOTS_JOB`; past either the file is refused (`too_many_links`) before any page
   is loaded. A real course file had at most 165 on a page and 22,844 in a document. An `/Annots`
@@ -30,6 +30,11 @@ WINDOW_PAGES = 100
 MAX_STRUCTURE_WALK = 2_000_000
 MAX_ANNOTS_PAGE = 5_000
 MAX_ANNOTS_JOB = 50_000
-# The catalog key of a file whose structure tree was dropped for its cost. Kept by every part
-# cut from it (`pdf_probe._catalog_keys`); the conversion's notice reads it.
+# The catalog key of a file whose structure tree was dropped, a name that says why: `COST` (the
+# walk is past `MAX_STRUCTURE_WALK`, or cannot be bounded) or `UNREADABLE` (a page could not be
+# read to count it). Kept by every part cut from it (`pdf_probe._catalog_keys`); the conversion's
+# notice reads it.
 IGNORED_KEY = "RSStructureIgnored"
+COST = "cost"
+UNREADABLE = "unreadable"
+REASONS = (COST, UNREADABLE)

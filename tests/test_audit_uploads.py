@@ -57,7 +57,7 @@ def test_an_oversized_body_is_refused_before_the_pdf_is_opened(web, monkeypatch)
     opened = []
     monkeypatch.setattr(uploads, "probe", lambda *a, **k: opened.append(1))
     monkeypatch.setattr(
-        "readablestem.web.routes.jobs.inspect_pdf_isolated", lambda *a, **k: opened.append(1)
+        "readablestem.web.routes.jobs.inspect_upload", lambda *a, **k: opened.append(1)
     )
     big = b"%PDF-1.4\n" + b"0" * (2 * 1024 * 1024)
     response = upload(web.browser, big)

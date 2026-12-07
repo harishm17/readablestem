@@ -49,10 +49,11 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
 
+from readablestem.core import structure_bound
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
-from readablestem.web.pdf_probe import UNCHANGED, ProbeRejected, looks_like_pdf, probe
+from readablestem.web.pdf_probe import ProbeRejected, looks_like_pdf, probe
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -343,6 +344,57 @@ def inspect_pdf_detail(
     deployment offers to read them), how many pages the probe found the image page pass would
     read, by kind, "at least" when some page's drawings were not analysed
     (`page_type.ImagePageCount`; none without either)."""
+    pages, found, _ = _probe(
+        data,
+        max_pages=max_pages,
+        timeout_s=timeout_s,
+        allow_image_pages=allow_image_pages,
+        count_image_pages=count_image_pages,
+        structure=False,
+    )
+    return pages, found
+
+
+def inspect_upload(
+    data: bytes,
+    *,
+    max_pages: int,
+    timeout_s: float = INSPECT_TIMEOUT_S,
+    allow_image_pages: bool = False,
+    count_image_pages: bool = False,
+) -> tuple[int, ImagePageCount, bytes]:
+    """`inspect_pdf_detail` for an upload, and the upload's bytes: `data`, or where MuPDF's walk
+    of its structure tree would cost a pass more than `core.structure_bound` allows (a render,
+    the text layer with its structure, the reader pay it inside MuPDF, where no budget can stop
+    it), the PDF without that tree and with the catalog key that makes the conversion say so
+    (`pdf_probe.strip_structure`). The walk is counted by the probe's own child, in its own
+    time, so a file with no tree pays nothing for it and no second child starts; only a file
+    past the bound goes on to `untag`. Raises `UploadRejected("unreadable")` where the walk
+    could not be counted in time: a file that cannot be bounded is not read."""
+    pages, found, verdict = _probe(
+        data,
+        max_pages=max_pages,
+        timeout_s=timeout_s,
+        allow_image_pages=allow_image_pages,
+        count_image_pages=count_image_pages,
+        structure=True,
+    )
+    if verdict:
+        data = _untag(data, verdict)
+    return pages, found, data
+
+
+def _probe(
+    data: bytes,
+    *,
+    max_pages: int,
+    timeout_s: float,
+    allow_image_pages: bool,
+    count_image_pages: bool,
+    structure: bool,
+) -> tuple[int, ImagePageCount, str]:
+    """The probe child's answer: `(pages, image_pages, structure verdict)`. Raises
+    `UploadRejected`."""
     if not data:
         raise UploadRejected("empty")
     if not looks_like_pdf(data):
@@ -355,6 +407,7 @@ def inspect_pdf_detail(
                 "readablestem.web.pdf_probe",
                 str(max_pages),
                 *(["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []),
+                *(["structure"] if structure else []),
             ],
             input=data,
             capture_output=True,  # MuPDF's own messages are discarded, never logged
@@ -377,11 +430,18 @@ def inspect_pdf_detail(
             value = counts.get(key)
             return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
-        return answer["pages"], ImagePageCount(
-            max(count("scanned"), 0),
-            max(count("handwritten"), 0),
-            max(count("unread"), 0),
-            max(count("unanalysed"), 0),
+        verdict = answer.get("structure", "")
+        if structure and verdict not in ("", *structure_bound.REASONS):
+            raise UploadRejected("unreadable")  # a child that does not say is not trusted
+        return (
+            answer["pages"],
+            ImagePageCount(
+                max(count("scanned"), 0),
+                max(count("handwritten"), 0),
+                max(count("unread"), 0),
+                max(count("unanalysed"), 0),
+            ),
+            verdict if structure else "",
         )
     code = answer.get("code")
     pages = answer.get("pages")
@@ -432,16 +492,12 @@ def extract_part_isolated(
 UNTAG_TIMEOUT_S = 30.0
 
 
-def settle_structure(data: bytes, *, timeout_s: float = UNTAG_TIMEOUT_S) -> bytes:
-    """`data`, or where MuPDF's walk of its structure tree would cost a pass more than
-    `core.structure_bound` allows (a render, the text layer with its structure, the reader pay
-    it inside MuPDF, where no budget can stop it), the PDF without that tree and with the
-    catalog key that makes the conversion say so (`pdf_probe.bound_structure`, a child process
-    like the probe). Once per upload, after the probe. Raises `UploadRejected("unreadable")`
-    where the walk could not be counted in time: a file that cannot be bounded is not read."""
+def _untag(data: bytes, reason: str, *, timeout_s: float = UNTAG_TIMEOUT_S) -> bytes:
+    """`data` without its structure tree (`pdf_probe.strip_structure`, a child process like the
+    probe), for a file the probe found past the bound. Raises `UploadRejected("unreadable")`."""
     try:
         completed = subprocess.run(
-            [sys.executable, "-m", "readablestem.web.pdf_probe", "untag"],
+            [sys.executable, "-m", "readablestem.web.pdf_probe", "untag", reason],
             input=data,
             capture_output=True,
             timeout=timeout_s,
@@ -450,8 +506,6 @@ def settle_structure(data: bytes, *, timeout_s: float = UNTAG_TIMEOUT_S) -> byte
         )
     except (subprocess.TimeoutExpired, OSError):
         raise UploadRejected("unreadable") from None
-    if completed.returncode == UNCHANGED:
-        return data
     if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
         raise UploadRejected("unreadable")
     return completed.stdout

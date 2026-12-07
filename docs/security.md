@@ -690,10 +690,13 @@ file says, with MuPDF's device never run. A page that lists more than 5,000 anno
 it), is refused with `too_many_links` (422), before a page is loaded; a real course file had at
 most 165 on a page and 22,844 in a document (321 of the 400 census files, 2026-12-05). A file
 whose walk of the tree would cost a pass over 100 pages more than 2,000,000 units (about two
-seconds; 13 times the largest of the 321 census files and five textbook parts, 154,963) is read
+seconds; 12.9 times the largest of the 321 census files and five textbook parts, 154,963) is read
 without its tree, as an untagged file, and the conversion says so (`structure_ignored`,
-optional, one line for the document): the probe's second child (`pdf_probe untag`) drops
-`/StructTreeRoot` and `/MarkInfo` and leaves a catalog key every part cut from the file keeps.
+optional, one line for the document, or `structure_unread` where a page could not be read to
+count it): the walk is counted in the probe's own child, so a file with no tree pays nothing and
+no second child starts; only a file past the bound goes on to `pdf_probe untag`, which drops
+`/StructTreeRoot` and `/MarkInfo` and leaves a catalog key, naming the reason, that every part
+cut from the file keeps.
 A render and a structure text pass of the 100,000-listing, 4,000-change hostile page took 3.9 s
 and 4.4 s with the tree, 0.01 s each without it.
 
