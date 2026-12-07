@@ -518,7 +518,8 @@ def _analyze_document(
             frags.pop(number), paths.pop(number), types.pop(number)
             if number in document.glyphs:  # on the page's record, as left out, not missing
                 step = document.glyphs[number]
-                step.drop("deck_step", range(step.total))
+                done = set().union(*step.lost.values())  # hidden and covered have their reason
+                step.drop("deck_step", (g for g in range(step.total) if g not in done))
         selected = [n for n in selected if n not in deck.dropped]
         guard.pages = list(selected)
     # Pages that failed are not neighbours either (`_reference_pages`): they would be read

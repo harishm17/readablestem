@@ -19,10 +19,12 @@ many glyphs are
                  element whose box holds the glyph, or none).
 
 A glyph both held and recorded as left out counts as held (and is listed in `both`). It fails
-a page with text and no record (`missing_record`), a record whose total is not the number of
-glyphs found on the page afresh (`miscount`), and an element whose glyphs are not the characters
-it says: for each element, the characters of the glyphs it holds against the characters of its
-text (`gaps`: held and not said, said and not held; NFKC, no whitespace, no format characters).
+a glyph held twice, a glyph held and left out, a glyph on the record for two reasons
+(`two_reasons`), a page with text and no record (`missing_record`), a record whose total is not
+the number of glyphs found on the page afresh (`miscount`), and an element whose glyphs are not
+the characters it says: for each element, the characters of the glyphs it holds against the
+characters of its text (`gaps`: held and not said, said and not held; NFKC, no whitespace, no
+format characters).
 A glyph held by the wrong element shows there even when every glyph has exactly one holder.
 The differences that are by design, each read as said (`_said`):
 
@@ -42,7 +44,6 @@ The differences that are by design, each read as said (`_said`):
   spelling             decomposed accents, small capitals read as lower case, minus and hyphen.
 
 `report` prints one table row per file, the totals, the gaps by kind and the failing pages.
-The glyphs held twice are reported, not fixed.
 """
 
 from __future__ import annotations
@@ -195,8 +196,10 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
         if not total and not counted[number] and ledger is None:
             continue  # no text layer and no record: nothing to account for
         lost: dict[int, str] = {}
+        two_reasons = 0  # a glyph on the record for two reasons (the one reason rule)
         for reason, ids in (ledger.lost if ledger is not None else {}).items():
             for gid in ids:
+                two_reasons += gid in lost
                 lost[gid] = reason
         held = holders.get(number, {})
         once = twice = left = both = 0
@@ -226,6 +229,7 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
             "pairs": dict(pairs),
             "unknown": len(unknown),
             "both": both,
+            "two_reasons": two_reasons,
             "out_of_range": len([g for g in held if g >= total]),
             "missing_record": ledger is None,
             "plain": counted[number],
@@ -328,6 +332,10 @@ def report(args: argparse.Namespace) -> int:
                 if page[key]:
                     mine[key] += 1
                     failing.append(f"{path.stem} page {number}: {key}")
+            for key in ("twice", "both", "two_reasons"):  # one holder, or one reason, per glyph
+                if page.get(key):
+                    failing.append(f"{path.stem} page {number}: {page[key]} glyphs {key}")
+            mine["two_reasons"] += page.get("two_reasons", 0)
             reasons.update(page["reasons"])
             pairs.update(page["pairs"])
             causes.update(page.get("unknown_by_cause", {}))
@@ -363,6 +371,7 @@ def report(args: argparse.Namespace) -> int:
     print(
         f"pages with text and no record {total['missing_record']}; "
         f"pages whose count is not the record's {total['miscount']}; "
+        f"glyphs on the record for two reasons {total['two_reasons']}; "
         f"elements whose glyphs are not their characters {total['gaps']}"
     )
     print("left out by reason:", dict(reasons.most_common()))
