@@ -108,30 +108,55 @@ the page in `LIMIT`. The budget of a page is `MAX_TREE_WORK` for the tree and `M
 tree reader over every page asked for, is `MAX_DOC_WORK`: the pages after it runs out say `LIMIT`
 at once. MuPDF's own walk is charged before MuPDF runs the page: the processor counts the
 changes of the marked element, and each is charged the walk that finds its element again
-(`_Tree.charge_walk`). It is counted in every content stream MuPDF runs with a key in force,
-and what MuPDF does not walk, or the count cannot follow, is said here (measured 2026-12-07,
-two elements alternating 2,000 times behind 20,000 listings of one small element, each run
-through MuPDF's render):
+(`_Tree.charge_walk`). Which key it walks with, in which content stream, is MuPDF's, and the
+count follows its table (MuPDF 1.28.2, `source/pdf`; measured 2026-12-07 on a small file with
+two elements alternating 2,000 times behind 20,000 listings of one small element, each through
+MuPDF's render: 0.32 to 0.36 s where it walks, 0.01 s where it does not):
 
-- the page's contents: counted, with the page's key;
-- a form XObject (`Do`): counted with the form's own `/StructParents` key (a form with none is
-  not counted); MuPDF walks nothing inside a form (0.01 s), so this over-counts, which refuses
-  more and never less;
-- the cell of a tiling pattern: run by MuPDF once for each paint that uses it (0.32 s), with the
-  key in force at the paint, so counted once for each paint, nested cells in each of theirs: a
-  path's fill and its stroke are two paints (`B` is two), text with a pattern colour one for each
-  flush and colour slot (also in a Type 3 font), an image mask or inline image mask one, in the
-  page, in a form or in another cell. A page that chooses no tiling pattern is read with the
-  cheaper operator set; a cell that holds no marked content is run once, not for each paint;
-- a Type 3 glyph procedure, a soft-mask group, an annotation's appearance: not walked (0.01 s
-  each), not followed. A glyph procedure that paints with a pattern is not followed either;
+- the page's contents: the page's `/StructParents` (`pdf-run.c:175-176`, in
+  `pdf_run_page_contents_with_usage_imp`, passed to the processor, which sets it at
+  `pdf-op-run.c:3567`). Counted with that key.
+- a form XObject (`Do`): the form's own `/StructParent`, and none (-1) where it has none:
+  neither the page's key, nor the form's `/StructParents` (`pdf-op-run.c:2449`, `pdf_run_xobject`,
+  which saves the key and puts it back at `2574`). Counted with that key (`_run_stream`).
+- an annotation's appearance stream: its own `/StructParent`, as a form's (`pdf_process_annot`,
+  `pdf-interpret.c:1918`, runs it as a form, through `pdf_run_xobject`); the annotation's key and
+  the page's `/StructParent` (`pdf-run.c:70`) give the processor a key that the form replaces.
+  Run only to see (`_blind`).
+- a soft-mask group: its own `/StructParent`, as a form's, once for each paint under the mask
+  (`begin_softmask` calls `pdf_run_xobject` at `pdf-op-run.c:442`). Run only to see (`_blind`).
+- the cell of a tiling pattern: the key in force at the paint that uses it, once for each paint
+  (`pdf_show_pattern`, `pdf-op-run.c:805` and `850`, runs `pdf_process_contents` on the same
+  processor). Counted with the key of the paint (`_cell`).
+- a Type 3 glyph procedure: none (-1), with a keyed form inside it walked as anywhere
+  (`pdf_run_glyph`, `pdf-run.c:427`), with the font's own resources. Run only to see (`_blind`).
+
+A key is read as MuPDF reads it (`pdf_to_int_default`: an integer, a real rounded, anything else
+none; `_walk_key`), and -1 is none: any other number, a negative one too, is looked up. A stream
+MuPDF runs with a key that the count does not follow is run only to see whether marked content
+(or a picture) is met with a key in force: where it is, the count cannot say what it costs and
+the page ends in `LIMIT`; one with none costs nothing, and is not run again.
+
+The walk key and the attribution key (`keys`: which element a character belongs to) are two keys
+and differ in one place: a form. The file format puts the marked content of a form under the
+form's `/StructParents` (the attribution key), and MuPDF's walk uses the form's `/StructParent`
+(the key of the form as a content item) and, to the file format, nothing else's. Everywhere else
+they are one.
+
 - what cannot be followed ends the count in `LIMIT`, so `walk_cost` is `None` and the upload
-  reads the file without its tree: a cell run beyond a page's budget, and a fill colour and a
-  stroke colour that are both tiling patterns in one graphics state around a cell with marked
-  content (MuPDF's cost then grows with the square of the cell, not with the tree: 3.4 s for a
-  cell of 1,000 sequences, 14 s for 2,000).
-  A page MuPDF cannot read (a pattern that paints itself is one) raises `WalkUnreadable`, and
-  the upload says the tree could not be read (`structure_unread`).
+  reads the file without its tree: a cell run beyond a page's budget, a stream MuPDF walks that
+  the count does not follow (above), and a fill colour and a stroke colour that are both tiling
+  patterns in one graphics state around a cell with marked content. That last is MuPDF's own
+  cost of a fill and a stroke that are both tiling patterns, not the walk's: it grows with the
+  square of the cell whatever the cell holds (marked content or none, with a tree or without:
+  0.44 s for 1,000 sequences, 1.7 s for 2,000, 7.2 s for 4,000), and stripping the tree takes
+  away the walk's share of it only. It is not modelled, so the page is `LIMIT` where the cell
+  holds marked content. What bounds it, for a file tagged or not, is the probe child's page
+  checks: its memory cap refuses a page with such a cell of about 1,000 sequences or more as
+  unreadable (700 pass, in 0.22 s), at upload and in the conversion's page probe.
+  A page MuPDF cannot read raises `WalkUnreadable` (a pattern that paints itself does not reach
+  it through the upload: the probe refuses the file as unreadable before the count runs; no file
+  reaching it has been built, and it stays as a fail-closed backstop).
 
 Not counted: the fixed cost of a page (turning it, the text layer, MuPDF running the content,
 about 5 to 13 ms for a page of a textbook), the parse of the file's own bytes, `pdf_objcmp` of
@@ -915,7 +940,7 @@ class _Seq:
 _FLUSH_OPS = (
     "g", "G", "rg", "RG", "k", "K", "cs", "CS", "SC_color", "SC_pattern", "SC_shade",
     "sc_color", "sc_pattern", "sc_shade", "w", "J", "j", "M", "d", "ri", "MP", "DP", "n",
-    "W", "Wstar", "gs_begin", "ET",
+    "W", "Wstar", "ET",
 )  # fmt: skip
 _PAINT_OPS = {"f": (_FILL,), "F": (_FILL,), "fstar": (_FILL,), "S": (_STROKE,), "s": (_STROKE,),
               "B": (_FILL, _STROKE), "Bstar": (_FILL, _STROKE), "b": (_FILL, _STROKE),
@@ -924,7 +949,9 @@ _PAINT_OPS = {"f": (_FILL,), "F": (_FILL,), "fstar": (_FILL,), "S": (_STROKE,), 
 # and for the colour operators that choose a tiling pattern: a page that has none is read with
 # these alone, one that has is read again with every operator (`_run_marks`), because MuPDF runs
 # the pattern's cell for each paint that uses it.
-_LITE_OPS = ("cm", "q", "Q", "Do_image", "Do_form", "BDC", "sc_pattern", "SC_pattern")
+_LITE_OPS = (
+    "cm", "q", "Q", "Do_image", "Do_form", "BDC", "sc_pattern", "SC_pattern", "gs_begin", "Tf",
+)  # fmt: skip
 _PROBE_OPS = ("BDC", "BMC", "Do_form")
 _FULL_OPS = tuple(dict.fromkeys((
     *_LITE_OPS, *_FLUSH_OPS, *_PAINT_OPS, "BMC", "EMC", "Tj", "TJ", "squote", "dquote", "Tr", "sh",
@@ -981,8 +1008,12 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         self.marked = 0  # sequences with an MCID (and pictures an element holds) the run met
         self.last: tuple[int, int] | None = None
         self.chose_tiling = False  # a colour operator chose a tiling pattern
-        self.unmodelled = False  # MuPDF's cost of something met is not its walk (`_cell_paint`)
-        self.inert: set[int] = set()  # cells (their object numbers) that hold no marked content
+        # MuPDF's cost of something met is not its walk (`_cell_paint`), or a stream it walks
+        # with a key is one the count does not follow (`_blind`)
+        self.unmodelled = False
+        self.inert: set[int] = set()  # streams (their object numbers) that hold no marked content
+        self.blind = 0  # depth of streams run only to see whether they walk (`_blind`)
+        self.glyph_fonts: set[int] = set()  # Type 3 fonts whose glyph procedures `_blind` ran
         self.doc = doc
         self.tree = tree
         self.lite = lite
@@ -1041,6 +1072,9 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         """The marked element is now (`key`, `mcid`). More changes than a page may be charged
         for end the run (`MAX_TREE_WORK` at the least a step each)."""
         self.marked += 1
+        if self.blind:  # a stream the count does not follow walks with a key: it cannot say what
+            self.unmodelled |= key != -1
+            return
         if (key, mcid) == self.last:
             return
         self.last = (key, mcid)
@@ -1136,18 +1170,20 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         """One paint that uses the tiling pattern `name`: MuPDF runs the pattern's cell, once for
         each paint (a path's fill and its stroke are two, text shown between two operators that
         flush it is one, an image mask is one), whatever the area, with the `ParentTree` key in
-        force at the paint. Where the fill and the stroke colour are both tiling patterns the
-        cell that holds marked content costs far more than its walk, and not in the tree's size
-        (measured: a cell of 1,000 sequences, 3.4 s; the same cell with one of the two colours
-        plain, 0.01 s): the cost is not counted, so the page is `LIMIT`."""
+        force at the paint. Where the fill and the stroke colour are both tiling patterns MuPDF's
+        own cost of the paint grows with the square of the cell, whatever the cell holds (a plain
+        cell too, and with no tree: 0.44 s for 1,000 sequences, 7.2 s for 4,000; one of the two
+        colours plain, 0.01 s). Stripping the tree takes away only the walk's share of it. It is
+        not modelled: where the cell holds marked content the page is `LIMIT`."""
         before = self.marked
         self._cell(name)
         if self.pat[0] == 1 and self.pat[1] == 1 and self.marked > before:
             self.unmodelled = True
 
     def _cell(self, name: str) -> None:
-        """The calls of a tiling pattern's cell: its content run, as a form's is. A `lite` run
-        that finds a cell holds no marked content does not run it again."""
+        """The calls of a tiling pattern's cell: its content run, as a form's is, with the key
+        of the paint (`walks`; the attribution key is -1: its painting is stated as unmarked).
+        A `lite` run that finds a cell holds no marked content does not run it again."""
         pattern = self._resource("Pattern", name)
         if pattern is None:
             self.unknown = True
@@ -1155,33 +1191,133 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         number = int(mupdf.pdf_to_num(pattern))
         if self.lite and number in self.inert:
             return
+        marked = self.marked
+        self._run_stream(
+            pattern, self._own_resources(pattern), key=-1, walk=self.walks[-1], fresh=True
+        )
+        if number and self.marked == marked and not self.over:
+            self.inert.add(number)
+
+    def _own_resources(self, stream: Any) -> Any:
+        """The resources a stream names, else those of the stream that runs it."""
+        with contextlib.suppress(Exception):
+            own = mupdf.pdf_dict_gets(stream, "Resources")
+            if mupdf.pdf_is_dict(own):
+                return own
+        return self.resources[-1] if self.resources else None
+
+    def _run_stream(
+        self,
+        stream: Any,
+        resources: Any,
+        *,
+        key: int,
+        walk: int,
+        matrix: _Matrix = _IDENTITY,
+        fresh: bool = False,
+        blind: bool = False,
+    ) -> None:
+        """Run a content stream MuPDF runs, with its attribution `key` and the `walk` key MuPDF
+        runs it with (see the module text). `fresh`: the colours are those of a new graphics
+        state (a pattern's cell). `blind`: see `_blind`."""
         self.forms += 1
         if self.forms > MAX_FORMS or len(self.keys) > MAX_DEPTH:
             self._stop()
             return
-        resources = self.resources[-1] if self.resources else None
-        with contextlib.suppress(Exception):
-            own = mupdf.pdf_dict_gets(pattern, "Resources")
-            if mupdf.pdf_is_dict(own):
-                resources = own
-        saved = (self.ctm, self.mode, self.pat)
-        marked = self.marked
-        self.pat = (0, 0, "", "")
+        saved = (self.ctm, self.mode, self.pat, self.lite)
+        self.ctm = _times(matrix, self.ctm)
+        if fresh:
+            self.pat = (0, 0, "", "")
+        if blind:
+            self.lite = True
+            self.blind += 1
         self.resources.append(resources)
-        self.keys.append(-1)
-        self.walks.append(self.walks[-1])
+        self.keys.append(key)
+        self.walks.append(walk)
         depth = len(self.open)
         try:
-            self.pdf_process_contents(self.doc, resources, pattern, self.cookie)
+            self.pdf_process_contents(self.doc, resources, stream, self.cookie)
             self._flush()
         finally:
             del self.open[depth:]
             self.walks.pop()
             self.keys.pop()
             self.resources.pop()
-            self.ctm, self.mode, self.pat = saved
+            self.blind -= blind
+            self.ctm, self.mode, self.pat, self.lite = saved
+
+    def _blind(self, stream: Any, walk: int, resources: Any = None) -> None:
+        """Run a stream MuPDF runs but the count does not follow (an annotation's appearance, a
+        soft-mask group, a Type 3 glyph procedure: it runs it once for each paint, glyph shown or
+        annotation) only to see whether it walks: it says nothing, and where marked content in it
+        is run with a key (or a picture is), the count cannot say what it costs: `unmodelled`.
+        A stream that holds none is not run again."""
+        number = int(mupdf.pdf_to_num(stream))
+        if number in self.inert:
+            return
+        marked = self.marked
+        self._run_stream(
+            stream, resources or self._own_resources(stream), key=-1, walk=walk, blind=True
+        )
         if number and self.marked == marked and not self.over:
             self.inert.add(number)
+
+    def op_gs_begin(self, _ctx: Any, _name: str, state: Any) -> None:
+        """An ExtGState (a raw object): its soft mask's group and its font are streams MuPDF
+        runs."""
+        self._flush()
+        self._tick()
+        with contextlib.suppress(Exception):
+            mask = mupdf.ll_pdf_dict_gets(state, "SMask")
+            if mupdf.ll_pdf_is_dict(mask):
+                group = mupdf.PdfObj(mupdf.ll_pdf_keep_obj(mupdf.ll_pdf_dict_gets(mask, "G")))
+                if mupdf.pdf_is_stream(group):
+                    self._blind(group, _walk_key(group, "StructParent"))
+            font = mupdf.ll_pdf_dict_gets(state, "Font")
+            if mupdf.ll_pdf_is_array(font):
+                self._glyph_procs(
+                    mupdf.PdfObj(mupdf.ll_pdf_keep_obj(mupdf.ll_pdf_array_get(font, 0)))
+                )
+
+    def op_Tf(self, _ctx: Any, name: str, _font: Any, _size: float) -> None:
+        self._tick()
+        self._glyph_procs(self._resource("Font", name))
+
+    def _glyph_procs(self, font: Any) -> None:
+        """A Type 3 font's glyph procedures, run once for each glyph shown: MuPDF runs them with
+        no key, and with the font's own resources and nothing else's."""
+        with contextlib.suppress(Exception):
+            if font is None or mupdf.pdf_to_name(mupdf.pdf_dict_gets(font, "Subtype")) != "Type3":
+                return
+            number = int(mupdf.pdf_to_num(font))
+            if number in self.glyph_fonts:
+                return
+            self.glyph_fonts.add(number)
+            procs = mupdf.pdf_dict_gets(font, "CharProcs")
+            resources = mupdf.pdf_dict_gets(font, "Resources")
+            for i in range(mupdf.pdf_dict_len(procs) if mupdf.pdf_is_dict(procs) else 0):
+                proc = mupdf.pdf_dict_get_val(procs, i)
+                if mupdf.pdf_is_stream(proc) and not self.over:
+                    self._blind(proc, -1, resources if mupdf.pdf_is_dict(resources) else None)
+
+    def annotations(self, page: Any) -> None:
+        """The appearance streams of the page's annotations, which MuPDF runs after the page's
+        contents (every state of each is run here: MuPDF runs the one the annotation is in)."""
+        with contextlib.suppress(Exception):
+            annots = mupdf.pdf_dict_gets(page.obj(), "Annots")
+            for i in range(mupdf.pdf_array_len(annots) if mupdf.pdf_is_array(annots) else 0):
+                self._tick()
+                normal = mupdf.pdf_dict_gets(
+                    mupdf.pdf_dict_gets(mupdf.pdf_array_get(annots, i), "AP"), "N"
+                )
+                states = [normal]
+                if mupdf.pdf_is_dict(normal) and not mupdf.pdf_is_stream(normal):
+                    states = [
+                        mupdf.pdf_dict_get_val(normal, j) for j in range(mupdf.pdf_dict_len(normal))
+                    ]
+                for stream in states:
+                    if mupdf.pdf_is_stream(stream) and not self.over:
+                        self._blind(stream, _walk_key(stream, "StructParent"))
 
     def op_sh(self, *_a: Any) -> None:
         self._flush()
@@ -1228,6 +1364,7 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
                     picture = int(mupdf.pdf_to_int(key))
         if picture >= 0:
             self._switch(picture, -1)
+        if picture >= 0 and not self.blind:
             m = self.ctm
             xs = (m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2])
             ys = (m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3])
@@ -1245,38 +1382,18 @@ class _Marks(mupdf.PdfProcessor2):  # type: ignore[misc]
         form = self._resource("XObject", name)
         if form is None:
             return
-        self.forms += 1
-        if len(self.keys) > MAX_DEPTH or self.forms > MAX_FORMS:
-            self._stop()
-            return
-        key = -1
         matrix: _Matrix = _IDENTITY
-        resources = self.resources[-1] if self.resources else None
         with contextlib.suppress(Exception):
-            value = mupdf.pdf_dict_gets(form, "StructParents")
-            if mupdf.pdf_is_int(value):
-                key = int(mupdf.pdf_to_int(value))
-            own = mupdf.pdf_dict_gets(form, "Resources")
-            if mupdf.pdf_is_dict(own):
-                resources = own
             raw = mupdf.pdf_dict_gets(form, "Matrix")
             if mupdf.pdf_is_array(raw) and mupdf.pdf_array_len(raw) == 6:
                 matrix = cast("_Matrix", tuple(mupdf.pdf_array_get_real(raw, i) for i in range(6)))
-        saved = (self.ctm, self.mode, self.pat)
-        self.ctm = _times(matrix, self.ctm)
-        self.keys.append(key)
-        self.walks.append(key)
-        self.resources.append(resources)
-        depth = len(self.open)
-        try:
-            self.pdf_process_contents(self.doc, resources, form, self.cookie)
-            self._flush()
-        finally:
-            del self.open[depth:]
-            self.resources.pop()
-            self.walks.pop()
-            self.keys.pop()
-            self.ctm, self.mode, self.pat = saved
+        self._run_stream(
+            form,
+            self._own_resources(form),
+            key=_walk_key(form, "StructParents"),
+            walk=_walk_key(form, "StructParent"),
+            matrix=matrix,
+        )
 
     # -- marked content
     def _begin(self, tag: str, props: Any) -> None:
@@ -1375,11 +1492,11 @@ class _Run:
     paint_of: list[int] = field(default_factory=list)
 
 
-def _page_key(pdf_page: Any) -> int:
+def _walk_key(owner: Any, name: str) -> int:
+    """A structure key as MuPDF reads it (`pdf_to_int_default(..., -1)`): an integer, a real
+    rounded, anything else (and -1) no key."""
     with contextlib.suppress(Exception):
-        value = mupdf.pdf_dict_gets(pdf_page.obj(), "StructParents")
-        if mupdf.pdf_is_int(value):
-            return int(mupdf.pdf_to_int(value))
+        return int(mupdf.pdf_to_int_default(mupdf.pdf_dict_gets(owner, name), -1))
     return -1
 
 
@@ -1403,7 +1520,7 @@ def _run_marks(page: pymupdf.Page, tree: _Tree, *, lite: bool) -> _Marks:
 
 
 def _run_once(doc: Any, pdf_page: Any, tree: _Tree, *, lite: bool, tiling: bool) -> _Marks:
-    marks = _Marks(doc, tree, _page_key(pdf_page), lite=lite, tiling=tiling)
+    marks = _Marks(doc, tree, _walk_key(pdf_page.obj(), "StructParents"), lite=lite, tiling=tiling)
     resources = mupdf.pdf_page_resources(pdf_page)
     marks.resources.append(resources)
     try:
@@ -1413,6 +1530,7 @@ def _run_once(doc: Any, pdf_page: Any, tree: _Tree, *, lite: bool, tiling: bool)
             marks, doc, resources, contents, marks.cookie
         )
         marks._flush()
+        marks.annotations(pdf_page)
     except Exception:
         if marks.over:
             raise _Failed(LIMIT) from None
@@ -2155,7 +2273,7 @@ def _has_marks(page: pymupdf.Page, tree: _Tree) -> bool:
     with contextlib.suppress(Exception):
         doc = mupdf.pdf_document_from_fz_document(cast("pymupdf.Document", page.parent).this)
         pdf_page = mupdf.pdf_page_from_fz_page(page.this)
-        probe = _Marks(doc, tree, _page_key(pdf_page), lite=True, probe=True)
+        probe = _Marks(doc, tree, _walk_key(pdf_page.obj(), "StructParents"), lite=True, probe=True)
         resources = mupdf.pdf_page_resources(pdf_page)
         probe.resources.append(resources)
         try:

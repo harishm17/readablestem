@@ -87,6 +87,8 @@ CALLED_BY_A_BASE = {
     "op_BDC": "mupdf.PdfProcessor2, run by MuPDF through use_virtual_op_BDC",
     "op_BMC": "mupdf.PdfProcessor2, run by MuPDF through use_virtual_op_BMC",
     "op_EMC": "mupdf.PdfProcessor2, run by MuPDF through use_virtual_op_EMC",
+    "op_gs_begin": "mupdf.PdfProcessor2, run by MuPDF through use_virtual_op_gs_begin",
+    "op_Tf": "mupdf.PdfProcessor2, run by MuPDF through use_virtual_op_Tf",
     "__getattr__": "a module's lazy attribute (PEP 562)",
     "__call__": "a Protocol's call signature",
 }

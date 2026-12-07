@@ -685,18 +685,31 @@ loads the page, and an array that is an object of its own and shared by many pag
 for each of them; it walks the structure tree inside calls no budget of ours can stop (a render,
 the text layer with its structure collected, the stated-content reader), at every change of the
 marked element, over the siblings before it in its parent's `/K`. Both are counted from the
-file's own objects and operators, with MuPDF's device never run. The walk is counted for each
-content stream MuPDF runs with the structure key in force: the page's contents, and the cell
-of a tiling pattern once for each paint that uses it (a path's fill and its stroke are two
-paints, an image mask or text shown in a pattern colour one each, a cell that paints with another
-pattern one more run of that), with the key of the paint. Measured 2026-12-07 on a page that
-alternates two elements 2,000 times behind 20,000 listings: through a cell 0.32 s a paint, through
-a Type 3 glyph procedure, a soft-mask group, an annotation's appearance or a form 0.01 s, so those
-walk nothing (a form is counted anyway, which only refuses more). What the count cannot follow
-is refused as a cost, with the pass never run: a fill colour and a stroke colour that are both
-tiling patterns in one graphics state with marked content in the cell (MuPDF's cost there grows
-with the square of the cell, not with the tree), and a page that cannot be read (a pattern that
-paints itself is one). A page that lists more than 5,000 annotations, or the
+file's own objects and operators, with MuPDF's device never run. The walk is counted with the
+key MuPDF itself walks with in each content stream it runs (the table is in `pipeline/layout/stated.py`, from
+MuPDF 1.28.2): the page's contents with the page's `/StructParents`; a form with its own
+`/StructParent`, and none where it has none (not the page's key, and not its `/StructParents`);
+the cell of a tiling pattern with the key of each paint that uses it (a path's fill and its
+stroke are two paints, an image mask or text shown in a pattern colour one each, a cell that
+paints with another pattern one more run of that). Measured 2026-12-07 on a page that
+alternates two elements 2,000 times behind 20,000 listings: 0.32 to 0.36 s where MuPDF walks
+(a form, an annotation's appearance stream or a soft-mask group carrying `/StructParent`,
+a cell, the page), 0.01 s where it does not (a form with no `/StructParent`, whatever the
+page's key; a form with only `/StructParents`; a Type 3 glyph procedure, which has no key). An
+annotation's appearance, a soft-mask group and a Type 3 glyph procedure are not counted; they
+are run only to see whether marked content is met in them with a key in force, and where it
+is, the page is refused as a cost, with the pass never run. So is a fill colour and a stroke colour
+that are both tiling patterns in one graphics state with marked content in the cell: that cost is
+MuPDF's own cost of such a paint, which grows with the square of the cell, whatever the cell
+holds and with no tree at all, so stripping the tree takes away only the walk's share of it.
+What bounds it for any file, tagged or not, is the probe child's page checks, not this count:
+the child's 768 MiB address space ends a page that draws such a cell of about 1,000 sequences
+or more (a render takes 0.22 s at 700 sequences, which pass, 7 s at 4,000, which is refused as
+`unreadable` after the child's 30 s) and the conversion's own page probe (`_ensure_probed`)
+refuses it the same way. A page MuPDF cannot read at all (a pattern that paints itself is one)
+is refused by the same checks as `unreadable` before the count runs; no file that reaches
+`structure_unread` has been built, and that outcome stays as a fail-closed backstop.
+A page that lists more than 5,000 annotations, or the
 100 largest pages together more than 50,000 (a shared array counted for each page that names
 it), is refused with `too_many_links` (422), before a page is loaded; a real course file had at
 most 165 on a page and 22,844 in a document (321 of the 400 census files, 2026-12-05). A file

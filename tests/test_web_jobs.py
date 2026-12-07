@@ -35,7 +35,7 @@ from readablestem.web.uploads import (
     inspect_pdf_isolated,
     read_upload_form,
 )
-from test_tagged import alternating, walled_file
+from tagged_support import alternating, walled_file
 
 
 @pytest.fixture

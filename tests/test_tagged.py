@@ -21,6 +21,7 @@ from readablestem.pipeline import figure_step, page_links, source_facts, tagged,
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
+from tagged_support import alternating, walled_file
 from test_layout_analyze import font_page
 from test_steps_support import figure_element, make_settings, use_fallback_router
 
@@ -706,38 +707,6 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after, line)] == [0] * 5
 
 
-def walled_file(page_stream, cell=None, listed=100_000):
-    """The file of that page: its two Figures behind `listed` listings of one small element.
-    With `cell`, the stream of a tiling pattern the page's stream paints with."""
-    doc = pymupdf.open()
-    doc.new_page().insert_text((72, 100), "x")
-    doc.update_stream(doc[0].get_contents()[0], page_stream.encode())
-    root, d, y, parents, f0, f1, tile = (doc.get_new_xref() for _ in range(7))
-    for i, f in enumerate((f0, f1)):
-        doc.update_object(f, f"<< /S /Figure /P {d} 0 R /Pg {doc[0].xref} 0 R /K {i} /Alt (pic) >>")
-    doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
-    kids = " ".join([f"{y} 0 R"] * listed + [f"{f0} 0 R", f"{f1} 0 R"])
-    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
-    doc.update_object(parents, f"<< /Nums [0 [{f0} 0 R {f1} 0 R]] >>")
-    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
-    if cell is not None:
-        doc.update_object(
-            tile,
-            "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] "
-            "/XStep 10 /YStep 10 /Resources << >> >>",
-        )
-        doc.update_stream(tile, cell.encode())
-        doc.xref_set_key(doc[0].xref, "Resources", f"<< /Pattern << /P0 {tile} 0 R >> >>")
-    doc.xref_set_key(doc[0].xref, "StructParents", "0")
-    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
-    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    return doc.tobytes(deflate=True, use_objstms=1, garbage=1)
-
-
-def alternating(n):
-    return "".join(f"/Figure <</MCID {i % 2}>> BDC 72 600 5 5 re f EMC\n" for i in range(n))
-
-
 def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():
     # One element that is not of a standard type, listed 45 times at each of four levels: a
     # search for the Figure below it that visits every listing again takes half a minute.
@@ -921,11 +890,23 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     # A cell run as often as the paint says but the tree walked from one change only is left alone
     cheap = walled_file(f"/Figure <</MCID 0>> BDC {paints} EMC", cell=alternating(2), listed=10)
     assert pdf_probe.inspect_structure(cheap, max_pages=10)[2] == ""
-    # What the count does not model is refused as a cost: a fill and a stroke that are both
-    # patterns in one graphics state make MuPDF run the cell in time that grows with its square.
+    # What the count does not model is refused as a cost: MuPDF's own cost of a fill and a stroke
+    # that are both tiling patterns grows with the square of the cell, whatever the cell holds
+    # (stripping the tree takes away only the walk's share of it).
     both = "/Pattern cs /P0 scn /Pattern CS /P0 SCN 0 0 100 100 re B"
     both_file = walled_file(f"/Figure <</MCID 0>> BDC {both} EMC", cell=alternating(50), listed=10)
     assert pdf_probe.inspect_structure(both_file, max_pages=10)[2] == structure_bound.COST
+
+    # MuPDF walks inside a form with the form's own `/StructParent` (and inside nothing else's
+    # form): a form that carries one, drawn ten times and alternating 2,000 times, costs it as
+    # much as a page that alternates 40,000 times, and a form with only `/StructParents` costs
+    # nothing. Each is told as MuPDF runs it.
+    keyed = walled_file("/Fm0 Do " * 10, form=alternating(2_000), form_key="/StructParent")
+    start = time.monotonic()
+    assert pdf_probe.inspect_structure(keyed, max_pages=10)[2] == structure_bound.COST
+    assert time.monotonic() - start < 5
+    plural = walled_file("/Fm0 Do " * 10, form=alternating(2_000), form_key="/StructParents")
+    assert pdf_probe.inspect_structure(plural, max_pages=10)[2] == ""
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
