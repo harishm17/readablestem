@@ -6,6 +6,7 @@ import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 
+import pymupdf
 import pytest
 from sqlalchemy import event, func, select
 from starlette.requests import Request
@@ -23,6 +24,7 @@ from fixtures.web.support import (
     token,
     upload,
 )
+from readablestem.pipeline import source_facts
 from readablestem.web.database import as_utc, utc_today
 from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope
 from readablestem.web.routes.jobs import content_disposition, download_filename
@@ -33,6 +35,7 @@ from readablestem.web.uploads import (
     inspect_pdf_isolated,
     read_upload_form,
 )
+from test_tagged import alternating, walled_file
 
 
 @pytest.fixture
@@ -73,6 +76,19 @@ def test_upload_queues_a_job_with_the_pdf_and_24_hour_retention(web):
     with session_scope(web.ctx.factory) as session:
         blob = session.scalar(select(Blob).where(Blob.job_id == job.id))
         assert blob is not None and blob.kind == "upload" and blob.content == pdf
+    # A tagged file whose structure tree costs a pass more than a course document's ever has is
+    # stored without the tree, and its conversion says so.
+    hostile = walled_file(alternating(4_000))
+    job = web.job(job_id_from(upload(web.browser, hostile, filename="tagged.pdf")))
+    with session_scope(web.ctx.factory) as session:
+        blob = session.scalar(select(Blob).where(Blob.job_id == job.id))
+        assert blob is not None and blob.content != hostile
+        stored = pymupdf.open(stream=blob.content)
+        assert stored.xref_get_key(stored.pdf_catalog(), "StructTreeRoot")[0] == "null"
+    web.run_worker()  # the first upload
+    assert web.run_worker() == job.id
+    read = web.converter.calls[-1]["pdf"]  # what the conversion is handed
+    assert [n.code for n in source_facts.structure_notices(read)] == ["structure_ignored"]
 
 
 def test_an_upload_sent_twice_with_its_request_token_makes_one_document(web):
