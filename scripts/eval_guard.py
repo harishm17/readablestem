@@ -81,7 +81,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
 
 CONFIG = "src/readablestem/config.py"
@@ -680,7 +680,7 @@ def conversion_modules(run_source: str) -> list[str]:
 
 
 def _imported(
-    path: str, source: str, files: Sequence[str], dirs: Sequence[str] = HELPER_DIRS
+    path: str, source: str, files: Collection[str], dirs: Sequence[str] = HELPER_DIRS
 ) -> set[str]:
     """The files of `files` that `source` (the file `path`) imports from `dirs` (`HELPER_DIRS`):
     the module, and what `from m import name` names when `name` is a module itself."""
