@@ -46,7 +46,8 @@ def held(by_page: dict[int, set[int]]) -> list[GlyphRange]:
 class PageLedger:
     """What layout let go of on one page, written where it does: the number of glyphs the page
     has and, for each reason (`GLYPH_REASONS`), the ids of the glyphs dropped for it. A glyph is
-    dropped for one reason; the later account reads the record against the elements' ranges."""
+    dropped for one reason (`drop` keeps that rule); the later account reads the record against
+    the elements' ranges."""
 
     __slots__ = ("lost", "total")
 
@@ -55,9 +56,15 @@ class PageLedger:
         self.lost: dict[str, set[int]] = {}
 
     def drop(self, reason: str, ids: Iterable[int]) -> None:
+        """Record `ids` as dropped for `reason`, except those that already have a reason: the
+        first reason stands. That is the right order for every caller: the reasons layout
+        gives while it reads a page (`hidden`, `covered`, then what the page's steps drop) say
+        what a glyph is, and those the account gives last (`deck_step`, `image_page`, `page_kept`
+        and `page_failed` in `close`) say only that the page or step as a whole was not read;
+        a glyph never has the first kind and then needs the second to replace it."""
         if reason not in GLYPH_REASONS:
             raise ValueError(f"not a reason a glyph is dropped for: {reason}")
-        found = {i for i in ids if i >= 0}
+        found = {i for i in ids if i >= 0}.difference(*self.lost.values())
         if found:
             self.lost.setdefault(reason, set()).update(found)
 
@@ -105,7 +112,7 @@ def close(
         ledger = ledgers.get(page)
         if ledger is None:
             continue
-        done = held.get(page, set()).union(*ledger.lost.values())
+        done = held.get(page, set())
         ledger.drop(reason, (g for g in range(ledger.total) if g not in done))
 
 
