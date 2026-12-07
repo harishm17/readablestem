@@ -26,9 +26,15 @@ the characters it says: for each element, the characters of the glyphs it holds 
 characters of its text (`gaps`: held and not said, said and not held; NFKC, no whitespace, no
 format characters).
 A glyph held by the wrong element shows there even when every glyph has exactly one holder.
+A second count, a plain `get_text("rawdict")` of the page (`plain`), is compared font by font with
+the ids' characters; a font whose number differs fails the page (`plain_unexplained`) unless one
+of the named reasons holds (`_glyphs_of`: a drawing font, codes no letter names that layout reads
+as letters, a picture's place).
 The differences that are by design, each read as said (`_said`):
 
-  list marker          a list item holds the glyphs of its marker; `list_marker` says them;
+  list marker          a list item holds the glyphs of its marker; `list_marker` says them (a
+                       marker that is drawn, not typed, has none: only the marker's own symbol
+                       characters, or a bullet character, are said and not held);
   caption              a figure and a table hold the glyphs of their caption (`caption`); the
                        text leaves them out;
   display equation     an equation holds the glyphs of its label (`equation_label`);
@@ -39,7 +45,8 @@ The differences that are by design, each read as said (`_said`):
   drawn list marker    a list item's marker that is a drawn bullet (a symbol) has no glyph;
   hyphen               a hyphen at a line's end that a join takes out of the text, or a dash
                        that is a cell by itself, is held and not said;
-  script marks         the `^`, `_` and brackets the text writes for raised and lowered text;
+  script marks         the `^` and `_` the text writes before raised and lowered text, and the
+                       brackets a part of more than one character is written in (`x^(n+1)`);
   slide step           " (step 1 of 2)", written after a title by the deck step;
   spelling             decomposed accents, small capitals read as lower case, minus and hyphen.
 
@@ -75,6 +82,9 @@ SWITCHES = {
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
+BULLETS = frozenset(
+    "\u2022\u25e6\u25aa\u25ab\u2023\u2043\u2219\u25cf\u25cb\u25a0\u25a1\u25b8\u25ba"
+)
 
 
 def _letters(text: str | None) -> Counter[str]:
@@ -108,32 +118,86 @@ def _said(element: Any) -> Counter[str]:
     return said
 
 
-def _by_design(kind: str, extra: Counter[str], absent: Counter[str]) -> tuple[str, str]:
+def _script_marks(text: str) -> str:
+    """The `^` and `_` that `text` writes before a raised or lowered part, and the brackets that
+    part is written in when it is more than one character (`x^(n+1)`): the marks and brackets
+    the reading adds, which no glyph has. A bracket that does not open right after a mark, and
+    the bracket's other half, are not among them."""
+    marks: list[str] = []
+    i = 0
+    while i < len(text):
+        if text[i] in "^_":
+            marks.append(text[i])
+            if text[i + 1 : i + 2] == "(":
+                depth, j = 0, i + 1
+                while j < len(text):
+                    depth += (text[j] == "(") - (text[j] == ")")
+                    if depth == 0:
+                        break
+                    j += 1
+                if j < len(text):  # a bracket that closes: both are the reading's
+                    marks += ["(", ")"]
+                    text = text[:j] + " " + text[j + 1 :]  # (the close, not read again)
+                    i += 1
+        i += 1
+    return "".join(marks)
+
+
+def _by_design(
+    kind: str,
+    extra: Counter[str],
+    absent: Counter[str],
+    marker: str | None = None,
+    text: str | None = None,
+) -> tuple[str, str]:
     """The two sides of a comparison without what is by design (the module docstring):
     held and not said ("-" only: a hyphen at a line's end that a join takes out, a dash that is
-    a cell by itself); said and not held (a list marker that is drawn, not typed: "\u2022"; the
-    marks the reading writes for raised and lowered text, "^", "_" and their brackets)."""
-    held, said = "".join(sorted(extra.elements())), "".join(sorted(absent.elements()))
+    a cell by itself); said and not held (a list item's marker that is drawn, not typed: its
+    own symbol characters, `marker`, or a bullet character; the `^`, `_` and brackets `text`
+    writes for raised and lowered text: no more of each than it writes, and none that a glyph
+    has)."""
+    held = "".join(sorted(extra.elements()))
     if set(held) <= {"-"}:
         held = ""
-    if kind == "list_item" and all(unicodedata.category(c)[0] in "SP" for c in said):
-        said = ""
-    if set(said) <= set("^_()") and set(said) & set("^_"):
-        said = ""
-    return held, said
+    if kind == "list_item":
+        drawn = Counter(
+            c for c in _letters(marker).elements() if unicodedata.category(c)[0] in "SP"
+        )
+        absent = Counter({c: n for c, n in absent.items() if c not in BULLETS}) - drawn
+    absent = absent - _letters(_script_marks(text or ""))
+    return held, "".join(sorted(absent.elements()))
 
 
-def _glyphs_of(page: Any) -> tuple[dict[int, tuple[str, tuple[float, ...]]], int]:
+def _unresolved(char: str) -> bool:
+    """A character a plain text layer holds for a glyph it could not name: the replacement
+    character, a control code (a ligature's code), a private-use code, or the accent a letter is
+    drawn with (a modifier symbol or letter, which layout joins to its base letter)."""
+    return char == "\ufffd" or unicodedata.category(char) in ("Cc", "Co", "Sk", "Lm")
+
+
+def _glyphs_of(
+    page: Any,
+) -> tuple[dict[int, tuple[str, tuple[float, ...]]], int, list[str]]:
     """The glyphs of one page by id (`rows.raw_glyphs`, which defines the ids): the character
-    and its box. And the number of inked characters a plain `get_text("rawdict")` finds on it
-    (ligatures expanded, as layout reads them), counted without layout's code: it differs from the
-    ids where a page has drawing-font glyphs (read as strokes) or an ActualText page, so it is
-    shown (`plain`), not failed."""
+    and its box. And what a plain `get_text("rawdict")` finds on it, counted without layout's
+    code: the number of inked characters (`plain`, shown) and the fonts whose number of characters
+    differs from the ids' without a named reason (`unexplained`, failed). The differences that are
+    named, each by font:
+
+      drawing font      its glyphs are strokes (`glyph_strokes.is_drawing_font`), not in the ids;
+      unresolved codes  a font whose plain characters include codes with no letter of their own
+                        (`_unresolved`: a ligature's code, the accent of a composed letter, a
+                        private-use bracket piece) that layout reads as the letters or the
+                        composed character they stand for;
+      object marks      U+FFFC, a picture's place, has no ink and is no glyph.
+    """
     import pymupdf
 
+    from readablestem.pipeline.glyph_strokes import is_drawing_font
     from readablestem.pipeline.layout.rows import raw_glyphs
 
     found: dict[int, tuple[str, tuple[float, ...]]] = {}
+    ids_fonts: Counter[str] = Counter()
     for block in raw_glyphs(page)[0]:
         if block.get("type") != 0:
             continue
@@ -142,18 +206,31 @@ def _glyphs_of(page: Any) -> tuple[dict[int, tuple[str, tuple[float, ...]]], int
                 for ch in span["chars"]:
                     if ch.get("gid", -1) >= 0:
                         found[ch["gid"]] = (ch["c"], tuple(ch["bbox"]))
-    plain = sum(
-        1
-        for block in page.get_text(
-            "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
-        )["blocks"]
-        if block.get("type") == 0
-        for line in block["lines"]
-        for span in line["spans"]
-        for ch in span["chars"]
-        if not ch["c"].isspace()
-    )
-    return found, plain
+                        ids_fonts[span["font"]] += 1
+    plain = 0
+    plain_fonts: Counter[str] = Counter()
+    unresolved: set[str] = set()
+    for block in page.get_text(
+        "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
+    )["blocks"]:
+        if block.get("type") != 0:
+            continue
+        for line in block["lines"]:
+            for span in line["spans"]:
+                for ch in span["chars"]:
+                    if _unresolved(ch["c"]):  # (some control codes are "whitespace" to Python)
+                        unresolved.add(span["font"])
+                    if ch["c"].isspace():
+                        continue
+                    plain += 1
+                    if ch["c"] != "\ufffc" and not is_drawing_font(span["font"]):
+                        plain_fonts[span["font"]] += 1
+    unexplained = [
+        font
+        for font in sorted({*ids_fonts, *plain_fonts})
+        if ids_fonts[font] != plain_fonts[font] and font not in unresolved
+    ]
+    return found, plain, unexplained
 
 
 def check(path: str, pages: list[int] | None = None, switches: bool = False) -> dict[str, Any]:
@@ -187,8 +264,9 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
                 holders[page][gid].append(element.id)
     found: dict[int, dict[int, tuple[str, tuple[float, ...]]]] = {}
     counted: dict[int, int] = {}
+    unexplained: dict[int, list[str]] = {}
     for number in selected:
-        found[number], counted[number] = _glyphs_of(doc[number])
+        found[number], counted[number], unexplained[number] = _glyphs_of(doc[number])
     pages_out: dict[str, Any] = {}
     for number in selected:
         ledger = result.glyphs.get(number)
@@ -233,6 +311,7 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
             "out_of_range": len([g for g in held if g >= total]),
             "missing_record": ledger is None,
             "plain": counted[number],
+            "plain_unexplained": unexplained[number],
             "miscount": ledger is not None and ledger.total != total,
         }
         if unknown:
@@ -264,7 +343,9 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
         )
         have = _letters(held)  # as one string: a letter and its accent are one in NFKC
         said = _said(element)
-        held_not_said, said_not_held = _by_design(kinds[element.id], have - said, said - have)
+        held_not_said, said_not_held = _by_design(
+            kinds[element.id], have - said, said - have, element.list_marker, element.text
+        )
         if held_not_said or said_not_held:
             gaps.append(
                 {
@@ -332,6 +413,10 @@ def report(args: argparse.Namespace) -> int:
                 if page[key]:
                     mine[key] += 1
                     failing.append(f"{path.stem} page {number}: {key}")
+            if page.get("plain_unexplained"):  # a font's characters differ from the ids, no rule
+                fonts = page["plain_unexplained"]
+                failing.append(f"{path.stem} page {number}: plain count differs for {fonts}")
+                mine["plain_unexplained"] += 1
             for key in ("twice", "both", "two_reasons"):  # one holder, or one reason, per glyph
                 if page.get(key):
                     failing.append(f"{path.stem} page {number}: {page[key]} glyphs {key}")
@@ -372,6 +457,7 @@ def report(args: argparse.Namespace) -> int:
         f"pages with text and no record {total['missing_record']}; "
         f"pages whose count is not the record's {total['miscount']}; "
         f"glyphs on the record for two reasons {total['two_reasons']}; "
+        f"pages whose plain count differs without a named rule {total['plain_unexplained']}; "
         f"elements whose glyphs are not their characters {total['gaps']}"
     )
     print("left out by reason:", dict(reasons.most_common()))
