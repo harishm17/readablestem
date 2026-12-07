@@ -684,8 +684,19 @@ per upload by the probe, before any pass reads a page). MuPDF reads a page's `/A
 loads the page, and an array that is an object of its own and shared by many pages is read again
 for each of them; it walks the structure tree inside calls no budget of ours can stop (a render,
 the text layer with its structure collected, the stated-content reader), at every change of the
-marked element, over the siblings before it in its parent's `/K`. Both are counted from what the
-file says, with MuPDF's device never run. A page that lists more than 5,000 annotations, or the
+marked element, over the siblings before it in its parent's `/K`. Both are counted from the
+file's own objects and operators, with MuPDF's device never run. The walk is counted for each
+content stream MuPDF runs with the structure key in force: the page's contents, and the cell
+of a tiling pattern once for each paint that uses it (a path's fill and its stroke are two
+paints, an image mask or text shown in a pattern colour one each, a cell that paints with another
+pattern one more run of that), with the key of the paint. Measured 2026-12-07 on a page that
+alternates two elements 2,000 times behind 20,000 listings: through a cell 0.32 s a paint, through
+a Type 3 glyph procedure, a soft-mask group, an annotation's appearance or a form 0.01 s, so those
+walk nothing (a form is counted anyway, which only refuses more). What the count cannot follow
+is refused as a cost, with the pass never run: a fill colour and a stroke colour that are both
+tiling patterns in one graphics state with marked content in the cell (MuPDF's cost there grows
+with the square of the cell, not with the tree), and a page that cannot be read (a pattern that
+paints itself is one). A page that lists more than 5,000 annotations, or the
 100 largest pages together more than 50,000 (a shared array counted for each page that names
 it), is refused with `too_many_links` (422), before a page is loaded; a real course file had at
 most 165 on a page and 22,844 in a document (321 of the 400 census files, 2026-12-05). A file

@@ -712,7 +712,7 @@ def walled_file(page_stream, cell=None, listed=100_000):
     doc = pymupdf.open()
     doc.new_page().insert_text((72, 100), "x")
     doc.update_stream(doc[0].get_contents()[0], page_stream.encode())
-    root, d, y, parents, f0, f1 = (doc.get_new_xref() for _ in range(6))
+    root, d, y, parents, f0, f1, tile = (doc.get_new_xref() for _ in range(7))
     for i, f in enumerate((f0, f1)):
         doc.update_object(f, f"<< /S /Figure /P {d} 0 R /Pg {doc[0].xref} 0 R /K {i} /Alt (pic) >>")
     doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
@@ -720,6 +720,14 @@ def walled_file(page_stream, cell=None, listed=100_000):
     doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
     doc.update_object(parents, f"<< /Nums [0 [{f0} 0 R {f1} 0 R]] >>")
     doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    if cell is not None:
+        doc.update_object(
+            tile,
+            "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] "
+            "/XStep 10 /YStep 10 /Resources << >> >>",
+        )
+        doc.update_stream(tile, cell.encode())
+        doc.xref_set_key(doc[0].xref, "Resources", f"<< /Pattern << /P0 {tile} 0 R >> >>")
     doc.xref_set_key(doc[0].xref, "StructParents", "0")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
@@ -895,6 +903,29 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     # a file this bound could not read says so, not "time"
     unread = pdf_probe.strip_structure(hostile, structure_bound.UNREADABLE)
     assert [n.code for n in source_facts.structure_notices(unread)] == ["structure_unread"]
+
+    # MuPDF runs a tiling pattern's cell once for each paint, with the marked element the paint
+    # is in, and walks the tree again at each change in it: a cell that alternates 1,500 times,
+    # painted by a fill and a stroke, costs it as much as a page that alternates 3,000 times, and
+    # the page's own stream has no change to count. Each paint is counted, the cell run with the
+    # element in force, so the bound sees it and the file is read without its tree.
+    paints = "q /Pattern cs /P0 scn 0 0 100 100 re f Q q /Pattern CS /P0 SCN 5 w 0 0 100 100 re S Q"
+    in_cell = walled_file(f"/Figure <</MCID 0>> BDC {paints} EMC", cell=alternating(1_500))
+    start = time.monotonic()
+    assert pdf_probe.inspect_structure(in_cell, max_pages=10)[2] == structure_bound.COST
+    assert time.monotonic() - start < 5
+    stripped = pymupdf.open(stream=pdf_probe.strip_structure(in_cell, structure_bound.COST))
+    start = time.monotonic()
+    stripped[0].get_pixmap(dpi=72)
+    assert time.monotonic() - start < 1
+    # A cell run as often as the paint says but the tree walked from one change only is left alone
+    cheap = walled_file(f"/Figure <</MCID 0>> BDC {paints} EMC", cell=alternating(2), listed=10)
+    assert pdf_probe.inspect_structure(cheap, max_pages=10)[2] == ""
+    # What the count does not model is refused as a cost: a fill and a stroke that are both
+    # patterns in one graphics state make MuPDF run the cell in time that grows with its square.
+    both = "/Pattern cs /P0 scn /Pattern CS /P0 SCN 0 0 100 100 re B"
+    both_file = walled_file(f"/Figure <</MCID 0>> BDC {both} EMC", cell=alternating(50), listed=10)
+    assert pdf_probe.inspect_structure(both_file, max_pages=10)[2] == structure_bound.COST
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
