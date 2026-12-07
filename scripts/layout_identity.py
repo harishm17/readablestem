@@ -86,6 +86,9 @@ def describe(path: str) -> dict[str, Any]:
 
     started = time.perf_counter()
     try:
+        # The one list of switches that is not `run.layout_switches`: this snapshot is run
+        # against older source trees (`PYTHONPATH=<tree>/src`) to compare them with the head, and
+        # a tree from before that function has no other way to be read the same.
         result = layout.analyze(
             Path(path).read_bytes(),
             display_grouping=os.environ.get("LAYOUT_DISPLAY_GROUPING", "").lower() == "true",

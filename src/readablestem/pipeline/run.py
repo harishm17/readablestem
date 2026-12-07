@@ -1982,11 +1982,12 @@ def _second_readings(
         return None
 
 
-def _layout_switches(settings: Settings) -> dict[str, Any]:
+def layout_switches(settings: Settings) -> dict[str, Any]:
     """The layout switches of `settings`, and of the job's own options in force
     (`pipeline.options.current()`), as `layout.analyze` takes them: every layout run of a
     conversion (the first, and the later ones that lay a model's answer over the rules) is made
-    with the same ones."""
+    with the same ones. The one list of them: a tool that reads a document as a job does calls
+    this under `run_options.using(...)` and does not keep a list of its own."""
     switches: dict[str, Any] = {}
     if settings.layout_display_grouping:
         switches["display_grouping"] = True
@@ -2044,7 +2045,7 @@ def _page_math_pass(
         applied = page_math_reconcile.PageMathHook(plan)
         answered = [n for n, p in plan.pages.items() if p.failed is None]
         if answered:
-            grouping = _layout_switches(settings)
+            grouping = layout_switches(settings)
             first_items = None
             if order_collector is not None:
                 grouping["page_order"] = order_collector
@@ -2140,7 +2141,7 @@ def _page_order_pass(
                     pages=pages,
                     max_pages=settings.max_pages_per_job,
                     page_order=applied,
-                    **_layout_switches(settings),
+                    **layout_switches(settings),
                     **more,
                 )
             except Exception as exc:  # the earlier run's pages stand
@@ -2425,7 +2426,7 @@ def _convert(
             )
             if order_collector is not None:
                 extra["page_order"] = order_collector
-            extra.update(_layout_switches(settings))
+            extra.update(layout_switches(settings))
             if stage_progress is not None:
                 # the table search is most of the layout's time: its pages are the count
                 extra["on_page"] = lambda done, total: _send(stage_progress, "layout", done, total)

@@ -70,16 +70,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from layout_identity import label, repository_pdfs
 
 LISTED = 40  # unknown glyphs and gaps listed per file, at most
-# The six layout switches (`layout.analyze`), all off in the code and on in production; `--switches`
-# runs the check with every one on, since the paths behind them drop and hold glyphs too.
-SWITCHES = {
-    "display_grouping": True,
-    "inline_joins": True,
-    "region_tree": True,
-    "join_panels": True,
-    "figure_art": True,
-    "matching_under": True,
-}
+# `--switches` runs the check with every layout switch on (all are off in the code and on in
+# production), since the paths behind them drop and hold glyphs too: `switches()`.
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
@@ -178,6 +170,25 @@ def _by_design(
     return held, "".join(sorted(absent.elements()))
 
 
+def _switches() -> dict[str, Any]:
+    """The six layout switches on, as the conversion reads them (`run.layout_switches`)."""
+    from readablestem.config import Settings
+    from readablestem.pipeline import run
+
+    return run.layout_switches(
+        Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            env="test",
+            layout_display_grouping=True,
+            layout_inline_joins=True,
+            region_tree="on",
+            layout_join_panels=True,
+            layout_figure_art=True,
+            layout_matching_under=True,
+        )
+    )
+
+
 def _unresolved(char: str) -> bool:
     """A character a plain text layer holds for a glyph it could not name: the replacement
     character, a control code (a ligature's code), a private-use code, or the accent a letter is
@@ -253,7 +264,7 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
 
     data = Path(path).read_bytes()
     try:
-        result = layout.analyze(data, pages=pages, **(SWITCHES if switches else {}))
+        result = layout.analyze(data, pages=pages, **(_switches() if switches else {}))
     except layout.LayoutError as exc:
         return {"error": exc.code}
     doc = pymupdf.open(stream=data, filetype="pdf")

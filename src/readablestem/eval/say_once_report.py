@@ -35,7 +35,9 @@ TWICE = tuple(code for code in say_once.CODES if code != "no_owner")
 
 def _convert(entry: str, image_pages: bool, exam: bool) -> dict[str, Any]:
     """One upload, read and counted (a process of `run`)."""
-    from readablestem.pipeline import layout
+    from readablestem.core.types import ConversionOptions
+    from readablestem.pipeline import layout, run
+    from readablestem.pipeline import options as run_options
 
     upload = Upload(entry, image_pages=image_pages, exam=exam)
     settings = measure.replay_settings(corpus.ANSWERS)
@@ -45,20 +47,12 @@ def _convert(entry: str, image_pages: bool, exam: bool) -> dict[str, Any]:
         return Converted(upload.name, error="not_fetched").as_dict()
     started = time.perf_counter()
     try:
-        grouping: dict[str, Any] = (
-            {"display_grouping": True} if settings.layout_display_grouping else {}
+        # the switches a job of these boxes and these settings reads with (`run.layout_switches`)
+        options = ConversionOptions.from_settings(settings).model_copy(
+            update={"exam_mode": exam, "image_pages": image_pages and settings.feature_image_pages}
         )
-        if settings.layout_inline_joins:
-            grouping["inline_joins"] = True
-        if settings.region_tree == "on":
-            grouping["region_tree"] = True
-        if settings.layout_join_panels:
-            grouping["join_panels"] = True
-        if settings.layout_figure_art:
-            grouping["figure_art"] = True
-        if settings.layout_matching_under:
-            grouping["matching_under"] = True
-        grouping["table_search_limited"] = False
+        with run_options.using(options):
+            grouping = run.layout_switches(settings)
         doc = layout.analyze(pdf, max_pages=settings.max_pages_per_job, **grouping)
     except Exception as exc:
         from readablestem.web.worker import error_code_for
