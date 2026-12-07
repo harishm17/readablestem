@@ -12,6 +12,7 @@ from typing import Any
 import pymupdf
 import pytest
 
+from glyph_support import assert_every_glyph_accounted_for
 from image_page_support import block, cell, math, notebook_jpeg, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core import triage
@@ -276,18 +277,7 @@ def test_a_paragraph_does_not_go_on_over_a_break_onto_a_page_the_pass_reads(scan
     else:
         assert result.image_only_pages == []
         assert said.count(stop if scan_first else ran) == 1
-    held: set[tuple[int, int]] = set()
-    for e in result.elements:
-        held |= {(p, g) for p, first, end in e.owned_glyphs for g in range(first, end)}
-    for record in result.page_glyphs:
-        left = {
-            (record.page, g)
-            for spans in record.left_out.values()
-            for a, z in spans
-            for g in range(a, z)
-        }
-        assert not held & left
-        assert (held | left) >= {(record.page, g) for g in range(record.glyphs)}
+    assert_every_glyph_accounted_for(result.elements, result.page_glyphs)
 
 
 # ------------------------------------------------------------- review changes the output

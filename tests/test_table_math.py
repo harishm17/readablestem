@@ -12,6 +12,7 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
+from glyph_support import assert_every_glyph_accounted_for
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
@@ -215,6 +216,7 @@ def cell_equation(eid: str = "p1-e2") -> Element:
         text="m",
         display="inline",
         parent_id="p1-e1",
+        owned_glyphs=[(0, 4, 6)],
     )
 
 
@@ -326,13 +328,25 @@ def steps(monkeypatch) -> list[str]:
     return asked
 
 
-def convert(**flags):
+def convert(pdf: bytes = b"%PDF-", **flags):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     return run.convert_pdf(
-        b"%PDF-",
+        pdf,
         settings=Settings(_env_file=None, **flags),  # type: ignore[call-arg]
         client=FakeVisionClient(budget=budget),
     )
+
+
+def test_a_table_kept_as_its_picture_holds_the_glyphs_of_its_cell_formulas():
+    """With the tables feature off a table is its picture and nothing writes its cell equations:
+    they are dropped, and the table holds their glyphs, so no glyph is on no record."""
+    pdf = cell_page("pdfTeX-1.40.25")
+    assert any(e.parent_id for e in analyze(pdf).elements)  # (layout makes the cell equations)
+    result = convert(pdf, feature_tables=False).result
+    assert not any(e.parent_id for e in result.elements)
+    assert_every_glyph_accounted_for(result.elements, result.page_glyphs)
+    [table] = [e for e in result.elements if e.kind == Kind.TABLE]
+    assert sum(stop - first for _, first, stop in table.owned_glyphs) == 31
 
 
 # ------------------------------------------------------------------ a glyph belongs to one cell
@@ -387,3 +401,4 @@ def test_an_equation_of_a_table_that_is_not_written_as_a_table_is_dropped_with_i
     assert [e.id for e in elements] == ["p1-e1"]
     assert "p1-e2" not in fixes
     assert all(c.equation_id is None for c in elements[0].table.cells)
+    assert elements[0].owned_glyphs == [(0, 4, 6)]  # the glyphs the equation held are the table's
