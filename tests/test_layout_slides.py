@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pymupdf
 import pytest
-from glyph_support import assert_every_glyph_accounted_for
 
+from glyph_support import assert_every_glyph_accounted_for
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout, slides
 from readablestem.pipeline.layout import analyze

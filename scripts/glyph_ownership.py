@@ -33,8 +33,8 @@ as letters, a picture's place).
 The differences that are by design, each read as said (`_said`):
 
   list marker          a list item holds the glyphs of its marker; `list_marker` says them (a
-                       marker that is drawn, not typed, has none: only the marker's own symbol
-                       characters, or a bullet character, are said and not held);
+                       marker that is drawn, not typed, has none: only then are the marker's own
+                       symbol characters, or a bullet character, said and not held);
   caption              a figure and a table hold the glyphs of their caption (`caption`); the
                        text leaves them out;
   display equation     an equation holds the glyphs of its label (`equation_label`);
@@ -88,17 +88,22 @@ BULLETS = frozenset(
 )
 
 
-def _letters(text: str | None) -> Counter[str]:
-    """The characters of `text` as a text layer and an element spell them alike: decomposed
-    (a letter and its accent, `=` and the bar through it, are the same either way), case folded
-    (small capitals are read as lower case), every hyphen and minus one hyphen, no whitespace, no
-    format character (soft hyphen, zero-width space), no inline marker."""
+def _spelled(text: str | None) -> str:
+    """The characters of `text` as a text layer and an element spell them alike, in order:
+    decomposed (a letter and its accent, `=` and the bar through it, are the same either way),
+    case folded (small capitals are read as lower case), every hyphen and minus one hyphen, no
+    whitespace, no format character (soft hyphen, zero-width space), no inline marker."""
     folded = unicodedata.normalize("NFKD", INLINE_MARKERS.sub("", text or "")).casefold()
-    return Counter(
+    return "".join(
         "-" if c in HYPHENS else c
         for c in folded
         if not c.isspace() and unicodedata.category(c) != "Cf"
     )
+
+
+def _letters(text: str | None) -> Counter[str]:
+    """The characters of `text` as `_spelled` has them, counted."""
+    return Counter(_spelled(text))
 
 
 def _said(element: Any) -> Counter[str]:
@@ -150,20 +155,24 @@ def _by_design(
     absent: Counter[str],
     marker: str | None = None,
     text: str | None = None,
+    marker_held: bool = False,
 ) -> tuple[str, str]:
     """The two sides of a comparison without what is by design (the module docstring):
     held and not said ("-" only: a hyphen at a line's end that a join takes out, a dash that is
     a cell by itself); said and not held (a list item's marker that is drawn, not typed: its
-    own symbol characters, `marker`, or a bullet character; the `^`, `_` and brackets `text`
-    writes for raised and lowered text: no more of each than it writes, and none that a glyph
-    has)."""
+    own symbol characters, `marker`, only when no glyph of it is held (`marker_held`: a typed
+    marker whose punctuation is lost is a gap), or a bullet character; the `^`, `_` and
+    brackets `text` writes for raised and lowered text: no more of each than it writes, and
+    none that a glyph has)."""
     held = "".join(sorted(extra.elements()))
     if set(held) <= {"-"}:
         held = ""
     if kind == "list_item":
-        drawn = Counter(
-            c for c in _letters(marker).elements() if unicodedata.category(c)[0] in "SP"
-        )
+        drawn = Counter()
+        if not marker_held:
+            drawn = Counter(
+                c for c in _letters(marker).elements() if unicodedata.category(c)[0] in "SP"
+            )
         absent = Counter({c: n for c, n in absent.items() if c not in BULLETS}) - drawn
     absent = absent - _letters(_script_marks(text or ""))
     return held, "".join(sorted(absent.elements()))
@@ -189,7 +198,8 @@ def _glyphs_of(
       unresolved codes  a font whose plain characters include codes with no letter of their own
                         (`_unresolved`: a ligature's code, the accent of a composed letter, a
                         private-use bracket piece) that layout reads as the letters or the
-                        composed character they stand for;
+                        composed character they stand for: the difference is excused up to the
+                        number of such codes in the font, no further;
       object marks      U+FFFC, a picture's place, has no ink and is no glyph.
     """
     import pymupdf
@@ -210,7 +220,7 @@ def _glyphs_of(
                         ids_fonts[span["font"]] += 1
     plain = 0
     plain_fonts: Counter[str] = Counter()
-    unresolved: set[str] = set()
+    unresolved: Counter[str] = Counter()  # per font, the characters with no letter of their own
     for block in page.get_text(
         "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
     )["blocks"]:
@@ -220,7 +230,7 @@ def _glyphs_of(
             for span in line["spans"]:
                 for ch in span["chars"]:
                     if _unresolved(ch["c"]):  # (some control codes are "whitespace" to Python)
-                        unresolved.add(span["font"])
+                        unresolved[span["font"]] += 1
                     if ch["c"].isspace():
                         continue
                     plain += 1
@@ -229,7 +239,7 @@ def _glyphs_of(
     unexplained = [
         font
         for font in sorted({*ids_fonts, *plain_fonts})
-        if ids_fonts[font] != plain_fonts[font] and font not in unresolved
+        if abs(ids_fonts[font] - plain_fonts[font]) > unresolved[font]
     ]
     return found, plain, unexplained
 
@@ -346,8 +356,15 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
         said = _said(element)
         caption = getattr(element, "caption_marked", None) or element.caption
         written = f"{element.text or ''} {caption or ''}"
+        spelled = _spelled(held)
+        lead = _spelled(element.list_marker)[:1]
         held_not_said, said_not_held = _by_design(
-            kinds[element.id], have - said, said - have, element.list_marker, written
+            kinds[element.id],
+            have - said,
+            said - have,
+            element.list_marker,
+            written,
+            marker_held=bool(lead) and spelled.startswith(lead),
         )
         if held_not_said or said_not_held:
             gaps.append(
