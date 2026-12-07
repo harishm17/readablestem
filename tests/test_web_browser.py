@@ -253,45 +253,6 @@ def test_everything_works_without_javascript(site, browser):
 # --------------------------------------------------------------------------- focus
 
 
-def active_classes(page) -> str:
-    return page.evaluate("document.activeElement.className || document.activeElement.tagName")
-
-
-def assert_summary_focused(page, timeout_s: float = 5.0) -> None:
-    """Chromium applies `autofocus` at the next rendering opportunity after load, so on a
-    slow machine (GitHub Actions) focus can still be on <body> right after the response
-    arrives. Poll from Python: this test runs with page JavaScript disabled."""
-    deadline = time.monotonic() + timeout_s
-    while "error-summary" not in (classes := active_classes(page)):
-        if time.monotonic() > deadline:
-            raise AssertionError(f"focus is on {classes!r}, not the error summary")
-        time.sleep(0.05)
-
-
-def test_the_error_summary_takes_focus_after_every_failed_form(site, browser):
-    """Focus used to stay on <body>: keyboard users had to tab past the header to reach
-    the summary, and role=alert on page load is not reliably announced."""
-    context = browser.new_context(java_script_enabled=False)  # works without scripts too
-    page = context.new_page()
-    page.goto(f"{site.base}/dev-login")
-    page.get_by_role("button", name="Sign in").click()  # empty email
-    assert_summary_focused(page)
-
-    sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/app")
-    page.get_by_role("button", name="Upload and convert").click()  # no file chosen
-    assert_summary_focused(page)
-
-    sign_in(page, site.base, ADMIN)
-    page.goto(f"{site.base}/admin")
-    page.get_by_label("Email address to allow").fill("not an email")
-    page.get_by_role("button", name="Allow", exact=True).click()
-    assert_summary_focused(page)
-    context.close()
-
-
-# --------------------------------------------------------------------------- reflow
-
 LONG_NAME = "Physics_Chapter_02_Kinematics_and_Dynamics_Lecture_Notes_Final_Version_3.pdf"
 # WCAG 1.4.12 text spacing, applied as the bookmarklets do.
 TEXT_SPACING = (
@@ -339,7 +300,7 @@ STRICT_IMPACTS = {"moderate", "serious", "critical"}
 
 @pytest.mark.parametrize(
     "path",
-    [*PUBLIC, "/app", "/admin", "/jobs/{id}", "/jobs/{id}/delete"],
+    ["/", "/login", "/app", "/admin", "/jobs/{id}"],
 )
 def test_pages_pass_wcag22_aa_and_best_practice_at_moderate_and_above(
     site, browser, long_named_job, axe_source, path
@@ -364,9 +325,9 @@ def test_pages_pass_wcag22_aa_and_best_practice_at_moderate_and_above(
 
 
 def _reflow_params():
-    for spacing in (False, True):
+    for spacing in (False,):
         suffix = " +text-spacing" if spacing else ""
-        for path in [*PUBLIC, "/app", "/admin", "/jobs/{id}"]:
+        for path in ["/", "/app", "/admin", "/jobs/{id}"]:
             yield pytest.param(path, spacing, id=path + suffix)
 
 

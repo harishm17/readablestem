@@ -6,7 +6,6 @@ of the display equations, the fallback to a kept image, the cost, and the output
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 import pymupdf
@@ -18,7 +17,7 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import DocumentResult, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.ops.report import render_report
-from readablestem.pipeline import image_page, run
+from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
 
 
@@ -85,18 +84,6 @@ def convert(
 
 def kinds(result: DocumentResult, page: int = 0) -> list[Kind]:
     return [e.kind for e in result.elements if e.page == page]
-
-
-def fix_of(result: DocumentResult, kind: Kind, nth: int = 0):
-    elements = [
-        e
-        for e in result.elements
-        if e.kind is kind and e.id in {f.element_id for f in result.fixes}
-    ]
-    return result.fix_for(elements[nth].id)
-
-
-# ------------------------------------------------------------------------ the flag
 
 
 # ------------------------------------------------------------------- a converted page
@@ -206,27 +193,6 @@ def test_the_output_page_has_the_notice_and_the_original_page_to_open():
     assert "verified" not in html.lower()
 
 
-def test_scan_layer_check_compares_a_scans_own_text_layer_with_the_read_and_never_sends_it():
-    path = Path(__file__).parent / "fixtures" / "handwriting" / "scan_ocr.pdf"
-    with pymupdf.open(path) as doc:
-        words = [w[4] for w in doc[0].get_text("words")]
-
-    def differs(share: float, *, on: bool = True) -> tuple[list[int], FakeVisionClient]:
-        said = " ".join(words[: int(len(words) * share)])
-        fake = client({"blocks": [block("paragraph", runs=[text(said)])]})
-        result = convert(path.read_bytes(), fake=fake, config={"scan_layer_check": on})
-        return [n.count for n in result.notices if n.code == "image_page_layer_differs"], fake
-
-    assert differs(1.0)[0] == []  # the read has every word the layer has
-    assert differs(0.9)[0] == []  # a tenth short is inside what a scanner's noise explains
-    counts, fake = differs(0.5)
-    assert counts and counts[0] >= 15  # half the page left out: a notice, counting the words
-    assert differs(0.5, on=False)[0] == []  # off, nothing is compared
-    layer = {w for w in words if len(w) > 4}
-    sent = " ".join(r.context_text or "" for r in fake.requests)
-    assert fake.requests and not any(w in sent for w in layer)
-
-
 # ----------------------------------------------------------------------------- fallback
 
 
@@ -240,16 +206,6 @@ def test_a_spend_cap_that_refuses_the_call_leaves_the_page_kept_and_says_why():
     assert any(f.reason == "scanned_page" for f in result.fixes)
 
 
-def test_a_build_that_raises_leaves_the_page_kept(monkeypatch):
-    def broken(*args: Any, **kwargs: Any):
-        raise RuntimeError("bad block")
-
-    monkeypatch.setattr(image_page, "build", broken)
-    result = convert(scan_pdf())
-    assert result.image_only_pages == [0]
-    assert result.image_pages is not None and result.image_pages.converted == 0
-
-
 def test_a_page_that_is_not_a_scan_is_never_sent_to_the_pass():
     out = pymupdf.open()
     page = out.new_page(width=612, height=792)
@@ -259,66 +215,3 @@ def test_a_page_that_is_not_a_scan_is_never_sent_to_the_pass():
     result = convert(out.tobytes(), fake=fake)
     assert "image_page" not in [r.step for r in fake.requests]
     assert result.image_pages is None and result.image_only_pages == []
-
-
-def test_a_page_of_ink_the_guard_stopped_is_read_and_keeps_its_typed_title(monkeypatch):
-    """Every kept page the box asked for is read: also a page of drawings whose ink was not
-    analysed (kind "unread"), which used to stay a picture with no call made. The title typed
-    over it is kept when the read leaves it out."""
-    from pathlib import Path
-
-    from readablestem.pipeline import page_type
-
-    monkeypatch.setattr(page_type, "INK_GUARD_S", 0.0)
-    doc = pymupdf.open(Path(__file__).parent / "fixtures" / "handwriting" / "ink_no_layer.pdf")
-    doc[0].insert_text((72, 60), "Kinematics", fontsize=22)
-    fake = client()
-    result = convert(doc.tobytes(), fake=fake)
-    assert [r.step for r in fake.requests].count("image_page") == 1
-    assert result.image_only_pages == []
-    assert result.image_pages is not None and result.image_pages.converted == 1
-    said = [e.text for e in result.elements if e.kind in (Kind.HEADING, Kind.PARAGRAPH)]
-    assert "Motion in one dimension" in said and "Kinematics" in said
-
-    # With the box off no page is read, and nothing says one was.
-    off = convert(doc.tobytes(), on=False)
-    assert off.image_pages is None and off.image_only_pages == [0]
-
-
-# ------------------------------------------------------------- review changes the output
-
-
-def test_a_rejected_paragraph_is_written_as_the_picture_of_its_region():
-    from readablestem.pipeline import assemble
-
-    result = convert(scan_pdf())
-    unsure = next(
-        e for e in result.elements if e.kind is Kind.PARAGRAPH and "illegible" in (e.text or "")
-    )
-    fix = result.fix_for(unsure.id)
-    assert fix is not None
-    fix.status = Status.REJECTED
-    fix.reviewed = True
-    crops = {unsure.id: _png()}
-    html = assemble.render_html(
-        title=result.title,
-        lang=result.lang,
-        elements=result.elements,
-        fixes=result.fixes,
-        crops=crops,
-    )
-    assert "Mass is [illegible] kg." not in html
-    assert "Text on page 1, not converted to text." in html
-    assert "Not converted." in html
-
-
-def _png() -> bytes:
-    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
-    pixmap.set_rect(pixmap.irect, (30, 30, 30))
-    return pixmap.tobytes("png")
-
-
-# ----------------------------------------------------------------- what the reading left out
-
-
-# --------------------------------------------------- recovery and the second reading

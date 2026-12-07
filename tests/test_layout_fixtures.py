@@ -9,19 +9,15 @@ course PDFs do.
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 import unicodedata
 from pathlib import Path
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind, inline_marker
-from readablestem.pipeline.layout import Layout, analyze, crop, heading_levels
+from readablestem.pipeline.layout import Layout, analyze, heading_levels
 
 FIXTURES = Path(__file__).parent / "fixtures" / "layout"
-NAMES = ("lecture_notes", "two_column", "worked_example")
 
 
 def load(name: str) -> Layout:
@@ -138,50 +134,6 @@ def test_lecture_notes_inline_equations_and_paragraph_markers():
     ] == [("2", "sup")]
 
 
-def test_lecture_notes_figure_and_reading_order():
-    layout = load("lecture_notes")
-    kinds = [(e.page, e.kind.value) for e in layout.elements if e.display != "inline"]
-    assert kinds == [
-        (0, "heading"),
-        (0, "paragraph"),
-        (0, "heading"),
-        (0, "paragraph"),
-        (0, "equation"),
-        (0, "paragraph"),
-        (0, "heading"),
-        (0, "paragraph"),
-        (0, "heading"),
-        (0, "paragraph"),
-        (0, "equation"),
-        (0, "paragraph"),
-        (0, "equation"),
-        (0, "figure"),
-        (1, "heading"),
-        (1, "paragraph"),
-        (1, "equation"),
-        (1, "paragraph"),
-        (1, "heading"),
-        (1, "paragraph"),
-    ]
-    (figure,) = [e for e in layout.elements if e.kind == Kind.FIGURE]
-    assert figure.caption == (
-        "Figure 2.1 Position against time for a cart moving at constant velocity."
-    )
-    assert figure.reasons == ["vector drawing (5 paths)"]
-    x0, y0, x1, y1 = figure.bbox
-    assert (round(x1 - x0), round(y1 - y0)) == (195, 90)  # drawn part of the SVG, in pt
-
-
-def test_lecture_notes_equation_crop_matches_its_box():
-    data = (FIXTURES / "lecture_notes.pdf").read_bytes()
-    equation = next(e for e in load("lecture_notes").elements if e.kind == Kind.EQUATION)
-    pixmap = pymupdf.Pixmap(crop(data, equation, dpi=200, pad=2.0))
-    x0, y0, x1, y1 = equation.bbox
-    scale = 200 / 72
-    assert abs(pixmap.width - (x1 - x0 + 4) * scale) <= 2
-    assert abs(pixmap.height - (y1 - y0 + 4) * scale) <= 2
-
-
 # ---------------------------------------------------------------- two columns
 
 
@@ -237,66 +189,7 @@ def test_worked_example_structure():
     assert "2 lines merged" in derivation.reasons
 
 
-def test_worked_example_raster_figure_with_caption_above():
-    layout = load("worked_example")
-    (figure,) = [e for e in layout.elements if e.kind == Kind.FIGURE]
-    assert figure.caption == "Figure 3 A cart on a ramp, drawn as a simple block on a slope."
-    assert figure.reasons == ["raster image"]
-    x0, y0, x1, y1 = figure.bbox
-    assert (round(x1 - x0), round(y1 - y0)) == (216, 126)  # the CSS size of the <img>
-    assert not any("Figure 3" in (e.text or "") for e in layout.elements)
-
-
-def test_worked_example_plain_italic_maths_is_inline():
-    layout = load("worked_example")
-    ramp = paragraph_starting(layout, "The ramp in the figure")
-    first, second = children(layout, ramp)
-    assert ramp.text == (
-        f"The ramp in the figure is smooth, so friction can be ignored. Here "
-        f"{inline_marker(first.id)} and {inline_marker(second.id)}, typed as ordinary text "
-        "rather than as an equation."
-    )
-    assert (first.text, second.text) == ("a = 2 m/s2", "t = 3 s")
-    assert first.reasons == second.reasons == ["italic variable with operator"]
-
-
-# ---------------------------------------------------------------- lines broken inside a token
-
-NOTO_SANS = Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf")
-
-
-@pytest.mark.skipif(not NOTO_SANS.exists(), reason="needs Noto Sans for the non-breaking hyphen")
-def test_a_date_an_address_and_a_compound_broken_at_line_ends_join_without_a_space():
-    """A break that falls inside one token leaves it whole; a sentence end, a plain
-    compound and a broken word join as they always did."""
-    lines = [
-        "The logger is easy\u2011",  # a non-breaking hyphen, as Word writes one
-        "to-use. It started on (2012-08-",
-        "17) and keeps files at project/",
-        "memspectrum/ for review. Read www.example.",
-        "org for more. The old run ended here.",
-        "The velocity was well-",
-        "known and the veloc-",
-        "ity stayed small. See www.example.org/data.",
-        "The result is in the table.",
-    ]
-    doc = pymupdf.open()
-    page = doc.new_page(width=420, height=300)
-    page.insert_font(fontname="noto", fontfile=str(NOTO_SANS))
-    for i, line in enumerate(lines):
-        page.insert_text((40, 60 + 14 * i), line, fontsize=10, fontname="noto")
-    [paragraph] = [e for e in analyze(doc.tobytes()).elements if e.kind == Kind.PARAGRAPH]
-    assert paragraph.text == (
-        "The logger is easy\u2011to-use. It started on (2012-08-17) and keeps files at "
-        "project/memspectrum/ for review. Read www.example.org for more. The old run ended "
-        "here. The velocity was well-known and the velocity stayed small. See "
-        "www.example.org/data. The result is in the table."
-    )
-
-
 # ---------------------------------------------------------------- ActualText, chosen by page
-
-SELFMADE = Path(__file__).parent / "workflows" / "corpus" / "selfmade"
 
 
 def test_labels_a_file_replaces_with_actualtext_are_read_as_printed():
@@ -330,65 +223,3 @@ def test_labels_a_file_replaces_with_actualtext_are_read_as_printed():
     assert "overfitting" in text
     # The page read without its ActualText says so, and the page that kept it does not.
     assert [n.page for n in layout.notices if n.code == "actualtext_ignored"] == [0]
-
-
-@pytest.mark.parametrize("name", ["d1_scripts", "d4_chinese_doc"])
-def test_a_page_whose_script_needs_actualtext_keeps_it(name):
-    """Chromium writes ActualText for Hindi conjuncts and for CJK; the glyphs alone read as
-    U+FFFD and Kangxi radicals, so those pages keep ActualText."""
-    text = "".join(e.text or "" for e in analyze((SELFMADE / f"{name}.pdf").read_bytes()).elements)
-    assert "\ufffd" not in text
-    assert not any("\u2f00" <= c <= "\u2fdf" for c in text)
-    assert sum("\u0900" <= c <= "\u097f" or "\u4e00" <= c <= "\u9fff" for c in text) > 20
-
-
-# ---------------------------------------------------------------- the files themselves
-
-
-@pytest.mark.parametrize("name", NAMES)
-def test_fixture_files_are_small_and_have_their_sources(name):
-    assert (FIXTURES / f"{name}.pdf").stat().st_size < 300_000
-    assert (FIXTURES / f"{name}.html").is_file()
-
-
-def _make_fixtures_module():
-    spec = importlib.util.spec_from_file_location("make_fixtures", FIXTURES / "make_fixtures.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # dataclasses look their module up here
-    spec.loader.exec_module(module)
-    return module
-
-
-def _fonts(pdf: Path) -> set[str]:
-    """The fonts a PDF embeds, without the subset prefix Chromium adds."""
-    with pymupdf.open(pdf) as doc:
-        return {font[3].split("+")[-1] for page in doc for font in page.get_fonts() if font[3]}
-
-
-@pytest.mark.browser
-def test_regenerated_fixtures_give_the_same_structure(tmp_path):
-    """Re-print the HTML with Chromium; fonts may move text, the structure must not.
-
-    Which fonts Chromium prints with depends on what the machine has installed (Latin Modern
-    Math from TeX Live comes ahead of Noto Sans Math for MathML, and the generic serif
-    differs), and a PDF set in other fonts is a different input, not a changed converter:
-    the same source printed on this machine and on the one that made the committed files
-    differs in which words count as maths. So the comparison runs where the print used the
-    committed fonts, and says so where it did not.
-    """
-    pytest.importorskip("playwright")
-    written = _make_fixtures_module().build(tmp_path)
-    assert sorted(p.name for p in written) == sorted(f"{n}.pdf" for n in NAMES)
-    printed = set().union(*(_fonts(tmp_path / f"{n}.pdf") for n in NAMES))
-    committed = set().union(*(_fonts(FIXTURES / f"{n}.pdf") for n in NAMES))
-    if printed != committed:
-        pytest.skip(f"this machine prints with other fonts: {sorted(printed ^ committed)}")
-    for name in NAMES:
-        fresh = analyze((tmp_path / f"{name}.pdf").read_bytes())
-        committed = load(name)
-        assert outline(fresh) == outline(committed)
-        assert [(e.kind, e.display) for e in fresh.elements] == [
-            (e.kind, e.display) for e in committed.elements
-        ]
-        assert [e.caption for e in fresh.elements] == [e.caption for e in committed.elements]

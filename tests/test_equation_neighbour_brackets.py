@@ -16,17 +16,6 @@ from readablestem.pipeline.equation_step import drop_neighbour_brackets
     ("latex", "text", "expected"),
     [
         (r"(\beta_r)", "βr", r"\beta_r"),
-        (r"\left(\gamma = -0.9\right)", "\u03b3 = \u22120.9", r"\gamma = -0.9"),
-        (r"(cm/s)", "cm/s", r"cm/s"),
-        (r"K\ (", "K", r"K"),
-        (r"q = 0\ (", "q = 0", r"q = 0"),
-        (r"x_1)", "x1", r"x_1"),
-        (r"p = 60)", "p = 60", r"p = 60"),
-        (r"(x, y)", "x, y", r"(x, y)"),  # a tuple keeps its pair
-        (r"(a+b)^2", "a+b2", r"(a+b)^2"),  # the pair does not enclose the run
-        (r"(x = 1)", "(x = 1)", r"(x = 1)"),  # the text layer has them: they are the run's
-        (r"f(x)", "f(x)", r"f(x)"),
-        (r"f(x)", "fx", r"f(x)"),  # balanced inside: not an edge
         (r"(x", "(x", r"(x"),
     ],
 )

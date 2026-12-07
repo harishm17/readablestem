@@ -215,9 +215,6 @@ def emitted() -> Emitted:
     return total
 
 
-# --------------------------------------------------------------------------- the collector
-
-
 # --------------------------------------------------------------------------- coverage
 
 
@@ -378,6 +375,3 @@ def test_a_step_that_asks_for_a_pair_the_list_does_not_hold_still_asks_and_logs_
         assert triage.asks(Kind.EQUATION, "a_code_a_reread_made_up", element_id="p1-e1")
     [line] = rendered_logs()
     assert "p1-e1" in line["message"] and line["job_id"] == "j4"
-
-
-# --------------------------------------------------------------------------- fallbacks

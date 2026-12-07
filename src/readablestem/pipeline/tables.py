@@ -634,7 +634,7 @@ def may_hold_table(
     glyph the box leaves out cannot make the difference), a rule counts per position
     (pieces of one rule merged), and the three conditions are tested on the whole page,
     not in a box. It passes the pages it could keep a table on (checked on every PDF in
-    the repository: tests/test_tables_prefilter.py) and many with none (columns of text, a
+    the repository) and many with none (columns of text, a
     callout box with a list in it), which the arbitration then drops as before.
     """
     if _page_turn(lines):

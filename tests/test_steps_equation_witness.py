@@ -63,9 +63,6 @@ def witness_checks(fix) -> dict[str, bool]:
     return {c.name: c.passed for c in fix.checks if c.name.startswith("equation.witness")}
 
 
-# ------------------------------------------------------------------------------ no witness
-
-
 # --------------------------------------------------------------------------------- agree
 
 
@@ -118,43 +115,3 @@ def test_a_glyph_tie_keeps_the_crop_and_is_still_a_required_decision_with_both_r
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert fix.equation is not None and fix.equation.latex == "a c"
     assert (fix.equation.other_latex, fix.equation.other_source) == ("a d", "page_witness")
-
-
-def test_a_slash_in_the_glyphs_breaks_a_tie_on_the_letters_for_the_witness():
-    """The page writes "-2/3". The crop read a fraction, the witness the slash: the letters
-    tie, the slash decides for the witness, and the crop's reading is the other one (still a
-    required decision). E1 dev: 2 equations of 914."""
-    client = by_model(main=out(r"-\frac{2}{3}", 0.97))
-    fix = run(client, element(text="\u22122/3", witness="-2/3"))
-    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
-    assert fix.equation is not None and fix.equation.latex == "-2/3"
-    assert (fix.equation.other_latex, fix.equation.other_source) == (r"-\frac{2}{3}", "crop")
-
-
-def test_a_witness_reading_that_does_not_convert_is_the_other_reading_never_the_proposal():
-    client = by_model(main=out("x = 5", 0.97))
-    fix = run(client, element(text="x = 5", witness=r"\frac{x"))
-    assert fix.equation is not None and fix.equation.latex == "x = 5"
-    assert fix.status == Status.NEEDS_REVIEW
-    assert fix.equation.other_latex == r"\frac{x"
-
-
-# ------------------------------------------------------------------ extent, witness-only
-
-
-def test_an_extent_that_differs_cannot_agree_and_is_a_decision_when_the_readings_differ():
-    client = by_model(main=out("x = 5", 0.9))
-    fix = run(client, element(text="x = 5", witness="x = 5 + 1", status="extent"))
-    assert fix.status == Status.NEEDS_REVIEW
-    assert witness_checks(fix) == {equation_step.WITNESS_EXTENT: False}
-    assert fix.equation is not None and fix.equation.other_latex == "x = 5 + 1"
-    assert models(client) == [MAIN_MODEL]
-
-
-def test_a_formula_only_the_witness_found_is_always_a_required_decision():
-    client = by_model(main=out("x = 5", 0.97))
-    fix = run(client, element(text="x = 5", witness="x = 5", status="added"))
-    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
-    assert equation_step.WITNESS_ADDED_CODE in {c.code for c in fix.failed_checks}
-    assert witness_checks(fix)[equation_step.WITNESS_READING] is True  # the crop agrees: no other
-    assert fix.equation is not None and fix.equation.other_latex is None

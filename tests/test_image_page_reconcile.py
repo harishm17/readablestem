@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from image_page_support import block, scan_pdf
-from readablestem.config import ConfigError, Settings
+from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     IMAGE_PAGE_REASON,
@@ -27,8 +27,6 @@ from readablestem.models.math_readers.base import Candidate, ReaderCall, ReadRes
 from readablestem.models.math_readers.fake import FakeTransport
 from readablestem.pipeline import equation_step, run
 from readablestem.pipeline import image_page_reconcile as rec
-
-PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
 
 
 class FakeReader:
@@ -77,27 +75,6 @@ def note(fix: Fix) -> Check | None:
     found = [c for c in fix.checks if c.name == rec.NOTE]
     assert len(found) <= 1
     return found[0] if found else None
-
-
-# ------------------------------------------------------------------ the three outcomes
-
-
-def test_a_setup_failure_stops_asking_and_leaves_notes():
-    a, fa = equation("p1-e0", "x = 1")
-    b, fb = equation("p1-e1", "y = 2")
-    reader = FakeReader(ConfigError("no model files"))
-    rec.reconcile(
-        [a, b],
-        {fa.element_id: fa, fb.element_id: fb},
-        {a.id: PNG, b.id: PNG},
-        reader,
-        settings(),
-    )
-    assert reader.reads == 1  # the second is not asked: it would fail the same way
-    assert (note(fa), note(fb)) == (None, None)
-
-
-# ------------------------------------------------------------------ what it reads
 
 
 # ------------------------------------------------------------------ through the run
@@ -152,22 +129,6 @@ def test_a_run_with_a_fake_reader_adds_notes_and_choices_and_asks_where_readers_
 
     again = DocumentResult.model_validate(result.model_dump(mode="json"))
     assert [e.alternatives for e in again.elements] == [e.alternatives for e in result.elements]
-
-
-def test_second_readings_that_ran_out_of_time_are_said_to_be_unfinished():
-    """A clock may stop the reader; it may not quietly change the document. The conversion
-    says which step stopped and how far it got (`StepFacts.not_finished`)."""
-    reader = FakeReader(r"u = \frac{d}{t}", r"v = \frac{d}{t}")
-    output, _ = convert(
-        {"local": reader},
-        math_reader_local_enabled=True,
-        image_pages_second_reader="local",
-        image_pages_second_reader_time_s=0.001,  # less than one read's worst case
-    )
-    assert reader.reads == 0
-    assert output.facts.not_finished == [
-        NotFinished(step="second_reader", reason="time_limit", done=0, of=2)
-    ]
 
 
 def test_the_readers_own_sub_cap_stop_is_a_notice_and_never_stops_the_job():

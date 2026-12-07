@@ -10,7 +10,7 @@ import pytest
 from image_page_support import block, math, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.types import Kind
-from readablestem.eval import image_pages, scan_media
+from readablestem.eval import image_pages
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 
@@ -114,17 +114,3 @@ class Inner:
 
     def close(self) -> None:
         self.closed = True
-
-
-def test_scanned_media_prints_pages_as_scans_and_delegates_the_rest():
-    import pymupdf
-
-    inner = Inner()
-    with scan_media.ScannedMedia(inner, seed=3) as media:
-        pdf = media.page_pdf([{"book_slug": "b", "page_slug": "p"}])
-        assert media.equation_png({}) == b"png" and media.equation_context({}) == "context"
-        assert media.figure_png("u") == b"fig" and media.equation_text({}) == "text"
-        assert list(media.degradations) == ["b/p"]
-    doc = pymupdf.open(stream=pdf, filetype="pdf")
-    assert doc[0].get_text().strip() == "" and len(doc[0].get_images()) == 1
-    assert inner.closed

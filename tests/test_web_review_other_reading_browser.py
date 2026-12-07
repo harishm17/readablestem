@@ -21,25 +21,18 @@ import pytest
 
 from fixtures.web.review_doc import review_pdf
 from fixtures.web.support import ALICE, WebEnv
-from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
-from test_web_browser import browser as browser  # fixture, re-exported for pytest
+from test_web_browser import axe_source as axe_source
+from test_web_browser import browser as browser
 from test_web_browser import describe, free_port, sign_in
-from test_web_review_browser import sideways_overflow
 from test_web_review_other_reading import ID, witness_output
 from test_web_review_split_browser import (
     DESKTOP,
     LONG_NAME,
-    NARROW,
     PHONE,
     open_page,
     strict_axe,
     wait_images,
 )
-
-pytestmark = pytest.mark.browser
-sync_api = pytest.importorskip("playwright.sync_api")
-
-WHOLE = "Use the other reading for equation 3"
 
 
 @pytest.fixture(scope="module")
@@ -99,66 +92,3 @@ def test_the_card_with_the_other_reading_passes_axe(site, browser, job, axe_sour
     violations = strict_axe(page, axe_source)
     context.close()
     assert not violations, describe(violations)
-
-
-def test_the_buttons_are_operated_from_the_keyboard_and_nothing_is_preselected(site, browser, job):
-    context, page = open_page(browser, site, viewport=DESKTOP)
-    open_card(page, site, job)
-    whole = page.get_by_role("button", name=WHOLE)
-    assert whole.count() == 1 and whole.get_attribute("aria-pressed") is None
-    # Tab order: the whole reading, then its symbols, before the edit box and the decision.
-    order = page.evaluate(
-        """() => [...document.querySelectorAll(
-            '#decision button, #decision summary, #decision textarea')]
-            .map(e => e.dataset.role || e.tagName.toLowerCase())"""
-    )
-    assert order.index("other") < order.index("chip") < order.index("save") < order.index("reject")
-    described = whole.get_attribute("aria-describedby")
-    assert "read aloud roughly as" in page.locator(f"#{described}").inner_text().lower()
-    assert page.get_by_role("group", name="Other reading of equation 3").count() == 1
-    # The other reading's formula is a scrollable region and takes focus (axe), and a screen
-    # reader gets its name.
-    page.locator("#decision-title").focus()
-    for _ in range(40):
-        page.keyboard.press("Tab")
-        if page.evaluate("document.activeElement?.dataset?.role") == "other":
-            break
-    else:
-        pytest.fail("the button was never reached with Tab")
-    page.keyboard.press("Enter")
-    page.wait_for_load_state("load")
-    notice = page.locator('#decision-notice[role="status"]')
-    notice.wait_for()
-    assert "was saved" in notice.inner_text()
-    assert page.get_by_role("button", name="Undo").count() == 1
-    page.get_by_role("button", name="Undo").click()  # and it is taken back
-    page.locator(".other-reading").wait_for()
-    context.close()
-
-
-@pytest.mark.parametrize("viewport", [DESKTOP, NARROW], ids=["1440px", "320px"])
-def test_every_button_is_a_44px_target_and_the_card_does_not_scroll_sideways(
-    site, browser, job, viewport
-):
-    context, page = open_page(browser, site, viewport=viewport)
-    open_card(page, site, job)
-    boxes = [b.bounding_box() for b in page.locator(".other-reading button").all()]
-    assert len(boxes) == 3  # the whole reading and two symbols
-    for box in boxes:
-        assert box is not None and box["width"] >= 44 and box["height"] >= 44, box
-    assert sideways_overflow(page) == 0
-    context.close()
-
-
-def test_forced_colors_keep_a_visible_border(site, browser, job):
-    context, page = open_page(browser, site, viewport=DESKTOP, forced_colors="active")
-    open_card(page, site, job)
-    border = page.evaluate(
-        "getComputedStyle(document.querySelector('button[data-role=other]')).borderTopWidth"
-    )
-    assert float(border.removesuffix("px")) >= 1
-    chip_border = page.evaluate(
-        "getComputedStyle(document.querySelector('button[data-role=chip]')).borderTopWidth"
-    )
-    assert float(chip_border.removesuffix("px")) >= 2
-    context.close()

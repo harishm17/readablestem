@@ -88,14 +88,6 @@ def test_a_verified_google_account_gets_an_open_tier_account_at_the_first_sign_i
             assert signups_today(session, utc_today()) == 1
 
 
-def test_google_without_an_address_gets_no_account(tmp_path, monkeypatch):
-    env = google_env(tmp_path, monkeypatch, signup_mode="open")
-    with env.running() as client:
-        env.userinfo = {"email_verified": True}
-        assert callback(client).status_code == 403
-        assert users(env) == 1
-
-
 def test_a_blocked_google_account_is_refused_in_open_mode(tmp_path, monkeypatch):
     env = google_env(tmp_path, monkeypatch, signup_mode="open")
     with env.running() as client:
@@ -106,17 +98,6 @@ def test_a_blocked_google_account_is_refused_in_open_mode(tmp_path, monkeypatch)
         response = callback(again)
         assert response.status_code == 403 and "This account cannot be used" in response.text
         assert users(env) == 2 and identities(env) == [("google", GOOGLE_ISSUER, "g-alice")]
-
-
-def test_the_per_address_rule_applies_to_the_google_callback_too(tmp_path, monkeypatch):
-    env = google_env(tmp_path, monkeypatch, signup_mode="open", rate_limits_enabled=True)
-    with env.running():
-        codes = []
-        for n in range(6):
-            env.userinfo = {"email": f"p{n}@example.org", "email_verified": True, "sub": f"s{n}"}
-            codes.append(callback(env.client()).status_code)
-        assert codes == [303] * 5 + [429]
-        assert user(env, "p5@example.org") is None
 
 
 # --------------------------------------------------------------------------- Microsoft

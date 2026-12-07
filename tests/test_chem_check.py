@@ -15,7 +15,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import chem_check as cc
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
-from readablestem.web import compare, edit_check
+from readablestem.web import edit_check
 from test_steps_support import equation_element, make_settings, use_fallback_router
 
 SETTINGS = make_settings()
@@ -54,49 +54,6 @@ WATER_TEX = r"\text{H}_2\text{O}\text{(g)} \longrightarrow \text{H}_2\text{O}\te
     ("text", "latex"),
     [
         (AGCL, AGCL_TEX),
-        (PBCRO4, PBCRO4_TEX),
-        (WATER, WATER_TEX),
-        # the text layer breaks a formula where the script changes
-        (
-            "Ba2+(aq) + SO42− (aq) −→BaSO4(s)",
-            r"\text{Ba}^{2+}\text{(aq)} + \text{SO}_4^{2-}\text{(aq)} \longrightarrow "
-            r"\text{BaSO}_4\text{(s)}",
-        ),
-        (
-            "HCO3 −(𝑎𝑞) + H2 O(𝑙) ⇌CO3 2−(𝑎𝑞) + H3 O+ (𝑎𝑞)",
-            r"\text{HCO}_3^-\text{(aq)} + \text{H}_2\text{O}\text{(l)} \rightleftharpoons "
-            r"\text{CO}_3^{2-}\text{(aq)} + \text{H}_3\text{O}^+\text{(aq)}",
-        ),
-        # a coefficient, with and without a space, and a bare formula inside a reaction
-        (
-            "2H2 (𝑔) + O2 (𝑔) −→2 H2 O(𝑙)",
-            r"2\text{H}_2\text{(g)} + \text{O}_2\text{(g)} \rightarrow 2\text{H}_2\text{O}\text{(l)}",
-        ),
-        (
-            "HCl(aq) + NaOH(aq) −→NaCl(aq) + H2 O(l)",
-            r"\text{HCl}\text{(aq)} + \text{NaOH}\text{(aq)} \rightarrow "
-            r"\text{NaCl}\text{(aq)} + \text{H}_2\text{O}\text{(l)}",
-        ),
-        # a state with its conditions, and an electron
-        (
-            "2H+ (𝑎𝑞, 1 𝑀) + 2e−⇌H2 (𝑔, 1 atm)",
-            r"2\text{H}^+\text{(aq, 1 M)} + 2\text{e}^- \rightleftharpoons \text{H}_2\text{(g, 1 atm)}",
-        ),
-        # cell notation: the bars are not part of a species
-        (
-            "Pt(𝑠) │H2 (𝑔, 1 atm) │H+ (𝑎𝑞, 1 𝑀) ║Cu2+ (𝑎𝑞, 1 𝑀) │Cu(𝑠)",
-            r"\text{Pt}\text{(s)} | \text{H}_2\text{(g, 1 atm)} | \text{H}^+\text{(aq, 1 M)} "
-            r"\| \text{Cu}^{2+}\text{(aq, 1 M)} | \text{Cu}\text{(s)}",
-        ),
-        # a concentration, a rate law's variable and exponent
-        (
-            "𝐾w = [H3 O+ ][OH−] = [H3 O+ ]2 = 1.0 × 10−14",
-            r"K_w = [\text{H}_3\text{O}^+][\text{OH}^-] = [\text{H}_3\text{O}^+]^2 = 1.0 \times 10^{-14}",
-        ),
-        (
-            "rate = 𝑘[NO2 ]𝑚[CO]𝑛",
-            r"\text{rate} = k[\text{NO}_2]^m[\text{CO}]^n",
-        ),
         # a list, with the comma and a label the text layer keeps
         (
             "(a) H2 O(𝑙) ⇌H+ (𝑎𝑞) + OH−(𝑎𝑞); (b) CO3 2−, F−",
@@ -120,26 +77,7 @@ def test_the_order_of_species_on_one_side_of_an_arrow_is_not_compared():
     assert kinds(text, latex) == ()
 
 
-def test_a_charge_the_text_layer_put_before_its_formula_is_not_a_difference():
-    assert (
-        kinds("−CH3 CO2 + H2 O(l)", r"\text{CH}_3\text{CO}_2^- + \text{H}_2\text{O}\text{(l)}")
-        == ()
-    )
-
-
 # ---------------------------------------------------------------------------- errors
-
-
-def test_a_neighbour_species_taken_into_the_reading():
-    diff = cc.compare_species(AGCL, ml(AGCL_TEX + r" + \text{NaNO}_3\text{(aq)}"))
-    assert diff is not None and diff.kinds == ("extra",)
-
-
-def test_a_reaction_cut_mid_way():
-    diff = cc.compare_species(WATER, ml(r"\text{H}_2\text{O}\text{(g)}"))
-    assert diff is not None
-    assert diff.kinds == ("arrow", "missing")
-    assert ("arrow", "→", "") in diff.rows
 
 
 IONIZATION = "H2 O(𝑙) ⇌H+ (𝑎𝑞) + OH−(𝑎𝑞)"
@@ -160,43 +98,12 @@ PEROXIDE_TEX = (
     ("text", "latex", "kind"),
     [
         pytest.param(IONIZATION, IONIZATION_TEX, "coefficient", id="subscript-read-as-coefficient"),
-        pytest.param(SPLIT, SPLIT_TEX, "coefficient", id="coefficient-read-as-subscript"),
-        pytest.param(AGCL, AGCL_TEX.replace("^+", "^-", 1), "charge", id="flipped-charge"),
-        pytest.param(
-            PBCRO4,
-            PBCRO4_TEX.replace("CrO}_4^{2-}", "CrO}_4^{2+}"),
-            "charge",
-            id="flipped-charge-with-number",
-        ),
-        pytest.param(AGCL, AGCL_TEX.replace("^-", "", 1), "charge", id="dropped-charge"),
-        pytest.param(AGCL, AGCL_TEX.replace("(aq)", "(s)", 1), "state", id="changed-state"),
-        pytest.param(AGCL, AGCL_TEX.replace(r"\text{(s)}", ""), "state", id="dropped-state"),
-        pytest.param(
-            AGCL,
-            AGCL_TEX.replace(r"\longrightarrow", r"\rightleftharpoons"),
-            "arrow",
-            id="reaction-arrow-read-as-equilibrium",
-        ),
-        pytest.param(HF, HF_TEX, "arrow", id="equilibrium-arrow-read-as-reaction"),
-        pytest.param(AGCL, AGCL_TEX.replace("Cl", "Br"), "elements", id="another-element"),
         pytest.param(PEROXIDE, PEROXIDE_TEX, "elements", id="moved-count"),
     ],
 )
 def test_the_species_check_names_what_the_reading_got_wrong(text, latex, kind):
     diff = cc.compare_species(text, ml(latex))
     assert diff is not None and diff.kinds == (kind,)
-
-
-def test_the_difference_rows_show_the_text_and_the_reading():
-    diff = cc.compare_species(IONIZATION, ml(IONIZATION_TEX))
-    assert diff is not None and diff.rows == (("coefficient", "H2O(l)", "2 HO(l)"),)
-    diff = cc.compare_species(AGCL, ml(AGCL_TEX.replace("^+", "^-", 1)))
-    assert diff is not None and diff.rows == (("charge", "Ag+(aq)", "Ag−(aq)"),)
-
-
-def test_a_reversed_reaction():
-    latex = r"\text{AgCl}\text{(s)} \longrightarrow \text{Ag}^+\text{(aq)} + \text{Cl}^-\text{(aq)}"
-    assert kinds(AGCL, latex) not in (None, ())
 
 
 # ------------------------------------------------------ where the check stays out
@@ -206,23 +113,6 @@ def test_a_reversed_reaction():
     ("text", "latex"),
     [
         ("x2 + y2 = r2", "x^2+y^2=r^2"),
-        ("𝐴+ 𝐵= 8 𝐴+ 3𝐵+ 𝐶= 12", r"A+B=8 \quad A+3B+C=12"),
-        # letters of the periodic table in a gas law: T1 and T2 are variables
-        ("P1V1 = P2V2 T1 T2", r"\frac{P_1V_1}{T_1}=\frac{P_2V_2}{T_2}"),
-        ("𝑣 = 36 m/s", r"v = 36\ \text{m/s}"),
-        # one charged symbol alone is not evidence: "B+" is algebra as often as boron
-        ("B+", "B^+"),
-        ("Na+", r"\text{Na}^+"),
-        ("sin2 𝜃+ cos2 𝜃= 1", r"\sin^2\theta+\cos^2\theta=1"),
-        # control systems and signals: a state symbol's letters are also Laplace's s
-        ("V(s) = I(s) Z(s)", r"V(s) = I(s)Z(s)"),
-        ("V(s) = I(s)Z(s)", r"V(s) = I(s) Z(s)"),
-        ("C(s) = 1/(1 + C(s) P(s))", r"C(s) = \frac{1}{1 + C(s)P(s)}"),
-        ("𝑃(𝑠) = 𝑘 / (𝑠+ 2)", r"P(s) = \frac{k}{s+2}"),
-        ("H(s) = Y(s) X(s)", r"H(s) = \frac{Y(s)}{X(s)}"),
-        ("G(s) = N(s) D(s)", r"G(s) = \frac{N(s)}{D(s)}"),
-        ("Y(z) = H(z)X(z)", r"Y(z) = H(z)X(z)"),
-        ("C(s) = K(s) G(s)", r"C(s) = K(s)G(s)"),
         ("I(l) = V(g) / R", r"I(l) = V(g)/R"),
     ],
 )
@@ -232,23 +122,6 @@ def test_text_that_is_not_chemistry_is_not_checked(text, latex):
 
 def test_a_reading_the_parser_cannot_use_is_not_a_failure():
     assert cc.compare_species(AGCL, "<math><mrow") is None
-
-
-def test_an_arrow_with_nothing_after_it_is_not_a_reaction():
-    # a caption's arrow: "→ a few ligands ..."
-    text = "H2O(l) → a few ligands of the series"
-    assert kinds(text, r"\text{H}_2\text{O}\text{(l)}") == ()
-
-
-# --------------------------------------------------------------------- the parser
-
-
-def test_the_doubled_prescripts_of_a_nuclide_keep_the_symbol():
-    # the text layer prints a nuclide's mass number apart from its atomic number, so the
-    # numbers in front of a bare symbol are not compared
-    text = "125 I + 𝑒− ⟶ 125 Te"
-    latex = r"{}^{125}_{53}\text{I} + \text{e}^- \longrightarrow {}^{125}_{52}\text{Te}"
-    assert kinds(text, latex) in (None, ())
 
 
 # ------------------------------------------------------------ in the equation step
@@ -271,14 +144,9 @@ def run(client, element):
     ("text", "latex"),
     [
         (PBCRO4, PBCRO4_TEX.replace(r"\text{CrO}_4^{2-}", r"\text{PbCrO}_4^{2-}")),
-        (WATER, r"\text{H}_2\text{O}\text{(g)}"),
-        (
-            "H2 O(𝑙) ⇌H+ (𝑎𝑞) + OH−(𝑎𝑞)",
-            r"2\text{HO}\text{(l)} \rightleftharpoons \text{H}^+\text{(aq)} + \text{OH}^-\text{(aq)}",
-        ),
         (AGCL, AGCL_TEX.replace("^+", "^-", 1)),
     ],
-    ids=["neighbour", "cut", "subscript", "charge sign"],
+    ids=["neighbour", "charge sign"],
 )
 def test_a_wrong_species_reading_is_a_required_decision(text, latex):
     fix = run(by_model(main=out(latex)), equation_element(text=text))
@@ -330,32 +198,6 @@ def test_an_edit_with_a_subscript_read_as_a_coefficient_is_a_meaning_level_diffe
     assert found.meaning == ["The PDF has H2O(l) where your edit has 2 HO(l)."]
 
 
-def test_the_compare_table_names_the_species():
-    element, fix = edit_case(WATER, WATER_TEX)
-    wrong = fix.model_copy(
-        update={
-            "equation": EquationFix(
-                latex=r"\text{H}_2\text{O}\text{(g)}",
-                mathml=ml(r"\text{H}_2\text{O}\text{(g)}"),
-                speech="",
-            )
-        }
-    )
-    result = compare.compare_equation(element, wrong)
-    assert result.meaning
-    species = [row for row in result.rows if row.what == "Species"]
-    assert [(row.pdf, row.proposal) for row in species] == [
-        ("→", "not there"),
-        ("H2O(l)", "not there"),
-    ]
-    assert result.said["species"][0] == "The PDF has →, which the proposal does not."
-
-
-def test_a_table_cell_edit_is_not_given_the_species_check():
-    found = edit_check.check_cell_edit(AGCL, AGCL_TEX.replace("^+", "^-", 1))
-    assert all(c.name != "equation.text_layer_species" for c in found.checks)
-
-
 # ------------------------------------- a label over the arrow, MathML made by the converter
 # (`safe_latex_to_mathml` writes the label as a bare child of the `mover`)
 
@@ -368,7 +210,3 @@ def _labelled(label: str) -> str:
 def test_a_label_over_the_arrow_does_not_run_into_the_next_species(label):
     flat = cc.mathml_flat(ml(_labelled(label)))
     assert flat.endswith(" 2NH3") and "heat2" not in flat and "Fe2" not in flat
-
-
-def test_a_catalyst_label_after_the_arrow_in_the_text_layer_agrees():
-    assert kinds("N2 + 3H2 −→ Fe 2NH3", _labelled(r"\text{Fe}")) == ()

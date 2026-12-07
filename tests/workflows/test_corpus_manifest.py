@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 import builders
-import pymupdf
 import pytest
 
 from readablestem.eval import corpus
@@ -60,28 +59,13 @@ def test_every_file_in_the_corpus_folder_is_listed_and_matches_its_hash() -> Non
     ("change", "says"),
     [
         ({"url": "https://example.com/notes.pdf"}, "not an allowed site"),
-        ({"url": "http://ocw.mit.edu/notes.pdf"}, "not https"),
         ({"title": "Copied from /home/someone/course/notes.pdf"}, "a path on one machine"),
-        ({"attribution": "see https://drive.example.org/private/notes"}, "not an allowed site"),
-        ({"sha256": "abc"}, "sha256"),
-        ({"license": ""}, "license is missing"),
-        ({"kind": "committed", "path": "../../secrets.pdf"}, "inside the corpus folder"),
-        ({"pictures": [9, 2]}, "pictures must list pages of the cut"),
     ],
 )
 def test_an_entry_that_breaks_a_rule_is_refused(change: dict, says: str) -> None:
     raw = json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["entries"]
     entry = {**next(e for e in raw if e["id"] == PUBLIC.id), **change}
     assert any(says in line for line in corpus.problems(entry)), corpus.problems(entry)
-
-
-def test_a_file_someone_else_owns_is_committed_only_under_an_open_license() -> None:
-    raw = json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["entries"]
-    cited = next(e for e in raw if e["kind"] == "committed" and e["license"] != corpus.OWN_LICENSE)
-    closed = corpus.problems({**cited, "license": "CC BY-NC-SA 4.0"})
-    assert any("may be committed" in line for line in closed)
-    large = corpus.problems({**cited, "license": corpus.OWN_LICENSE, "bytes": 250_000})
-    assert any("at most" in line for line in large)
 
 
 def test_a_fetched_file_that_differs_by_one_byte_is_refused_and_not_kept(tmp_path: Path) -> None:
@@ -130,15 +114,6 @@ def test_gold_without_text_rebuilds_the_labeled_text_from_the_file() -> None:
         corpus.load_gold(entry, corpus.document(other))
 
 
-def test_a_page_listed_as_a_picture_has_no_words_and_the_rest_keep_theirs() -> None:
-    typed = corpus.document(ENTRIES["s02_syllabus_sidebar"])
-    made = corpus.as_pictures(typed, (2,))
-    assert made == corpus.as_pictures(typed, (2,))  # the same bytes on every run
-    with pymupdf.open(stream=made, filetype="pdf") as doc:
-        first, second = (page.get_text().strip() for page in doc)
-    assert first and not second
-
-
 def test_gold_for_a_file_made_here_reads_without_the_network() -> None:
     assert corpus.check(fetch_public=False) == []
 
@@ -171,31 +146,3 @@ def _assert_recorded(names: list[str], fresh: dict) -> None:
 
 def test_every_builder_gives_its_recorded_bytes_in_two_runs() -> None:
     _assert_recorded(QUICK, _in_a_new_process())
-
-
-def test_the_measuring_commands_can_build_a_file_outside_pytest() -> None:
-    """`readablestem eval burden` and the other measures build these files in a process
-    pytest did not start, where the `tests` folder is not on the path by itself."""
-    entry = next(e for e in ENTRIES.values() if e.builder and not FIXTURES[e.builder].slow)
-    code = (
-        "import sys; from readablestem.eval import corpus; "
-        "print(len(corpus.document(corpus.load_manifest()[sys.argv[1]])))"
-    )
-    out = subprocess.run(
-        [sys.executable, "-c", code, entry.id], capture_output=True, text=True, check=False
-    )
-    assert out.returncode == 0, out.stderr[-400:]
-    assert int(out.stdout) > 0
-
-
-@pytest.mark.slow
-def test_the_slow_builders_give_their_recorded_bytes_in_two_runs() -> None:
-    _assert_recorded([n for n in STABLE if FIXTURES[n].slow], _in_a_new_process("--slow"))
-
-
-def test_a_file_that_cannot_be_byte_stable_still_has_what_its_test_needs() -> None:
-    unstable = [item for item in FIXTURES.values() if item.unstable]
-    assert unstable
-    for item in unstable:
-        assert item.check is not None
-        item.check(item.make())

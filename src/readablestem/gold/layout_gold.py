@@ -24,7 +24,7 @@ Each block carries
   difference the document keeps, so a document that starts at `h2` is not wrong.
 
 `eval/order.py` scores a reader's output against these pages. The builders (`paper_gold`,
-`textbook_gold`, `generated_gold`) choose pages by rules that look only at the gold's own
+`textbook_gold`) choose pages by rules that look only at the gold's own
 coverage, and `keep_pages` applies the page rules. A set of documents is a folder outside the
 repository (`files/<id>.pdf`, `gold/<id>.json`) and a registry of hashes in the repository
 (`write_registry`, `verify_set`): the text of someone else's document is never committed.
@@ -1081,62 +1081,6 @@ def cut_pages(book: pymupdf.Document, pages: list[int]) -> bytes:
     for number in pages:
         out.insert_pdf(book, from_page=number - 1, to_page=number - 1)
     return out.tobytes(garbage=3, deflate=True)
-
-
-def generated_gold(
-    doc_id: str,
-    pdf: pymupdf.Document,
-    units: list[Unit],
-    *,
-    source: str,
-    numbered_run: bool = False,
-) -> dict[str, Any]:
-    """Gold for a file made here, whose unit list was written with its source.
-
-    Two kinds of unit the matcher leaves are given their lines here, because the source says
-    exactly what they hold: a table's body (`tbody`: a line whose words all belong to one
-    such unit) and a short exam option (`option`: a line that is the whole unit). With
-    `numbered_run` (an answer sheet) each page also lists its numbered blanks in number
-    order, as `numrun`.
-    """
-    ix = Index(units)
-    pages = []
-    for number in range(1, pdf.page_count + 1):
-        lines, stamps, size = pdf_lines(pdf[number - 1])
-        asg = match_page(ix, lines)
-        for li, line in enumerate(lines):
-            if asg[li] is not None or line.get("zone") or not line["toks"]:
-                continue
-            tokens = line["toks"]
-            bodies = [
-                u for u, unit in enumerate(units) if unit.get("tbody") and set(tokens) <= ix.sets[u]
-            ]
-            if len(bodies) == 1:
-                asg[li] = (bodies[0], ix.words(bodies[0]).index(tokens[0]))
-                continue
-            core = _core(tokens)
-            options = [
-                u for u, unit in enumerate(units) if unit.get("option") and ix.words(u) == core
-            ]
-            if options:
-                before = next((asg[k][0] for k in range(li - 1, -1, -1) if asg[k] is not None), 0)  # ty: ignore[not-subscriptable]
-                later = [u for u in options if u > before] or options
-                asg[li] = (min(later, key=lambda u: abs(u - before)), 0)
-        gold = gold_page(ix, lines, stamps, size, asg)
-        gold["page"] = number
-        if numbered_run:
-            run = []
-            for line in lines:
-                numbered = _NUMBERED.match(line["text"])
-                if numbered and not line.get("zone"):
-                    run.append([int(numbered.group(1)), [round(x, 1) for x in line["box"]]])
-            run.sort()
-            gold["numrun"] = run
-        if len(ordered_blocks(gold)) < MIN_BLOCKS:
-            continue
-        pages.append(gold)
-    kind = doc_id.split("_")[1] if doc_id.count("_") else doc_id
-    return {"id": doc_id, "kind": "selfmade", "source": source, "cat": kind, "pages": pages}
 
 
 def ordered_blocks(page: dict[str, Any]) -> list[dict[str, Any]]:

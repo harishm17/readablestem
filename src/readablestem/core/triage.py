@@ -65,7 +65,7 @@ REPEATED_LABEL = "heading.repeated_label"
 # 0005). Optional by policy in this version, but unlike the other notes it says the alt
 # text may not match the image, so the review screen never calls it something small.
 # The figure step writes it as a literal, so the message-table test can find the code;
-# tests/test_web_second_check_review.py checks the two agree.
+# keep the two in step.
 SECOND_CHECK_MISMATCH = "second_check_mismatch"
 
 

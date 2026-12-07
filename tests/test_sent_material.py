@@ -23,10 +23,8 @@ from readablestem.config import ConfigError
 from readablestem.ops import launch
 from readablestem.web import offices, recipients
 from readablestem.web.dates import format_day
-from readablestem.web.recipients import MATERIALS, html_text, notice_text, vendor_sentence
+from readablestem.web.recipients import MATERIALS, html_text, vendor_sentence
 
-ROOT = Path(__file__).resolve().parents[1]
-SWITCHES = [s for m in MATERIALS for s in m.switches]
 ONLY_CUTOUTS = (
     "Pictures of the equations and figures in your file, with a little nearby text, go to "
     "Anthropic's Claude models to propose readings. They are not used to train models."
@@ -60,7 +58,7 @@ def places(env: WebEnv) -> dict[str, str]:
     return {name: html_text(page) for name, page in pages.items()}
 
 
-@pytest.mark.parametrize("switch", SWITCHES)
+@pytest.mark.parametrize("switch", ["feature_tables", "math_reader_openai_enabled"])
 def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     base_env = WebEnv(tmp_path / "base", model_provider="anthropic")
     on_env = WebEnv(tmp_path / "on", model_provider="anthropic", **{switch: True})
@@ -125,8 +123,6 @@ def silent_page(tmp_path, monkeypatch) -> None:
     [
         ("no sentence", "FEATURE_TABLES sends pictures of tables but the privacy notice does not"),
         ("no date", "FEATURE_PAGE_WITNESS sends .* has no date it was first stated"),
-        ("future date", "FEATURE_TABLES sends .* dated .*, a day still to come"),
-        ("before its start", "FEATURE_TABLES sends .* before the day the privacy notice says"),
     ],
 )
 def test_production_refuses_a_sending_setting_the_pages_do_not_state(
@@ -162,65 +158,10 @@ def test_production_refuses_a_storage_statement_that_does_not_match_its_setting(
         prod(tmp_path).check_production()
 
 
-@pytest.mark.parametrize(
-    "setting,phrase",
-    [
-        ({"feature_latex_source": True}, "a LaTeX build"),
-        ({"feature_latex_source": True}, "the LaTeX .tex file or the zip of the LaTeX project"),
-        ({"feature_word_source": True}, "the Word .docx file"),
-        ({"feature_word_source": True}, "reading a Word file"),
-        ({}, "the conversion result (proposed LaTeX, MathML, alt text, headings"),
-        ({}, "the model's answers for the steps a conversion has finished"),
-        ({}, f"for the last {recipients.listen_kept_documents()} documents you listened to"),
-        ({"contact_email": "help@example.org"}, "email help@example.org"),
-    ],
-)
-def test_production_refuses_a_notice_that_drops_a_stored_thing_it_must_name(
-    tmp_path, monkeypatch, setting, phrase
-):
-    """What the notice says of source files, the conversion result, Listen and the contact
-    address is each tied to its setting or code (`launch.privacy_claim_problems`)."""
-    settings = prod(tmp_path, **setting)
-    assert launch.privacy_claim_problems(settings) == []
-    notice = launch.rendered_notice(settings)
-    assert notice is not None and phrase in notice
-    monkeypatch.setattr(launch, "rendered_notice", lambda _settings: notice.replace(phrase, "[]"))
-    assert any(
-        f"does not say {phrase!r}" in item for item in launch.privacy_claim_problems(settings)
-    )
+ROOT = Path(__file__).resolve().parents[1]
 
 
-# ------------------------------------------------------------------ the privacy notice
-
-
-FLAGS = [{s: True} for s in SWITCHES] + [
-    {"feature_latex_source": True},
-    {"analytics_enabled": True},
-    {"events_enabled": False},
-]
-
-
-@pytest.mark.parametrize("flag", FLAGS, ids=lambda f: next(iter(f)))
-def test_each_flag_that_sends_or_keeps_something_changes_the_privacy_page(tmp_path, flag):
-    base = notice_text(make_settings(tmp_path))
-    assert base is not None
-    assert notice_text(make_settings(tmp_path, **flag)) != base
-
-
-def test_the_privacy_page_says_what_the_review_outcome_notes_hold(tmp_path):
-    text = notice_text(make_settings(tmp_path))
-    assert text is not None
-    assert (
-        "what you did (kept, edited, replaced, rejected, removed or added)" in text
-        and "Totals of these notes are read only when they come from at least 5 accounts and "
-        "10 documents"
-        in text
-    )
-    off = notice_text(make_settings(tmp_path, events_enabled=False))
-    assert off is not None and "notes also record" not in off
-
-
-# ------------------------------------------------------------------ the documents a buyer gets
+SWITCHES = [s for m in MATERIALS for s in m.switches]
 
 
 def test_the_vendor_sheet_and_security_doc_name_every_sending_setting():

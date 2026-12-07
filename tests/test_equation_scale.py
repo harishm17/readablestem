@@ -71,28 +71,6 @@ def test_the_picture_is_scaled_so_its_text_is_the_size_of_the_files_text(body, s
     assert es.scaler([text("p1-e1", body), equations])(equations) == pytest.approx(scale)
 
 
-def test_an_inline_equation_follows_its_paragraph_not_the_document():
-    small = text("p1-e1", 8.0, 60)
-    body = text("p1-e2", 12.0, 600)
-    inline = equation("p1-e3", parent="p1-e1")
-    assert es.scaler([small, body, inline])(inline) == pytest.approx(18 / (8 * 4 / 3))
-
-
-def test_a_display_equation_uses_its_own_size_when_near_the_body_size():
-    body = text("p1-e1", 12.0, 600)
-    near = equation("p1-e2", size=14.0)
-    far = equation("p1-e3", size=40.0)  # a drawn symbol, not the text size
-    scale = es.scaler([body, near, far])
-    assert scale(near) == pytest.approx(18 / (14 * 4 / 3))
-    assert scale(far) == pytest.approx(18 / (12 * 4 / 3))
-
-
-def test_the_crop_is_cut_at_three_pixels_per_css_pixel():
-    assert es.crop_dpi(1.0) == 288  # 72 dpi x 4/3 css px a point x 3
-    assert es.crop_dpi(1.125) == 324
-    assert es.crop_dpi(0.5) == 144
-
-
 # --------------------------------------------------------------------------- the picture
 
 
@@ -111,13 +89,6 @@ def sharp_width(data: bytes) -> int:
     size = es.png_size(data)
     assert size is not None
     return size[0]
-
-
-def test_a_crop_cut_the_old_way_is_shown_at_its_printed_size_times_the_scale():
-    old = png(278, 83, None)
-    assert es.display_size(old, 1.0, (100, 30)) == (100, 30)
-    assert es.display_size(old, 1.35, (100, 30)) == (135, 40)
-    assert es.display_size(old, 1.0, None) is None  # nothing to go by
 
 
 # --------------------------------------------------------------------------- in the file

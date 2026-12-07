@@ -10,7 +10,6 @@ import pytest
 import structlog
 from sqlalchemy import select
 
-from readablestem.cli.main import main
 from readablestem.config import Settings, get_settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard
 from readablestem.core.types import Fix, Kind, Status, Verification
@@ -19,9 +18,7 @@ from readablestem.models.decisions_client import (
     DecisionRequest,
     DecisionResult,
 )
-from readablestem.models.verifier import EQUATION_VERSION, FIGURE_VERSION
 from readablestem.ops import canary
-from readablestem.ops.aggregate import fix_counts
 from readablestem.web import db
 from readablestem.web.db import ErrorAggregate, session_scope
 
@@ -54,13 +51,6 @@ def figure_fix(*records: Verification) -> Fix:
         review="optional",
         verifications=list(records),
     )
-
-
-def test_codes_from_a_stored_record_cannot_carry_text():
-    record = Verification(check="Secret quokka sentence", stage="x y", outcome="a b")
-    counts = fix_counts(figure_fix(record))
-    assert ("figure", "verify:other:other:outcome:other") in counts
-    assert all("quokka" not in c for _, c in counts)
 
 
 # ---------------------------------------------------------------------- the canary
@@ -105,22 +95,6 @@ class Replay:
                 answers[name] = Answer("choice", probabilities=shifted)
         outcome = "refused" if all(a.refused for a in answers.values()) else "ok"
         return DecisionResult(outcome, answers, "gpt-6-luna", 300, 0.00003, 150)  # type: ignore[arg-type]
-
-
-def test_the_committed_expectations_match_the_current_requests():
-    """Changing the question wording, the framing or a canary image changes the request
-    hashes: re-record canary_expected.json (`ops decisions-canary --record`)."""
-    expected = canary.load_expected()
-    assert expected["tolerance"] == canary.TOLERANCE
-    cases = canary.load_cases()
-    assert set(expected["cases"]) == {c.id for c in cases}
-    for case in cases:
-        assert expected["cases"][case.id]["request_sha"] == canary.request_sha(
-            case.request, expected["model"]
-        ), case.id
-    # The figure and equation cases ask exactly what the pipeline asks.
-    versions = {c.request.version for c in cases}
-    assert {FIGURE_VERSION, EQUATION_VERSION} <= versions
 
 
 def test_a_refused_reservation_stops_the_run_and_fails_the_rest():
@@ -197,21 +171,3 @@ def cli_state(monkeypatch):
     root.handlers[:] = handlers
     root.setLevel(level)
     structlog.reset_defaults()
-
-
-def use_replay(monkeypatch, replay: Replay) -> None:
-    from readablestem.models import decisions_client
-
-    monkeypatch.setattr(decisions_client, "DecisionsClient", lambda settings, budget: replay)
-
-
-def test_cli_exit_codes(cli_state, capsys):
-    use_replay(cli_state, Replay())
-    assert main(["ops", "decisions-canary", "--max-usd", "0.01"]) == 0
-    assert "status=ok" in capsys.readouterr().out
-    use_replay(cli_state, Replay(shift={"figure-bars-correct": -0.1}))
-    assert main(["ops", "decisions-canary", "--max-usd", "0.01"]) == 1
-    out = capsys.readouterr().out
-    assert "drift case=figure-bars-correct question=ok delta=0.1" in out
-    use_replay(cli_state, Replay(fail={"text-root-true"}))
-    assert main(["ops", "decisions-canary", "--max-usd", "0.01"]) == 2

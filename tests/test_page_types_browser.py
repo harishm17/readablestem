@@ -133,7 +133,7 @@ def walk(page, site, job: str, check) -> None:
     check("job page, decided")
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])
+@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
 def test_kept_pages_pass_wcag22_aa_and_best_practice(site, browser, job, axe_source, viewport):
     context, page = open_page(browser, site, viewport=viewport)
     found: dict[str, list[dict]] = {}

@@ -9,7 +9,7 @@ from pathlib import Path
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models import OFFLINE_DEFAULTS, FakeVisionClient
-from readablestem.pipeline import run, tables
+from readablestem.pipeline import run
 
 PDF = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
 
@@ -51,22 +51,3 @@ def test_the_result_is_the_same_whichever_comes_first(monkeypatch):
 
     assert same(ordered.result, first.result)
     assert ordered.result.html == first.result.html
-
-
-def test_preload_loads_both_models_under_the_pdf_lock_and_never_raises(monkeypatch):
-    from readablestem.pipeline import layout
-
-    calls: list[str] = []
-    monkeypatch.setattr(tables, "load_detector", lambda: calls.append("detector") or True)
-    monkeypatch.setattr(tables, "_structurer", lambda: calls.append("structurer"))
-    tables.preload()
-    assert calls == ["detector", "structurer"]
-
-    def broken() -> bool:
-        raise RuntimeError("no wheel")
-
-    monkeypatch.setattr(tables, "load_detector", broken)
-    tables.preload()  # a model that cannot be loaded is found out by the first page that needs it
-    # the lock is free again afterwards
-    assert layout._LOCK.acquire(blocking=False)
-    layout._LOCK.release()

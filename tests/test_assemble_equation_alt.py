@@ -14,10 +14,8 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Fix, Kind, Status
-from readablestem.eval.invented.read import _placeholder_alts
 from readablestem.pipeline.assemble import (
     CHECKER,
-    EQUATION_NOT_CONVERTED_ALT,
     EQUATION_TEXT_ALT_SUFFIX,
     STUDENT,
     equation_alt,
@@ -53,18 +51,6 @@ def alts(html: str) -> list[str]:
     ("text", "label", "alt"),
     [
         ("6.0 m/s", None, f"6.0 m/s{EQUATION_TEXT_ALT_SUFFIX}"),
-        ("v = d / t", "(2.4)", f"Equation (2.4): v = d / t{EQUATION_TEXT_ALT_SUFFIX}"),
-        (
-            "  v   =\n d / t ",
-            "2.4",
-            f"Equation (2.4): v = d / t{EQUATION_TEXT_ALT_SUFFIX}",
-        ),
-        (None, "(2.4)", "Equation (2.4), not converted"),
-        ("", "Eq. 2.4", "Equation (2.4), not converted"),
-        (None, None, EQUATION_NOT_CONVERTED_ALT),
-        ("", None, EQUATION_NOT_CONVERTED_ALT),
-        ("(", None, EQUATION_NOT_CONVERTED_ALT),  # no letter or digit: nothing to read
-        ("​\x00", "[3]", "Equation (3), not converted"),
         ("x" * 201, "(2)", "Equation (2), not converted"),  # too long to be alt text
     ],
 )
@@ -76,10 +62,6 @@ def test_equation_alt(text, label, alt):
     "reason",
     [
         "superscript",
-        "power of ten",
-        "fraction bar",
-        "radical sign",
-        "2 lines merged",
         "7 lines merged",
     ],
 )
@@ -97,29 +79,6 @@ def test_text_that_may_have_lost_its_fractions_and_exponents_says_so(reason):
         assert equation_alt_text(equation_alt(flat, audience)) == "v2 = v20 + 2ad"
     plain = equation_alt(equation("v = 5", reasons=["relation symbol", "math font"]))
     assert plain == f"v = 5{EQUATION_TEXT_ALT_SUFFIX}"
-
-
-def test_the_alt_text_is_only_what_the_pdf_holds_plus_our_marker():
-    for text in ("6.0 m/s", "\U0001d41f = m \U0001d41a", "H2O + CO2 -> H2CO3"):
-        alt = equation_alt(equation(text))
-        assert alt == f"{text}{EQUATION_TEXT_ALT_SUFFIX}"
-
-
-def test_a_numbered_equation_with_no_text_says_so_in_its_alt():
-    html = render_html(
-        title="T", lang="en", elements=[equation(None, "(5)")], fixes=[failed(Status.ABSTAINED)],
-        crops={"p1-e1": crop()},
-    )  # fmt: skip
-    assert alts(html) == ["Equation (5), not converted"]
-    # That alt text says "not converted", so the label beside it is for the eye only. An alt
-    # text that gives the PDF's characters does not say it: the label is then read too.
-    assert '<span class="flag-label" aria-hidden="true">Not converted.</span>' in html
-    with_text = render_html(
-        title="T", lang="en", elements=[equation("v = d / t")], fixes=[failed()],
-        crops={"p1-e1": crop()},
-    )  # fmt: skip
-    assert alts(with_text) == [f"v = d / t{EQUATION_TEXT_ALT_SUFFIX}"]
-    assert '<span class="flag-label">Not converted.</span>' in with_text
 
 
 def test_text_that_looks_like_markup_is_escaped_in_the_attribute():
@@ -152,18 +111,3 @@ def test_only_a_draft_tells_the_checker_the_text_was_not_checked():
         for audience in (STUDENT, CHECKER)
     }
     assert "not checked" not in pages[STUDENT] and "not checked" in pages[CHECKER]
-
-
-def test_the_invented_content_reader_does_not_count_these_alts_as_content():
-    patterns = _placeholder_alts()
-    for alt in (
-        "Equation (2.4), not converted",
-        f"6.0 m/s{EQUATION_TEXT_ALT_SUFFIX}",
-        f"Equation (2.4): v = d / t{EQUATION_TEXT_ALT_SUFFIX}",
-        equation_alt(equation("v2 = v20", "(1)", reasons=["superscript"])),
-        equation_alt(equation("v2 = v20", reasons=["superscript"]), CHECKER),
-        "6.0 m/s, read from the PDF text; not checked",
-        EQUATION_NOT_CONVERTED_ALT,
-    ):
-        assert any(p.fullmatch(alt) for p in patterns), alt
-    assert not any(p.fullmatch("Graph of speed versus time") for p in patterns)

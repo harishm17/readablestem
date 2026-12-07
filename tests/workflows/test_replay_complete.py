@@ -1,14 +1,10 @@
-"""The recording answers every question the corpus asks, and a changed question is named.
+"""A conversion from the recording: its step facts account for the job, and a question the
+recording does not hold fails by name.
 
-Each file of the manifest is uploaded the way `harness.UPLOADS` says and converted by the
-real app from the recorded answers. A conversion that asks for an answer the recording
-lacks fails here with the step and what changed, unless the file is on `harness.OWED` with
-exactly that many answers still to record. Every file present on the machine is uploaded,
-so each is shown to pass the upload's checks; one whose answers are kept out of the
-repository is skipped after its upload.
-
-The same conversions show that a job's step facts account for it: the model work they list
-is what the job settled, and their stages hold the job's time (`ops.step_report`).
+That every corpus file converts from the recording is the eval gate's burden replay
+(`eval burden --against data/eval/burden-corpus.json --same` in CI): a file that no longer
+converts ends with an error there and differs from the record. So one file made for the corpus
+(its answers are in the repository) is converted here, through the real app.
 """
 
 from __future__ import annotations
@@ -19,30 +15,24 @@ from pathlib import Path
 import harness
 import pytest
 
-from readablestem.eval import corpus
 from readablestem.ops import step_report
 from readablestem.web import step_facts
 from readablestem.web.db import session_scope
 
 pytestmark = pytest.mark.workflow
 
-UPLOADS = [
-    pytest.param((entry_id, ticked), id="+".join([entry_id, *ticked]))
-    for entry_id in corpus.load_manifest()
-    for ticked in harness.UPLOADS.get(entry_id, ({},))
-]
+# A file made for the corpus: two pages, its answers in the repository.
+ENTRY = "s15_charts_figures"
 
 
-@pytest.fixture(scope="module", params=UPLOADS)
+@pytest.fixture(scope="module")
 def converted(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[tuple[harness.ReplaySite, str]]:
-    """One upload converted on a site of its own (one account keeps at most 40 documents,
-    and the corpus has more): the site and the job's id."""
-    entry_id, ticked = request.param
-    site = harness.ReplaySite(tmp_path_factory.mktemp(entry_id))
+    """The file converted on a site of its own: the site and the job's id."""
+    site = harness.ReplaySite(tmp_path_factory.mktemp(ENTRY))
     try:
-        yield site, site.convert(entry_id, **ticked)
+        yield site, site.convert(ENTRY)
     finally:
         site.close()
 
@@ -71,6 +61,6 @@ def test_a_question_that_changed_since_the_recording_fails_by_name(tmp_path: Pat
     site = harness.ReplaySite(tmp_path, model_answers_offline=True, **changed)
     try:
         with pytest.raises(pytest.fail.Exception, match=r"effort .* recorded, .* asked"):
-            site.convert("s15_charts_figures")
+            site.convert(ENTRY)
     finally:
         site.close()

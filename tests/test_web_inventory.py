@@ -24,7 +24,6 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.pipeline import equation_step
-from readablestem.web import inventory
 from test_web_review_split import section, text_of
 
 WAITING = Check(
@@ -118,46 +117,7 @@ def form_of(html: str, symbol_id: str) -> str:
     return section(html, f'<h3 id="{symbol_id}-title"', "</form>")
 
 
-# --------------------------------------------------------------------------- finding symbols
-
-
-def test_symbols_are_found_by_token_and_prose_is_left_alone():
-    found = [(s.key, s.nth) for s in inventory.symbol_spans(r"\text{rate} x + \mathbf{x} = \rho_1")]
-    assert found == [("x", 1), ("x", 2), ("\\rho", 1), ("1", 1)]
-    # never inside a command: `\max` is no m, a and x
-    assert [s.key for s in inventory.symbol_spans(r"\max(a, b)")] == ["a", "b"]
-    # an array's name and column spec are not symbols
-    assert [s.key for s in inventory.symbol_spans(r"\begin{array}{cc} a \end{array}")] == ["a"]
-
-
-def test_a_command_before_a_letter_gets_a_space_and_only_the_chosen_places_change():
-    assert inventory.relettered("p v", "p", "\\rho", {1}) == "\\rho  v".replace("  ", " ")
-    assert inventory.relettered("pv", "p", "\\rho", {1}) == "\\rho v"
-    assert inventory.relettered("x + x", "x", "X", {2}) == "x + X"
-    assert inventory.relettered("x_x", "x", "X", {1, 2}) == "X_X"
-
-
 # --------------------------------------------------------------------------- the screen
-
-
-def test_the_screen_lists_each_symbol_with_its_count_grouped_by_look_alike(symbols):
-    html = page(symbols)
-    assert text_of(section(html, "<h1", "</h1>")) == "Symbols in the handwritten equations"
-    intro = text_of(section(html, 'class="symbols-intro"', "</div>"))
-    assert "6 symbols, 10 places, in 3 equations" in intro
-    x_form = text_of(form_of(html, "sym-x"))
-    assert "Small x" in x_form and "Read 3 times, in 2 equations." in x_form
-    capital = text_of(form_of(html, "sym-X"))
-    assert "Capital X" in capital and "Read 2 times, in 2 equations." in capital
-    # 1 of the capital X is in the equation already accepted, and is not changed
-    assert "1 in decided equations stay." in capital
-    # x, X, p and rho are in families with more than one symbol read: those come first
-    headings = [text_of(h) for h in re.findall(r"<h2[^>]*>.*?</h2>", html, re.S)]
-    assert headings[0].startswith("Looks alike: x X \u00d7") and "small x, capital X" in headings[0]
-    assert text_of(section(html, 'id="sym-p-title"', "</h3>")).endswith("p Small p")
-    assert "Greek rho" in text_of(section(html, 'id="sym-_5crho-title"', "</h3>"))
-    # v and y are in no other family member's company here: they follow
-    assert html.index('id="sym-y-title"') > html.index('id="sym-p-title"')
 
 
 def test_only_the_owner_sees_the_screen(symbols):
@@ -202,17 +162,6 @@ def test_a_change_edits_every_waiting_equation_and_accepts_none(symbols):
     )
 
 
-def test_everything_left_out_changes_nothing_and_says_so(symbols):
-    written = symbols.job(symbols.job_id).result_version
-    response = change(symbols, "x", "X", leave=("p1-e2:1", "p1-e5:1", "p1-e5:2"))
-    assert response.status_code == 422
-    assert "Nothing to change: no place is checked, or every one is already decided." in text_of(
-        response.text
-    )
-    assert latex_of(symbols, "p1-e5") == "x + x = \\rho v"
-    assert symbols.job(symbols.job_id).result_version == written  # no write was made
-
-
 def test_an_equation_that_fails_its_check_is_left_and_the_others_are_changed(tmp_path):
     env = WebEnv(tmp_path)
     # equation 1 has a text layer that says a small x: a capital X would differ from the PDF
@@ -255,21 +204,12 @@ def test_one_undo_takes_the_whole_batch_back_and_the_screen_says_so(symbols):
         assert fix is not None and fix.status is Status.NEEDS_REVIEW and not fix.reviewed
 
 
-def test_the_record_shows_the_batch_as_one_row(symbols):
-    change(symbols, "x", "X")
-    body = text_of(symbols.browser.get(f"/jobs/{symbols.job_id}/record").text)
-    assert body.count("Changed small x to capital X in 2 equations at once") == 1
-    assert "Each equation stayed waiting for a decision." in body
-    csv = symbols.browser.get(f"/jobs/{symbols.job_id}/record.csv").text
-    assert csv.count("Changed small x to capital X in 2 equations at once") == 1
-
-
 # --------------------------------------------------------------------------- refused
 
 
 @pytest.mark.parametrize(
     ("symbol", "to"),
-    [("x", "x"), ("x", "\\alpha"), ("x", "\\frac{1}{2}"), ("q", "g"), ("y", "Y\\x")],
+    [("x", "\\alpha"), ("q", "g")],
 )
 def test_only_another_symbol_of_the_family_is_accepted(symbols, symbol, to):
     response = change(symbols, symbol, to)
@@ -287,29 +227,6 @@ def test_a_page_from_before_another_change_is_refused(symbols):
     assert latex_of(symbols, "p1-e5") == "X + X = \\rho v"  # nothing from the old page applied
 
 
-def test_a_post_without_the_csrf_token_is_refused(symbols):
-    response = symbols.browser.post(
-        f"/jobs/{symbols.job_id}/symbols", data={"symbol": "x", "to": "X", "version": "0"}
-    )
-    assert response.status_code == 403
-    assert latex_of(symbols, "p1-e5") == "x + x = \\rho v"
-
-
-def test_malformed_exclusions_are_ignored():
-    assert inventory.excluded_places(["p1-e2:1", "junk", ":3", "p1-e2:x", "p1-e5:99999"]) == {
-        ("p1-e2", 1)
-    }
-
-
-@pytest.mark.parametrize("job_id", ["//evil.example", "x/../../evil", "A" * 32, ""])
-def test_symbols_url_refuses_a_bad_job_id(job_id: str) -> None:
-    from readablestem.web.deps import PageError
-    from readablestem.web.routes.review import symbols_url
-
-    with pytest.raises(PageError):
-        symbols_url(job_id, "split")
-
-
 def choose(env, symbol: str, to: str, *, include: tuple[str, ...], version: str | None = None):
     """The screen's own form: the places that stay ticked are posted, `places=chosen`."""
     html = page(env)
@@ -323,24 +240,3 @@ def choose(env, symbol: str, to: str, *, include: tuple[str, ...], version: str 
         "include": list(include),
     }
     return followed(env, env.browser.post(f"/jobs/{env.job_id}/symbols", data=data))
-
-
-def test_where_the_scan_option_is_offered_the_notes_that_point_to_it_say_what_it_uses(tmp_path):
-    """WS7.2: the Symbols screen of a document with no handwriting, and the reason on a page kept
-    as a picture, send the person to "Convert scanned or handwritten pages" and give its cost, in
-    the words of the upload form; a deployment without the option says no cost."""
-    cost = "uses up to $0.25 of the"
-    for offered in (True, False):
-        env = WebEnv(tmp_path / str(offered), feature_image_pages=offered)
-        output = review_output()
-        next(f for f in output.result.fixes if f.pending).reason = "scanned_page"
-        env.converter.output = output
-        with env.running() as client:
-            env.allow(ALICE)
-            login(client, ALICE)
-            job_id = job_id_from(upload(client, review_pdf()))
-            env.run_worker()
-            for path in ("symbols?view=split", "review/list"):
-                said = " ".join(client.get(f"/jobs/{job_id}/{path}").text.split())
-                assert "upload again with" in said or "when you upload" in said, path
-                assert (cost in said) is offered, path

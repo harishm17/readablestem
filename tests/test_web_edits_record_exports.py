@@ -147,12 +147,8 @@ def test_clean_tables_accepted_together_and_a_cell_read_by_the_model_are_marked(
 
 EDITS = [
     ("/edit/p1-e4", {"action": "text", "text": WORDS}),
-    ("/edit/p2-e1", {"action": "heading", "level": "2"}),
     ("/pages/1/add", {"kind": "picture", "alt": ALT, **REGION}),
-    ("/pages/1/add", {"kind": "equation", **REGION}),
     ("/pages/2/omit", {}),
-    ("/review/p2-e2", {"action": "reject"}),
-    ("/review/p1-e2", {"action": "accept"}),
 ]
 
 

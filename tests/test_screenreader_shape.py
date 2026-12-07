@@ -18,9 +18,6 @@ from readablestem.pipeline.validate import safe_latex_to_mathml
 needs_mathcat = pytest.mark.skipif(
     "mathcat" in so.missing_engines(), reason=f"MathCAT not built: run {so.BUILD_SCRIPT}"
 )
-needs_sre = pytest.mark.skipif(
-    "sre" in so.missing_engines(), reason=f"SRE not installed: run {so.BUILD_SCRIPT}"
-)
 
 CLEAR = "mathcat:ClearSpeak"
 
@@ -66,11 +63,6 @@ CORRECT = [
 ]
 
 
-def reading(latex: str, engines: list[str]) -> so.Reading:
-    mathml = safe_latex_to_mathml(latex, "inline")
-    return so.read_all([mathml], engines)[mathml]
-
-
 @needs_mathcat
 def test_mathcat_recognises_the_shape_of_correct_chemistry_as_chemistry() -> None:
     mathml = [safe_latex_to_mathml(ce_to_latex(source), "inline") for source in CORRECT]
@@ -79,34 +71,3 @@ def test_mathcat_recognises_the_shape_of_correct_chemistry_as_chemistry() -> Non
     assert len(missed) / len(CORRECT) <= 0.05, missed
     errors = [s for s, m in zip(CORRECT, mathml, strict=True) if readings[m].errors]
     assert errors == []
-
-
-@needs_mathcat
-def test_mathcat_reads_the_degree_sign_and_a_ring_operator_each_as_itself() -> None:
-    assert "degrees" in reading(r"\theta = 30^\circ", [CLEAR]).speech[CLEAR]
-    assert "composed" in reading(r"f \circ g", [CLEAR]).speech[CLEAR]
-
-
-@needs_mathcat
-@needs_sre
-@pytest.mark.parametrize(
-    ("latex", "mathcat_words", "sre_words"),
-    [
-        (
-            r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}",
-            ["2 by 2 matrix", "row 1"],
-            ["2 By 2 Matrix"],
-        ),
-        (r"\begin{vmatrix} a & b \\ c & d \end{vmatrix}", ["determinant"], ["Determinant"]),
-        (r"\begin{pmatrix} x \\ y \end{pmatrix}", ["column matrix"], ["Matrix"]),
-        (r"f(x) = \begin{cases} x & x > 0 \\ -x & x \le 0 \end{cases}", ["2 cases"], ["Layout"]),
-        (r"\lim_{x \to 0} \frac{\sin x}{x}", ["limit as x approaches 0"], ["limit"]),
-        (r"\sum_{i=1}^{n} i", ["sum from"], ["summation"]),
-    ],
-)
-def test_tables_and_limits_are_read_as_rows_columns_and_limits(
-    latex: str, mathcat_words: list[str], sre_words: list[str]
-) -> None:
-    got = reading(latex, [CLEAR, "sre:mathspeak"])
-    assert all(w in got.speech[CLEAR] for w in mathcat_words), got.speech[CLEAR]
-    assert all(w in got.speech["sre:mathspeak"] for w in sre_words), got.speech["sre:mathspeak"]

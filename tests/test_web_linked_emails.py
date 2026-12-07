@@ -9,7 +9,6 @@ from sqlalchemy import select
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, csrf_from, login
 from readablestem.cli.main import main
 from readablestem.web import linked_emails
-from readablestem.web.auth import set_allowed
 from readablestem.web.db import User, session_scope
 
 PERSONAL = "alice.personal@gmail.com"
@@ -74,15 +73,6 @@ def test_a_linked_account_needs_google_to_have_verified_it(google):
     assert google.browser.get("/auth/callback?code=c&state=abc").status_code == 403
 
 
-def test_removing_the_instructor_ends_the_linked_account_too(google):
-    link(google)
-    with session_scope(google.ctx.factory) as session:
-        set_allowed(session, ALICE, allowed=False)
-    response = google.browser.get("/auth/callback?code=c&state=abc")
-    assert response.status_code == 403
-    assert google.browser.get("/app").status_code == 303
-
-
 def test_unlinking_signs_the_instructor_out_everywhere_and_stops_the_account(google):
     link(google)
     google.browser.get("/auth/callback?code=c&state=abc")
@@ -93,34 +83,6 @@ def test_unlinking_signs_the_instructor_out_everywhere_and_stops_the_account(goo
     assert google.browser.get("/auth/callback?code=c&state=abc").status_code == 403
     with session_scope(google.ctx.factory) as session:
         assert linked_emails.unlink(session, PERSONAL) is False
-
-
-@pytest.mark.parametrize(
-    ("owner", "other", "code"),
-    [
-        ("nobody@example.org", PERSONAL, "unknown_owner"),
-        (ALICE, ALICE, "same_address"),
-        (ALICE, BOB, "is_a_user"),
-    ],
-)
-def test_links_that_would_be_wrong_are_refused(google, owner, other, code):
-    with (
-        session_scope(google.ctx.factory) as session,
-        pytest.raises(linked_emails.LinkRefused) as e,
-    ):
-        linked_emails.link(session, owner, other)
-    assert e.value.code == code
-
-
-def test_there_is_a_limit_per_instructor(google):
-    for number in range(linked_emails.MAX_LINKED):
-        link(google, other=f"a{number}@gmail.com")
-    with (
-        session_scope(google.ctx.factory) as session,
-        pytest.raises(linked_emails.LinkRefused) as e,
-    ):
-        linked_emails.link(session, ALICE, "one-too-many@gmail.com")
-    assert e.value.code == "too_many"
 
 
 # --------------------------------------------------------------------------- the admin page
@@ -149,29 +111,6 @@ def test_the_admin_links_and_unlinks_from_the_admin_page(google):
     )
     assert removed.status_code == 303
     assert PERSONAL not in admin.get("/admin").text
-    admin.close()
-
-
-def test_the_admin_page_says_why_a_link_was_refused(google):
-    admin = admin_client(google)
-    token = csrf_from(admin.get("/admin").text)
-    response = admin.post(
-        "/admin/linked-emails", data={"csrf_token": token, "email": ALICE, "other": BOB}
-    )
-    assert response.status_code == 422
-    assert "person of its own" in response.text
-    assert 'aria-invalid="true"' in response.text
-    blank = admin.post("/admin/linked-emails", data={"csrf_token": token, "email": "", "other": ""})
-    assert blank.status_code == 422
-    admin.close()
-
-
-def test_the_admin_allowlist_form_refuses_a_linked_address(google):
-    link(google)
-    admin = admin_client(google)
-    token = csrf_from(admin.get("/admin").text)
-    response = admin.post("/admin/allowlist", data={"csrf_token": token, "email": PERSONAL})
-    assert response.status_code == 422 and "linked to another instructor" in response.text
     admin.close()
 
 

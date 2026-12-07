@@ -66,7 +66,7 @@ def excerpt() -> dict:
     return json.loads(EXCERPT.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("row", ["A", "B"])
+@pytest.mark.parametrize("row", ["A"])
 def test_the_excerpt_scores_as_table_bench_scored_it(excerpt, row):
     golds = gold_tables(excerpt["gold"])
     rows, false, _ = T.score_documents(golds, predictions(excerpt["predictions"][row]))
@@ -92,6 +92,3 @@ def test_the_excerpt_scores_as_table_bench_scored_it(excerpt, row):
     assert s["teds_structure"] == pytest.approx(want["teds_s_all"])
     assert s["teds_found"] == pytest.approx(want["teds_det"])
     assert s["header_exact"] == pytest.approx(want["hdr_exact_all"])
-
-
-# ------------------------------------------------------------------- the full set

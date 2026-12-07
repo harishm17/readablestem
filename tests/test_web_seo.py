@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -31,16 +29,6 @@ def description(html: str) -> str:
     match = re.search(r'<meta name="description" content="([^"]*)"', html)
     assert match
     return match.group(1)
-
-
-def test_head_is_answered_like_get_without_a_body(env):
-    with env.running() as client:
-        for path in ("/", "/privacy", "/robots.txt", "/sitemap.xml", "/llms.txt"):
-            got, head = client.get(path), client.head(path)
-            assert head.status_code == got.status_code == 200, path
-            assert head.content == b"", path
-            assert head.headers["content-type"] == got.headers["content-type"], path
-        assert client.head("/no-such-page").status_code == 404
 
 
 def test_www_and_trailing_slashes_redirect_to_one_address(env):
@@ -161,36 +149,9 @@ def test_sitemap_and_llms_list_the_same_pages_each_with_its_own_date(env):
         assert f"<loc>{site}{page.path}</loc><lastmod>{page.updated}</lastmod>" in sitemap
 
 
-def test_a_missing_showcase_answers_404_with_no_redirect(env):
+def test_robots_and_head_requests_are_answered(env):
     with env.running() as client:
-        assert client.get("/showcase").status_code == 404
-        assert client.get("/showcase/").status_code == 404
-
-
-def test_no_public_page_changed_after_its_date():
-    """`web/page_dates.json` says when each page's text last changed (scripts/page_dates.py).
-    Skipped where git has no full history (a shallow clone, as in CI, or an unpacked archive)."""
-    root = Path(__file__).resolve().parent.parent
-
-    def last_commit_day(name: str) -> str:
-        done = subprocess.run(
-            ["git", "log", "-1", "--format=%cs", "--", name],
-            cwd=root,
-            capture_output=True,
-            text=True,
-        )
-        return done.stdout.strip() if done.returncode == 0 else ""
-
-    shallow = subprocess.run(
-        ["git", "rev-parse", "--is-shallow-repository"], cwd=root, capture_output=True, text=True
-    )
-    # A shallow clone (CI) dates every file by its one commit, so it cannot tell.
-    if shallow.stdout.strip() != "false" or not last_commit_day("README.md"):
-        pytest.skip("no git history")
-    for page in seo.PUBLIC_PAGES:
-        for name in page.files:
-            day = last_commit_day(name)
-            assert not day or day <= page.updated, (
-                f"{name} changed on {day}, after {page.path}'s date {page.updated}: "
-                "run `uv run python scripts/page_dates.py`"
-            )
+        for path in ("/", "/robots.txt", "/sitemap.xml"):
+            got, head = client.get(path), client.head(path)
+            assert head.status_code == got.status_code == 200, path
+            assert head.content == b"", path

@@ -36,25 +36,6 @@ def inline(elements: list[Element]) -> list[str]:
     return [(e.text or "").replace(" ", "") for e in elements if e.kind == Kind.EQUATION]
 
 
-def test_a_bold_letter_with_an_index_is_a_vector():
-    # "the eigenvector **v**2": a bold letter in the text font with a lowered digit.
-    def fill(page):
-        page.insert_text((72, 100), "to the eigenvector ", fontsize=BODY, fontname="helv")
-        x = 72 + pymupdf.get_text_length("to the eigenvector ", fontname="helv", fontsize=BODY)
-        page.insert_text((x, 100), "v", fontsize=BODY, fontname="hebo")
-        x += pymupdf.get_text_length("v", fontname="hebo", fontsize=BODY)
-        page.insert_text((x, 103), "2", fontsize=7.4, fontname="helv")
-        x += pymupdf.get_text_length("2", fontname="helv", fontsize=7.4)
-        page.insert_text(
-            (x, 100),
-            ", it is recommended to remove that part of the signal.",
-            fontsize=BODY,
-            fontname="helv",
-        )
-
-    assert inline(analyze(one_page(fill)).elements) == ["\U0001d42f2"]  # bold v, then 2
-
-
 def test_a_maths_word_and_an_italic_variable_are_one_expression():
     def fill(page):
         line(

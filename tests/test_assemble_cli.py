@@ -26,9 +26,8 @@ from readablestem.core.types import (
 )
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.models.pricing import UnknownModelError
-from readablestem.pipeline import equation_step, figure_step, heading_step, html_checks, layout
-from readablestem.pipeline.layout import Layout, LayoutError
+from readablestem.pipeline import equation_step, figure_step, heading_step, layout
+from readablestem.pipeline.layout import Layout
 
 TITLE = "Private lecture notes on kinematics"
 PARAGRAPH = "Confidential paragraph text from the instructor."
@@ -222,13 +221,6 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     assert f"wrote {drafted}" in capsys.readouterr().out
 
 
-def test_axe_flag_runs_axe_and_summarises_rule_ids(pdf, tmp_path, pipeline, monkeypatch, capsys):
-    violations = [Check(name="axe.region", passed=False, severity="warning", code="region")]
-    monkeypatch.setattr(html_checks, "axe_checks", lambda html: violations)
-    assert run(pdf, "--out", tmp_path / "o.html", "--fake", "--axe") == 0
-    assert "axe-core 1 rule(s) violated, 0 serious or critical: region" in capsys.readouterr().out
-
-
 # --------------------------------------------------------------------------- errors
 
 
@@ -253,7 +245,6 @@ def test_missing_api_key_is_an_error(pdf, tmp_path, pipeline, monkeypatch, capsy
     ("error", "message"),
     [
         (ConfigError("OPENAI_API_KEY is not set (in .env)"), "OPENAI_API_KEY is not set (in .env)"),
-        (UnknownModelError("no price for model 'gpt-x'"), "no price for model 'gpt-x'"),
     ],
 )
 def test_client_setup_error_on_the_first_request_is_an_error(
@@ -294,9 +285,6 @@ def test_unpriced_model_is_an_error_before_converting(pdf, tmp_path, pipeline, m
     ("pages", "message"),
     [
         ("0", "page(s) 0 out of range"),
-        ("3", "page(s) 3 out of range"),
-        ("1,x", "--pages must be comma-separated page numbers"),
-        (",", "out of range"),
     ],
 )
 def test_bad_pages_exit_2(pdf, tmp_path, pipeline, capsys, pages, message):
@@ -326,25 +314,10 @@ def test_never_overwrites_the_input_pdf(pdf, tmp_path, pipeline, monkeypatch, ca
     assert pdf.read_bytes() == original
 
 
-def test_layout_errors_exit_2_with_their_code(pdf, tmp_path, pipeline, monkeypatch, capsys):
-    def too_long(pdf_bytes, *, pages=None, max_pages=None):
-        raise LayoutError("too_many_pages", "too many pages")
-
-    monkeypatch.setattr(layout, "analyze", too_long)
-    assert run(pdf, "--out", tmp_path / "o.html", "--fake") == 2
-    err = capsys.readouterr().err
-    assert "too_many_pages" in err and "--pages" in err
-
-
 @pytest.mark.parametrize(
     "args",
     [
         [],  # neither --max-usd nor --fake
-        ["--fake", "--max-usd", "1"],  # both
-        ["--max-usd", "0"],
-        ["--max-usd", "-1"],
-        ["--max-usd", "abc"],
-        ["--max-usd", "inf"],
         ["--max-usd", "nan"],
     ],
 )

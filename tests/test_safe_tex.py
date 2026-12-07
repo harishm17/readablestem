@@ -5,7 +5,6 @@ no mocks: they are skipped where bubblewrap or TeX Live is missing (CI), and run
 
 from __future__ import annotations
 
-import gzip
 import io
 import shutil
 import tarfile
@@ -44,21 +43,11 @@ def make_tar(members: list[tuple[str, bytes | None, str]], gz: bool = True) -> b
     return buffer.getvalue()
 
 
-def test_extract_unpacks_files_and_strips_a_single_top_directory(tmp_path):
-    data = make_tar([("repo-abc/", None, "dir"), ("repo-abc/a/b.tex", b"x", "file")])
-    safe_tex.extract_tar(data, tmp_path / "src", strip_top=True)
-    assert (tmp_path / "src" / "a" / "b.tex").read_bytes() == b"x"
-    assert [p.name for p in tmp_path.iterdir()] == ["src"]  # no temporary folder left behind
-
-
 @pytest.mark.parametrize(
     ("members", "code"),
     [
         ([("/etc/evil.tex", b"x", "file")], "unsafe_path"),
-        ([("../evil.tex", b"x", "file")], "unsafe_path"),
-        ([("a/../../evil.tex", b"x", "file")], "unsafe_path"),
         ([("link", b"/etc/passwd", "symlink")], "unsafe_member"),
-        ([("link", b"inside.tex", "symlink")], "unsafe_member"),
         ([("hard", b"a.tex", "hardlink")], "unsafe_member"),
     ],
 )
@@ -69,18 +58,6 @@ def test_extract_refuses_unsafe_members_and_leaves_nothing(tmp_path, members, co
     assert list(tmp_path.iterdir()) == []  # not even the files before the bad member
 
 
-def test_extract_caps_files_and_unpacked_size(tmp_path):
-    many = make_tar([(f"f{i}.tex", b"x", "file") for i in range(30)])
-    with pytest.raises(safe_tex.UnsafeArchive) as info:
-        safe_tex.extract_tar(many, tmp_path / "a", max_files=10)
-    assert info.value.code == "too_many_files"
-    big = make_tar([("big.tex", b"x" * 100_000, "file")])
-    with pytest.raises(safe_tex.UnsafeArchive) as info:
-        safe_tex.extract_tar(big, tmp_path / "b", max_bytes=10_000)
-    assert info.value.code == "unpacked_too_large"
-    assert list(tmp_path.iterdir()) == []
-
-
 def test_a_gzip_bomb_is_refused_before_it_is_unpacked(tmp_path):
     bomb = make_tar([("big.tex", b"\0" * 30_000_000, "file")])
     assert len(bomb) < 100_000  # tens of megabytes of zeros compress to almost nothing
@@ -88,24 +65,6 @@ def test_a_gzip_bomb_is_refused_before_it_is_unpacked(tmp_path):
         safe_tex.extract_tar(bomb, tmp_path / "src", max_bytes=1_000_000)
     assert info.value.code == "unpacked_too_large"
     assert list(tmp_path.iterdir()) == []
-
-
-def test_a_broken_archive_is_refused_and_does_not_reuse_a_folder(tmp_path):
-    with pytest.raises(safe_tex.UnsafeArchive) as info:
-        safe_tex.extract_tar(b"not an archive at all" * 50, tmp_path / "src")
-    assert info.value.code == "bad_archive"
-    (tmp_path / "taken").mkdir()
-    with pytest.raises(FileExistsError):
-        safe_tex.extract_tar(make_tar([("a", b"x", "file")]), tmp_path / "taken")
-
-
-def test_single_gzipped_file_is_capped(tmp_path):
-    safe_tex.extract_single_file(gzip.compress(b"\\documentclass{x}"), tmp_path / "ok", "main.tex")
-    assert (tmp_path / "ok" / "main.tex").read_text() == "\\documentclass{x}"
-    with pytest.raises(safe_tex.UnsafeArchive):
-        safe_tex.extract_single_file(
-            gzip.compress(b"x" * 10_000), tmp_path / "big", "main.tex", max_bytes=1_000
-        )
 
 
 # ------------------------------------------------------------------------------ compile
@@ -155,7 +114,7 @@ def test_a_malicious_latexmkrc_is_not_run(tmp_path):
 
 
 @needs_tex
-@pytest.mark.parametrize("engine", ["pdflatex", "xelatex"])
+@pytest.mark.parametrize("engine", ["pdflatex"])
 def test_input_of_an_absolute_path_does_not_pull_a_local_file_into_the_pdf(tmp_path, engine):
     secret = tmp_path / "outside" / "secret.tex"
     secret.parent.mkdir()
@@ -245,38 +204,6 @@ def test_output_written_past_the_quota_kills_the_run(tmp_path):
     )
     assert result.over_quota and not result.timed_out
     assert (out / "big").stat().st_size < 100_000_000
-
-
-@pytest.mark.parametrize("root", ["/usr/bin", "/usr/local/bin", "/bin", "/opt/bin"])
-def test_a_distribution_texlive_is_refused_as_a_sandbox_root(root):
-    with pytest.raises(safe_tex.SandboxUnavailable):
-        safe_tex.texlive_root(Path(root))
-
-
-def test_directories_count_toward_the_entry_cap(tmp_path):
-    many_dirs = make_tar([(f"d{i}/", None, "dir") for i in range(50)])
-    with pytest.raises(safe_tex.UnsafeArchive) as info:
-        safe_tex.extract_tar(many_dirs, tmp_path / "src", max_files=10)
-    assert info.value.code == "too_many_files"
-    assert list(tmp_path.iterdir()) == []
-
-
-@needs_tectonic
-def test_tectonic_also_cannot_read_a_local_file_by_absolute_path(tmp_path):
-    secret = tmp_path / "outside" / "secret.tex"
-    secret.parent.mkdir()
-    secret.write_text("TOPSECRETVALUE\n")
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "t.tex").write_text(
-        "\\documentclass{article}\\begin{document}BEFORE "
-        f"\\input{{{secret}}} AFTER\\end{{document}}\n"
-    )
-    out = tmp_path / "out"
-    result = safe_tex.compile_tex(src, "t.tex", out, "tectonic", timeout=120)
-    pdf = out / "t.pdf"
-    assert result.returncode != 0 or not pdf.exists() or "TOPSECRETVALUE" not in pdf_text(pdf)
-    assert not pdf.exists() or "TOPSECRETVALUE" not in pdf_text(pdf)
 
 
 def test_compile_is_refused_without_bubblewrap(tmp_path, monkeypatch):

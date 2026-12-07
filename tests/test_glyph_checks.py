@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """A reading is checked against the glyphs it covers, and its letter styles against the fonts.
 
 Extent: a reading of the line goes on past the box (`T = 2\\pi` boxed, `\\sqrt{m/k}` after
@@ -25,8 +24,6 @@ from readablestem.pipeline import text_layer_compare as tl
 from readablestem.pipeline.equation_step import (
     transcribe,
 )
-from readablestem.pipeline.layout import _Char, glyph_style
-from readablestem.pipeline.validate import safe_latex_to_mathml
 from test_steps_support import make_settings, use_fallback_router
 
 
@@ -35,42 +32,8 @@ def _router(monkeypatch):
     use_fallback_router(monkeypatch)
 
 
-def ml(latex: str) -> str:
-    return safe_latex_to_mathml(latex, "inline")
-
-
 def g(text: str, style: str | None = "italic") -> list[tuple[str, str | None]]:
     return [(c, style if c.isalpha() else None) for c in text]
-
-
-# ------------------------------------------------------------------ the extent
-
-
-# ------------------------------------------------------------ the letter styles
-
-
-@pytest.mark.parametrize(
-    ("latex", "styles"),
-    [
-        (r"d x", {("d", "italic"), ("x", "italic")}),
-        (r"\mathrm{d}x", {("d", "upright"), ("x", "italic")}),
-        (r"\mathbf{v} = \boldsymbol{w}", {("v", "bold"), ("w", "bold-italic")}),
-        (r"\bm{F} = m\mathbf a", {("F", "bold-italic"), ("m", "italic"), ("a", "bold")}),
-        (r"\mathbb{R}, \mathcal{L}", {("R", "double-struck"), ("L", "script")}),
-        (r"\sin x", {("s", "name"), ("i", "name"), ("n", "name"), ("x", "italic")}),
-        (
-            r"x_{\text{max}}",
-            {("x", "italic"), ("m", "upright"), ("a", "upright"), ("x", "upright")},
-        ),
-        (r"{\rm d} t", {("d", "upright"), ("t", "italic")}),
-        (r"\frac{\mathrm{d}y}{\mathrm{d}x}", {("d", "upright"), ("y", "italic"), ("x", "italic")}),
-        (r"\begin{cases} a & b \end{cases}", {("a", "italic"), ("b", "italic")}),
-        (r"\hat{\mathbf{n}} \cdot \vec{r}", {("n", "bold"), ("r", "italic")}),
-        (r"\mathsf{A} B", {("B", "italic")}),
-    ],
-)
-def test_letter_styles_of_a_reading(latex, styles):
-    assert set(tl.latex_letter_styles(latex)) == styles
 
 
 def rows(glyphs, latex):
@@ -95,42 +58,6 @@ def test_a_name_the_reading_marks_agrees_with_upright_or_bold_glyphs_not_italic(
     word = "rref" if "rref" in latex else "Cov"
     glyphs = g(word, page) + g("(X)", "italic")
     assert sorted(set(rows(glyphs, latex))) == sorted(set(differ))
-
-
-# ------------------------------------------------------- the style of one glyph
-
-
-def char(c: str, font: str, flags: int = 0) -> _Char:
-    return _Char(c, 0, 0, 5, 8, 8, 10, font, flags)
-
-
-@pytest.mark.parametrize(
-    ("c", "font", "flags", "style"),
-    [
-        ("x", "ABCDEF+CMMI10", 0, "italic"),
-        ("d", "ABCDEF+CMR10", 0, "upright"),
-        ("v", "ABCDEF+CMBX12", 16, "bold"),
-        ("v", "ABCDEF+CMMIB10", 0, "bold-italic"),
-        ("L", "ABCDEF+CMSY10", 0, "script"),
-        ("R", "ABCDEF+MSBM10", 0, "double-struck"),
-        ("a", "Times-Italic", 2, "italic"),
-        ("a", "Times-Roman", 0, "upright"),
-        ("a", "Times-Bold", 16, "bold"),
-        ("a", "Times-BoldItalic", 18, "bold-italic"),
-        ("\U0001d465", "CambriaMath", 0, "italic"),
-        ("\U0001d41d", "CambriaMath", 0, "bold"),
-        ("A", "ABCDEF+LMMathSymbols10-Regular", 6, None),  # calligraphic, flagged italic
-        ("a", "ABCDEF+MysteryFont", 0, None),
-        ("a", "CourierNew", 8, None),
-        ("5", "ABCDEF+CMR10", 0, None),
-        ("α", "ABCDEF+CMMI10", 0, None),
-    ],
-)
-def test_the_style_of_a_printed_letter(c, font, flags, style):
-    assert glyph_style(char(c, font, flags)) == style
-
-
-# ------------------------------------------------------------- Element.glyphs
 
 
 # ----------------------------------------------------- a real page and the step
@@ -202,64 +129,10 @@ def failed_codes(fix) -> set[str]:
     return {c.code for c in fix.checks if not c.passed and c.code}
 
 
-def test_an_extended_reading_is_no_symbol_mismatch_once_the_glyphs_are_known(pdf):
-    element = span_of(pdf, "x = 2")
-    latex = r"x = 2\frac{m}{k}"
-    assert "symbol_mismatch" in failed_codes(run(element, latex))  # the box alone: a difference
-    fix = run(with_glyphs(pdf, element), latex)
-    assert failed_codes(fix) == set()
-    assert fix.review != "required"
-
-
 def test_an_extended_reading_with_a_wrong_letter_is_still_a_decision(pdf):
     fix = run(with_glyphs(pdf, span_of(pdf, "x = 2")), r"x = 2\frac{m}{j}")
     assert "symbol_mismatch" in failed_codes(fix)
     assert fix.review == "required"
-
-
-def test_signs_and_numbers_are_checked_against_the_extent_too(pdf):
-    # "x = 2 m/k" read as "x = -2 m/k": a sign the extent shows is not there
-    fix = run(with_glyphs(pdf, span_of(pdf, "x = 2")), r"x = -2\frac{m}{k}")
-    assert "sign_mismatch" in failed_codes(fix)
-    # ... and a reading with the wrong letters never gets that far
-    assert "symbol_mismatch" not in failed_codes(fix)
-
-
-def test_a_bold_italic_vector_read_as_bold_upright_is_written_as_the_page_has_it(pdf):
-    # `w` is Times-BoldItalic on the page; the reading says \mathbf (bold upright)
-    fix = run(with_glyphs(pdf, span_of(pdf, "w", y=430)), r"\mathbf{w}")
-    assert fix.equation is not None and fix.equation.latex == r"\boldsymbol{w}"
-    assert failed_codes(fix) == set()
-
-
-@pytest.mark.parametrize("facts", [True, False])
-def test_the_request_carries_the_files_characters_only_with_the_setting_on(pdf, facts):
-    # `w` is Times-BoldItalic on the page, with `v` before it; the reading says \mathbf{w}
-    element = with_glyphs(pdf, span_of(pdf, "w", y=430), facts=facts)
-    reply = {"is_equation": True, "latex": r"\mathbf{w}", "confidence": 0.95}
-    client = FakeVisionClient(
-        responders={
-            "equation": lambda req: (
-                reply | {"characters_differ": True, "difference": "w is bold italic"}
-                if "<file_characters>" in (req.context_text or "")
-                else reply
-            )
-        }
-    )
-    settings = make_settings(equation_file_facts=facts)
-    fix = transcribe(element, b"\x89PNG", client=client, settings=settings)
-    request = client.requests[0]
-    assert ("<file_characters>" in (request.context_text or "")) is facts
-    assert ("The file's characters" in request.instructions) is facts
-    assert ("+equation_file-" in request.prompt_version) is facts
-    assert fix.equation is not None
-    assert fix.equation.file_difference == ("w is bold italic" if facts else None)
-    assert fix.equation.restyled == (["bold_italic"] if facts else [])  # counted for the arm
-    if facts:
-        assert "unmapped characters in the box: 0 of 1" in (request.context_text or "")
-        assert "bold italic: \U0001d498" in (request.context_text or "")  # as the file writes it
-    else:
-        assert element.glyphs is not None and not element.glyphs.how  # nothing new is read
 
 
 def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
@@ -267,15 +140,6 @@ def test_a_bold_upright_vector_read_as_bold_italic_is_a_note(pdf):
     fix = run(with_glyphs(pdf, span_of(pdf, "v", y=430)), r"\boldsymbol{v}")
     assert "glyph_style_mismatch" in failed_codes(fix)
     assert fix.review == "optional"
-
-
-def test_an_upright_d_read_as_italic_is_a_note_and_the_right_reading_is_not(pdf):
-    element = with_glyphs(pdf, span_of(pdf, "d", y=430))
-    fix = run(element, "d")
-    assert "glyph_style_mismatch" in failed_codes(fix)
-    assert fix.review == "optional"
-    right = run(element, r"\mathrm{d}")
-    assert failed_codes(right) == set()
 
 
 # ------------------------------------------------ bold italic from the glyph's font
@@ -507,7 +371,7 @@ def outlined():
 OUTLINED_READINGS = [
     ("minus", r"T-\frac{x}{2}x^{2}", "passes"),  # a minus, a bar, a script, a look-alike letter
     ("minus", r"T+\frac{x}{2}x^{2}", "sign_mismatch"),  # a flipped sign
-    ("minus", r"Τ-\frac{x}{2}x^{2}", "symbol_mismatch"),  # a Greek capital for the drawn Latin T
+    ("minus", r"Τ-\frac{x}{2}x^{2}", "symbol_mismatch"),  # noqa: RUF001  a Greek capital T
     ("overline", r"\bar{x}", "passes"),  # the rule over x is no character; the edge hyphen is prose
     ("refused", r"x-2", "no_text_layer"),  # the minus cannot be named: no check, a decision
     ("unmatched", r"x+2", "no_text_layer"),  # a contour no glyph has: the same

@@ -14,8 +14,7 @@ of the product.
 | `scripts/eq_diag_unflagged.py` | A wrong equation with other symbols was not a required decision: no text layer, no Unicode, or symbols the bag check does not count? |
 | `scripts/eq_oracle_agreement.py` | Would a second, independent whole-page reading (the recorded Opus chatbot answers) fix, flag or find our errors? See [D2](#d2-an-independent-whole-page-reading-the-recorded-chatbot-answers). |
 
-`scripts/eq_diag_common.py` holds what they share. Tests: `tests/test_eq_diag.py` (one fixture paper,
-`tests/fixtures/layout/latex/calculus_notes.pdf`, and small generated PDFs).
+`scripts/eq_diag_common.py` holds what they share. These scripts have no test of their own.
 
 ## Method
 

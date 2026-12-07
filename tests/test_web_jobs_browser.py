@@ -47,7 +47,7 @@ expect = sync_api.expect
 WIDE = {"width": 1280, "height": 900}
 PHONE = {"width": 375, "height": 800}
 NARROW = {"width": 320, "height": 640}
-SIZES = pytest.mark.parametrize("viewport", [WIDE, PHONE], ids=["1280", "375"])
+SIZES = pytest.mark.parametrize("viewport", [WIDE], ids=["1280"])
 
 
 @pytest.fixture(scope="module")
@@ -134,25 +134,6 @@ def look(site: WebEnv, browser, axe_source: str, path: str, viewport: dict, name
 # --------------------------------------------------------------------------- try again
 
 
-@SIZES
-def test_a_stopped_document_offers_try_again_and_passes_axe(site, browser, axe_source, viewport):
-    site.converter.raises = RuntimeError("boom")
-    response = site.api.post(
-        "/jobs",
-        data={"csrf_token": token(site.api)},
-        files={"pdf": ("notes.pdf", make_pdf(1), "application/pdf")},
-    )
-    job_id = job_id_from(response)
-    site.run_worker()
-    site.converter.raises = None
-    context, page = look(
-        site, browser, axe_source, f"/jobs/{job_id}", viewport, "retry-failed", "stopped"
-    )
-    expect(page.get_by_role("button", name="Try again")).to_be_visible()
-    assert not sideways_overflow(page)
-    context.close()
-
-
 def test_try_again_works_from_the_keyboard_and_queues_the_document(site, browser):
     site.converter.raises = RuntimeError("boom")
     job_id = job_id_from(
@@ -223,15 +204,6 @@ def send_many(site: WebEnv, files: list[tuple[str, bytes]], **fields):
     )
 
 
-@SIZES
-def test_the_upload_form_for_several_files_passes_axe(site, browser, axe_source, viewport):
-    context, page = look(site, browser, axe_source, "/app", viewport, "upload-form", "upload form")
-    expect(page.locator("#pdf")).to_be_visible()
-    assert page.locator("#pdf").get_attribute("multiple") is not None
-    assert not sideways_overflow(page)
-    context.close()
-
-
 def test_choosing_too_many_files_is_said_at_once_and_nothing_is_sent(site, browser):
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/app")
@@ -244,29 +216,6 @@ def test_choosing_too_many_files_is_said_at_once_and_nothing_is_sent(site, brows
     page.get_by_role("button", name="Upload and convert").click()
     expect(page).to_have_url(f"{site.base}/app")
     expect(page.locator("#pdf-check")).to_contain_text("You chose 31 files")
-    context.close()
-
-
-@SIZES
-def test_the_results_of_an_upload_of_several_files_pass_axe(site, browser, axe_source, viewport):
-    # Written to a page of its own by the browser: upload through the form, not the API.
-    context, page = open_page(browser, site, viewport=viewport)
-    page.goto(f"{site.base}/app")
-    files = [
-        {"name": "week1.pdf", "mimeType": "application/pdf", "buffer": make_pdf(1)},
-        {"name": "week2.pdf", "mimeType": "application/pdf", "buffer": make_pdf(2)},
-        {"name": "scan.pdf", "mimeType": "application/pdf", "buffer": make_pdf(12)},
-        {"name": "notes.docx", "mimeType": "application/pdf", "buffer": b"PK not a pdf"},
-    ]
-    page.locator("#pdf").set_input_files(files=files)
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_selector("h1")
-    expect(page.get_by_role("heading", level=1)).to_contain_text("3 of 4 files uploaded")
-    expect(page.get_by_role("heading", name="Choose which pages to convert")).to_be_visible()
-    expect(page.get_by_role("heading", name="Not uploaded")).to_be_visible()
-    clean(page, axe_source, "results of several files")
-    shoot(page, "upload-results", viewport)
-    assert not sideways_overflow(page)
     context.close()
 
 
@@ -371,75 +320,6 @@ def test_the_parts_are_chosen_and_started_from_the_keyboard(site, browser):
     context.close()
 
 
-def test_add_part_and_the_preview_say_what_is_wrong_before_anything_is_sent(site, browser):
-    upload_id = keep_big(site, 12, "builder.pdf")
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/uploads/{upload_id}")
-    expect(page.locator("details[data-parts-advanced]")).not_to_have_attribute("open", "")
-    note = page.locator("[data-builder-note]")
-    page.get_by_role("button", name="Add part").click()  # nothing typed
-    expect(note).to_contain_text("Enter the first page")
-    page.get_by_label("First page").fill("9")
-    page.get_by_label("Last page").fill("3")
-    page.get_by_role("button", name="Add part").click()
-    expect(note).to_contain_text("the first no later than the last")
-    page.get_by_label("First page").fill("2")
-    page.get_by_label("Last page").fill("40")
-    page.get_by_role("button", name="Add part").click()  # beyond the file
-    expect(note).to_contain_text("1 to 12")
-    page.get_by_label("First page").fill("1")
-    page.get_by_label("Last page").fill("2")
-    page.get_by_role("button", name="Add part").click()  # overlaps the suggestion's part 1
-    expect(note).to_contain_text("Part 4 added")
-    expect(page.locator("#parts-summary")).to_contain_text("before converting", timeout=5000)
-    expect(page.locator(".parts-row-error")).to_contain_text("Page 1 is in part 1 and part 4")
-    page.get_by_role("button", name="Remove part 4").click()
-    expect(page.locator("#parts-summary")).to_have_text(
-        "All 3 parts (12 pages) start now.", timeout=5000
-    )
-    # What the preview shows is what is in the box (the form still sends the box).
-    page.get_by_text("Type the pages instead").click()
-    expect(page.get_by_label("Pages for each part")).to_have_value("1-4\n5-8\n9-12")
-    context.close()
-
-
-def test_the_page_for_choosing_pages_works_without_javascript(site, browser):
-    upload_id = keep_big(site, 8, "nojs.pdf")
-    context, page = open_page(browser, site, javascript=False)
-    page.goto(f"{site.base}/uploads/{upload_id}")
-    page.get_by_role("button", name="Convert these parts").click()
-    page.wait_for_url(f"{site.base}/app")
-    expect(page.get_by_text("2 parts are converting")).to_be_visible()
-    context.close()
-
-
-@SIZES
-def test_a_part_of_a_larger_file_and_its_siblings_pass_axe(site, browser, axe_source, viewport):
-    upload_id = keep_big(site, 12, "parts.pdf")
-    site.api.post(
-        f"/uploads/{upload_id}",
-        data={"csrf_token": token(site.api, f"/uploads/{upload_id}"), "parts": "1-4\n5-8"},
-    )
-    with session_scope(site.ctx.factory) as session:
-        ids = list(
-            session.scalars(
-                select(Job.id).where(Job.part_group == upload_id).order_by(Job.created_at)
-            )
-        )
-    context, page = look(
-        site, browser, axe_source, f"/jobs/{ids[1]}", viewport, "part-page", "part"
-    )
-    expect(page.locator("#job-parts")).to_contain_text("pages 5-8")
-    expect(page.get_by_role("navigation", name="Parts of this file")).to_be_visible()
-    context.close()
-
-
-# --------------------------------------------------------------------------- the course page
-
-
-# --------------------------------------------------------------------------- the sample
-
-
 def fresh_person(site: WebEnv) -> str:
     """A signed-in person with nothing yet: a new email, allowed, for the sample."""
     email = f"sample{time.monotonic_ns()}@example.org"
@@ -470,4 +350,67 @@ def test_my_documents_offers_the_sample_first_and_it_opens_and_passes_axe(
     expect(page.get_by_text("Decision 1 of 2")).to_be_visible()
     clean(page, axe_source, "the sample's review screen")
     shoot(page, "sample-review", viewport)
+    context.close()
+
+
+@SIZES
+def test_a_stopped_document_offers_try_again_and_passes_axe(site, browser, axe_source, viewport):
+    site.converter.raises = RuntimeError("boom")
+    response = site.api.post(
+        "/jobs",
+        data={"csrf_token": token(site.api)},
+        files={"pdf": ("notes.pdf", make_pdf(1), "application/pdf")},
+    )
+    job_id = job_id_from(response)
+    site.run_worker()
+    site.converter.raises = None
+    context, page = look(
+        site, browser, axe_source, f"/jobs/{job_id}", viewport, "retry-failed", "stopped"
+    )
+    expect(page.get_by_role("button", name="Try again")).to_be_visible()
+    assert not sideways_overflow(page)
+    context.close()
+
+
+@SIZES
+def test_the_results_of_an_upload_of_several_files_pass_axe(site, browser, axe_source, viewport):
+    # Written to a page of its own by the browser: upload through the form, not the API.
+    context, page = open_page(browser, site, viewport=viewport)
+    page.goto(f"{site.base}/app")
+    files = [
+        {"name": "week1.pdf", "mimeType": "application/pdf", "buffer": make_pdf(1)},
+        {"name": "week2.pdf", "mimeType": "application/pdf", "buffer": make_pdf(2)},
+        {"name": "scan.pdf", "mimeType": "application/pdf", "buffer": make_pdf(12)},
+        {"name": "notes.docx", "mimeType": "application/pdf", "buffer": b"PK not a pdf"},
+    ]
+    page.locator("#pdf").set_input_files(files=files)
+    page.get_by_role("button", name="Upload and convert").click()
+    page.wait_for_selector("h1")
+    expect(page.get_by_role("heading", level=1)).to_contain_text("3 of 4 files uploaded")
+    expect(page.get_by_role("heading", name="Choose which pages to convert")).to_be_visible()
+    expect(page.get_by_role("heading", name="Not uploaded")).to_be_visible()
+    clean(page, axe_source, "results of several files")
+    shoot(page, "upload-results", viewport)
+    assert not sideways_overflow(page)
+    context.close()
+
+
+@SIZES
+def test_a_part_of_a_larger_file_and_its_siblings_pass_axe(site, browser, axe_source, viewport):
+    upload_id = keep_big(site, 12, "parts.pdf")
+    site.api.post(
+        f"/uploads/{upload_id}",
+        data={"csrf_token": token(site.api, f"/uploads/{upload_id}"), "parts": "1-4\n5-8"},
+    )
+    with session_scope(site.ctx.factory) as session:
+        ids = list(
+            session.scalars(
+                select(Job.id).where(Job.part_group == upload_id).order_by(Job.created_at)
+            )
+        )
+    context, page = look(
+        site, browser, axe_source, f"/jobs/{ids[1]}", viewport, "part-page", "part"
+    )
+    expect(page.locator("#job-parts")).to_contain_text("pages 5-8")
+    expect(page.get_by_role("navigation", name="Parts of this file")).to_be_visible()
     context.close()

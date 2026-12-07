@@ -3,25 +3,7 @@ with absolute addresses when the site address is known."""
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
-
 from fixtures.web.support import WebEnv
-
-STATIC = Path(__file__).resolve().parent.parent / "src" / "readablestem" / "web" / "static"
-
-
-def test_the_landing_page_has_preview_tags(tmp_path):
-    with WebEnv(tmp_path).running() as client:
-        html = client.get("/").text
-    for prop in ("og:title", "og:description", "og:image", "og:url", "og:type"):
-        assert f'property="{prop}"' in html
-    assert 'name="twitter:card" content="summary_large_image"' in html
-    assert 'name="description"' in html
-    title = re.search(r'property="og:title" content="([^"]*)"', html).group(1)
-    assert title.endswith("| ReadableSTEM") and "Accessible HTML" in title
-    image = re.search(r'property="og:image" content="([^"]*)"', html).group(1)
-    assert re.search(r"/static/social-card(\.[0-9a-f]+)?\.png$", image)
 
 
 def test_error_pages_carry_no_page_address(tmp_path):

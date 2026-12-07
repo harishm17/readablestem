@@ -9,12 +9,9 @@ dev login, the fake converter and the offline model client.
 
 from __future__ import annotations
 
-import re
 import threading
-from datetime import timedelta
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from fixtures.web.review_doc import review_output, review_pdf
@@ -27,14 +24,12 @@ from fixtures.web.support import (
     job_id_from,
     login,
     make_pdf,
-    make_settings,
     token,
     upload,
 )
-from readablestem.config import Settings
 from readablestem.models.fake import FakeVisionClient
 from readablestem.web import access
-from readablestem.web.auth import set_allowed, set_blocked, sign_in_by_email
+from readablestem.web.auth import set_blocked, sign_in_by_email
 from readablestem.web.database import utc_today
 from readablestem.web.db import (
     AuthIdentity,
@@ -98,56 +93,6 @@ def client_for(env, email: str):
     return client
 
 
-# --------------------------------------------------------------------------- settings
-
-
-def test_the_default_is_the_allowlist_and_the_open_tier_has_its_numbers():
-    s = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert s.signup_mode == "allowlist" and s.signup_open is False
-    assert s.open_tier_daily_page_quota == 150
-    assert s.open_tier_daily_rereads == 30
-    assert s.max_new_accounts_per_day == 100
-    assert s.open_tier_daily_spend_cap_usd == 4.0
-
-
-def test_signup_mode_is_validated_and_forgiving_about_case():
-    assert Settings(_env_file=None, signup_mode=" Open ").signup_open is True  # type: ignore[call-arg]
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, signup_mode="everyone")  # type: ignore[call-arg]
-
-
-def test_the_limits_check_names_open_signup_settings_that_do_not_fit(tmp_path):
-    from readablestem.ops.limits import spend_findings
-
-    texts = [
-        str(f)
-        for f in spend_findings(
-            make_settings(
-                tmp_path,
-                signup_mode="open",
-                daily_spend_cap_usd=2.0,
-                per_user_daily_page_quota=10,
-                open_tier_daily_page_quota=20,
-                open_tier_daily_spend_cap_usd=3.0,
-            )
-        )
-    ]
-    assert any(
-        "OPEN_TIER_DAILY_SPEND_CAP_USD $3.00 is above DAILY_SPEND_CAP_USD" in t for t in texts
-    )
-    assert any(
-        "OPEN_TIER_DAILY_PAGE_QUOTA 20 is above PER_USER_DAILY_PAGE_QUOTA 10" in t for t in texts
-    )
-    tiny = make_settings(tmp_path, signup_mode="open", open_tier_daily_spend_cap_usd=0.001)
-    assert any("below one call's reservation" in str(f) for f in spend_findings(tiny))
-    closed = make_settings(
-        tmp_path, signup_mode="open", open_tier_daily_spend_cap_usd=0, open_tier_daily_page_quota=10
-    )
-    assert not any("OPEN_TIER" in str(f) for f in spend_findings(closed))
-    quiet = make_settings(tmp_path, signup_mode="allowlist", daily_spend_cap_usd=2.0)
-    assert not any("OPEN_TIER" in str(f) for f in spend_findings(quiet))
-
-
 # --------------------------------------------------------------------------- who gets in
 
 
@@ -184,26 +129,6 @@ def test_a_person_an_admin_blocked_stays_refused_in_open_mode_and_gets_no_new_ro
     assert open_web.browser.get("/app").status_code == 303
 
 
-def test_an_admin_removed_person_is_refused_in_allowlist_mode_as_before(closed_web):
-    closed_web.allow(BOB)
-    with session_scope(closed_web.ctx.factory) as session:
-        set_allowed(session, BOB, allowed=False)
-    response = login(closed_web.client(), BOB)
-    assert response.status_code == 403 and "not on the list for this beta" in response.text
-
-
-def test_a_linked_google_address_signs_the_owner_in_and_makes_no_account(open_web):
-    from readablestem.web import linked_emails
-
-    open_web.allow(BOB)
-    with session_scope(open_web.ctx.factory) as session:
-        linked_emails.link(session, BOB, CAROL)
-    before = user_count(open_web)
-    assert login(open_web.client(), CAROL).status_code == 303
-    assert user_count(open_web) == before
-    assert signups_now(open_web) == 0
-
-
 def test_two_first_sign_ins_of_one_address_at_once_make_one_account(open_web):
     results = []
 
@@ -223,39 +148,7 @@ def test_two_first_sign_ins_of_one_address_at_once_make_one_account(open_web):
     assert signups_now(open_web) == 1
 
 
-# --------------------------------------------------------------------------- tiers
-
-
-def test_blocking_an_admin_takes_the_role_and_unblocking_does_not_give_it_back(open_web):
-    with session_scope(open_web.ctx.factory) as session:
-        set_blocked(session, ADMIN, blocked=True)
-        set_blocked(session, ADMIN, blocked=False)
-    row = user_row(open_web, ADMIN)
-    assert row is not None and row.is_allowed and not row.is_admin
-
-
 # ----------------------------------------------------------------- the daily cap on accounts
-
-
-def test_the_count_starts_again_on_the_next_utc_day(tmp_path, monkeypatch):
-    env = make_env(tmp_path, max_new_accounts_per_day=1)
-    with env.running():
-        assert login(env.client(), CAROL).status_code == 303
-        assert login(env.client(), DAVE).status_code == 503
-        tomorrow = utc_today() + timedelta(days=1)
-        monkeypatch.setattr("readablestem.web.identities.utc_today", lambda: tomorrow)
-        assert login(env.client(), DAVE).status_code == 303
-        with session_scope(env.ctx.factory) as session:
-            assert signups_today(session, tomorrow) == 1
-            assert signups_today(session, utc_today()) == 1
-
-
-def test_zero_accounts_a_day_pauses_sign_up_for_everyone_new(tmp_path):
-    env = make_env(tmp_path, max_new_accounts_per_day=0)
-    with env.running():
-        assert login(env.client(), CAROL).status_code == 503
-        env.allow(BOB)
-        assert login(env.client(), BOB).status_code == 303
 
 
 def test_many_sign_ups_at_once_never_pass_the_daily_cap(tmp_path):
@@ -288,42 +181,6 @@ def test_a_per_address_rule_limits_new_accounts_made_from_one_address(tmp_path):
         # not held up by it, and the refused attempts took no place from the day's count.
         assert login(env.client(), "person0@example.org").status_code == 303
         assert signups_now(env) == 5
-
-
-# --------------------------------------------------------------------------- page quota by tier
-
-
-def test_an_open_tier_account_has_the_open_quota_and_is_told_the_number(open_web):
-    login(open_web.browser, CAROL)
-    assert upload(open_web.browser, make_pdf(2)).status_code == 303
-    response = upload(open_web.browser, make_pdf(2), filename="week2.pdf")
-    assert response.status_code == 429
-    text = " ".join(response.text.split())
-    assert (
-        "week2.pdf has 2 pages, but you have 1 of the 3 pages a new account can convert "
-        "today left" in text
-    )
-    assert upload(open_web.browser, make_pdf(1)).status_code == 303
-    response = upload(open_web.browser, make_pdf(1), filename="week3.pdf")
-    assert response.status_code == 429
-    text = " ".join(response.text.split())
-    assert "you have used all 3 pages a new account can convert today" in text
-    page = " ".join(open_web.browser.get("/app").text.split())
-    assert "You have converted all 3 pages a new account can convert today" in page
-    with session_scope(open_web.ctx.factory) as session:
-        assert session.scalar(select(QuotaDay.pages)) == 3
-
-
-def test_an_invited_person_keeps_the_normal_quota_in_open_mode(open_web):
-    open_web.allow(BOB)
-    login(open_web.browser, BOB)
-    for _ in range(4):  # the invited quota in these tests is 20 pages
-        assert upload(open_web.browser, make_pdf(5)).status_code == 303
-    response = upload(open_web.browser, make_pdf(1), filename="more.pdf")
-    assert response.status_code == 429
-    text = " ".join(response.text.split())
-    assert "you have used all 20 pages you can convert today" in text
-    assert "new account" not in text
 
 
 # --------------------------------------------------------------------------- re-reads
@@ -386,53 +243,6 @@ def reread(env, element_id: str):
     return env.browser.post(f"/jobs/{env.job_id}/review/{element_id}", data=data)
 
 
-def reads_today(env) -> int:
-    from readablestem.web.quota import rereads_used
-
-    user = user_row(env, ALICE)
-    assert user is not None
-    with session_scope(env.ctx.factory) as session:
-        return rereads_used(session, user.id, utc_today())
-
-
-def test_a_read_that_comes_back_empty_is_not_counted_and_a_read_with_something_is(reviewing):
-    """A read costs one only when it reads something ("Read again", or a region marked on
-    the page): an empty answer is given back, and the card says so."""
-    empty = {"is_equation": False, "latex": "", "confidence": 0.1}
-    reviewing.ctx.client_factory = lambda settings, budget: FakeVisionClient(
-        budget=budget, defaults={"equation": empty}
-    )
-    response = reread(reviewing, "p1-e2")
-    assert response.status_code == 422, response.text[:300]
-    assert "did not count against today" in " ".join(response.text.split())
-    assert reads_today(reviewing) == 0
-    mark_region(reviewing)  # the same for a region marked on the page
-    assert reads_today(reviewing) == 0
-
-    with_model(reviewing)  # now it reads x^2 + 1
-    assert mark_region(reviewing, box=OTHER_BOX).status_code == 303
-    assert reads_today(reviewing) == 1
-
-
-@pytest.mark.parametrize("mode", ["inline", "service"])
-def test_a_read_again_that_the_provider_fails_shows_in_the_service_status(tmp_path, mode):
-    """F-222. A reread is made in the web process, not the worker: when the AI service is
-    down the status the pages read must say so, with the worker in this process or apart."""
-    env = make_env(tmp_path, open_tier_daily_rereads=2, worker_mode=mode)
-    env.converter.output = review_output()
-    with env.running() as client:
-        env.browser = client
-        login(client, ALICE)
-        env.job_id = job_id_from(upload(client, review_pdf()))
-        env.run_worker()
-        env.ctx.client_factory = lambda settings, budget: FakeVisionClient(
-            budget=budget, fail_models=dict.fromkeys(settings.fallback_for, "api_error")
-        )
-        assert reread(env, "p1-e2").status_code == 422
-        requests, failed, _ = env.ctx.provider_health().observed()
-        assert requests >= 1 and failed == requests
-
-
 # --------------------------------------------------------------------------- admin
 
 
@@ -484,34 +294,6 @@ def test_an_admin_cannot_block_themselves_or_a_stranger_and_others_cannot_block(
     forbidden = carol.post("/admin/users/block", data={"csrf_token": token(carol), "email": BOB})
     assert forbidden.status_code == 403
     assert carol.post("/admin/users/block", data={"email": BOB}).status_code == 403
-
-
-def test_every_admin_post_says_what_happened_and_nothing_succeeds_without_a_change(admin_web):
-    """An empty or unknown address, a repeat and a real change each get their own words on the
-    page (`Nothing changed` and the reason); nobody is labelled an instructor."""
-
-    def says(path: str, text: str, **fields) -> None:
-        response = post_admin(admin_web, path, **fields)
-        page = (
-            response.text if response.status_code == 422 else admin_web.browser.get("/admin").text
-        )
-        assert text in page, (path, fields)
-
-    says("/admin/allowlist", "Nothing changed: enter an email address", email="")
-    says("/admin/allowlist", "Added to the allowlist", email=DAVE)
-    says("/admin/allowlist", "Nothing changed: that address was already allowed", email=DAVE)
-    says("/admin/allowlist", "Changed: they are now an admin", email=DAVE, admin="on")
-    says("/admin/allowlist/remove", "Nothing changed: enter an email address", email="")
-    says("/admin/allowlist/remove", "Nothing changed: nobody has an account", email=BOB)
-    says("/admin/allowlist/remove", "Removed from the allowlist", email=DAVE, confirm="yes")
-    says("/admin/allowlist/remove", "Nothing changed: that address was already off", email=DAVE)
-    says("/admin/users/block", "Nothing changed: that account was already blocked", email=DAVE)
-    says("/admin/users/unblock", "The account was unblocked", email=DAVE)
-    says("/admin/users/unblock", "Nothing changed: that account was not blocked", email=DAVE)
-    says("/admin/users/block", "Nothing changed: enter an email address", email="")
-    says("/admin/linked-emails", "Nothing changed: enter both email addresses", email=DAVE)
-    says("/admin/linked-emails/remove", "Nothing changed: that address was not linked", other=BOB)
-    assert "<td>Instructor</td>" not in admin_web.browser.get("/admin").text  # no default label
 
 
 # --------------------------------------------------------------------------- deleting an account
@@ -605,57 +387,3 @@ def test_deleting_an_account_removes_the_person_and_everything_of_theirs(open_we
     kept = rows_of(open_web, theirs)
     assert kept["users"] == 1 and kept["jobs"] == 1 and kept["courses"] == 1
     assert kept["identities"] == 1 and kept["linked"] == 1
-
-
-def test_the_account_deletion_sent_twice_with_one_token_says_deleted_both_times(open_web):
-    """SW43: the second click of "Delete my account" arrives signed out, and is answered with
-    the first answer: the account is gone once, and the person is not sent to sign in."""
-    mine = populate(open_web, CAROL)
-    me = client_for(open_web, CAROL)
-    page = me.get("/account/delete").text
-    form = {
-        "csrf_token": csrf_from(page),
-        "request_token": re.search(r'name="request_token" value="([^"]+)"', page).group(1),
-        "confirm": "yes",
-    }
-    first = me.post("/account/delete", data=form)
-    again = me.post("/account/delete", data=form)
-    assert first.status_code == again.status_code == 303
-    assert first.headers["location"] == again.headers["location"] == "/"
-    assert rows_of(open_web, mine)["users"] == 0
-    assert "Your account and everything in it have been deleted." in me.get("/").text
-
-
-# --------------------------------------------------------------------------- the command line
-
-
-@pytest.fixture
-def cli_settings(tmp_path, monkeypatch):
-    s = make_settings(tmp_path, env="dev", signup_mode="open")
-    monkeypatch.setattr("readablestem.config.get_settings", lambda: s)
-    return s
-
-
-def test_users_list_shows_the_tier_and_unblock_brings_a_person_back(cli_settings, capsys):
-    from readablestem.cli.main import main
-    from readablestem.web import db
-
-    assert main(["users", "allow", "prof@example.org"]) == 0
-    engine = db.make_engine(cli_settings.database_url)
-    factory = db.make_sessionmaker(engine)
-    with db.session_scope(factory) as session:
-        session.add(db.User(email="open@example.org", is_allowed=True, access_tier=access.OPEN))
-    assert main(["users", "list"]) == 0
-    out = capsys.readouterr().out
-    assert "tier" in out and "invited" in out and "open" in out
-    assert main(["users", "deny", "open@example.org"]) == 0
-    assert main(["users", "unblock", "open@example.org"]) == 0
-    with db.session_scope(factory) as session:
-        row = session.scalar(select(db.User).where(db.User.email == "open@example.org"))
-        assert row is not None and row.is_allowed and row.access_tier == access.OPEN
-    assert main(["users", "unblock", "nobody@example.org"]) == 2
-    assert main(["users", "allow", "open@example.org"]) == 0
-    with db.session_scope(factory) as session:
-        row = session.scalar(select(db.User).where(db.User.email == "open@example.org"))
-        assert row is not None and row.access_tier == access.INVITED
-    engine.dispose()

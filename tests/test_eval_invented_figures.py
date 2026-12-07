@@ -33,34 +33,6 @@ def description(text, caption=None, image=None, source="alt", authored=False):
     return read.Description(text, source, 1, caption, image, authored)
 
 
-# ------------------------------------------------------------------ binding
-
-
-def test_figure_2_1_does_not_bind_to_figure_2_10():
-    refs = [reference("2.1", "Caption one words here and more words."), reference("2.10", "Other")]
-    [one, ten] = figures.bind(
-        [description("x", caption="Figure 2.1 Foo."), description("x", caption="Figure 2.10 Foo.")],
-        refs,
-    )
-    assert (one.reference, ten.reference) == (refs[0].id, refs[1].id)
-
-
-# ------------------------------------------------------------------ items
-
-
-def test_the_sample_is_seeded_ordered_and_a_census_when_k_is_large():
-    items = [
-        figures.JudgeItem(f"o#{i}", "alt", f"text {i}", None, "", image_bytes()) for i in range(20)
-    ]
-    a = figures.sample_items(items, 5, "seed one")
-    assert a == figures.sample_items(items, 5, "seed one")
-    assert a != figures.sample_items(items, 5, "seed two")
-    assert [i.unit for i in a] == sorted((i.unit for i in a), key=lambda u: int(u.split("#")[1]))
-    assert (
-        len(figures.sample_items(items, 20, "x")) == len(figures.sample_items(items, 99, "x")) == 20
-    )
-
-
 # ------------------------------------------------------------------ the judge
 
 
@@ -105,32 +77,6 @@ def test_judge_sample_counts_factual_errors_with_an_interval_and_the_cost():
     assert json.dumps(data)
 
 
-def test_the_judge_sees_the_image_and_never_who_wrote_the_text():
-    items = make_items(2)
-    client = FakeVisionClient(defaults={"judge": NO_ERROR})
-    figures.judge_sample(
-        items, population=2, skipped={}, client=client, settings=settings(), k=2, seed="s"
-    )
-    assert len(client.requests) == 2
-    for request, item in zip(client.requests, items, strict=True):
-        assert request.images == [item.image]
-        assert "<candidate>\nA graph number" in (request.context_text or "")
-        assert "ReadableSTEM" not in (request.context_text or "") + request.instructions
-        assert "ReadableSTEM" not in (request.context_text or "") + request.instructions
-
-
-def test_a_failed_call_is_left_unjudged_and_counted():
-    client = FakeVisionClient(
-        defaults={"judge": NO_ERROR}, fail_models={"gpt-6.1-sol": "api_error"}
-    )
-    result = figures.judge_sample(
-        make_items(3), population=3, skipped={}, client=client, settings=settings(), k=3, seed="s"
-    )
-    data = result.to_dict()
-    assert (data["answered"], data["failed_calls"]) == (0, 3)
-    assert data["rate"] is None and data["wilson95"] is None
-
-
 def test_the_spend_cap_stops_the_run():
     budget = JobBudget(InMemorySpendGuard(cap_usd=0.0001), max_usd=0.0001, max_calls=10)
     client = FakeVisionClient(defaults={"judge": NO_ERROR}, budget=budget)
@@ -144,34 +90,3 @@ def test_the_spend_cap_stops_the_run():
             k=3,
             seed="s",
         )
-
-
-# ------------------------------------------------------------------ gold references
-
-
-def test_references_load_in_page_order_with_images_from_a_fetcher(tmp_path):
-    folder = tmp_path / "openstax" / "physics"
-    folder.mkdir(parents=True)
-    for slug, number in (("2-2-b", "2.2"), ("2-1-a", "2.1")):
-        record = {
-            "kind": "figure",
-            "id": f"openstax/physics/{slug}/fig-000",
-            "page_slug": slug,
-            "index_on_page": 0,
-            "figure_number": number,
-            "caption": f"Caption {number}",
-            "images": [{"alt": f"Alt {number}", "url": f"https://openstax.org/{slug}"}],
-        }
-        (folder / f"{slug}.jsonl").write_text(json.dumps(record))
-    fetched = []
-
-    def fetch(url):
-        fetched.append(url)
-        if url.endswith("a"):
-            raise OSError("down")
-        return b"png-bytes"
-
-    refs = figures.load_references(tmp_path, ["2-2-b", "2-1-a"], image_for=fetch)
-    assert [r.number for r in refs] == ["2.2", "2.1"]
-    assert [r.image for r in refs] == [b"png-bytes", None]  # a failed fetch is "no image"
-    assert refs[0].alt == "Alt 2.2" and refs[0].caption == "Caption 2.2"

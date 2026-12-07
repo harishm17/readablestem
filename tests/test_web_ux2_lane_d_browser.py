@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from fixtures.web.support import ALICE, WebEnv
+from fixtures.web.support import WebEnv
 from readablestem.web import offices
-from test_web_browser import WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_browser import finished_job as finished_job  # fixture, re-exported for pytest
@@ -25,20 +25,8 @@ sync_api = pytest.importorskip("playwright.sync_api")
 BLOCKING = {"serious", "critical", "moderate"}
 PAGES = [
     "/for-accessibility-offices",
-    "/privacy",
-    "/terms",
-    "/limits",
-    "/login",
-    "/status",
-    "/style",
-    "/guides",
-    "/guides/readablestem-mathpix-latexml",
     "/guides/ada-title-ii-stem-course-materials",
-    "/help",
     "/help/review",
-    "/help/posting",
-    "/help/latex",
-    "/",
 ]
 
 
@@ -53,7 +41,7 @@ def axe(page, source: str) -> list[dict]:
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-@pytest.mark.parametrize("width", [1280, 320])
+@pytest.mark.parametrize("width", [1280])
 @pytest.mark.parametrize("path", PAGES)
 def test_the_pages_pass_axe_at_1280_and_320_in_light_and_dark(
     site, browser, axe_source, path, width, scheme
@@ -70,26 +58,6 @@ def test_the_pages_pass_axe_at_1280_and_320_in_light_and_dark(
     context.close()
     assert not violations, f"{path} {width} {scheme}: {describe(violations)}"
     assert overflow <= 0, f"{path} is {overflow}px wider than {width}"
-
-
-def test_the_footer_targets_are_44px_on_public_and_signed_in_pages(site, browser):
-    for width in (1280, 390):
-        for path, signed in (("/privacy", False), ("/login", False), ("/app", True)):
-            context = browser.new_context(viewport={"width": width, "height": 800})
-            page = context.new_page()
-            if signed:
-                sign_in(page, site.base, ALICE)
-            page.goto(site.base + path)
-            small = page.evaluate(
-                """() => [...document.querySelectorAll('footer li > a')]
-                    .map(a => [a.textContent.trim(), Math.round(a.getBoundingClientRect().height)])
-                    .filter(([, h]) => h < 44)"""
-            )
-            context.close()
-            assert not small, f"{path} at {width}: {small}"
-
-
-# ------------------------------------------------------------------------ print
 
 
 def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, browser):

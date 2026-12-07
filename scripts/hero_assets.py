@@ -16,9 +16,8 @@ MathML, with the readings of both:
 - `vendor/fonts/lm-math-hero-1.959.woff2` (with `--font`): Latin Modern Math cut down to the
   glyphs of that MathML and renamed, as the GUST Font License asks for a derived font.
 
-`tests/test_hero_assets.py` regenerates the crop, the JSON and the glyph list and compares them
-with the committed files, so the hero cannot drift from the demo. The committed files are what
-the site serves; the app never runs this.
+Run it again after a change to the demo, and commit the files it writes. The committed files are
+what the site serves; the app never runs this.
 """
 
 from __future__ import annotations

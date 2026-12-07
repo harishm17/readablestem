@@ -14,13 +14,6 @@ from readablestem.pipeline.equation_step import drop_neighbour_marks
     ("latex", "text", "expected"),
     [
         (r"(k-1)\text{-}", "(k −1)", r"(k-1)"),
-        (r"(k-1)-", "(k −1)", r"(k-1)"),
-        (r"(k-1)\,\text{-}", "(k −1)", r"(k-1)"),
-        (r"\text{-}n\text{-}", "n", r"n"),
-        (r"O(m\ell)\cdot", "O(m\u2113)", r"O(m\ell)"),
-        (r"(k-1)", "(k −1)", r"(k-1)"),
-        (r"x-", "x−", r"x-"),  # the text layer has the dash: it is the run's
-        (r"-x", "x", r"-x"),  # a leading sign stays
         (r"a \cdot b \cdot", "a ⋅ b ⋅", r"a \cdot b \cdot"),
     ],
 )

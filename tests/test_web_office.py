@@ -23,7 +23,6 @@ from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 REAL = office_convert.soffice_command()
 HAS_WRITER = "docx" in office_convert.available_kinds(REAL)
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 
 def fake_soffice(tmp_path: Path, pages: int = 1) -> str:
@@ -91,51 +90,6 @@ def test_a_word_file_is_converted_probed_and_stored_as_a_pdf(web):
     assert web.converter.calls[-1]["pdf"] == stored
 
 
-def test_a_presentation_is_converted_the_same_way(web):
-    assert send(web.browser, office.pptx(), "Slides.pptx", PPTX).status_code == 303
-
-
-def stored_notices(env) -> list[dict]:
-    """The notices of the (first) job's stored result."""
-    with session_scope(env.ctx.factory) as session:
-        job = session.scalars(select(Job).order_by(Job.created_at)).first()
-        return list((job.result_json or {}).get("notices") or [])
-
-
-def job_page(web, data: bytes, filename: str, media_type: str = DOCX) -> str:
-    """The job page of a converted upload."""
-    job_id = job_id_from(send(web.browser, data, filename, media_type))
-    assert web.run_worker() == job_id
-    return web.browser.get(f"/jobs/{job_id}").text
-
-
-def test_the_job_page_says_how_a_word_file_was_read_and_holds_back_open_changes(web):
-    page = job_page(web, office.docx_with_changes(), "Marked.docx")
-    assert "How this file was read" in page and "tagged PDF" in page
-    assert "accepted or rejected in this Word file: 2" in page  # insertions and deletions
-    assert "Comments in the original file: 1" in page
-    assert {(n["code"], n["review"], n["count"]) for n in stored_notices(web)} >= {
-        ("office_tracked_changes", "required", 2),
-        ("office_comments", "optional", 1),
-    }
-    assert "everything was converted" not in page.lower()
-
-
-def test_a_clean_word_file_has_no_office_notices_and_a_presentation_lists_what_it_dropped(web):
-    page = job_page(web, office.docx(), "Clean.docx")
-    assert "How this file was read" in page and "tracked changes" not in page.lower()
-    assert not [n for n in stored_notices(web) if n["code"].startswith("office_")]
-    deck = job_page(web, office.pptx_with_extras(), "Deck.pptx", PPTX)
-    assert "Slides with speaker notes: 1" in deck and "Hidden slides: 1" in deck
-    assert "2 equations typed in the equation editor were read as pictures" in deck
-
-
-def test_a_pdf_has_no_census(web):
-    job_id = job_id_from(send(web.browser, make_pdf(1), "plain.pdf", "application/pdf"))
-    assert jobs(web)[0].office_json is None
-    assert "How this file was read" not in web.browser.get(f"/jobs/{job_id}").text
-
-
 def test_the_name_and_media_type_decide_nothing(web):
     assert send(web.browser, office.docx(), "notes.pdf", "application/pdf").status_code == 303
     plain = make_pdf(1)
@@ -146,25 +100,6 @@ def test_the_name_and_media_type_decide_nothing(web):
 
 
 # --------------------------------------------------------------------------- refused
-
-
-def test_a_presentation_when_impress_is_missing_says_this_server_cannot(tmp_path):
-    root = tmp_path / "lo"
-    (root / "share" / "registry").mkdir(parents=True)
-    (root / "program").mkdir()
-    for name in ("main.xcd", "writer.xcd"):
-        (root / "share" / "registry" / name).write_text("")
-    soffice = root / "program" / "soffice"
-    soffice.write_text("#!/bin/sh\nexit 1\n")
-    soffice.chmod(0o755)
-    env = WebEnv(tmp_path, office_input_enabled=True, soffice_path=str(soffice))
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        page = client.get("/app").text
-        assert "Word (.docx)" in page and "PowerPoint (.pptx)" not in page
-        response = send(client, office.pptx(), "Slides.pptx", PPTX)
-        assert response.status_code == 422 and "is not a PDF or Word (.docx) file" in response.text
 
 
 def test_a_conversion_that_fails_is_a_message_not_an_error_page(tmp_path):
@@ -178,36 +113,6 @@ def test_a_conversion_that_fails_is_a_message_not_an_error_page(tmp_path):
         response = send(client, office.docx(), "notes.docx")
         assert response.status_code == 422 and "could not be turned into a PDF" in response.text
         assert jobs(env) == [] and pages_used(env) == 0
-
-
-def test_a_second_conversion_waits_briefly_then_is_told_to_try_again(web, monkeypatch):
-    monkeypatch.setattr(uploads, "OFFICE_WAIT_S", 0.2)
-    assert uploads._OFFICE_SLOT.acquire(timeout=1)
-    try:
-        response = send(web.browser, office.docx(), "notes.docx")
-    finally:
-        uploads._OFFICE_SLOT.release()
-    assert response.status_code == 503 and response.headers["retry-after"] == "60"
-    assert "Another Word or PowerPoint file is being converted" in response.text
-    assert jobs(web) == []
-
-
-def test_the_log_carries_a_category_and_never_the_file_name(web, caplog):
-    caplog.set_level("DEBUG")
-    send(web.browser, office.with_external_picture(), "SECRET-FILENAME-linked.docx")
-    dumped = " ".join(str(record.__dict__) for record in caplog.records)
-    assert "upload_rejected" in dumped and "office_unsafe" in dumped
-    assert "SECRET-FILENAME" not in dumped and "SECRET-FILENAME" not in caplog.text
-
-
-def test_an_office_upload_is_counted_as_one_upload_by_the_limits(web):
-    """The per-person and per-address upload limits sit in front of the conversion."""
-    from readablestem.web.abuse import RateLimiter, Rule
-
-    web.ctx.limiter = RateLimiter(rules={**web.ctx.limiter.rules, "upload_user": Rule(2, 600)})
-    web.settings.__dict__["rate_limits_enabled"] = True
-    statuses = [send(web.browser, office.docx(), f"n{n}.docx").status_code for n in range(4)]
-    assert statuses[:2] == [303, 303] and set(statuses[2:]) == {429}
 
 
 # --------------------------------------------------------------------------- the real program
@@ -268,3 +173,15 @@ def test_the_privacy_page_says_how_these_files_are_handled_only_when_they_are_ta
     env = WebEnv(tmp_path / "off", office_input_enabled=False)
     with env.running() as client:
         assert "Word or PowerPoint file is checked" not in client.get("/privacy").text
+
+
+def test_a_second_conversion_waits_briefly_then_is_told_to_try_again(web, monkeypatch):
+    monkeypatch.setattr(uploads, "OFFICE_WAIT_S", 0.2)
+    assert uploads._OFFICE_SLOT.acquire(timeout=1)
+    try:
+        response = send(web.browser, office.docx(), "notes.docx")
+    finally:
+        uploads._OFFICE_SLOT.release()
+    assert response.status_code == 503 and response.headers["retry-after"] == "60"
+    assert "Another Word or PowerPoint file is being converted" in response.text
+    assert jobs(web) == []

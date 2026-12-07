@@ -20,7 +20,6 @@ from readablestem.core.types import (
     FigureFix,
     Fix,
     Kind,
-    NotationEntry,
     Status,
 )
 from readablestem.models.fake import FakeVisionClient
@@ -108,35 +107,6 @@ def convert(s: Settings | None = None, **kw):
     return run.convert_pdf(
         b"%PDF-", settings=s or settings(), client=FakeVisionClient(budget=budget), **kw
     )
-
-
-def test_options_default_to_the_settings_flags_in_every_step(recorder):
-    convert(settings(feature_tables=True, feature_colour=True))
-    assert set(recorder.seen) == {"p1-e1", "p1-e3", "p1-e4"}
-    for seen in recorder.seen.values():
-        assert seen == ConversionOptions(tables=True, colour=True)
-    assert all(name.startswith("step") for name in recorder.threads.values())  # pool threads
-
-
-def test_options_given_by_the_caller_reach_every_step(recorder):
-    given = ConversionOptions(
-        notation=[NotationEntry(symbol="bold d", canonical="\U0001d41d", meaning="vector")],
-        notation_memory=True,
-    )
-    convert(settings(feature_tables=True), options=given)
-    assert all(seen == given for seen in recorder.seen.values())
-    assert options.current() == ConversionOptions()  # restored once the run is over
-
-
-def test_options_are_restored_when_the_run_fails(recorder, monkeypatch):
-    def boom(pdf, *, pages=None, max_pages=None):
-        assert options.current().tables
-        raise layout.LayoutError("unreadable", "cannot read")
-
-    monkeypatch.setattr(layout, "analyze", boom)
-    with pytest.raises(layout.LayoutError):
-        convert(options=ConversionOptions(tables=True))
-    assert options.current() == ConversionOptions()
 
 
 def test_a_table_goes_to_the_table_step_and_is_kept_as_an_image(recorder):

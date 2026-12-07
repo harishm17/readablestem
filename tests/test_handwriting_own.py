@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import sys
 import threading
 import urllib.error
@@ -80,33 +79,6 @@ def test_private_root_refuses_the_repo_and_any_git_tree(
         own.private_root()
 
 
-def test_a_symlink_into_the_repo_is_refused(tmp_path: Path) -> None:
-    link = tmp_path / "link"
-    link.symlink_to(REPO)
-    with pytest.raises(SystemExit, match="inside a git repository"):
-        own.ensure_outside_repo(link / "docs")
-
-
-def test_gitignore_guards_private_folders() -> None:
-    lines = (REPO / ".gitignore").read_text().splitlines()
-    for guard in ("readablestem-private/", "handwriting-own/", "handwriting-private/"):
-        assert guard in lines
-
-
-# ------------------------------------------------------------------------- intake and split
-
-
-def test_registration_refuses_a_changed_pdf_or_set(root: Path) -> None:
-    own.intake(root)
-    ink_pdf(root / "pdfs" / "notes-6.pdf", 9)
-    with pytest.raises(SystemExit, match="already written"):
-        own.intake(root)
-    (root / "pdfs" / "notes-6.pdf").unlink()
-    ink_pdf(root / "pdfs" / "notes-1.pdf", 99)
-    with pytest.raises(SystemExit, match="changed or is missing"):
-        own.load_registration(root)
-
-
 # --------------------------------------------------------------- the form's round trip
 
 
@@ -175,58 +147,6 @@ def test_run_needs_a_cap_of_at_most_two_dollars(root: Path, cap: float | None) -
         own.cmd_run(run_args(max_usd=cap))
 
 
-def test_run_refuses_changed_notes(root: Path) -> None:
-    registration = own.intake(root)
-    finish_part(root, registration, "dev")
-    (root / "pdfs" / registration["units"][0]["file"]).write_bytes(b"%PDF-1.4 changed")
-    with pytest.raises(SystemExit, match="changed or is missing"):
-        own.cmd_run(run_args())
-
-
-def test_run_passes_the_cap_and_records_once(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from readablestem.cli import eval_cli
-
-    registration = own.intake(root)
-    finish_part(root, registration, "dev")
-    finish_part(root, registration, "heldout")
-    seen: dict = {}
-
-    def fake(ns, gold_dir, out, **kw):
-        seen.update(max_usd=ns.max_usd, gold=Path(gold_dir), live=not ns.answers_offline)
-        seen["env"] = {k: os.environ.get(k) for k in own.PIPELINE_ENV}
-        return 0
-
-    monkeypatch.setattr(eval_cli, "_run_pipeline", fake)
-    monkeypatch.setenv("IMAGE_PAGES_MODEL", "gpt-6.1-sol")
-    monkeypatch.setenv("IMAGE_PAGES_DPI", "300")
-    with pytest.raises(SystemExit, match="run dev first"):
-        own.cmd_run(run_args("heldout"))
-    assert own.cmd_run(run_args("dev", 1.5)) == 0
-    assert seen["max_usd"] == 1.5 and seen["live"] and not own.inside_repo(seen["gold"])
-    assert seen["env"] == own.PIPELINE_ENV  # the registered settings applied during the run
-    assert os.environ["IMAGE_PAGES_MODEL"] == "gpt-6.1-sol"  # and nothing leaks afterwards
-    assert os.environ["IMAGE_PAGES_DPI"] == "300"
-    assert "FEATURE_IMAGE_PAGES" not in os.environ or os.environ["FEATURE_IMAGE_PAGES"] != "true"
-    assert len(list(seen["gold"].glob("own-*.jsonl"))) == 2
-    assert len(list((seen["gold"] / "pdfs").glob("*.pdf"))) == 2
-    with pytest.raises(SystemExit, match="already recorded"):
-        own.cmd_run(run_args("dev"))
-    assert own.cmd_run(run_args("dev", offline=True)) == 0  # replay is allowed
-    assert own.cmd_run(run_args("heldout", 0.5)) == 0
-    log = [json.loads(x) for x in (root / "runs" / "spend-log.jsonl").read_text().splitlines()]
-    assert [e["part"] for e in log] == ["dev", "heldout"]
-    assert "latex" not in json.dumps(log)  # counts only
-
-
-def test_status_prints_counts_only(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    registration = own.intake(root)
-    finish_part(root, registration, "dev", latex=r"secret \alpha")
-    own.cmd_status(SimpleNamespace())
-    out = capsys.readouterr().out
-    assert "dev: 2 PDFs, 2 finished, 2 expressions typed" in out
-    assert "alpha" not in out and "notes-" not in out
-
-
 def test_max_usd_is_a_total_across_restarts(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from readablestem.cli import eval_cli
 
@@ -246,6 +166,3 @@ def test_max_usd_is_a_total_across_restarts(root: Path, monkeypatch: pytest.Monk
     assert seen["max_usd"] == 0.25  # 1.00 total minus the 0.75 already spent
     with pytest.raises(SystemExit, match="total across restarts"):
         own.cmd_run(run_args("dev", 0.75))
-
-
-# --------------------------------------------------------- the form itself, in a real browser

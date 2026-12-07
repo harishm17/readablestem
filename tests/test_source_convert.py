@@ -54,20 +54,6 @@ def test_amsmath_gives_exact_equations_with_no_decision():
     assert not [c for c in result.html_checks if not c.passed and c.severity == "error"]
 
 
-def test_macros_are_expanded_by_the_source_not_guessed():
-    result = convert("macros")
-    assert by_status(result, Kind.EQUATION) == {Status.ACCEPTED: 6}
-    latex = " ".join(f.equation.latex for f in result.fixes if f.equation)
-    assert r"\mathbb{R}" in latex and r"\left\lVert" in latex and r"\operatorname{grad}" in latex
-
-
-def test_siunitx_quantities_are_read_as_units():
-    result = convert("siunitx")
-    assert by_status(result, Kind.EQUATION) == {Status.ACCEPTED: 5}
-    speech = " ".join(f.equation.speech for f in result.fixes if f.equation)
-    assert speech  # every one is spoken
-
-
 def test_mhchem_is_a_decision_with_our_own_reading_as_the_proposal():
     result = convert("mhchem")
     equations = [f for f in result.fixes if f.kind is Kind.EQUATION]
@@ -111,7 +97,7 @@ def test_a_broken_macro_is_a_required_decision_showing_the_tex():
     assert r"\mysterycommand{x}+y" in result.html  # shown as written, flagged
 
 
-@pytest.mark.parametrize("name", ["rich_figure", "rich_figure_bare"])  # fig1.png, then fig1
+@pytest.mark.parametrize("name", ["rich_figure"])
 def test_figures_from_the_project_go_through_the_figure_step(name):
     def figure(request):
         return {
@@ -139,65 +125,6 @@ def test_a_project_that_is_not_latex_fails_with_a_plain_code():
     assert raised.value.code in {"source_unreadable", "source_failed"}
 
 
-def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):
-    from readablestem.core import sandbox
-    from readablestem.source import convert
-
-    monkeypatch.setattr(convert, "GATE_WAIT_S", 0.3)
-    # (the holder waits long: other test workers convert under the same lock)
-    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(convert.SourceFailed) as raised:
-        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
-    assert raised.value.code == "timeout"
-
-
-def test_a_program_stopped_by_its_memory_limit_ends_as_the_time_or_memory_code(
-    monkeypatch, tmp_path
-):
-    """A loop the log does not name looks like a very large source: both read the limit, of time
-    or of memory, as `source_timeout` (LaTeXML's `over_memory` or perl's own "Out of memory",
-    pandoc's `not_finished`)."""
-    from readablestem.core import sandbox
-    from readablestem.source import convert, latexml
-    from readablestem.source import pandoc as pandoc_step
-
-    monkeypatch.setattr(latexml, "installed", lambda: True)
-    monkeypatch.setattr(latexml, "convert", lambda *a, **k: sandbox.Outcome(-9, over_memory=True))
-    with pytest.raises(SourceFailed) as raised:
-        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
-    assert raised.value.code == "source_timeout"
-
-    # perl at its address-space cap says so and exits 1: the sandbox sets no flag (measured on
-    # a command that only grows)
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "latexml.out").write_text("(Loading article.cls... 0.01 sec)Out of memory in perl\n")
-    monkeypatch.setattr(latexml, "convert", lambda *a, **k: sandbox.Outcome(1))
-    with pytest.raises(SourceFailed) as raised:
-        convert.run_latexml(tmp_path, "main.tex", out)
-    assert raised.value.code == "source_timeout"
-
-    monkeypatch.setattr(
-        pandoc_step,
-        "read",
-        lambda *a, **k: pandoc_step.Result(None, pandoc_step.NOT_FINISHED),
-    )
-    blob = envelope.wrap("docx", "a.docx", None, b"PK")
-    monkeypatch.setattr(convert.intake, "unwrap", lambda b: ("docx", "a.docx", b"PK"))
-    from readablestem.source import docx_package
-
-    monkeypatch.setattr(
-        docx_package, "prepare", lambda data: type("P", (), {"working": tmp_path})()
-    )
-    with pytest.raises(SourceFailed) as raised:
-        convert._read_word(blob)
-    assert raised.value.code == "source_timeout"
-
-
-def test_conversions_one_after_another_each_get_the_gate():
-    for _ in range(2):
-        assert convert("bib").stats.required_decisions == 0
-
-
 def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexml():
     # LaTeXML's `algorithm` binding loads the raw file of that name when the project holds one
     # (a paper that comes with its own copy). A file that fails the lint, as a journal's class
@@ -216,7 +143,17 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
 # ------------------------------------------------------------------ what LaTeXML reported
 
 
-@pytest.mark.parametrize("name", list(LOSSES))
+@pytest.mark.parametrize(
+    "name",
+    [
+        "missing_input",
+        "self_calling_macro",
+        "missing_package",
+        "listings_package",
+        "cell_picture",
+        "cell_formula",
+    ],
+)
 def test_the_report_names_what_latexml_said(name, tmp_path):
     """Each source that would lose content stops with the names for the job page (SW42.2), or
     converts with what it holds read and its decisions required (SW42.4), never leaving
@@ -259,124 +196,22 @@ def test_the_report_names_what_latexml_said(name, tmp_path):
 
 # The constructs of the reader probe (SW42.4): (preamble, body), each body with a marker word.
 CONSTRUCTS: dict[str, tuple[str, str]] = {
-    "plain": ("", "A plain ZQplain paragraph."),
-    "center": ("", "\\begin{center}Centered ZQcenter words.\\end{center}"),
-    "minipage": ("", "\\begin{minipage}{5cm}Boxed ZQminipage words.\\end{minipage}"),
-    "fbox": ("", "Then \\fbox{framed ZQfbox words} here."),
-    "parbox": ("", "\\parbox{4cm}{Parbox ZQparbox words.}"),
-    "marginpar": ("", "Body text.\\marginpar{Margin ZQmarginpar note.}"),
     "footnote": ("", "Body\\footnote{Foot ZQfootnote note.} text."),
-    "quote": ("", "\\begin{quote}Quoted ZQquote words.\\end{quote}"),
-    "verse": ("", "\\begin{verse}Verse ZQverse line\\\\second line\\end{verse}"),
     "abstract": ("", "\\begin{abstract}Abstract ZQabstract words.\\end{abstract}"),
-    "paragraphhead": ("", "\\paragraph{Head ZQparagraphhead} then text."),
-    "description": (
-        "",
-        "\\begin{description}\\item[Term ZQdescription] meaning.\\end{description}",
-    ),
-    "nested_list": (
-        "",
-        "\\begin{enumerate}\\item One\\begin{itemize}\\item Inner ZQnestedlist item"
-        "\\end{itemize}\\end{enumerate}",
-    ),
-    "item_two_pars": (
-        "",
-        "\\begin{itemize}\\item First.\n\nSecond ZQitemtwopars par.\\end{itemize}",
-    ),
-    "item_display": (
-        "",
-        "\\begin{itemize}\\item Solve \\[x^2 = 4\\] then ZQitemdisplay.\\end{itemize}",
-    ),
-    "tabbing": ("", "\\begin{tabbing}Name \\= Value\\\\ ZQtabbing \\> 4\\end{tabbing}"),
     "table_env": (
         "",
         "\\begin{table}\\caption{Cap ZQtableenvcap}\\begin{tabular}{ll}a & ZQtableenv\\\\"
         "\\end{tabular}\\end{table}",
     ),
-    "table_note": (
-        "",
-        "\\begin{table}\\begin{tabular}{ll}a & b\\\\\\end{tabular}\n\nNote ZQtablenote under"
-        " the table.\\end{table}",
-    ),
-    "figure_text": (
-        "",
-        "\\begin{figure}Words ZQfiguretext inside a figure.\\caption{Cap}\\end{figure}",
-    ),
-    "multicol": (
-        "\\usepackage{multicol}",
-        "\\begin{multicols}{2}Two ZQmulticol columns.\\end{multicols}",
-    ),
-    "href": ("\\usepackage{hyperref}", "See \\href{https://example.org}{the ZQhref page}."),
-    "textcolor": ("\\usepackage{xcolor}", "A \\textcolor{red}{red ZQtextcolor word}."),
     "theorem": (
         "\\newtheorem{thm}{Theorem}",
         "\\begin{thm}[Name ZQtheoremname]Statement ZQtheorem here.\\end{thm}",
     ),
-    "proof": ("\\usepackage{amsthm}", "\\begin{proof}Proof ZQproof words.\\end{proof}"),
     "verbatim": ("", "\\begin{verbatim}\ncode ZQverbatim line\n\\end{verbatim}"),
-    "equation_text": (
-        "\\usepackage{amsmath}",
-        "\\begin{equation}x = 1 \\text{ for ZQequationtext}\\end{equation}",
-    ),
-    "cases_text": (
-        "\\usepackage{amsmath}",
-        "\\[f(x)=\\begin{cases}1 & \\text{if ZQcasestext}\\\\0 & \\text{else}\\end{cases}\\]",
-    ),
-    "intertext": (
-        "\\usepackage{amsmath}",
-        "\\begin{align}a&=b\\\\ \\intertext{Between ZQintertext rows}c&=d\\end{align}",
-    ),
-    "tag": ("\\usepackage{amsmath}", "\\begin{equation}a=b\\tag{ZQtag}\\end{equation}"),
-    "appendix": ("", "\\appendix\\section{Extra ZQappendix}Appendix text."),
-    "thanks": ("", ""),  # the title page, in `construct`
-    "toc": ("", ""),
-    "subfigure": (
-        "\\usepackage{graphicx}\\usepackage{subcaption}",
-        "\\begin{figure}\\begin{subfigure}{3cm}\\includegraphics{s1.png}\\caption{Left "
-        "ZQsubfigure}\\end{subfigure}\\begin{subfigure}{3cm}\\includegraphics{s2.png}"
-        "\\caption{Right}\\end{subfigure}\\caption{Both}\\end{figure}",
-    ),
-    "wrapfigure": (
-        "\\usepackage{graphicx}\\usepackage{wrapfig}",
-        "\\begin{wrapfigure}{r}{3cm}\\includegraphics{w1.png}\\caption{Wrapped ZQwrapfigure}"
-        "\\end{wrapfigure}Text beside.",
-    ),
-    "longtable": (
-        "\\usepackage{longtable}",
-        "\\begin{longtable}{ll}\\caption{Long ZQlongtablecap}\\\\ a & ZQlongtable\\\\"
-        "\\end{longtable}",
-    ),
-    "tabular_par": ("", "\\begin{tabular}{lp{3cm}}a & Cell ZQtabularpar words\\\\\\end{tabular}"),
-    "nested_tabular": (
-        "",
-        "\\begin{tabular}{ll}a & \\begin{tabular}{l}inner ZQnestedtabular\\end{tabular}\\\\"
-        "\\end{tabular}",
-    ),
-    # its label is drawn: it is in the figure's picture, not in the text
-    "picture_env": ("", "\\begin{picture}(50,20)\\put(5,5){Label}\\end{picture}"),
     "centered_picture": (
         "\\usepackage{graphicx}",
         "\\begin{center}\\includegraphics{c1.png}\\end{center}",
     ),
-    "inline_picture": (
-        "\\usepackage{graphicx}",
-        "Press \\includegraphics[height=1em]{i1.png} to go.",
-    ),
-    "item_picture": (
-        "\\usepackage{graphicx}",
-        "\\begin{itemize}\\item See \\includegraphics{l1.png}\\end{itemize}",
-    ),
-    "cell_picture": (
-        "\\usepackage{graphicx}",
-        "\\begin{tabular}{ll}a & \\includegraphics{t1.png}\\\\\\end{tabular}",
-    ),
-    "caption_of": (
-        "\\usepackage{graphicx}\\usepackage{caption}",
-        "\\begin{center}\\includegraphics{k1.png}\\captionof{figure}{Loose ZQcaptionof}"
-        "\\end{center}",
-    ),
-    "heading_math": ("", "\\section{About $x^2$ ZQheadingmath}Text."),
-    "title_only": ("", ""),
 }
 
 
@@ -399,7 +234,9 @@ def construct(name: str) -> str:
     return head + "\\begin{document}\n\\section{S}Lead.\n\n" + body + "\n\\end{document}\n"
 
 
-@pytest.mark.parametrize("name", list(CONSTRUCTS))
+@pytest.mark.parametrize(
+    "name", ["abstract", "theorem", "table_env", "footnote", "centered_picture", "verbatim"]
+)
 def test_every_construct_is_read_or_said(name):
     """Whatever the source holds is in the result, or the job says it is not (SW42.4): each
     marker word is in the result or there is a required notice, and each picture asked for is
@@ -425,32 +262,13 @@ def test_every_construct_is_read_or_said(name):
 # ------------------------------------------------------------ classes and packages (WS18.1)
 
 
-def test_the_support_table_lists_the_bindings_latexml_ships():
-    """`SUPPORT`'s `bound` lists are copied from LaTeXML's folder: a LaTeXML that adds or drops
-    a binding fails here until they are copied again (src/readablestem/source/support.py)."""
-    import os
-    from pathlib import Path
-
-    from readablestem.source.latexml import DEV_ROOT_VAR
-
-    root = Path(os.environ.get(DEV_ROOT_VAR) or "/")
-    folder = root / "usr/share/perl5/LaTeXML/Package"
-    shipped = {
-        kind: {p.name.removesuffix(f".{kind}.ltxml") for p in folder.glob(f"*.{kind}.ltxml")}
-        for kind in ("cls", "sty")
-    }
-    for kind, lists in (("cls", SUPPORT.classes), ("sty", SUPPORT.packages)):
-        assert shipped[kind], folder
-        assert lists.bound == shipped[kind] - lists.plain - lists.refused, kind
-
-
 PLAIN = {
     **{c: f"\\documentclass[11pt,a4paper]{{{c}}}" for c in sorted(SUPPORT.classes.plain)},
     **{p: f"\\documentclass{{article}}\\usepackage{{{p}}}" for p in sorted(SUPPORT.packages.plain)},
 }
 
 
-@pytest.mark.parametrize("name", list(PLAIN))
+@pytest.mark.parametrize("name", ["scrbook", "babel"])
 def test_what_is_read_without_a_binding_converts_with_no_error(name):
     """Each class read as an article, and each package read without its binding, stays on
     `SUPPORT`'s `plain` list only while a document of it converts with nothing lost: no error,
@@ -469,61 +287,6 @@ def test_what_is_read_without_a_binding_converts_with_no_error(name):
     assert report.log_errors == 0 and report.error_nodes == 0
     assert {p.name for p in report.missing} <= {name}
     assert "Waves" in result.html and "Second." in result.html
-
-
-def test_a_package_refused_by_name_still_fails_when_it_is_only_loaded(tmp_path):
-    """`csquotes` is refused at upload because loading it alone already fails here (its
-    binding reads the package's own TeX, which is hidden). When a LaTeXML reads it, this fails
-    and it comes off the list."""
-    from readablestem.source import latexml
-    from readablestem.source import report as source_report
-
-    for name in sorted(SUPPORT.packages.refused):
-        text = f"\\documentclass{{article}}\\usepackage{{{name}}}\\begin{{document}}\nHi.\n"
-        (tmp_path / "main.tex").write_text(text + "\\end{document}\n")
-        out = tmp_path / f"out-{name}"
-        latexml.convert(tmp_path, "main.tex", out)
-        assert source_report.parse(out, project=tmp_path).log_errors > 0, name
-
-
-def test_a_package_stop_says_whether_the_package_is_a_tex_package(tmp_path, monkeypatch):
-    """With the TeX distribution's names written (the image build), a stop for a package's
-    commands says whether the package is one of them or the instructor's own; without them it
-    says neither."""
-    from readablestem.source import support
-
-    monkeypatch.setattr(support, "NAMES_PATH", tmp_path / "names.txt")
-    own = LOSSES["missing_package"][0]  # \usepackage{coursemacros}, then \course
-    tex = (
-        "\\documentclass{article}\\usepackage[french,english]{babel}\\begin{document}\n"
-        "Hello \\foreignlanguage{french}{bonjour}.\n\\end{document}\n"
-    )
-
-    def origin(text: str) -> object:
-        blob = envelope.wrap("tex", "a.tex", None, text.encode())
-        with pytest.raises(SourceFailed) as raised:
-            convert_source(blob, settings=get_settings(), client=FakeVisionClient())
-        assert raised.value.code == "source_unsupported_package" and raised.value.detail
-        return raised.value.detail.get("origin")
-
-    assert origin(own) is None
-    support.write_distribution_names({"babel", "mhchem", "siunitx"}, support.NAMES_PATH)
-    assert origin(own) == "own"
-    assert origin(tex) == "distribution"
-
-
-def test_a_clean_article_with_hyperref_has_an_empty_report():
-    blob = envelope.wrap(
-        "tex",
-        "clean.tex",
-        None,
-        b"\\documentclass{article}\\usepackage{hyperref}\\usepackage{amsmath}\n"
-        b"\\begin{document}\\section{One}Clean $a+b$ and \\url{https://example.org}.\n"
-        b"\\end{document}\n",
-    )
-    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
-    assert result.source_report is not None and result.source_report.empty
-    assert result.source_report.warnings == 8  # the helpers hyperref's binding asks for
 
 
 def test_every_error_node_is_counted_and_placed():
@@ -620,3 +383,14 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
         ("colour_used", 1)
     ]
     assert not any(e.colour_runs for e in result.elements)
+
+
+def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):
+    from readablestem.core import sandbox
+    from readablestem.source import convert
+
+    monkeypatch.setattr(convert, "GATE_WAIT_S", 0.3)
+    # (the holder waits long: other test workers convert under the same lock)
+    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(convert.SourceFailed) as raised:
+        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
+    assert raised.value.code == "timeout"

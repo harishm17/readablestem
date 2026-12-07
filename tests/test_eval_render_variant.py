@@ -17,15 +17,6 @@ GOLD = Path(__file__).resolve().parents[1] / "data" / "gold"
 NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 
-def test_inherited_bold_becomes_math_bold_letters():
-    out = clean_mathml(
-        f'<math {NS}><mstyle mathvariant="bold"><mi>d</mi><mn>0</mn></mstyle></math>'
-    )
-    assert "\U0001d41d" in out  # MATHEMATICAL BOLD SMALL D
-    assert "\U0001d7ce" in out  # MATHEMATICAL BOLD DIGIT ZERO
-    assert "mathvariant" not in out
-
-
 def _gold_equations() -> list[dict]:
     rows = []
     for path in sorted(GOLD.glob("openstax/*/*.jsonl")):

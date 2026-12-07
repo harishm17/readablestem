@@ -110,6 +110,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "number of parts, often because an argument is missing.",
     ("mathml.structure", "empty_argument"): "A fraction, root or script has nothing in it, "
     "often because a part of the equation was left out.",
+    ("mathml.structure", "empty_token"): "A symbol in the equation is empty, often because a "
+    "name or a character was lost in conversion.",
+    ("mathml.structure", "lost_row"): "A matrix, system or aligned block has fewer rows than "
+    "the LaTeX wrote, so a row was lost in conversion.",
     ("mathml.converted", "unconverted_command"): "Part of the LaTeX was copied through as text "
     "instead of becoming math, often because of an unsupported command.",
     # Equations (pipeline.equation_step)

@@ -2853,8 +2853,6 @@ forced colors, an image retried; `browser` marker), and for the list view `tests
 `tests/test_web_review_bulk.py` (order, landing, no unconditional bulk accept),
 `tests/test_web_review_bulk_accept.py` (accept many at once: state filtering, CSRF, ownership,
 stale page, Undo as one step; the decision filter; "Report this item"; "Leave this page out"),
-`tests/test_web_scale_pages.py` (guides list, sitemap canonicals, landing numbers, "Upload a
-revised version", the finish notice's markup, link targets) and
 `tests/test_web_scale_browser.py` (the new controls from the keyboard, axe at 1280 and 320 px,
 forced colors, reduced motion, target sizes, the finish notice; `browser` marker),
 `tests/test_web_review_messages.py` (every code has a sentence),
@@ -2993,7 +2991,7 @@ image itself without script).
   `ReviewEdit.after["page_witness_choice"]` ("Edited: chose the other reading of this equation") only when
   the form says so and the LaTeX is one the card offered (`review.offered_latex`). A formula only the page witness
   read (`witness_added`) has no other reading, so it shows its check's sentence and nothing more. Tests:
-  `tests/test_web_review_other_reading.py`, `tests/test_web_review_other_reading_browser.py`.
+  `tests/test_web_review_other_reading.py`.
   Items read from an image of a page (`IMAGE_PAGE_REASON`) are never part of a bulk accept
   ("Accept all equations ...", "Accept all clean tables"): `bulk_accept.is_bulk_candidate` and
   `review.is_clean_table` leave them out whatever their checks say (ADR 0007, point 12). Tests: `tests/test_web_review_chips.py`,
@@ -3320,7 +3318,7 @@ frame, or for an equation in a line of text in the page margin on the same line 
 px high and the lines 12 pt apart, so numbers that would cover each other move along their line
 to a free place (`marks._space_tags`: in a margin one of the places one number wide that fit in
 it, nearest first; beside a frame further left; where none fits they stay), at the sizes of the
-smallest page, whatever is decided; `marks.overlapping_tags` reports the ones still covering.
+smallest page, whatever is decided.
 Under the page image the same marks are a text list in reading order (`PageView.listed`), each
 a link to the item its frame opens, with its number, kind and first words. The marks keep their own colors in forced-colors mode
 (`forced-color-adjust: none` on the page frame): the page image stays white whatever the
@@ -3810,7 +3808,7 @@ works on the whole document, not on the view (below).
    not hold up the document), the section's lead counts them apart from the small notes,
    and their card says "Optional item (worth a look; it does not hold up the document)"
    instead of "nothing to do unless you disagree" (`core.triage.second_check_note`;
-   tests in `tests/test_web_second_check_review.py`).
+   `tests/test_web_second_check_browser.py` checks the lead).
 3. **Your decisions** and **Accepted automatically**: everything else, folded, what the
    reviewer decided apart from what was accepted for them (UX review MF14). Each folded
    summary line names its item: "Heading 2 “Displacement Problems”, page 1: Accepted
@@ -4441,7 +4439,7 @@ test fails when a table with a user id is added without it.
 | `uv run pytest -m browser tests/test_web_browser.py` | Chromium: axe-core on every page, CSP, htmx polling, no-JS flow |
 | `uv run pytest -m browser tests/test_web_auth_browser.py` | Chromium: the sign-in pages with Microsoft set up (axe, 320 px reflow) and the whole Microsoft round trip under the real CSP |
 | `uv run pytest -m browser tests/test_web_open_signup_browser.py` | Chromium, open sign-up: the account, delete-confirmation, blocked, sign-ups-full, sign-in, privacy, terms and limits pages and the admin page with blocked accounts pass axe (WCAG 2.2 AA and best practice), reflow at 320 px, and deleting an account works without JavaScript |
-| `uv run pytest tests/test_web_review_bulk_accept.py tests/test_web_scale_pages.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out, guides list, sitemap canonicals, landing numbers, revised-version links, finish-notice markup, mark sizes |
+| `uv run pytest tests/test_web_review_bulk_accept.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out |
 | `uv run pytest -m browser tests/test_web_scale_browser.py` | Chromium: the new controls by keyboard, axe at 1280 and 320 px, forced colors and reduced motion, target sizes, the finish notice with a stubbed Notification |
 | `uv run pytest -m browser tests/test_web_review_split_browser.py` | Chromium: the review screen (axe at 1440 and 390 px, reflow, target size, no-JS completion, focus, shortcuts, forced colors) |
 | `uv run pytest -m browser tests/test_web_review_figures_browser.py` | Chromium: the figure card with a long description and a data table (axe at 1440 and 390 px, as shown, after a refused edit and with the table added; no sideways scrolling at 320 px, and every number in a six-column table on one line; "Add the data table" then "Remove the data table" without JavaScript) |

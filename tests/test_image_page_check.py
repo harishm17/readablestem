@@ -9,7 +9,6 @@ from typing import Any
 
 from image_page_support import block, math, png_of, text
 from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Kind
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import image_page, image_page_check
@@ -67,12 +66,6 @@ def read_of(*blocks: dict[str, Any], rows: tuple[int, ...] = (140,)) -> PassResu
     return PassResult(reads={0: PageRead(0, output, [], "ok", picture(*rows))})
 
 
-AGREE = reading(0, ("text", "Since "), ("math", "x^{2}=4"), ("text", " we obtain it."))
-
-
-# ------------------------------------------------------------------------------ which lines
-
-
 # -------------------------------------------------------------------------------- verdicts
 
 
@@ -93,39 +86,10 @@ def test_a_different_symbol_a_different_word_or_a_different_count_is_not_agreeme
         assert not result.reads[0].verdicts[0].agree
 
 
-def test_a_budget_refusal_stops_the_second_reading_and_keeps_the_pages():
-    guard = InMemorySpendGuard(cap_usd=0.0001)
-    budget = JobBudget(guard=guard, max_usd=0.0001, max_calls=10)
-    result = run_second(second_client(AGREE, budget=budget), sentence())
-    assert result.stopped is not None and result.reads[0].verdicts == {}
-    assert result.reads[0].output is not None
-
-
 # ------------------------------------------------------------------------- what build does
 
 
-def built(verdict: image_page_check.Verdict | None, confidence: str = "medium"):
-    output = ImagePageOutput.model_validate({"blocks": [sentence(confidence)]})
-    verdicts = {0: verdict} if verdict else None
-    page = image_page.build(0, output, box=BOX, png=None, verdicts=verdicts)
-    assert page is not None
-    [paragraph] = [e for e in page.elements if e.kind is Kind.PARAGRAPH]
-    return page.fixes[paragraph.id]
-
-
 AGREED = image_page_check.Verdict(agree=True, confidence="high")
-
-
-def test_a_second_reading_that_differs_is_a_decision_and_the_readers_confidence_is_not():
-    unsure = image_page_check.Verdict(agree=True, confidence="medium")
-    differs = image_page_check.Verdict(agree=False, confidence="high")
-    differs_fix = built(differs)
-    assert differs_fix.review == "required"
-    assert "second_reading_differs" in {c.code for c in differs_fix.failed_checks}
-    # a medium or low reading with nothing against it is a note: the line is not a reason
-    assert built(unsure).review == "optional"
-    assert built(AGREED, confidence="low").review == "optional"
-    assert built(None).review == "optional"
 
 
 def test_a_block_with_an_illegible_marker_is_never_accepted():

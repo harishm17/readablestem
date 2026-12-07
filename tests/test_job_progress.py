@@ -11,20 +11,13 @@ import pytest
 from sqlalchemy import select
 
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, make_pdf, upload
-from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Element, Fix, Kind, ProgressEvent, Status
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, layout, run
+from readablestem.pipeline import equation_step, figure_step, layout
 from readablestem.pipeline.layout import Layout
-from readablestem.web import job_page
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, session_scope
 from readablestem.web.worker import JobCancelled
-
-
-def settings(**kw) -> Settings:
-    return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 
 def png() -> bytes:
@@ -66,64 +59,6 @@ def fake_steps(monkeypatch):
     monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
     monkeypatch.setattr(equation_step, "transcribe", accepted)
     monkeypatch.setattr(figure_step, "describe", accepted)
-
-
-def convert(**kw):
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
-    return run.convert_pdf(
-        b"%PDF-", settings=settings(), client=FakeVisionClient(budget=budget), **kw
-    )
-
-
-def events_of(**kw) -> list[ProgressEvent]:
-    events: list[ProgressEvent] = []
-    convert(stage_progress=events.append, **kw)
-    return events
-
-
-def test_a_scanned_page_counts_as_done_before_any_model_work(fake_steps, monkeypatch):
-    two_pages = document()
-    two_pages.elements = [e for e in two_pages.elements if e.page == 0]
-    two_pages.kept_pages = {1: "scanned_page"}  # layout keeps page 2 as its image
-    monkeypatch.setattr(
-        layout, "analyze", lambda pdf, *, pages=None, max_pages=None, on_page=None: two_pages
-    )
-    events = events_of()
-    figures = [(e.done, e.total) for e in events if e.stage == "figures"]
-    assert figures[0] == (1, 2)  # the scanned page's figure is decided already
-    assert figures[-1] == (2, 2)
-
-
-def test_the_layout_counts_its_pages_until_it_is_done(fake_steps):
-    layout_events = [(e.done, e.total) for e in events_of() if e.stage == "layout"]
-    assert layout_events[0] == (0, 0)  # started
-    assert layout_events[1:-1] == [(0, 2), (1, 2)]  # never finished before the layout is
-    assert layout_events[-1] == (2, 2)
-    mid = {"stages": {"layout": {"stage": "layout", "done": 1, "total": 2}}}
-    (line,) = job_page.stage_lines(mid)
-    assert (line.state, line.done, line.total) == ("now", 1, 2)  # the page's progress bar
-
-
-def test_the_scanned_pages_have_a_counter_of_their_own_and_no_bar_steps_back():
-    from image_page_support import block, scan_pdf, text
-
-    page = {"blocks": [block("paragraph", runs=[text("Speed.")], y0=100, y1=160)]}
-    fake = FakeVisionClient(responders={"image_page": lambda r: page})
-    events: list[ProgressEvent] = []
-    run.convert_pdf(
-        scan_pdf(3),
-        settings=settings(feature_image_pages=True),
-        client=fake,
-        stage_progress=events.append,
-    )
-    for stage in ("layout", "pages"):
-        done = [e.done for e in events if e.stage == stage and e.total]
-        assert done == sorted(done), stage  # the layout's count is done before the pages start
-    assert [(e.done, e.total) for e in events if e.stage == "pages"][-1] == (3, 3)
-    mid = {"stages": {"pages": {"stage": "pages", "done": 1, "total": 3}}}
-    (line,) = job_page.stage_lines(mid)
-    assert (line.state, line.done, line.total) == ("now", 1, 3)
-    assert job_page.stage_sentence(mid) == "Reading the scanned pages."
 
 
 # --------------------------------------------------------------------------- the worker

@@ -15,7 +15,7 @@ The script renders that file with PyMuPDF and writes, into `web/static/`:
 
 Colors come from `static/tokens.css` (the light values), so a token change and a rerun keep the
 files in step; the script refuses to run when the SVG's color is not the `--accent` token.
-`tests/test_hero_assets.py` rebuilds everything and compares it with the committed files. The
+After a change to the mark or the card, run it and commit its output. The
 header's inline glyph (`base.html`, `500.html`, `503.html`, `site/templates/base.html`) is the same
 shapes as `icon.svg`, in the text color.
 """

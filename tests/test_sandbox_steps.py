@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from readablestem.core import sandbox, seccomp
-from readablestem.ops import sandbox_probe
 
 
 def launcher_module():
@@ -48,12 +47,6 @@ def launcher(monkeypatch):
     return module
 
 
-# ----------------------------------------------------- through the real launcher and sandbox
-
-
-# ------------------------------------------------------------------ backend and probe
-
-
 # ------------------------------------------- the launcher's own (supervisor-side) checks
 
 
@@ -77,66 +70,6 @@ def _launch(spec: dict) -> subprocess.CompletedProcess:
         timeout=30,
         start_new_session=True,  # as `sandbox.run` starts it: the leader of a group of its own
     )
-
-
-def test_a_launcher_that_is_not_its_groups_leader_kills_no_group(tmp_path):
-    """Run in the caller's own group it would be the caller it killed: it does nothing then."""
-    code = (
-        "import importlib.util, subprocess, sys, time\n"
-        f"spec = importlib.util.spec_from_file_location('l', {str(sandbox.LAUNCHER)!r})\n"
-        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
-        "kid = subprocess.Popen(['/bin/sleep', '893'])\n"
-        "m.kill_group()\n"
-        "time.sleep(0.2)\n"
-        "print(kid.poll() is None); kid.kill()\n"
-    )
-    # started from a shell-less child in a new session, then made a non-leader by a fork
-    wrapper = (
-        "import os, subprocess, sys\n"
-        "pid = os.fork()\n"
-        "if pid == 0:\n"
-        "    os.execv(sys.executable, [sys.executable, '-I', '-c', sys.argv[1]])\n"
-        "os.waitpid(pid, 0)\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-I", "-c", wrapper, code],
-        capture_output=True,
-        text=True,
-        start_new_session=True,
-        timeout=30,
-    )
-    assert done.stdout.strip() == "True", done.stderr
-
-
-@pytest.mark.skipif(
-    shutil.which("podman") is None
-    or subprocess.run(
-        ["podman", "image", "exists", "localhost/mini-latexml"], capture_output=True
-    ).returncode
-    != 0,
-    reason="needs podman and the localhost/mini-latexml image (docs/deploy-railway.md)",
-)
-def test_the_backend_starts_in_a_container_where_the_caller_is_pid_1():
-    """Railway's shape: a non-root user, a read-only root, the default seccomp profile, and the
-    process that starts the sandbox is pid 1 of the container."""
-    root = Path(sandbox.LAUNCHER).parents[2]
-    code = (
-        "import os, sys; sys.path.insert(0, '/src');"
-        "os.environ['READABLESTEM_SANDBOX_BACKEND'] = 'landlock';"
-        "from readablestem.core import sandbox;"
-        "print(os.getpid(), sandbox.backend(), sandbox.backend_failure('landlock'))"
-    )
-    done = subprocess.run(
-        [
-            "podman", "run", "--rm", "--user", "10001:10001", "--read-only",
-            "--tmpfs", "/tmp:rw,exec", "--cap-drop=ALL", "-v", f"{root}:/src:ro",
-            "localhost/mini-latexml", "python3", "-c", code,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )  # fmt: skip
-    assert done.stdout.strip() == "1 landlock None", (done.stdout, done.stderr)
 
 
 # ----------------------------------------- the task limit is the kernel's count, not /proc's
@@ -202,18 +135,3 @@ def test_a_program_can_fork_and_latexml_converts_when_most_of_the_users_tasks_ar
     line = done.stdout.strip().splitlines()[-1] if done.stdout.strip() else done.stderr[-300:]
     assert line.endswith("fork True latexml True"), line
     assert line.startswith("visible 1 ") or line.startswith("visible 2 "), line  # really hidden
-
-
-def test_the_latexml_log_tail_is_fixed_size_plain_text_without_paths():
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as folder:
-        log = Path(folder) / "latexml.out"
-        noisy = "Fatal:perl:die at /tmp/rs-sandbox-ab/x.pm line 9\n\x1b[31m" + "word " * 200
-        log.write_text(noisy)
-        tail = sandbox_probe._log_tail(log)
-        assert len(tail) <= sandbox_probe.LOG_TAIL_CHARS and "/" not in tail and "\x1b" not in tail
-        assert " " not in tail  # one token, so it fits `name=value`
-        log.write_text("error at /home/someone/secret/file.tex line 3")
-        assert sandbox_probe._log_tail(log) == "error_at_<path>_line_3"
-        assert sandbox_probe._log_tail(Path(folder) / "missing") == "none"

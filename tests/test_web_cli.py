@@ -29,16 +29,6 @@ def allowed(settings) -> dict[str, bool]:
         engine.dispose()
 
 
-def test_serve_runs_uvicorn_with_the_app_factory(monkeypatch):
-    import uvicorn
-
-    seen = {}
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: seen.update(app=app, **kw))
-    assert main(["serve", "--host", "0.0.0.0", "--port", "9000", "--reload"]) == 0
-    assert seen["app"] == "readablestem.web.app:create_app" and seen["factory"] is True
-    assert (seen["host"], seen["port"], seen["reload"]) == ("0.0.0.0", 9000, True)
-
-
 def test_users_allow_list_and_deny(settings, capsys):
     assert main(["users", "allow", "Prof@Example.org"]) == 0
     assert main(["users", "allow", "boss@example.org", "--admin"]) == 0

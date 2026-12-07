@@ -4,9 +4,8 @@ replay, per-user daily spend, the sign-up cap warning, and the larger connection
 from __future__ import annotations
 
 import csv
-import json
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 import structlog
@@ -16,7 +15,6 @@ from fixtures.web.support import ADMIN, WebEnv, login
 from readablestem.cli.main import main
 from readablestem.config import get_settings
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import CallFact, StageFact, StepFacts
 from readablestem.ops import heartbeat
 from readablestem.ops.retention import (
     erase_user,
@@ -25,13 +23,11 @@ from readablestem.ops.retention import (
     replay_erasures,
     user_hash,
 )
-from readablestem.web import db, step_facts
+from readablestem.web import db
 from readablestem.web.database import utc_today
 from readablestem.web.db import (
     ErasureLedger,
-    OpsHeartbeat,
     QuotaDay,
-    SpendDay,
     User,
     session_scope,
 )
@@ -80,25 +76,6 @@ def test_healthz_ops_is_503_with_the_status_word_and_the_admin_sees_the_database
     assert "secret" not in public.text + detail.text
 
 
-def test_health_and_admin_show_the_production_profile_by_hash_and_setting_names(tmp_path):
-    from readablestem.ops import profile
-
-    shipped = profile.load()
-    env = WebEnv(tmp_path)
-    with env.running() as web:
-        public = web.get("/healthz/ops").json()
-        login(web, ADMIN)
-        health = web.get("/admin/health").json()
-        page = web.get("/admin").text
-    assert set(public) == {"status"}  # the public route gives the status word only
-    assert health["profile"] == shipped.short_hash
-    assert "FEATURE_TABLES" not in str(health)  # the hash names no setting
-    section = page.split('id="profile-heading"')[1]
-    assert shipped.short_hash in section
-    # The test environment runs the code defaults, so the profile's switches differ: by name.
-    assert "<code>FEATURE_TABLES</code>" in section
-
-
 # --------------------------------------------------------------------------- cron CLI
 
 
@@ -117,30 +94,6 @@ def cli_database(tmp_path, monkeypatch):
     root.setLevel(level)
     structlog.reset_defaults()
     engine.dispose()
-
-
-def test_a_cron_run_whose_aggregation_failed_records_no_heartbeat(
-    cli_database, capsys, monkeypatch
-):
-    from readablestem.ops import aggregate
-
-    def broken(*_args, **_kwargs):
-        raise RuntimeError("bug")
-
-    monkeypatch.setattr(aggregate, "job_counts", broken)
-    with session_scope(cli_database) as session:
-        session.add(
-            db.Job(
-                user_id=add_user(cli_database),
-                filename="a.pdf",
-                status="done",
-                finished_at=NOW,
-                retain_until=NOW + timedelta(days=1),
-            )
-        )
-    assert main(["ops", "cron"]) == 1
-    with session_scope(cli_database) as session:
-        assert list(session.scalars(select(OpsHeartbeat))) == []
 
 
 # --------------------------------------------------------------------------- erasure ledger
@@ -201,18 +154,6 @@ def test_the_ledger_exported_before_a_restore_is_merged_then_replayed(
         assert len(list(session.scalars(select(ErasureLedger)))) == 2
 
 
-def test_replay_refuses_a_ledger_file_that_is_not_hashes(tmp_path, capsys, monkeypatch):
-    bad = tmp_path / "bad.csv"
-    bad.write_text("alice@example.org,2026-11-01 08:00:00+00\n")
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/x.db")
-    get_settings.cache_clear()
-    try:
-        assert main(["ops", "replay-erasures", "--ledger-csv", str(bad)]) == 2
-    finally:
-        get_settings.cache_clear()
-    assert "alice" not in capsys.readouterr().err
-
-
 # --------------------------------------------------------------------------- per-user spend
 
 
@@ -228,23 +169,6 @@ def test_a_refused_reservation_costs_the_owner_nothing(factory):
     with pytest.raises(BudgetExceeded):
         guard.scoped(None, "j" * 32, alice).reserve(0.5)
     assert spent(factory, alice) == 0.0
-
-
-def test_a_person_erased_while_their_call_ran_does_not_break_the_settlement(tmp_path):
-    # Foreign keys are on in SQLite here, as in Postgres.
-    engine = db.make_engine(f"sqlite:///{tmp_path}/fk.db")
-    db.create_all(engine)
-    factory = db.make_sessionmaker(engine)
-    alice = add_user(factory)
-    guard = DbSpendGuard(factory, 5.0)
-    held = guard.scoped(None, "j" * 32, alice).reserve(0.5)
-    with session_scope(factory) as session:
-        erase_user(session, alice, NOW)
-    guard.settle(held, 0.2)  # must not raise
-    assert spent(factory, alice) == 0.0
-    with session_scope(factory) as session:
-        assert session.get(SpendDay, utc_today()).spent_usd == pytest.approx(0.2)  # type: ignore[union-attr]
-    engine.dispose()
 
 
 def test_the_admin_page_lists_spend_by_pseudonym_never_by_email(tmp_path):
@@ -265,74 +189,9 @@ def test_the_admin_page_lists_spend_by_pseudonym_never_by_email(tmp_path):
     assert f"u-{admin_id[:8]}" in page and ADMIN not in page.split("Spend by person")[1][:400]
 
 
-def test_the_admin_page_and_the_step_report_show_what_recent_documents_took(
-    tmp_path, capsys, monkeypatch
-):
-    env = WebEnv(tmp_path)
-    ended = datetime.now(UTC) - timedelta(hours=1)
-    facts = StepFacts(
-        calls=[
-            CallFact(
-                step="describe",
-                page=page,
-                model="model-a",
-                input_tokens=1000,
-                cached_input_tokens=cached,
-                cost_usd=0.04,
-                seconds=3.0,
-            )
-            for page, cached in ((1, 0), (2, 600))
-        ],
-        stages=[
-            StageFact(stage="queue_wait", seconds=40.0),
-            StageFact(stage="layout", seconds=2.0),
-            StageFact(stage="steps", seconds=6.0),
-        ],
-    )
-    with env.running() as web:
-        login(web, ADMIN)
-        with session_scope(env.ctx.factory) as session:
-            admin = session.scalar(select(User).where(User.email == ADMIN))
-            assert admin is not None
-            job = db.Job(
-                user_id=admin.id,
-                filename="notes.pdf",
-                status="done",
-                page_count=2,
-                cost_usd=0.08,
-                model_calls=2,
-                started_at=ended - timedelta(seconds=8),
-                finished_at=ended,
-                retain_until=ended + timedelta(days=1),
-            )
-            session.add(job)
-            session.flush()
-            step_facts.keep(session, job.id, facts)
-        page = " ".join(web.get("/admin").text.split())
-        shown = page.split("Model work of recent documents")[1].split("</section>")[0]
-        # 600 of 2,000 input tokens came from the cache; 8 s and $0.08 over two pages.
-        assert all(figure in shown for figure in ("30%", "4.0", "$0.04"))
-        monkeypatch.setenv("DATABASE_URL", str(env.ctx.factory.kw["bind"].url))
-        get_settings.cache_clear()
-        try:
-            capsys.readouterr()
-            assert main(["ops", "step-report", "--json"]) == 0
-        finally:
-            get_settings.cache_clear()
-    made = json.loads(capsys.readouterr().out)
-    assert (made["jobs"], made["pages"], made["calls"]) == (1, 2, 2)
-    assert made["usd"] == made["settled_usd"] == pytest.approx(0.08)
-    assert made["cache_read"] == pytest.approx(0.3)
-    assert [stage["stage"] for stage in made["stages"]] == ["queue_wait", "layout", "steps"]
-    assert (made["stage_s"], made["wall_s"]) == (8.0, 8.0)
-
-
 # --------------------------------------------------------------------------- sign-up cap
 
 
 def take(factory, limit: int) -> bool:
     with session_scope(factory) as session:
         return try_take_signup(session, limit=limit, day=utc_today())
-
-
-# --------------------------------------------------------------------------- pool

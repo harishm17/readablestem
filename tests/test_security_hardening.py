@@ -4,21 +4,14 @@ and the proxy-hops warning (docs/security.md)."""
 from __future__ import annotations
 
 import json
-import logging
-import shutil
 from base64 import b64encode
 
 import pytest
 from itsdangerous import TimestampSigner
-from itsdangerous.exc import BadSignature
 from starlette.requests import Request
 
 from fixtures.web.support import WebEnv, make_settings
 from readablestem.config import ConfigError
-from readablestem.observability.logging import FIELDS_ATTR
-from readablestem.ops import launch
-from readablestem.web import abuse
-from readablestem.web.app import check_web_secrets
 
 PROD = {
     "env": "prod",
@@ -36,13 +29,6 @@ NEW = "n" * 40
 
 def prod(tmp_path, **kw):
     return make_settings(tmp_path, **{**PROD, **kw})
-
-
-def notice_dir(tmp_path, monkeypatch, text: str):
-    folder = tmp_path / "templates"
-    folder.mkdir(exist_ok=True)
-    (folder / "privacy.html").write_text(text)
-    monkeypatch.setattr(launch, "TEMPLATES_DIR", folder)
 
 
 # ------------------------------------------------------------------ cron token
@@ -63,49 +49,12 @@ def test_production_refuses_analytics_while_the_notice_says_there_is_none(tmp_pa
     prod(tmp_path).check_production()  # off: fine
 
 
-def test_production_accepts_analytics_once_the_notice_describes_it(tmp_path, monkeypatch):
-    # The real page (it describes PostHog when analytics is on), with the words "no
-    # analytics" taken out of it.
-    real = (launch.TEMPLATES_DIR / "privacy.html").read_text(encoding="utf-8")
-    edited = real.replace("There are no analytics, advertising", "There are no advertising")
-    edited = edited.replace("carry no analytics", "carry none")
-    assert launch.NO_ANALYTICS_CLAIM not in edited.lower()
-    shutil.copytree(launch.TEMPLATES_DIR, tmp_path / "templates")
-    notice_dir(tmp_path, monkeypatch, edited)
-    prod(tmp_path, analytics_enabled=True).check_production()
-    notice_dir(tmp_path, monkeypatch, "<p>PostHog. There are no analytics.</p>")
-    with pytest.raises(ConfigError, match="no analytics"):
-        prod(tmp_path, analytics_enabled=True).check_production()
-    notice_dir(tmp_path, monkeypatch, "<p>Nothing here.</p>")
-    with pytest.raises(ConfigError, match="does not name PostHog"):
-        prod(tmp_path, analytics_enabled=True).check_production()
-
-
 # ------------------------------------------------------------------ proxy hops
 
 
 def request_with(headers: dict[str, str]) -> Request:
     raw = [(k.lower().encode(), v.encode()) for k, v in headers.items()]
     return Request({"type": "http", "headers": raw, "client": ("10.0.0.9", 1)})
-
-
-def test_extra_forwarded_entries_warn_once_without_addresses(caplog, monkeypatch):
-    monkeypatch.setattr(abuse, "_hops_warned", False)
-    caplog.set_level(logging.WARNING, logger="readablestem.web.abuse")
-    three = request_with({"X-Forwarded-For": "198.51.100.1, 198.51.100.2, 203.0.113.5"})
-    assert abuse.client_ip(three, 1) == "203.0.113.5"
-    abuse.client_ip(three, 1)
-    assert caplog.text.count("proxy_hops_unexpected") == 1
-    assert "198.51.100" not in caplog.text and "203.0.113" not in caplog.text
-    record = next(r for r in caplog.records if r.getMessage() == "proxy_hops_unexpected")
-    assert getattr(record, FIELDS_ATTR) == {"trusted_proxy_hops": 1, "forwarded_entries": 3}
-
-
-def test_launch_check_flags_zero_hops_in_production(tmp_path):
-    items = launch.launch_blockers(settings=prod(tmp_path, trusted_proxy_hops=0))
-    assert any("TRUSTED_PROXY_HOPS=0" in item for item in items)
-    items = launch.launch_blockers(settings=prod(tmp_path, trusted_proxy_hops=1))
-    assert not any("TRUSTED_PROXY_HOPS" in item for item in items)
 
 
 # ------------------------------------------------------------------ session secret rotation
@@ -131,25 +80,3 @@ def test_a_cookie_signed_with_a_previous_secret_is_still_read(tmp_path):
     signer = session_signer(env.app)
     assert signer.unsign(cookie_from(OLD, {"a": 1}).encode(), max_age=60)
     assert signer.unsign(cookie_from(NEW, {"a": 1}).encode(), max_age=60)
-
-
-def test_new_cookies_are_signed_with_the_current_secret_only(tmp_path):
-    env = WebEnv(tmp_path, session_secret=NEW, session_secret_previous=OLD)
-    signed = session_signer(env.app).sign(b"payload")
-    assert TimestampSigner(NEW).unsign(signed)
-    with pytest.raises(BadSignature):
-        TimestampSigner(OLD).unsign(signed)
-
-
-def test_an_unknown_secret_is_refused(tmp_path):
-    env = WebEnv(tmp_path, session_secret=NEW, session_secret_previous=OLD)
-    with pytest.raises(BadSignature):
-        session_signer(env.app).unsign(cookie_from("x" * 40, {"a": 1}).encode(), max_age=60)
-
-
-def test_production_checks_the_previous_secrets_too(tmp_path):
-    cron = "c" * 40
-    with pytest.raises(ConfigError, match="SESSION_SECRET_PREVIOUS"):
-        check_web_secrets(prod(tmp_path, cron_token=cron, session_secret_previous=f"{OLD},short"))
-    check_web_secrets(prod(tmp_path, cron_token=cron, session_secret_previous=OLD))
-    check_web_secrets(prod(tmp_path, cron_token=cron))

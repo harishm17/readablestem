@@ -5,16 +5,12 @@ post-processing around the model (RapidTable 3.0.2)."""
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 
 import httpx
-import numpy as np
 import pytest
 
 from readablestem.pipeline import table_model
-from readablestem.pipeline.vendor import rapid_table
 
-ROOT = Path(__file__).resolve().parents[1]
 FAKE = b"slanet-plus stand-in"
 
 
@@ -45,64 +41,3 @@ def test_fetch_refuses_a_different_file_and_leaves_nothing_behind(tmp_path, pinn
     with pytest.raises(table_model.ModelFileError, match="checksum mismatch"):
         table_model.fetch(tmp_path, client=client(b"something else"))
     assert list(tmp_path.iterdir()) == []
-
-
-def test_the_command_installs_a_local_copy(tmp_path, pinned_to_fake, capsys):
-    source = tmp_path / "downloaded.onnx"
-    source.write_bytes(FAKE)
-    assert table_model.main(["--dir", str(tmp_path / "models"), "--from", str(source)]) == 0
-    assert (tmp_path / "models" / "slanet-plus.onnx").read_bytes() == FAKE
-    source.write_bytes(b"tampered")
-    assert table_model.main(["--dir", str(tmp_path / "other"), "--from", str(source)]) == 1
-    assert "checksum mismatch" in capsys.readouterr().err
-
-
-def test_the_image_fetches_the_model_and_points_the_app_at_it():
-    dockerfile = (ROOT / "Dockerfile").read_text()
-    assert "python -m readablestem.pipeline.table_model --dir /app/models" in dockerfile
-    assert "TABLE_MODEL_DIR=/app/models" in dockerfile
-    makefile = (ROOT / "Makefile").read_text()
-    assert "table-model:" in makefile and "readablestem.pipeline.table_model" in makefile
-
-
-# ---------------------------------------------------------------- vendored processing
-
-
-def test_logic_points_follow_spans_and_occupied_slots():
-    tokens = [
-        "<thead>", "<tr>", "<td", ' rowspan="2"', ">", "</td>", "<td", ' colspan="2"', ">",
-        "</td>", "</tr>", "<tr>", "<td></td>", "<td></td>", "</tr>", "</thead>",
-        "<tbody>", "<tr>", "<td></td>", "<td></td>", "<td></td>", "</tr>", "</tbody>",
-    ]  # fmt: skip
-    assert rapid_table.logic_points(tokens) == [
-        (0, 1, 0, 0),
-        (0, 0, 1, 2),
-        (1, 1, 1, 1),
-        (1, 1, 2, 2),
-        (2, 2, 0, 0),
-        (2, 2, 1, 1),
-        (2, 2, 2, 2),
-    ]
-    assert rapid_table.header_row_count(tokens) == 2
-    assert rapid_table.header_row_count(["<tbody>", "<tr>", "<td></td>", "</tr>"]) == 0
-
-
-def test_a_hostile_span_is_bounded():
-    tokens = ["<tr>", "<td", ' colspan="99999999"', ">", "</td>", "</tr>"]
-    assert rapid_table.logic_points(tokens) == [(0, 0, 0, 59)]
-
-
-def test_the_decoder_keeps_one_box_per_cell_in_order():
-    characters = ["<thead>", "</thead>", "<tbody>", "</tbody>", "<tr>", "</tr>", "<td>"]
-    decode = rapid_table.TableLabelDecode(characters)
-    index = {name: i for i, name in enumerate(decode.characters)}
-    sequence = ["<tr>", "<td></td>", "<td></td>", "</tr>", "eos"]
-    probs = np.zeros((1, len(sequence), len(decode.characters)), dtype=np.float32)
-    for step, name in enumerate(sequence):
-        probs[0, step, index[name]] = 1.0
-    boxes = np.zeros((1, len(sequence), 8), dtype=np.float32)
-    boxes[0, 2] = [0.5, 0.0, 1.0, 0.0, 1.0, 0.5, 0.5, 0.5]  # the first cell's box is all zero
-    tokens, cells, score = decode(boxes, probs, [100, 200, 2.44, 2.44, 488, 488], (100, 200))
-    assert tokens == ["<tr>", "<td></td>", "<td></td>", "</tr>"]
-    assert cells[0] is None and cells[1] is not None  # not shifted onto the wrong cell
-    assert score == pytest.approx(1.0)

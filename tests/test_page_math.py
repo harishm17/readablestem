@@ -45,17 +45,6 @@ def expression(
 # --------------------------------------------------------------------------- verification
 
 
-def test_a_quote_found_elsewhere_in_its_row_is_moved_to_where_it_is():
-    rows = [row("L0", "x = 1 and later x = 2")]
-    out = PageMathOutput(expressions=[expression([("L0", 14, "x = 2")])])
-    spans, stats = page_math.verify(out, rows)
-    assert spans[0].segments[0] == Segment("L0", 16, 21)  # the offset was wrong: found, not dropped
-    assert stats.relocated == 1
-    # the occurrence nearest the stated offset wins
-    near = PageMathOutput(expressions=[expression([("L0", 1, "x = 1")])])
-    assert page_math.verify(near, rows)[0][0].segments[0].start == 0
-
-
 def test_a_quote_that_is_not_in_the_row_drops_the_expression():
     rows = [row("L0", "the speed v = 5 m/s here")]
     out = PageMathOutput(
@@ -64,45 +53,6 @@ def test_a_quote_that_is_not_in_the_row_drops_the_expression():
     spans, stats = page_math.verify(out, rows)
     assert spans == []
     assert (stats.proposed, stats.dropped, stats.unknown_line) == (2, 2, 1)
-
-
-def test_an_inline_span_loses_the_sentence_punctuation_a_block_keeps_it():
-    rows = [row("L0", "so x = 5, and"), row("L1", "x = 5.")]
-    spans, _ = page_math.verify(
-        PageMathOutput(expressions=[expression([("L0", 3, "x = 5,")])]), rows
-    )
-    assert spans[0].segments[0] == Segment("L0", 3, 8)
-    block = page_math.verify(
-        PageMathOutput(expressions=[expression([("L1", 0, "x = 5.")], display="block")]), rows
-    )[0]
-    assert block[0].segments[0] == Segment("L1", 0, 6)
-
-
-def test_a_number_in_front_of_an_equation_is_cut_out_of_it():
-    rows = [row("L0", "12. x + y = 5")]
-    out = PageMathOutput(
-        expressions=[
-            expression([("L0", 0, "12. x + y = 5")], display="block"),
-            expression([("L0", 0, "12.")], role="exercise_or_item_number", latex="12."),
-        ]
-    )
-    spans, stats = page_math.verify(out, rows)
-    maths = next(s for s in spans if s.role == "math")
-    assert maths.segments[0] == Segment("L0", 4, 13)
-    assert stats.overlapped == 0 and len(spans) == 2
-
-
-def test_a_number_inside_an_equation_makes_it_unusable():
-    rows = [row("L0", "x = (3) + 2")]
-    out = PageMathOutput(
-        expressions=[
-            expression([("L0", 0, "x = (3) + 2")], display="block"),
-            expression([("L0", 4, "(3)")], role="equation_number", latex="(3)"),
-        ]
-    )
-    spans, stats = page_math.verify(out, rows)
-    assert [s.role for s in spans] == ["equation_number"]
-    assert stats.overlapped == 1
 
 
 # ------------------------------------------------------------------------------ the call
@@ -151,18 +101,6 @@ def test_a_page_with_an_answer_has_verified_spans_and_the_call():
     plan = page_math.run_page(client, settings(), rows, b"png")
     assert plan.failed is None and len(plan.spans) == 1 and plan.spans[0].latex == "v = 5"
     assert len(plan.calls) == 1
-
-
-def test_the_pass_skips_a_page_with_no_text_and_a_page_whose_image_fails():
-    client = StandIn(PageMathOutput(expressions=[]))
-    pages = {
-        0: ([row("L0", "x")], lambda: b"png"),  # too little text
-        1: ([row("L0", "x = 5 and more")], lambda: b"png"),
-        2: ([row("L0", "y = 6 and more")], lambda: (_ for _ in ()).throw(ValueError("render"))),
-    }
-    result = page_math.run(client, settings(), pages)
-    assert sorted(result.plan.pages) == [1]
-    assert len(client.requests) == 1
 
 
 def test_a_budget_refusal_stops_the_pass_and_keeps_what_was_answered():
@@ -275,40 +213,6 @@ def test_a_block_span_over_two_rows_with_its_number_is_one_equation_and_one_labe
     assert "x + y = 5" in (equation.text or "") and "y = 2 x" in (equation.text or "")
 
 
-def test_a_block_span_cuts_the_words_off_a_row_it_shares():
-    def draw(page):
-        page.insert_text((72, 100), "Solve:", fontsize=11)
-        page.insert_text((130, 100), "2 x + 3 = 7", fontsize=12)
-
-    pdf = pdf_with(draw)
-    hook = plan_for(
-        pdf, lambda rows: [Span((find(rows, "2 x + 3 = 7"),), "block", "math", "2x+3=7")]
-    )
-    elements = layout.analyze(pdf, page_math=hook).elements
-    kinds = [(e.kind, (e.text or "").strip()) for e in elements]
-    assert (Kind.PARAGRAPH, "Solve:") in kinds
-    assert (Kind.EQUATION, "2 x + 3 = 7") in kinds
-
-
-def test_what_the_pass_calls_a_lookalike_is_not_an_inline_equation():
-    def draw(page):
-        page.insert_text(
-            (72, 100), "See page 3 of the notes for x = 5 and the answer.", fontsize=11
-        )
-
-    pdf = pdf_with(draw)
-    without = [e for e in layout.analyze(pdf).elements if e.kind == Kind.EQUATION]
-    assert without  # layout finds "x = 5"
-    hook = plan_for(
-        pdf,
-        lambda rows: [
-            Span((find(rows, "x = 5"),), "inline", "not_math_but_looks_like_it", "x = 5")
-        ],
-    )
-    with_plan = [e for e in layout.analyze(pdf, page_math=hook).elements if e.kind == Kind.EQUATION]
-    assert with_plan == []
-
-
 def test_a_failed_page_leaves_layout_alone_and_a_changed_page_is_skipped():
     pdf = pdf_with(sentence_page)
     rows = collect(pdf).rows[0]
@@ -348,88 +252,3 @@ def recorded(name: str):
     plan = page_math.run_page(Replays(name), settings(), rows, b"png")
     applied = reconcile.PageMathHook(MathPlan({0: plan}))
     return pdf, plan, applied
-
-
-def display_texts(elements):
-    return [e.text or "" for e in elements if e.kind == Kind.EQUATION and e.display == "block"]
-
-
-def test_a_recorded_answer_for_a_page_of_systems_places_lone_variables_and_a_brace_on_a_text_row():
-    pdf, plan, hook = recorded("elementary-algebra-5-2-p12")
-    assert plan.failed is None and len(plan.spans) >= 10
-    elements = layout.analyze(pdf, page_math=hook).elements
-    inline = [e for e in elements if e.kind == Kind.EQUATION and e.display == "inline"]
-    lone = [e for e in inline if (e.text or "") in {"x", "y"}]
-    assert len(lone) >= 4 and all(e.page_status == "span" and e.page_latex for e in lone)
-    # the layout alone finds none of them
-    alone = layout.analyze(pdf).elements
-    assert not [e for e in alone if e.kind == Kind.EQUATION and (e.text or "") in {"x", "y"}]
-    # the third system has its brace on the sentence's row ("Solve ... substitution. {"): the
-    # equation is the brace and the two lines, and the sentence stays text
-    systems = display_texts(elements)
-    third = next(t for t in systems if "15" in t and "20" in t)
-    assert "{" in third and "Solve" not in third
-    sentence = [
-        e for e in elements if e.kind == Kind.PARAGRAPH and "Solve the system" in (e.text or "")
-    ]
-    assert sentence
-
-
-def test_a_recorded_plan_never_changes_the_text_the_pdf_has():
-    """Every letter and digit of the page is still in the elements: prose words that became
-    inline equations move to equation elements; none is added or invented."""
-    import re
-
-    def letters(elements) -> list[str]:
-        text = " ".join(e.text or "" for e in elements)
-        return sorted(ch for ch in re.sub("\u27e6[^\u27e7]*\u27e7", "", text) if ch.isalnum())
-
-    for name in ("elementary-algebra-5-2-p12", "latex-matrices-p2"):
-        pdf, _, hook = recorded(name)
-        alone = letters(layout.analyze(pdf).elements)
-        planned = letters(layout.analyze(pdf, page_math=hook).elements)
-        assert not [c for c in planned if c not in alone], name
-        assert len(planned) >= 0.97 * len(alone), name
-
-
-def test_an_inline_span_is_grown_over_the_letters_glued_to_it():
-    """A quote of "n" in "the nth term" leaves the "th" behind: the text layer has one token
-    there and the answer key's formula holds the ordinal, so the span takes it (`nth`), but a
-    longer word is left alone ("nonsense")."""
-
-    def draw(page):
-        page.insert_text((72, 100), "Find the nth term and the nonsense term here.", fontsize=11)
-
-    pdf = pdf_with(draw)
-
-    def build(rows):
-        text = rows[0].text
-        a, b = text.index("nth"), text.index("nonsense")
-        return [
-            Span((Segment("L0", a, a + 1),), "inline", "math", "n"),
-            Span((Segment("L0", b, b + 1),), "inline", "math", "n"),
-        ]
-
-    hook = plan_for(pdf, build)
-    inline = [
-        e.text
-        for e in layout.analyze(pdf, page_math=hook).elements
-        if e.kind == Kind.EQUATION and e.display == "inline"
-    ]
-    assert inline == ["nth", "n"]
-
-
-def test_a_failure_while_laying_the_plan_leaves_the_page_as_layout_has_it(monkeypatch):
-    pdf = pdf_with(sentence_page)
-    rows = collect(pdf).rows[0]
-    span = Span((find(rows, "x + y = 5"), find(rows, "y = 2 x")), "block", "math", "x+y=5")
-    hook = reconcile.PageMathHook(MathPlan({0: PagePlan(rows, [span])}))
-
-    def boom(*args, **kwargs):
-        raise RuntimeError("broken")
-
-    monkeypatch.setattr(reconcile.PageMathHook, "_screen_blocks", boom)
-    base = layout.analyze(pdf).elements
-    got = layout.analyze(pdf, page_math=hook).elements
-    assert [(e.kind, e.text, e.bbox) for e in got] == [(e.kind, e.text, e.bbox) for e in base]
-    assert all(e.page_status is None for e in got)

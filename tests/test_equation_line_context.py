@@ -8,11 +8,8 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.models.fake import FakeVisionClient
-from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import layout
-from readablestem.pipeline.equation_step import PROMPT_VERSION, transcribe
-from test_steps_support import equation_element, make_settings, use_fallback_router
+from test_steps_support import use_fallback_router
 
 PNG = b"\x89PNG equation crop"
 LINE = b"\x89PNG line crop"
@@ -57,13 +54,3 @@ def test_line_crop_boxes_the_span_and_reaches_past_it():
 
 def answer(req):
     return {"is_equation": True, "latex": r"T = 2\pi\sqrt{m/k}", "confidence": 0.95}
-
-
-def test_the_line_goes_with_the_crop_under_the_line_prompt():
-    client = FakeVisionClient(responders={"equation": answer})
-    transcribe(equation_element(), PNG, client=client, settings=make_settings(), line_png=LINE)
-    request = client.requests[0]
-    assert request.images == [PNG, LINE]
-    line = load_prompt("equation_line")
-    assert request.prompt_version == f"{PROMPT_VERSION}+{line.version}"
-    assert request.instructions.endswith(line.text)

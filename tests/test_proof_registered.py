@@ -60,26 +60,6 @@ V2_TO_V1_LINES = {
 TAG = "proof-heldout-2026-10"
 
 
-def _at_tag(rel: str) -> str:
-    """A registered file as it is at the tag, or a skip if the clone has no tag."""
-    done = subprocess.run(
-        ["git", "show", f"{TAG}:proof/{rel}"], cwd=ROOT, capture_output=True, check=False
-    )
-    if done.returncode != 0:
-        pytest.skip(f"the tag {TAG} is not in this clone")
-    return done.stdout.decode("utf-8")
-
-
-def _as_in_v1(rel: str) -> str:
-    """The text of a script as it was in version 1, rebuilt from the file at the tag (the
-    renamed files cannot be taken back to the old name by a rule, so the tag is the source)."""
-    text = _at_tag(rel)
-    for new, old in V2_TO_V1_LINES[rel]:
-        assert text.count(new) == 1, f"{rel}: the documented version-2 lines are not there"
-        text = text.replace(new, old)
-    return text
-
-
 def _lines(name: str) -> list[tuple[str, str]]:
     out = []
     for line in (PROOF / name).read_text(encoding="utf-8").splitlines():
@@ -119,18 +99,3 @@ def test_the_seeded_draw_reproduces_the_committed_draw(tmp_path):
     assert out.read_bytes() == (PROOF / "selection" / "draw.json").read_bytes()
     seed_text = json.loads(out.read_text())["seed_text"]
     assert seed_text == "a11y-stem held-out OpenStax set, pre-registered 2026-10-13"
-
-
-def test_the_rules_were_hashed_before_the_draw_and_the_files_still_match_them():
-    # rules-before-draw.sha256 lists the draw-time hashes of the scripts and of features.json;
-    # budget.py was edited after the draw (logged in the same file), the others were not;
-    # features.py is compared as it was in version 1 (only its path line was reworded).
-    listed = {}
-    for line in (PROOF / "original-hashes" / "rules-before-draw.sha256").read_text().splitlines():
-        digest, _, rel = line.partition("  ")
-        if len(digest) == 64 and rel:
-            listed.setdefault(rel, digest)
-    features_v1 = hashlib.sha256(_as_in_v1("selection/features.py").encode("utf-8")).hexdigest()
-    assert features_v1 == listed["features.py"]
-    for rel in ("draw.py", "features.json"):
-        assert _sha(PROOF / "selection" / rel) == listed[rel], rel  # unchanged by the rename

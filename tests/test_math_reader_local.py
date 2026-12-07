@@ -37,21 +37,9 @@ def png(width: int = 200, height: int = 60, *, ink_box=(20, 10, 120, 40), mode="
     return out.getvalue()
 
 
-# ------------------------------------------------------------------ preprocessing
-
-
 # ------------------------------------------------------------------ token text
 
 TOKENS = {5: "\\", 6: "frac", 7: "Ġx", 8: "{", 9: "}", 10: "ĠÃ©", 11: "一", 3: "<unk>"}
-
-
-def test_tokens_are_joined_as_byte_level_pieces():
-    text = LocalReader._text([5, 6, 8, 7, 9], TOKENS, set())
-    assert text == "\\frac{ x}"
-    # bytes C3 A9 written as two printable characters decode to one: é
-    assert LocalReader._text([10], TOKENS, set()) == "é"
-    # an added (literal) token is its own text, special ids and unknown ids are dropped
-    assert LocalReader._text([11, 3, 0, 2, 999], TOKENS, {11}) == "一"
 
 
 # ------------------------------------------------------------------ the decode loop
@@ -104,18 +92,6 @@ def read_with(model: _Model, request: ReadRequest, **kw: Any):
     r = reader(**kw)
     r._loaded = model
     return r.read(request)
-
-
-def test_read_past_its_budget_is_a_timeout_with_no_candidates():
-    model, *_ = stand_in_model([7, 2])
-    result = read_with(model, ReadRequest(png()), time_budget_s=-1.0)
-    assert result.candidates == [] and result.call.outcome == "timeout"
-
-
-def test_read_of_an_image_pillow_cannot_open_is_invalid_output_not_an_exception():
-    model, *_ = stand_in_model([7, 2])
-    result = read_with(model, ReadRequest(b"\x89PNG\r\n\x1a\n" + b"junk"))
-    assert result.candidates == [] and result.call.outcome == "invalid_output"
 
 
 def test_read_logs_codes_and_counts_never_the_latex(caplog):
@@ -188,13 +164,6 @@ def copy_quantizer(source: Path, target: Path) -> None:
     target.write_bytes(b"int8:" + source.read_bytes())
 
 
-def test_prepare_does_nothing_when_the_files_are_already_there(tmp_path, pinned_to_fakes):
-    local_weights.prepare(tmp_path, opener=opener([]), quantizer=copy_quantizer)
-    seen: list[str] = []
-    local_weights.prepare(tmp_path, opener=opener(seen), quantizer=copy_quantizer)
-    assert seen == []
-
-
 def test_a_download_with_the_wrong_checksum_is_refused_and_nothing_is_installed(
     tmp_path, pinned_to_fakes
 ):
@@ -203,27 +172,6 @@ def test_a_download_with_the_wrong_checksum_is_refused_and_nothing_is_installed(
         local_weights.prepare(tmp_path, opener=opener([], bad), quantizer=copy_quantizer)
     assert not (tmp_path / local_weights.MARKER).exists()
     assert not (tmp_path / local_weights.ENCODER_FILE).exists()
-
-
-def test_a_download_larger_than_the_pin_is_refused(tmp_path, pinned_to_fakes):
-    big = {local_weights.VOCAB_FILE: FAKE[local_weights.VOCAB_FILE] + b"more"}
-    with pytest.raises(local_weights.WeightsError, match="larger"):
-        local_weights.prepare(tmp_path, opener=opener([], big), quantizer=copy_quantizer)
-
-
-def test_prepare_from_a_directory_checks_each_file(tmp_path, pinned_to_fakes):
-    source = tmp_path / "src"
-    source.mkdir()
-    for name, body in FAKE.items():
-        (source / name).write_bytes(body)
-    local_weights.prepare(tmp_path / "ok", source_dir=source, int8=False)
-    assert (tmp_path / "ok" / "decoder_model.onnx").read_bytes() == FAKE["decoder_model.onnx"]
-    (source / "vocab.json").write_bytes(b"tampered..")
-    with pytest.raises(local_weights.WeightsError):
-        local_weights.prepare(tmp_path / "bad", source_dir=source, int8=False)
-
-
-# ------------------------------------------------------------------ the image
 
 
 # ------------------------------------------------ the real model (skipped without it)

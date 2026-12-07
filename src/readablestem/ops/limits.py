@@ -44,13 +44,6 @@ PLANNING_USD_PER_PAGE = 0.015
 TYPICAL_PAGE_USD = 0.0145
 DENSE_PAGE_USD = (0.034, 0.092)
 
-# The most units (pages, slides, cells: the unit its reader counts in) of a file that is
-# read from its source, for each kind of source: the largest file of the kind whose reader
-# finished inside its sandbox limits and its time budget at the 95th percentile on the
-# held-out files of that kind, with how many files that was measured on. A kind without a
-# row has not been measured and keeps the PDF page limit (`source_kind_limit`).
-SOURCE_KIND_LIMITS: dict[str, tuple[int, int]] = {}  # kind -> (limit, files measured)
-
 # A job cap this many times a full-size normal document is no longer "stops a runaway".
 RUNAWAY_FACTOR = 25
 
@@ -62,15 +55,6 @@ class Finding:
 
     def __str__(self) -> str:
         return f"{self.severity}: {self.text}"
-
-
-def source_kind_limit(
-    kind: str, settings: Settings, records: dict[str, tuple[int, int]] | None = None
-) -> int:
-    """The most units of a `kind` source one job may hold: the measured limit of the kind,
-    or the PDF page limit for a kind that has no measurement."""
-    measured = (SOURCE_KIND_LIMITS if records is None else records).get(kind)
-    return settings.max_pages_per_job if measured is None else measured[0]
 
 
 def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) -> float:
@@ -142,12 +126,6 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 ),
             )
     return largest
-
-
-def in_flight_usd(settings: Settings) -> float:
-    """Most that can be held at once by one conversion: every concurrent step
-    (`Settings.model_concurrency`) at the dearest reservation."""
-    return settings.model_concurrency * largest_reservation_usd(settings)
 
 
 def affordable_concurrency(

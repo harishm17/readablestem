@@ -32,9 +32,7 @@ visual lines have a gap wider than half the font size, or a rule between two gly
 no ruled grid with a line of text in two columns. The thresholds are looser than the
 arbitration's (a gap counts from 0.5 of the font size, not 0.8), so a glyph the box leaves
 out cannot decide it; the test only ever over-passes. The result is the same either way:
-`tests/test_tables_prefilter.py` analyzes every table fixture with and without it and
-compares the elements and notices (the rest of the repository's PDFs in a slow test), and a
-check over 553 PDFs (the repository's fixtures and the author's research PDFs, the first
+a check over 553 PDFs (the repository's fixtures and the author's research PDFs, the first
 eight pages of each, 725 pages) found the detector's tables on 82 pages, none of them among
 the 289 (40%) the test skipped. How many pages it skips depends on the document: it saves
 little on pages with boxed callouts (OpenStax Physics 2.2, 14 pages: layout 3.9 s, of
@@ -513,8 +511,7 @@ fails the check. `TABLE_FUZZ_MUTANTS` (default 300) and `TABLE_FUZZ_JOBS` set th
 300 mutants took a minute on this box, with no escape.
 Run it, with the table numbers above, the extraction tests and the thread-pin test,
 before any bump of `pymupdf`, `pymupdf-layout` or `onnxruntime`. With a bump of
-`pymupdf` or `pymupdf-layout` (the fault below is MuPDF's, the flags are the add-on's): if
-`test_the_child_tries_the_reading_the_detector_makes` fails, read the flags the add-on's
+`pymupdf` or `pymupdf-layout` (the fault below is MuPDF's, the flags are the add-on's): read the flags the add-on's
 `extract_base_elements` passes to `get_textpage` again and set `access.HUNT_FLAGS` to them
 (the child must make the detector's own reading); and read page 22 of arXiv 2501.02633
 where it is, in a process of its own (`page.get_textpage(flags=access.HUNT_FLAGS)`; the
@@ -645,7 +642,7 @@ converted to inline MathML through `validate.check_latex`, `safe_latex_to_mathml
 `check_mathml`; a cell whose LaTeX fails keeps its text. An answer with no rows, more than
 60 columns, more than 300 rows or 5,000 cells is unusable.
 
-### Header policy (`apply_header_policy`)
+### Header policy (`table_step._header_policy`)
 
 Decided once (plan section 4.5): OpenStax marks only column headers, while the models also
 mark an identifying first column as row headers. Both are valid; the rules are:
@@ -832,19 +829,13 @@ position (a stand-in for tables-detect). Spend: $0.045 in all.
 - Five of the cases are offline fixtures (`tests/fixtures/tables/`, the LaTeX ones). With
   one letter or digit of each accepted answer changed, every table goes to review.
 
-The smoke test can be run again (opt-in, `live_model`, each test capped at $0.10):
-
-```
-uv run --env-file .env pytest -m live_model tests/test_tables_live.py -s
-```
-
-`test_live_drawn_table` draws a small ruled table with PyMuPDF (signed values, a squared
-unit) and fills its local grid from the page's words by position; on 2026-10-09 it was
-ACCEPTED on gpt-6-luna alone for $0.0005. `test_live_latex_fixture_tables` rebuilds every
-TABLE element layout finds in `tests/fixtures/layout/latex` with its real local grid.
+The smoke test is no longer in the suite. It also drew a small ruled table with PyMuPDF
+(signed values, a squared unit) and filled its local grid from the page's words by position;
+on 2026-10-09 it was ACCEPTED on gpt-6-luna alone for $0.0005. It then rebuilt every TABLE
+element layout finds in `tests/fixtures/layout/latex` with its real local grid.
 
 After integration (2026-10-09, branch `feat/content-integration`, detection and the step
-together): `test_live_latex_fixture_tables` rebuilt all 5 tables layout finds in
+together): the LaTeX fixture rebuild covered all 5 tables layout finds in
 `tables.pdf` (Table 3, the unruled all-number table, is the known detection miss) and
 every one was ACCEPTED on gpt-6-luna alone with every check passed ($0.0003 to $0.0005
 each; the drawn table again $0.0004). `readablestem convert` of the same PDF with every
@@ -901,7 +892,6 @@ tables evaluation in model mode is in [eval.md](eval.md) ("Tables").
 | `tests/test_steps_table.py` | every route and tier with recorded JSON answers (`FakeVisionClient`), the bijection (misread, dropped, duplicated, invented, moved, signs, symbols, case, spacing), grid agreement, math cells (MathML, symbols, signs, style, invalid LaTeX), the header policy, placement, the local-grid fallback, budget, the request (no table words, fenced context), model HTML and script in cells escaped, the recorded real answers and a misread in each, a conversion with the flag on, axe on every shape (`browser`) |
 | `tests/test_assemble_tables.py` | the scroll box and tab stop, the width estimate, the caption kept, the HTML table rules, axe and 320 px reflow in Chromium (`browser`) |
 | `tests/test_table_html.py` | the serialiser (contracts work) |
-| `tests/test_tables_live.py` | the smoke test with the real models (`live_model`, opt-in; above) |
 
 
 ## Review: clean tables, a grid that is not a table, a math cell read (T3-11)
@@ -1441,7 +1431,7 @@ them would be development work; they are left, and listed below.
   by one person.
 - A bar chart with values printed on most bars is not called a chart by `_bars` (the rule needs
   most bars empty): if the layout model boxes it, it stays a table.
-- `tests/test_proof_interim.py::test_the_report_is_what_the_committed_data_produce` fails here on
+- The check that the interim proof report matches its committed data failed here on
   `main` at the branch point too (a 0.1738 against 0.1760 in one interval of the committed report);
   not caused by this work.
 

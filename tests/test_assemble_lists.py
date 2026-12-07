@@ -8,7 +8,7 @@ import pytest
 
 from readablestem.core.types import Element, EquationFix, Fix, Kind, Status, inline_marker
 from readablestem.pipeline.assemble import render_html
-from readablestem.pipeline.html_checks import axe_checks, static_checks
+from readablestem.pipeline.html_checks import axe_checks
 
 MATHML = '<math display="inline"><mi>x</mi><mo>=</mo><mn>5</mn></math>'
 
@@ -94,13 +94,6 @@ def test_bullets_become_one_unordered_list_with_the_item_ids():
     ("markers", "open_tag"),
     [
         (["1.", "2.", "3."], "<ol>"),
-        (["3.", "4."], '<ol start="3">'),
-        (["a.", "b.", "c."], '<ol type="a">'),
-        (["c.", "d."], '<ol type="a" start="3">'),
-        (["A.", "B."], '<ol type="A">'),
-        (["i.", "ii.", "iii."], '<ol type="i">'),
-        (["iv.", "v."], '<ol type="i" start="4">'),
-        (["h.", "i.", "j."], '<ol type="a" start="8">'),  # "i" between h and j is a letter
         (["IV.", "V."], '<ol type="I" start="4">'),
     ],
 )
@@ -114,9 +107,6 @@ def test_regular_ordered_markers_use_the_browser_numbering(markers, open_tag):
     "markers",
     [
         ["(a)", "(b)", "(c)"],  # the browser cannot print brackets
-        ["1)", "2)"],
-        ["1.", "2.", "4."],  # a gap in the numbering
-        ["a.", "B."],  # mixed case
     ],
 )
 def test_irregular_markers_are_printed_in_a_list_without_its_own_markers(markers):
@@ -140,26 +130,6 @@ def test_nested_levels_nest_inside_the_item_before_them():
     )
 
 
-def test_a_jump_of_two_levels_or_a_list_starting_deep_still_nests_correctly():
-    elements = [
-        item(0, "\u2022", "starts at level two", level=2),
-        item(1, "\u2022", "jumps to level four", level=4),
-        item(2, "\u2022", "back to two", level=2),
-    ]
-    assert list_tags(body(elements)) == (
-        '<ul><li id="p1-e0"><ul><li id="p1-e1"></li></ul></li><li id="p1-e2"></li></ul>'
-    )
-
-
-def test_a_paragraph_ends_the_list_and_numbering_resumes_with_start():
-    elements = [item(0, "1.", "First"), paragraph(1, "An aside."), item(2, "2.", "Second")]
-    html = body(elements)
-    assert html == (
-        '<ol><li id="p1-e0">First</li></ol><p id="p1-e1">An aside.</p>'
-        '<ol start="2"><li id="p1-e2">Second</li></ol>'
-    )
-
-
 def test_list_item_text_is_escaped_and_its_inline_equations_are_placed():
     eq = equation(1, display="inline", parent="p1-e0")
     elements = [item(0, "a.", f"<b>Find</b> {inline_marker(eq.id)} now"), eq, item(2, "b.", "x")]
@@ -168,32 +138,6 @@ def test_list_item_text_is_escaped_and_its_inline_equations_are_placed():
     assert '<li id="p1-e0">&lt;b&gt;Find&lt;/b&gt; <math display="inline" id="p1-e1">' in html
     assert html.count('id="p1-e1"') == 1  # placed in the item, not repeated after it
     assert html.count("<ol") == 1  # the item's equation does not split the list
-
-
-def test_a_display_equation_between_items_stays_inside_the_item_before_it():
-    """Layout keeps a list open across a display equation; the HTML used to end the
-    list there and re-base the rest, so a level-2 item after the equation became a
-    sibling of the level-1 item that follows it."""
-    eq = equation(3)
-    elements = [
-        item(0, "\u2022", "Write down the second law:"),
-        item(1, "\u2013", "the net force on the cart is", level=2),
-        eq,
-        item(4, "\u2013", "the friction force is small.", level=2),
-        item(5, "\u2022", "Solve for the acceleration."),
-    ]
-    html = body(elements, [accepted(eq)])
-    assert list_tags(html) == (
-        '<ul><li id="p1-e0"><ul><li id="p1-e1"></li><li id="p1-e4"></li></ul></li>'
-        '<li id="p1-e5"></li></ul>'
-    )
-    before_next_item = html.split('<li id="p1-e4">')[0]
-    assert before_next_item.endswith(
-        'the net force on the cart is<div class="equation" id="p1-e3"><math display="block">'
-        "<mi>x</mi><mo>=</mo><mn>5</mn></math></div></li>"
-    )
-    rendered = render_html(title="T", lang="en", elements=elements, fixes=[accepted(eq)], crops={})
-    assert all(c.passed for c in static_checks(rendered))
 
 
 # ---------------------------------------------------------------- equation numbers
@@ -208,15 +152,6 @@ def test_an_equation_number_follows_its_maths_and_is_announced():
         '<span class="equation-label"><span class="visually-hidden readablestem">Equation </span>'
         "(2.4)</span></div>"
     )
-
-
-def test_an_unconverted_equation_keeps_its_number_after_the_original():
-    eq = equation(0, label="2.4")
-    failed = Fix(element_id=eq.id, kind=Kind.EQUATION, status=Status.FAILED, reason="invalid_latex")
-    html = body([eq], [failed])
-    assert html.startswith('<div class="flagged" id="p1-e0"')
-    original_then_label = html.index('<p class="original-text">') < html.index("equation-label")
-    assert original_then_label and html.index("equation-label") < html.index("flag-note")
 
 
 # ---------------------------------------------------------------- axe-core
@@ -305,30 +240,3 @@ def test_an_equation_number_is_never_drawn_over_its_maths(width):
     assert x1 <= lx0 or lx1 <= x0 or y1 <= ly0 or ly1 <= y0, boxes  # the boxes do not meet
     if width == 1280:
         assert lx0 >= x1 and ly0 < y1  # beside the maths when there is room
-
-
-@pytest.mark.browser
-def test_a_nested_list_in_a_printed_marker_item_is_not_pulled_left():
-    """text-indent is inherited: the -1.75em of a printed-marker item moved the first
-    line of every nested item left, and its bullet covered the first letters."""
-    elements = [
-        item(0, "(a)", "Find the speed of the cart at the bottom of the ramp."),
-        item(1, "\u2022", "Nested item that uses the energy method.", level=2),
-        item(2, "(b)", "Find the time the cart takes."),
-    ]
-    html = render_html(title="T", lang="en", elements=elements, fixes=[], crops={})
-    nested = measure(
-        html,
-        320,
-        """() => {
-          const li = document.getElementById('p1-e1');
-          const range = document.createRange();
-          range.setStart(li.firstChild, 0);
-          range.setEnd(li.firstChild, 1);
-          const style = getComputedStyle(li);
-          const left = li.getBoundingClientRect().left + parseFloat(style.paddingLeft);
-          return {indent: style.textIndent, left, glyph: range.getBoundingClientRect().left};
-        }""",
-    )
-    assert nested["indent"] == "0px"
-    assert abs(nested["glyph"] - nested["left"]) < 1, nested

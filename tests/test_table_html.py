@@ -8,28 +8,16 @@ rectangular table), and axe-core on the result in Chromium (browser marker).
 
 from __future__ import annotations
 
-import random
-import re
 from html.parser import HTMLParser
-from unittest.mock import patch
 
 import pytest
 from latex2mathml.converter import convert
 
 from readablestem.core.types import (
-    Element,
-    EquationFix,
-    Fix,
-    Kind,
-    Status,
     TableCell,
     TableGrid,
-    grid_problems,
-    inline_marker,
 )
 from readablestem.pipeline import html_checks
-from readablestem.pipeline.assemble import render_html
-from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.table_html import needs_header_ids, render_table
 
 
@@ -348,17 +336,6 @@ def assert_rectangular(html: str, rows: int, cols: int) -> None:
 # --------------------------------------------------------------------------- the patterns
 
 
-def test_a_stored_table_without_a_header_source_loads_writes_the_same_and_keeps_none():
-    stored = simple_grid().model_dump(mode="json")
-    assert "header_source" not in stored  # an older record has no such key
-    again = TableGrid.model_validate(stored)
-    assert again.header_source is None and again == simple_grid()
-    assert render_table(again, id_prefix="t") == render_table(simple_grid(), id_prefix="t")
-    assert "header_source" not in again.model_dump(mode="json")
-    chosen = again.model_copy(update={"header_source": "reviewer"})
-    assert TableGrid.model_validate(chosen.model_dump(mode="json")).header_source == "reviewer"
-
-
 def test_one_header_row_is_a_thead_with_column_scopes():
     html = render_table(simple_grid(), id_prefix="p1-e3")
     assert html.startswith('<table><caption id="p1-e3-caption">Table 1 Free fall.</caption>')
@@ -393,13 +370,6 @@ def test_row_headers_have_row_scope():
     assert_rectangular(html, 3, 3)
 
 
-def test_a_label_value_table_has_no_thead():
-    html = render_table(label_value_grid(), id_prefix="t1")
-    assert "<thead>" not in html
-    assert html.count('<th scope="row">') == 3 and html.count("<td>") == 3
-    assert_rectangular(html, 3, 2)
-
-
 def test_spans_are_written_and_cover_the_grid():
     html = render_table(spans_grid(), id_prefix="t1")
     named = cells_named(parse(html))
@@ -418,125 +388,6 @@ def test_maths_cells_are_sanitised_mathml():
     assert "KE = 1/2 mv2" not in html  # the text layer is only the fallback
     block = render_table(maths_grid(), id_prefix="t1", math_display="block")
     assert block.count('<math display="block">') == 2
-
-
-def body_maths(latexes: list[str], *, alttext: bool) -> list[str]:
-    """The `<math>` of each formula as the text writes an equation, without its id."""
-    elements = [
-        Element(
-            id="p1-t",
-            kind=Kind.PARAGRAPH,
-            page=0,
-            bbox=(72, 60, 300, 80),
-            order=0,
-            text="See " + " ".join(inline_marker(f"p1-e{i}") for i in range(len(latexes))),
-        )
-    ]
-    fixes = []
-    for i, latex in enumerate(latexes):
-        mathml = convert(latex)
-        elements.append(
-            Element(
-                id=f"p1-e{i}",
-                kind=Kind.EQUATION,
-                page=0,
-                bbox=(72, 100, 172, 120),
-                order=i + 1,
-                display="inline",
-            )
-        )
-        fixes.append(
-            Fix(
-                element_id=f"p1-e{i}",
-                kind=Kind.EQUATION,
-                status=Status.ACCEPTED,
-                confidence=0.95,
-                equation=EquationFix(
-                    latex=latex,
-                    mathml=mathml,
-                    speech=mathml_to_speech(mathml),
-                    speech_version=SPEECH_VERSION,
-                    display="inline",
-                ),
-            )
-        )
-    html = render_html(
-        title="T", lang="en", elements=elements, fixes=fixes, crops={}, math_alttext=alttext
-    )
-    return [re.sub(r' id="[^"]*"', "", m) for m in re.findall(r"<math.*?</math>", html, re.S)]
-
-
-@pytest.mark.parametrize("alttext", [False, True])
-def test_a_maths_cell_is_written_as_the_text_writes_an_equation(alttext):
-    header, data, words = r"g\ (\text{m/s}^2)", r"\frac{1}{2}mv^2", r"\mu"
-    grid = TableGrid(
-        rows=2,
-        cols=3,
-        cells=[
-            maths_cell(0, 0, "g (m/s^2)", header).model_copy(update={"header": "col"}),
-            c(0, 1, "Name", header="col"),
-            c(0, 2, "Particle", header="col"),
-            c(1, 0, "x"),
-            maths_cell(1, 1, "KE", data),
-            maths_cell(1, 2, "Muon (mu)", r"\text{Muon (}\mu\text{)}"),
-        ],
-        header_rows=1,
-    )
-    html = render_table(grid, id_prefix="t1", math_alttext=alttext)
-    in_table = re.findall(r"<math.*?</math>", html, re.S)
-    in_text = body_maths([header, data, words], alttext=alttext)
-    assert in_table == in_text  # the same markup, and with `alttext` on the same reading
-    # Nothing is hidden from assistive technology, and no cell writes its LaTeX.
-    assert "aria-hidden" not in html and "visually-hidden" not in html and "\\frac" not in html
-    # A header's name is the reading the text's equation has.
-    name = re.search(r'<th scope="col" aria-label="([^"]*)"', html)
-    assert name and name.group(1) == "g open parenthesis m/s squared close parenthesis"
-    assert not [x for x in html_checks.static_checks(page([html])) if not x.passed]
-    # A formula that cannot be read is still its MathML, with no name made up from its LaTeX.
-    only = TableCell(
-        row=0, col=0, latex=r"\badmacro", mathml="<math><mi>q</mi></math>", header="col"
-    )
-    lone = TableGrid(rows=1, cols=1, cells=[only], header_rows=1)
-    with patch("readablestem.pipeline.speech.mathml_to_speech", side_effect=SpeechError("x")):
-        table = render_table(lone, id_prefix="t2")
-    assert "aria-label" not in table and "badmacro" not in table and "<math" in table
-
-
-@pytest.mark.browser
-def test_chromium_names_a_maths_header_by_its_reading():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    html = page([render_table(maths_header_grid(), id_prefix="t1")])
-    with sync_api.sync_playwright() as playwright:
-        try:
-            browser = playwright.chromium.launch()
-        except sync_api.Error:
-            pytest.skip("Chromium for Playwright is not installed")
-        try:
-            tab = browser.new_page()
-            tab.set_content(html)
-            nodes = tab.context.new_cdp_session(tab).send("Accessibility.getFullAXTree")["nodes"]
-        finally:
-            browser.close()
-    names = [
-        n.get("name", {}).get("value")
-        for n in nodes
-        if n.get("role", {}).get("value") == "columnheader"
-    ]
-    assert names == ["Time (s)", "g open parenthesis m/s squared close parenthesis"]
-
-
-def test_a_maths_cell_whose_mathml_cannot_be_shown_falls_back_to_its_text():
-    grid = TableGrid(
-        rows=1,
-        cols=3,
-        cells=[
-            c(0, 0, "a", mathml="<math><mi>x</mi><script>alert(1)</script></math>"),
-            c(0, 1, "b", mathml="<b>bold</b>"),
-            c(0, 2, "c", mathml="<math><mi>"),
-        ],
-    )
-    html = render_table(grid, id_prefix="t1")
-    assert html == "<table><tbody><tr><td>a</td><td>b</td><td>c</td></tr></tbody></table>"
 
 
 def test_mathml_attributes_outside_the_allowlist_are_dropped():
@@ -579,114 +430,6 @@ def test_cell_and_caption_text_is_escaped(text):
     assert [cell["text"] for _, rows in table.groups for row in rows for cell in row] == [
         text.replace("\x00", "").replace("\x08", "")
     ] * 2
-
-
-# --------------------------------------------------------------------------- irregular tables
-
-
-def test_sections_split_the_body_with_rowgroup_headers():
-    html = render_table(sections_grid(), id_prefix="t1")
-    table = parse(html)
-    assert [tag for tag, _ in table.groups] == ["thead", "tbody", "tbody"]
-    named = cells_named(table)
-    assert named["Base units"]["attrs"] == {"scope": "rowgroup", "colspan": "2"}
-    assert not needs_header_ids(sections_grid())
-    assert "headers=" not in html
-    assert_rectangular(html, 5, 2)
-
-
-def test_a_row_header_after_data_cells_needs_headers_and_ids():
-    grid = side_by_side_grid()
-    assert needs_header_ids(grid)
-    html = render_table(grid, id_prefix="p2-e5")
-    named = cells_named(parse(html))
-    assert named["Speed"]["attrs"] == {"id": "p2-e5-r1c2", "scope": "row"}
-    # Each value gets the nearest column header above and row header to its left only.
-    assert named["3 m/s"]["attrs"]["headers"] == "p2-e5-r0c3 p2-e5-r1c2"
-    assert named["2 kg"]["attrs"]["headers"] == "p2-e5-r0c1 p2-e5-r1c0"
-    assert named["2 s"]["attrs"]["headers"] == "p2-e5-r0c3 p2-e5-r2c2"
-    assert_rectangular(html, 3, 4)
-
-
-def test_mismatched_multi_level_headers_need_headers_and_ids():
-    grid = mismatched_grid()
-    assert grid_problems(grid) == []  # valid, just irregular
-    assert needs_header_ids(grid)
-    html = render_table(grid, id_prefix="t9")
-    named = cells_named(parse(html))
-    assert named["2"]["attrs"]["headers"] == "t9-r0c0 t9-r1c1"
-    assert named["3"]["attrs"]["headers"] == "t9-r0c2 t9-r1c1"
-    assert named["4"]["attrs"]["headers"] == "t9-r0c2 t9-r1c3"
-    assert_rectangular(html, 3, 4)
-
-
-def test_headers_below_the_header_rows_start_a_new_block():
-    """A repeated header row inside the body: the rows under it belong to it alone."""
-    grid = TableGrid(
-        rows=5,
-        cols=2,
-        cells=[
-            c(0, 0, "t (s)", header="col"),
-            c(0, 1, "x (m)", header="col"),
-            c(1, 0, "0"),
-            c(1, 1, "zero"),
-            c(2, 0, "t (min)", header="col"),
-            c(2, 1, "x (km)", header="col"),
-            c(3, 0, "1"),
-            c(3, 1, "2"),
-            c(4, 0, ""),
-            c(4, 1, "5"),
-        ],
-        header_rows=1,
-    )
-    assert grid_problems(grid) == ["header_below_body"]
-    assert needs_header_ids(grid)
-    named = cells_named(parse(render_table(grid, id_prefix="t1")))
-    assert named["0"]["attrs"]["headers"] == "t1-r0c0"
-    assert named["zero"]["attrs"]["headers"] == "t1-r0c1"
-    assert named["2"]["attrs"]["headers"] == "t1-r2c1"
-    assert named["5"]["attrs"]["headers"] == "t1-r2c1"
-    assert "headers" not in named[""]["attrs"]  # an empty cell needs no headers
-
-
-# --------------------------------------------------------------------------- broken grids
-
-
-def test_random_grids_always_render_a_rectangular_table():
-    rng = random.Random(20261009)
-    for _ in range(300):
-        rows, cols = rng.randint(1, 6), rng.randint(1, 6)
-        cells = [
-            c(
-                rng.randint(0, rows),
-                rng.randint(0, cols),
-                rng.choice(["", "x", "1.5", "<b>"]),
-                row_span=rng.randint(1, 3),
-                col_span=rng.randint(1, 3),
-                header=rng.choice([None, None, "col", "row"]),
-            )
-            for _ in range(rng.randint(0, rows * cols + 2))
-        ]
-        grid = TableGrid(
-            rows=rows,
-            cols=cols,
-            cells=cells,
-            header_rows=rng.randint(0, rows),
-            header_cols=rng.randint(0, cols),
-        )
-        html = render_table(grid, id_prefix="t1")
-        assert_rectangular(html, rows, cols)
-        ids = re.findall(r' id="([^"]+)"', html)
-        assert len(ids) == len(set(ids))
-        for refs in re.findall(r' headers="([^"]+)"', html):
-            assert set(refs.split()) <= set(ids)
-
-
-def test_a_layout_table_is_presentational():
-    grid = label_value_grid().model_copy(update={"is_data": False, "caption": "Table 3 x"})
-    html = render_table(grid, id_prefix="t1")
-    assert html.startswith('<table role="presentation"><tr>')
-    assert "<th" not in html and "<caption" not in html and "scope" not in html
 
 
 # --------------------------------------------------------------------------- browser

@@ -64,10 +64,6 @@ def register_sender(name: str, factory: SenderFactory, *, production_ok: bool = 
     _REGISTRY[name.strip().lower()] = _Registered(factory, production_ok)
 
 
-def sender_names(*, production: bool = False) -> list[str]:
-    return sorted(n for n, r in _REGISTRY.items() if r.production_ok or not production)
-
-
 def make_sender(settings: Settings) -> LinkSender | None:
     """The configured sender, or None when EMAIL_SENDER is unset or unknown."""
     name = (settings.email_sender or "").strip().lower()

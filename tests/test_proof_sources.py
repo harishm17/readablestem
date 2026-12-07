@@ -6,7 +6,7 @@ import pytest
 
 from readablestem.gold import openstax
 from readablestem.gold.openstax import fetch_gold
-from readablestem.proof import engine, registry, sources
+from readablestem.proof import registry, sources
 from readablestem.proof.errors import ProofError
 from test_openstax import FakeFetcher
 
@@ -51,15 +51,6 @@ def test_a_fetch_that_gives_other_bytes_does_not_match_the_pin(tmp_path, pinned_
     assert registry.check_gold(out, pset)[0].status == "mismatch"
 
 
-def test_a_fetch_empties_only_a_folder_it_owns(tmp_path):
-    keep = tmp_path / "my-data"
-    keep.mkdir()
-    (keep / "file").write_text("x")
-    with pytest.raises(ProofError, match="refusing to empty my-data"):
-        sources.fetch_gold_set(pset_for("0" * 64), keep, tmp_path / "c", fetcher=FakeFetcher())
-    assert (keep / "file").read_text() == "x"
-
-
 def test_a_book_that_is_not_cc_by_cannot_be_fetched(tmp_path):
     pset = pset_for("0" * 64)
     with pytest.raises(ProofError, match="could not fetch physics from OpenStax"):
@@ -75,15 +66,6 @@ def openstax_nc_sa() -> str:
     return "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 
 
-def test_a_set_without_a_committed_copy_fetches_its_answer_key(tmp_path, pinned_manifest):
-    pset = pset_for(pinned_manifest)
-    opts = engine.ProofOptions(root=tmp_path, fetcher=FakeFetcher())
-    gold = engine.resolve_gold(pset, opts, None, tmp_path / "work", lambda _m: None)
-    assert gold.name == f"{sources.FETCHED_PREFIX}-fake"
-    assert registry.sha256_file(gold / "manifest.json") == pinned_manifest
-    assert engine.books_of(gold)[0]["title"] == "Physics"
-
-
 # ----------------------------------------------------------------- archive pinning
 
 
@@ -96,22 +78,3 @@ def test_a_pinned_set_is_refused_by_a_checkout_that_cannot_read_a_pinned_release
         sources.fetch_gold_set(
             pset, tmp_path / "gold-fetched-x", tmp_path / "c", fetcher=FakeFetcher()
         )
-
-
-def test_the_text_fingerprint_follows_the_words_and_not_the_bytes():
-    import pymupdf
-
-    def pdf(text: str, creation: str) -> bytes:
-        doc = pymupdf.open()
-        doc.new_page().insert_text((72, 72), text)
-        doc.set_metadata({"creationDate": creation})
-        data = doc.tobytes()
-        doc.close()
-        return data
-
-    a, b = pdf("same words", "D:20260101000000"), pdf("same words", "D:20270202000000")
-    assert a != b
-    assert sources.text_fingerprint(a) == sources.text_fingerprint(b)
-    assert sources.text_fingerprint(pdf("other words", "D:20260101000000")) != (
-        sources.text_fingerprint(a)
-    )

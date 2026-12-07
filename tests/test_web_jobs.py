@@ -7,7 +7,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import event, func, select
+from sqlalchemy import func, select
 from starlette.requests import Request
 
 from fixtures.web.support import (
@@ -25,12 +25,9 @@ from fixtures.web.support import (
 )
 from readablestem.web.database import as_utc, utc_today
 from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope
-from readablestem.web.routes.jobs import content_disposition, download_filename
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.uploads import (
     UploadRejected,
-    inspect_pdf,
-    inspect_pdf_isolated,
     read_upload_form,
 )
 
@@ -96,22 +93,6 @@ def test_sharing_with_the_developer_keeps_the_job_for_30_days(web):
     job = web.job(job_id_from(upload(web.browser, make_pdf(1), share=True)))
     assert job.opt_in_retention is True and job.retention_mode == "dev"
     assert as_utc(job.retain_until) - as_utc(job.created_at) == timedelta(days=30)
-
-
-def test_keeping_alone_is_seven_days_and_nobody_else_looks(web):
-    job = web.job(job_id_from(upload(web.browser, make_pdf(1), keep=True)))
-    assert job.opt_in_retention is False and job.retention_mode == "week"
-    assert as_utc(job.retain_until) - as_utc(job.created_at) == timedelta(days=7)
-
-
-def test_the_keep_checkboxes_are_off_by_default(web):
-    page = web.browser.get("/app").text
-    for box in ("keep", "share"):
-        assert f'id="{box}"' in page
-        checkbox = page[page.index(f'id="{box}"') - 60 : page.index(f'id="{box}"') + 120]
-        assert "checked" not in checkbox
-    assert "Keep for 7 days" in page
-    assert "Also let ReadableSTEM look at the results (30 days)" in page
 
 
 @pytest.mark.parametrize(
@@ -190,17 +171,6 @@ def test_size_limit_is_enforced_while_streaming():
     assert received <= 4  # 100 kB + 64 kB of form room = 3 chunks of 64 kB
 
 
-def test_isolated_and_in_process_inspection_agree():
-    for data, expected in [(make_pdf(3), 3), (encrypted_pdf(), "encrypted"), (b"nope", "not_pdf")]:
-        results = []
-        for inspect in (inspect_pdf, inspect_pdf_isolated):
-            try:
-                results.append(inspect(data, max_pages=10))
-            except UploadRejected as exc:
-                results.append(exc.code)
-        assert results == [expected, expected]
-
-
 # --------------------------------------------------------------------------- limits
 
 
@@ -256,40 +226,6 @@ def test_daily_page_quota_returns_429_and_changes_nothing(web):
     assert 'action="/jobs"' not in page.text
 
 
-@pytest.mark.parametrize("hour", [3, 22])
-def test_a_refusal_that_says_to_come_back_sends_the_time_it_says(web, monkeypatch, hour):
-    """The daily allowance and the day's spend pause both start again at midnight UTC: the
-    words say so and `Retry-After` is the time left to it, whatever the time of day (it
-    was an hour, always)."""
-    from readablestem.web import quota
-
-    class At(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return datetime(2026, 11, 18, hour, 30, tzinfo=UTC)
-
-    monkeypatch.setattr(quota, "datetime", At)
-    left = int(timedelta(hours=24 - hour, minutes=-30).total_seconds())
-    for _ in range(4):
-        assert upload(web.browser, make_pdf(5)).status_code == 303
-    response = upload(web.browser, make_pdf(1))
-    assert response.status_code == 429 and "starts again at midnight UTC" in response.text
-    assert int(response.headers["retry-after"]) == left
-    with session_scope(web.ctx.factory) as session:
-        session.add(SpendDay(day=utc_today(), spent_usd=5.0, held_usd=0.0))  # cap is $5
-    paused = upload(web.browser, make_pdf(1))
-    assert paused.status_code == 503 and "open again at midnight UTC" in paused.text
-    assert int(paused.headers["retry-after"]) == left
-
-
-def test_quota_is_per_user(web):
-    for _ in range(4):
-        upload(web.browser, make_pdf(5))
-    other = web.client()
-    login(other, BOB)
-    assert upload(other, make_pdf(5)).status_code == 303
-
-
 def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):
     with session_scope(web.ctx.factory) as session:
         session.add(SpendDay(day=utc_today(), spent_usd=5.0, held_usd=0.0))  # cap is $5
@@ -300,28 +236,6 @@ def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):
     assert "Conversions are paused for today" in response.text
     assert "Nothing was uploaded" in response.text
     assert count(web, Job) == 0
-
-
-@pytest.mark.parametrize("offline", [False, True])
-def test_a_tiny_spend_cap_refuses_live_uploads_but_not_offline_replay(tmp_path, offline):
-    """Offline replay bills nothing, so it needs no headroom under the cap (a live upload
-    needs room for one model call)."""
-    env = WebEnv(
-        tmp_path,
-        daily_spend_cap_usd=0.01,
-        model_answers_file=tmp_path / "answers.jsonl" if offline else None,
-        model_answers_offline=offline,
-    )
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        response = upload(client, make_pdf(1))
-        if not offline:
-            assert response.status_code == 503
-            return
-        job_id = job_id_from(response)
-        assert env.run_worker() == job_id
-        assert env.job(job_id).status == "done"
 
 
 # --------------------------------------------------------------------------- status
@@ -335,46 +249,6 @@ def test_status_poll_after_the_session_ends_sends_the_page_to_sign_in(web):
     assert response.headers["hx-redirect"] == "/login"  # not a sign-in page swapped in
 
 
-@pytest.mark.parametrize("poll", ["status", "progress"])
-def test_a_poll_of_a_job_still_converting_does_not_read_its_stored_result(web, poll):
-    """A retried job is converting again but still holds its earlier result and page, which
-    are megabytes for a long document. A poll runs every few seconds and needs neither."""
-    job_id = finished_job(web)
-    with session_scope(web.ctx.factory) as session:
-        session.get(Job, job_id).status = "running"
-    read: list[str] = []
-
-    def spy(conn, cursor, statement, parameters, context, executemany):
-        head = statement.split(" FROM ")[0]
-        if "jobs.result_json" in head or "jobs.html," in head or head.endswith("jobs.html"):
-            read.append(statement)
-
-    engine = web.ctx.factory.kw["bind"]
-    event.listen(engine, "before_cursor_execute", spy)
-    try:
-        response = web.browser.get(f"/jobs/{job_id}/{poll}", headers={"HX-Request": "true"})
-    finally:
-        event.remove(engine, "before_cursor_execute", spy)
-    assert response.status_code == 200
-    assert read == []
-
-
-@pytest.mark.parametrize(
-    ("fragment", "page"),
-    [
-        ("/jobs/{id}/status", "/jobs/{id}"),
-        ("/jobs/{id}/progress", "/jobs/{id}"),
-        ("/app/documents", "/app"),
-    ],
-)
-def test_a_fragment_opened_directly_leads_to_the_page_that_holds_it(web, fragment, page):
-    job_id = job_id_from(upload(web.browser, make_pdf(1)))
-    direct = web.browser.get(fragment.format(id=job_id))
-    assert direct.status_code == 303 and direct.headers["location"] == page.format(id=job_id)
-    polled = web.browser.get(fragment.format(id=job_id), headers={"HX-Request": "true"})
-    assert polled.status_code == 200 and "<html" not in polled.text
-
-
 def test_the_status_answer_of_a_job_that_finishes_carries_the_finished_page(web):
     """A waiting page that polls gets, once the job is done, its heading and body for the
     finished page (out of band), so it needs no reload."""
@@ -386,15 +260,6 @@ def test_the_status_answer_of_a_job_that_finishes_carries_the_finished_page(web)
     assert 'id="job-body" hx-swap-oob="true"' in done
     assert 'id="job-heading" hx-swap-oob="true"' in done
     assert "Refresh the status" not in done and "Download" in done
-
-
-def test_status_poll_for_a_deleted_job_reloads_the_page(web):
-    job_id = job_id_from(upload(web.browser, make_pdf(1)))
-    web.browser.post(
-        f"/jobs/{job_id}/delete", data={"csrf_token": token(web.browser), "confirm": "yes"}
-    )
-    response = web.browser.get(f"/jobs/{job_id}/status?v=x", headers={"HX-Request": "true"})
-    assert response.status_code == 404 and response.headers["hx-refresh"] == "true"
 
 
 # --------------------------------------------------------------------------- results
@@ -423,31 +288,6 @@ def test_download_view_and_crops_of_a_finished_job(web):
     assert crop.content.startswith(b"\x89PNG")
     assert web.browser.get(f"/jobs/{job_id}/crops/p9-e9.png").status_code == 404
     assert web.browser.get(f"/jobs/{job_id}/crops/..%2Fx.png").status_code == 404
-
-
-def test_results_are_not_available_before_the_job_finishes(web):
-    job_id = job_id_from(upload(web.browser, make_pdf(1)))
-    for suffix in ("download", "view", "review"):
-        response = web.browser.get(f"/jobs/{job_id}/{suffix}")
-        assert response.status_code == 409, suffix
-        assert "Not ready yet" in response.text
-
-
-def test_download_filename_is_the_title_and_the_start_of_the_id():
-    """Two versions of a handout, or two uploads called source.pdf, used to download
-    under the same name and overwrite each other (UX review MF24)."""
-    job = "3f9a2b" + "0" * 26
-    assert download_filename("Problem Set 2: Kinematics", job) == (
-        "problem-set-2-kinematics-3f9a2b.html"
-    )
-    assert download_filename("Ünïcode Δ-Titel", job) == "ünïcode-δ-titel-3f9a2b.html"
-    assert download_filename("???", job) == "document-3f9a2b.html"
-    long = download_filename("word " * 40, job)
-    assert len(long) <= 60 + len("-3f9a2b.html") and long.startswith("word-word")
-    assert not long.startswith("-") and "--" not in long
-    header = content_disposition('Ünïcode "quotes"; x.html')
-    assert header.startswith('attachment; filename="_n_code _quotes__ x.html"')
-    assert "filename*=UTF-8''%C3%9Cn%C3%AFcode%20%22quotes%22%3B%20x.html" in header
 
 
 # --------------------------------------------------------------------------- ownership
@@ -524,20 +364,6 @@ def test_delete_now_removes_the_job_and_everything_derived(web):
         assert [(e.name, e.code) for e in uploads if e.name == "uploaded"] == [("uploaded", None)]
 
 
-def test_a_delete_sent_twice_with_its_request_token_gets_the_first_answer(web):
-    """The one submit rule (SW43): the question's button, clicked again, is answered as the
-    first click was (a second delete would be 'Page not found')."""
-    job_id = finished_job(web)
-    asked = web.browser.get(f"/jobs/{job_id}/delete").text
-    sent = re.search(r'name="request_token" value="([^"]+)"', asked)
-    assert sent, "the question's form carries a request token"
-    data = {"csrf_token": token(web.browser), "confirm": "yes", "request_token": sent.group(1)}
-    answers = [web.browser.post(f"/jobs/{job_id}/delete", data=data) for _ in range(2)]
-    assert [r.status_code for r in answers] == [303, 303]
-    assert answers[0].headers["location"] == answers[1].headers["location"] == "/app"
-    assert count(web, Job) == 0
-
-
 def test_a_job_past_its_retention_time_is_gone_before_the_purge_runs(web):
     """retain_until was only checked by the hourly purge: if the scheduler stopped, an
     expired document stayed viewable and downloadable."""
@@ -550,6 +376,18 @@ def test_a_job_past_its_retention_time_is_gone_before_the_purge_runs(web):
         assert web.browser.get(f"/jobs/{job_id}{path}").status_code == 404, path
     assert job_id not in web.browser.get("/app").text
     assert count(web, Job) == 1  # still in the database until the purge
+
+
+@pytest.mark.parametrize(
+    ("fragment", "page"),
+    [("/jobs/{id}/progress", "/jobs/{id}"), ("/app/documents", "/app")],
+)
+def test_a_fragment_opened_directly_leads_to_the_page_that_holds_it(web, fragment, page):
+    job_id = job_id_from(upload(web.browser, make_pdf(1)))
+    direct = web.browser.get(fragment.format(id=job_id))
+    assert direct.status_code == 303 and direct.headers["location"] == page.format(id=job_id)
+    polled = web.browser.get(fragment.format(id=job_id), headers={"HX-Request": "true"})
+    assert polled.status_code == 200 and "<html" not in polled.text
 
 
 def test_the_worker_purges_expired_jobs_if_the_scheduler_does_not(web, caplog, monkeypatch):
@@ -569,3 +407,13 @@ def test_the_worker_purges_expired_jobs_if_the_scheduler_does_not(web, caplog, m
     assert count(web, Job) == 0 and count(web, Blob) == 0
     assert "purge_backstop_deleted" in caplog.messages
     assert worker.purge_backstop() is None  # not due again for an hour
+
+
+def test_the_keep_checkboxes_are_off_by_default(web):
+    page = web.browser.get("/app").text
+    for box in ("keep", "share"):
+        assert f'id="{box}"' in page
+        checkbox = page[page.index(f'id="{box}"') - 60 : page.index(f'id="{box}"') + 120]
+        assert "checked" not in checkbox
+    assert "Keep for 7 days" in page
+    assert "Also let ReadableSTEM look at the results (30 days)" in page

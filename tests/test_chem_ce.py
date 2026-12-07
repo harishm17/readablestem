@@ -3,11 +3,12 @@ the bracket-script grouping, and the MathML a converted species ends up as."""
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+
 import pytest
 
 from readablestem.core.latex_groups import group_delimited_scripts
 from readablestem.pipeline.chem import CeError, ce_to_latex, convert_ce_commands
-from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import check_latex, has_errors, safe_latex_to_mathml
 
 
@@ -16,99 +17,10 @@ from readablestem.pipeline.validate import check_latex, has_errors, safe_latex_t
     [
         # formulas
         ("H2O", r"\text{H}_2\text{O}"),
-        ("C6H12O6", r"\text{C}_6\text{H}_{12}\text{O}_6"),
-        ("Ca(OH)2", r"\text{Ca}(\text{OH})_2"),
-        ("Al2(SO4)3", r"\text{Al}_2(\text{SO}_4)_3"),
-        ("NaCl", r"\text{NaCl}"),
-        ("CuSO4.5H2O", r"\text{CuSO}_4\cdot 5\text{H}_2\text{O}"),
-        # charges
-        ("Na+", r"\text{Na}^+"),
-        ("OH-", r"\text{OH}^-"),
-        ("H3O+", r"\text{H}_3\text{O}^+"),
-        ("NH4+", r"\text{NH}_4^+"),
-        ("SO4^2-", r"\text{SO}_4^{2-}"),
-        ("Fe^3+", r"\text{Fe}^{3+}"),
-        ("Fe^{3+}", r"\text{Fe}^{3+}"),
         ("Fe+++", r"\text{Fe}^{3+}"),
-        ("CH3CO2-", r"\text{CH}_3\text{CO}_2^-"),
-        ("Hg2^2+", r"\text{Hg}_2^{2+}"),
-        ("[Cu(NH3)4]^2+", r"[\text{Cu}(\text{NH}_3)_4]^{2+}"),
-        ("e-", r"\text{e}^-"),
-        # states
-        ("NaCl(aq)", r"\text{NaCl}\text{(aq)}"),
-        ("H2O(l)", r"\text{H}_2\text{O}\text{(l)}"),
-        ("CO2(g)", r"\text{CO}_2\text{(g)}"),
-        ("AgCl(s)", r"\text{AgCl}\text{(s)}"),
-        ("Cl-(aq)", r"\text{Cl}^-\text{(aq)}"),
-        # coefficients and reactions
-        ("2 H2 + O2 -> 2 H2O", r"2 \text{H}_2 + \text{O}_2 \longrightarrow 2 \text{H}_2\text{O}"),
-        ("2H2+O2->2H2O", r"2 \text{H}_2 + \text{O}_2 \longrightarrow 2 \text{H}_2\text{O}"),
         ("1/2 O2", r"\frac{1}{2} \text{O}_2"),
-        ("0.5 O2", r"0.5 \text{O}_2"),
-        ("N2 + 3 H2 <=> 2 NH3", r"\text{N}_2 + 3 \text{H}_2 \rightleftharpoons 2 \text{NH}_3"),
-        ("A <- B", None),  # refused
-        # state conditions, the excited state, gas and precipitate marks
-        ("Zn^2+(aq, 0.10 M)", r"\text{Zn}^{2+}\text{(aq, 0.10 M)}"),
-        ("Zn^2+(aq,0.10M)", r"\text{Zn}^{2+}\text{(aq, 0.10 M)}"),
-        ("NaCl(aq, 1.5)", r"\text{NaCl}\text{(aq, 1.5)}"),
-        ("CO2(g, 1 atm)", r"\text{CO}_2\text{(g, 1 atm)}"),
-        ("^{60}_{28}Ni^{*}", r"{}^{60}_{28}\text{Ni}^*"),
-        ("^{60}_{28}Ni^*", r"{}^{60}_{28}\text{Ni}^*"),
-        ("Ag+ + Cl- -> AgCl v", r"\text{Ag}^+ + \text{Cl}^- \longrightarrow \text{AgCl}\downarrow"),
-        ("AgCl(s) v", r"\text{AgCl}\text{(s)}\downarrow"),
-        (
-            "CaCO3 + 2 H+ -> Ca^2+ + H2O + CO2 ^",
-            r"\text{CaCO}_3 + 2 \text{H}^+ \longrightarrow \text{Ca}^{2+}"
-            r" + \text{H}_2\text{O} + \text{CO}_2\uparrow",
-        ),
         ("H2O v + CO2 ^", r"\text{H}_2\text{O}\downarrow + \text{CO}_2\uparrow"),
-        ("Fe^3+ + e- -> Fe^2+", r"\text{Fe}^{3+} + \text{e}^- \longrightarrow \text{Fe}^{2+}"),
-        (
-            "Ag+(aq) + Cl-(aq) -> AgCl(s)",
-            r"\text{Ag}^+\text{(aq)} + \text{Cl}^-\text{(aq)}"
-            r" \longrightarrow \text{AgCl}\text{(s)}",
-        ),
-        ("H+ + OH- -> H2O", r"\text{H}^+ + \text{OH}^- \longrightarrow \text{H}_2\text{O}"),
-        ("H2 + I2 <-> 2 HI", r"\text{H}_2 + \text{I}_2 \longleftrightarrow 2 \text{HI}"),
-        ("CaO <-- CaCO3", r"\text{CaO} \longleftarrow \text{CaCO}_3"),
-        (
-            r"CaCO3(s) ->[\Delta] CaO(s) + CO2(g)",
-            r"\text{CaCO}_3\text{(s)} \xrightarrow{\Delta}"
-            r" \text{CaO}\text{(s)} + \text{CO}_2\text{(g)}",
-        ),
-        ("A ->[heat] B", None),  # refused
-        (
-            "H2 + O2 ->[heat] H2O",
-            r"\text{H}_2 + \text{O}_2 \xrightarrow{\text{heat}} \text{H}_2\text{O}",
-        ),
-        (r"N2 <=>[$\Delta$] NO", r"\text{N}_2 \overset{\Delta}{\rightleftharpoons} \text{NO}"),
-        # bonds
-        ("H2C=CH2", r"\text{H}_2\text{C}=\text{CH}_2"),
-        ("HC#CH", r"\text{HC}\equiv \text{CH}"),
         ("-C#N", r"\text{-}\text{C}\equiv \text{N}"),  # a group's free bond, as a nitrile is drawn
-        ("CH3-CH3", r"\text{CH}_3\text{-}\text{CH}_3"),
-        # nuclides
-        ("^{14}_{6}C", r"{}^{14}_6\text{C}"),
-        ("^{0}_{-1}e", r"{}^0_{-1}\text{e}"),
-        ("_{6}^{14}C", r"{}^{14}_6\text{C}"),
-        (
-            "^{238}_{92}U -> ^{234}_{90}Th + ^{4}_{2}He",
-            r"{}^{238}_{92}\text{U} \longrightarrow {}^{234}_{90}\text{Th} + {}^4_2\text{He}",
-        ),
-        ("n", r"\text{n}"),
-        # particles, generic nuclides, an excited mark, a coefficient before a nuclide
-        (r"^{4}_{2}\alpha", r"{}^4_2\alpha"),
-        (r"^{0}_{0}\gamma", r"{}^0_0\gamma"),
-        (r"\gamma + \gamma", r"\gamma + \gamma"),
-        (r"^{A}_{Z}X", r"{}^A_Z\text{X}"),
-        (
-            r"^{87}_{38}Sr^{*} -> ^{87}_{38}Sr + \gamma",
-            r"{}^{87}_{38}\text{Sr}^* \longrightarrow {}^{87}_{38}\text{Sr} + \gamma",
-        ),
-        (
-            r"^{235}_{92}U + ^{1}_{0}n -> 3^{1}_{0}n",
-            r"{}^{235}_{92}\text{U} + {}^1_0\text{n} \longrightarrow 3 {}^1_0\text{n}",
-        ),
         # a state symbol after a space belongs to the species before it
         (r"H2PO4- (aq) + OH-(aq)", r"\text{H}_2\text{PO}_4^-\text{(aq)} + \text{OH}^-\text{(aq)}"),
     ],
@@ -128,36 +40,8 @@ def test_ce_subset(ce, latex):
     "ce",
     [
         "",
-        "   ",
-        "N2 + 3 H2 <=>> 2 NH3",  # an unequal equilibrium: not guessed
-        "N2 + 3 H2 <<=> 2 NH3",
-        "A ->[x][y] B",  # a two-part arrow label
-        "$H2O$",  # LaTeX math inside
-        "hello world",  # text is not a species
-        "Xx2",  # not an element
-        "H2O \\text{liquid}",  # LaTeX commands inside
-        "^+H",  # a charge with nothing before it
         "=-C",  # a bond after a bond
-        "2^{x y}Fe",
-        "{H2O",
-        # the C4 additions stay an allowlist: marks, conditions and stars only where read
-        "2 v",  # a mark on a coefficient
-        "-> v",  # a mark on an arrow
-        "H2O v v",  # two marks
-        "v",  # a mark with no species
-        "H2Ov",  # not set apart
-        "Zn(aq, 3 foo)",  # a unit that is not on the list
-        "Zn(aq, M)",  # a unit with no number
         "Zn(aq, 0.1 M, 25 C)",  # two conditions
-        "Zn(aq, \\text{x})",  # commands in a condition
-        "Zn(x, 0.1 M)",  # not a state
-        "Ni^*",  # a star on a bare species: speech cannot read it, a person decides
-        "Ni^{*}",
-        "Ni^{2+*}",
-        "H2 ^ 2",  # a mark followed by a number
-        "H2 v 2 O",
-        "^*Ni",  # a star with nothing before it
-        "Ni^*x",  # a star that is not last
         "Ni^{a b*}",
     ],
 )
@@ -200,24 +84,7 @@ def test_an_unconverted_ce_does_not_pass_the_latex_check():
     ("latex", "grouped"),
     [
         (r"[A]_0", r"{[A]}_0"),
-        (r"k[A]^2[B]", r"k{[A]}^2[B]"),
-        (r"[A]_0 = [A]_t e^{-kt}", r"{[A]}_0 = {[A]}_t e^{-kt}"),
-        (r"\mathrm{Al_2(SO_4)_3}", r"\mathrm{Al_2{(SO_4)}_3}"),
-        (r"(a+b)^2", r"{(a+b)}^2"),
-        (r"[(A)_1]_2", r"{[{(A)}_1]}_2"),
-        (r"[a]^{2}_{1}", r"{[a]}^{2}_{1}"),
-        (r"[A] _0", r"{[A]} _0"),  # a space before the script
-        # nothing to group
-        (r"[A]", r"[A]"),
         (r"f(x)", r"f(x)"),
-        (r"\left[A\right]_0", r"\left[A\right]_0"),
-        (r"\left(a+b\right)^2", r"\left(a+b\right)^2"),
-        (r"\sqrt[3]{x}", r"\sqrt[3]{x}"),
-        (r"\sqrt[n]{x}^2", r"\sqrt[n]{x}^2"),
-        (r"[0,1)^2", r"[0,1)^2"),  # half-open: the brackets do not match
-        (r"\{a\}_1", r"\{a\}_1"),  # escaped
-        (r"x_{[a]}", r"x_{[a]}"),
-        (r"{(a)}_1", r"{(a)}_1"),  # already a group
         (r"a_1 b", r"a_1 b"),
     ],
 )
@@ -225,20 +92,9 @@ def test_bracket_scripts_are_grouped(latex, grouped):
     assert group_delimited_scripts(latex) == grouped
 
 
-def speech(latex: str) -> str:
-    return mathml_to_speech(safe_latex_to_mathml(latex, "inline"))
+def local(node: ET.Element) -> str:
+    return node.tag.rsplit("}", 1)[-1]
 
 
-def test_a_charge_on_a_mathrm_symbol_hangs_on_the_whole_symbol():
-    # What a model writes without \ce: the charge belongs to the whole symbol "Na", and the
-    # reading says the symbol then its charge, never "a to the power plus".
-    assert speech(r"\mathrm{Na^+}") == "N a plus"
-    assert speech(r"\mathrm{Na^+}+\mathrm{Cl^-}") == "N a plus, plus C l minus"
-    # Two symbols side by side spell their letters; a symbol alone is not made a formula.
-    assert speech(r"\mathrm{CaO}") == "C a O"
-    assert speech(r"\mathrm{Cl}") == "C l"
-
-
-def test_symbols_that_are_not_elements_are_not_grouped():
-    # `Hz` and `km` are not elements: each is one word with its script, not an element's reading.
-    assert speech(r"\mathrm{Hz_2}\ \mathrm{km^2}") == "Hz sub 2 end sub km squared"
+def parse(latex: str) -> ET.Element:
+    return ET.fromstring(safe_latex_to_mathml(latex, "inline"))

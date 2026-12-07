@@ -87,6 +87,3 @@ def glyphs(text: str, x: float, y0: float, size: float = SMALL) -> layout._Row:
         chars.append(layout._Char(ch, at, y0, at + width, y0 + size, y0 + size - 1, size, "x", 0))
         at += width
     return layout._Row(chars)
-
-
-# ------------------------------------------------------ T2-6: dots and neighbours

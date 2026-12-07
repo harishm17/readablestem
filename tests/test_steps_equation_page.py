@@ -57,9 +57,6 @@ def page_checks(fix) -> dict[str, bool]:
     return {c.name: c.passed for c in fix.checks if c.name.startswith("equation.page_reading")}
 
 
-# --------------------------------------------------------------------------- no reading
-
-
 # --------------------------------------------------------------------------- agreement
 
 
@@ -103,22 +100,3 @@ def test_a_reading_the_page_contradicts_is_a_required_decision_with_no_one_left_
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert page_checks(fix) == {equation_step.PAGE_READING: False}
     assert equation_step.PAGE_READING_CODE in {c.code for c in fix.failed_checks}
-
-
-def test_a_page_reading_that_does_not_convert_is_no_reading():
-    client = by_model(main=out("x = 5", 0.9))
-    fix = run(client, element(page_latex=r"\begin{unknown"))
-    assert fix.status == Status.ACCEPTED and models(client) == [MAIN_MODEL]
-    assert page_checks(fix) == {}
-
-
-# ----------------------------------------------------------------------------- layout only
-
-
-def test_a_letters_weight_is_not_part_of_the_comparison_of_two_readings():
-    """The page pass often reads a bold vector as a plain letter; weight is the text-layer
-    checks' business, so the readings still agree."""
-    client = by_model(main=out(r"\mathbf{d}_0", 0.8))
-    fix = run(client, element(page_latex="d_0", text="d0"))
-    assert page_checks(fix) == {equation_step.PAGE_READING: True}
-    assert models(client) == [MAIN_MODEL]

@@ -57,9 +57,9 @@ fmt:
 
 check: lint test
 
-# What CI's static and pytest jobs run, on both of its Python versions, before you push. The 3.14
-# environment lives in .local/venv-3.14 (ignored); a fault only newer interpreters
-# reject (e.g. a docstring that 3.13+ cannot compile) shows up here instead of in CI.
+# What CI's static and pytest jobs run before you push: the suite on 3.12, the static checks on
+# 3.14 too. The 3.14 environment lives in .local/venv-3.14 (ignored), so a file a newer
+# interpreter refuses shows up here before CI.
 CI_314 = UV_PROJECT_ENVIRONMENT=.local/venv-3.14
 ci-local:
 	uv sync --locked --all-extras --group browser
@@ -70,7 +70,7 @@ ci-local:
 	uv run pytest -q --route-coverage
 	$(CI_314) uv sync --locked --all-extras --group browser --python 3.14
 	$(CI_314) uv run --python 3.14 ty check src
-	$(CI_314) uv run --python 3.14 pytest -q
+	$(CI_314) uv run --python 3.14 python -m compileall -q src tests migrations scripts site
 
 gold:
 	uv run readablestem gold fetch --book $(GOLD_BOOK) --pages $(GOLD_PAGES) $(if $(GOLD_CHAPTER),--chapter $(GOLD_CHAPTER))
@@ -120,8 +120,8 @@ PROOF_ARGS = $(if $(SET),--set $(SET)) $(if $(BUNDLE),--bundle $(BUNDLE)) $(PROO
 # model request (or anything else a recording pins) cannot replay them. So the one-command
 # reproduction is pinned to the tag: `git checkout $(PROOF_TAG) && make proof`. On any other
 # commit a failed replay says so instead of leaving a bare traceback. `make proof-check`
-# (pins and hashes, no replay) works on every commit. CI replays at the tag
-# (.github/workflows/ci.yml, job proof-replay); tests/test_proof_pin.py keeps the names equal.
+# (pins and hashes, no replay) works on every commit. CI replays at the tag weekly
+# (.github/workflows/proof.yml, job replay); tests/test_proof_pin.py keeps the names equal.
 PROOF_TAG = proof-heldout-2026-10
 
 proof:  ## replay the recorded run and write PROOF.md (no key, no network, no cost); reproduce at the tag

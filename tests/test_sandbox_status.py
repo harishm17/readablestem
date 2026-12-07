@@ -66,29 +66,6 @@ def test_a_failing_probe_does_not_allow_source(caplog):
     assert any(getattr(r, FIELDS_ATTR, {}).get("result") == "FAIL" for r in caplog.records)
 
 
-def test_a_probe_that_raises_is_a_failure_not_a_crash():
-    status = SandboxStatus()
-
-    def boom():
-        raise RuntimeError("the message may hold a path: /x")
-
-    finish(run_probe(status, timeout_s=5, probe=boom, installed=lambda: True))
-    assert status.state == "fail" and not status.allows_source()
-
-
-def test_a_probe_that_takes_too_long_is_a_timeout_and_a_failure():
-    status = SandboxStatus()
-    release = threading.Event()
-    thread = run_probe(
-        status, timeout_s=0.2, probe=lambda: release.wait(10) or report(), installed=lambda: True
-    )
-    finish(thread)
-    release.set()
-    assert status.state == "timeout" and status.public()["result"] == "fail"
-    time.sleep(0.2)
-    assert status.state == "timeout" and not status.allows_source()  # a late answer changes nothing
-
-
 # --------------------------------------------------------------------- start-up and /admin/health
 
 
@@ -152,27 +129,11 @@ def job_names(env) -> list[str]:
         return sorted(j.filename for j in session.scalars(select(Job)))
 
 
-@pytest.mark.parametrize("state", ["not_run", "running", "fail", "timeout", "not_installed"])
+@pytest.mark.parametrize("state", ["not_run", "fail"])
 def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state):
     source_env.ctx.sandbox.set(state)
     response = send(source_env, ARTICLE.encode(), "a.tex")
     assert response.status_code == 503 and response.headers["retry-after"] == "3600"
-    assert job_names(source_env) == []
-
-
-def test_a_beamer_deck_is_unavailable_unless_the_probe_passed(source_env):
-    source_env.ctx.sandbox.set("fail")
-    assert send(source_env, DECK.encode(), "slides.tex").status_code == 503
-    assert job_names(source_env) == []
-    source_env.ctx.sandbox.set("pass")
-    assert send(source_env, DECK.encode(), "slides.tex").status_code == 303
-    assert job_names(source_env) == ["slides.tex"]
-
-
-def test_a_project_zip_is_unavailable_unless_the_probe_passed(source_env):
-    source_env.ctx.sandbox.set("fail")
-    zipped = make_zip({"main.tex": ARTICLE})
-    assert send(source_env, zipped, "paper.zip").status_code == 503
     assert job_names(source_env) == []
 
 

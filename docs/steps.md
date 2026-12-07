@@ -1567,8 +1567,6 @@ never reaches the instructions, and that the equation's text layer is never sent
 |---|---|
 | `tests/test_steps_validate.py` | every code of every validator; the allowlist-vs-converter tests (no allowed command converts with leftovers, every command whose argument is copied verbatim is treated as text mode); alignment rewriting; `\text{}` injection and a fuzz test showing `safe_latex_to_mathml` output is always allowlisted; defusedxml refusing DTDs and entity bombs; deep and oversize input; gold MathML and OpenStax alt text as real-data sanity checks |
 | `tests/test_math_canonical.py` | the comparator: pairs equal as a tree, only after notation folding, only as speech, only as unstyled symbols, and unequal pairs with their reason; MathML against LaTeX; empty and unreadable readings; text bodies kept; folding is idempotent |
-| `tests/test_math_canonical_scale.py` | the comparator stays linear on large input; its folding, conversion and speech agree with the registered scorer scripts |
-| `tests/test_realworld_registration.py` | `realworld_register.py --check` for every registered set whose files are in the checkout |
 | `tests/test_steps_speech.py` | all 30 gold equations produce speech; targeted rules |
 | `tests/test_steps_equation_escalation.py` | half a fraction: a confident answer that passes every check still waits for a decision |
 | `tests/test_steps_equation.py` | every status path, the main model first and alone, the fallback reading that asks, the cross-check, strict schema, budget propagation, prompt version and context hygiene |
@@ -1718,7 +1716,6 @@ crops are at most 5% (docs/eval.md "Second automated check").
 | `tests/test_models_decisions_client.py` | request shape (detail high, no refused parameter), answer parsing, outcomes, spend accounting, privacy of the log line |
 | `tests/test_models_verifier.py` | question wording and order, fencing, verdicts, fail-open, the fake, the factory and `verifier_of` |
 | `tests/test_steps_second_check.py` | the figure note, thresholds, fail-open, the off switch; equation shadow answers change nothing in every route; stored results still load |
-| `tests/test_web_second_check_review.py` | the wording around the note on the review screen and the job page: worth a look, never "something small" or "nothing to do" |
 | `tests/test_web_second_check_browser.py` | `browser`: the note on the review screen under Optional items; axe-core at 1280 and 320 CSS px |
 | `tests/test_decisions_live.py` | `live_model`: four real requests (about $0.0002) |
 

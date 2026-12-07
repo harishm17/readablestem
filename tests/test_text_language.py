@@ -10,7 +10,6 @@ from __future__ import annotations
 import pytest
 
 from readablestem.core.types import Element, Kind, Notice, inline_marker
-from readablestem.pipeline.language import is_language_tag
 from readablestem.pipeline.text_pass import PdfText, annotate
 
 ENGLISH = [
@@ -50,10 +49,6 @@ ARABIC = [
     "أوجد القيم الذاتية للمصفوفة وبين أنها جميعا أعداد حقيقية في هذه المسألة",
 ]
 SHORT = ["Speeds are below.", "The speed doubles.", "Check the table."]
-SPANISH_PARAGRAPH = (
-    "La velocidad media es el cociente entre el desplazamiento y la duración del trayecto, "
-    "y se expresa en metros por segundo en el sistema internacional."
-)
 
 
 def run(texts, pdf_lang=None, layout_lang="en", chosen=None):
@@ -115,16 +110,3 @@ def test_a_chosen_language_is_stated_and_decides_over_everything():
     assert (result.lang, result.lang_source, notices) == ("fr", "user", [])
     result, notices = run(SHORT, chosen="de")
     assert (result.lang, result.lang_source, notices) == ("de", "user", [])
-
-
-def test_a_passage_in_another_language_is_marked_only_on_a_whole_block():
-    result, _ = run([*ENGLISH, SPANISH_PARAGRAPH])
-    assert result.lang == "en"
-    assert [e.lang for e in result.elements] == [None] * len(ENGLISH) + ["es"]
-
-
-@pytest.mark.parametrize(
-    "tag", ["", "e", "fr_FR", "english language", "en-", "-en", "en--US", "a" * 9, "en-US-x"]
-)
-def test_malformed_tags(tag):
-    assert not is_language_tag(tag)

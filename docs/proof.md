@@ -53,7 +53,7 @@ make table-model      # into the user cache, or into $TABLE_MODEL_DIR when that 
 make proof
 ```
 
-The CI job `proof-replay` does the same at the tag, with `TABLE_MODEL_DIR` pointing at a
+The weekly CI job `replay` (`.github/workflows/proof.yml`) does the same at the tag, with `TABLE_MODEL_DIR` pointing at a
 cached copy keyed by that checksum. With the file present, a replay on a clean runner (empty
 home and cache, `uv sync --locked --no-dev`, Python 3.12, no browser, no print fonts) gives
 the committed `PROOF.md` byte for byte.
@@ -293,7 +293,7 @@ uv run pytest tests/test_proof_interim.py # replays report.py at the tag and com
 The test unpacks the tag, runs its `report.py` with the key the tag's code fetches, and requires
 the tag's committed report byte for byte. `proof/verify-rename.py` (Addendum 8) shows that the
 file in this branch is the tag's with only the product's name (and the hashes of changed
-files) renewed. Without the tag or the key the test skips. `.github/workflows/proof-interim.yml`
+files) renewed. Without the tag or the key the test skips. `.github/workflows/proof.yml` (job `interim`)
 fetches both and runs it, with a missing key a failure, on pull requests that touch `proof/`, the
 scorer modules, the dependencies or the test, and weekly.
 

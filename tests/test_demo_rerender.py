@@ -11,7 +11,6 @@ import readablestem
 from readablestem.cli.eval_cli import rerender_demo
 
 DEMO = Path(readablestem.__file__).parent / "web" / "demo"
-SITE = Path(__file__).resolve().parent.parent / "site" / "examples"
 
 
 def copy_of(source: Path, tmp_path: Path) -> tuple[Path, Path, Path]:

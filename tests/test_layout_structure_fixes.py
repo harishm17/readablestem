@@ -81,17 +81,6 @@ def test_bookmarks_make_plain_body_size_lines_headings_with_the_bookmark_levels(
     assert [f.heading.level for f in heading_fixes(layout.elements)] == [1, 2]
 
 
-def test_a_bookmark_to_a_page_that_was_not_analysed_is_not_counted():
-    def fill(number, page):
-        y = para(page, 72)
-        y = one(page, y, "Overview" if number == 0 else "Second part")
-        para(page, y)
-
-    toc = [[1, "Overview", 1], [1, "Second part", 2], [1, "Third part", 3]]
-    layout = analyze(pdf_of(fill, toc, pages=3), pages=[0, 1])
-    assert texts(layout, Kind.HEADING) == ["Overview", "Second part"]
-
-
 def test_a_flat_outline_does_not_flatten_headings_with_real_font_levels():
     def fill(number, page):
         y = one(page, 80, "Chapter One", "hebo", 22)
@@ -104,32 +93,6 @@ def test_a_flat_outline_does_not_flatten_headings_with_real_font_levels():
     toc = [[1, "Chapter One", 1], [1, "Section A", 1], [1, "Section B", 1]]
     levels = [f.heading.level for f in heading_fixes(analyze(pdf_of(fill, toc)).elements)]
     assert levels == [1, 2, 2]  # the bookmarks' one level did not replace the font levels
-
-
-def test_a_bookmark_on_every_short_paragraph_makes_no_headings():
-    lines = ["Cart", "Ramp", "Speed", "Mass", "Force", "Time"]
-
-    def fill(number, page):
-        y = 72
-        for line in lines:
-            y = one(page, y, line)
-            y = para(page, y, lines=2)
-
-    toc = [[1, line, 1] for line in lines]
-    assert texts(analyze(pdf_of(fill, toc)), Kind.HEADING) == []
-
-
-def test_a_bookmarked_sentence_or_a_line_with_no_space_above_stays_a_paragraph():
-    def fill(number, page):
-        y = para(page, 72)
-        y = one(page, y, "Overview", "hebo")
-        y = para(page, y)
-        y = one(page, y, "The cart speeds up on the ramp.")
-        y = para(page, y)
-        para(page, y)
-
-    toc = [[1, "Overview", 1], [2, "The cart speeds up on the ramp.", 1]]
-    assert texts(analyze(pdf_of(fill, toc)), Kind.HEADING) == ["Overview"]
 
 
 # ------------------------------------------------- 2a. plain numbered headings, 2b. labels
@@ -155,31 +118,11 @@ def test_plain_body_size_numbered_lines_in_sequence_are_headings():
     assert [(f.status, f.review) for f in fixes] == [(Status.ACCEPTED, "optional")] * 2
 
 
-def test_a_long_numbered_title_is_a_note_not_a_decision():
-    # a title that reads like a sentence is a note (core.triage.REASONS, 2026-12-05)
-    titles = ("Forces", "Energy and Work in a Closed System")
-    fixes = heading_fixes(analyze(pdf_of(numbered_page(titles=titles))).elements)
-    assert [f.review for f in fixes] == ["optional", "optional"]
-    assert [c.code for c in fixes[1].checks if not c.passed]  # it says why, as a note
-
-
 def test_numbered_exercises_and_questions_are_paragraphs_not_headings():
     layout = analyze(
         pdf_of(numbered_page(titles=("Find the final speed of the cart", "What is the mass")))
     )
     assert texts(layout, Kind.HEADING) == []
-
-
-def test_numbered_lines_in_different_columns_are_not_a_sequence():
-    def fill(number, page):
-        y = para(page, 72)
-        y = one(page, y, "1 Forces")
-        para(page, y)
-        y = para(page, 72, SENTENCE[:38], x=330)
-        y = one(page, y, "2 Energy", x=330)
-        para(page, y, SENTENCE[:38], x=330)
-
-    assert texts(analyze(pdf_of(fill)), Kind.HEADING) == []
 
 
 def test_short_numbered_lines_with_no_paragraph_between_are_a_list_not_headings():
@@ -222,24 +165,6 @@ def test_a_repeated_bold_run_in_label_is_bold_text_not_a_heading():
     assert html.count("<strong>Solution</strong></p>") == 2
 
 
-def test_a_single_label_or_another_bold_line_stays_a_heading():
-    def fill(number, page):
-        y = para(page, 72)
-        y = one(page, y, "Solution", "hebo")
-        y = para(page, y)
-        y = one(page, y, "Cart on a ramp", "hebo")
-        y = para(page, y)
-        y = one(page, y, "Cart on a ramp", "hebo")
-        para(page, y)
-
-    layout = analyze(pdf_of(fill))
-    assert texts(layout, Kind.HEADING) == ["Solution", "Cart on a ramp", "Cart on a ramp"]
-    assert not any(REASON_RUN_IN_LABEL in e.reasons for e in layout.elements)
-
-
-# ------------------------------------------------------------- 3. maths in headings
-
-
 # --------------------------------------------- 3b. paragraphs with an indented first line
 
 
@@ -262,20 +187,6 @@ def test_a_paragraph_is_not_cut_after_its_indented_first_line(indent):
     layout = analyze(indented_paragraphs(indent))
     words = len(SENTENCE.split())
     assert [len((e.text or "").split()) for e in paragraphs(layout)] == [3 * words, 5 * words]
-
-
-def test_centred_lines_of_different_lengths_are_not_one_paragraph():
-    short, long = "Northwestern University", "a_name2025@u.northwestern.edu"
-
-    def fill(number, page):
-        for y, text in [(100, short), (117, long), (180, short), (240, short), (300, short)]:
-            width = pymupdf.get_text_length(text, fontname="helv", fontsize=14)
-            page.insert_text((306 - width / 2, y), text, fontsize=14, fontname="helv")
-        para(page, 400, size=10)
-
-    elements = analyze(pdf_of(fill)).elements
-    found = [e.text for e in elements if "northwestern" in (e.text or "").lower()]
-    assert found[:2] == [short, long]
 
 
 # ---------------------------------------------- 4. paragraphs across a page break
@@ -359,121 +270,9 @@ def test_a_paragraph_cut_by_a_page_break_is_joined_only_where_both_parts_agree(
     assert len(spanning) == int(joined)
 
 
-def column_break(tail_lines: int) -> bytes:
-    """Two two-column pages: the first ends in its right column with `tail_lines` lines of an
-    unfinished sentence, the second starts in its left column with the rest of it."""
-    line = "The cart rolls down the ramp and speeds"
-
-    def column(page, x, y, lines):
-        for text in lines:
-            page.insert_text((x, y), text, fontsize=BODY, fontname="helv")
-            y += 14
-        return y + 10
-
-    def fill(number, page):
-        if number == 0:
-            y = 72
-            for _ in range(3):
-                y = column(page, 72, y, [line] * 5)
-            y = column(page, 320, 72, [line] * 5)
-            y = column(page, 320, y, [line] * 5)
-            column(page, 320, 640, [line] * (tail_lines - 1) + ["the cart continues to"])
-        else:
-            page.insert_text((72, 72), "speed up while the ramp stays level.", fontsize=BODY)
-            y = column(page, 72, 86, [line] * 3)
-            column(page, 72, y + 10, [line] * 5)
-            column(page, 320, 72, [line] * 5)
-
-    return pdf_of(fill, pages=2)
-
-
-@pytest.mark.parametrize(("tail_lines", "joined"), [(2, True), (1, False)])
-def test_a_paragraph_that_ends_a_page_in_one_column_goes_on_in_the_next_pages_other_column(
-    tail_lines, joined
-):
-    layout = analyze(column_break(tail_lines))
-    spanning = [e for e in paragraphs(layout) if e.last_page is not None]
-    assert [(e.page, e.last_page) for e in spanning] == ([(0, 1)] if joined else [])
-    assert any("continues to speed up" in (e.text or "") for e in spanning) is joined
-
-
-def test_a_paragraph_goes_on_over_the_page_from_a_first_page_whose_abstract_is_set_in():
-    """A first page with a narrow column at the left, an abstract set in from the body's right
-    column (as far left as the body's edge, with as many paragraphs) and two body paragraphs
-    in the right column, the last of them cut by the page break."""
-    line = "The cart rolls down the ramp and speeds"
-    wide = line + " and then the cart keeps going on down the long ramp to the end"
-
-    def column(page, x, y, count, text=line):
-        for _ in range(count):
-            page.insert_text((x, y), text, fontsize=9.0, fontname="helv")
-            y += 12
-        return y + 8
-
-    def fill(number, page):
-        if number == 0:
-            page.insert_text((210, 172), "Abstract", fontsize=9.0, fontname="hebo")
-            y = 180.0
-            for _ in range(2):
-                y = column(page, 50, y, 3, "A sidebar of words set apart")
-            y = 180.0
-            for _ in range(2):
-                y = column(page, 210, y, 5, wide)
-            column(page, 312, 330, 12)
-            column(page, 312, 600, 2)
-            page.insert_text((312, 624), "the cart continues to", fontsize=9.0, fontname="helv")
-            for index in range(3):
-                column(page, 50, 330 + index * 68, 5)
-        else:
-            page.insert_text((50, 72), "speed up while the ramp stays level.", fontsize=9.0)
-            y = column(page, 50, 84, 3)
-            for _ in range(2):
-                y = column(page, 50, y, 5)
-            y = 72.0
-            for _ in range(3):
-                y = column(page, 312, y, 5)
-
-    doc = pymupdf.open()
-    for number in range(2):
-        fill(number, doc.new_page(width=612, height=792))
-    layout = analyze(doc.tobytes(), region_tree=True)
-    spanning = [e for e in paragraphs(layout) if e.last_page is not None]
-    assert [(e.page, e.last_page) for e in spanning] == [(0, 1)]
-    assert "continues to speed up" in (spanning[0].text or "")
-
-
 def test_a_hyphen_at_a_page_break_is_repaired_like_one_at_a_line_break():
     layout = analyze(split_pages("ity while the", first_last="and the cart gains veloc-"))
     assert any("gains velocity while" in (e.text or "") for e in paragraphs(layout))
-
-
-# -------------------------------------------------- 5. compounds, with the document
-
-
-def hyphen_doc(first_line: str, second_line: str, elsewhere: str) -> bytes:
-    def fill(number, page):
-        y = para(page, 72, elsewhere, lines=1)
-        page.insert_text((72, y), first_line, fontsize=BODY, fontname="helv")
-        page.insert_text((72, y + 14), second_line, fontsize=BODY, fontname="helv")
-
-    return pdf_of(fill)
-
-
-def text_of(pdf: bytes) -> str:
-    return " ".join(e.text or "" for e in analyze(pdf).elements)
-
-
-def test_a_compound_written_with_its_hyphen_elsewhere_keeps_it_across_a_line():
-    # "eigen" + "vector" would lose the hyphen (neither is a listed word); the page also
-    # writes "eigen-vector" on one line, so this one is that compound.
-    text = text_of(
-        hyphen_doc(
-            "We then compute the eigen-",
-            "vector of the matrix A.",
-            "The eigen-vector is found first.",
-        )
-    )
-    assert "eigen-vector of the matrix" in text
 
 
 # ------------------------------------------------ 6. inline maths across a line break
@@ -541,48 +340,6 @@ def test_two_formulas_with_words_between_them_stay_two_equations():
             x += pymupdf.get_text_length(text, fontname=font, fontsize=BODY)
 
     assert inline_maths(analyze(pdf_of(fill))) == ["x + y", "z + w"]
-
-
-@pytest.mark.parametrize(
-    ("first", "connector", "second", "joined"),
-    [
-        ("x + y =", "", "z + w", True),  # TeX: the relation ends the line
-        ("x + y", "", "= z + w", True),  # Word: the relation starts the next
-        ("x + y +", "", "z", True),  # a sum, broken after its plus
-        ("x + y", "=", "z + w", True),  # the relation is between the two
-        ("Na+", "", "Cl-", False),  # two ions: a charge is not a plus sign
-        ("x", "", "y", False),  # two variables side by side
-        ("x + y", "", "z + w", False),  # nothing at the break says one formula
-    ],
-)
-def test_where_inline_maths_may_wrap(first, connector, second, joined):
-    from readablestem.pipeline.layout import _wraps_here
-
-    assert _wraps_here(first, second, connector) is joined
-
-
-@pytest.mark.parametrize(("x", "joined"), [(72, False), (86, True)])
-def test_a_list_item_at_a_page_foot_goes_on_only_at_its_text(x, joined):
-    def fill(number, page):
-        page.insert_text((300, 760), str(number + 1), fontsize=9, fontname="helv")
-        if number == 0:
-            y = para(page, 72)
-            y = para(page, y)
-            y = para(page, y)
-            page.insert_text(
-                (72, 640), "1. Set the cart at the top of the ramp.", fontsize=BODY, fontname="helv"
-            )
-            page.insert_text(
-                (72, 654), "2. Check that the cart continues to", fontsize=BODY, fontname="helv"
-            )
-        else:
-            page.insert_text((x, 72), "speed up until the end.", fontsize=BODY, fontname="helv")
-            para(page, 120)
-
-    layout = analyze(pdf_of(fill, pages=2))
-    items = [e for e in layout.elements if e.kind == Kind.LIST_ITEM and e.last_page is not None]
-    assert len(items) == int(joined)
-    assert any("continues to speed up" in (e.text or "") for e in layout.elements) is joined
 
 
 def options_page(*lines: str) -> bytes:

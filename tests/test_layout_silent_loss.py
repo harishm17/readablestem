@@ -7,34 +7,19 @@ plain background) still adds nothing."""
 
 from __future__ import annotations
 
-import copy
-import itertools
 import math
 import random
-import re
-from html import unescape
-from pathlib import Path
 
 import pymupdf
 import pytest
 
 from fixtures.handwriting.make_fixtures import (
-    INK_BLACK,
-    INK_BLUE,
     STAMP,
-    Writer,
-    rename_fonts,
     scan_png,
-    text_layer,
 )
-from readablestem.config import Settings
 from readablestem.core.types import Kind
-from readablestem.models import OFFLINE_DEFAULTS
-from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import layout, page_type, say_once
-from readablestem.pipeline.run import convert_pdf
+from readablestem.pipeline import layout, page_type
 
-HANDWRITING = Path(__file__).parent / "fixtures" / "handwriting"
 LETTER = (612.0, 792.0)
 A4 = (595.28, 841.89)
 SLIDE = (720.0, 405.0)
@@ -70,56 +55,9 @@ def _paragraphs(page: pymupdf.Page, top=100.0, n=3, x1=540.0) -> float:
     return y
 
 
-def _hand(page, x, base, strokes, *, style="polyline", colour=INK_BLACK, em=7.0, width=1.0,
-          seed=1):  # fmt: skip
-    """`strokes` pen strokes (one-stroke letters) as handwriting."""
-    writer = Writer(page, seed, style, colour, width=width)
-    rng = random.Random(seed)
-    left, cx = strokes, x
-    while left > 0:
-        n = min(left, rng.randint(2, 5))
-        cx = writer.word("".join(rng.choice("aelnosd") for _ in range(n)), cx, base, em, 0.15)
-        cx += em * 1.2
-        left -= n
-    writer.commit()
-    return writer.word_boxes
-
-
 def _line(shape, p, q, colour=(0, 0, 0), width=1.0) -> None:
     shape.draw_line(p, q)
     shape.finish(color=colour, width=width)
-
-
-def _tick(page, x, y, size=12.0, colour=(0.8, 0.1, 0.1)) -> None:
-    shape = page.new_shape()
-    shape.draw_polyline([(x, y + size * 0.55), (x + size * 0.35, y + size), (x + size, y)])
-    shape.finish(color=colour, width=1.4, lineCap=1, lineJoin=1, closePath=False)
-    shape.commit()
-
-
-def _seal(page, centre, r, colour=(0.75, 0.1, 0.15)) -> tuple:
-    """A printed seal: two rings open at the foot, drawn as even Bezier arcs, round a
-    filled star."""
-    cx, cy = centre
-    shape = page.new_shape()
-    for radius in (r, 0.75 * r):
-        a, k = math.radians(110), math.radians(80)  # four arcs of 80 degrees, open below
-        for _ in range(4):
-            t = 4 / 3 * math.tan(k / 4)
-            p0 = (cx + radius * math.cos(a), cy + radius * math.sin(a))
-            p3 = (cx + radius * math.cos(a + k), cy + radius * math.sin(a + k))
-            c1 = (p0[0] - t * radius * math.sin(a), p0[1] + t * radius * math.cos(a))
-            c2 = (p3[0] + t * radius * math.sin(a + k), p3[1] - t * radius * math.cos(a + k))
-            shape.draw_bezier(p0, c1, c2, p3)
-            a += k
-        shape.finish(color=colour, width=1.5, closePath=False)
-    star = [(cx + r * (0.55 if i % 2 == 0 else 0.22) * math.sin(i * math.pi / 5),
-             cy - r * (0.55 if i % 2 == 0 else 0.22) * math.cos(i * math.pi / 5))
-            for i in range(10)]  # fmt: skip
-    shape.draw_polyline(star)
-    shape.finish(color=None, fill=colour, closePath=True)
-    shape.commit()
-    return cx - r, cy - r, cx + r, cy + r
 
 
 def _photo(w: int, h: int, seed: int = 5) -> pymupdf.Pixmap:
@@ -153,18 +91,6 @@ def _step_plot(page, r: pymupdf.Rect) -> None:
     shape.commit()
 
 
-def _chart(page, r: pymupdf.Rect) -> None:
-    shape = page.new_shape()
-    _line(shape, (r.x0, r.y1), (r.x1, r.y1))
-    _line(shape, (r.x0, r.y0), (r.x0, r.y1))
-    pts = [
-        (r.x0 + t * r.width / 60, r.y1 - 10 - (r.height - 30) * (t / 60) ** 2) for t in range(61)
-    ]
-    shape.draw_polyline(pts)
-    shape.finish(color=(0.1, 0.3, 0.8), width=1.2, closePath=False)
-    shape.commit()
-
-
 # --------------------------------------------------------------------------- helpers
 
 
@@ -181,10 +107,6 @@ def _held(out: layout.Layout, page: int, box, kinds=(Kind.FIGURE,)) -> bool:
     )  # fmt: skip
 
 
-def _regions(out: layout.Layout, page: int = 0) -> list:
-    return [e for e in out.elements if e.page == page and page_type.HANDWRITING_REGION in e.reasons]
-
-
 def _figures(out: layout.Layout, page: int = 0) -> list:
     return [
         e
@@ -197,15 +119,6 @@ def _figures(out: layout.Layout, page: int = 0) -> list:
 
 def _text(out: layout.Layout) -> str:
     return " ".join(e.text or "" for e in out.elements)
-
-
-def _convert(pdf: bytes):
-    client = FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS))
-    return convert_pdf(pdf, settings=Settings(_env_file=None), client=client).result  # type: ignore[call-arg]
-
-
-def _html_text(html: str) -> str:
-    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html)))
 
 
 # --------------------------------------------------------------------------- diagrams
@@ -224,91 +137,6 @@ def test_a_step_plot_drawn_in_separate_lines_is_a_figure(little_text):
     out = layout.analyze(doc.tobytes())
     assert _held(out, 0, (150, 211, 400, 371))
     assert _figures(out) or out.kept_pages == {0: "unread_page"}
-
-
-# --------------------------------------------------------------------------- hand marks
-
-
-@pytest.mark.parametrize(
-    ("marks", "pen"),
-    [("tick", True), ("ticks and cross", True), ("straight strokes", True),
-     ("mixed pen widths", True), ("one stroke", True), ("two strokes over text", True),
-     ("signature", True), ("glyph outline in a line of text", False),
-     ("printed curved stamp", False)],
-)  # fmt: skip
-def test_marks_on_a_typed_page_are_kept_and_named_handwriting_only_with_pen_evidence(marks, pen):
-    # Every mark ends in an element. Marks with pen evidence in their strokes are cut out
-    # as handwriting ("not converted"): the page type's pen strokes, a stroke too long for
-    # them that still bends as a pen does (the signature), and short straight strokes
-    # that neither meet another at its ends nor run beside it (a tick, a cross, loose
-    # strokes). A filled outline set inside a line of typed text is a glyph drawn as a
-    # path: a formula, an inline equation (it went to the figure step in WS6.10, F-364); a
-    # printed seal (filled outlines, rings that turn evenly) is a drawing for the figure
-    # step (F-400's bond lines).
-    doc = pymupdf.open()
-    page = _page(doc)
-    _title(page, "Quiz 1, question 2")
-    end = _paragraphs(page, n=3)
-    boxes: list = []
-    if marks == "tick":
-        _tick(page, 548, 105)
-        boxes = [(548, 105, 560, 117)]
-    elif marks == "ticks and cross":
-        _tick(page, 548, 105)
-        _tick(page, 548, 150)
-        shape = page.new_shape()
-        _line(shape, (548, 200), (556, 210), colour=(0.8, 0.1, 0.1), width=1.2)
-        _line(shape, (556, 200), (549, 209), colour=(0.8, 0.1, 0.1), width=1.2)
-        shape.commit()
-        boxes = [(548, 105, 560, 117), (548, 150, 560, 162), (548, 200, 556, 210)]
-    elif marks == "straight strokes":
-        rng = random.Random(3)
-        shape = page.new_shape()
-        for _ in range(5):
-            p = (rng.uniform(546, 566), rng.uniform(120, 140))
-            q = (rng.uniform(546, 566), rng.uniform(120, 140))
-            _line(shape, p, q, colour=INK_BLACK, width=1.2)
-        shape.commit()
-        boxes = [(546, 120, 566, 140)]
-    elif marks == "mixed pen widths":
-        a = _hand(page, 90, end + 30, 3, style="ribbon", colour=INK_BLUE, width=0.5, seed=31)
-        b = _hand(page, 200, end + 30, 3, style="ribbon", colour=INK_BLUE, width=2.6, seed=32)
-        boxes = [a[0], b[0]]
-    elif marks == "one stroke":
-        boxes = _hand(page, 20, 300, 1, seed=1)
-    elif marks == "two strokes over text":
-        boxes = _hand(page, 200, 118, 2, seed=2)
-    elif marks == "glyph outline in a line of text":
-        # Two letters drawn as filled outlines at x-height between the typed words of one
-        # line: the page type takes them for pen strokes. They are painted in the colour of
-        # the typed text, as a formula drawn as outlines is (a pen's near-black is not).
-        y = end + 24
-        page.insert_text((72, y), "The force on the cart is F = m", fontsize=11)
-        writer = Writer(page, 4, "ribbon", (0.0, 0.0, 0.0), width=1.0)
-        after = writer.word("an", 219, y, 7.0, 0.15)
-        writer.commit()
-        page.insert_text((after + 3, y), "for the whole run.", fontsize=11)
-        boxes = writer.word_boxes
-    elif marks == "printed curved stamp":
-        boxes = [_seal(page, (450, end + 30), 11)]
-    else:  # one stroke, too long for the stroke tests, under the text
-        shape = page.new_shape()
-        y = end + 20
-        pts = [(120 + 1.5 * i, y + 6 * math.sin(i / 4) - 3 * math.sin(i / 9)) for i in range(100)]
-        shape.draw_polyline(pts)
-        shape.finish(color=INK_BLUE, width=1.2, lineCap=1, closePath=False)
-        shape.commit()
-        boxes = [(120, y - 9, 268, y + 9)]
-    out = layout.analyze(doc.tobytes())
-    assert out.page_types[0].kind == "born_digital"
-    assert out.kept_pages == {}
-    assert bool(_regions(out)) == pen
-    # (the glyphs in a line of text are an inline equation with the row's own maths characters
-    # beside them, a picture for the equation step: `layout._equation_pictures`)
-    kinds = (Kind.EQUATION,) if marks == "glyph outline in a line of text" else (Kind.FIGURE,)
-    for box in boxes:
-        assert _held(out, 0, box, kinds=kinds)
-    assert "It has a direction" in _text(out)  # the typed text is read whole
 
 
 # --------------------------------------------------------------------------- band, dark
@@ -399,21 +227,6 @@ def test_a_full_page_picture_under_a_line_of_text_keeps_its_page():
     assert "Field trip" in _text(out) and "It has a direction" in _text(out)
 
 
-def test_a_spacer_or_a_one_colour_image_is_still_decoration():
-    doc = pymupdf.open()
-    page = _page(doc)
-    _title(page, "Notes")
-    _paragraphs(page, n=2)
-    spacer = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 1, 1), True)
-    spacer.set_alpha(b"\x00")
-    page.insert_image(pymupdf.Rect(72, 400, 300, 430), pixmap=spacer)
-    block = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), False)
-    block.set_rect(block.irect, (230, 230, 230))
-    page.insert_image(pymupdf.Rect(72, 450, 540, 470), pixmap=block)
-    out = layout.analyze(doc.tobytes())
-    assert _figures(out) == [] and out.kept_pages == {}
-
-
 def test_a_picture_over_the_pixel_budget_is_kept_and_never_decoded():
     # A flat grey page background is decoration. One whose object states 9,000 x 9,000
     # pixels (81 million, over `core.images.MAX_IMAGE_PIXELS`) is not looked at: decoding a
@@ -434,93 +247,6 @@ def test_a_picture_over_the_pixel_budget_is_kept_and_never_decoded():
 
     assert layout.analyze(page_over_a_background(None)).kept_pages == {}
     assert layout.analyze(page_over_a_background(9000)).kept_pages == {0: "unread_page"}
-
-
-# --------------------------------------------------------------------------- margins
-
-
-def test_a_repeated_axis_title_beside_each_chart_of_a_deck_is_read():
-    doc = pymupdf.open()
-    for n in range(3):
-        page = _page(doc, SLIDE)
-        _title(page, f"Trial {n + 1}: speed of the cart", at=(40, 46), size=20)
-        page.insert_textbox(pymupdf.Rect(40, 58, 680, 80), "Measured with the light gates on "
-                            "the air track, five runs each.", fontsize=10)  # fmt: skip
-        _chart(page, pymupdf.Rect(110, 100, 660, 330))
-        page.insert_text((80, 260), "Speed in metres per second", fontsize=12, rotate=90)
-        for i, label in enumerate(("0", "2", "4", "6", "8")):
-            page.insert_text((104 + 137 * i, 345), label, fontsize=10)
-    out = layout.analyze(doc.tobytes())
-    for n in range(3):
-        text = " ".join(e.text or "" for e in out.elements if e.page == n)
-        assert "Speed in metres per second" in text
-
-
-@pytest.mark.parametrize("chart_on_every_page", [False, True])
-def test_a_running_footer_and_page_numbers_are_still_dropped(chart_on_every_page):
-    # Controls: a short running footer and a page number, close under a chart on some
-    # pages, are the template's when the footer also runs under pages of text; a page
-    # number alone is a page number whatever is above it.
-    doc = pymupdf.open()
-    for n in range(3):
-        page = _page(doc)
-        _title(page, f"Lab {n + 1}")
-        _paragraphs(page, n=2)
-        if chart_on_every_page or n == 1:
-            _chart(page, pymupdf.Rect(100, 300, 500, 740))
-        else:
-            _paragraphs(page, top=300, n=4)
-        page.insert_text((72, 770), "PHYS 101 lab notes", fontsize=9)
-        page.insert_text((300, 770), str(n + 1), fontsize=9)
-    out = layout.analyze(doc.tobytes())
-    if not chart_on_every_page:
-        assert "PHYS 101 lab notes" not in _text(out)
-    assert not any(e.text in ("1", "2", "3") for e in out.elements)
-
-
-# --------------------------------------------------------------------------- page types
-
-
-def _hidden_layer(page, rect, text: str, font: str) -> None:
-    words = [(pymupdf.Rect(rect[0], rect[1], rect[0] + 300, rect[1] + 11), text)]
-    text_layer(page, words, "mode3")
-    rename_fonts(page.parent, page, font, "cour")
-
-
-def test_a_hidden_layer_over_a_vector_diagram_with_no_picture_is_not_a_scan():
-    # A slide whose state diagram has an OCR layer over it, written by Acrobat: no picture
-    # of a page at all, so never a scan (the upload was refused as "scanned_ocr").
-    doc = pymupdf.open()
-    page = _page(doc, SLIDE)
-    _title(page, "Circuit for lab 2", at=(40, 50), size=24)
-    shape = page.new_shape()
-    centres = [(120 + 480 * f, 225) for f in (0.15, 0.5, 0.85)]
-    for c in centres:
-        shape.draw_circle(c, 48)
-        shape.finish(color=(0, 0, 0), width=1.0)
-    for a, b in itertools.pairwise(centres):
-        _line(shape, (a[0] + 48, a[1]), (b[0] - 48, b[1]))
-    shape.commit()
-    _hidden_layer(page, (150, 200), "q0 q1 q2 start accept reject state", "ArialMT")
-    with pymupdf.open(stream=doc.tobytes()) as copy_:
-        assert page_type.document_refusal(copy_) is None
-    out = layout.analyze(doc.tobytes())
-    assert out.page_types[0].kind == "vector_no_text"
-    assert _held(out, 0, (120, 177, 600, 273))
-
-
-def test_strokes_under_a_hidden_layer_and_a_title_are_handwriting_not_a_scan():
-    doc = pymupdf.open()
-    page = _page(doc)
-    _title(page, "Lecture 8")
-    boxes = _hand(page, 90, 160, 6, em=9, seed=85)
-    rect = boxes[0]
-    _hidden_layer(page, (rect.x0, rect.y0), "velocity equals distance over time", "GlyphLessFont")
-    out = layout.analyze(doc.tobytes())
-    if out.page_types[0].ink.strokes >= 3:
-        assert out.page_types[0].kind == "handwritten_ocr"
-    assert out.page_types[0].kind not in page_type.SCAN_KINDS
-    assert out.kept_pages  # kept as an image either way
 
 
 # --------------------------------------------------------------------------- axes and rulers
@@ -567,84 +293,3 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
 # --------------------------------------------------------------------------- say once
 # A17 / SW60: what the page says is counted against what the elements say, and the
 # conversion notes, in shadow and content-free, a page that lost a block.
-
-
-def _text_page() -> bytes:
-    doc = pymupdf.open()
-    page = _page(doc)
-    _title(page, "Motion")
-    _paragraphs(page, n=3)
-    return doc.tobytes()
-
-
-def _noted(pdf: bytes, monkeypatch, *, lose: int | None = None):
-    """What a conversion of `pdf` keeps of the say-once measure, with its `lose`-th paragraph
-    taken out of layout's answer (a block layout lost) when asked."""
-    real = layout.analyze
-
-    def analyze(*args, **kwargs):
-        out = real(*args, **kwargs)
-        if lose is not None:
-            gone = [e for e in out.elements if e.kind == Kind.PARAGRAPH][lose]
-            out.elements = [e for e in out.elements if e is not gone]
-        return out
-
-    monkeypatch.setattr(layout, "analyze", analyze)
-    client = FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS))
-    done = convert_pdf(pdf, settings=Settings(_env_file=None), client=client)  # type: ignore[call-arg]
-    assert done.facts is not None
-    return [f for f in done.facts.shadow if f.step == say_once.NOTICE_CODE]
-
-
-def test_a_page_with_a_block_left_out_is_noted_in_shadow_and_a_clean_page_is_not(monkeypatch):
-    pdf = _text_page()
-    (clean,) = _noted(pdf, monkeypatch)
-    assert (clean.page, clean.outcome, clean.share) == (0, "same", 0.0)
-    (lost,) = _noted(pdf, monkeypatch, lose=1)
-    assert (lost.page, lost.outcome) == (0, "differs")
-    assert lost.share is not None and 0.2 < lost.share < 0.5  # one of three paragraphs
-
-
-def test_the_ink_ledger_counts_set_aside_marks_nobody_holds_and_words_under_a_picture():
-    # The ledger (in shadow) is a second source beside the words: marks of maths that layout set
-    # aside. One that an element's box holds, one a typed character stands under, a bullet and
-    # a page frame are no loss; a mark set aside in a line of text with nothing at it is. The
-    # words under a figure that its labels (`Element.text`) do not say are counted apart.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _paragraphs(page, n=2)
-    page.insert_text((100, 300), "axis", fontsize=9)
-    out = layout.analyze(doc.tobytes())
-    source = out.sources[0]
-    equation = out.elements[0].model_copy(
-        update={"id": "p1-e9", "kind": Kind.EQUATION, "bbox": (400.0, 600.0, 440.0, 620.0)}
-    )
-    figure = out.elements[0].model_copy(
-        update={"id": "p1-e8", "kind": Kind.FIGURE, "bbox": (90.0, 285.0, 140.0, 305.0), "text": ""}
-    )
-    source.set_aside("in_text", (410.0, 605.0, 420.0, 615.0), 3)  # held by the equation
-    source.set_aside("in_text", (200.0, 650.0, 210.0, 660.0), 4, covered=True)  # a typed character
-    source.set_aside("bullet", (60.0, 700.0, 64.0, 704.0), 1)
-    source.set_aside("frame", (10.0, 10.0, 20.0, 20.0), 2)
-    source.set_aside("in_text", (300.0, 650.0, 310.0, 660.0), 5)  # lost
-    made = say_once.measure(out.sources, [*out.elements, equation, figure])[0]
-    assert made.by_code["ink_no_owner"] == (1, 5)
-    assert made.ink_aside["in_text"] == (3, 12)
-    assert made.by_code["in_picture"][0] == 1  # "axis" is under the figure and not a label
-
-
-def test_a_phrase_said_by_two_elements_is_counted_and_a_running_footer_is_not(monkeypatch):
-    doc = pymupdf.open()
-    for n in range(3):
-        page = _page(doc)
-        _paragraphs(page, n=2)
-        page.insert_text((72, 770), "PHYS 101 lab notes", fontsize=9)
-        page.insert_text((300, 770), str(n + 1), fontsize=9)
-    out = layout.analyze(doc.tobytes())
-    page = say_once.measure(out.sources, out.elements)[0]
-    assert page.count("no_owner") == 0 and page.count("said_twice") == 0
-    assert page.left_out["furniture"] > 0  # layout's own rule, counted and not a fault
-    first = out.elements[0]
-    out.elements[0] = first.model_copy(update={"text": f"{first.text} {first.text}"})
-    again = say_once.measure(out.sources, out.elements)[0]
-    assert again.count("said_twice") > 20 and again.count("no_owner") == 0

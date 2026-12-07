@@ -32,16 +32,6 @@ def test_production_refuses_to_start_with_dev_login_on(tmp_path):
         create_app(prod(tmp_path, dev_login_enabled=True))
 
 
-def test_dev_login_is_off_whatever_the_flag_says_outside_dev_and_test(tmp_path):
-    """Even if the flag were forced on after the start checks, the context refuses it."""
-    app = create_app(prod(tmp_path))
-    app.state.ctx.settings.dev_login_enabled = True  # as if validation had been skipped
-    client = TestClient(app, base_url="https://beta.example.org")
-    assert app.state.ctx.dev_login_enabled is False
-    assert client.get("/dev-login").status_code == 404
-    assert client.post("/dev-login", data={"email": ADMIN, "csrf_token": "x"}).status_code == 404
-
-
 def test_the_allowlist_decides_on_every_request_not_at_sign_in(tmp_path):
     env = WebEnv(tmp_path)
     with env.running() as client:
@@ -66,3 +56,13 @@ def test_a_demoted_admin_loses_the_admin_pages_at_once(tmp_path):
         with session_scope(env.ctx.factory) as session:
             set_allowed(session, ALICE, allowed=True, admin=False)
         assert client.get("/admin").status_code == 403
+
+
+def test_dev_login_is_off_whatever_the_flag_says_outside_dev_and_test(tmp_path):
+    """Even if the flag were forced on after the start checks, the context refuses it."""
+    app = create_app(prod(tmp_path))
+    app.state.ctx.settings.dev_login_enabled = True  # as if validation had been skipped
+    client = TestClient(app, base_url="https://beta.example.org")
+    assert app.state.ctx.dev_login_enabled is False
+    assert client.get("/dev-login").status_code == 404
+    assert client.post("/dev-login", data={"email": ADMIN, "csrf_token": "x"}).status_code == 404

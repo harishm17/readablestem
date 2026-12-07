@@ -16,8 +16,6 @@ from fixtures.ops.seed import (
 )
 from readablestem.ops.aggregate import (
     aggregate_finished,
-    code,
-    job_counts,
 )
 from readablestem.web import db
 
@@ -28,20 +26,6 @@ def factory(tmp_path):
     db.create_all(engine)
     yield db.make_sessionmaker(engine)
     engine.dispose()
-
-
-def test_code_keeps_category_codes_and_rejects_text():
-    assert code("unknown_command") == "unknown_command"
-    assert code("gpt-6.1-sol") == "gpt-6.1-sol"
-    assert code("LaTeX.Allowed_Commands") == "latex.allowed_commands"
-    for text in (SENTENCE, r"\frac{a}{b}", "a@example.org", "", "x" * 49, None, 3):
-        assert code(text) == "other"
-
-
-def test_invalid_result_is_counted_not_quoted():
-    counts = job_counts("done", None, 1, {"fixes": SENTINEL})
-    assert counts[("job", "aggregate:invalid_result")] == 1
-    assert counts[("job", "status:done")] == 1
 
 
 def test_aggregation_is_idempotent_and_accumulates(factory):

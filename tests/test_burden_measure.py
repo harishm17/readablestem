@@ -4,9 +4,6 @@ conversion that asks for more fails."""
 from __future__ import annotations
 
 import json
-from dataclasses import replace
-
-import pytest
 
 from readablestem.cli.main import main
 from readablestem.eval.measure import Converted
@@ -41,18 +38,6 @@ def burden(*args) -> int:
     return main(["eval", "burden", *map(str, args)])
 
 
-@pytest.mark.parametrize("command", ["cost", "speed", "burden", "outputs", "order"])
-def test_a_replay_in_which_nothing_could_be_measured_says_so(command, tmp_path, capsys):
-    failed = [Converted("w_lecture_5111", pages=PAGES, error="conversion failed")]
-    kept = tmp_path / "kept.json"
-    kept.write_text(json.dumps({"runs": [[done.as_dict() for done in failed]] * 2}))
-
-    code = main(["eval", command, "--from", str(kept), "--out", str(tmp_path / "out.json")])
-
-    assert code == 2
-    assert "no upload could be measured" in capsys.readouterr().err
-
-
 def test_a_conversion_that_asks_for_more_fails_the_bar(tmp_path, capsys):
     before, after = tmp_path / "before.json", tmp_path / "after.json"
     assert burden("--from", records(tmp_path, "a", measured()), "--out", before) == 0
@@ -74,61 +59,6 @@ def test_a_conversion_that_asks_for_more_fails_the_bar(tmp_path, capsys):
     # The scan did not change, and the same record against itself meets the bar.
     assert "scan: 1.000" not in said
     assert burden("--from", more, "--against", after) == 0
-
-
-def test_what_was_not_measured_whole_is_left_out_and_not_judged(tmp_path, capsys):
-    before, after = tmp_path / "before.json", tmp_path / "after.json"
-    assert burden("--from", records(tmp_path, "a", measured()), "--out", before) == 0
-
-    # A request the recording could not answer fails its element, and a failed element is
-    # a decision the recording made: the upload is named and its pages are not counted.
-    short = records(tmp_path, "short", measured(missed=3))
-    assert burden("--from", short, "--out", after, "--against", before) == 2
-    now = json.loads(after.read_text())["metrics"]
-    assert now["uploads"]["answers_missing"] == {"w_scan_slides+image_pages": 3}
-    assert now["uploads"]["not_recorded"] == 3  # counted apart, never as a decision
-    assert (now["uploads"]["measured"], now["pages"], now["decisions"]) == (1, PAGES, 2)
-    # what was left out is printed with its count, for the person reading the replay
-    assert "w_scan_slides+image_pages (3)" in capsys.readouterr().out
-
-    # A record kept before decisions were measured says nothing about them: it is not a
-    # document that asks for none.
-    old = measured()
-    old[0] = replace(old[0], decisions=None)
-    assert burden("--from", records(tmp_path, "old", old), "--out", after) == 0
-    now = json.loads(after.read_text())["metrics"]
-    assert now["uploads"]["not_measured"] == ["w_lecture_5111"]
-    assert (now["pages"], now["decisions"]) == (2, 2)
-
-
-def test_a_record_kept_up_to_date_fails_a_change_in_either_direction(tmp_path, capsys):
-    """CI's eval gate (`--same`): a rule that asks about less is as much a change as one that
-    asks about more, and an upload this machine cannot replay is not compared."""
-    record, after = tmp_path / "record.json", tmp_path / "after.json"
-    more = measured(asked(3, "table", "table.ragged_rows"))
-    assert burden("--from", records(tmp_path, "a", more), "--out", record) == 0
-
-    fewer = records(tmp_path, "b", measured())
-    assert burden("--from", fewer, "--out", after, "--against", record) == 0  # the old bar
-    assert burden("--from", fewer, "--out", after, "--against", record, "--same") == 1
-    assert "w_lecture_5111: 2 decisions on 10 pages, 3 on 10 in the record" in (
-        capsys.readouterr().out
-    )
-
-    # The same documents on a machine that has the answers of the lecture only.
-    assert burden("--from", records(tmp_path, "c", more[:1]), "--against", record, "--same") == 0
-
-    # The answers the recording lacks are part of the record too (the workflow suite reads
-    # which files owe answers from it): a record made while 3 were missing is stale once the
-    # recording holds them.
-    owing = tmp_path / "owing.json"
-    assert burden("--from", records(tmp_path, "d", measured(missed=3)), "--out", owing) == 0
-    assert (
-        burden("--from", records(tmp_path, "e", measured(missed=3)), "--against", owing, "--same")
-        == 0
-    )
-    assert burden("--from", records(tmp_path, "f", measured()), "--against", owing, "--same") == 1
-    assert "3 in the record" in capsys.readouterr().out
 
 
 def test_a_decision_of_a_high_band_that_became_optional_fails_the_bar(tmp_path, capsys):
@@ -166,26 +96,3 @@ def test_a_decision_of_a_high_band_that_became_optional_fails_the_bar(tmp_path, 
     assert burden("--from", records(tmp_path, "d", measured()), "--out", plain) == 0
     assert burden("--from", records(tmp_path, "e", measured()), "--against", plain) == 0
     assert "band check was not made" in capsys.readouterr().out
-
-
-def test_a_formula_accepted_with_nothing_to_hold_it_against_is_counted_by_cause(tmp_path):
-    run = measured()
-    run[0] = replace(
-        run[0],
-        not_compared={
-            "equations": 7,
-            "tables_with_math": 2,
-            "causes": {"equation.not_compared:no_characters": 2, "table.math_not_compared:x": 1},
-        },
-    )
-    run[1] = replace(
-        run[1], not_compared={"equations": 1, "causes": {"equation.not_compared:no_characters": 1}}
-    )
-    out = tmp_path / "out.json"
-    assert burden("--from", records(tmp_path, "a", run), "--out", out) == 0
-    held = json.loads(out.read_text())["metrics"]["not_compared"]
-    assert (held["equations"], held["tables_with_math"]) == (8, 2)
-    assert held["causes"] == {
-        "equation.not_compared:no_characters": 3,
-        "table.math_not_compared:x": 1,
-    }

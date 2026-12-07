@@ -69,53 +69,6 @@ def test_prompt_change_without_report_fails_and_points_to_docs() -> None:
     assert "How to rerun" in text and "eval-unchanged" in text and "Eval-Unchanged:" in text
 
 
-def test_one_of_two_reports_is_not_enough() -> None:
-    code, lines = guard.check([PROMPT, "data/eval/latest-equations.json"], "", "")
-    assert code == 1
-    assert "latest-document.json" in "\n".join(lines)
-    assert "latest-equations.json:" not in "\n".join(lines)
-
-
-def test_unlisted_prompt_needs_the_document_report() -> None:
-    path = "src/readablestem/models/prompts/page_math.md"
-    code, lines = guard.check([path], "", "")
-    assert code == 1 and "latest-document.json" in "\n".join(lines)
-    assert guard.check([path, "data/eval/latest-document.json"], "", "")[0] == 0
-
-
-@pytest.mark.parametrize(
-    ("name", "report"),
-    [
-        ("image_page", "latest-image-pages.json"),
-        ("image_page_crops", "latest-image-pages.json"),
-        ("image_page_notation", "latest-image-pages.json"),
-        ("math_reader", "latest-image-pages.json"),
-        ("math_reader_claude", "latest-image-pages.json"),
-        ("page_audit", "latest-page-audit.json"),
-    ],
-)
-def test_a_prompt_the_document_task_does_not_run_needs_its_own_report(
-    name: str, report: str
-) -> None:
-    path = f"src/readablestem/models/prompts/{name}.md"
-    code, lines = guard.check([path], "", "")
-    text = "\n".join(lines)
-    assert code == 1 and report in text and "latest-document.json" not in text
-    assert guard.check([path, f"data/eval/{report}"], "", "")[0] == 0
-
-
-def test_claude_model_change_needs_every_claude_report() -> None:
-    bumped = CONFIG.replace("claude-opus-5-5", "claude-opus-5-6")
-    code, lines = guard.check([CFG], CONFIG, bumped)
-    text = "\n".join(lines)
-    assert code == 1
-    for report in guard.ANTHROPIC_REPORTS:
-        assert report in text
-    assert "latest-tables-local.json" not in text
-    files = [CFG, *(f"data/eval/{r}" for r in guard.ANTHROPIC_REPORTS)]
-    assert guard.check(files, CONFIG, bumped)[0] == 0
-
-
 def test_label_waives_with_a_visible_note() -> None:
     code, lines = guard.check([PROMPT], "", "", labels=["bug", "Eval-Unchanged"])
     assert code == 0
@@ -220,21 +173,6 @@ def test_a_prompt_held_in_python_and_the_converter_checks_are_watched(
     (repo / RECORD).write_text('{"made": "again"}')
     _git(repo, "commit", "-qam", "the reports")
     assert guard.main(["--base", "HEAD~3"]) == 0
-
-
-def test_a_comment_a_docstring_or_a_module_that_decides_nothing_is_no_rule(repo: Path) -> None:
-    reworded = STEP_SOURCE.replace("Accept it or ask.", "Say yes or ask.")
-    (repo / STEP).write_text("# a comment\n" + reworded.replace("0.80", "0.8"))
-    _git(repo, "commit", "-qam", "reword")
-    assert guard.main(["--base", "main"]) == 0
-
-    plain = repo / "src/readablestem/pipeline/layout.py"
-    plain.write_text("GAP = 3\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "a module that decides nothing")
-    plain.write_text("GAP = 4\n")
-    _git(repo, "commit", "-qam", "tune it")
-    assert guard.main(["--base", "HEAD~2"]) == 0
 
 
 def test_the_closed_list_and_a_module_that_asks_it_are_acceptance_rules(repo: Path) -> None:

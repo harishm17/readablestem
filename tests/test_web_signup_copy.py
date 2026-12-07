@@ -14,22 +14,6 @@ import pytest
 from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.ops import launch
 
-PUBLIC_PAGES = (
-    "/",
-    "/for-accessibility-offices",
-    "/login",
-    "/privacy",
-    "/terms",
-    "/limits",
-    "/help",
-    "/help/review",
-    "/help/posting",
-    "/help/latex",
-    "/guides",
-    "/guides/ada-title-ii-stem-course-materials",
-    "/guides/readablestem-mathpix-latexml",
-    "/status",
-)
 GOOGLE = {
     "dev_login_enabled": False,
     "google_client_id": "client-id",
@@ -43,38 +27,6 @@ def page(env: WebEnv, path: str) -> str:
         response = client.get(path)
     assert response.status_code == 200, (path, response.status_code)
     return " ".join(response.text.split())
-
-
-# --------------------------------------------------------------------------- ops launch-check
-
-
-@pytest.mark.parametrize(
-    "phrase, what",
-    [
-        (
-            "The first time you sign in, we make an account for you.",
-            "first sign-in makes an account",
-        ),
-        ("Delete my account", "how to delete"),
-    ],
-)
-def test_launch_check_wants_the_privacy_notice_to_say_what_open_sign_up_does(
-    tmp_path, monkeypatch, phrase, what
-):
-    templates = tmp_path / "templates"
-    shutil.copytree(launch.TEMPLATES_DIR, templates)
-    monkeypatch.setattr(launch, "TEMPLATES_DIR", templates)
-    open_settings = make_settings(tmp_path, signup_mode="open")
-    closed_settings = make_settings(tmp_path, signup_mode="allowlist")
-    assert not [i for i in launch.launch_blockers(settings=open_settings) if "SIGNUP_MODE" in i]
-    privacy = templates / "privacy.html"
-    privacy.write_text(
-        privacy.read_text(encoding="utf-8").replace(phrase, "removed words"), encoding="utf-8"
-    )
-    items = [i for i in launch.launch_blockers(settings=open_settings) if "SIGNUP_MODE=open" in i]
-    assert len(items) == 1 and what.split()[0] in items[0].replace("first time", "first")
-    # The notice for allowlist mode is not held to it.
-    assert not [i for i in launch.launch_blockers(settings=closed_settings) if "SIGNUP_MODE" in i]
 
 
 # --------------------------------------------------------------------------- deleting an account
@@ -114,3 +66,32 @@ def test_the_privacy_notice_names_what_deletion_does_not_reach(tmp_path):
     assert "Deleting does not reach" in text and "database backups (about 6 days)" in text
     assert "what the model provider has already received" in text
     assert "a keyed hash, not the address" in text and "it is deleted the next day" in text
+
+
+@pytest.mark.parametrize(
+    "phrase, what",
+    [
+        (
+            "The first time you sign in, we make an account for you.",
+            "first sign-in makes an account",
+        ),
+        ("Delete my account", "how to delete"),
+    ],
+)
+def test_launch_check_wants_the_privacy_notice_to_say_what_open_sign_up_does(
+    tmp_path, monkeypatch, phrase, what
+):
+    templates = tmp_path / "templates"
+    shutil.copytree(launch.TEMPLATES_DIR, templates)
+    monkeypatch.setattr(launch, "TEMPLATES_DIR", templates)
+    open_settings = make_settings(tmp_path, signup_mode="open")
+    closed_settings = make_settings(tmp_path, signup_mode="allowlist")
+    assert not [i for i in launch.launch_blockers(settings=open_settings) if "SIGNUP_MODE" in i]
+    privacy = templates / "privacy.html"
+    privacy.write_text(
+        privacy.read_text(encoding="utf-8").replace(phrase, "removed words"), encoding="utf-8"
+    )
+    items = [i for i in launch.launch_blockers(settings=open_settings) if "SIGNUP_MODE=open" in i]
+    assert len(items) == 1 and what.split()[0] in items[0].replace("first time", "first")
+    # The notice for allowlist mode is not held to it.
+    assert not [i for i in launch.launch_blockers(settings=closed_settings) if "SIGNUP_MODE" in i]

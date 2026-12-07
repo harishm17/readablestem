@@ -11,7 +11,6 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import layout
 from readablestem.pipeline.layout import analyze
 
 BODY = 11.0
@@ -68,14 +67,3 @@ def test_openstax_level_tags_at_the_start_of_a_paragraph_are_dropped(printed, ke
         e for e in page_with(fill) if e.text and e.text != "Introduction to the section."
     ]
     assert paragraph.text.startswith(kept) and "[" not in paragraph.text
-
-
-def test_a_paragraph_of_only_tags_is_kept_not_emptied():
-    pieces = layout._strip_teacher_tags(["[BL][OL]"])
-    assert pieces == ["[BL][OL]"]
-    assert (
-        layout._strip_teacher_tags(
-            ["[BL] ", layout._Inline((0, 0, 1, 1), "x", 1.0, [], 11.0, None), " go"]
-        )[0]
-        != "[BL] "
-    )

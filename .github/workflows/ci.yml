@@ -4,15 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "41 3 * * *"  # nightly, 03:41 UTC: the full suite on Python 3.14 (see `changes`)
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same pull request cancels the run it supersedes. Runs on main, the
-# nightly run and manual runs are never cancelled, so every main commit keeps its result.
+# A newer push to the same pull request cancels the run it supersedes. Runs on main and
+# manual runs are never cancelled, so every main commit keeps its result.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -23,77 +21,9 @@ concurrency:
 # an exact release. Dependabot (.github/dependabot.yml) proposes updates weekly.
 
 jobs:
-  # Decides how much of the Python 3.14 leg runs, and builds the pytest matrix.
-  #   Python 3.12: always the full suite, in SHARDS shards.
-  #   Python 3.14: the full suite (same shards) on a push to main, the nightly schedule, a
-  #   manual run, and a pull request that touches pyproject.toml, uv.lock, .python-version or
-  #   this file. Any other pull request runs a smoke: one shard in SMOKE_OF of the suite
-  #   (a spread over every area, chosen by recorded duration), plus ruff, ty and an import
-  #   of every module on 3.14 in `static`. docs/development.md ("CI") states the rule.
-  #   `proof`: the proof replay runs on main, the nightly run, a manual run, and a pull
-  #   request that touches what it reads (see the grep in the plan step).
-  changes:
-    name: plan (what runs on Python 3.14)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      SHARDS: "6"
-      SMOKE_OF: "8"
-      EVENT: ${{ github.event_name }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      full314: ${{ steps.plan.outputs.full314 }}
-      proof: ${{ steps.plan.outputs.proof }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: plan
-        run: |
-          set -euo pipefail
-          full=true
-          proof=true
-          if [ "$EVENT" = "pull_request" ]; then
-            git fetch --no-tags --depth=1 origin "$BASE_SHA"
-            # The proof replay (about five minutes) re-runs an immutable tag against the
-            # committed recording. A pull request runs it only when it touches what that
-            # reads; main, the nightly run and a manual run always do.
-            if git diff --name-only "$BASE_SHA" HEAD \
-                | grep -E -q '^(proof/|PROOF\.md|Makefile|data/|src/readablestem/(proof|cli)/|pyproject\.toml|uv\.lock|\.python-version|\.github/workflows/ci\.yml)'; then
-              proof=true
-            else
-              proof=false
-            fi
-            # The checkout is the PR's merge commit, so this diff is the PR's own change.
-            if git diff --name-only "$BASE_SHA" HEAD \
-                | grep -E -q '^(pyproject\.toml|uv\.lock|\.python-version|\.github/workflows/ci\.yml)$'; then
-              full=true
-            else
-              full=false
-            fi
-          fi
-          echo "proof=$proof" >> "$GITHUB_OUTPUT"
-          python3 - "$full" "$SHARDS" "$SMOKE_OF" >> "$GITHUB_OUTPUT" <<'PY'
-          import json, sys
-          full, shards, smoke_of = sys.argv[1] == "true", int(sys.argv[2]), int(sys.argv[3])
-          legs = [
-              {"python": "3.12", "shard": f"{i}/{shards}", "name": f"Python 3.12, shard {i}/{shards}"}
-              for i in range(1, shards + 1)
-          ]
-          if full:
-              legs += [
-                  {"python": "3.14", "shard": f"{i}/{shards}", "name": f"Python 3.14, shard {i}/{shards}"}
-                  for i in range(1, shards + 1)
-              ]
-          else:
-              legs.append(
-                  {"python": "3.14", "shard": f"1/{smoke_of}", "name": f"Python 3.14, smoke 1/{smoke_of}"}
-              )
-          print("matrix=" + json.dumps({"include": legs}))
-          print("full314=" + str(full).lower())
-          PY
-
+  # What runs where (docs/development.md, "CI"). Production runs Python 3.12 (Dockerfile), so
+  # the suite runs on 3.12 only; 3.14 gets ruff, ty, a compile of every file and an import of
+  # every module in `static`, which is where a newer interpreter's refusals show.
   static:
     name: ruff + ty (Python ${{ matrix.python-version }})
     runs-on: ubuntu-24.04
@@ -126,7 +56,11 @@ jobs:
       # A function, class, method or property of the package that nothing calls.
       - name: Unused code
         run: uv run python scripts/dead_code.py
-      # Catches a module that 3.14 refuses to compile or import, whatever the tests touch.
+      # Every file the repository runs, tests and scripts included, parses on this Python,
+      # whether or not a test imports it.
+      - name: Compile every Python file
+        run: uv run python -m compileall -q src tests migrations scripts site
+      # Catches a module that 3.14 refuses to import, whatever the tests touch.
       - name: Import every module of the package
         run: |
           uv run python - <<'PY'
@@ -137,23 +71,22 @@ jobs:
           PY
 
   pytest:
-    name: pytest (${{ matrix.name }})
-    needs: changes
+    name: pytest (shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+      matrix:
+        shard: [1, 2, 3]
     env:
-      PYTHON: ${{ matrix.python }}
-      SHARD: ${{ matrix.shard }}
+      SHARD: ${{ matrix.shard }}/3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked --all-extras --group browser
@@ -164,7 +97,7 @@ jobs:
       - name: Install pandoc (Word export tests)
         uses: ./.github/actions/pandoc
       # Includes tests/test_gold_sample.py: known-correct LaTeX must match the gold sample.
-      # On 3.12 the Postgres tests also run, against the embedded pgserver. The suite is
+      # The Postgres tests also run, against the embedded pgserver. The suite is
       # split by `--shard` (tests/_sharding.py): files are dealt to the shards by recorded
       # duration, tests/shard_durations.json. A file with no recorded time still lands in
       # exactly one shard, and `shard-coverage` fails the run if any test ran in none.
@@ -172,12 +105,12 @@ jobs:
         run: |
           mkdir -p shard-reports
           uv run pytest -n auto --durations=15 --shard "$SHARD" \
-            --shard-report "shard-reports/shard-${PYTHON}-${SHARD%/*}.json"
+            --shard-report "shard-reports/shard-pytest-${SHARD%/*}.json"
       - name: Keep the shard report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shard-report-${{ matrix.python }}-${{ strategy.job-index }}
+          name: shard-report-pytest-${{ matrix.shard }}
           path: shard-reports/
           if-no-files-found: ignore
           retention-days: 3
@@ -187,12 +120,10 @@ jobs:
   # durations file. Standard library only: no install.
   shard-coverage:
     name: every test ran in exactly one shard
-    needs: [changes, pytest, browser]
+    needs: [pytest, browser]
     if: ${{ !cancelled() && needs.pytest.result == 'success' && needs.browser.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    env:
-      SHARDS: "6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -201,26 +132,20 @@ jobs:
         with:
           pattern: shard-report-*
           path: reports
-      - name: Python 3.12
+      - name: Offline suite
         run: |
-          mkdir r312 && cp reports/*/shard-3.12-*.json r312/
-          python3 scripts/check_shards.py r312 "$SHARDS" --routes
+          mkdir rpytest && cp reports/*/shard-pytest-*.json rpytest/
+          python3 scripts/check_shards.py rpytest 3 --routes
       - name: Browser tests
         run: |
           mkdir rbrowser && cp reports/*/shard-browser-*.json rbrowser/
-          python3 scripts/check_shards.py rbrowser 4
-      - name: Python 3.14 (full runs only)
-        if: ${{ needs.changes.outputs.full314 == 'true' }}
-        run: |
-          mkdir r314 && cp reports/*/shard-3.14-*.json r314/
-          python3 scripts/check_shards.py r314 "$SHARDS"
+          python3 scripts/check_shards.py rbrowser 2
 
   # LaTeX source (docs/security.md, "Running uploaded TeX"): the escape suite runs hostile TeX
   # through the real LaTeXML in the real bubblewrap sandbox, which the sharded jobs above skip
   # (this runner needs user namespaces switched on for bubblewrap). Here a missing sandbox fails.
   latex-source:
     name: latex source (LaTeXML + bubblewrap)
-    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -251,8 +176,6 @@ jobs:
           tests/test_source_escapes.py tests/test_source_child.py tests/test_source_beamer.py
           tests/test_web_source.py
 
-  # One name for branch protection to require instead of each job above: it fails when any
-  # job that ran failed or was cancelled, and passes when the rest were skipped by design.
   # The workflow suite (tests/workflows, `-m workflow`): the corpus's files uploaded to the
   # real app and converted from the recorded model answers, at no cost. Nothing here can
   # reach a model: the answers client is offline, and no key is set.
@@ -322,9 +245,11 @@ jobs:
           READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
         run: uv run pytest -m workflow -n auto --dist loadfile --durations=15 -rs
 
+  # One name for branch protection to require instead of each job above: it fails when any
+  # job that ran failed or was cancelled, and passes when the rest were skipped by design.
   ci-passed:
     name: CI passed
-    needs: [changes, static, pytest, shard-coverage, proof-replay, site, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, latex-source, workflows]
+    needs: [static, pytest, shard-coverage, site, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, latex-source, workflows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -334,73 +259,6 @@ jobs:
       - run: |
           echo "job results: $RESULTS"
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1;; esac
-
-  proof-replay:
-    name: make proof (replay of the recorded run)
-    needs: changes
-    if: ${{ needs.changes.outputs.proof == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      UV_NO_DEV: "1"  # so that `uv run` in the make targets does not install the dev group
-      # Where the tag's code looks for the table-structure model (TABLE_MODEL_DIR).
-      TABLE_MODEL_DIR: ${{ github.workspace }}/table-model
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          python-version: "3.12"
-          enable-cache: true
-      # The recorded run belongs to the pipeline as it was at the tag proof-heldout-2026-10
-      # (Makefile PROOF_TAG; tests/test_proof_pin.py keeps the names equal). Later commits
-      # change model requests, so their replay misses recorded answers, by design. This job
-      # therefore checks the recording's integrity on the branch head and replays it at the
-      # tag, in a second directory. The tag must exist on the remote (it is pushed, never
-      # moved). Replay needs no key, no browser and no network: it feeds the committed model
-      # answers through the real pipeline and scoring code. The job fails if the pins or the
-      # bundle's hashes do not match, if the replay does not reproduce the recorded numbers,
-      # or if the committed PROOF.md at the tag is not what the command writes.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: proof-heldout-2026-10
-          path: at-tag
-          persist-credentials: false
-      - name: Install (locked, no dev tools, no browser)
-        run: uv sync --locked --no-dev
-      - name: Check the pins and the recorded run (branch head)
-        run: make proof-check
-      - name: Install at the tag (locked, no dev tools, no browser)
-        working-directory: at-tag
-        run: uv sync --locked --no-dev
-      # The recorded run was made with the SLANet-plus table-structure model present. It is
-      # not in the repository (7.5 MB, Apache-2.0, pinned by SHA-256 in the tag's
-      # pipeline/table_model.py). Without it tables fall back to PyMuPDF's grid, the model
-      # requests differ, and the replay stops with "64 request(s) have no recorded answer".
-      # The cache key names the pinned checksum; the tag's own `make table-model` fetches
-      # the file and refuses anything that does not match that checksum.
-      - name: Cache the table-structure model
-        id: table-model-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: table-model
-          key: table-model-slanet-plus-d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b
-      - name: Fetch the table-structure model (checksum-verified by the tag's code)
-        if: steps.table-model-cache.outputs.cache-hit != 'true'
-        working-directory: at-tag
-        run: |
-          for attempt in 1 2 3 4; do
-            make table-model && exit 0
-            echo "fetch attempt $attempt failed; retrying"; sleep $((attempt * 15))
-          done
-          exit 1
-      - name: Replay at the tag and write PROOF.md
-        working-directory: at-tag
-        run: make proof
-      - name: PROOF.md at the tag is what the command writes
-        working-directory: at-tag
-        run: git diff --exit-code -- PROOF.md
 
   site:
     name: make site (static demo, no deploy)
@@ -485,15 +343,15 @@ jobs:
         run: uv run pytest -m postgres
 
   browser:
-    name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/4)
+    name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     env:
-      SHARD: ${{ matrix.shard }}/4
+      SHARD: ${{ matrix.shard }}/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -528,7 +386,7 @@ jobs:
       # pandoc for the Word button: the version production runs, as in the pytest job.
       - name: Install pandoc (the Word button)
         uses: ./.github/actions/pandoc
-      # Four shards (`--shard`, by recorded duration), each with -n 3 on the 4-core runner:
+      # Two shards (`--shard`, by recorded duration), each with -n 3 on the 4-core runner:
       # each worker runs its own Chromium, and `--dist loadfile` keeps a file's tests on one
       # worker so its module-scoped server and browser start once. Every server binds its
       # own free port and keeps its data in tmp_path_factory, so workers share nothing but
@@ -583,29 +441,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the image
-        run: docker build --tag readablestem:ci .
-      # deploy.sh builds with `gcloud builds submit --tag`: a plain `docker build` in Cloud
-      # Build's docker 20.10 image, which can use the legacy builder. This runner defaults
-      # to BuildKit, so build once more without it to catch BuildKit-only syntax.
-      - name: Build again with the legacy builder (as Cloud Build may)
-        env:
-          DOCKER_BUILDKIT: "0"
-        run: docker build --tag readablestem:legacy .
-      - name: Smoke test the entry point and the non-root user
+      # Production builds with the LaTeXML build argument (`INSTALL_LATEXML=true` on Railway,
+      # docs/deploy-railway.md, "LaTeXML"), so that is the image built here: it installs, the
+      # entry point runs as the non-root user, and ImageMagick's policy is the locked-down one.
+      # The sandbox itself is probed on the deployed image (`readablestem ops sandbox-probe`).
+      - name: Build the image (with LaTeXML, as production)
+        run: docker build --build-arg INSTALL_LATEXML=true --tag readablestem:ci .
+      - name: Smoke test the entry point, the non-root user and LaTeXML's policy
         run: |
           docker run --rm readablestem:ci readablestem --version
-          docker run --rm readablestem:ci readablestem ops --help
           test "$(docker run --rm readablestem:ci id -u)" = "10001"
-      # The LaTeXML build argument (docs/deploy-railway.md, "LaTeXML"): the packages install, the
-      # versions print, and ImageMagick's policy is the locked-down one. The sandbox itself is
-      # probed on the deployed image (`readablestem ops sandbox-probe`), not here.
-      - name: Build with LaTeXML and check its policy
-        run: |
-          docker build --build-arg INSTALL_LATEXML=true --tag readablestem:latexml .
-          docker run --rm readablestem:latexml latexml --VERSION
-          docker run --rm readablestem:latexml latexmlpost --VERSION
-          docker run --rm readablestem:latexml identify -list policy | grep -B1 'pattern: PDF' | grep -q 'rights: None'
+          docker run --rm readablestem:ci latexml --VERSION
+          docker run --rm readablestem:ci identify -list policy > "$RUNNER_TEMP/policy.txt"
+          scripts/check_imagemagick_policy.sh "$RUNNER_TEMP/policy.txt" src/readablestem/source/imagemagick-policy.xml
           docker images readablestem --format '{{.Tag}} {{.Size}}'
 
   # The eval gate holds the code to numbers the code itself made (docs/eval.md, "The gate
@@ -647,7 +495,7 @@ jobs:
           done
       # A pull request replays only when it changes what the replay reads: the package
       # (the web app aside), the corpus's recorded answers, the record or the lockfile.
-      # main, the nightly run and a manual run always replay.
+      # main and a manual run always replay.
       - name: Does this change touch what the replay reads?
         id: replay
         run: |
@@ -655,12 +503,14 @@ jobs:
           run=true
           if [ "$EVENT" = "pull_request" ]; then
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
-            if git diff --name-only "$BASE_SHA" HEAD \
-                | grep -E -v '^src/readablestem/web/' \
-                | grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)'; then
-              run=true
-            else
-              run=false
+            # The list is made first: `grep -q` in a pipe stops reading at its first match, the
+            # writer gets SIGPIPE, and under pipefail a match read as "no change" (it did).
+            # A diff that cannot be made replays.
+            if names="$(git diff --name-only "$BASE_SHA" HEAD)"; then
+              changed="$(grep -E -v '^src/readablestem/web/' <<<"$names" || true)"
+              if ! grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)' <<<"$changed"; then
+                run=false
+              fi
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"

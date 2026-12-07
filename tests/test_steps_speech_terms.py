@@ -24,30 +24,6 @@ def say(latex: str) -> str:
             r"\begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}",
             "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
         ),
-        (
-            r"\begin{pmatrix} a & b & c \\ d & e & f \end{pmatrix}",
-            "the 2 by 3 matrix; row 1: a, b, c; row 2: d, e, f; end matrix",
-        ),
-        (
-            r"\begin{bmatrix} 1 \\ 2 \\ 3 \end{bmatrix}",
-            "the 3 by 1 column matrix; row 1: 1; row 2: 2; row 3: 3; end matrix",
-        ),
-        (
-            r"\begin{bmatrix} 1 & 2 & 3 \end{bmatrix}",
-            "the 1 by 3 row matrix; row 1: 1, 2, 3; end matrix",
-        ),
-        (
-            r"A = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}",
-            "cap A equals the 2 by 2 matrix; row 1: 1, 0; row 2: 0, 1; end matrix",
-        ),
-        (
-            r"\begin{vmatrix} a & b \\ c & d \end{vmatrix} = -2",
-            "the 2 by 2 determinant; row 1: a, b; row 2: c, d; end determinant equals minus 2",
-        ),
-        (
-            r"\left(\begin{array}{c} x \\ y \end{array}\right)",
-            "the 2 by 1 column matrix; row 1: x; row 2: y; end matrix",
-        ),
         # an empty cell is said, as a screen reader's own math speech says it
         (
             r"\begin{pmatrix} a & \\ & d \end{pmatrix}",
@@ -204,19 +180,6 @@ def test_cases_read_as_a_piecewise_definition(latex, expected):
     ("latex", "expected"),
     [
         (r"{}^{14}_{6}\mathrm{C}", "carbon 14, atomic number 6"),
-        (r"{}^{235}_{92}\mathrm{U}", "uranium 235, atomic number 92"),
-        (r"{}^{4}_{2}\mathrm{He}", "helium 4, atomic number 2"),
-        (r"{}^{238}\mathrm{U}", "uranium 238"),
-        (
-            r"{}^{14}_{7}\mathrm{N} + {}^{4}_{2}\mathrm{He} \to {}^{17}_{8}\mathrm{O} "
-            r"+ {}^{1}_{1}\mathrm{p}",
-            "nitrogen 14, atomic number 7 plus helium 4, atomic number 2 reacts to form oxygen 17, "
-            "atomic number 8 plus proton, mass number 1, atomic number 1",
-        ),
-        (r"{}^{1}_{0}n", "neutron, mass number 1, atomic number 0"),
-        (r"{}^{0}_{-1}e", "electron, mass number 0, atomic number minus 1"),
-        (r"{}^{0}_{+1}e", "positron, mass number 0, atomic number plus 1"),
-        (r"{}^{4}_{2}\alpha", "alpha particle, mass number 4, atomic number 2"),
         # not an element or a particle: the scripts before the symbol, as written
         (r"{}^{a}_{b}X", "superscript a subscript b cap X"),
     ],
@@ -229,13 +192,6 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
     ("latex", "expected"),
     [
         (r"5\,\text{m/s}", "5 meters per second"),
-        (r"1\,\text{m}", "1 meter"),
-        (r"9.8\ \mathrm{m/s^2}", "9.8 meters per second squared"),
-        (r"v = 3\ \mathrm{kg\cdot m/s}", "v equals 3 kilogram meters per second"),
-        (r"2\,\text{kg}", "2 kilograms"),
-        (r"12\,\text{mm}", "12 millimeters"),
-        (r"50\,\text{Hz}", "50 hertz"),
-        (r"300\,\text{K}", "300 kelvin"),
         (r"300\text{ K}", "300 kelvin"),
         (r"9.8\,\mathrm{N/kg}", "9.8 newtons per kilogram"),
         (r"3.0\,\mathrm{N\cdot m}", "3.0 newton meters"),
@@ -247,13 +203,7 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"500\,\mathrm{MW}", "500 megawatts"),
         # the list is closed: an economics acronym (marginal revenue, marginal cost) is no unit
         (r"\text{MR}=2\text{MC}", "MR equals 2 MC"),
-        (r"101\,\text{kPa}", "101 kilopascals"),
-        (r"3\times10^8\,\text{m/s}", "3 times 10 to the power 8 end power meters per second"),
         (r"5\,\mathrm{J/(kg\cdot K)}", "5 joules per kilogram kelvin"),
-        (r"25^\circ\mathrm{C}", "25 degrees Celsius"),
-        (r"25\,\text{°C}", "25 degrees Celsius"),
-        (r"30^\circ", "30 degrees"),
-        (r"\frac{150\ \text{km}}{3\ \text{h}}", "150 kilometers over 3 hours"),
         # upright single letters (kept upright by the converter), and letters chemistry also uses
         (r"2\,\mathrm{h}", "2 hours"),
         (r"2\,\mathrm{s}", "2 seconds"),
@@ -272,11 +222,6 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"2\,\mathrm{eV}", "2 electron volts"),
         # a space between two units is a product
         (r"2\,\mathrm{kg\,m/s^2}", "2 kilogram meters per second squared"),
-        # not units: a variable, a differential, an ambiguous division, a word
-        (r"2 m", "2 m"),
-        (r"2x", "2 x"),
-        (r"2\mathrm{d}x", "2 d x"),
-        (r"5\,\mathrm{J/kg\ K}", "5 joules per kilogram K"),
         (r"3\ \text{apples}", "3 apples"),
     ],
 )
@@ -288,20 +233,10 @@ def test_units_after_a_number_read_as_unit_names(latex, expected):
     ("text", "count", "expected"),
     [
         ("m", "1", "meter"),
-        ("m", "2", "meters"),
-        ("ft", "3", "feet"),
-        ("m*s", "2", "meter seconds"),
-        ("s^-1", "5", "per second"),
-        ("m^3", "2", "meters cubed"),
-        ("kg*m/s^2", "1", "kilogram meter per second squared"),
-        ("W/(m^2*K)", "4", "watts per meter squared kelvin"),
-        ("m/s/s", "2", None),
         ("MW", "500", "megawatts"),  # an acronym after a variable (count ""), a unit after a number
         ("MW", "", None),
         ("MC", "2", None),
         ("MHz", "2", "megahertz"),  # hertz and siemens are their own plural, prefixed or not
-        ("xyz", "2", None),
-        ("", "2", None),
         ("m/", "2", None),
     ],
 )

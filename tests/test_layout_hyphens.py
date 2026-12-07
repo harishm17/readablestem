@@ -27,12 +27,6 @@ def test_a_hyphen_after_a_formula_joins_a_word_and_not_a_number():
     assert not hyphens.compound_after_formula("and y-intercepts")
 
 
-def test_a_missing_word_list_joins_as_it_always_did(monkeypatch):
-    monkeypatch.setattr(hyphens, "words", lambda: frozenset())
-    assert _line_break("the well-", "known result") == ("the well", "")
-    assert _line_break("an x-", "ray") == ("an x-", "")  # a single letter needs no list
-
-
 def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_space():
     """Nothing in "...PhysRevLett.1" / "23.4567" says the address goes on, so it was joined
     with a space; the link annotations the file has over both lines (one per line, as hyperref

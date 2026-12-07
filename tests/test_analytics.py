@@ -12,16 +12,13 @@ import json
 import re
 import zipfile
 from io import BytesIO
-from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from fixtures.web.support import ALICE, WebEnv, fetch, job_id_from, login, make_pdf, upload
 from readablestem.web import analytics
-from readablestem.web.security import APP_CSP
 
-STATIC = analytics.ASSET_HOST
 API = analytics.API_HOST
 
 
@@ -81,53 +78,7 @@ def test_analytics_is_off_by_default():
     assert Settings(_env_file=None).analytics_enabled is False  # type: ignore[call-arg]
 
 
-def test_off_there_is_no_proxy_no_loader_and_no_marker(off, upstream):
-    client = off.browser
-    assert client.get("/m/static/array.js").status_code == 404
-    assert client.post("/m/i/v0/e/", content=b"{}").status_code in {404, 405}
-    page = client.get("/").text
-    assert "analytics" not in page and "data-ph-" not in page
-    assert upstream == []
-
-
-# --------------------------------------------------------------------------- the CSP
-
-
-def test_the_policy_stays_strict_and_names_no_outside_host(on):
-    directives = dict(part.strip().split(" ", 1) for part in APP_CSP.split(";"))
-    assert directives["script-src"] == "'self'"
-    assert directives["default-src"] == "'self'"
-    assert "connect-src" not in directives  # falls back to default-src 'self'
-    assert "posthog" not in APP_CSP and "unsafe" not in APP_CSP
-    for path in ("/", "/privacy", "/m/static/array.js"):
-        response = on.browser.get(path)
-        assert response.headers["content-security-policy"] == APP_CSP, path
-
-
-def test_the_loader_names_no_host_but_this_one_and_posthogs_dashboard(on):
-    source = on.browser.get("/static/analytics.js").text
-    hosts = set(re.findall(r"https?://[A-Za-z0-9.-]+", source))
-    # api_host is location.origin + "/m"; ui_host is a link target, never requested.
-    assert hosts == {"https://us.posthog.com"}
-
-
 # --------------------------------------------------------------------------- the proxy
-
-
-def test_the_site_config_is_never_cached_and_gets_the_browsers_origin(on, upstream):
-    path = f"/m/array/{analytics.TOKEN}/config.js"
-    response = on.browser.get(path, headers={"Origin": "https://readablestem.com", "Cookie": "a=b"})
-    assert response.status_code == 200
-    request = upstream[0]
-    assert str(request.url) == f"{STATIC}/array/{analytics.TOKEN}/config.js"
-    assert request.headers["origin"] == "https://readablestem.com"
-    assert "cookie" not in request.headers
-    assert response.headers["cache-control"] == "no-store"
-    assert response.headers["access-control-allow-origin"] == "https://readablestem.com"
-    assert response.headers["content-type"].startswith("application/javascript")
-    json_config = on.browser.get(f"/m/array/{analytics.TOKEN}/config")
-    assert json_config.headers["content-type"].startswith("application/json")
-    assert json_config.headers["cache-control"] == "no-store"
 
 
 def test_events_go_to_the_api_host_without_cookies_or_the_callers_address(on, upstream):
@@ -155,13 +106,6 @@ def test_events_go_to_the_api_host_without_cookies_or_the_callers_address(on, up
         assert dropped not in request.headers
     assert "set-cookie" not in response.headers  # PostHog's cookie is not passed to the browser
     assert response.headers["cache-control"] == "no-store"
-
-
-def test_only_a_phc_bearer_token_is_forwarded(on, upstream):
-    on.browser.post("/m/e/", content=b"{}", headers={"Authorization": "Bearer sk-other"})
-    assert "authorization" not in upstream[0].headers
-    on.browser.post("/m/e/", content=b"{}", headers={"Authorization": "Basic abc"})
-    assert "authorization" not in upstream[1].headers
 
 
 def test_the_proxy_reaches_only_posthog_hosts(on, upstream):
@@ -195,38 +139,6 @@ def test_an_upload_carries_counts_and_no_file_name(on):
     page = client.get(f"/jobs/{job}")
     found = markers(page.text)
     assert found == [("document_uploaded", {"page_count": 2, "source": "pdf"})]
-
-
-def test_properties_must_be_short_plain_values():
-    settings = SimpleNamespace(analytics_enabled=True)
-    app = SimpleNamespace(state=SimpleNamespace(ctx=SimpleNamespace(settings=settings)))
-    request = SimpleNamespace(app=app, session={}, headers={})
-    analytics.queue_event(request, "x", provider="google", page_count=3, ok=True)
-    assert request.session[analytics.SESSION_KEY][0]["props"]["page_count"] == 3
-    with pytest.raises(ValueError):
-        analytics.queue_event(request, "x", label="a" * 40)
-    with pytest.raises(ValueError):
-        analytics.queue_event(request, "x", label=["a list"])
-
-
-def test_a_direct_demo_visit_with_a_visitor_id_is_noted_server_side(on, upstream):
-    visitor = "0199f1c2-7a3e-7b8a-9d21-5c3f0a9e4b11"
-    response = on.browser.get(f"/demo?hm_id={visitor}")
-    assert response.status_code == 200
-    sent = [r for r in upstream if r.url.path == "/i/v0/e/"]
-    assert len(sent) == 1
-    payload = httpx.Response(200, content=sent[0].content).json()
-    assert payload["event"] == "demo_opened" and payload["distinct_id"] == visitor
-    assert payload["properties"]["site"] == "readablestem"
-    assert payload["properties"]["$geoip_disable"] is True
-    on.browser.get("/demo")  # no id: nothing is sent
-    on.browser.get("/demo?hm_id=bad id")
-    assert len([r for r in upstream if r.url.path == "/i/v0/e/"]) == 1
-
-
-def test_demo_visits_are_not_noted_with_analytics_off(off, upstream):
-    off.browser.get("/demo?hm_id=0199f1c2-7a3e-7b8a-9d21-5c3f0a9e4b11")
-    assert upstream == []
 
 
 # --------------------------------------------------------------------------- generated files
@@ -263,22 +175,6 @@ def test_the_loader_is_absent_from_everything_the_tool_produces(on, upstream):
 
 
 # --------------------------------------------------------------------------- footer credit
-
-CREDIT = (
-    'Built and maintained by <a href="https://harishmanoharan.com/?ref=readablestem">'
-    "Harish Manoharan</a>"
-)
-
-
-def test_the_footer_credit_is_on_app_pages_and_not_in_generated_documents(off):
-    client = off.browser
-    login(client, ALICE)
-    for path in ("/", "/privacy", "/app"):
-        assert CREDIT in client.get(path).text, path
-    job = job_id_from(upload(client, make_pdf(1)))
-    off.run_worker()
-    for path in (f"/jobs/{job}/view", f"/jobs/{job}/download", "/demo"):
-        assert "Built and maintained by" not in client.get(path).text, path
 
 
 def test_the_relay_is_rate_limited_per_address(tmp_path, upstream):

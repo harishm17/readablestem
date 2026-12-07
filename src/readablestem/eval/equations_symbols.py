@@ -222,14 +222,6 @@ def score_symbols(pred: str | ET.Element, gold: str | ET.Element) -> SymbolScore
     )
 
 
-def score_symbols_latex(pred_latex: str, gold: str | ET.Element) -> SymbolScore:
-    try:
-        pred = latex_to_mathml(pred_latex)
-    except MathMLError as exc:
-        return SymbolScore(False, 0.0, len(symbols_of(gold)), 0, str(exc))
-    return score_symbols(pred, gold)
-
-
 def missing_symbols(gold: str | ET.Element) -> SymbolScore:
     """Score for "no proposal": wrong, like a missing prediction in the primary scorer."""
     return SymbolScore(False, 0.0, len(symbols_of(gold)), 0, "no proposal")

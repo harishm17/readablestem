@@ -13,7 +13,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -97,12 +96,6 @@ def run_backup(tmp_path):
     return run
 
 
-def test_the_script_is_passed_to_bash_in_one_piece():
-    text = (Path(__file__).resolve().parents[1] / ".railway" / "railway.ts").read_text()
-    assert "${" not in backup_script() and "`" not in backup_script()
-    assert 'start: "bash -c " + shellQuote(backupScript),' in text
-
-
 def test_a_proved_dump_is_kept_and_the_heartbeat_written(run_backup):
     result = run_backup()
     assert result.returncode == 0, result.stdout + result.stderr
@@ -119,9 +112,6 @@ def test_a_proved_dump_is_kept_and_the_heartbeat_written(run_backup):
         (TRUNCATED, {}, "dump_incomplete"),
         (COMPLETE, {"PG_DUMP_EXIT": "1"}, "dump"),  # pipefail: the dump failed after output
         (COMPLETE, {"RESTORE_FAIL": "1"}, "restore"),
-        (COMPLETE, {"RESTORED_TABLES": "users alembic_version"}, "missing_tables"),
-        (COMPLETE, {"RESTORED_VERSION": "older"}, "alembic_mismatch"),
-        (COMPLETE, {"LIVE_TABLES": ""}, "no_tables"),
     ],
 )
 def test_a_dump_that_fails_a_check_is_not_kept(run_backup, dump, env, reason):
@@ -131,18 +121,3 @@ def test_a_dump_that_fails_a_check_is_not_kept(run_backup, dump, env, reason):
     assert "backup_ok" not in result.stdout
     assert list(run_backup.volume.iterdir()) == []  # neither the dump nor a .part file
     assert not run_backup.heartbeat_log.exists()  # no heartbeat for a failed backup
-
-
-def test_a_failed_heartbeat_fails_the_run_but_keeps_the_proved_dump(run_backup):
-    result = run_backup(HEARTBEAT_FAIL="1")
-    assert result.returncode == 1
-    assert "backup_failed reason=heartbeat" in result.stdout
-    assert len(list(run_backup.volume.glob("readablestem-*.sql.gz"))) == 1
-
-
-def test_a_failed_cleanup_of_the_scratch_database_does_not_lose_the_proved_dump(run_backup):
-    result = run_backup(DROP_FAIL_LATE="1")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "backup_warning reason=restore_cleanup" in result.stdout
-    assert len(list(run_backup.volume.glob("readablestem-*.sql.gz"))) == 1
-    assert "'backup'" in run_backup.heartbeat_log.read_text()

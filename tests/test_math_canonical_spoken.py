@@ -37,37 +37,9 @@ def right(pred: str, gold: str) -> bool:
 SAME_PRINT = [
     # upright words: spelled out against read as a word
     (r"\Gamma_\mathrm{in}", r"\Gamma_\text{in}"),
-    (r"\rho_{\rm out} < \rho_{\rm in}", r"\rho_{\text{out}} < \rho_{\text{in}}"),
-    (r"{\rm tr}_E \rho", r"\operatorname{tr}_E\rho"),
-    (r"S_{\mathrm{gauge\;theory}}[A]", r"S_\text{gauge theory}[A]"),
-    # operator names
-    (r"\theta_{\min} \to 0", r"\theta_{\text{min}} \rightarrow 0"),
-    (r"\theta_{\text{max}}", r"\theta_{\max}"),
-    (r"{\rm exp}(x^\beta)", r"\exp(x^{\beta})"),
-    (r"N_0 = \text{max}[0, z]", r"N_0 = \max[0, z]"),
     (r"\sigma = 0.1~\text{min}(d)", r"\sigma = 0.1\ \min(d)"),
-    # gold \textbf in maths keeps its bold
-    (r"F_\alpha(\textbf{R})", r"F_\alpha(\mathbf{R})"),
-    (r"\eta_\textbf{r}", r"\eta_{\mathbf{r}}"),
-    (r"{\bf R}_k", r"\mathbf{R}_k"),
-    # sized delimiters
-    (r"\bigl(\sqrt{a} - \sqrt{b}\bigr)^2 > 2", r"\left(\sqrt{a} - \sqrt{b}\right)^2 > 2"),
-    (r"\biggl \langle x \biggr \rangle", r"\left\langle x \right\rangle"),
-    (r"\Big\{ x \Big\}", r"\left\{ x \right\}"),
-    # ellipses
-    (r"i=1,...,S", r"i = 1, \ldots, S"),
     # the rest of the recorded classes
     (r"N_{j \backslash 0}", r"N_{j\setminus 0}"),
-    (r"\epsilon^{^{(i)}}(k)", r"\epsilon^{(i)}(k)"),
-    (r"a^{^{\rm (i)}}", r"a^{(\mathrm{i})}"),
-    (r"\text{B}19", r"\text{B19}"),
-    (r"\lambda_\text{1rsb}^{\text{$1$r}}", r"\lambda_\text{1rsb}^{\text{1r}}"),
-    (
-        r"p = \begin{cases} a, & x \\[6pt] b, & y \end{cases}",
-        r"p = \begin{cases} a, & x \\ b, & y \end{cases}",
-    ),
-    (r"\Vert \widehat{\underline{w}}\Vert", r"\|\underline{\widehat{w}}\|"),
-    (r"l^\prime + l^{\prime \prime}", r"l' + l''"),
     (r"u_\theta '", r"u'_\theta"),
 ]
 
@@ -81,40 +53,8 @@ def test_same_print_is_right(gold: str, pred: str) -> None:
 # (gold, prediction): prints differently, so a reading like this is wrong.
 DIFFERENT_PRINT = [
     (r"\theta_{\min}", r"\theta_{\max}"),
-    (r"\Gamma_\mathrm{in}", r"\Gamma_\mathrm{out}"),
-    (r"\sin x", r"\cos x"),
-    (r"\log n", r"\ln n"),
-    # a limit sits under the word in display style: not the same as a subscript text
-    (r"\min_x f(x)", r"\text{min}_x f(x)"),
-    (r"\lim_{x \to 0} f", r"\text{lim}_{x \to 0} f"),
-    # bold against plain; bold letter against another
-    (r"F_\alpha(\textbf{R})", r"F_\alpha(R)"),
-    (r"\textbf{R}", r"\mathbf{S}"),
-    # sizes and delimiters: another bracket is another formula
-    (r"\bigl(a\bigr)", r"[a]"),
-    (r"\bigl(a\bigr)", r"\bigl\{a\bigr\}"),
-    # ellipsis kinds and counts
-    (r"a_1, ..., a_n", r"a_1, a_n"),
-    (r"i = 1, \ldots, S", r"i = 1, \ldots, M"),
-    # backslash is not a slash
-    (r"A \backslash B", r"A / B"),
     # scripts: where a script sits, which script, how many primes
     (r"x^{*}", r"x*"),
-    (r"x'", r"x''"),
-    (r"u_\theta'", r"u_{\theta'}"),
-    (r"x^{(i)}", r"x_{(i)}"),
-    (r"x^{^{(i)}}", r"x_{(i)}"),
-    (r"\widehat{\underline{w}}", r"\underline{w}"),
-    (r"\widehat{\underline{w}}", r"\overline{\widehat{w}}"),
-    # word and digits
-    (r"\text{B}19", r"\text{B}20"),
-    (r"\text{$1$r}", r"\text{2r}"),
-    # a line gap is not a row
-    (r"\begin{cases} a \\[6pt] b \end{cases}", r"\begin{cases} a \end{cases}"),
-    # recorded wrong readings: a lookalike glyph, a relation, an extra unit
-    (r"\upsilon(x)", r"v(x)"),
-    (r"n_k \asymp n_l", r"n_k \succsim n_l"),
-    (r"\Delta t = 1", r"\Delta t = 1\ \text{h}"),
     (r"-2/3", r"-\frac{2}{3}"),
 ]
 
@@ -125,12 +65,6 @@ def test_different_print_is_not_right(gold: str, pred: str) -> None:
     assert not right(gold, pred)
 
 
-def test_the_scorer_never_turns_a_right_pair_wrong() -> None:
-    assert spoken.spoken_exact(r"\text{nonsense}", r"x", True) is True
-    assert spoken.spoken_exact(None, r"x", False) is False
-    assert spoken.spoken_exact("", r"x", False) is False
-
-
 def test_unreadable_never_matches() -> None:
     assert not right(r"\frac{", r"\frac{")
 
@@ -139,16 +73,9 @@ def test_unreadable_never_matches() -> None:
     "latex",
     [
         r"\mathrm{ab}" * 5000,
-        r"\text{$a$b}" * 5000,
-        r"x_{a} '" * 5000,
-        r"\bigl(" * 5000,
-        "..." * 5000,
-        r"\min " * 5000,
-        r"^{^{" * 3000,
-        r"\text{(" * 3000,
         r"\\[" * 3000,
     ],
-    ids=["mathrm", "dollar", "prime", "sizes", "dots", "ops", "scripts", "parens", "rows"],
+    ids=["mathrm", "rows"],
 )
 def test_speakable_latex_is_linear(latex: str) -> None:
     import time

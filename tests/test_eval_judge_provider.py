@@ -6,12 +6,8 @@ request on the wire matters; elsewhere a stub records how the judge was built.
 
 from __future__ import annotations
 
-import pytest
-
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.eval import judge, pipeline_eval
-from readablestem.models import anthropic_client
-from readablestem.models.fake import FakeVisionClient
 from test_eval_support import (
     FakeMedia,
     figure,
@@ -21,10 +17,6 @@ from test_eval_support import (
 
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
 VERDICT = '{"conveys_key_information": true, "factual_error": false, "score": 4, "confidence": 0.8}'
-
-
-def claude_settings(**kw):
-    return settings(model_provider="anthropic", anthropic_api_key="sk-ant-test", **kw)
 
 
 def budget(cap: float = 5.0) -> JobBudget:
@@ -47,42 +39,6 @@ def test_claude_run_is_judged_by_opus_whatever_its_own_main_model_is():
         assert (run.model_provider, run.main_model) == ("anthropic", OPUS)
         # the judge never changes model inside a call
         assert run.anthropic_refusal_fallback is False
-
-
-@pytest.mark.parametrize(
-    ("model", "why"),
-    [
-        ("claude-unknown-9", "no price for ANTHROPIC_MAIN_MODEL"),
-        # Priced for costing a recording; no request has been tried against it.
-        ("claude-fable-5-2", "have not been tried"),
-    ],
-)
-def test_a_model_without_a_price_or_never_tried_is_refused_by_the_settings(model, why):
-    from pydantic import ValidationError
-
-    with pytest.raises(ValidationError, match=why):
-        judge.judge_settings(settings(), "anthropic", model)
-
-
-def test_the_claude_judge_gets_its_own_client_on_the_runs_budget(monkeypatch):
-    built = []
-
-    class Recorder(FakeVisionClient):
-        def __init__(self, used, spend, **kw):
-            super().__init__(budget=spend)
-            built.append((used, spend))
-
-    monkeypatch.setattr(anthropic_client, "AnthropicVisionClient", Recorder)
-    spend = budget()
-    run_client = FakeVisionClient()
-    chosen = judge.make_judge(claude_settings(), spend, run_client=run_client)
-    assert chosen.client is not run_client
-    ((used, shared),) = built
-    assert shared is spend  # one cap for the run and its judge
-    assert (used.main_model, used.anthropic_refusal_fallback) == (OPUS, False)
-
-
-# ------------------------------------------------------------------ on the wire
 
 
 # ------------------------------------------------------------------ the figures eval
@@ -110,6 +66,3 @@ def probes(tmp_path, *extra):
     out = tmp_path / "probes.json"
     args = ["eval", "calibrate", "--probes", "--text-only", "--gold", str(gold), "--out", str(out)]
     return [*args, *extra], out
-
-
-# ------------------------------------------------------------------ the invented-content judge

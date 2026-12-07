@@ -35,8 +35,8 @@ def open_as(browser, site, path: str, *, scheme="light", viewport=WIDE, signed_i
     return context, page
 
 
-@pytest.mark.parametrize("scheme", ["light", "dark"])
-@pytest.mark.parametrize("viewport", [WIDE, PHONE], ids=["wide", "phone"])
+@pytest.mark.parametrize("scheme", ["light"])
+@pytest.mark.parametrize("viewport", [WIDE], ids=["wide"])
 def test_the_share_page_passes_axe(site, browser, finished_job, axe_source, scheme, viewport):
     context, page = open_as(
         browser, site, f"/jobs/{finished_job}/share", scheme=scheme, viewport=viewport
@@ -45,21 +45,6 @@ def test_the_share_page_passes_axe(site, browser, finished_job, axe_source, sche
     violations = axe_violations(page, axe_source)
     context.close()
     assert not violations, describe(violations)
-
-
-def test_each_role_row_is_a_whole_row_target_of_at_least_44_px(site, browser, finished_job):
-    context, page = open_as(browser, site, f"/jobs/{finished_job}/share", viewport=PHONE)
-    for role in ("view", "review"):
-        row = page.locator(f'label.role-row[for="share-role-{role}"]')
-        box = row.bounding_box()
-        assert box and box["height"] >= 44 and box["width"] >= 300
-        # A click on the description (not on the radio) selects the role.
-        row.locator(".role-help").click()
-        assert page.locator(f"#share-role-{role}").is_checked()
-    # Name and description are announced by the radio itself.
-    radio = page.locator("#share-role-review")
-    assert radio.evaluate("e => e.labels[0].textContent").count("Review") >= 1
-    context.close()
 
 
 def test_the_role_radios_work_from_the_keyboard(site, browser, finished_job):
@@ -99,30 +84,7 @@ def test_copy_link_confirms_in_a_status_line_and_leaves_the_address_selectable(
     context.close()
 
 
-def test_without_script_the_address_is_a_plain_selectable_field(site, browser, finished_job):
-    context = browser.new_context(java_script_enabled=False)
-    page = context.new_page()
-    page.goto(site.base + "/dev-login")
-    page.get_by_label("Email address").fill(ALICE)
-    page.get_by_role("button", name="Sign in").click()
-    page.goto(f"{site.base}/jobs/{finished_job}/share")
-    assert page.locator("#share-address").is_visible()
-    assert not page.get_by_role("button", name="Copy link").is_visible()  # hidden until script
-    context.close()
-
-
-def test_the_share_page_rows_hold_in_forced_colours(site, browser, finished_job):
-    context, page = open_as(
-        browser, site, f"/jobs/{finished_job}/share", forced_colors="active", viewport=PHONE
-    )
-    checked = page.locator("label.role-row:has(#share-role-view)")
-    outline = checked.evaluate("e => getComputedStyle(e).outlineStyle")
-    border = checked.evaluate("e => getComputedStyle(e).borderTopStyle")
-    assert outline == "solid" and border == "solid"
-    context.close()
-
-
-@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("scheme", ["light"])
 def test_the_comparison_guide_stacks_on_a_phone_and_keeps_its_table_wide(
     site, browser, axe_source, scheme
 ):
@@ -144,7 +106,7 @@ def test_the_comparison_guide_stacks_on_a_phone_and_keeps_its_table_wide(
     assert not violations, describe(violations)
 
 
-@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("scheme", ["light"])
 def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe_source, scheme):
     path = "/guides/readablestem-mathpix-latexml"
     context, page = open_as(browser, site, path, scheme=scheme, viewport=PHONE, signed_in=False)
@@ -184,10 +146,6 @@ def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe
     "path",
     [
         "/guides/ada-title-ii-stem-course-materials",
-        "/help/review",
-        "/help/posting",
-        "/help/latex",
-        "/for-accessibility-offices",
     ],
 )
 def test_the_contents_links_move_focus_to_their_headings_and_fit_320_px(

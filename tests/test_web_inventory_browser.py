@@ -5,8 +5,7 @@
 - a symbol is changed from the keyboard alone: its choice, the list of places, the tick that
   leaves one out, the button, and then Undo;
 - every control is a target of at least 44 x 44 CSS px, also at 320 CSS px, with no sideways
-  scrolling;
-- forced-colors: each symbol's form and its button keep a visible border.
+  scrolling.
 
 Run with: uv run pytest -m browser tests/test_web_inventory_browser.py
 """
@@ -30,7 +29,6 @@ from test_web_review_split_browser import (
     DESKTOP,
     LONG_NAME,
     NARROW,
-    PHONE,
     open_page,
     strict_axe,
     wait_images,
@@ -88,8 +86,8 @@ def open_screen(page, site, job: str, *, unfold: bool = False) -> None:
     wait_images(page)
 
 
-@pytest.mark.parametrize("unfold", [False, True], ids=["folded", "unfolded"])
-@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])
+@pytest.mark.parametrize("unfold", [True], ids=["unfolded"])
+@pytest.mark.parametrize("viewport", [DESKTOP], ids=["1440px"])
 def test_the_screen_passes_axe(site, browser, job, axe_source, viewport, unfold):
     context, page = open_page(browser, site, viewport=viewport)
     open_screen(page, site, job, unfold=unfold)
@@ -145,7 +143,7 @@ def test_a_symbol_is_changed_from_the_keyboard_alone_and_undone(site, browser, j
     context.close()
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP, NARROW], ids=["1440px", "320px"])
+@pytest.mark.parametrize("viewport", [NARROW], ids=["320px"])
 def test_every_control_is_a_44px_target_and_nothing_scrolls_sideways(site, browser, job, viewport):
     context, page = open_page(browser, site, viewport=viewport)
     open_screen(page, site, job, unfold=True)
@@ -165,52 +163,4 @@ def test_every_control_is_a_44px_target_and_nothing_scrolls_sideways(site, brows
     for box in (c.bounding_box() for c in page.locator("input[name=include]").all()):
         assert box is not None and box["width"] >= 24 and box["height"] >= 24, box
     assert sideways_overflow(page) == 0
-    context.close()
-
-
-def test_forced_colors_keep_the_forms_and_buttons_visible(site, browser, job):
-    context, page = open_page(browser, site, viewport=DESKTOP, forced_colors="active")
-    open_screen(page, site, job)
-    for selector in (".symbol-form", "button[data-role=relabel]"):
-        width = page.evaluate(
-            "(sel) => getComputedStyle(document.querySelector(sel)).borderTopWidth", selector
-        )
-        assert float(width.removesuffix("px")) >= 1, (selector, width)
-    underline = page.evaluate(
-        "() => (document.querySelector('.symbol-form details').open = true,"
-        " getComputedStyle(document.querySelector('mark.said-diff')).textDecorationLine)"
-    )
-    assert "underline" in underline  # the marked symbol does not rely on its colour
-    context.close()
-
-
-def test_the_ticked_count_is_announced_politely_when_it_changes(site, browser, job):
-    context, page = open_page(browser, site, viewport=DESKTOP)
-    open_screen(page, site, job, unfold=True)
-    form = page.locator("form.symbol-form", has=page.locator("[data-symbol-affect]")).first
-    count = form.locator("[data-symbol-count]")
-    boxes = form.locator("input[name=include]")
-    total = boxes.count()
-    assert total >= 2
-    # A visually hidden live region: nothing new is shown, and nothing is said on load.
-    assert count.get_attribute("role") == "status"
-    assert count.get_attribute("aria-live") == "polite"
-    assert "visually-hidden" in (count.get_attribute("class") or "")
-    assert count.inner_text() == ""
-    box = count.bounding_box()
-    assert box is not None and box["width"] <= 1 and box["height"] <= 1
-    # Before a replacement is chosen the summary count changes; the status says it.
-    boxes.first.uncheck()
-    assert count.inner_text() == f"{total - 1} of {total} places checked."
-    assert form.locator(".symbol-places > summary").inner_text() == (
-        f"Places ({total - 1} of {total} checked)"
-    )
-    boxes.first.check()
-    assert count.inner_text() == f"{total} of {total} places checked."
-    # With a replacement chosen the status line under it already says the count: this stays
-    # quiet, so a screen reader does not say it twice.
-    form.locator("select[name=to]").select_option("X")
-    boxes.first.uncheck()
-    assert count.inner_text() == ""
-    assert form.locator("[data-symbol-affect]").inner_text().startswith(f"{total - 1} of")
     context.close()

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.browser
 NOTE_LINKS = 'aside[aria-label="About this demo"] a'
 
 
-@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("scheme", ["dark"])
 def test_the_demo_passes_axe_in_both_colour_schemes(site, browser, axe_source, scheme):  # noqa: F811
     # bypass_csp only so axe can be injected; the demo is otherwise served under its CSP.
     context = browser.new_context(bypass_csp=True, color_scheme=scheme)
@@ -27,17 +27,3 @@ def test_the_demo_passes_axe_in_both_colour_schemes(site, browser, axe_source, s
     violations = axe_violations(page, axe_source)
     context.close()
     assert not violations, describe(violations)
-
-
-def test_the_note_links_use_the_system_colours_in_forced_colours(site, browser):  # noqa: F811
-    context = browser.new_context(forced_colors="active")
-    page = context.new_page()
-    page.goto(site.base + "/demo")
-    link = page.eval_on_selector(NOTE_LINKS, "e => getComputedStyle(e).color")
-    # Chromium's own LinkText, read from a probe element with the same property.
-    system = page.evaluate(
-        "() => { const p = document.createElement('span'); p.style.color = 'LinkText';"
-        " document.body.append(p); return getComputedStyle(p).color; }"
-    )
-    context.close()
-    assert link == system

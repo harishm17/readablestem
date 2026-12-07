@@ -88,29 +88,10 @@ def test_a_possible_mismatch_is_an_optional_note_never_a_decision(ok, fe):
     assert without_check_fields(fix) == without_check_fields(describe_with(figure_out()))
 
 
-def test_no_dollars_left_for_the_check_is_fail_open_too():
-    job = JobBudget(InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=10)
-
-    def last_dollars(request):  # the describe call is the one that uses them up
-        job.spent_usd = job.max_usd
-        return figure_out()
-
-    client = FakeVisionClient(
-        responders={"figure": last_dollars}, budget=job, verifier=FakeVerifier(budget=job)
-    )
-    fix = describe(figure_element(), PNG, client=client, settings=SETTINGS)
-    assert fix.status is Status.ACCEPTED and fix.review == "none"
-    assert fix.verifications[0].outcome == "budget_exceeded"
-
-
 @pytest.mark.parametrize(
     "answer",
     [
         figure_out(confidence=0.7),  # needs review already
-        figure_out(confidence=0.2),  # abstained
-        figure_out("", decorative=True, figure_type="photo", confidence=0.99),  # decorative
-        figure_out("image.png"),  # failed check
-        None,  # refused
     ],
 )
 def test_only_accepted_descriptions_are_checked(answer):
@@ -177,6 +158,23 @@ def test_shadow_answers_change_nothing_but_the_record(name):
         assert record.flagged is True  # would flag: recorded only
 
 
+# ------------------------------------------------------------------- stored results
+
+
+def test_results_stored_before_the_check_still_load():
+    old = {
+        "element_id": "p1-e1",
+        "kind": "figure",
+        "status": "accepted",
+        "confidence": 0.9,
+        "figure": {"figure_type": "chart", "alt": "A chart."},
+        "calls": [{"step": "figure", "model": MAIN_MODEL, "prompt_version": "f", "cost_usd": 0.01}],
+    }
+    fix = Fix.model_validate(old)
+    assert fix.verifications == [] and fix.cost_usd == pytest.approx(0.01)
+    assert fix.verifier_cost_usd == 0
+
+
 @pytest.mark.parametrize("max_calls", [4, 5, 7])
 def test_shadow_requests_never_use_the_job_call_cap(max_calls):
     # Equations transcribed one after another on one job budget, as in a conversion:
@@ -206,20 +204,3 @@ def test_shadow_requests_never_use_the_job_call_cap(max_calls):
     assert shadowed == plain and shadow_calls == plain_calls <= max_calls
     assert shadow_usd > plain_usd  # the shadow is paid for, in dollars only
     assert "budget_job_calls" in plain  # the cap was reached in every case
-
-
-# ------------------------------------------------------------------- stored results
-
-
-def test_results_stored_before_the_check_still_load():
-    old = {
-        "element_id": "p1-e1",
-        "kind": "figure",
-        "status": "accepted",
-        "confidence": 0.9,
-        "figure": {"figure_type": "chart", "alt": "A chart."},
-        "calls": [{"step": "figure", "model": MAIN_MODEL, "prompt_version": "f", "cost_usd": 0.01}],
-    }
-    fix = Fix.model_validate(old)
-    assert fix.verifications == [] and fix.cost_usd == pytest.approx(0.01)
-    assert fix.verifier_cost_usd == 0

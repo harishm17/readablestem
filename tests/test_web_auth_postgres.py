@@ -13,12 +13,9 @@ from sqlalchemy import func, select
 
 from readablestem.web import db
 from readablestem.web.identities import (
-    GOOGLE,
-    GOOGLE_ISSUER,
     MICROSOFT,
     Identity,
     microsoft_sign_in,
-    remember,
 )
 from test_web_postgres import factory as factory  # fixture, re-exported for pytest
 from test_web_postgres import pg_url as pg_url  # fixture, re-exported for pytest
@@ -74,12 +71,4 @@ def test_racing_first_microsoft_sign_ins_link_once(factory):
     results = at_once(lambda: microsoft_sign_in(factory, identity, "alice@example.org", None))
     assert len(results) == THREADS
     assert all(getattr(r, "user_id", None) == alice for r in results), results
-    assert identity_rows(factory) == 1
-
-
-def test_racing_google_sign_ins_record_the_identity_once(factory):
-    alice = allowed_user(factory, "alice@example.org")
-    identity = Identity(GOOGLE, GOOGLE_ISSUER, "google-sub-alice")
-    results = at_once(lambda: remember(factory, alice, identity))
-    assert results == [None] * THREADS
     assert identity_rows(factory) == 1

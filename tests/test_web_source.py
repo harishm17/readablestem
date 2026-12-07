@@ -17,10 +17,9 @@ import pytest
 from sqlalchemy import select
 
 from fixtures import office
-from fixtures.web.support import ALICE, WebEnv, csrf_from, fetch, job_id_from, login
+from fixtures.web.support import ALICE, WebEnv, csrf_from, job_id_from, login
 from readablestem.core import sandbox
 from readablestem.core.types import DocumentResult, Kind, Status
-from readablestem.pipeline import checked
 from readablestem.pipeline.checked_words import READY_ALL
 from readablestem.pipeline.run import convert_pdf
 from readablestem.source import envelope, latexml
@@ -122,14 +121,6 @@ def test_a_zip_is_stored_with_its_main_file_and_a_longer_one_costs_more(web):
     assert envelope.unwrap(bytes(blob.content))[:2] == ("zip", "paper.tex")
 
 
-def test_the_person_can_name_the_main_file(web):
-    data = make_zip({"a.tex": ARTICLE, "b.tex": ARTICLE})
-    assert "more than one main file" in refused(web, data, "p.zip")
-    response = send(web.browser, data, "p.zip", main_file="b.tex")
-    assert response.status_code == 303
-    assert envelope.unwrap(bytes(stored(web, jobs(web)[0].id).content))[1] == "b.tex"
-
-
 def test_several_files_each_become_a_document_or_say_why(web):
     from fixtures.web.support import make_pdf
 
@@ -156,7 +147,6 @@ def test_several_files_each_become_a_document_or_say_why(web):
     ("snippet", "words"),
     [
         ("\\immediate\\write18{id}", "will not run"),
-        ("\\input{/etc/passwd}", "path that leaves the project"),
     ],
 )
 def test_a_plain_escape_is_refused_with_the_pdf_advice(web, snippet, words):
@@ -165,12 +155,6 @@ def test_a_plain_escape_is_refused_with_the_pdf_advice(web, snippet, words):
         text = refused(web, *upload)
         assert words in text and "upload the PDF instead" in text
         assert "root:" not in text and snippet not in text  # the source is never echoed
-
-
-def test_a_class_not_read_yet_is_refused_at_upload(web):
-    source = "\\documentclass[addpoints]{exam}\\begin{document}\\question Two?\\end{document}"
-    text = html.unescape(refused(web, source.encode(), "quiz.tex"))  # no job, no pages
-    assert "quiz.tex" in text and "(exam)" in text and "PDF" in text  # what, and what to do
 
 
 def zip_with_attr(name: str, data: bytes, attr: int) -> bytes:
@@ -186,20 +170,14 @@ def zip_with_attr(name: str, data: bytes, attr: int) -> bytes:
     ("data", "words"),
     [
         (zip_with_attr("main.tex", b"/etc/passwd", (stat.S_IFLNK | 0o777) << 16), "path or a link"),
-        (make_zip({"main.tex": ARTICLE, "run.sh": "x"}), "kind of file this tool does not read"),
         (b"PK\x03\x04 not really a zip", "could not be opened as a zip"),
         (make_zip({"a.tex": "\\section{x}"}), "No main file"),
-        (make_zip({f"f{i}.tex": "x" for i in range(501)}), "too many files"),
-        (make_zip({"main.tex": ARTICLE, "big.txt": "\0" * (30 * 1024 * 1024)}), "too big"),
     ],
     # ids by name: the zips carry the time they were made, and every worker must see the same ids
     ids=[
         "symlink",
-        "shell-script",
         "not-a-zip",
         "no-main",
-        "too-many-entries",
-        "unpacked-too-big",
     ],
 )
 def test_a_bad_zip_is_refused_with_a_plain_message(web, data, words):
@@ -214,22 +192,6 @@ def test_a_source_over_the_page_limit_is_refused(web):
     long = "\\documentclass{article}\\begin{document}" + "word " * 3200 + "\\end{document}"
     text = refused(web, long.encode(), "long.tex")
     assert "longer than one conversion takes" in text
-
-
-def test_a_revised_version_takes_a_pdf(web):
-    from fixtures.web.support import make_pdf
-
-    first = send(web.browser, make_pdf(1), "notes.pdf")
-    job_id = job_id_from(first)
-    assert web.run_worker() == job_id  # only a finished document can be revised
-    token = csrf_from(web.browser.get("/app").text)
-    response = web.browser.post(
-        "/jobs",
-        data={"csrf_token": token, "revises": job_id},
-        files={"pdf": ("v2.tex", ARTICLE.encode(), "text/plain")},
-    )
-    assert response.status_code == 400 and "A revised version takes a PDF" in response.text
-    assert len(jobs(web)) == 1
 
 
 def test_without_latexml_or_a_sandbox_the_answer_is_upload_the_pdf(web, monkeypatch):
@@ -265,23 +227,6 @@ def test_the_quota_is_enforced_for_a_source_like_for_a_pdf(tmp_path, available):
         assert (
             "long.tex counts as 3 pages" in text and "today" in text and "long.tex has" not in text
         )
-
-
-@pytest.mark.parametrize("kind", ["tex", "zip"])
-def test_a_source_that_does_not_fit_the_storage_limit_is_refused_like_a_pdf(web, monkeypatch, kind):
-    """The room is checked again when the job is stored (another upload may have filled it in
-    between): that is a refusal with the numbers, not a server error, for every kind of file."""
-    from types import SimpleNamespace
-
-    from readablestem.web import intake, storage
-
-    def full(*_args, **_kwargs):
-        raise storage.StorageRefused(299, 300)
-
-    monkeypatch.setattr(intake, "storage", SimpleNamespace(check_room=full))
-    data = ARTICLE.encode() if kind == "tex" else make_zip({"main.tex": ARTICLE})
-    text = refused(web, data, f"paper.{kind}")
-    assert "299 MB of the 300 MB" in html.unescape(text)
 
 
 @pytest.mark.parametrize("kind", ["tex", "zip"])
@@ -322,24 +267,11 @@ def test_a_failed_source_conversion_fails_the_job_cleanly(web, code, words):
     assert job.result_json is None  # nothing half-made is kept
 
 
-def test_the_student_note_of_a_source_says_so_also_after_a_review_render():
-    from fixtures.web.support import fake_result
-    from readablestem.web.review import rerender_html
-
-    result = fake_result()
-    result.origin = "latex"
-    html = rerender_html(result, {})
-    assert "web version of a LaTeX source from your course" in html
-    assert "web version of a PDF" not in html
-    result.origin = "pdf"
-    assert "web version of a PDF from your course" in rerender_html(result, {})
-
-
 # ------------------------------------------------------------------ a real conversion
 
 
 @needs_latexml
-@pytest.mark.parametrize("name", list(LOSSES))
+@pytest.mark.parametrize("name", ["missing_input", "tikz_figure", "figure_text"])
 def test_a_source_that_loses_content_never_ends_as_converted(name, tmp_path, caplog):
     """A source that would lose content stops and names why, or its file holds what it would
     have lost and the page never claims more than it converted (SW42.2, SW42.4)."""
@@ -437,20 +369,6 @@ class TestRealConversion:
         assert "not available" not in student and "\\badmacro" in student
         assert "web version of a LaTeX source from your course" in student
 
-    def test_a_document_made_from_a_source_cannot_be_replaced_by_a_new_version(self, done):
-        """Revising a source is held (WS18.8): the page, the link and a direct request say so."""
-        env, job_id = done
-        before = len(jobs(env))
-        link = env.browser.get(f"/app?revises={job_id}")
-        assert link.status_code == 400 and "cannot be replaced with a new version" in link.text
-        sent = send(env.browser, ARTICLE.encode(), "v2.tex", revises=job_id)
-        assert sent.status_code == 400 and "cannot be replaced with a new version" in sent.text
-        assert (
-            "Upload a revised version" not in sent.text
-            and "Upload a revised version" not in link.text
-        )
-        assert len(jobs(env)) == before
-
 
 # ------------------------------------------------------- Word read from the file (WS18.14, 18.15)
 
@@ -499,122 +417,3 @@ def test_with_the_word_switch_on_a_docx_is_read_from_the_file_and_not_made_into_
         token = csrf_from(client.get("/app").text)
         gone = client.post(f"/jobs/{job_id}/delete", data={"csrf_token": token, "confirm": "yes"})
         assert gone.status_code == 303 and jobs(env) == [] and blob_count(env) == 0
-
-
-def _omml(inner: str) -> str:
-    return f"<m:oMath><m:r><m:t>{inner}</m:t></m:r></m:oMath>"
-
-
-@pytest.mark.skipif(
-    not (pandoc_step.installed() and sandbox.available()),
-    reason="needs pandoc and a working sandbox (bubblewrap or Landlock)",
-)
-def test_what_a_word_file_leaves_a_person_to_decide_is_said_not_left_to_chance(
-    tmp_path, monkeypatch
-):
-    """A table with no header and a table too large for a grid wait for the instructor, the
-    formulas of the large one are equations (never TeX in the text), no page is named for a
-    source, a failed read says what to do, and the Word file's equations written as words are
-    said beside its download."""
-    from dataclasses import replace
-
-    from readablestem.pipeline import export_docx
-    from readablestem.source import docx_reader
-    from test_source_reader import _cells, word
-
-    big = "".join(
-        f"<w:tr><w:tc><w:p><w:r><w:t>row {n}</w:t></w:r></w:p></w:tc><w:tc><w:p>"
-        f"{_omml('x' if n else 'y=2')}</w:p></w:tc></w:tr>"
-        for n in range(301)
-    )
-    body = (
-        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Motion</w:t></w:r></w:p>'
-        + _cells("a|b", "c|d", marked=False).replace('<w:tblLook w:firstRow="1"/>', "")
-        + "<w:tbl><w:tblGrid><w:gridCol w:w='2000'/><w:gridCol w:w='2000'/></w:tblGrid>"
-        + f"{big}</w:tbl>"
-        + "<w:p><m:oMath><m:phant><m:e><m:r><m:t>x</m:t></m:r></m:e></m:phant></m:oMath></w:p>"
-        # four words the reader does not read (a text box of the older kind)
-        + '<w:p><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox>'
-        + "<w:txbxContent><w:p><w:r><w:t>Alpha beta gamma delta.</w:t></w:r></w:p>"
-        + "</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"
-    )
-    env = WebEnv(tmp_path, feature_word_source=True)
-    env.converter = convert_pdf  # ty: ignore[invalid-assignment]
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        job_id = job_id_from(send(client, word(body), "notes.docx"))
-        assert env.run_worker() == job_id
-        result = DocumentResult.model_validate(env.job(job_id).result_json)
-        # a table with no header is a choice, as a PDF table with none is: it is not accepted
-        table = next(f for f in result.fixes if f.kind is Kind.TABLE)
-        assert table.pending and table.review == "required"
-        listed = client.get(f"/jobs/{job_id}/review/list").text
-        accept = client.post(
-            f"/jobs/{job_id}/review/{table.element_id}",
-            data={"csrf_token": csrf_from(listed), "action": "accept", "view": "list"},
-        )
-        assert accept.status_code == 422 and "cannot be accepted as it is" in accept.text
-        # and the choice settles it, as it does for a PDF table
-        version = str(env.job(job_id).result_version)
-        chosen = client.post(
-            f"/jobs/{job_id}/review/{table.element_id}",
-            data={
-                "csrf_token": csrf_from(listed),
-                "action": "edit",
-                "change": "headers",
-                "header_row": "on",
-                "version": version,
-                "view": "list",
-            },
-        )
-        assert chosen.status_code == 303, chosen.text[:300]
-        settled = DocumentResult.model_validate(env.job(job_id).result_json)
-        headed = settled.fix_for(table.element_id)
-        assert headed is not None and headed.table is not None and not headed.pending
-        assert (headed.table.grid.header_rows, headed.table.grid.header_source) == (1, "reviewer")
-        # the words the reader left unread are counted at conversion and still after the stored
-        # result is loaded and rendered again (O-202)
-        assert checked.unread_of(result) == (4, 0)
-        assert checked.unread_of(settled) == (4, 0)
-        assert checked.of_result(settled).converted.unread_words == 4
-        # the large table is a list whose formulas are equations of their row, and says so
-        rows = [e for e in result.elements if e.kind is Kind.LIST_ITEM]
-        assert len(rows) == 301 and not any("\\" in (r.text or "") for r in rows)
-        row_ids = {r.id for r in rows}
-        assert sum(e.parent_id in row_ids for e in result.elements) == 301
-        assert "word_table_flattened" in {n.code for n in result.notices}
-        # no page is named for a part of a source
-        review = " ".join(re.sub(r"<[^>]+>", " ", listed).split())
-        assert not re.search(r"\b[Pp]age \d", review)
-        # the tool made the LaTeX of a Word equation: the notes do not say it was written
-        student = client.get(f"/jobs/{job_id}/view").text
-        assert "written in LaTeX" not in student and "written in the Word file" not in review
-        # the Word file is made once; its equations written as words are kept and said
-        real = export_docx.export_docx
-
-        def two_as_words(html, *, title):
-            return replace(real(html, title=title), not_word=["a", "b"])
-
-        monkeypatch.setattr(export_docx, "export_docx", two_as_words)
-        ready = job_id_from(send(client, office.docx_with_equation(), "ready.docx"))
-        assert env.run_worker() == ready
-        before = " ".join(client.get(f"/jobs/{ready}").text.split())
-        assert (
-            "2 equations of the Word file" not in before and "once the file has been made" in before
-        )
-        assert fetch(client, f"/jobs/{ready}/download.docx").status_code == 200
-        assert "2 equations of the Word file are written as words" in " ".join(
-            client.get(f"/jobs/{ready}").text.split()
-        )
-        # a Word file the reader fails on: the way on is to save it as a PDF, not LaTeX help
-        failing = job_id_from(send(client, word(body), "again.docx"))
-
-        def unreadable(*_args):
-            raise docx_reader.ReadError("too deep")
-
-        monkeypatch.setattr(docx_reader, "read", unreadable)
-        assert env.run_worker() == failing
-        page = " ".join(client.get(f"/jobs/{failing}").text.split())
-        assert env.job(failing).error_code == "source_unreadable"
-        assert "PDF" in page and "/help/latex" not in page

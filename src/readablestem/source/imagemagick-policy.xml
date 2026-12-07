@@ -7,7 +7,7 @@
   nothing is allowed unless listed, and the formats that run Ghostscript or fetch a URL or
   read another file by name (PS, EPS, PDF, XPS, URL, HTTP, HTTPS, FTP, MVG, MSL, TEXT, and
   "@file" paths) are named as denied so that a later edit of the allow list cannot enable them
-  by accident. tests/test_latexml_image.py checks this file.
+  by accident.
 -->
 <policymap>
   <policy domain="resource" name="memory" value="256MiB"/>

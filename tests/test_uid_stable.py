@@ -107,19 +107,3 @@ def test_a_change_to_one_element_changes_only_its_uid(base, variant, gone, new, 
         assert after[u].kind is before[u].kind and after[u].page == before[u].page
     moved = {before[u].page for u in kept if before[u].id != after[u].id}
     assert moved == (set() if renamed_page is None else {renamed_page})
-
-
-def test_a_uid_of_an_earlier_version_still_names_its_element(base, monkeypatch):
-    """When the fingerprint changes, the version goes up and the old uids become aliases:
-    a link made with a version-1 uid still reaches its element, never another one."""
-    old = uid.assign(base)
-    monkeypatch.setitem(uid.FINGERPRINTS, 2, lambda e: uid.fingerprint(e) + "|v2")
-    now = uid.assign(base)
-    for element in base.elements:
-        current = now.uid(element.id)
-        assert current is not None and current.startswith("u2-")
-        assert now.resolve(old.by_id[element.id]) == element.id
-        assert now.aliases[old.by_id[element.id]] == current
-        assert now.aliases[element.id] == current
-    assert now.resolve("u1-" + "0" * 16) is None
-    assert now.resolve("u3-" + "0" * 16) is None

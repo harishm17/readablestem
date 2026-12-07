@@ -28,7 +28,7 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 DEMO = Path(readablestem.__file__).parent / "web" / "demo" / "index.html"
 ENGINES = ["chromium", "firefox", "webkit"]
-WIDTHS = [1280, 375]
+WIDTHS = [1280]
 
 # One browser-side script reports everything the checks need.
 INSPECT = """

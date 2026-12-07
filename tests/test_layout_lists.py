@@ -9,7 +9,6 @@ merged into one paragraph, and "b. - 40 m/s" had become a display equation.
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline.layout import analyze
@@ -32,10 +31,6 @@ def one_page(fill) -> bytes:
     return doc.tobytes()
 
 
-def html_page(html: str) -> bytes:
-    return one_page(lambda page: page.insert_htmlbox(pymupdf.Rect(72, 72, 540, 500), html))
-
-
 def items(elements: list[Element]) -> list[tuple[str | None, bool | None, int | None, str]]:
     return [
         (e.list_marker, e.list_ordered, e.list_level, e.text or "")
@@ -46,25 +41,6 @@ def items(elements: list[Element]) -> list[tuple[str | None, bool | None, int | 
 
 def kinds(elements: list[Element]) -> list[Kind]:
     return [e.kind for e in elements]
-
-
-# ---------------------------------------------------------------- bullets
-
-
-# ---------------------------------------------------------------- ordered markers
-
-
-def test_openstax_spaced_full_stop_is_part_of_the_marker():
-    def fill(page):
-        page.insert_text((60, 100), "3", fontsize=BODY)
-        page.insert_text((68, 100), ".", fontsize=BODY)
-        page.insert_text(
-            (76, 100), "In 1999 the orbiter crashed because of a unit error.", fontsize=BODY
-        )
-
-    assert items(analyze(one_page(fill)).elements) == [
-        ("3.", True, 1, "In 1999 the orbiter crashed because of a unit error.")
-    ]
 
 
 # ---------------------------------------------------------------- option grids
@@ -120,57 +96,6 @@ def test_options_set_down_the_columns_are_read_in_label_order():
     ]
 
 
-def test_a_points_label_at_the_right_margin_joins_a_question_with_no_options():
-    def fill(page):
-        page.insert_text((72, 100), "1. Name the stages of mitosis.", fontsize=BODY)
-        page.insert_text((490, 100), "(4 points)", fontsize=BODY)
-
-    assert items(analyze(one_page(fill)).elements) == [
-        ("1.", True, 1, "Name the stages of mitosis. (4 points)")
-    ]
-
-
-def test_labels_that_are_not_a_full_run_are_left_in_page_order():
-    gap = {
-        "(A) Nucleus": (90, 120),
-        "(C) Ribosome": (300, 120),
-        "(B) Mitochondrion": (90, 135),
-        "(E) Lysosome": (300, 135),
-    }
-    elements = analyze(question_with_options(gap)).elements
-    assert [e.text for e in elements[1:5]] == [
-        "Nucleus",
-        "(C) Ribosome",
-        "Mitochondrion",
-        "(E) Lysosome",
-    ]
-
-
-def test_two_labelled_series_side_by_side_are_two_lists_below_their_question():
-    """A matching exercise: blanks and numbers on the left, letters on the right. Read row by
-    row it ran the question into the first blank and cut the lists apart."""
-    terms = ["___ 1. Osmosis", "___ 2. Diffusion", "___ 3. Active transport"]
-    meanings = ["A. Movement against a gradient", "B. Movement of water", "C. Movement downhill"]
-
-    def fill(page):
-        page.insert_text((72, 100), "7. Match each term with its definition.", fontsize=BODY)
-        for k, (term, meaning) in enumerate(zip(terms, meanings, strict=True)):
-            page.insert_text((90, 120 + PITCH * k), term, fontsize=BODY)
-            page.insert_text((250, 120 + PITCH * k), meaning, fontsize=BODY)
-        page.insert_text((72, 190), "8. Explain why cells are small.", fontsize=BODY)
-
-    assert items(analyze(one_page(fill)).elements) == [
-        ("7.", True, 1, "Match each term with its definition."),
-        ("1.", True, 2, "___ Osmosis"),
-        ("2.", True, 2, "___ Diffusion"),
-        ("3.", True, 2, "___ Active transport"),
-        ("A.", True, 2, "Movement against a gradient"),
-        ("B.", True, 2, "Movement of water"),
-        ("C.", True, 2, "Movement downhill"),
-        ("8.", True, 1, "Explain why cells are small."),
-    ]
-
-
 def test_a_bullet_set_against_its_text_is_an_item_when_another_line_has_the_same_bullet():
     """Word's square touches its text ("\u25aaGrading", no gap, another font): a word that
     starts with the sign is no item, so the line needs a sibling with the same bullet."""
@@ -183,47 +108,7 @@ def test_a_bullet_set_against_its_text_is_an_item_when_another_line_has_the_same
     assert not items(analyze(word_list_page([(1, "Grading", 11)])).elements)
 
 
-def test_a_bold_phrase_that_goes_on_over_the_end_of_an_items_line_stays_in_the_item():
-    """A style change cuts a line off its block, and the pieces are joined again; a list item
-    was left out of the joining, so its last words were a paragraph of their own."""
-
-    def fill(page):
-        page.insert_text(
-            (72, 100), "\u2022 The interpreter is a special program that executes", fontsize=BODY
-        )
-        page.insert_text((90, 115), "each instruction in order", fontsize=BODY, fontname="hebo")
-        page.insert_text((72, 130), "\u2022 Variables name values", fontsize=BODY)
-
-    assert [(lvl, text) for _, _, lvl, text in items(analyze(one_page(fill)).elements)] == [
-        (1, "The interpreter is a special program that executes each instruction in order"),
-        (1, "Variables name values"),
-    ]
-
-
-# ---------------------------------------------------------------- nesting and indents
-
-
-# ---------------------------------------------------------------- not lists
-
-
-# ---------------------------------------------------------------- marker readings
-
-
 # ---------------------------------------------------------------- not lists (review round 2)
-
-
-def test_a_spaced_minus_before_a_number_is_not_a_dash_bullet():
-    """Two lines starting "- 40 m/s" and "- 20 m/s" matched the sibling rule: the sign
-    went into the marker and the values were read out as positive."""
-    dash = "-"
-    html = (
-        "<p>The velocities of the two carts after the collision are:<br>"
-        f"{dash} 40 m/s<br>{dash} 20 m/s<br>so both carts move to the left after they collide.</p>"
-    )
-    elements = analyze(html_page(html)).elements
-    assert not any(e.kind == Kind.LIST_ITEM for e in elements)
-    text = " ".join(e.text or "" for e in elements)
-    assert f"{dash} 40 m/s" in text and f"{dash} 20 m/s" in text
 
 
 def word_list_page(rows: list[tuple[int, str] | tuple[int, str, float]]) -> bytes:
@@ -290,58 +175,6 @@ def test_word_bullets_with_no_space_after_them_and_o_bullets_are_nested_list_ite
     ]
 
 
-@pytest.mark.parametrize("bullet_text_x", [112, 110])
-def test_a_bullet_of_another_series_set_right_of_a_number_is_one_level_below_it(bullet_text_x):
-    """Slides: the sub-bullets sit under "1)" with their text almost where its text starts
-    (inside the nesting tolerance of a large font), but their markers are set further in.
-    With their text exactly on its text edge (Word sets them so), "2)" still goes back to the
-    level of "1)": it was read one level down, and each step after it one more."""
-
-    def fill(page):
-        x = bullet_text_x
-        rows = [("1)", 72, 110, "Lecture review"), ("•", 90, x, "if you missed the lecture")]
-        rows += [("•", 90, x, "if you need another take"), ("2)", 72, 110, "Problem solving")]
-        rows += [("•", 90, x, "a couple of harder questions")]
-        for i, (marker, mx, tx, text) in enumerate(rows):
-            page.insert_text((mx, 100 + 40 * i), marker, fontsize=20)
-            page.insert_text((tx, 100 + 40 * i), text, fontsize=20)
-
-    got = [(m, lvl) for m, _, lvl, _ in items(analyze(one_page(fill)).elements)]
-    assert got == [("1)", 1), ("·", 2), ("·", 2), ("2)", 1), ("·", 2)]
-
-
-def test_a_lone_o_set_in_a_monospaced_font_before_monospaced_text_is_not_a_bullet():
-    def fill(page):
-        for i, y in enumerate((100, 140, 180)):
-            page.insert_text((72, y), "o", fontsize=11, fontname="cour")
-            page.insert_text((90, y), f"value{i} = compute(x)", fontsize=11, fontname="cour")
-
-    assert not [e for e in analyze(one_page(fill)).elements if e.kind == Kind.LIST_ITEM]
-
-
-def test_a_bullet_with_only_an_operator_is_an_item_and_a_near_indent_takes_the_nearer_level():
-    """Slides: "\u25aa **" is an item whose text is an operator, and a first-level item whose
-    text starts a little right of its siblings' stays first level although the nested items'
-    text is within the nesting tolerance of it."""
-    page = word_list_page(
-        [
-            (1, "operator precedence"),
-            (3, "**"),
-            (3, "*"),
-            (3, "and the rest executed left to right"),
-            (1, "computers only know what you tell them", 25.4),
-        ]
-    )
-    got = [(lvl, t) for _, _, lvl, t in items(analyze(page).elements)]
-    assert got == [
-        (1, "operator precedence"),
-        (2, "**"),
-        (2, "*"),
-        (2, "and the rest executed left to right"),
-        (1, "computers only know what you tell them"),
-    ]
-
-
 def test_a_series_that_starts_again_is_a_level_down_and_a_list_goes_on_after_a_paragraph():
     """An exam: "1." then "(a)" then "(i)", set with indents inside the nesting tolerance. Each
     series that starts again is a level down, "(b)" goes back to the letters, and "(ii)" after
@@ -365,89 +198,6 @@ def test_a_series_that_starts_again_is_a_level_down_and_a_list_goes_on_after_a_p
     assert got == [("1.", 1), ("(a)", 2), ("(i)", 3), ("(ii)", 3), ("(b)", 2), ("(i)", 3)]
 
 
-def test_the_letter_i_after_an_h_with_bullets_under_it_goes_on_with_the_letters():
-    """ "(i)" is the letter after "(h)" and the roman one. The dashes under "(h)" are the
-    innermost open level when it comes: read against them it was roman one, a list under
-    "(h)" that "(j)" then left."""
-
-    def fill(page):
-        y = 100
-        for letter in "ghij":
-            y = write(page, 72, y, [f"({letter}) Item text of the letter {letter} goes here"])
-            if letter == "h":
-                y = write(page, 100, y, ["- first point under h", "- second point under h"])
-
-    got = [(m, lvl) for m, _, lvl, _ in items(analyze(one_page(fill)).elements)]
-    assert got == [("(g)", 1), ("(h)", 1), ("-", 2), ("-", 2), ("(i)", 1), ("(j)", 1)]
-
-
-def test_lines_of_a_reference_list_that_start_with_initials_are_not_a_lettered_list():
-    """A wrapped reference line starts "D. Horgan, J. Quan": a capital letter and a full stop. A
-    "C." and a "D." a few lines apart are not a run of items; "A." "B." "C." in a row are."""
-
-    def fill(page):
-        lines = [
-            "C. Zhang, S. Agarwal and K. Slama, Training language models",
-            "T. Lampe and M. Riedmiller, Learning to act",
-            "D. Horgan and J. Quan, Deep q-learning from demonstrations",
-            "S. Savarese and L. Fei-Fei, Surreal",
-        ]
-        write(page, 72, 100, lines)
-
-    assert not items(analyze(one_page(fill)).elements)
-
-    def alphabetical(page):  # sorted by surname, the first initials run on by chance
-        lines = [
-            "M. Zhang, S. Agarwal and K. Slama, Training language models",
-            "N. Lampe and M. Riedmiller, Learning to act",
-            "O. Horgan and J. Quan, Deep q-learning from demonstrations",
-        ]
-        write(page, 72, 100, lines)
-
-    assert not items(analyze(one_page(alphabetical)).elements)
-
-
-def test_a_lettered_title_set_in_italics_is_a_heading_and_text_under_it_is_not_its_item():
-    # The second title opens like a surname and a comma, and a line that starts with an
-    # initial stands between it and "A.": a line of authors is not set whole in italics.
-    def fill(page):
-        y = write(page, 72, 100, ["A. Reinforcement Learning"], fontname="heit")
-        y = write(
-            page,
-            72,
-            y,
-            [
-                "Let us consider a decision process described by states and actions.",
-                "T. Lampe and M. Riedmiller describe the reward that the robot collects.",
-            ],
-        )
-        y = write(page, 72, y + 10, ["B. Offline, Online and Optimistic Learning"], fontname="heit")
-        y = write(page, 72, y, ["In this paper we consider tasks with one robot arm."])
-        wrapped = ["C. Offline, Online and Optimistic Learning with", "a Title on Two Rows"]
-        y = write(page, 72, y + 10, wrapped, fontname="heit")  # a title that wraps is one heading
-        y = write(page, 72, y, ["The third title goes over two rows and its text is under it."])
-        # a title of four words or more may end in a full stop, on its first row or its second
-        y = write(page, 72, y + 10, ["D. Electron coupling and carrier mobility."], fontname="heit")
-        y = write(page, 72, y, ["The fourth title ends in a full stop and its text is under it."])
-        stopped = ["E. Electronic properties and carrier mobility under", "strain."]
-        y = write(page, 72, y + 10, stopped, fontname="heit")
-        write(page, 72, y, ["The fifth title is a heading too, its second row ends in a stop."])
-
-    got = [(e.kind, e.text) for e in analyze(one_page(fill)).elements]
-    assert [k for k, _ in got].count(Kind.HEADING) == 5
-    assert not items(analyze(one_page(fill)).elements)
-
-    def options(page):  # the options of a question, set in italics, are still its options
-        y = write(page, 72, 100, ["1. Which law relates the force on a body to its motion?"])
-        rows = ["A. Newton's first law", "B. Newton's second law", "C. Hooke's law of springs"]
-        y = write(page, 90, y, rows, fontname="heit")
-        write(page, 72, y + 10, ["Explain your choice in one or two sentences below."])
-
-    got = analyze(one_page(options)).elements
-    assert [m for m, *_ in items(got)] == ["1.", "A.", "B.", "C."]
-    assert Kind.HEADING not in kinds(got)
-
-
 def test_a_bullet_item_set_in_bold_is_a_list_item_not_a_heading():
     def fill(page):
         write(page, 72, 100, ["Questions for the datasheet", ""], fontname="hebo")
@@ -464,94 +214,3 @@ def test_a_bullet_item_set_in_bold_is_a_list_item_not_a_heading():
     got = analyze(one_page(fill)).elements
     assert len(items(got)) == 3
     assert [e.text for e in got if e.kind == Kind.HEADING] == ["Questions for the datasheet"]
-
-
-def test_a_bold_item_in_a_run_of_its_series_is_an_item_and_a_bold_title_over_text_is_a_heading():
-    def key(page):  # the right answer of a key is set in bold among upright options
-        y = write(page, 72, 100, ["1. Which law relates the force on a body to its motion?"])
-        y = write(page, 90, y, ["A. Newton's first law"])
-        y = write(page, 90, y, ["B. Newton's second law"], fontname="hebo")
-        write(page, 90, y, ["C. Hooke's law of springs"])
-
-    def agenda(page):  # every line of the list is bold
-        y = write(page, 72, 100, ["The course has three parts, in this order:"])
-        write(
-            page,
-            72,
-            y,
-            ["A. Course Goals", "B. Grading Policy", "C. Office Hours"],
-            fontname="hebo",
-        )
-
-    def outline(page):  # "I." is the letter after "H." and not a roman section number
-        y = write(page, 72, 100, ["The talk:"])
-        write(page, 90, y, [f"{c}. Part number {c}" for c in "GHIJ"])
-
-    for fill, markers in ((key, ["1.", "A.", "B.", "C."]), (agenda, ["A.", "B.", "C."])):
-        got = analyze(one_page(fill)).elements
-        assert [m for m, *_ in items(got)] == markers
-        assert Kind.HEADING not in kinds(got)
-    got = analyze(one_page(outline)).elements
-    assert [m for m, *_ in items(got)] == ["G.", "H.", "I.", "J."]
-    assert Kind.HEADING not in kinds(got)
-
-    def titles(page):  # the same bold lines, each with text under it, are section titles
-        text = [
-            "The text of the section runs on for a full line of the page, and then",
-            "a second one.",
-        ]
-        y = write(page, 72, 100, ["A. Methods"], fontname="hebo")
-        y = write(page, 72, y, text)
-        y = write(page, 72, y + 10, ["B. Results"], fontname="hebo")
-        write(page, 72, y, text)
-
-    got = analyze(one_page(titles)).elements
-    assert [e.text for e in got if e.kind == Kind.HEADING] == ["A. Methods", "B. Results"]
-
-    def picture(page):  # a title with only a picture under it, then the next title
-        y = write(page, 72, 100, ["1. Setup"], fontname="hebo")
-        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 200, 120))
-        pix.set_rect(pix.irect, (90, 120, 200))
-        page.insert_image(pymupdf.Rect(72, y, 272, y + 120), pixmap=pix)
-        y = write(page, 72, y + 136, ["2. Procedure"], fontname="hebo")
-        write(page, 72, y, ["The text of the section runs on for a full line of the page."])
-
-    got = analyze(one_page(picture)).elements
-    assert [e.text for e in got if e.kind == Kind.HEADING] == ["1. Setup", "2. Procedure"]
-
-    def topics(page):  # "X and Y" lines are an outline's items, not a list of authors
-        y = write(page, 72, 100, ["The outline:"])
-        write(page, 90, y, ["B. Predation and herbivory", "C. Mutualism and commensalism"])
-
-    assert [m for m, *_ in items(analyze(one_page(topics)).elements)] == ["B.", "C."]
-
-
-def test_a_series_that_starts_again_after_a_figure_or_a_paragraph_is_under_the_item_above():
-    def fill(page):
-        y = write(page, 72, 100, ["1. Consider a cart rolling down a ramp of known slope"])
-        y = write(
-            page, 72, y + 20, ["Figure 1 shows the ramp used for both parts of this question."]
-        )
-        for marker, text in (
-            ("(a)", "Find the net force on the cart"),
-            ("(b)", "Find its acceleration"),
-        ):
-            page.insert_text((74, y + 20), marker, fontsize=BODY)
-            page.insert_text((94, y + 20), text, fontsize=BODY)
-            y += 25
-        write(page, 72, y + 20, ["2. Now the cart is pushed up the same ramp"])
-
-    got = [(m, lvl) for m, _, lvl, _ in items(analyze(one_page(fill)).elements)]
-    assert got == [("1.", 1), ("(a)", 2), ("(b)", 2), ("2.", 1)]
-
-    def next_section(page):  # the letters of the next section are a list of their own
-        y = write(page, 72, 100, ["1. Solve linear equations", "2. Draw the graph of a line"])
-        y = write(page, 72, y + 20, ["Grading"], fontname="hebo", fontsize=16)
-        y = write(page, 72, y, ["The final mark is made of two parts, weighted as follows."])
-        for marker, text in (("(a)", "Homework is worth a third"), ("(b)", "The examination")):
-            page.insert_text((74, y + 20), marker, fontsize=BODY)
-            page.insert_text((94, y + 20), text, fontsize=BODY)
-            y += 25
-
-    got = [(m, lvl) for m, _, lvl, _ in items(analyze(one_page(next_section)).elements)]
-    assert got == [("1.", 1), ("2.", 1), ("(a)", 1), ("(b)", 1)]

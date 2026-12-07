@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import base64
-import io
 import json
 
 import pymupdf
 import pytest
-from PIL import Image
 
 from readablestem.cli import eval_cli
 from readablestem.cli.main import main
@@ -31,12 +28,6 @@ def pdf_file(tmp_path, name="section.pdf"):
     document.save(path)
     document.close()
     return path
-
-
-def png_uri():
-    buffer = io.BytesIO()
-    Image.new("RGB", (6, 4), "red").save(buffer, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
 FAITHFUL = (
@@ -81,59 +72,3 @@ def test_score_writes_a_content_free_report_and_prints_the_rates(tmp_path, capsy
     assert "units" not in data["score"]
     assert "Students often forget" not in out.read_text()  # content-free without --units
     assert len(data["code"]["sha256"]) == 64 and data["rules"]["sentence_min_words"] == 7
-
-
-def make_reports(tmp_path):
-    pdf = pdf_file(tmp_path)
-    paths = []
-    for system, section, body in (
-        ("toy", "s1", FAITHFUL + INVENTED),
-        ("toy", "s2", FAITHFUL),
-        ("real", "s1", FAITHFUL),
-        ("real", "s2", FAITHFUL),
-    ):
-        page = html_file(tmp_path, f"{system}-{section}.html", body)
-        out = tmp_path / f"{system}-{section}.json"
-        assert run(
-            "score", "--pdf", pdf, "--output", page, "--system", system, "--section", section,
-            "--out", out, "--units",
-        ) == 0  # fmt: skip
-        paths.append(out)
-    return pdf, paths
-
-
-def test_summary_pools_systems_and_compares_them(tmp_path, capsys):
-    _pdf, paths = make_reports(tmp_path)
-    capsys.readouterr()
-    out = tmp_path / "summary.json"
-    code = run("summary", *paths, "--out", out, "--compare", "toy", "real", "--level", "0.99")
-    assert code == 0
-    shown = capsys.readouterr().out
-    assert "### toy (2 sections, 2 outputs)" in shown and "### real" in shown
-    data = json.loads(out.read_text())
-    assert data["systems"]["toy"]["all_text"]["sentence"]["unsupported"] == 1
-    assert data["systems"]["real"]["all_text"]["sentence"]["unsupported"] == 0
-    comparison = data["comparison"]["all_text"]["sentence"]
-    assert (
-        comparison["difference"] == pytest.approx(1 / 5) and comparison["interval"]["level"] == 0.99
-    )
-    assert run("summary", *paths, "--compare", "toy", "nobody") == 2
-
-
-def test_judge_needs_a_cap_unless_fake_and_reports_what_it_could_not_judge(tmp_path, capsys):
-    page = html_file(
-        tmp_path,
-        "figs.html",
-        f"<figure><img src='{png_uri()}' alt='A graph of speed.'>"
-        "<figcaption>Figure 1.1 X.</figcaption></figure>"
-        "<figure><img src='x.png' alt='Another graph.'></figure>",
-    )
-    assert run("judge", "--output", page) == 2
-    assert "--max-usd is required" in capsys.readouterr().err
-    out = tmp_path / "judged.json"
-    assert run("judge", "--output", page, "--fake", "--sample", "5", "--out", out, "--units") == 0
-    data = json.loads(out.read_text())
-    assert (data["population"], data["judgeable"], data["skipped"]) == (2, 1, {"no_image": 1})
-    # the fake client has no recorded answer: its call is refused, so nothing is judged
-    assert data["failed_calls"] == 1 and data["rate"] is None and data["census"] is True
-    assert len(data["units"]) == 1

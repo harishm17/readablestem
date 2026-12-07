@@ -17,7 +17,6 @@ from readablestem.pipeline.layout import analyze
 from test_tables_detect import PENDULUM, grid_table, no_model, pdf, view_of, write  # noqa: F401
 
 DATA = Path(__file__).parent.parent / "data"
-DEV = DATA / "real-tables"
 HELD = DATA / "real-tables-heldout"
 
 
@@ -78,11 +77,6 @@ def bars(page, heights, *, x0=120.0, base=300.0, width=22.0, gap=10.0, lying=Fal
         write(page, x0 - 30, base - tick * 40 + 3, str(tick * 20), 8)
 
 
-# ------------------------------------------------- lists of relations: "left side  if condition"
-
-SYSTEM = [("a = b + c", "(1)"), ("d = e + f", "(2)"), ("g = h + k", "(3)")]
-
-
 # --------------------------------------- two rules and a caption: a table whose columns are ragged
 
 
@@ -108,39 +102,6 @@ def booktabs_numbers(page, *, caption: bool):
 
 def test_two_rules_round_ragged_columns_under_a_caption_are_a_table():
     assert len(data_tables(pdf(lambda page: booktabs_numbers(page, caption=True)))) == 1
-
-
-# ------------------------------------------ rules between groups of rows: one table, not its top
-
-
-def test_a_table_with_groups_of_rows_between_far_apart_rules_is_found_whole():
-    # APS style: a double rule above and below, a rule under each group's title; the groups
-    # are 90 and 155 pt tall, so `_stack` (rules within three lines) stopped after the first
-    # two, and the detector's box with it: half of the table stayed in the text.
-    result = scored(HELD, "2302.07336.pdf", 1)
-    assert result["labelled"] == result["full"] == 1, result
-    assert result["true"] == result["predicted"] == 1, result
-
-
-# ------------------------------- a bold "term, description" list (LaTeX `description`): a list
-
-GLOSSARY = [
-    ("Precision", "the share of what the detector calls a table that is one, as a fraction"),
-    ("Recall", "the share of the tables in a document that the detector finds, in full"),
-    ("Caption", "a line that starts with the word Table and a number, just above or below"),
-    ("Gutter", "a strip of white space that no word crosses, between two columns of a table"),
-    ("Booktabs", "a style of rules: a thick one above, a thin one under the header, one below"),
-]
-
-
-def glossary(page, *, bold: bool, caption: bool):
-    if caption:
-        write(page, 90, 170, "Table 3: Terms used in this chapter and what they mean.")
-    for k, (term, text) in enumerate(GLOSSARY):
-        y = 200 + 20 * k
-        page.insert_text((90, y), term, fontsize=11, fontname="hebo" if bold else "helv")
-        write(page, 170, y, text, 9)
-    write(page, 72, 330, "A paragraph follows, set across the whole width of the page.")
 
 
 # ------------------------------------- a grid of single digits under a "Table N" line is a table

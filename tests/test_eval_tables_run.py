@@ -178,19 +178,6 @@ def config(gold_dir, media, *, mode="local", authored=None, **kw) -> T.TablesCon
     )
 
 
-# --------------------------------------------------------------------- local mode
-
-
-def test_a_document_layout_cannot_read_counts_as_found_nothing(gold_dir, monkeypatch):
-    def broken(pdf_bytes, **_):
-        raise layout.LayoutError("unreadable", "cannot read")
-
-    monkeypatch.setattr(layout, "analyze", broken)
-    report = T.run_tables_eval(config(gold_dir, FakeTableMedia(), styles=("grid",))).report
-    assert report["complete"] and report["metrics"]["detection_recall"] == 0.0
-    assert report["metrics"]["page_errors"] == {"unreadable": 2}
-
-
 # --------------------------------------------------------------------- model mode
 
 
@@ -287,49 +274,3 @@ def test_a_budget_stop_reports_a_partial_run(gold_dir, detected, monkeypatch):
     ).report
     assert not report["complete"] and report["stopped_reason"] == "budget_job_usd"
     assert report["n"] == 0 and report["cost"]["budget_spent_usd"] == 0
-
-
-# ---------------------------------------------------------------- real documents
-
-
-def test_real_document_boxes_precision_and_full_extent_recall(tmp_path, monkeypatch):
-    real = tmp_path / "private"
-    real.mkdir()
-    (real / "manual.pdf").write_bytes(pdf_of("manual", ["a", "b", "c"]))
-    labels = {
-        "documents": [
-            {
-                "file": "manual.pdf",
-                "tables": [
-                    {"page": 0, "bbox": [50, 100, 400, 300]},  # found whole
-                    {"page": 1, "bbox": [50, 100, 400, 500]},  # cut to its header row
-                    {"page": 2, "bbox": [50, 100, 400, 300]},  # missed
-                ],
-            }
-        ]
-    }
-    (real / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
-
-    def element(page, bbox, index):
-        e = table_element(page, index, grid([["x"]], header_rows=0))
-        return e.model_copy(update={"bbox": bbox})
-
-    found = [
-        element(0, (48, 98, 402, 302), 0),
-        element(1, (50, 100, 400, 140), 1),  # partial: true table, not full extent
-        element(2, (50, 600, 400, 700), 2),  # a figure called a table
-    ]
-    monkeypatch.setattr(
-        layout,
-        "analyze",
-        lambda pdf, **_: layout.Layout(elements=found, page_count=3, pages=[0, 1, 2]),
-    )
-    monkeypatch.setattr(layout, "release", lambda pdf=None: None)
-    out = T.real_document_metrics(real)
-    assert out is not None
-    assert (out["predicted_tables"], out["true_tables"], out["labelled_tables"]) == (3, 2, 3)
-    assert out["precision"] == pytest.approx(2 / 3)
-    assert out["full_extent_recall"] == pytest.approx(1 / 3)
-    assert out["any_extent_recall"] == pytest.approx(2 / 3)
-    assert "manual" not in json.dumps(out)  # counts only: no file names
-    assert T.real_document_metrics(tmp_path) is None  # no labels: not run

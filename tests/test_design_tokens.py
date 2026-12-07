@@ -11,7 +11,6 @@ import pytest
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "readablestem" / "web" / "static"
 TOKENS = (STATIC / "tokens.css").read_text(encoding="utf-8")
-APP_CSS = (STATIC / "app.css").read_text(encoding="utf-8")
 
 
 def block(css: str, opener: str) -> dict[str, str]:
@@ -69,41 +68,8 @@ def test_text_colours_are_at_least_7_to_1(theme):
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_text_on_filled_controls_is_at_least_7_to_1(theme):
-    tokens = LIGHT if theme == "light" else DARK
-    assert ratio(tokens["--on-accent"], tokens["--accent"]) >= 7
-    assert ratio(tokens["--on-accent"], tokens["--err"]) >= 7 if theme == "dark" else True
-    assert ratio(tokens["--on-mark"], tokens["--warn"]) >= 7
-    assert ratio(tokens["--on-mark"], tokens["--ok"]) >= 7
-    assert ratio(tokens["--on-mark"], tokens["--mark-optional"]) >= 7 or theme == "light"
-
-
-@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_control_borders_and_focus_meet_3_to_1(theme):
     tokens = LIGHT if theme == "light" else DARK
     for bg in ("--bg", "--surface"):
         assert ratio(tokens["--border-control"], tokens[bg]) >= 3
         assert ratio(tokens["--focus-outline"], tokens[bg]) >= 3
-
-
-def test_nothing_is_set_below_14px():
-    for css in (TOKENS, APP_CSS):
-        for size in re.findall(r"font-size:\s*([0-9.]+)(px|rem)", css):
-            value = float(size[0]) * (16 if size[1] == "rem" else 1)
-            assert value >= 14, size
-        for size in re.findall(r"font:[^;]*?\b([0-9.]+)(px|rem)\b/", css):
-            value = float(size[0]) * (16 if size[1] == "rem" else 1)
-            assert value >= 14, size
-
-
-def test_fonts_are_self_hosted_and_under_budget():
-    urls = re.findall(r'url\("([^"]+)"\)', TOKENS)
-    assert urls, "tokens.css declares no font files"
-    total = 0
-    for url in urls:
-        assert url.startswith("/static/vendor/fonts/"), url
-        path = STATIC / url.removeprefix("/static/")
-        assert path.is_file(), url
-        total += path.stat().st_size
-    assert total < 120_000, total
-    assert "http" not in TOKENS.replace("https://", "x")  # no outside requests

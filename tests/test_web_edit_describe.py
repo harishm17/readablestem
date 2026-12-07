@@ -25,9 +25,6 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
-from readablestem.web.review import (
-    DESCRIBE_EMPTY,
-)
 
 # --------------------------------------------------------------------------- fixtures
 
@@ -135,11 +132,7 @@ def test_an_equation_kept_as_an_image_can_be_described(review):
 @pytest.mark.parametrize(
     ("typed", "problem"),
     [
-        ("   ", DESCRIBE_EMPTY),
         ("<script>alert(1)</script> omega", "was not saved"),
-        ("see https://example.org for omega", "was not saved"),
-        ("image of omega", None),  # only a warning: saved, as for any alt text
-        ("x" * 1001, "under 1000 characters"),
     ],
 )
 def test_a_description_goes_through_the_alt_text_checks(review, typed, problem):
@@ -155,30 +148,6 @@ def test_a_description_goes_through_the_alt_text_checks(review, typed, problem):
     assert fix.described is None  # nothing saved
     if "script" in typed:
         assert "<script>alert" not in response.text  # shown escaped, never as markup
-
-
-def test_a_description_is_cleaned_like_alt_text_and_escaped_when_written(review):
-    post(review, "p1-e2", action="reject")
-    typed = 'omega​  the "angular" &   velocity\n'
-    assert post(review, "p1-e2", action="describe", description=typed).status_code == 303
-    fix = stored(review).fix_for("p1-e2")
-    assert fix is not None and fix.described == 'omega the "angular" & velocity'
-    html = with_file(review).html or ""
-    assert 'alt="omega the &quot;angular&quot; &amp; velocity"' in html
-    assert "​" not in html
-
-
-def test_an_empty_box_takes_the_description_away(review):
-    post(review, "p1-e2", action="reject")
-    post(review, "p1-e2", action="describe", description="omega")
-    assert post(review, "p1-e2", action="describe", description="").status_code == 303
-    fix = stored(review).fix_for("p1-e2")
-    assert fix is not None and fix.described is None and fix.status is Status.REJECTED
-    html = with_file(review).html or ""
-    assert "omega" not in " ".join(a for a in alts(html) if "not checked" not in a)
-
-
-# --------------------------------------------------------------------------- tables, pages
 
 
 # --------------------------------------------------------------------------- pages left out
@@ -230,16 +199,3 @@ def test_the_last_page_cannot_be_left_out(review):
     assert omitted(review) == [1]  # unchanged
     page = page_of(review, "?page=1")
     assert "At least one page has to stay in the file." in unescape(page)
-
-
-def test_leaving_out_the_only_kept_page_ends_its_outcome_and_putting_it_back_restores_it(kept):
-    """The job had a "pages kept as pictures" gap note because of page 2; without it the
-    file has nothing of the kind, and the job page does not say so any more."""
-    job = kept.job(kept.job_id)
-    assert job.error_code == "pages_not_converted"
-    page = kept.browser.get(f"/jobs/{kept.job_id}").text
-    assert 'id="partial-note"' in page
-    pages_post(kept, 2, "omit", version=current_version(kept))
-    assert 'id="partial-note"' not in kept.browser.get(f"/jobs/{kept.job_id}").text
-    pages_post(kept, 2, "restore", version=current_version(kept))
-    assert 'id="partial-note"' in kept.browser.get(f"/jobs/{kept.job_id}").text

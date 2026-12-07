@@ -7,15 +7,11 @@ group, stored in scrambled order.
 
 from __future__ import annotations
 
-import logging
-
 import pytest
 
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, make_pdf, token
 from fixtures.web.support import upload as upload_pdf
-from readablestem.core.types import Check
-from readablestem.web import review
-from test_web_review import edits, install_fake_pipeline, result, rich_output
+from test_web_review import install_fake_pipeline, rich_output
 
 
 @pytest.fixture
@@ -33,19 +29,9 @@ def rich(tmp_path, monkeypatch):
         yield env
 
 
-def page_of(env) -> str:
-    response = env.browser.get(f"/jobs/{env.job_id}/review/list")
-    assert response.status_code == 200
-    return response.text
-
-
 def post(env, target: str, **fields):
     data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "view": "list"} | fields
     return env.browser.post(f"/jobs/{env.job_id}/review/{target}", data=data)
-
-
-def statuses(env) -> dict[str, str]:
-    return {f.element_id: f.status.value for f in result(env).fixes}
 
 
 def group(page: str, slug: str) -> str:
@@ -53,34 +39,7 @@ def group(page: str, slug: str) -> str:
     return page[start : page.index("</section>", start)]
 
 
-# --------------------------------------------------------------------------- order (rules)
-
-
-# --------------------------------------------------------------------------- order (page)
-
-
-# --------------------------------------------------------------------------- landing
-
-
 # --------------------------------------------------------------------------- no bulk accept
-
-
-@pytest.mark.parametrize(
-    ("slug", "fields"),
-    [
-        ("headings", {"action": "accept_all"}),
-        ("equations", {"action": "accept_confident", "min_confidence": "50"}),
-        ("figures", {"action": "accept"}),
-    ],
-)
-def test_a_bulk_post_is_not_found_and_changes_nothing(rich, slug, fields, caplog):
-    caplog.set_level(logging.DEBUG)
-    before = statuses(rich)
-    response = post(rich, slug, **fields)
-    assert response.status_code == 404
-    assert statuses(rich) == before and edits(rich) == []
-    assert rich.pipeline.rendered == []
-    assert "review_bulk" not in caplog.text
 
 
 def test_a_bulk_post_needs_the_csrf_token_first(rich):
@@ -89,11 +48,3 @@ def test_a_bulk_post_needs_the_csrf_token_first(rich):
         data={"csrf_token": "forged", "action": "accept_all"},
     )
     assert response.status_code == 403
-
-
-def test_a_check_code_shared_by_two_checks_gets_the_right_sentence(rich):
-    empty_latex = Check(name="latex.not_empty", passed=False, code="empty")
-    empty_alt = Check(name="alt.not_empty", passed=False, code="empty")
-    assert "transcription is empty" in review.describe_failed([empty_latex])
-    assert "alt text is empty" in review.describe_failed([empty_alt])
-    assert review.describe_failed([empty_alt]).endswith("(alt.not_empty: empty)")

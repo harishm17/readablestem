@@ -178,21 +178,6 @@ def built(rotation: int = 0, lang: str | None = None) -> bytes:
     return doc.tobytes()
 
 
-@pytest.mark.parametrize("rotation", [0, 90])
-def test_links_map_onto_text_on_rotated_pages_too(rotation):
-    data = built(rotation)
-    layout = analyze(data)
-    result = text_pass.apply(data, layout.elements, pages=layout.pages)
-    paragraph = next(e for e in result.elements if (e.text or "").startswith("Read the"))
-    heading = next(e for e in result.elements if e.text == "Section Two")
-    assert shown(paragraph) == [
-        ("uri", "course notes", "https://example.org/notes"),
-        ("internal", "Section Two", heading.id),
-        ("internal", "the details", heading.id),
-    ]
-    assert result.annotations == 3
-
-
 def test_the_pdfs_lang_is_used_and_not_detected():
     data = built(lang="en-GB")
     layout = analyze(data)

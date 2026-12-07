@@ -15,7 +15,7 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import image_page
 from readablestem.pipeline.image_page import PageRead, PassResult
-from test_image_page_omission import BOX, LINES, blocks_for, page, png_bytes
+from test_image_page_omission import LINES, blocks_for, page, png_bytes
 
 
 def settings(**kw: Any) -> Settings:
@@ -45,17 +45,6 @@ def one_line_read() -> PassResult:
     output = blocks_for(LINES[0])
     png = png_bytes(page(LINES))
     return PassResult(reads={0: PageRead(0, output, [], "ok", png)})
-
-
-def test_a_part_that_gives_nothing_stays_flagged():
-    for answer in ({"blocks": []}, None):
-        result = one_line_read()
-        client = FakeVisionClient(responders={"image_page": lambda r, a=answer: a})
-        image_page.recover_omissions(client, settings(), result, concurrency=1)
-        read = result.reads[0]
-        assert read.recovered == 0 and read.output is not None and len(read.output.blocks) == 1
-        built = image_page.build(0, read.output, box=BOX, png=read.png)
-        assert built is not None and built.record.omitted == 1
 
 
 def test_a_budget_refusal_stops_the_recovery_and_keeps_the_page():

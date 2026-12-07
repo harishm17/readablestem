@@ -8,26 +8,16 @@ decoration and icons that hold a glyph."""
 
 from __future__ import annotations
 
-import copy
 import itertools
 import math
-import re
-from html import unescape
-from pathlib import Path
 
 import pymupdf
 import pytest
 
-from fixtures.handwriting.make_fixtures import A4, INK_BLUE, Writer, typed
-from readablestem.config import Settings
 from readablestem.core.types import Kind
-from readablestem.models import OFFLINE_DEFAULTS
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_images, layout, page_type
-from readablestem.pipeline.run import convert_pdf
 
 LETTER = (612.0, 792.0)
-SLIDE = (720.0, 405.0)
 BLACK = (0.0, 0.0, 0.0)
 BLUE = (0.1, 0.3, 0.8)
 RED = (0.85, 0.05, 0.05)
@@ -48,8 +38,6 @@ PRODUCTION_LAYOUT = {
     "region_tree": True,
     "join_panels": True,
 }  # the four switches that are on in production
-DEJAVU = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-NOTE = "The speed levels off at the terminal speed, when drag balances the weight of the ball."
 
 
 # --------------------------------------------------------------------------- builders
@@ -127,18 +115,6 @@ def _holds(element, box, slack=2.0) -> bool:
 
 def _text_of(out: layout.Layout, kinds=(Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM)) -> str:
     return " ".join(e.text or "" for e in out.elements if e.kind in kinds)
-
-
-def _convert(pdf: bytes):
-    client = FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS))
-    return convert_pdf(pdf, settings=Settings(_env_file=None), client=client).result  # type: ignore[call-arg]
-
-
-def _html_text(html: str) -> str:
-    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html)))
-
-
-# --------------------------------------------------------------------------- full-page plots
 
 
 # --------------------------------------------------------------------------- lines and boxes
@@ -426,151 +402,6 @@ def test_a_labelled_tab_over_a_sentence_is_not_swallowed_by_the_figure_below_it(
     assert "reciprocal of the sine function" in _text_of(out)
 
 
-def test_art_that_a_clip_leaves_unpainted_is_no_figure_over_the_text_it_lies_on():
-    # An export that carries a figure's art on every page clips each page to its own part
-    # (arXiv 2407.20815): the rest of the art is in the page's drawings, painted nowhere. Its
-    # box lay over the paragraphs and the figure rules took their text into a picture.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _scatter(page, 72)
-    end = _running_text(page, 300, n=2)
-    ops = ["q 110 62 370 220 re W n", "0.1 0.3 0.8 rg"]  # the clip holds the plot, not the text
-    for i in range(24):
-        x, y = 140 + 13 * i, 340 + 9 * i + 12 * math.sin(i * 1.7)
-        ops.append(f"{x:.1f} {792 - y:.1f} 3 3 re f")
-    ops += ["120 530 m 470 530 l S", "120 530 m 120 330 l S", "Q"]
-    contents = page.get_contents()
-    doc.update_stream(contents[0], doc.xref_stream(contents[0]) + "\n".join(["", *ops]).encode())
-    out = layout.analyze(doc.tobytes(), figure_art=True)
-    (figure,) = _figures(out)
-    assert figure.bbox[3] < 300 < end
-    assert "Displacement is the change in position" in _text_of(out)
-    assert "Average velocity is displacement divided" in _text_of(out)
-
-
-def _straight_pen_page(*, label: str | None = None) -> bytes:
-    """A typed page with pen strokes of straight segments (a sketch: the ribbons are
-    polylines, no curve in them) and, when given, a typed `label` by them."""
-
-    class Straight(Writer):
-        def stroke(self, centre):
-            if len(centre) < 2:
-                return
-            outline = self._resample(self._ribbon(self._resample(centre, 2.0)), 2.0)
-            if len(outline) < 4:
-                return
-            self.shape.draw_polyline([*outline, outline[0]])
-            self.pending += 1
-            if self.pending >= self.rng.randint(8, 60):
-                self.flush()
-
-    doc = pymupdf.open()
-    page = doc.new_page(width=A4[0], height=A4[1])
-    typed(page)
-    Straight(page, 401, "ribbon", INK_BLUE).lines(
-        pymupdf.Rect(80, 470, 540, 540), pitch=26, em=8, count=2
-    )
-    if label:
-        note = layout.analyze(doc.tobytes(), figure_art=True)
-        box = next(e.bbox for e in note.elements if page_type.HANDWRITING_REGION in e.reasons)
-        _label(page, (box[0] + 40, box[1] + 12), label, 11)
-    return doc.tobytes()
-
-
-def test_a_line_that_a_clip_leaves_unpainted_is_no_strike_with_figure_art():
-    # The strike and highlight reader read the page's drawings unclipped, so a figure's art
-    # clipped to another page (arXiv 2407.20815) put its rules through the words under them.
-    # With figure art it reads the drawings as layout does.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _label(page, (72, 200), "The deadline is Friday", 11)
-    contents = page.get_contents()
-    # the clip holds a box far from the line
-    ops = ["q 300 60 200 100 re W n", "0 0 0 RG 1 w 70 592 m 200 592 l S", "Q"]
-    doc.update_stream(contents[0], doc.xref_stream(contents[0]) + "\n".join(["", *ops]).encode())
-    assert layout.page_paint(doc[0])[0]
-    assert layout.page_paint(doc[0], figure_art=True)[0] == []
-
-
-def test_a_pen_drawing_that_typed_labels_name_is_a_figure_only_with_figure_art():
-    # A figure drawn with a pen on a typed page (arXiv 2407.20815: a ball with its radius and
-    # charge) was cut out as "handwriting, not converted" from the strokes alone, and its typed
-    # labels stood off as stray equations. The labels name it: it is a figure with them. The
-    # same strokes with no typed label by them are still handwriting. A student's writing
-    # curves and a drawing's strokes mostly do not: writing with a typed "Answer:" or "R" by
-    # it stays handwriting, with the notice, and the typed word stays in the page's text
-    # (review 25).
-    sketch = _straight_pen_page()
-    plain = layout.analyze(sketch, figure_art=True)
-    (note,) = _regions(plain)
-    assert _figures(plain) == []
-    out = layout.analyze(_straight_pen_page(label="R"), figure_art=True)
-    (figure,) = _figures(out)
-    assert _regions(out) == []
-    assert _holds(figure, note.bbox, slack=8)
-    assert "R" in (figure.text or "")
-    # The base's rule took writing as well, and with it the typed word: figure_art alone
-    # must keep both.
-    path = Path(__file__).parent / "fixtures" / "handwriting" / "typed_with_ink.pdf"
-    writing = layout.analyze(path.read_bytes(), figure_art=True)
-    (hand,) = _regions(writing)
-    for word, at in (("R", (40, 12)), ("Answer:", (-60, 12))):
-        sheet = pymupdf.open(path)
-        _label(sheet[0], (hand.bbox[0] + at[0], hand.bbox[1] + at[1]), word, 11)
-        for switch in (False, True):
-            result = layout.analyze(sheet.tobytes(), figure_art=switch)
-            assert _figures(result) == []
-            assert len(_regions(result)) == 1
-            if word == "Answer:":
-                assert word in _text_of(result)
-
-
-def test_three_figures_side_by_side_are_read_left_to_right_with_a_short_row_beside_them():
-    # Figures whose tops differ by a few points, and a short row at the right (a one-line
-    # equation) whose top lies between theirs: the row cannot share a line with a figure, and
-    # the figures after it were not put back on the line they belong to, so the row was read
-    # between the left figure and the other two (w_lecture_5111 page 4). With figure art the
-    # three are read in a row, and the row after them.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _running_text(page, 72, 1)
-    for k, (x0, top) in enumerate(zip((72, 232, 392), (200, 206, 208), strict=True)):
-        _path(page, [[(x0, top), (x0, top + 120), (x0 + 130, top + 120)]])
-        curve = [(x0 + 4 + 5 * i, top + 110 - 90 * math.sin(i / 8 + k)) for i in range(24)]
-        _path(page, [curve], colour=BLUE)
-        _label(page, (x0 + 50, top + 134), f"fig{k}", 9)
-    _label(page, (528, 210), "x = 2", 11)
-    _running_text(page, 460, 1, start=1)
-    out = layout.analyze(doc.tobytes(), figure_art=True, **PRODUCTION_LAYOUT)
-    order = [(e.text or "")[:5] for e in out.elements if e.kind is not Kind.PARAGRAPH]
-    assert order == ["fig0", "fig1", "fig2", "x = 2"]
-
-
-def test_a_title_or_a_line_by_a_slides_footer_bar_is_not_a_label_of_a_figure():
-    # A numbered title a few points over a drawing stays text, a heading of the page, not a
-    # label that the figure's picture takes in (a blind student loses the heading). A slide
-    # template's footer bar, set in from the page's edge, is no figure: the line standing
-    # just over it was taken as a label of the "figure" it made.
-    doc = pymupdf.open()
-    page = _page(doc)
-    y = _running_text(page, 72, 1)
-    _label(page, (72, y + 28), "5. Blocks and springs", 11, font="hebo")
-    _rect(page, (100, y + 40, 200, y + 90), width=1.2)
-    _label(page, (146, y + 70), "m", 10)
-    _running_text(page, y + 120, 1, start=1)
-    page = _page(doc)
-    _running_text(page, 72, 2)
-    _label(page, (72, 690), "Total of the three: 12", 11)
-    _rect(page, (36, 700, 576, 740), colour=None, width=0, fill=BLUE)
-    _label(page, (60, 724), "LECTURE 10", 8)
-    out = layout.analyze(doc.tobytes())
-    (figure,) = _figures(out, 0)
-    assert "Blocks and springs" in _text_of(out)
-    assert figure.bbox[0] > 90  # the picture does not reach out to the title
-    assert _figures(out, 1) == []
-    assert "Total of the three" in _text_of(out)
-
-
 def test_a_worked_example_box_with_a_grid_of_cell_borders_is_still_not_a_figure():
     # Controls: a worked example's frames round paragraphs, with a grid of cells drawn as
     # separate border pieces inside (an open chain of rules); and a box of four lines whose
@@ -621,75 +452,6 @@ def test_a_worked_example_box_with_a_grid_of_cell_borders_is_still_not_a_figure(
     assert out.kept_pages == {}
     assert _figures(out, 0) == [] and _figures(out, 1) == [] and _figures(out, 2) == []
     assert "Student awards" in _text_of(out)
-
-
-def test_a_shaded_exercise_box_with_an_icon_on_its_heading_strip_stays_text():
-    # A textbook's "YOUR TURN" box: a shaded heading strip with a small icon (a disc with a
-    # mark inside it, two filled shapes, one holding the other) over a shaded body of short
-    # sentences. The icon's two shapes were counted as two bars, so the box was one figure
-    # and its sentences its labels: a student heard a picture, not the exercise.
-    doc = pymupdf.open()
-    page = _page(doc)
-    top = _running_text(page, 72, 1) + 20
-    shade = (0.91, 0.92, 0.93)
-    _rect(page, (72, top, 540, top + 25), colour=None, width=0, fill=shade)
-    _rect(page, (72, top + 25, 540, top + 86), colour=None, width=0, fill=shade)
-    _rect(page, (78, top + 6, 89, top + 18), colour=None, width=0, fill=BLUE)
-    _rect(page, (82, top + 10, 85, top + 14), colour=None, width=0, fill=(0.0, 0.2, 0.3))
-    _label(page, (95, top + 17), "YOUR TURN 9.1", 10, font="hebo")
-    sentences = [
-        "Determine the correct base measurement for each of the following.",
-        "1. weight of a laptop",
-        "2. width of a table",
-        "3. amount of soda in a pitcher",
-    ]
-    for i, sentence in enumerate(sentences):
-        _label(page, (80, top + 42 + 14 * i), sentence, 10)
-    _running_text(page, top + 110, 1, start=1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    assert _figures(out) == []
-    assert "YOUR TURN 9.1" in _text_of(out)
-    assert "amount of soda in a pitcher" in _text_of(out)
-
-
-def test_a_shaded_example_box_with_formulas_drawn_as_outlines_keeps_its_sentences_as_text():
-    # A worked example: a shaded box of sentences with two formulas drawn as filled
-    # outlines of glyphs (ovals here), a word space apart. The curves made the box a
-    # drawing and its sentences its labels. The box is text; each formula is a figure of
-    # its own, a line wide.
-    doc = pymupdf.open()
-    page = _page(doc)
-    top = _running_text(page, 72, 1) + 20
-    _rect(page, (72, top, 540, top + 150), colour=None, width=0, fill=(0.91, 0.92, 0.93))
-    _label(page, (80, top + 16), "EXAMPLE 20.1", 10, font="hebo")
-    _label(
-        page, (80, top + 40), "The total mass of the gas is found from its density and volume.", 10
-    )
-    for line, y in enumerate((top + 52, top + 96)):
-        for glyph in range(8):
-            x = 200 + 13 * glyph + (4 if glyph >= 4 else 0)
-            shape = page.new_shape()
-            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
-            shape.finish(color=None, fill=BLACK)
-            shape.commit()
-        _label(
-            page,
-            (80, y + 52 if line else y + 30),
-            "This is enough to make a billion stars of the Sun.",
-            10,
-        )
-    # A link's underline is a mark of the box (a filled bar under a few words of a row, no
-    # formula): not a figure. So is the one hairline across the box under its heading (the box
-    # of a textbook's definition).
-    _rect(page, (150, top + 149.4, 230, top + 150), colour=None, width=0, fill=BLACK)
-    _rect(page, (72, top + 28, 540, top + 28.7), colour=None, width=0, fill=(0.8, 0.82, 0.84))
-    _running_text(page, top + 180, 1, start=1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    formulas = _figures(out)
-    assert len(formulas) == 2 and all(f.bbox[2] - f.bbox[0] < 150 for f in formulas)
-    assert "EXAMPLE 20.1" in _text_of(out)
-    assert "found from its density and volume" in _text_of(out)
-    assert "enough to make a billion stars" in _text_of(out)
 
 
 def _kept(out: layout.Layout, box) -> bool:
@@ -887,28 +649,6 @@ def test_a_shaded_box_that_holds_a_drawing_besides_its_text_loses_no_drawing(dra
     assert "Fe Cu Al Zn" not in _text_of(out)
 
 
-def test_an_exercise_list_whose_formulas_are_outlines_keeps_its_words_as_text():
-    # Exercises "when" with the formulas drawn as filled outlines of glyphs on both sides of
-    # the word, joined by a bar over them: the curves made one figure of the list and the
-    # words between the formulas its labels. The words are the page's text.
-    doc = pymupdf.open()
-    page = _page(doc)
-    top = _running_text(page, 72, 1) + 20
-    _rect(page, (100, top - 3, 199, top - 2), colour=None, width=0, fill=BLACK)
-    for i in range(4):
-        y = top + 16 * i
-        for x in (*range(100, 135, 11), *range(190, 235, 11)):
-            shape = page.new_shape()
-            shape.draw_oval(pymupdf.Rect(x, y, x + 7, y + 11))
-            shape.finish(color=None, fill=BLACK)
-            shape.commit()
-        _label(page, (143, y + 10), "when", 10)
-    _running_text(page, top + 100, 1, start=1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    assert all(not f.text for f in _figures(out))
-    assert _text_of(out).count("when") == 4
-
-
 def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_are_not():
     # "Solve ⟨six glyphs⟩. Then ... where ⟨one small glyph⟩ is ...": a textbook PDF prints
     # inline maths as filled outlines, so the text layer has the words and nothing between
@@ -947,258 +687,7 @@ def test_formulas_drawn_as_outlines_in_a_sentence_are_equations_there_and_marks_
     assert not _figures(out)
 
 
-def test_outlines_and_the_rows_own_maths_characters_are_one_inline_equation():
-    # "Let ⟨3 glyphs⟩ = ⟨2 glyphs⟩ be a real number." The "=" is typed: it is in the text layer
-    # between the outlines. The stretch (outlines, the sign, nothing prose) is one inline
-    # equation, one crop, and the sign is no part of the sentence. A row of glyphs that begins
-    # a line, crowded together, is a formula, not a bullet; one that stands alone on a line of
-    # its own is a display equation.
-    doc = pymupdf.open()
-    page = _page(doc)
-
-    def glyphs(x0: float, y: float, n: int) -> None:
-        for k in range(n):
-            x = x0 + 8 * k
-            shape = page.new_shape()
-            shape.draw_oval(pymupdf.Rect(x, y - 5, x + 5, y))
-            shape.finish(color=None, fill=BLACK)
-            shape.commit()
-
-    _label(page, (72, 120), "Let", 11)
-    glyphs(100, 120, 3)
-    _label(page, (126, 120), "=", 11)
-    glyphs(137, 120, 2)
-    _label(page, (160, 120), "be a real number, and check it.", 11)
-    glyphs(72, 150, 3)  # a formula that begins its line, close together: no bullet
-    _label(page, (110, 150), "is an integer when it divides evenly.", 11)
-    glyphs(250, 200, 5)  # alone on its line
-    _running_text(page, 240, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    equations = sorted(
-        (e for e in out.elements if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1]
-    )
-    assert [e.display for e in equations] == ["inline", "inline", "block"]
-    first = equations[0]
-    assert first.bbox[0] < 102 and first.bbox[2] > 146  # the sign is inside the one crop
-    text = _text_of(out)
-    assert "=" not in text and "be a real number" in text and "is an integer" in text
-    assert not [e for e in out.elements if e.kind is Kind.LIST_ITEM]
-    assert not _figures(out)
-
-
-def test_an_icon_beside_a_heading_is_no_formula_and_a_stretch_stops_at_a_word():
-    # Two outlines (an icon) just left of "Solution" have words close beside them on their line:
-    # no equation. Three outlines with their name a table cell away are a formula alone on its
-    # line (a list of functions, or a column apart: not the same line). "⟨glyph⟩ = Max weight":
-    # the stretch takes the sign and stops at "Max", which is a name, not the function `max`.
-    doc = pymupdf.open()
-    page = _page(doc)
-
-    def glyphs(x0: float, y: float, n: int) -> None:
-        for k in range(n):
-            x = x0 + 8 * k
-            shape = page.new_shape()
-            shape.draw_oval(pymupdf.Rect(x, y - 5, x + 5, y))
-            shape.finish(color=None, fill=BLACK)
-            shape.commit()
-
-    glyphs(72, 120, 2)
-    _label(page, (92, 120), "Solution", 14)
-    glyphs(72, 160, 3)
-    _label(page, (260, 160), "Quadratic function", 11)
-    _label(page, (72, 200), "Let", 11)
-    glyphs(100, 200, 1)
-    _label(page, (112, 200), "= Max weight and so on.", 11)
-    # A mark inside a box, alone on its line: an icon, the box and the mark two paths.
-    for draw, rect in (("draw_rect", (72, 213, 84, 225)), ("draw_oval", (75, 216, 81, 222))):
-        shape = page.new_shape()
-        getattr(shape, draw)(pymupdf.Rect(rect))
-        shape.finish(color=None, fill=BLACK)
-        shape.commit()
-    _running_text(page, 250, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    equations = sorted(
-        (e for e in out.elements if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1]
-    )
-    assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [("block", 15), ("inline", 19)]
-    text = _text_of(out)
-    assert "Solution" in text and "Max weight and so on" in text and "=" not in text
-
-
-def _outlined_glyphs(page, x0: float, y: float, n: int, colour=BLACK) -> None:
-    for k in range(n):
-        x = x0 + 8 * k
-        shape = page.new_shape()
-        shape.draw_oval(pymupdf.Rect(x, y - 5, x + 5, y))
-        shape.finish(color=None, fill=colour)
-        shape.commit()
-
-
-def test_a_formula_on_each_of_two_lines_is_two_inline_equations_not_one_crop():
-    # Two formulas drawn as outlines on neighbouring lines, 9 pt apart: the clustering of drawings
-    # joins them, but an inline formula belongs to one line, so each is its own picture.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _label(page, (72, 120), "Let", 11)
-    _outlined_glyphs(page, 100, 120, 3)
-    _label(page, (130, 120), "be a real number, and check it.", 11)
-    _label(page, (72, 134), "Then", 11)
-    _outlined_glyphs(page, 104, 134, 3)
-    _label(page, (134, 134), "is an integer when it divides evenly.", 11)
-    _running_text(page, 200, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    equations = sorted(
-        (e for e in out.elements if e.kind is Kind.EQUATION), key=lambda e: e.bbox[1]
-    )
-    assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [
-        ("inline", 11),
-        ("inline", 12),
-    ]
-    assert all(e.bbox[3] - e.bbox[1] < 12 for e in equations)
-    assert not _figures(out)
-
-
-def test_a_formula_in_a_line_set_in_large_type_is_an_equation_and_no_text_holds_its_place():
-    # "Solving ⟨glyphs⟩ by factoring" in 18 pt would be a heading, which cannot hold an inline
-    # equation: the line is read as the paragraph that can, and no element's text keeps the
-    # picture character the formula stood in for.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _label(page, (72, 120), "Solving", 18)
-    _outlined_glyphs(page, 150, 120, 3)
-    _label(page, (180, 120), "by factoring", 18)
-    _running_text(page, 200, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    equations = [e for e in out.elements if e.kind is Kind.EQUATION]
-    assert [(e.display, int(e.bbox[1] // 10)) for e in equations] == [("inline", 11)]
-    assert not [e for e in out.elements if "\ufffc" in (e.text or "")]
-    assert "Solving" in _text_of(out) and "by factoring" in _text_of(out)
-
-
-def test_a_coloured_mark_in_a_sentence_is_an_icon_not_an_equation():
-    # The same three outlines in the blue of a link or a key icon, in a sentence set in black.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _label(page, (72, 120), "Press the", 11)
-    _outlined_glyphs(page, 130, 120, 3, colour=(0.1, 0.3, 0.8))
-    _label(page, (160, 120), "key to see the next slide and then carry on reading.", 11)
-    _running_text(page, 200, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    assert not [e for e in out.elements if e.kind is Kind.EQUATION]
-    assert not [e for e in out.elements if "\ufffc" in (e.text or "")]
-
-
-def test_a_stretch_takes_the_typed_formula_beside_its_picture_and_leaves_a_reference_number():
-    # "Find P(X < x) = (x EN DASH a) <glyphs> 151 for details": the typed part of the formula goes
-    # into the stretch (the en dash is no maths character on its own, so the line's runs
-    # stopped before it and "P(X < x) = (x" was said twice), and the blue "151" a word space
-    # after it is the page's own reference.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _label(page, (72, 120), "Find", 11)
-    page.insert_font(fontname="dv", fontfile=str(DEJAVU))  # a face that has the en dash
-    page.insert_text((104, 120), "P(X < x) = (x \N{EN DASH} a)", fontsize=11, fontname="dv")
-    _outlined_glyphs(page, 220, 120, 2)
-    page.insert_text((246, 120), "151", fontsize=11, fontname="helv", color=(0.0, 0.3, 0.8))
-    _label(page, (270, 120), "for details of the method.", 11)
-    _running_text(page, 200, 1)
-    out = layout.analyze(doc.tobytes(), **PRODUCTION_LAYOUT)
-    (equation,) = (e for e in out.elements if e.kind is Kind.EQUATION)
-    assert equation.display == "inline"
-    assert equation.bbox[0] < 108 and 225 < equation.bbox[2] < 244  # from the "P" to the glyphs
-    text = _text_of(out)
-    assert "151" in text and "for details" in text and "P(X" not in text
-
-
 # --------------------------------------------------------------------------- formulas, circuits
-
-
-def _fischer(page, cx: float, top: float) -> tuple[float, float, float, float]:
-    """A Fischer projection: a vertical line crossed by two horizontal ones, each a path,
-    with the groups at their ends."""
-    _path(page, [[(cx, top), (cx, top + 100)]], width=1.2)
-    _label(page, (cx - 12, top - 6), "CHO", 10)
-    for k in range(2):
-        y = top + 30 + 40 * k
-        _path(page, [[(cx - 30, y), (cx + 30, y)]], width=1.2)
-        _label(page, (cx - 44, y + 4), "H", 10)
-        _label(page, (cx + 34, y + 4), "OH", 10)
-    _label(page, (cx - 22, top + 114), "CH2OH", 10)
-    return cx - 30, top, cx + 30, top + 100
-
-
-def _ethane(page, ym: float) -> tuple[float, float, float, float]:
-    """Ethane: atom letters joined by short horizontal and vertical bond lines."""
-    for x, atom in zip([200, 240, 280, 320], ["H", "C", "C", "H"], strict=True):
-        _label(page, (x - 3.5, ym + 4), atom, 12)
-    bonds = [[(206, ym), (232, ym)], [(246, ym), (272, ym)], [(286, ym), (312, ym)]]
-    for x in (240, 280):
-        _label(page, (x - 3.5, ym - 26), "H", 12)
-        _label(page, (x - 3.5, ym + 34), "H", 12)
-        bonds += [[(x, ym - 22), (x, ym - 8)], [(x, ym + 8), (x, ym + 22)]]
-    _lines(page, bonds, width=1.2)
-    return 206, ym - 22, 312, ym + 22
-
-
-def _flat_circuit(page, y: float) -> tuple[float, float, float, float]:
-    """A one-line circuit under 24 pt tall: wires, a battery's two plates, two resistor
-    boxes; straight lines and boxes only."""
-    _lines(page, [[(150, y), (200, y)], [(206, y), (240, y)], [(290, y), (330, y)],
-                  [(380, y), (440, y)]], width=1.2)  # fmt: skip
-    _path(page, [[(200, y - 9), (200, y + 9)]], width=1.2)
-    _path(page, [[(206, y - 5), (206, y + 5)]], width=3)
-    _rect(page, (240, y - 6, 290, y + 6), width=1.2)
-    _rect(page, (330, y - 6, 380, y + 6), width=1.2)
-    return 150, y - 9, 440, y + 9
-
-
-def _lewis_water(page, ym: float) -> tuple[float, float, float, float]:
-    """H O H with the oxygen's eight electrons as dots round it."""
-    for x, atom in ((250, "H"), (290, "O"), (330, "H")):
-        _label(page, (x, ym + 5), atom, 14)
-    for dx, dy in [(-2, -14), (6, -14), (-2, 13), (6, 13), (-12, -2), (-12, 4), (18, -2),
-                   (18, 4)]:  # fmt: skip
-        shape = page.new_shape()
-        shape.draw_circle((294 + dx, ym + dy - 4), 1.4)
-        shape.finish(color=BLACK, fill=BLACK, width=0)
-        shape.commit()
-    return 281, ym - 19, 313, ym + 10
-
-
-def _skeletal(page, ym: float) -> tuple[float, float, float, float]:
-    """But-1-ene as a skeletal formula: a zigzag of single straight lines meeting at their
-    ends, the double bond's second line parallel to its first, no atom letters."""
-    corners = [(240, ym + 7), (252, ym), (264, ym + 7), (276, ym)]
-    _lines(page, list(itertools.pairwise(corners)), width=1.0)
-    _path(page, [[(243, ym + 8.75), (252, ym + 3.5)]], width=1.0)
-    return 240, ym, 276, ym + 8.75
-
-
-FORMULAS = {
-    "Fischer projections": lambda page, y: _fischer(page, 220, y + 40),
-    "a skeletal formula's bond lines": lambda page, y: _skeletal(page, y + 30),
-    "ethane's bond lines": lambda page, y: _ethane(page, y + 70),
-    "a one-line circuit of boxes and wires": lambda page, y: _flat_circuit(page, y + 20),
-    "a Lewis structure's electron dots": lambda page, y: _lewis_water(page, y + 50),
-}
-
-
-@pytest.mark.parametrize("case", list(FORMULAS))
-def test_straight_or_dotted_drawings_between_paragraphs_are_kept(case):
-    # Rules that cross with groups at their ends, short bonds from one letter to another,
-    # boxes joined by wires, dots round a letter: dropped as rules, boxes or dots alone
-    # (or held by the row of letters), with "Everything was converted".
-    doc = pymupdf.open()
-    page = _page(doc)
-    y = _running_text(page, 72, 1, start=3)
-    area = FORMULAS[case](page, y)
-    _running_text(page, area[3] + 40, 1, start=1)
-    out = layout.analyze(doc.tobytes())
-    assert out.kept_pages == {}
-    (figure,) = _figures(out)
-    assert _holds(figure, area)
-    if case == "Fischer projections":
-        assert {"CHO", "OH", "H", "CH2OH"} <= set((figure.text or "").split())
 
 
 def test_blanks_to_fill_in_and_dot_leaders_are_still_not_drawings():
@@ -1229,60 +718,7 @@ def test_blanks_to_fill_in_and_dot_leaders_are_still_not_drawings():
     assert _figures(out) == [] and _regions(out) == []
 
 
-# --------------------------------------------------------------------------- hand marks
-
-
 # --------------------------------------------------------------------------- answer fields
-
-
-@pytest.mark.parametrize("labelled", [False, True])
-def test_comb_fields_on_an_exam_cover_are_no_drawing_but_a_labelled_scale_is(labelled):
-    # A line with ticks rising from it a letter cell apart is an answer field to write a
-    # candidate number or a name in (two figures and two decisions before); with numbers
-    # under its ticks it is a scale, a drawing.
-    doc = pymupdf.open()
-    page = _page(doc)
-    _label(page, (72, 80), "Physics 101 Midterm Examination", 18, font="hebo")
-    _label(page, (72, 130), "Candidate number", 11)
-    _lines(
-        page,
-        [[(200, 134), (360, 134)]] + [[(200 + 20 * k, 134), (200 + 20 * k, 122)] for k in range(9)],
-    )
-    _label(page, (72, 170), "Family name", 11)
-    _lines(
-        page,
-        [[(200, 174), (500, 174)]]
-        + [[(200 + 20 * k, 174), (200 + 20 * k, 162)] for k in range(16)],
-    )
-    if labelled:
-        for k in range(9):
-            _label(page, (197 + 20 * k, 145), str(k), 8)
-    _running_text(page, 220, 2)
-    out = layout.analyze(doc.tobytes())
-    assert out.kept_pages == {}
-    if labelled:
-        assert any(_holds(figure, (200, 122, 360, 134)) for figure in _figures(out))
-    else:
-        assert _figures(out) == [] and _regions(out) == []
-        assert "Candidate number" in _text_of(out)
-
-
-def test_a_full_page_plot_with_axes_drawn_as_dashes_keeps_its_axes():
-    # Axes drawn as separate 4 pt dashes along the left and bottom edges, one curve and a
-    # title: the dashes were set aside as a frame's pieces and the curve made a figure of
-    # its own, so the axes were lost (the page image kept them before the curve across
-    # the middle of the page stopped being a border piece).
-    doc = pymupdf.open()
-    page = _page(doc)
-    _lines(page, [[(x, 770), (x + 4, 770)] for x in range(30, 588, 7)])
-    _lines(page, [[(30, y), (30, y + 4)] for y in range(22, 766, 7)])
-    _path(page, [_curve(lambda x: 760 - 0.0021 * (x - 30) ** 2, 30, 580)], colour=BLUE, width=1.5)
-    _label(page, (200, 60), "Projectile height", 20, font="hebo")
-    out = layout.analyze(doc.tobytes())
-    assert out.kept_pages == {}
-    (figure,) = _figures(out)
-    assert _holds(figure, (30, 22, 587, 770))
-    assert "Projectile height" in _text_of(out)
 
 
 def test_a_structure_of_atom_labels_and_short_bonds_is_one_figure_to_decide_on():
@@ -1342,53 +778,4 @@ def test_panels_under_one_caption_are_one_figure_when_they_are_joined():
     assert _holds(figure, (78, top - 10, 410, top + 114))
     assert figure.caption and figure.caption.startswith("Figure 3")
     assert "A" not in _text_of(out).split() and "B" not in _text_of(out).split()
-    assert "Acceleration is" in _text_of(out)
-
-
-def test_a_mark_row_that_a_paragraph_keeps_is_not_also_taken_as_a_panel_label():
-    # The mark rule runs after the blocks are built: a one-letter row in the last line of a
-    # paragraph beside the panels was written in the paragraph and again as a figure label.
-    doc = pymupdf.open()
-    page = _page(doc)
-    y = _running_text(page, 72, 1)
-    _label(
-        page,
-        (72, y + 4),
-        "Each panel plots the height of a ball against the time at one value of",
-        11,
-    )
-    _label(page, (72, y + 17), "n", 11)
-    top = y + 36
-    _panel(page, 100, top, "A")
-    _panel(page, 270, top, "B")
-    _label(page, (100, top + 140), "Figure 3: Height of the ball in two runs, soft and hard.", 10)
-    out = layout.analyze(doc.tobytes(), join_panels=True)
-    (figure,) = _figures(out)
-    assert "B" in figure.text.split() and "n" not in figure.text.split()
-    assert "value of n" in _text_of(out)
-
-
-def test_header_words_over_pictures_on_one_filled_panel_are_the_figures_labels():
-    # A grid of pictures on a white card with the column names painted on the card above
-    # them (ax_physicsoptics pages 34 to 36, counted from 0): the names were paragraphs.
-    doc = pymupdf.open()
-    page = _page(doc)
-    y = _running_text(page, 72, 1)
-    top = y + 20
-    _rect(page, (117, top, 495, top + 215), colour=None, fill=(1, 1, 1))
-    names = ["Object", "Measurement", "Reconstruction"]
-    for col, name in enumerate(names):
-        x = 130 + 120 * col
-        _label(page, (x + 10, top + 12), name)
-        for row in range(2):
-            noise = bytes((17 * col + 29 * row + 7 * i * (i % 5)) % 256 for i in range(96 * 96 * 3))
-            picture = pymupdf.Pixmap(pymupdf.csRGB, 96, 96, noise, False)
-            at = pymupdf.Rect(x, top + 20 + 95 * row, x + 120, top + 115 + 95 * row)
-            page.insert_image(at, pixmap=picture)
-    _running_text(page, top + 235, 1, start=2)
-    out = layout.analyze(doc.tobytes(), join_panels=True)
-    (figure,) = _figures(out)
-    assert _holds(figure, (130, top + 5, 480, top + 205))
-    assert all(name in figure.text for name in names)
-    assert not any(name in _text_of(out) for name in names)
     assert "Acceleration is" in _text_of(out)

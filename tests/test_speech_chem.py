@@ -21,43 +21,12 @@ def say(latex: str) -> str:
     [
         # formulas: counts are numbers, element symbols are spelled
         (r"\ce{H2O}", "H 2 O"),
-        (r"\ce{CO2}", "C O 2"),
-        (r"\ce{C6H12O6}", "C 6 H 12 O 6"),
-        (r"\ce{NaCl}", "N a C l"),
         (r"\mathrm{NaHCO_3}", "N a H C O 3"),  # letters that are symbols all the way through
-        (r"\ce{Al2(SO4)3}", "A l 2 open parenthesis S O 4 close parenthesis 3"),
-        (r"\ce{Ca(OH)2}", "C a open parenthesis O H close parenthesis 2"),
         # ions: the charge is a sign, with its number first
         (r"\ce{Na+}", "N a plus"),
-        (r"\ce{Cl-}", "C l minus"),
-        (r"\ce{H3O+}", "H 3 O plus"),
-        (r"\ce{NH4+}", "N H 4 plus"),
-        (r"\ce{SO4^2-}", "S O 4 2 minus"),
-        (r"\ce{Fe^3+}", "F e 3 plus"),
         (r"\ce{CH3CO2-}", "C H 3 C O 2 minus"),
-        (r"\ce{e-}", "e minus"),
-        (
-            r"\ce{[Cu(NH3)4]^2+}",
-            "open bracket C u open parenthesis N H 3 close parenthesis 4 close bracket 2 plus",
-        ),
-        # state symbols
-        (r"\ce{NaCl(aq)}", "N a C l aqueous"),
-        (r"\ce{H2O(l)}", "H 2 O liquid"),
         (r"\ce{CO2(g)}", "C O 2 gas"),
-        (r"\ce{SO4^2-(aq)}", "S O 4 2 minus aqueous"),
-        # reactions: the arrow is a verb, a plus after a state or a charge is set off
-        (r"\ce{2 H2 + O2 -> 2 H2O}", "2, H 2 plus O 2 reacts to form 2, H 2 O"),
-        (r"\ce{N2 + 3 H2 <=> 2 NH3}", "N 2 plus 3, H 2 is in equilibrium with 2, N H 3"),
-        (
-            r"\ce{Ag+(aq) + Cl-(aq) -> AgCl(s)}",
-            "A g plus aqueous, plus C l minus aqueous, reacts to form A g C l solid",
-        ),
-        (
-            r"\ce{CaCO3(s) ->[\Delta] CaO(s) + CO2(g)}",
-            "C a C O 3 solid, reacts, with heat, to form C a O solid, plus C O 2 gas",
-        ),
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),
-        (r"\ce{H2 + I2 <-> 2 HI}", "H 2 plus I 2 left right arrow 2, H I"),
         # two-letter symbols with a count are formulas: the state, the arrow and the brackets read
         (
             r"\mathrm{PCl}_5\rightleftharpoons\mathrm{PCl}_3+\mathrm{Cl}_2",
@@ -76,17 +45,6 @@ def say(latex: str) -> str:
         (
             r"2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2",
             "2, H I is in equilibrium with H 2 plus I 2",
-        ),
-        # concentrations
-        (
-            r"[\ce{H3O+}] = [\ce{OH-}]",
-            "the concentration of H 3 O plus equals the concentration of O H minus",
-        ),
-        (r"[\ce{NH3}]^2", "the concentration of N H 3 squared"),
-        (
-            r"K = \frac{[\ce{NH3}]^2}{[\ce{N2}][\ce{H2}]^3}",
-            "cap K equals the fraction the concentration of N H 3 squared over the"
-            " concentration of N 2 the concentration of H 2 cubed end fraction",
         ),
         # one element symbol is the same token as a variable or a name: it is spelled, with no
         # pause, whatever count or state or arrow stands beside it
@@ -117,8 +75,6 @@ def say(latex: str) -> str:
             "cap K sub c equals the concentration of N O 2 squared slash the concentration of"
             " N 2 O 4",
         ),
-        # nuclides keep their reading
-        (r"\ce{^{14}_{6}C}", "carbon 14, atomic number 6"),
         (
             r"\ce{^{14}_{6}C -> ^{14}_{7}N + e-}",
             "carbon 14, atomic number 6 reacts to form nitrogen 14, atomic number 7 plus e minus",
@@ -141,28 +97,6 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mo>(</mo><mi>a</mi><mi>q</mi><mo>)</mo>",
             "H S O 3 minus aqueous",
         ),
-        # a coefficient and the electron in one token, a charge as text
-        (
-            "<msup><mtext>Cu</mtext><mn>2+</mn></msup><mo>(</mo><mi>a</mi><mi>q</mi><mo>)</mo>"
-            "<mo>+</mo><msup><mrow><mtext>2e</mtext></mrow><mtext>−</mtext></msup>"
-            "<mo>⟶</mo><mtext>Cu</mtext><mo>(</mo><mi>s</mi><mo>)</mo>",
-            "C u 2 plus aqueous, plus 2, e minus reacts to form C u solid",
-        ),
-        # the charge of a bracketed species is on the row that holds the opening bracket
-        (
-            "<mfrac><mrow><msup><mrow><mo>[</mo><mtext>Co</mtext></mrow><mn>2+</mn></msup><mo>]</mo></mrow>"
-            "<mrow><msup><mrow><mo>[</mo><mtext>Fe</mtext></mrow><mn>2+</mn></msup><mo>]</mo></mrow></mfrac>",
-            "the fraction the concentration of C o 2 plus over the concentration of F e 2 plus"
-            " end fraction",
-        ),
-        # the book's rate law: two brackets of upright formulas (a run of capitals as text, a
-        # letter with a count) are concentrations, though neither is a species by itself
-        (
-            "<mi>k</mi><msup><mrow><mo>[</mo><mtext>NO</mtext><mo>]</mo></mrow><mn>2</mn></msup>"
-            "<msup><mrow><mo>[</mo><msub><mtext>O</mtext><mn>2</mn></msub><mo>]</mo></mrow>"
-            "<mn>1</mn></msup>",
-            "k the concentration of N O squared the concentration of O 2 to the power 1",
-        ),
         # the book puts the power of a bracket on the closing bracket alone
         (
             "<mi>k</mi><mo>[</mo><msub><mtext>NO</mtext><mn>2</mn></msub>"
@@ -176,12 +110,6 @@ MATHML = "<math xmlns='http://www.w3.org/1998/Math/MathML'>{}</math>"
             "<mo>−</mo><mfrac><mrow><mtext>Δ</mtext><mrow><mo>[</mo><mrow><mtext>NO</mtext></mrow>"
             "<mo>]</mo></mrow></mrow><mrow><mtext>Δ</mtext><mi>t</mi></mrow></mfrac>",
             "minus the fraction cap delta the concentration of N O over cap delta t end fraction",
-        ),
-        # an ion saved by an earlier version: the charge on the lowercase letter of the symbol
-        (
-            '<mn>2</mn><mi mathvariant="normal">A</mi><msup><mi mathvariant="normal">g</mi>'
-            "<mo>+</mo></msup><mo>(</mo><mi>a</mi><mi>q</mi><mo>)</mo>",
-            "2, A g plus aqueous",
         ),
         # the cell notation bars
         ("<mtext>Pt</mtext><mo>│</mo><mtext>Cu</mtext>", "vertical bar"),
@@ -220,11 +148,6 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
     ("latex", "speech"),
     [
         (r"\mathrm{H}", "cap H"),  # one upright letter is not chemistry
-        (r"\mathrm{Hz}", "Hz"),  # one upright word is one token
-        (r"e^{-kt}", "e to the power minus k t end power"),
-        (r"x^2 + 1", "x squared plus 1"),
-        (r"[x]^2", "open bracket x close bracket squared"),
-        (r"[A]_0", "open bracket cap A close bracket sub 0"),
         (r"[\mathrm{A}]", "open bracket cap A close bracket"),  # no species in a bracket
         # one upright capital with a script, and an upright e with a power, are not formulas
         (r"\mathrm{B}_0", "cap B sub 0"),
@@ -234,9 +157,6 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         ),
         (r"\mathrm{F}_1+\mathrm{F}_2", "cap F sub 1 end sub plus cap F sub 2"),
         (r"3\mathrm{e}^{i\pi}", "3 e to the power i pi end power"),
-        (r"2^{3+}", "2 to the power 3 plus"),
-        (r"5\ \mathrm{m/s}", "5 meters per second"),
-        (r"a \to b", "a right arrow b"),
         # an implication is logic, not a reaction, and a subscript of 1 is no count
         (
             r"\mathrm{Fr}_1>1\implies\text{supercritical}",

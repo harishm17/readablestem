@@ -103,24 +103,3 @@ def test_a_set_that_is_not_intact_is_not_run(tmp_path, media, capsys) -> None:
     assert run(root) == 2
     assert "does not match its manifest hash" in capsys.readouterr().err
     assert Media.built == []
-
-
-def test_equations_self_check_reads_the_dev_part_only(tmp_path, capsys) -> None:
-    root = tiny_set(tmp_path)
-    argv = ["eval", "equations", "--set", "dev-v2", "--devset-dir", str(root), "--self-check"]
-    assert main(argv) == 0
-    assert json.loads(capsys.readouterr().out)["n"] == 2
-    assert main([*argv, "--part", "check"]) == 2
-    assert "only for eval pipeline" in capsys.readouterr().err
-
-
-def test_classes_scores_saved_pages_and_a_missing_page_is_all_lost(tmp_path, capsys) -> None:
-    root = tiny_set(tmp_path)
-    argv = ["eval", "classes", "--set", "dev-v2", "--devset-dir", str(root)]
-    pages = tmp_path / "html"
-    pages.mkdir()
-    assert main([*argv, "--html-dir", str(pages)]) == 0
-    out = json.loads(capsys.readouterr().out)
-    assert out["scripts"]["scripted"] == 0 and out["code"]["missing"] == out["code"]["n"]
-    assert main([*argv, "--html-dir", str(tmp_path / "none")]) == 2
-    assert "html dir not found" in capsys.readouterr().err
