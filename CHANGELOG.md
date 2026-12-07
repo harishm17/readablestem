@@ -10,11 +10,14 @@
   stored result without the fields loads as before.
 - Review 97 closed: a split table row's glyphs move with its text whatever `join_split_row`
   returns; a continued table's repeated header has its own reason (`repeated_header`); a table
-  cell that is one formula holds its glyphs; with the image page pass on, layout does not join a
-  paragraph onto a page the pass reads, and the pass lets go only of glyphs no kept element holds
+  cell that is one formula holds its glyphs; for a job that asked for the image page pass
+  (the box, `ConversionOptions.image_pages`, not the deployment's `FEATURE_IMAGE_PAGES`), layout does
+  not join a paragraph onto a page the pass reads (a page the pass leaves unread when its budget
+  stops it keeps the paragraph cut), and the pass lets go only of glyphs no kept element holds
   (`image_page`); `scripts/glyph_ownership.py` compares each element's held characters with its
   text and counts the page's glyphs itself. The elements the pass output has are unchanged except
-  that a paragraph no longer goes on over a break onto a page the pass reads.
+  that, in a job that asked for the pass, a paragraph no longer goes on over a break onto a page
+  the pass reads; a job that did not ask has its paragraphs joined as before.
 - The glyph check found three more places where a glyph was on no record or on the wrong
   element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
   of an equation (the equation holds it), and the operator between the halves of a formula that

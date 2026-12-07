@@ -194,11 +194,15 @@ def analyze(
     read after them ("The region tree", rule 8, in docs/layout.md). Off, the output is what it
     was before the rule existed.
 
-    `image_pages` (`FEATURE_IMAGE_PAGES`): the image page pass reads the pages kept with their
-    typed text (`page_type.reads_image`) and what it reads replaces what layout read there, so a
-    paragraph does not go on over a page break from or onto one of them (`_join_page_splits`): its
-    words would be said by the element of the page next to it and again by the read page, or go
-    with the replaced elements. Off, such a paragraph is joined, as the pass would not read it.
+    `image_pages` (the job's own choice, `ConversionOptions.image_pages`, not the deployment's
+    `FEATURE_IMAGE_PAGES`, which only offers the box): the image page pass reads the pages kept
+    with their typed text (`page_type.reads_image`) and what it reads replaces what layout read
+    there, so a paragraph does not go on over a page break from or onto one of them
+    (`_join_page_splits`): its words would be said by the element of the page next to it and
+    again by the read page, or go with the replaced elements. Off, such a paragraph is joined,
+    as the pass would not read it.
+    A page the pass is asked to read and then leaves unread (its budget stopped it) keeps the
+    paragraph cut at the break: whether the pass read a page is known only after layout.
 
     `table_search_limited` False (`TABLE_SEARCH_UNLIMITED`, evals and replays): the table
     search has no time limit (`tables.DetectorBudget`), and neither have the children that

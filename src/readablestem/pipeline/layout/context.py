@@ -56,8 +56,9 @@ class _Document:
     (`page._pen_figures`).
     `matching_under`: `analyze(matching_under=...)`: the columns of a matching exercise end where
     their labels stop counting (`regions._Build._grid`).
-    `image_pages`: `analyze(image_pages=...)`: a paragraph does not go on over a page break from
-    or onto a page the image page pass reads (`joins._join_page_splits`).
+    `image_pages`: `analyze(image_pages=...)`, the job's choice of the image page pass: a
+    paragraph does not go on over a page break from or onto a page the pass reads
+    (`joins._join_page_splits`).
     `trace`: the page trace (`step_facts.PageTrace`): the time of each step on each page.
     `ink`, `detector`: what the ink analysis (`page_type.InkBudget`) and the table detector
     (`tables.DetectorBudget`) may still spend on this document. Only `_read_page` and

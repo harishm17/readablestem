@@ -1983,7 +1983,8 @@ def _second_readings(
 
 
 def _layout_switches(settings: Settings) -> dict[str, Any]:
-    """The layout switches of `settings` as `layout.analyze` takes them: every layout run of a
+    """The layout switches of `settings`, and of the job's own options in force
+    (`pipeline.options.current()`), as `layout.analyze` takes them: every layout run of a
     conversion (the first, and the later ones that lay a model's answer over the rules) is made
     with the same ones."""
     switches: dict[str, Any] = {}
@@ -1999,7 +2000,9 @@ def _layout_switches(settings: Settings) -> dict[str, Any]:
         switches["figure_art"] = True
     if settings.layout_matching_under:
         switches["matching_under"] = True
-    if settings.feature_image_pages:  # not a rule of the page: no paragraph goes on to a read page
+    if run_options.current().image_pages:
+        # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
+        # whose pass will run keeps a paragraph from going on to a page the pass reads.
         switches["image_pages"] = True
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
