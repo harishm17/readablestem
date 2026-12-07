@@ -1019,22 +1019,58 @@ class _PageView:
     def picks(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
         """What a table with this box takes of the page's lines: the characters of each line
         that lies in the box (its centre inside, grown by `pad`) and whose centre does too, by
-        index. A line running across the box gives only the part in it, and a line that does not
-        lie in it gives nothing (its characters in the box are its own)."""
+        index. A line running across the box gives only the part in it, cut at a word gap: a
+        word goes whole to the side that holds most of its width (`_whole_words`), so no word
+        is said by a cell and by the page both. A line that does not lie in the box gives
+        nothing (its characters in the box are its own)."""
         x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
         out: dict[int, list[int]] = {}
         for i, line in enumerate(self.lines):
             lx0, ly0, lx1, ly1 = line.bbox
             if line.vertical or not (x0 <= (lx0 + lx1) / 2 <= x1 and y0 <= (ly0 + ly1) / 2 <= y1):
                 continue
-            hit = [
-                k
-                for k, ch in enumerate(line.chars)
-                if x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
+            inside = [
+                x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
+                for ch in line.chars
             ]
+            hit = [k for k, inn in enumerate(_whole_words(line.chars, inside)) if inn]
             if any(not line.chars[k].blank for k in hit):
                 out[i] = hit
         return out
+
+
+def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[bool]:
+    """`inside` (per character: its centre lies in a box) made to cut at word gaps. A word is
+    a run of inked characters with no gap wider than `WORD_GAP` between them; it goes whole to
+    the side (in or out) that holds more of its width, in on a tie. A blank goes with the word
+    before it, or with the word after it when none is before."""
+    word: list[int | None] = []  # per character: its word, None for a blank
+    n = -1
+    for k, ch in enumerate(chars):
+        if ch.blank:
+            word.append(None)
+            continue
+        prev = chars[k - 1] if k and word[k - 1] is not None else None
+        if prev is None or ch.x0 - prev.x1 > WORD_GAP * max(ch.size, prev.size, 1.0):
+            n += 1
+        word.append(n)
+    held = [0.0] * (n + 1)
+    whole = [0.0] * (n + 1)
+    for k, w in enumerate(word):
+        if w is not None:
+            whole[w] += chars[k].x1 - chars[k].x0
+            held[w] += (chars[k].x1 - chars[k].x0) * inside[k]
+    out = list(inside)
+    for k, w in enumerate(word):
+        if w is None:
+            near = next((word[m] for m in range(k, -1, -1) if word[m] is not None), None)
+            if near is None:
+                near = next((word[m] for m in range(k, len(word)) if word[m] is not None), None)
+            if near is not None:
+                out[k] = held[near] * 2 >= whole[near]
+        else:
+            out[k] = held[w] * 2 >= whole[w]
+    return out
 
 
 def _on_a_rule(view: _PageView, point: BBox) -> bool:

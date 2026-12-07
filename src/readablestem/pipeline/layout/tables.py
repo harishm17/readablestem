@@ -124,16 +124,21 @@ def _claim_tables(
         table.page = number
         for i in order:
             own.setdefault(i, set()).update(table.picks[i])
-    rest: dict[int, _Row] = {}  # the cut lines: what no table took of them
+    rest: dict[int, list[_Row]] = {}  # the cut lines: what no table took of them
     for i, chars in own.items():
         row = frags[number][i]
         left = [k for k in range(len(row.chars)) if k not in chars]
         if left and taken is not None:
             taken[id(row)] = _part(row, sorted(chars))
-        if any(not row.chars[k].blank for k in left):
-            rest[i] = _part(row, left)
+        # What a table leaves of a line on each side of it is two lines of the page, each with
+        # its own box: one row would span the table and be read as one line across it.
+        rest[i] = [
+            _part(row, side) for side in _runs(left) if any(not row.chars[k].blank for k in side)
+        ]
     frags[number] = [
-        rest.get(i, f) for i, f in enumerate(frags[number]) if i not in lines or i in rest
+        piece
+        for i, f in enumerate(frags[number])
+        for piece in (rest.get(i, []) if i in lines else [f])
     ]
     paths[number] = [p for i, p in enumerate(paths[number]) if i not in drawn]
     if previous and tables.continues(previous[-1], found[0], page.rect.width):
@@ -146,6 +151,17 @@ def _claim_tables(
             document.ledger(number).drop("repeated_header", (c.gid for c in join.repeated))
             found = found[1:]
     return found
+
+
+def _runs(indices: Sequence[int]) -> list[list[int]]:
+    """`indices` (ascending) cut into runs of consecutive numbers."""
+    runs: list[list[int]] = []
+    for k in indices:
+        if runs and runs[-1][-1] + 1 == k:
+            runs[-1].append(k)
+        else:
+            runs.append([k])
+    return runs
 
 
 def _part(row: _Row, indices: Iterable[int]) -> _Row:

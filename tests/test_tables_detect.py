@@ -738,26 +738,34 @@ def test_raised_glyphs_stay_exponents_in_the_cells_and_the_caption():
 
 @pytest.mark.parametrize(
     "x",
-    [105, 340],
-    ids=["a line that runs across and past the box", "a line that starts in it from beside"],
+    [105, 340, 170],
+    ids=[
+        "a line that runs across and past the box",
+        "a line that starts in it from beside",
+        "a box edge that falls inside a word",
+    ],
 )
 def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x):
     """The detector's box is narrower than the line: the part of the line inside the box is the
-    table's, the rest is the page's, and every letter of the page is said once."""
+    table's, the rest is the page's, every letter of the page is said once and no word is cut
+    between the table and the page."""
+    note = "a long note running on past the right border of the table and further"
     box = None
 
     def fill(page):
         nonlocal box
         box = grid_table(page, [*PENDULUM, ["", "", ""]])
-        write(page, x, 244, "a long note running on past the right border of the table and further")
+        write(page, x, 244, note)
 
     data = pdf(fill)
     monkeypatch.setattr(tables, "_detected", lambda *a, **k: [proposal(box)])
     result = analyze(data)
     assert [e.kind for e in result.elements].count(Kind.TABLE) == 1
     said = sorted(c for e in result.elements for c in (e.text or "") if c.isalnum())
-    printed = sorted(c for c in pymupdf.open(stream=data)[0].get_text() if c.isalnum())
-    assert said == printed
+    text = pymupdf.open(stream=data)[0].get_text()
+    assert said == sorted(c for c in text if c.isalnum())
+    words = {w for e in result.elements for w in (e.text or "").split()}
+    assert {w for w in text.split() if w in note.split()} <= words  # each said whole
 
 
 def test_a_table_at_the_top_of_the_next_page_with_the_same_columns_is_marked_continued():
