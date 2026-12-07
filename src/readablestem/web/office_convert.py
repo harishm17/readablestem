@@ -37,7 +37,7 @@ the way the PDF probe is (`web.pdf_probe`, `web.uploads`):
 - A file that fails any check, or that LibreOffice cannot open, makes no PDF. Nothing is
   logged by the child; the parent logs a category code only.
 
-The PDF it makes is then probed like any upload (`web.uploads.inspect_pdf_isolated`): page
+The PDF it makes is then probed like any upload (`web.uploads.inspect_upload`): page
 and size limits, scanned and blank refusals.
 
 What is not done: the fields of a Word document are not evaluated (an `INCLUDETEXT` field
