@@ -694,12 +694,21 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     heading = "/H1 << /MCID 1 >> BDC BT 7 Tr /FONT 11 Tf 72 600 Td (Cl) Tj ET EMC\n"
     both = clipped(watermark, heading)
     assert (both.level, both.why) == (stated.ORDER, stated.CHARS)
+    # The same on the element's own line, in its font, where MuPDF puts both in one span: the
+    # clip text does not take the owner of the character before it (the space MuPDF puts
+    # between the two is the element's).
+    beside = "/Artifact BMC BT 7 Tr /FONT 11 Tf 84.2 700 Td (WM) Tj ET EMC\n"
+    line = clipped(beside)
+    assert (line.level, line.why) == (stated.TREE, "")
+    assert [_text(line, g).strip() for g in line.groups if g.standard == "P"] == ["Hi"]
+    assert (_text(line, line.artifact), _text(line, line.unmarked)) == ("WM", "")
     # no character of any page read is left in no group
-    assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after)] == [0, 0, 0, 0]
+    assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after, line)] == [0] * 5
 
 
-def walled_file(page_stream, listed=100_000):
-    """The file of that page: its two Figures behind `listed` listings of one small element."""
+def walled_file(page_stream, cell=None, listed=100_000):
+    """The file of that page: its two Figures behind `listed` listings of one small element.
+    With `cell`, the stream of a tiling pattern the page's stream paints with."""
     doc = pymupdf.open()
     doc.new_page().insert_text((72, 100), "x")
     doc.update_stream(doc[0].get_contents()[0], page_stream.encode())

@@ -61,8 +61,10 @@ evidence that cannot be satisfied two ways:
   without it; the filled and stroked drawing claims the fill and the stroke right after it);
 - a character is matched by its origin (rounded to half a point) and its character code to
   the glyphs the text trace holds there; a character with no glyph at its origin is the
-  second letter of a ligature, a space nothing painted or a clip's text, and takes the call of
-  the character before it where the page has any;
+  second letter of a ligature or a space nothing painted (it takes the call of the character
+  before it where the page has any), or text a clip only showed (on a page that shows
+  text only as a clip, a non-blank one that is not a ligature's second letter has no call,
+  wherever it falls in its span);
 - a text call that paints ink on the page (not only spaces and zero-width characters, nor glyphs
   wholly off the page, which the text layer drops) must be the call of some character (a call
   with no text-layer character, whatever its glyphs: a glyph the font does not map to text, or
@@ -74,8 +76,11 @@ evidence that cannot be satisfied two ways:
   the owner of the character before it in its span where that one has a single owner, else
   `CHARS`; where no owner is an element (an artifact over unmarked text) it is the unmarked's,
   content wins over an artifact (and either over what a soft mask paints); a character no call
-  painted (a space nothing painted, text that is only a clip) takes the owner of the character
-  before it in the reading (the first painted character's, at the start of the page);
+  painted takes the owner of the character before it in its span (a space nothing painted, a
+  ligature's second letter, a blank); text that is only a clip takes the owner of the marked
+  content it was shown in, the one the processor saw (`shown`), and where it was shown in more
+  than one the page cannot say whose it is (`CHARS`), so an artifact's clip text on an element's
+  line, in its font, is never the element's;
 - at the tree level every element MuPDF reports is an element of the file's tree (the same role
   name at the same place in its parent's `/K`) that no other chain also reaches, the structure
   calls are balanced, and every sequence that paints resolves through the `ParentTree` to an
@@ -1628,6 +1633,19 @@ def _calls_of(glyphs: Sequence[tuple[int, int]], text: str) -> tuple[int, ...]:
     return tuple(sorted(set(same or [call for call, _ in glyphs])))
 
 
+def _ligature_part(
+    painted: dict[tuple[int, int], list[tuple[int, int]]],
+    plain: Sequence[tuple[tuple[int, int], str]],
+    ordinal: int,
+) -> bool:
+    """Whether the character is the second letter of a ligature the character before it is the
+    glyph of: the trace holds that glyph with this character's code as well, at its origin."""
+    text = plain[ordinal][1]
+    if ordinal == 0 or len(text) != 1:
+        return False
+    return any(code == ord(text) for _, code in painted.get(plain[ordinal - 1][0], ()))
+
+
 @dataclass(slots=True)
 class _Facts:
     """What conservation established: the call of each drawing, the plain reading and, for each
@@ -1667,7 +1685,11 @@ def _conserve(page: pymupdf.Page, drawings: Sequence[dict], run: _Run) -> _Facts
         if glyphs:
             calls = _calls_of(glyphs, text)
             pointed.update(calls)
-        elif ordinal in starts:
+        elif ordinal in starts or (
+            run.marks.unpainted and text.strip() and not _ligature_part(painted, plain, ordinal)
+        ):
+            # nothing painted it, in a span of its own or one that other text painted before
+            # it: a clip's text, whose owner is the one it was shown in (`_collect`)
             calls = None
         if calls is None and text.strip() and not run.marks.unpainted:
             raise _Failed(CHARS)
@@ -1813,11 +1835,12 @@ def _collect(
 
     A character no call painted (a space nothing painted, a ligature's second letter, text that
     is only a clip) goes to the owner of the character before it where it is in the same span, as
-    the space and the letter are the span's, as is a blank that starts one. Any other that starts
-    a span is text that only a clip showed: it goes to the owner of the marked content that text
-    was shown in, which the processor knows (`shown`, the owners of every such show on the page),
-    where there is one; where there are several the page cannot say whose it is and
-    `_Failed(CHARS)` is raised."""
+    the space and the letter are the span's, as is a blank that starts one. Text that only a clip
+    showed (a character that starts a span, or any that is no blank and follows an owner that
+    showed no clip: a watermark on the line of an element's words, in their font) goes to the owner
+    of the marked content that text was shown in, which the processor knows (`shown`, the owners
+    of every such show on the page), where there is one; where there are several the page cannot
+    say whose it is and `_Failed(CHARS)` is raised."""
     paths: dict[int, list[int]] = {}
     for index, call in enumerate(facts.drawing_call):
         paths.setdefault(owner(call), []).append(index)
@@ -1830,8 +1853,11 @@ def _collect(
         if calls is None:
             sure = None
             blank = all(_blank(ord(c)) for c in facts.plain[ordinal][1])
-            if ordinal in facts.starts and not (blank and last is not None):
-                # text only a clip showed: the marked content the processor saw it shown in
+            if (ordinal in facts.starts and not (blank and last is not None)) or (
+                not blank and last not in shown
+            ):
+                # text only a clip showed: the marked content the processor saw it shown in. Where
+                # it follows the text of another owner in its span, it is no part of that text
                 if len(shown) != 1:
                     raise _Failed(CHARS)
                 last = next(iter(shown))
