@@ -45,8 +45,9 @@ The differences that are by design, each read as said (`_said`):
   drawn list marker    a list item's marker that is a drawn bullet (a symbol) has no glyph;
   hyphen               a hyphen at a line's end that a join takes out of the text, or a dash
                        that is a cell by itself, is held and not said;
-  script marks         the `^` and `_` the text writes before raised and lowered text, and the
-                       brackets a part of more than one character is written in (`x^(n+1)`);
+  script marks         the `^` and `_` the text (and a caption) writes before raised and lowered
+                       text, and the brackets a part of more than one character is written in
+                       (`x^(n+1)`);
   slide step           " (step 1 of 2)", written after a title by the deck step;
   spelling             decomposed accents, small capitals read as lower case, minus and hyphen.
 
@@ -343,8 +344,10 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
         )
         have = _letters(held)  # as one string: a letter and its accent are one in NFKC
         said = _said(element)
+        caption = getattr(element, "caption_marked", None) or element.caption
+        written = f"{element.text or ''} {caption or ''}"
         held_not_said, said_not_held = _by_design(
-            kinds[element.id], have - said, said - have, element.list_marker, element.text
+            kinds[element.id], have - said, said - have, element.list_marker, written
         )
         if held_not_said or said_not_held:
             gaps.append(
