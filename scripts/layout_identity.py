@@ -23,7 +23,8 @@ dev-v2/check-*`) and `proof/` are never read. `--extra DIR` adds the PDFs under 
 
 `LAYOUT_DISPLAY_GROUPING=true` in the environment runs the snapshot with the display-grouping
 rules on, and `LAYOUT_INLINE_JOINS=true` with the inline-join rules on (both off by default, as in
-production).
+production). `LAYOUT_IMAGE_PAGES=true` runs it as a job that ticked the image page box
+(`analyze(image_pages=True)`: no paragraph joins onto a page the pass reads).
 
 The ink analysis is bounded per page by counts of work (`page_type.InkBudget`), the same on
 any machine; its clock is only a guard against a hang. The table search still has a time
@@ -92,6 +93,7 @@ def describe(path: str) -> dict[str, Any]:
             join_panels=os.environ.get("LAYOUT_JOIN_PANELS", "").lower() == "true",
             figure_art=os.environ.get("LAYOUT_FIGURE_ART", "").lower() == "true",
             matching_under=os.environ.get("LAYOUT_MATCHING_UNDER", "").lower() == "true",
+            image_pages=os.environ.get("LAYOUT_IMAGE_PAGES", "").lower() == "true",
         )
     except layout.LayoutError as exc:
         return {"error": exc.code, "seconds": round(time.perf_counter() - started, 2)}
