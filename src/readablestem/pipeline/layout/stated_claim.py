@@ -604,7 +604,11 @@ def _run(
         tree.spend(units, 1)
 
     source = document.detector_sources.get(number, "page")
-    detected = tables._detected(page, document.detector, source)
+    # the detector reads a page the prefilter would leave to the text as it does the page's own
+    # search: not at all (`layout.tables._claim_tables`)
+    detected: list[tables.Proposal] = []
+    if not prefilter or tables.may_hold_table(page, frags, paths):
+        detected = tables._detected(page, document.detector, source)
     page_area = width * height
 
     # the accepted tables, top to bottom: each grows over what the page paints around it
@@ -729,7 +733,7 @@ def _run(
                 region[0] <= cx <= region[2] and band[1] <= cy <= band[3]
             ):
                 lines.append(k)
-        hidden_lines |= {k for k in lines if _centre_in(frags[k].bbox, region, stt.PAD)}
+        mine = {k for k in lines if _centre_in(frags[k].bbox, region, stt.PAD)}
         st = sts[i]
         others = [s.region for j, s in enumerate(sts) if j != i and s.region is not None]
         extent = _extend(
@@ -770,6 +774,10 @@ def _run(
                 _header_from(t, straddling[i])
         if accept is not None:
             got = accept(got)
+        if got:
+            hidden_lines |= mine
+        else:  # a refused table the search of its own part finds nothing in is the page's again
+            page_wide.extend([*scoped[i], *straddling[i]])
         for t in got:
             t.reasons.append(REASON_STATED_FALLBACK)
         found_here.extend(got)
