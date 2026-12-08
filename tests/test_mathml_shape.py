@@ -106,7 +106,19 @@ def _marked(mathml: str) -> list[bool]:
                 and mathml_to_speech(m) == "div u Step 1: x equals 2"
             ),
         ),
-        ("underlined space", r"\texttt{fdm\underline{~}2d}", lambda m: tokens(m) == ["fdm_2d"]),
+        # a blank is said "blank"; a command inside another's text, or after an escaped
+        # backslash, is not rewritten; a font switch with nothing after it is dropped
+        (
+            "underlined space",
+            r"\texttt{fdm\underline{~}2d}\ 2 + \underline{\ } = 5\ \text{see \mbox{\bf x} here}"
+            r"\ \mbox{\bf }",
+            lambda m: (
+                tokens(m)[0] == "fdm_2d"
+                and "\\" not in "".join(tokens(m))
+                and "2 plus blank equals 5 see x here" in mathml_to_speech(m)
+            ),
+        ),
+        ("escaped backslash", r"a \\underline{~}", lambda m: tokens(m)[0] == "a"),
         (
             "script on a matrix",
             r"\begin{pmatrix} a \\ b \end{pmatrix}^{-1}",
@@ -226,7 +238,7 @@ def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(
         (r"\verb|\operatorname{x}| + \operatorname{tr}A", r"\operatorname{x}"),
         (r"\text{use \operatorname{rank}} A", r"\operatorname{rank"),  # text ends at the first `}`
         (r"\text{\arg} + \arg x", r"\arg"),  # `\arg` and `\textbf{F}` are not rewritten in text
-        (r"\text{\textbf{F}} + m\textbf{a}", r"\textbf{F"),
+        (r"\text{\textbf{F}} + m\textbf{a}", "F"),  # text, not the bold vector letter U+1D405
     ],
 )
 def test_the_name_pass_reads_a_command_only_where_the_converter_does(

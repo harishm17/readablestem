@@ -461,12 +461,13 @@ def _speak_mo(node: ET.Element) -> list[str]:
 
 def _speak_mtext(node: ET.Element) -> list[str]:
     """Text verbatim, except words that are exactly one maths symbol or Greek letter, and capitals
-    that spell element symbols (`NO`, `CO`), which are said as the letters."""
+    that spell element symbols (`NO`, `CO`), which are said as the letters. A word of only
+    underscores is a blank to fill in, said "blank" (as `inline_text` says one in a paragraph)."""
     if speech_chem.capital_symbols((node.text or "").strip()):
         return [" ".join((node.text or "").strip())]
     words = []
     for word in (node.text or "").split():
-        symbol = _symbol_text(word)
+        symbol = BLANK if not word.strip("_") else _symbol_text(word)
         words.append(symbol if symbol is not None else word)
     return words
 

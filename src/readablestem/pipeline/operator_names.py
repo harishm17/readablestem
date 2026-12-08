@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 
 _SCAN = re.compile(
     r"""
@@ -130,18 +131,52 @@ def text_spans(latex: str) -> list[tuple[int, int]]:
     return spans
 
 
+_NESTED_TEXT = re.compile(
+    r"\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sf|tt|up)?)(?![A-Za-z])\s*\{"
+    r"(?:\s*\\(?:bf|it|rm|sf|tt)(?![A-Za-z])\s*)?"
+)
+
+
+def flatten_nested_text(latex: str) -> str:
+    r"""A text command inside the text of another written as plain text: `\text{see \mbox{\bf x}
+    here}` -> `\text{see x here}`. The library ends a text at the first `}`, so the rest came
+    out as maths ("see \mbox{x" and the letters `h e r e`); the inner font is lost, the words
+    stay."""
+    out: list[str] = []
+    pos = 0
+    for start, end in text_spans(latex):
+        if start < pos or start == 0 or latex[start - 1] != "{":
+            continue  # a comment or a `\verb`, or inside what is flattened already
+        inner = latex[start:end]
+        while (nested := _NESTED_TEXT.search(inner)) is not None:
+            close = _braced(inner, nested.end())
+            if close is None:
+                break
+            inner = inner[: nested.start()] + inner[nested.end() : close] + inner[close + 1 :]
+        out.append(latex[pos:start])
+        out.append(inner)
+        pos = end
+    out.append(latex[pos:])
+    return "".join(out)
+
+
 def _span_end(spans: list[tuple[int, int]], position: int) -> int | None:
     """Where the span that holds `position` ends, or None."""
     return next((end for start, end in spans if start <= position < end), None)
 
 
-def sub_outside_text(pattern: re.Pattern[str], repl: str, latex: str) -> str:
+def sub_outside_text(
+    pattern: re.Pattern[str], repl: str | Callable[[re.Match[str]], str], latex: str
+) -> str:
     r"""`pattern.sub(repl, latex)` for the matches that start outside the spans of
-    `text_spans`: `\arg` is rewritten, `\text{\arg}` is not."""
+    `text_spans`: `\arg` is rewritten, `\text{\arg}` is not. `repl` is a template or a function
+    of the match."""
     spans = text_spans(latex)
 
     def one(match: re.Match[str]) -> str:
-        return match.group(0) if _span_end(spans, match.start()) is not None else match.expand(repl)
+        if _span_end(spans, match.start()) is not None:
+            return match.group(0)
+        return repl(match) if callable(repl) else match.expand(repl)
 
     return pattern.sub(one, latex)
 

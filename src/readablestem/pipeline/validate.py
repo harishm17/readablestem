@@ -76,6 +76,7 @@ from readablestem.pipeline.mathml_shape import (
 )
 from readablestem.pipeline.operator_names import (
     NamesLostError,
+    flatten_nested_text,
     mark_names,
     restore_names,
     sub_outside_text,
@@ -643,20 +644,34 @@ def rewrite_multicolumn(latex: str) -> str:
 
 
 _TEXT_FONT_SWITCH = re.compile(
-    r"\\(?:textrm|textnormal|textup|text|mbox)\s*\{\s*\\(bf|it|rm|sf|tt)(?![A-Za-z])\s*([^{}]*)\}"
+    r"(?<!\\)((?:\\\\)*)\\(?:textrm|textnormal|textup|text|mbox)\s*\{\s*\\(bf|it|rm|sf|tt)"
+    r"(?![A-Za-z])\s*([^{}]*)\}"
 )
 _TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
-_UNDERLINED_SPACE = re.compile(r"\\underline\s*\{\s*(?:~|\\ )\s*\}")
+_UNDERLINED_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\underline\s*\{\s*(?:~|\\ )\s*\}")
+
+
+def _font_group(match: re.Match[str]) -> str:
+    r"""`\textrm{\bf div}` as `\textbf{div}`; a switch with nothing after it is dropped."""
+    body = match.group(3)
+    if not body.strip():
+        return match.group(1)
+    return f"{match.group(1)}\\{_TEXT_FONT[match.group(2)]}{{{body}}}"
 
 
 def rewrite_author_fonts(latex: str) -> str:
     r"""Author spellings latex2mathml sets wrongly, written the way it sets right:
     `\textrm{\bf div}` -> `\textbf{div}` and `\mbox{\it ab}` -> `\textit{ab}` (a font switch
     opening a text command came out as the literal text `\bf div`); and `\underline{~}`, the
-    printed underscore of `fdm\underline{~}2d`, -> `\_` (it broke the text around it). A
+    printed underscore of `fdm\underline{~}2d`, -> `\_` (it broke the text around it). On its
+    own, in maths (`2 + \underline{~} = 5`), it is a blank to fill in: `\text{\_}`, a text
+    token the speech says "blank" (a bare `\_` is `<mi>_</mi>`, an underscore in a name).
+    Like the other rewrites, a command inside another's text stays as written
+    (`sub_outside_text`) and an escaped backslash (`a \\underline{~}`) is not a command. A
     one-letter `\mathrm` is `_rewrite_upright_letters`'."""
-    s = _UNDERLINED_SPACE.sub(r"\\_", latex)
-    return _TEXT_FONT_SWITCH.sub(lambda m: f"\\{_TEXT_FONT[m.group(1)]}{{{m.group(2)}}}", s)
+    s = sub_outside_text(_UNDERLINED_SPACE, r"\1\\text{\\_}", latex)
+    s = _UNDERLINED_SPACE.sub(r"\1\\_", s)  # what is left is in text, where `_` is a character
+    return sub_outside_text(_TEXT_FONT_SWITCH, _font_group, s)
 
 
 _SCRIPT_ARITY = {"msub": 2, "msup": 2, "msubsup": 3, "munder": 2, "mover": 2, "munderover": 3}
@@ -828,7 +843,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
                             rewrite_multicolumn(
                                 strip_row_spacing(
                                     _rewrite_upright_letters(
-                                        _rewrite_bold_letters(rewrite_author_fonts(marked))
+                                        _rewrite_bold_letters(
+                                            rewrite_author_fonts(flatten_nested_text(marked))
+                                        )
                                     )
                                 )
                             )
