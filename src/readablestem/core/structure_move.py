@@ -69,7 +69,11 @@ mupdf = pymupdf.mupdf
 
 
 class NotMoved(Exception):
-    """The bytes could not be made into a file MuPDF may run (it cannot be opened or written)."""
+    """The bytes could not be made into a file MuPDF may run (it cannot be opened or written).
+    `repaired` is whether MuPDF had to repair the file to read it: it is damaged, not merely
+    unreadable."""
+
+    repaired = False
 
 
 class MovedTooLarge(NotMoved):
@@ -229,7 +233,7 @@ def move(data: bytes, *, limit: int | None = None) -> bytes:
         try:
             return _move(data, ident, cap, UNPACKED)
         except _CannotWrite:
-            raise NotMoved from None
+            raise _not_moved(_opens_repaired(data)) from None
 
 
 def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
@@ -270,7 +274,26 @@ def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
         if _clean(moved, shape):
             return _made(moved)
         log.warning("structure_move: the tree could not be moved: it is dropped")
-    raise NotMoved
+    raise _not_moved(repaired)
+
+
+def _not_moved(repaired: bool) -> NotMoved:
+    err = NotMoved()
+    err.repaired = repaired
+    return err
+
+
+def _opens_repaired(data: bytes) -> bool:
+    """Whether MuPDF repairs `data` when it counts its pages (said of a file that cannot be
+    written, so that it is refused as damaged, not unreadable)."""
+    try:
+        doc = _open(data)
+    except NotMoved:
+        return False
+    try:
+        return _repaired(doc)
+    finally:
+        doc.close()
 
 
 def _edited_and_written(

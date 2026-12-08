@@ -38,7 +38,8 @@
 - A download cut off in the middle of an object (the first half of a six-page file) is moved
   and kept, as it was before the move: an object MuPDF cannot parse is blanked to null, which
   is how MuPDF reads it when a page uses it, the pages the file lists whose objects it lacks stay
-  as empty pages, and the person gets the pages the file has instead of "unreadable".
+  as empty pages, and the person gets the pages the file has instead of "unreadable". A
+  repaired file that still cannot be written is refused as `damaged`, not `unreadable`.
 - The move runs at upload, in a child (`pdf_probe move`: 30 s together with the page checks, 768
   MiB of address space and, for the move, the file plus 8 times its size), and the server stores
   the moved bytes: the stored file, a part cut from it, a review image, a conversion child and an

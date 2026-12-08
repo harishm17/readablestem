@@ -182,7 +182,7 @@ def _refusal(exc: structure_move.NotMoved) -> ProbeRejected:
         return ProbeRejected("damaged" if exc.repaired else "no_pages")
     if isinstance(exc, structure_move.MovedTooLarge | structure_move.OutOfMemory):
         return ProbeRejected("too_large")
-    return ProbeRejected("unreadable")
+    return ProbeRejected("damaged" if exc.repaired else "unreadable")
 
 
 def _unreadable(exc: BaseException) -> ProbeRejected:
