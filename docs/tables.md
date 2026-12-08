@@ -355,6 +355,20 @@ blank tables as figures) without rebuilding anything; meaning would be lost othe
   (`DetectorBudget.refused`, the notice `tables_not_searched`). The fault found on that page needs
   the document's structure tree, which no page run has any more (`core/structure_move.py`), so it
   does not happen. Cost: one child for a document, 35 ms a page.
+- **What the hunt took from the tree, and what it never did.** MuPDF 1.28.2's hunt does not
+  use a file's `Table` elements as candidates or bounds: its candidates are the page's vector
+  rafts and the "Split" divs of its own segmentation (`push_segment_areas`), and it reads the
+  page's text as blocks. The tree acted in two ways, both lost now that no page run has one:
+  `fz_segment_stext_page` returns at once when the page has any structure block ("we can't
+  hope to beat proper structure"), so a tagged page had no "Split" candidates; and the
+  text blocks come grouped by the file's elements. Measured on the ten census pages whose
+  boxes changed (2026-12-07): dropping `TEXT_SEGMENT` from the add-on's flags on a moved page
+  gives the base's boxes on six of them (f0155 p3, f0158 p3, f0360 p7, f0399 p0, and the two
+  that never changed), and does nothing for f0045 p0, f0226 p0, f0233 p11 and f0398 p0, whose
+  difference comes from the grouped blocks. That grouping can only come from the tree, which
+  MuPDF does not get back; a second detector that bounds the hunt by the stated `Table`
+  elements is not built. The flag change is not made either: it patches the add-on's private
+  `create_stext_page`, and it recovers none of the two pages the review measured as worse.
   [layout.md](layout.md), "A page the table detector cannot read", has the measured cause,
   the bounds and what is not covered.
 - **Threads.** pymupdf.layout builds its onnxruntime sessions with default options, which
