@@ -7,6 +7,7 @@ auto-generated one, none)."""
 from __future__ import annotations
 
 import hashlib
+import itertools
 import random
 import re
 import time
@@ -1113,6 +1114,9 @@ def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
     # the page has no other text of the cells: it is in the tables, and the sentence is left
     elements = analyze(table_file([_FIRST, _SECOND])).elements
     assert [e.text for e in elements if e.kind is Kind.PARAGRAPH] == ["Results of the trial"]
+    # and each character of the page is one element's: the tables hold their cells' glyphs only
+    held = sorted(r for e in elements for r in e.owned_glyphs)
+    assert all(a[0] != b[0] or a[2] <= b[1] for a, b in itertools.pairwise(held))
 
 
 def test_a_drawing_in_a_cell_of_a_stated_table_stays_a_drawing():
