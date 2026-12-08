@@ -322,3 +322,88 @@ def pattern_cell_pdf(kind: str) -> bytes:
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     return doc.tobytes()
+
+
+def pattern_table_pdf(through: str) -> bytes:
+    """A tagged page whose only stated `Table` (4 rows by 3 columns, ruled cells) is drawn by a
+    form that keeps its own `/StructParents`, and that form only inside a tiling pattern's cell.
+    The pattern is in the page's own resources (`through="page"`) or in those of a form the page
+    paints (`through="form"`)."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((1, 1), " ", fontsize=1)
+    entry = next(iter(page.get_fonts()))
+    font_ref, font = entry[0], entry[4]
+    rows = [
+        ["Name", "Mass", "Size"],
+        ["alpha", "12", "3"],
+        ["beta", "40", "7"],
+        ["gamma", "9", "1"],
+    ]
+    root, top, parents, table, para, form, pattern, wrapper = (doc.get_new_xref() for _ in range(8))
+    stream, row_cells, trs, mcid = [], [], [], 0
+    for r, row in enumerate(rows):
+        tr = doc.get_new_xref()
+        cells = []
+        for c, word in enumerate(row):
+            cell, p = doc.get_new_xref(), doc.get_new_xref()
+            doc.update_object(p, f"<< /S /P /P {cell} 0 R /Pg {page.xref} 0 R /K {mcid} >>")
+            kind = "TH" if r == 0 else "TD"
+            doc.update_object(cell, f"<< /S /{kind} /P {tr} 0 R /K [{p} 0 R] >>")
+            stream.append(
+                f"/P <</MCID {mcid}>> BDC BT /{font} 10 Tf {104 + 90 * c} {578 - 20 * r} Td "
+                f"({word}) Tj ET EMC\n0.5 w {100 + 90 * c} {572 - 20 * r} 90 20 re S\n"
+            )
+            cells.append((cell, p))
+            mcid += 1
+        trs.append(tr)
+        row_cells.append(cells)
+        doc.update_object(
+            tr, f"<< /S /TR /P {table} 0 R /K [{' '.join(f'{k} 0 R' for k, _ in cells)}] >>"
+        )
+    kids = " ".join(f"{t} 0 R" for t in trs)
+    doc.update_object(table, f"<< /S /Table /P {top} 0 R /K [{kids}] >>")
+    doc.update_object(
+        form,
+        (
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 "
+            f"/Resources << /Font << /{font} {font_ref} 0 R >> >> >>"
+        ),
+    )
+    doc.update_stream(form, "".join(stream).encode())
+    doc.update_object(
+        pattern,
+        "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 612 792] "
+        f"/XStep 612 /YStep 792 /Resources << /XObject << /Fm0 {form} 0 R >> >> >>",
+    )
+    doc.update_stream(pattern, b"/Fm0 Do")
+    kind_, value = doc.xref_get_key(page.xref, "Resources")
+    where = int(value.split()[0]) if kind_ == "xref" else page.xref
+    prefix = "" if kind_ == "xref" else "Resources/"
+    painted = "/Pattern cs /P0 scn 0 0 612 792 re f\n"
+    if through == "page":
+        doc.xref_set_key(where, prefix + "Pattern", f"<< /P0 {pattern} 0 R >>")
+        body = painted
+    else:
+        doc.update_object(
+            wrapper,
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] "
+            f"/Resources << /Pattern << /P0 {pattern} 0 R >> >> >>",
+        )
+        doc.update_stream(wrapper, painted.encode())
+        doc.xref_set_key(where, prefix + "XObject", f"<< /Fm1 {wrapper} 0 R >>")
+        body = "/Fm1 Do\n"
+    content = (
+        f"/P <</MCID 0>> BDC BT /{font} 11 Tf 100 700 Td (Some words above the table.) Tj ET EMC\n"
+        + body
+    )
+    doc.update_stream(page.get_contents()[0], content.encode())
+    doc.update_object(para, f"<< /S /P /P {top} 0 R /Pg {page.xref} 0 R /K 0 >>")
+    doc.update_object(top, f"<< /S /Document /P {root} 0 R /K [{para} 0 R {table} 0 R] >>")
+    cell_ps = " ".join(f"{p} 0 R" for cells in row_cells for _, p in cells)
+    doc.update_object(parents, f"<< /Nums [0 [{para} 0 R] 1 [{cell_ps}]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes()

@@ -26,6 +26,7 @@ from tagged_support import (
     alternating,
     no_pages_until_loaded,
     pattern_cell_pdf,
+    pattern_table_pdf,
     runnable_page,
     table_file,
     walled_file,
@@ -918,6 +919,12 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     found = tagged.read(pattern_cell_pdf("Figure"), [0])
     assert found.alt_count == 1
     assert len(stated.figures(runnable_page(pattern_cell_pdf("Figure")))) == 1
+    # a Table drawn only so is built from its stated grid too, whether the pattern is in the
+    # page's own resources or in those of a form the page paints
+    for through in ("page", "form"):
+        (grid,) = _tables(pattern_table_pdf(through))
+        assert "stated table grid" in grid.reasons[-1]
+        assert _grid(grid)[1] == ["alpha", "12", "3"]
 
     # MuPDF's own walk of the tree costs it 15 s for a page that alternates between two Figures
     # 10,000 times behind 100,000 listings of one small element, and as much inside a tiling cell

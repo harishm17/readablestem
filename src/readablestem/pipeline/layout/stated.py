@@ -197,6 +197,7 @@ MAX_CALLS = 1_500_000  # painting calls on one page
 MAX_OPS = 6_000_000  # operators the processor looks at on one page
 MAX_SEQUENCES = 400_000  # marked-content sequences on one page
 MAX_FORMS = 200_000  # form XObjects run on one page
+MAX_RESOURCES = 5_000  # XObjects looked at in the resources a page draws with, without running it
 # Work is counted in units of about a microsecond: every step the reader takes is charged what
 # it costs, so a budget is a time. Measured on the box (2026-12-05) at the slowest each kind of
 # step took, over shapes that make it the whole cost, and rounded up:
@@ -1405,26 +1406,59 @@ def _may_name_heading(page: pymupdf.Page, tree: _Tree) -> bool:
         return True
 
 
+def _drawn_resources(page: pymupdf.Page) -> tuple[list[Any], list[Any]] | None:
+    """The resource dictionaries a page draws with, without running it: its own and those of the
+    forms it paints, nested (a form once, however often it is listed, so a cycle ends), and the
+    XObjects found in them. None where there are more than `MAX_RESOURCES` XObjects."""
+    resources = [mupdf.pdf_page_resources(mupdf.pdf_page_from_fz_page(page.this))]
+    items: list[Any] = []
+    held: set[int] = set()  # the forms looked at
+    for found in resources:  # grows as forms are met
+        xobjects = mupdf.pdf_dict_gets(found, "XObject")
+        if not mupdf.pdf_is_dict(xobjects):
+            continue
+        for index in range(int(mupdf.pdf_dict_len(xobjects))):
+            if len(items) >= MAX_RESOURCES:
+                return None
+            item = mupdf.pdf_dict_get_val(xobjects, index)
+            items.append(item)
+            number = int(mupdf.pdf_to_num(item))
+            if number:
+                if number in held:
+                    continue
+                held.add(number)
+            if mupdf.pdf_is_dict(mupdf.pdf_dict_gets(item, "Resources")):
+                resources.append(mupdf.pdf_dict_gets(item, "Resources"))
+    return resources, items
+
+
 def _reads_pattern_cells(page: pymupdf.Page, tree: _Tree) -> bool:
-    """Whether the page's resources hold a tiling pattern (or the walk cannot tell). The cell of
-    one is a content stream MuPDF runs for the page, whose forms and pictures keep their own
-    `/StructParents`: only a run with its painting recorded (`emit=True`) runs it, so a page that
-    has one is read by that run whatever its sequences name, for the figures as for the
-    headings."""
+    """Whether the resources the page draws with, its own and its forms', hold a tiling pattern
+    (or the walk cannot tell). The cell of one is a content stream MuPDF runs for the page, whose
+    forms and pictures keep their own `/StructParents`: only a run with its painting recorded
+    (`emit=True`) runs it, so a page that has one is read by that run whatever its sequences
+    name, for the figures as for the headings and the tables."""
     try:
-        resources = mupdf.pdf_page_resources(mupdf.pdf_page_from_fz_page(page.this))
-        table = mupdf.pdf_dict_gets(resources, "Pattern")
-        if not mupdf.pdf_is_dict(table):
-            return False
-        count = int(mupdf.pdf_dict_len(table))
-        if count > MAX_SEQUENCES:
+        walk = _drawn_resources(page)
+        if walk is None:
             return True
-        tree.spend(count)
-        return any(
-            mupdf.pdf_is_dict(found)
-            and mupdf.pdf_to_int_default(mupdf.pdf_dict_gets(found, "PatternType"), 0) == 1
-            for found in (mupdf.pdf_dict_get_val(table, index) for index in range(count))
-        )
+        resources, items = walk
+        tree.spend(len(items))
+        for found in resources:
+            table = mupdf.pdf_dict_gets(found, "Pattern")
+            if not mupdf.pdf_is_dict(table):
+                continue
+            count = int(mupdf.pdf_dict_len(table))
+            if count > MAX_SEQUENCES:
+                return True
+            tree.spend(count)
+            if any(
+                mupdf.pdf_is_dict(held)
+                and mupdf.pdf_to_int_default(mupdf.pdf_dict_gets(held, "PatternType"), 0) == 1
+                for held in (mupdf.pdf_dict_get_val(table, index) for index in range(count))
+            ):
+                return True
+        return False
     except Exception:
         return True
 

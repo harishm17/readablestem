@@ -33,7 +33,6 @@ CONTAINERS = frozenset({"THead", "TBody", "TFoot"})
 CELLS = frozenset({"TH", "TD"})
 MAX_WALK = 20_000  # elements read under one Table: more is a hostile or broken tree
 MAX_WALK_DEPTH = 40
-MAX_GATE_RESOURCES = 5_000  # XObjects the gate looks at: more and the page is not gated
 BAND_TOL = 1.0  # points: two cells of different columns (rows) may overlap this much
 PAD = 2.0  # points a slot reaches past the characters it holds
 SLOT_TOL = 3.0  # points a cell's characters may reach out of its slot
@@ -259,30 +258,15 @@ def read(page: pymupdf.Page) -> list[STable] | None:
 def _keys_of(page: pymupdf.Page, tree: stated._Tree) -> set[int] | None:
     """The `ParentTree` keys the page's sequences can be under: its own, those of the forms it
     paints (through their own resources) and those of its pictures; None where the resources are
-    more than `MAX_GATE_RESOURCES` objects."""
-    pdf_page = mupdf.pdf_page_from_fz_page(page.this)
-    keys = {stated._struct_key(pdf_page.obj(), "StructParents")}
-    held: set[int] = set()  # the forms looked at
-    pending = [mupdf.pdf_page_resources(pdf_page)]
-    looked = 0
-    while pending:
-        xobjects = mupdf.pdf_dict_gets(pending.pop(), "XObject")
-        if not mupdf.pdf_is_dict(xobjects):
-            continue
-        for i in range(int(mupdf.pdf_dict_len(xobjects))):
-            looked += 1
-            if looked > MAX_GATE_RESOURCES:
-                return None
-            item = mupdf.pdf_dict_get_val(xobjects, i)
-            keys.add(stated._struct_key(item, "StructParent"))
-            keys.add(stated._struct_key(item, "StructParents"))
-            number = int(mupdf.pdf_to_num(item))
-            if number in held and number:
-                continue
-            held.add(number)
-            if mupdf.pdf_is_dict(mupdf.pdf_dict_gets(item, "Resources")):
-                pending.append(mupdf.pdf_dict_gets(item, "Resources"))
-    tree.spend(looked)
+    more than `stated.MAX_RESOURCES` objects."""
+    walk = stated._drawn_resources(page)
+    if walk is None:
+        return None
+    tree.spend(len(walk[1]))
+    keys = {stated._struct_key(mupdf.pdf_page_from_fz_page(page.this).obj(), "StructParents")}
+    for item in walk[1]:
+        keys.add(stated._struct_key(item, "StructParent"))
+        keys.add(stated._struct_key(item, "StructParents"))
     keys.discard(-1)
     return keys
 
@@ -302,7 +286,9 @@ def _may_hold_table(page: pymupdf.Page, tree: stated._Tree) -> bool:
         if value is None:
             continue
         if mupdf.pdf_is_array(value):
-            length = min(int(mupdf.pdf_array_len(value)), stated.MAX_ELEMENTS)
+            length = int(mupdf.pdf_array_len(value))
+            if length > stated.MAX_SEQUENCES:  # more than a run takes: left to it
+                return True
             tree.spend(length)
             elements = [mupdf.pdf_array_get(value, i) for i in range(length)]
         else:
@@ -333,15 +319,20 @@ def _may_hold_table(page: pymupdf.Page, tree: stated._Tree) -> bool:
 
 def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
     tree.begin_page()
-    if not _may_hold_table(page, tree):
+    # A page that draws with a tiling pattern has sequences the cheap run does not name (only the
+    # run with the painting recorded runs a pattern's cell), so the gate, which cannot know them,
+    # does not refuse it, and its elements are named by the run that follows.
+    patterned = stated._reads_pattern_cells(page, tree)
+    if not patterned and not _may_hold_table(page, tree):
         return None
     page_type.turn_page(page)
-    named = stated._run_marks(page, tree, emit=False)  # the sequences alone: no painting yet
-    first = stated._Nodes(tree)
-    stated._resolve(named, first, tree)
-    tree.spend(len(first.elements))
-    if not any(tree.standard_type(e) == "Table" for e in first.elements):
-        return None
+    if not patterned:
+        named = stated._run_marks(page, tree, emit=False)  # the sequences alone: no painting yet
+        first = stated._Nodes(tree)
+        stated._resolve(named, first, tree)
+        tree.spend(len(first.elements))
+        if not any(tree.standard_type(e) == "Table" for e in first.elements):
+            return None
     drawings = page.get_cdrawings()
     tree.charge(len(drawings) * stated.DRAWING_COST)
     run = stated._scan(page, tree)
@@ -350,6 +341,8 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
     count = len(nodes.elements)
     tree.spend(count)
     kinds = [tree.standard_type(e) for e in nodes.elements]
+    if "Table" not in kinds:
+        return None
     # the outermost Table a node is in (a parent is made before its children)
     top = [-1] * count
     for node in range(count):
