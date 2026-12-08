@@ -642,6 +642,43 @@ def rewrite_multicolumn(latex: str) -> str:
     return "".join(out)
 
 
+_TEXT_FONT_SWITCH = re.compile(
+    r"\\(?:textrm|textnormal|textup|text|mbox)\s*\{\s*\\(bf|it|rm|sf|tt)(?![A-Za-z])\s*([^{}]*)\}"
+)
+_TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
+_UNDERLINED_SPACE = re.compile(r"\\underline\s*\{\s*(?:~|\\ )\s*\}")
+
+
+def rewrite_author_fonts(latex: str) -> str:
+    r"""Author spellings latex2mathml sets wrongly, written the way it sets right:
+    `\textrm{\bf div}` -> `\textbf{div}` and `\mbox{\it ab}` -> `\textit{ab}` (a font switch
+    opening a text command came out as the literal text `\bf div`); and `\underline{~}`, the
+    printed underscore of `fdm\underline{~}2d`, -> `\_` (it broke the text around it). A
+    one-letter `\mathrm` is `_rewrite_upright_letters`'."""
+    s = _UNDERLINED_SPACE.sub(r"\\_", latex)
+    return _TEXT_FONT_SWITCH.sub(lambda m: f"\\{_TEXT_FONT[m.group(1)]}{{{m.group(2)}}}", s)
+
+
+_SCRIPT_ARITY = {"msub": 2, "msup": 2, "msubsup": 3, "munder": 2, "mover": 2, "munderover": 3}
+
+
+def _group_script_bases(root: ET.Element) -> None:
+    r"""A script element holding more children than base and scripts gets its base back as one
+    `mrow`: latex2mathml writes `\begin{pmatrix}…\end{pmatrix}^{-1}` as an `msup` of `(`, the
+    table, `)` and the script, which browsers draw as a broken fragment."""
+    for node in list(root.iter()):
+        arity = _SCRIPT_ARITY.get(_local_name(node.tag))
+        if arity is None or len(node) <= arity:
+            continue
+        kids = list(node)
+        cut = len(kids) - arity + 1
+        base = ET.Element(f"{{{MATHML_NS}}}mrow")
+        base.extend(kids[:cut])
+        for kid in kids[:cut]:
+            node.remove(kid)
+        node.insert(0, base)
+
+
 def rewrite_alignment_environments(latex: str) -> str:
     r"""`aligned`/`align`/`align*`/`split`/`gathered` -> `\begin{array}{rl...}`.
 
@@ -790,7 +827,9 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
                         fill_empty_last_cells(
                             rewrite_multicolumn(
                                 strip_row_spacing(
-                                    _rewrite_upright_letters(_rewrite_bold_letters(marked))
+                                    _rewrite_upright_letters(
+                                        _rewrite_bold_letters(rewrite_author_fonts(marked))
+                                    )
                                 )
                             )
                         )
@@ -816,6 +855,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     except NamesLostError:  # a name did not come back once, or a placeholder is left
         raise LatexConversionError("a marked name was not written back") from None
     record_tables(root)
+    _group_script_bases(root)
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)

@@ -77,6 +77,8 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
         ("$x$", "x"),
         (r"x = 50\% + y", r"x = 50\% + y"),
         (r"\alpha^2 = (a+b)^2", r"\alpha^2 = (a+b)^2"),
+        # a sign that is a script is not a bare script's neighbour: one base, two scripts
+        (r"\sigma_+^2 = x^-_a", r"\sigma_+^2 = x^-_a"),
     ],
 )
 def test_clean_latex(raw, clean):
