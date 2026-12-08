@@ -29,6 +29,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import (
     chem,
     font_codes,
+    glyph_boxes,
     glyph_names,
     glyph_reconcile,
     glyph_strokes,
@@ -97,7 +98,7 @@ def _text_seqnos(page: pymupdf.Page) -> dict[tuple[float, float], int]:
     tenth of a point (`get_texttrace`): the number a drawing of `get_cdrawings` shares
     (`OutlineMark.seq`), so typed and decoded characters can be put in one order."""
     out: dict[tuple[float, float], int] = {}
-    for run in page.get_texttrace():
+    for run in glyph_boxes.trace(page):
         for ch in run["chars"]:
             ox, oy = ch[2]
             out[(round(ox, 1), round(oy, 1))] = run["seqno"]
@@ -415,7 +416,7 @@ def _text_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict]:
     characters from the PDF goes through here (rows, line glyphs, the text pass's glyphs), so
     no path sees the zero-width boxes ligatures come out with, or a line set as glyphs."""
     flags = TEXT_FLAGS | page_type.actualtext_flag(page)  # the page's one choice (page_type)
-    return _refine_blocks(page, page.get_text("rawdict", flags=flags, **kwargs)["blocks"])
+    return _refine_blocks(page, glyph_boxes.raw_blocks(page, flags=flags, **kwargs))
 
 
 def _refine_blocks(page: pymupdf.Page, blocks: list[dict]) -> list[dict]:

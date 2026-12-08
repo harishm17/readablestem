@@ -67,7 +67,7 @@ import pymupdf
 
 from readablestem.core.images import within_budget
 from readablestem.core.types import PageType
-from readablestem.pipeline import contrast
+from readablestem.pipeline import contrast, glyph_boxes
 
 if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used
     from readablestem.pipeline import ink_strokes
@@ -368,7 +368,7 @@ def sideways_turn(page: pymupdf.Page) -> int:
     if page.rotation % 360:
         return 0
     up = down = total = 0
-    for block in page.get_text("dict", flags=0)["blocks"]:
+    for block in glyph_boxes.dict_blocks(page, flags=0):
         for line in block.get("lines", ()):
             n = sum(
                 1
@@ -1129,7 +1129,7 @@ def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tup
     # One run per line of a trace span (a span can hold a whole paragraph): the box of its
     # covered glyphs only, so the render test removes nothing else.
     runs: list[tuple[BBox, list[tuple[int, int]], int]] = []  # (glyphs' box, origins, chars)
-    for span in page.get_texttrace():
+    for span in glyph_boxes.trace(page):
         if span.get("type") not in (0, 1) or float(span.get("opacity", 1.0)) <= INVISIBLE_OPACITY:
             continue
         seq = int(span.get("seqno", -1))
@@ -2503,7 +2503,7 @@ def probe_pages(
     typed = False
     for number in range(doc.page_count):
         page = doc[number]
-        raw = page.get_text("rawdict", flags=TEXT_FLAGS | actualtext_flag(page))["blocks"]
+        raw = glyph_boxes.raw_blocks(page, flags=TEXT_FLAGS | actualtext_flag(page))
         images, coverage = image_boxes(page)
         stats = text_stats(page, raw, images, None)
         if clearly_convertible(stats, coverage):

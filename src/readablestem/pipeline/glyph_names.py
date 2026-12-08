@@ -36,7 +36,7 @@ from typing import Any
 
 import pymupdf
 
-from readablestem.pipeline import font_codes
+from readablestem.pipeline import font_codes, glyph_boxes
 from readablestem.pipeline.output_chars import GAP
 
 _SUBSET_PREFIX = re.compile(r"^[A-Z]{6}\+")
@@ -146,7 +146,7 @@ def _names_of(
     if not missing or doc is None:
         return [set() for _ in missing]
     glyphs: dict[tuple[str, float, float], list[tuple[int, int]]] = {}
-    for traced in page.get_texttrace():
+    for traced in glyph_boxes.trace(page):
         font = _base(traced["font"])
         for ucs, gid, (x, y), _box in traced["chars"]:
             glyphs.setdefault((font, round(x, 2), round(y, 2)), []).append((ucs, gid))

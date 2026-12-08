@@ -403,13 +403,14 @@ def _outline_glyphs(
     the document only: it is never saved)."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
     from readablestem.pipeline.page_type import actualtext_flag
 
     flags = pymupdf.TEXT_ACCURATE_BBOXES | pymupdf.TEXT_MEDIABOX_CLIP | actualtext_flag(page)
     slack = MARK_SLACK_PT
     area = pymupdf.Rect(region.x0 - slack, region.y0 - slack, region.x1 + slack, region.y1 + slack)
     found = []
-    for block in page.get_text("rawdict", clip=area, flags=flags).get("blocks", []):
+    for block in glyph_boxes.raw_blocks(page, clip=area, flags=flags):
         for line in block.get("lines", []):
             for span in line.get("spans", []):
                 for char in span.get("chars", []):
@@ -435,10 +436,11 @@ def _ink_lines(page: pymupdf.Page) -> list[pymupdf.Rect]:
     other overlap there, and no edge between them would cut neither."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
     from readablestem.pipeline.page_type import drawn_size
 
     out = []
-    for block in page.get_text("dict", flags=pymupdf.TEXT_MEDIABOX_CLIP).get("blocks", []):
+    for block in glyph_boxes.dict_blocks(page, flags=pymupdf.TEXT_MEDIABOX_CLIP):
         for line in block.get("lines", []):
             spans = [s for s in line.get("spans", []) if s.get("text", "").strip()]
             if not spans:

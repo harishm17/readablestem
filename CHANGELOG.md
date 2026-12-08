@@ -652,6 +652,24 @@
 - `/security` is dated 2026-12-08, the day `docs/security.md` last changed
   (`web/page_dates.json`).
 
+### A glyph's box stays at its glyph
+
+- A font whose box numbers are wrong no longer swells the line, the paragraph or the table
+  round its glyph. Chromium prints the overbar of a mean (a macron in MathML) as a one-glyph
+  Type 3 font with a flipped matrix and a `/FontBBox` that lists its top below its bottom, and
+  MuPDF reported that glyph 20 em above the line it stands in (219 pt on an OpenStax physics
+  page). Every box built from it grew with it: on that page two lines of a paragraph were
+  swallowed by the table below them at 0.5.27 and their words were said by nothing, and at
+  0.5.28 the table's cell `x = v̄t` lost its words to an equation. A glyph box more than three
+  times the glyph's size from the glyph's origin is now put back across its line (along the
+  line it keeps MuPDF's extent), and the span's, line's and block's boxes are made again from
+  the boxes under them. `pipeline/glyph_boxes.py` is the one reader of the page's characters,
+  spans, lines and text trace for layout, the page type, the source facts and the web probe.
+  Over 1,023,122 glyphs of the tables set's 45 documents, 78 glyphs were that far from their
+  origin and none are now; the headings, dev-v2 and census sets are in the pull request. The
+  macron is also read: the table's cell says `𝛚¯𝑡`, where 0.5.27 lost the overbar. Tables-local
+  TEDS moves from 0.9153 to 0.9161 (0.9155 at 0.5.27).
+
 ### No telemetry from the layout and table models
 
 - ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to

@@ -148,7 +148,7 @@ import pymupdf
 
 from readablestem.core import structure_move
 from readablestem.core.types import BBox
-from readablestem.pipeline import page_type
+from readablestem.pipeline import glyph_boxes, page_type
 from readablestem.pipeline.layout import outline_table, outlines
 
 log = logging.getLogger(__name__)
@@ -1581,7 +1581,7 @@ def _plain_chars(
     flags = page_type.TEXT_FLAGS | page_type.actualtext_flag(page)
     plain: list[tuple[tuple[int, int], str]] = []
     starts: set[int] = set()
-    blocks = page.get_text("rawdict", flags=flags)["blocks"]
+    blocks = glyph_boxes.raw_blocks(page, flags=flags)
     if raw is not None:
         raw.extend(blocks)
     for block in blocks:
@@ -1622,7 +1622,7 @@ def _painted_by(
     # compares them (neither box empty or infinite, and the two overlap), with no `Rect` made
     fx0, fy0, fx1, fy1 = page.rect * page.derotation_matrix
     frame_open = fx0 < fx1 and fy0 < fy1 and not _unbounded(fx0, fy0, fx1, fy1)
-    for span in page.get_texttrace():
+    for span in glyph_boxes.trace(page):
         seq = int(span.get("seqno", -1))
         calls.add(seq)
         chars = span.get("chars", ())

@@ -26,7 +26,7 @@ from typing import Literal
 import pymupdf
 
 from readablestem.core import structure_move
-from readablestem.pipeline import font_codes
+from readablestem.pipeline import font_codes, glyph_boxes
 
 ElementKind = Literal["text", "image", "equation_candidate"]
 
@@ -157,11 +157,11 @@ def parse_page(page: pymupdf.Page, number: int) -> list[Element]:
     and the order prose -> equation -> prose is kept.
     """
     out: list[Element] = []
-    data = page.get_text("rawdict")
+    blocks = glyph_boxes.raw_blocks(page)
     # The characters as layout reads them (`font_codes`): a Symbol theta is a theta here too,
     # not the plain letter its code is.
-    font_codes.remap(data.get("blocks", []))
-    for block in data.get("blocks", []):
+    font_codes.remap(blocks)
+    for block in blocks:
         bbox = tuple(round(v, 2) for v in block["bbox"])
         if block.get("type") == 1:
             out.append(

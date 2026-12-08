@@ -49,7 +49,7 @@ from readablestem.core.types import (
     Notice,
     SourceFacts,
 )
-from readablestem.pipeline import font_codes, layout, page_type, text_pass
+from readablestem.pipeline import font_codes, glyph_boxes, layout, page_type, text_pass
 from readablestem.pipeline.notices import (
     CUT_OFF,
     REPAIRED,
@@ -219,9 +219,9 @@ def _bold_letters(page) -> list[tuple[float, float]]:
     """Where a bold font draws a plain letter on the page, read once for all the page's
     equations: the centre (x, y) of each letter."""
     letters = []
-    blocks = page.get_text(
-        "rawdict", flags=pymupdf.TEXTFLAGS_RAWDICT | page_type.actualtext_flag(page)
-    )["blocks"]
+    blocks = glyph_boxes.raw_blocks(
+        page, flags=pymupdf.TEXTFLAGS_RAWDICT | page_type.actualtext_flag(page)
+    )
     # The codes of a symbol or TeX font read as what the font draws, as layout reads them:
     # Symbol's bold "a" is an alpha, not a plain letter the text layer lost the bold of.
     font_codes.remap(blocks)
