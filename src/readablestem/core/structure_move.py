@@ -76,13 +76,35 @@ class MovedTooLarge(NotMoved):
     """The moved bytes are over `moved_cap`: the file holds more than a file of its size should."""
 
 
+class OutOfMemory(NotMoved):
+    """An allocation failed while the file was opened, checked, edited or written (the address
+    space a child has is used up). The file is too much to move: it is never tried again without
+    object streams, which holds the same objects, and it is refused as too large."""
+
+
+def out_of_memory(exc: BaseException) -> bool:
+    """Whether `exc` is the address-space cap ending an allocation (`MemoryError`, MuPDF's own
+    report of one, or MuPDF's report that a callback of ours raised one: a write that hands its
+    bytes to Python says `Director error: <class 'MemoryError'>`). Only the kind is read: the
+    text of a MuPDF error quotes the PDF."""
+    text = str(exc).lower()
+    return (
+        isinstance(exc, MemoryError)
+        or "alloc" in text
+        or "out of memory" in text
+        or "memoryerror" in text
+    )
+
+
 class Encrypted(NotMoved):
     """The file needs a password: no page of it runs, and no bytes are given for it."""
 
 
 class NoPages(NotMoved):
-    """The file has no pages once MuPDF has loaded every object (`repaired`: after a repair, so
-    it is damaged rather than empty). There are no bytes to give for it."""
+    """The file has no pages once MuPDF has opened it, loaded its object streams (the object
+    check) and counted its pages (`repaired`: after a repair, so it is damaged rather than
+    empty). A file whose pages MuPDF finds only once it is written is refused too, which is the
+    safe direction: it is never given on as it was. There are no bytes to give for it."""
 
     def __init__(self, repaired: bool) -> None:
         super().__init__("no_pages")
@@ -122,7 +144,7 @@ def _open(data: bytes) -> pymupdf.Document:
     try:
         doc = pymupdf.open(stream=data, filetype="pdf")
     except Exception as exc:
-        raise NotMoved from exc
+        raise (OutOfMemory if out_of_memory(exc) else NotMoved) from exc
     if not doc.is_pdf:
         doc.close()
         raise NotMoved
@@ -152,7 +174,7 @@ def _write(doc: pymupdf.Document, ident: str, cap: int, options: dict) -> bytes:
         doc.xref_set_key(-1, "ID", f"[<{first}> <{ident}>]")
         out = bytes(doc.tobytes(**options))
     except Exception as exc:
-        raise _CannotWrite from exc
+        raise (OutOfMemory if out_of_memory(exc) else _CannotWrite) from exc
     if len(out) > cap:
         raise MovedTooLarge
     return out
@@ -178,15 +200,18 @@ def _edit(doc: pymupdf.Document, *, keep_tree: bool, repaired: bool) -> None:
 
 def move(data: bytes, *, limit: int | None = None) -> bytes:
     """`data` as bytes MuPDF may run (see the module text). Raises `Encrypted` where the file
-    needs a password, `NoPages` where it has no page once every object is loaded, `NotMoved`
-    where it cannot be opened or written, `MovedTooLarge` where the bytes written are over
-    `moved_cap` (with the caller's `limit`), and `content_budget.ContentTooLarge` where its
-    objects inflate past the budget (writing the file would expand them: `check_objects` runs
-    first, as the upload does before it calls this). Never the bytes it was given: a file's
-    pages and tree are decided on what MuPDF has after it has loaded every object and made any
-    repair, which a file can arrange to differ from what a fresh open shows. Written packed
-    (`WRITE`) and, where MuPDF cannot write the file so, again from the original bytes without
-    object streams (`UNPACKED`). Deterministic: the same bytes give the same bytes."""
+    needs a password, `NoPages` where it has no page once its object streams are loaded and its
+    pages counted, `NotMoved` where it cannot be opened or written, `MovedTooLarge` where the
+    bytes written are over `moved_cap` (with the caller's `limit`), `OutOfMemory` where an
+    allocation failed anywhere in the move (never tried again unpacked), and
+    `content_budget.ContentTooLarge` where its objects inflate past the budget (writing the
+    file would expand them: `check_objects` runs first, as the upload does before it calls
+    this). Never the bytes it was given: a file's pages and tree are decided on what MuPDF has
+    once it has loaded the object streams and made any repair that counting the pages makes,
+    which a file can arrange to differ from what a fresh open shows (a file whose pages appear
+    only after a write is refused as `NoPages`). Written packed (`WRITE`) and, where MuPDF cannot
+    write the file so, again from the original bytes without object streams (`UNPACKED`).
+    Deterministic: the same bytes give the same bytes."""
     ident = hashlib.sha256(data).hexdigest()[:32].upper()
     cap = moved_cap(len(data), limit)
     try:
@@ -208,8 +233,8 @@ def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
             content_budget.check_objects(doc)
         except content_budget.ContentTooLarge:
             raise
-        except Exception:  # a cross-reference table MuPDF cannot read
-            raise NotMoved from None
+        except Exception as exc:  # a cross-reference table MuPDF cannot read
+            raise (OutOfMemory if out_of_memory(exc) else NotMoved) from None
         # The usual file is edited and written once. A file MuPDF repairs while it is written (an
         # object it cannot find: the repair finds the catalog again from the trailer and drops
         # what was edited in memory) is written first, so the repair is made before the edit.
@@ -246,29 +271,38 @@ def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
 def _page_count(doc: pymupdf.Document) -> int:
     try:
         return int(doc.page_count)
-    except Exception:
+    except Exception as exc:
+        if out_of_memory(exc):
+            raise OutOfMemory from exc
         return -1  # damaged: `_repaired` and the write say what is left of it
 
 
 def _shape(doc: pymupdf.Document) -> list[tuple[int, str]] | None:
     """What a page is made of, from the page objects alone (nothing is run): each page's object
     number and its `/Contents` entry. The writes keep every object number, so a written file
-    has the same."""
+    has the same. None where the pages cannot be read: nothing is then known of them, and no
+    written file is said to have kept them (`_clean`)."""
     try:
         return [
             (xref := doc.page_xref(number), doc.xref_get_key(xref, "Contents")[1])
             for number in range(doc.page_count)
         ]
-    except Exception:
+    except Exception as exc:
+        if out_of_memory(exc):
+            raise OutOfMemory from exc
         return None
 
 
 def _clean(moved: bytes, shape: list[tuple[int, str]] | None) -> bool:
     """Whether `moved` opens without a repair, has no `/StructTreeRoot` in its catalog and keeps
-    the pages it was written from, each with its contents (`shape`)."""
+    the pages it was written from, each with its contents (`shape`). A `shape` that could not be
+    read, or one of the written file that cannot, is not clean: two unreadable page lists are not
+    the same pages."""
     check = _open(moved)
     try:
-        return not has_tree(check) and not check.is_repaired and _shape(check) == shape
+        if shape is None or has_tree(check) or check.is_repaired:
+            return False
+        return _shape(check) == shape
     finally:
         check.close()
 
@@ -278,7 +312,9 @@ def _repaired(doc: pymupdf.Document) -> bool:
     a lost page tree)."""
     try:
         doc.page_count  # noqa: B018
-    except Exception:
+    except Exception as exc:
+        if out_of_memory(exc):
+            raise OutOfMemory from exc
         return bool(doc.is_repaired)
     return bool(doc.is_repaired)
 

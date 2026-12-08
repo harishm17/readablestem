@@ -700,14 +700,20 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   the private key `RSStructTreeRoot`, the file is written (object streams and deflate, every
   object number kept, the `/ID` set before the write, so the same bytes for the same file), at
   most 4 times the upload's size (1 MB at least) and no more than the upload limit, over which
-  the upload is refused as too large (the child's output is read no further than that, and a
-  child that runs out of memory says the same), and the bytes are reopened to check that the
+  the upload is refused as too large (the child's output is read no further than that), and
+  the bytes are reopened to check that the
   catalog has no `/StructTreeRoot`, that MuPDF did not repair them and that every page is still
   there with its contents entry. A file MuPDF cannot write with object streams is written again
-  from its original bytes without them. Where the check fails the file is read as untagged. It is
-  decided on the file as MuPDF has it after loading every object (the object check that triggers
-  a repair runs before the pages are counted), and it never gives back the bytes it was given: a
-  file with a password or with no page is refused, not passed on. No key a file carries is
+  from its original bytes without them. Where the check fails the file is read as untagged. A
+  move whose memory runs out, while the file is opened, checked, edited or written, ends there:
+  it is refused as too large and is not tried again without object streams (which holds the
+  same objects); the child writes its answer line and the moved bytes one after the other, with
+  no copy of the whole output, and the parent takes the bytes only from a child that ended with
+  exit code 0. The pages are decided on the file as MuPDF has it once its object streams are
+  loaded (the object check) and the pages counted, which is where a lost page tree is repaired;
+  a file whose pages appear only when it is written is refused as having none, the safe
+  direction. It never gives back the bytes it was given: a file with a password or with no page
+  is refused, not passed on. No key a file carries is
   trusted: `for_pages` passes bytes through only where `move` made them in this process or the
   server vouches for them, and moves every other bytes, so a file that says it was moved, or that
   MuPDF repairs lazily and so reads its tree back from a later copy of the catalog, is moved like

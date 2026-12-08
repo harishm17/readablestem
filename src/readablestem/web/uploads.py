@@ -415,7 +415,9 @@ def _run_move_child(
 ) -> tuple[bytes, bytes]:
     """`(answer line, moved bytes)` from the `move` child, which is stopped where its output is
     over `max_bytes` (and a line for its answer): `UploadRejected("too_large")`. The bytes are
-    read as they come, so nothing over the cap is held here."""
+    read as they come, so nothing over the cap is held here. A child that does not end with exit
+    code 0 (it died part-way through its output) gives `UploadRejected("unreadable")`, never
+    its bytes."""
     try:
         child = subprocess.Popen(
             [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
@@ -453,13 +455,13 @@ def _run_move_child(
             body += chunk
             if len(body) > max_bytes:
                 raise UploadRejected("too_large")
-        child.wait()
+        status = child.wait()
     finally:
         stop.cancel()
         child.kill()  # one that is done is not touched; one still running is stopped
         child.wait()
         feeder.join()
-    if fired.is_set():
+    if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
         raise UploadRejected("unreadable")
     return line, bytes(body)
 

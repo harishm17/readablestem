@@ -163,8 +163,8 @@ def inspect(
 
     try:
         doc = pymupdf.open(stream=movable, filetype="pdf")
-    except Exception:
-        raise ProbeRejected("unreadable") from None
+    except Exception as exc:
+        raise _unreadable(exc) from None
     try:
         image_pages = _check_pages(
             doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
@@ -180,7 +180,15 @@ def _refusal(exc: structure_move.NotMoved) -> ProbeRejected:
         return ProbeRejected("encrypted")
     if isinstance(exc, structure_move.NoPages):
         return ProbeRejected("damaged" if exc.repaired else "no_pages")
+    if isinstance(exc, structure_move.MovedTooLarge | structure_move.OutOfMemory):
+        return ProbeRejected("too_large")
     return ProbeRejected("unreadable")
+
+
+def _unreadable(exc: BaseException) -> ProbeRejected:
+    """What a failure of MuPDF on the file is refused as: too large where the address space the
+    child has ran out (the file needs more than a child may use), else unreadable."""
+    return ProbeRejected("too_large" if structure_move.out_of_memory(exc) else "unreadable")
 
 
 def check_file(data: bytes, *, max_pages: int) -> int:
@@ -194,8 +202,8 @@ def check_file(data: bytes, *, max_pages: int) -> int:
     pymupdf.TOOLS.mupdf_display_warnings(False)
     try:
         doc = pymupdf.open(stream=data, filetype="pdf")
-    except Exception:  # PyMuPDF raises several types for damaged files
-        raise ProbeRejected("unreadable") from None
+    except Exception as exc:  # PyMuPDF raises several types for damaged files
+        raise _unreadable(exc) from None
     try:
         # needs_pass: a user password is required to read it. Files with only an owner
         # password (permissions) open fine and are accepted.
@@ -205,8 +213,8 @@ def check_file(data: bytes, *, max_pages: int) -> int:
             content_budget.check_objects(doc)
         except content_budget.ContentTooLarge:
             raise ProbeRejected("content_too_large") from None
-        except Exception:  # a cross-reference table MuPDF cannot read
-            raise ProbeRejected("unreadable") from None
+        except Exception as exc:  # a cross-reference table MuPDF cannot read
+            raise _unreadable(exc) from None
         pages = doc.page_count
         if pages == 0:
             # A file cut short (a download that did not finish) opens only after MuPDF
@@ -283,8 +291,8 @@ def _check_pages(
             reason = probe_pages(doc)[0]
     except ProbeRejected:
         raise
-    except Exception:  # a page MuPDF cannot read would fail the conversion as well
-        raise ProbeRejected("unreadable") from None
+    except Exception as exc:  # a page MuPDF cannot read would fail the conversion as well
+        raise _unreadable(exc) from None
     if reason is not None and not (allow_image_pages and reason in IMAGE_PAGE_REFUSALS):
         raise ProbeRejected(reason)
     return found
@@ -830,13 +838,6 @@ def _rect(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
-def _out_of_memory(exc: BaseException) -> bool:
-    """Whether `exc` is the address-space cap ending an allocation (`MemoryError`, or MuPDF's
-    own report of one). Only the kind is read: the text of a MuPDF error quotes the PDF."""
-    text = str(exc).lower()
-    return isinstance(exc, MemoryError) or "alloc" in text or "out of memory" in text
-
-
 def _move_main(args: list[str]) -> int:
     """The `move` mode: the checks that load no page, then the moved bytes (module text). The
     arguments are the page limit and, after it, the most bytes a stored file may be (the
@@ -851,17 +852,16 @@ def _move_main(args: list[str]) -> int:
         pages = check_file(data, max_pages=int(args[0]))
         moved = structure_move.move(data, limit=int(args[1]) if len(args) > 1 else None)
         answer: dict[str, object] = {"ok": True, "pages": pages}
-    except structure_move.MovedTooLarge:
-        answer, moved = {"ok": False, "code": "too_large"}, b""
     except (ProbeRejected, structure_move.NotMoved) as exc:
         refused = exc if isinstance(exc, ProbeRejected) else _refusal(exc)
         answer, moved = {"ok": False, "code": refused.code}, b""
         if refused.pages is not None:
             answer["pages"] = refused.pages
     except Exception as exc:  # anything MuPDF raises; one that ran out of memory: too much
-        code = "too_large" if _out_of_memory(exc) else "unreadable"
-        answer, moved = {"ok": False, "code": code}, b""
-    sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n" + moved)
+        answer, moved = {"ok": False, "code": _unreadable(exc).code}, b""
+    # the answer line and the bytes are written one after the other: no copy of the whole output
+    sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n")
+    sys.stdout.buffer.write(moved)
     return 0
 
 
