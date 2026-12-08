@@ -131,7 +131,7 @@ def table_file(
             for row in rows:
                 tr = doc.get_new_xref()
                 cell_refs = []
-                for c, kids in enumerate(row):
+                for kids in row:
                     cell = doc.get_new_xref()
                     owner.update({m: cell for m in kids})
                     first = len(row_refs) == 0 and len(rows) > 2
@@ -153,7 +153,9 @@ def table_file(
         doc.update_object(top, f"<< /S /Document /P {root} 0 R /K [{listing}] >>")
         marks = " ".join(f"{x} 0 R" for x in number)
         doc.update_object(parents, f"<< /Nums [0 [{marks}]] >>")
-        doc.update_object(root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>")
+        doc.update_object(
+            root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>"
+        )
         doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(page.xref, "StructParents", "0")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
