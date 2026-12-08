@@ -74,6 +74,7 @@ LISTED = 40  # unknown glyphs and gaps listed per file, at most
 # production), since the paths behind them drop and hold glyphs too: `switches()`.
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
+LIGATURE_EXTRA = 2  # letters a ligature's code can stand for beyond itself ("ffi" is three)
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
 BULLETS = frozenset(
     "\u2022\u25e6\u25aa\u25ab\u2023\u2043\u2219\u25cf\u25cb\u25a0\u25a1\u25b8\u25ba"
@@ -209,8 +210,10 @@ def _glyphs_of(
       unresolved codes  a font whose plain characters include codes with no letter of their own
                         (`_unresolved`: a ligature's code, the accent of a composed letter, a
                         private-use bracket piece) that layout reads as the letters or the
-                        composed character they stand for: the difference is excused up to the
-                        number of such codes in the font, no further;
+                        composed character they stand for: the difference is excused up to what
+                        the font's codes can explain, no further (a ligature's code stands for
+                        at most three letters, "ffi": two more than the code; an accent or a
+                        bracket piece for one more);
       object marks      U+FFFC, a picture's place, has no ink and is no glyph.
     """
     import pymupdf
@@ -231,7 +234,7 @@ def _glyphs_of(
                         ids_fonts[span["font"]] += 1
     plain = 0
     plain_fonts: Counter[str] = Counter()
-    unresolved: Counter[str] = Counter()  # per font, the characters with no letter of their own
+    unresolved: Counter[str] = Counter()  # per font, the letters its codes can explain
     for block in page.get_text(
         "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
     )["blocks"]:
@@ -241,7 +244,9 @@ def _glyphs_of(
             for span in line["spans"]:
                 for ch in span["chars"]:
                     if _unresolved(ch["c"]):  # (some control codes are "whitespace" to Python)
-                        unresolved[span["font"]] += 1
+                        unresolved[span["font"]] += (
+                            LIGATURE_EXTRA if unicodedata.category(ch["c"]) == "Cc" else 1
+                        )
                     if ch["c"].isspace():
                         continue
                     plain += 1
