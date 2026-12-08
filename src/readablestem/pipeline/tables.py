@@ -986,19 +986,47 @@ class _PageView:
 
     def glyphs_in(self, box: BBox, pad: float = CLAIM_PAD) -> list[list[GlyphLike]]:
         """The glyphs of each line whose centre lies in `box` (grown by `pad`)."""
-        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
         out = []
-        for line in self.lines:
+        for i, hit in self._centred(box, pad).items():
+            chars = self.lines[i].chars
+            out.append([chars[k] for k in hit])
+        return out
+
+    def _centred(self, box: BBox, pad: float) -> dict[int, list[int]]:
+        """Per line, the indices of its characters whose centre lies in `box` (grown by
+        `pad`), for the lines with an inked one among them."""
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        out: dict[int, list[int]] = {}
+        for i, line in enumerate(self.lines):
             lx0, ly0, lx1, ly1 = line.bbox
             if line.vertical or ly1 < y0 or ly0 > y1 or lx1 < x0 or lx0 > x1:
                 continue
-            chars = [
-                ch
-                for ch in line.chars
+            hit = [
+                k
+                for k, ch in enumerate(line.chars)
                 if x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
             ]
-            if any(not ch.blank for ch in chars):
-                out.append(chars)
+            if any(not line.chars[k].blank for k in hit):
+                out[i] = hit
+        return out
+
+    def picks_in(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+        """What a table whose cells are the glyphs in `box` takes: per line, the characters
+        whose centre lies in the box (grown by `pad`), as `_text_grid` reads them, each word
+        whole to the side that holds most of it (`_whole_words`). Unlike `picks`, no test is
+        made of the line: a table the file states has its box from the characters of its cells,
+        so what it holds is what lies in it."""
+        out: dict[int, list[int]] = {}
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        for i in self._centred(box, pad):
+            line = self.lines[i]
+            inside = [
+                x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
+                for ch in line.chars
+            ]
+            hit = [k for k, inn in enumerate(_whole_words(line.chars, inside)) if inn]
+            if any(not line.chars[k].blank for k in hit):
+                out[i] = hit
         return out
 
     def picks(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:

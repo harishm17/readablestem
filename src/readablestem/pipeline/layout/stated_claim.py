@@ -527,7 +527,8 @@ def _build(
             continue
         c0, c1 = (0, st.cols) if c.merged else (c.c, c.c + 1)
         slots.append(tables.Slot(new_row[k], c0, 1, c1 - c0, (xs[c0], ys[k], xs[c1], ys[k + 1])))
-    text = tables._text_grid(view, text_box, xs[1:-1])
+    picks = view.picks_in(text_box)  # what the table takes: its cells say these, no others
+    text = tables._text_grid(view, text_box, xs[1:-1], picks=picks)
     stated = _header_rows(st, cells, first)
     header = len([k for k in range(min(stated, rows)) if k not in dropped])
     if not stated and proposal is not None:
@@ -539,9 +540,10 @@ def _build(
         bbox=tables._rounded(lattice.box),
         grid=grid,
         caption=None,
-        lines=set(),
+        lines=set(picks),
         paths=set(),
         reasons=[REASON_STATED],
+        picks=picks,
         column_edges=tables._column_edges(grid),
         layout_grid=False,
     )
@@ -682,7 +684,6 @@ def _run(
                 refused.append(i)
             continue
         spend(len(frags))
-        table.lines = tables._claimed_lines(view, text_box)
         table.bbox = tables._rounded(grown)
         table.paths = _claim_paths(paths, grown, taken, figures, spend)
         taken |= table.paths
@@ -779,6 +780,7 @@ def _run(
         )
         for t in got:
             t.lines = {lines[k] for k in t.lines}
+            t.picks = {lines[k]: v for k, v in t.picks.items()}
             t.paths = {drawn[k] for k in t.paths}
             if t.grid.header_rows == 0:  # a straddling box's header rows are evidence, not a grid
                 _header_from(t, straddling[i])
@@ -790,6 +792,7 @@ def _run(
             page_wide.extend([*scoped[i], *straddling[i]])
         for t in got:
             t.reasons.append(REASON_STATED_FALLBACK)
+            used_lines |= t.lines  # a line a table took is not offered to the next search
         found_here.extend(got)
     used_paths |= set().union(*(t.paths for t in found_here))
 
@@ -811,6 +814,7 @@ def _run(
         )
         for t in rest:
             t.lines = {left_lines[k] for k in t.lines}
+            t.picks = {left_lines[k]: v for k, v in t.picks.items()}
             t.paths = {left_paths[k] for k in t.paths}
         if accept is not None:
             rest = accept(rest)
