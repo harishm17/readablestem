@@ -1135,7 +1135,8 @@ def _grid(element):
 def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
     # The structure tree is off the reader the table detector uses, so the tables are the file's
     # to state: where the cells are, and where the grid ends.
-    first, second = _tables(table_file([_FIRST, _SECOND]))
+    # (the file lists a row's shading beside its cells, as a `Span` that owns no character)
+    first, second = _tables(table_file([_FIRST, _SECOND], shaded_row=(0, 1)))
     assert _grid(first) == [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]]
     assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
     assert first.table.header_rows == 1

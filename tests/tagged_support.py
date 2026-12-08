@@ -66,6 +66,7 @@ def table_file(
     listed: int = 0,
     figure_in_cell: tuple[int, int, int] | None = None,
     ragged: int | None = None,
+    shaded_row: tuple[int, int] | None = None,
 ):
     """A one-page tagged file of `Table` elements with ruled cells, for the stated-table path.
     Each table is `(left, top, widths, row_height, rows)` in page units from the top-left, where
@@ -75,7 +76,8 @@ def table_file(
     first table's first row that many more times (a hostile tree); `figure_in_cell` is
     `(table, row, column)` of a cell that also holds a drawing the tree states as a Figure; with
     `ragged` the tree of that table gives its last row one cell fewer than the page paints (the
-    last two cells' text in one element)."""
+    last two cells' text in one element). `shaded_row` is `(table, row)` of a row whose shading,
+    a filled rectangle with no text, is a `Span` the tree lists in the row beside its cells."""
     doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)
     page.insert_text((72, 60), "x")
@@ -84,12 +86,20 @@ def table_file(
     elements = [("P", None)]  # (type, children) by MCID; table cells are filled in below
     cells_of: list[list[list[list[int]]]] = []  # table -> row -> cell -> the MCIDs it holds
     figure_mcid = None
+    shading: dict[tuple[int, int], int] = {}  # (table, row) -> the MCID of its shading
     for t, (left, top, widths, height, rows) in enumerate(tables):
         cells_of.append([])
         for r, row in enumerate(rows):
             cells_of[t].append([])
             y = top + r * height
             x = left
+            if shaded_row == (t, r):
+                shading[t, r] = len(elements)
+                elements.append(("Span", None))
+                stream.append(
+                    f"/Span <</MCID {shading[t, r]}>> BDC 0.9 g {left:.1f} {842 - y - height:.1f} "
+                    f"{sum(widths)} {height} re f 0 g EMC\n"
+                )
             for c, text in enumerate(row):
                 w = widths[c]
                 stream.append(
@@ -128,7 +138,7 @@ def table_file(
         for t, rows in enumerate(cells_of):
             table = doc.get_new_xref()
             row_refs = []
-            for row in rows:
+            for r, row in enumerate(rows):
                 tr = doc.get_new_xref()
                 cell_refs = []
                 for kids in row:
@@ -139,6 +149,9 @@ def table_file(
                     refs = " ".join(f"{number[m]} 0 R" for m in kids)
                     doc.update_object(cell, f"<< /S /{kind} /P {tr} 0 R /K [{refs}] >>")
                     cell_refs.append(f"{cell} 0 R")
+                if (t, r) in shading:
+                    owner[shading[t, r]] = tr
+                    cell_refs.append(f"{number[shading[t, r]]} 0 R")
                 doc.update_object(tr, f"<< /S /TR /P {table} 0 R /K [{' '.join(cell_refs)}] >>")
                 row_refs.append(f"{tr} 0 R")
             again = row_refs[:1] * listed if t == 0 else []

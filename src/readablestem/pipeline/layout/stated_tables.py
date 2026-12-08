@@ -79,7 +79,8 @@ class STable:
     cells: list[Cell] = field(default_factory=list)
     heads: list[bool] = field(default_factory=list)  # per stated row: in a THead
     row_here: list[bool] = field(default_factory=list)  # per stated row: the page paints it
-    loose: bool = False  # a cell with no row, or a child of a row that is no cell
+    loose: bool = False  # a cell with no row
+    stray: bool = False  # a character or a Figure in a child of a row that is no cell
     region: BBox | None = None  # the union of the boxes of every character the table owns
     spoiled: bool = False  # a character that the table and something else may have painted
     figures: list[BBox] = field(default_factory=list)  # one box for each Figure in the table
@@ -186,9 +187,11 @@ def _grid(st: STable, els: list[_El]) -> list[list[int]] | None:
     """The rows of the Table (its `TR`s in order, through `THead`, `TBody` and `TFoot`) as the
     elements of their cells, with the size of the grid set in `st`. None, with `st.status` set,
     where the table is over the caps (`caps`) or states a span (`span`: a cell whose `ColSpan`
-    or `RowSpan` is not 1 is not read). A row of one cell in a table of more columns is the whole
-    width of the table (`Cell.merged`); any other row shorter or longer than the table is refused
-    by `decide` (`ragged`)."""
+    or `RowSpan` is not 1 is not read). A child of a row that is no cell (a `Span` that holds the
+    row's rules and shading) states nothing of the grid and is left out; `read` marks the table
+    where such a child owns a character or a Figure (`STable.stray`), which `decide` refuses. A
+    row of one cell in a table of more columns is the whole width of the table (`Cell.merged`);
+    any other row shorter or longer than the table is refused by `decide` (`ragged`)."""
     rows: list[list[int]] = []
     stack = [(k, False) for k in reversed(els[0].kids)]
     cells = 0
@@ -209,7 +212,6 @@ def _grid(st: STable, els: list[_El]) -> list[list[int]] | None:
                 return None
             rows.append([index, *members])
             st.heads.append(head)
-            st.loose = st.loose or any(els[k].std not in CELLS for k in els[index].kids)
         elif std in CELLS:
             st.loose = True  # a cell no row holds
         # a Caption, or anything else the file puts in a Table, is no part of the grid
@@ -282,6 +284,7 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
     index_of = {n: i for i, n in enumerate(n for n in range(count) if top[n] == n)}
     tables = [STable(chars, i) for i in range(len(index_of))]
     cell_of: dict[int, tuple[int, int]] = {}  # the node of a cell -> (its table, its cell)
+    stray_nodes: set[int] = set()  # the nodes of the children of a row that are no cell
     for node, i in index_of.items():
         st = tables[i]
         els = _walk(tree, nodes, nodes.elements[node], node)
@@ -294,6 +297,11 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
         tree.spend(len(els))
         for r, row in enumerate(rows):
             st.row_here.append(els[row[0]].node >= 0)
+            stray_nodes.update(
+                els[k].node
+                for k in els[row[0]].kids
+                if els[k].std not in CELLS and els[k].node >= 0
+            )
             merged = len(row) == 2 and st.cols > 1
             for c, k in enumerate(row[1:]):
                 st.cells.append(Cell(r, c, els[k].std == "TH", merged=merged))
@@ -315,8 +323,10 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
     # the cell, and the Figure, a node is in (a parent is made before its children)
     cell_at: list[tuple[int, int] | None] = [None] * count
     figure_at = [-1] * count
+    strayed = [False] * count  # in a child of a row that is no cell
     for node in range(count):
         above = nodes.parents[node]
+        strayed[node] = node in stray_nodes or (above >= 0 and strayed[above])
         cell_at[node] = cell_of.get(node) or (cell_at[above] if above >= 0 else None)
         figure_at[node] = (
             node if kinds[node] == "Figure" else (figure_at[above] if above >= 0 else -1)
@@ -337,6 +347,7 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
         chars.boxes.append(boxes[ordinal])
         chars.table.append(t)
         if t >= 0:
+            tables[t].stray = tables[t].stray or strayed[owner]
             owned_by.setdefault(t, []).append(boxes[ordinal])
             at = cell_at[owner]
             if at is not None and at[0] == t:
@@ -361,6 +372,8 @@ def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
                 r = pymupdf.Rect(drawings[ix]["rect"]) * rm
                 rects.append((r.x0, r.y0, r.x1, r.y1))
             f = figure_at[owner]
+            if strayed[f]:
+                tables[index_of[top[f]]].stray = True
             figure_boxes[f] = (
                 _union([figure_boxes[f], *rects]) if f in figure_boxes else _union(rects)
             )
@@ -404,7 +417,8 @@ def _layout_like(st: STable, cells: list[Cell], height: float) -> str | None:
 
 def decide(st: STable, width: float, height: float) -> Decision:
     """Whether the page paints the stated table as a table of data. A statement the page does
-    not bear out is refused with the check that failed: structure (a cell with no row), spoiled
+    not bear out is refused with the check that failed: structure (a cell with no row, or a
+    character or a Figure in a child of a row that is no cell), spoiled
     (a character the table and something else may have painted), no_chars, ragged (a row whose
     cells are not the table's columns), the lattice (`bands`, `cell_outside_slot`), too_wide, and
     foreign (a character the tree gives to anything else inside the grid's box, where the cells'
@@ -423,7 +437,7 @@ def decide(st: STable, width: float, height: float) -> Decision:
     per_row: dict[int, int] = {}
     for c in cells:
         per_row[c.r] = per_row.get(c.r, 0) + 1
-    if st.loose:
+    if st.loose or st.stray:
         return Decision(REFUSE, "structure")
     if st.spoiled:
         return Decision(REFUSE, "spoiled")

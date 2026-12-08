@@ -3890,18 +3890,20 @@ its own elements for the headings, the `Figure` elements for the figures), used 
 **Tables the file states** (`layout/stated_tables.py`, `layout/stated_claim.py`, on by default,
 `layout/tables.STATED_TABLES`). Where the page's tree has `Table` elements, `_claim_tables` asks
 them first (no stated table on the page, or a file without `MarkInfo/Marked`, and the page goes the
-detector's way as before). A stated table is checked against the page: every cell has a row, no
-character of the cells' boxes belongs to another element, every row has the table's columns, the
-cells' characters fall in distinct column and row bands, no cell is prose (250 characters) or
-a fifth of the page tall, none holds a list or table. A table that passes gets a lattice from the
+detector's way as before). A stated table is checked against the page: every cell has a row (a
+child of a row that is no cell, such as the `Span` some producers use for a row's shading and
+rules, is left out of the grid where it owns no character and no `Figure`, and the table is
+refused where it owns one), no character of the cells' boxes belongs to another element, every
+row has the table's columns, the cells' characters fall in distinct column and row bands, no cell
+is prose (250 characters) or a fifth of the page tall, none holds a list or table. A table that passes gets a lattice from the
 painted bands, grown along its own rules and fills to the painted extent (never past a foreign
 character or another table, and stopped at its own border rule), interior edges snapped to drawn
 rules (a ruled cell's four sides count), empty spacer rows dropped, the words by `tables.fill`,
 and the header rows the file states (`THead`, or a row of `TH`; else the detector's evidence for
 the same table). A table that fails goes to the detector alone on its own region
 (`stated grid refused: scoped detector`); the page's detector boxes that overlap an accepted
-table are dropped, the rest search what is left of the page. Spans are refused, a layout table is
-left to today's path, and one page work budget (shared with the tree reader) bounds all of it.
+table are dropped, the rest search what is left of the page. A stated `ColSpan` or `RowSpan` is
+refused, a layout table is left to today's path, and one page work budget (shared with the tree reader) bounds all of it.
 
 Lists and table header cells are not read from the tags (WS14.11, measured 2026-11-18): the
 only tagged files in the measured sets are generated test files (21 of 332 PDFs; no real
