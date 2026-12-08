@@ -112,7 +112,16 @@ from readablestem.web import combine as combine_rules
 from readablestem.web import retry as retry_rules
 from readablestem.web.carry_snapshot import Earlier
 from readablestem.web.database import as_utc, rowcount, utc_today
-from readablestem.web.db import Blob, Job, JobStatus, ReviewEdit, User, session_scope, utcnow
+from readablestem.web.db import (
+    Blob,
+    Job,
+    JobStatus,
+    ReviewEdit,
+    User,
+    session_scope,
+    upload_of,
+    utcnow,
+)
 from readablestem.web.fair_queue import claim_order_by
 from readablestem.web.isolated_convert import ConversionFailed, convert_isolated, self_check
 from readablestem.web.logsafe import log_event, log_exception
@@ -1043,9 +1052,7 @@ class Worker:
                 ).where(Job.id == claim.job_id)
             ).one_or_none()
             pool = access.spend_pool(access.tier_of(session, job.user_id)) if job else None
-            pdf = session.scalar(
-                select(Blob.content).where(Blob.job_id == claim.job_id, Blob.kind == "upload")
-            )
+            pdf = upload_of(session, claim.job_id)
         if job is None:  # deleted between claim and start
             log_event(logger, "job_result_discarded", job_id=claim.job_id)
             return DISCARDED
@@ -1367,10 +1374,7 @@ class Worker:
         return carry_snapshot.read(session, source, own=own) or snapshot
 
     def _upload_of(self, session: Session, job_id: str) -> bytes | None:
-        found = session.scalar(
-            select(Blob.content).where(Blob.job_id == job_id, Blob.kind == "upload")
-        )
-        return bytes(found) if found is not None else None
+        return upload_of(session, job_id)
 
     def _unchanged(self, session: Session, job: Job, earlier: Earlier) -> carry_edits.Unchanged:
         """Does a page, or a region of it, look the same in the earlier file and in the new

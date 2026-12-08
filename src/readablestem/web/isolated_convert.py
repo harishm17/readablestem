@@ -68,6 +68,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from pydantic import BaseModel, SecretStr
 
 from readablestem.config import ConfigError, Settings
+from readablestem.core import structure_move
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.childenv import child_env
 from readablestem.core.types import (
@@ -83,6 +84,7 @@ from readablestem.core.types import (
 )
 from readablestem.web import conversion_child as protocol
 from readablestem.web.logsafe import log_event
+from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 
 if TYPE_CHECKING:
     from readablestem.models.base import VisionClient
@@ -360,6 +362,7 @@ class _Conversion:
         fault_at: str,
     ) -> None:
         self.pdf = pdf_bytes
+        self.moved = isinstance(pdf_bytes, structure_move.Moved)  # the server vouches for it
         self.settings = settings
         self.client = client
         self.pages = pages
@@ -399,7 +402,10 @@ class _Conversion:
     def start(self) -> None:
         from readablestem.models.verifier import verifier_of
 
-        memory = self.settings.conversion_memory_mb * 1024 * 1024 + 2 * len(self.pdf)
+        # bytes that are not vouched for are moved by the child (`core.structure_move`): it has
+        # the room the upload's move child has for them (`pdf_probe.move_limit`)
+        per_byte = 2 if self.moved else MOVE_MEMORY_PER_BYTE
+        memory = self.settings.conversion_memory_mb * 1024 * 1024 + per_byte * len(self.pdf)
         cpu = 0 if self.limit_s is None else max(1, math.ceil(self.limit_s * CPU_FACTOR))
         mine, theirs = socket.socketpair()
         try:
@@ -435,6 +441,7 @@ class _Conversion:
             "verifier": verifier_of(self.client) is not None,
             "fault": self.fault,
             "fault_at": self.fault_at,
+            "moved": self.moved,
         }
         threading.Thread(
             target=self._send_init, args=(init,), name="conversion-init", daemon=True

@@ -366,9 +366,10 @@ def inspect_upload(
     """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
     (`core.structure_move`: its structure tree moved to a private key, so no page of it is ever
     run with a tree to walk). Two children, each in its own time: `move` does the checks that
-    load no page and writes the moved bytes; the probe then runs the page checks on them, so a
-    file that would take MuPDF long to run never reaches a page run with its tree. The time
-    given is shared between them, two thirds to the move. The moved bytes are at most
+    load no page and writes the moved bytes; the probe then runs the page checks on them (told
+    they are moved: the file is moved once), so a file that would take MuPDF long to run never
+    reaches a page run with its tree. The time given is shared between them, two thirds to the
+    move. The moved bytes are at most
     `structure_move.moved_cap(len(data), max_bytes)` (`max_bytes` is the most a stored file may
     be): over it the upload is "too_large", and the child's output is not read past it. Raises
     `UploadRejected`."""
@@ -383,18 +384,15 @@ def inspect_upload(
         timeout_s=left,
         allow_image_pages=allow_image_pages,
         count_image_pages=count_image_pages,
+        moved=True,
     )
     return pages, found, moved
 
 
-def _run_child(
-    args: list[str], data: bytes, timeout_s: float, *, max_out: int | None = None
-) -> bytes:
+def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = False) -> bytes:
     """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("unreadable")` where
-    it does not finish in time or cannot start. With `max_out` the output is read as it comes
-    and the child is stopped at that many bytes: `UploadRejected("too_large")`."""
-    if max_out is not None:
-        return _run_child_capped(args, data, timeout_s, max_out)
+    it does not finish in time or cannot start. The child is told the bytes are moved where
+    `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
     try:
         completed = subprocess.run(
             [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
@@ -402,7 +400,7 @@ def _run_child(
             capture_output=True,  # MuPDF's own messages are discarded, never logged
             timeout=timeout_s,
             check=False,
-            env=child_env(),  # no keys or secrets for the process that reads the PDF
+            env=child_env(moved=moved or isinstance(data, structure_move.Moved)),  # no secrets
         )
     except (subprocess.TimeoutExpired, OSError):
         raise UploadRejected("unreadable") from None
@@ -412,8 +410,12 @@ def _run_child(
 MOVE_ANSWER_ROOM = 4096  # the line the `move` child answers with, before the moved bytes
 
 
-def _run_child_capped(args: list[str], data: bytes, timeout_s: float, max_out: int) -> bytes:
-    """`_run_child` that reads at most `max_out` bytes of the child's output."""
+def _run_move_child(
+    args: list[str], data: bytes, timeout_s: float, max_bytes: int
+) -> tuple[bytes, bytes]:
+    """`(answer line, moved bytes)` from the `move` child, which is stopped where its output is
+    over `max_bytes` (and a line for its answer): `UploadRejected("too_large")`. The bytes are
+    read as they come, so nothing over the cap is held here."""
     try:
         child = subprocess.Popen(
             [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
@@ -443,12 +445,13 @@ def _run_child_capped(args: list[str], data: bytes, timeout_s: float, max_out: i
 
     feeder = threading.Thread(target=feed, daemon=True)
     feeder.start()
-    out = bytearray()
+    body = bytearray()
     try:
         assert child.stdout is not None
+        line = child.stdout.readline(MOVE_ANSWER_ROOM)
         while chunk := child.stdout.read(1 << 16):
-            out += chunk
-            if len(out) > max_out:
+            body += chunk
+            if len(body) > max_bytes:
                 raise UploadRejected("too_large")
         child.wait()
     finally:
@@ -458,7 +461,7 @@ def _run_child_capped(args: list[str], data: bytes, timeout_s: float, max_out: i
         feeder.join()
     if fired.is_set():
         raise UploadRejected("unreadable")
-    return bytes(out)
+    return line, bytes(body)
 
 
 def _answer(line: bytes) -> dict:
@@ -492,9 +495,7 @@ def _move(
         raise UploadRejected("not_pdf")
     cap = structure_move.moved_cap(len(data), max_bytes)
     args = ["move", str(max_pages)] + ([str(max_bytes)] if max_bytes is not None else [])
-    first, _, moved = _run_child(args, data, timeout_s, max_out=cap + MOVE_ANSWER_ROOM).partition(
-        b"\n"
-    )
+    first, moved = _run_move_child(args, data, timeout_s, cap)
     answer = _answer(first)
     if not looks_like_pdf(moved):
         raise UploadRejected("unreadable")
@@ -508,8 +509,10 @@ def _probe(
     timeout_s: float,
     allow_image_pages: bool,
     count_image_pages: bool,
+    moved: bool = False,
 ) -> tuple[int, ImagePageCount]:
-    """The probe child's answer, `(pages, image_pages)`. Raises `UploadRejected`."""
+    """The probe child's answer, `(pages, image_pages)`. `moved`: `data` is what the `move` child
+    just gave, and the probe does not move it again. Raises `UploadRejected`."""
     if not data:
         raise UploadRejected("empty")
     if not looks_like_pdf(data):
@@ -521,6 +524,7 @@ def _probe(
         ],
         data,
         timeout_s,
+        moved=moved,
     )
     lines = out.decode("utf-8", "replace").strip().splitlines()
     answer = _answer(lines[-1].encode() if lines else b"")
@@ -570,7 +574,7 @@ def extract_part_isolated(
             capture_output=True,
             timeout=timeout_s,
             check=False,
-            env=child_env(),
+            env=child_env(moved=isinstance(data, structure_move.Moved)),
         )
     except (subprocess.TimeoutExpired, OSError):
         raise ExtractFailed from None
@@ -593,7 +597,7 @@ def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
             capture_output=True,
             timeout=timeout_s,
             check=False,
-            env=child_env(),
+            env=child_env(moved=isinstance(data, structure_move.Moved)),
         )
         if completed.returncode != 0:
             return []

@@ -530,6 +530,10 @@ def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, set
                 link.send({"op": "observe", "call": call.model_dump(mode="json")})
 
         kwargs["call_observer"] = observe
+    from readablestem.core import structure_move
+
+    if init.get("moved"):  # the parent vouches for the bytes: `for_pages` takes them as they are
+        structure_move.trust(init["pdf"])
     return convert_pdf(
         init["pdf"],
         settings=settings,

@@ -56,3 +56,45 @@ def walled_file(page_stream, cell=None, listed=100_000, form=None, form_key="/St
 
 def alternating(n):
     return "".join(f"/Figure <</MCID {i % 2}>> BDC 72 600 5 5 re f EMC\n" for i in range(n))
+
+
+def no_pages_until_loaded(*, copies: bool = True) -> bytes:
+    """A file whose cross-reference stream gives a catalog with no tree and a page tree of no
+    pages, while one object stream's row points at a page object: a fresh open finds no page, and
+    loading every object (the upload's object check) makes MuPDF repair the file from the copies
+    written after the table, a catalog with a structure tree and a one-page tree. Without
+    `copies` there is nothing to repair into: a file with no pages."""
+    content = b"/P <</MCID 0>> BDC BT /F1 12 Tf 20 100 Td (neutral) Tj ET EMC"
+    inner, header = b"<< /Junk 1 >>", b"7 0 "
+    packed = b"<< /Type /ObjStm /N 1 /First %d /Length %d >>\nstream\n" % (
+        len(header),
+        len(header + inner),
+    )
+    objects = {
+        1: b"<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> >>",
+        2: b"<< /Type /Pages /Kids [] /Count 0 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 6 0 R >> >> /StructParents 0 >>",
+        4: b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+        5: b"<< /Type /StructTreeRoot /K [10 0 R] /ParentTree 11 0 R >>",
+        6: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        8: packed + header + inner + b"\nendstream",
+        10: b"<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+        11: b"<< /Nums [0 [10 0 R]] >>",
+    }
+    out, where = b"%PDF-1.7\n", {}
+    for number, body in objects.items():
+        where[number] = len(out)
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    start = len(out)
+    rows = {0: (0, 0, 65535), 7: (2, 8, 0), 8: (1, where[3], 0), 9: (0, 0, 0), 12: (1, start, 0)}
+    table = b"".join(
+        bytes([kind]) + a.to_bytes(4, "big") + b.to_bytes(2, "big")
+        for kind, a, b in (rows.get(n) or (1, where.get(n, 0), 0) for n in range(13))
+    )
+    out += b"12 0 obj\n<< /Type /XRef /Size 13 /W [1 4 2] /Root 1 0 R /Length %d >>\n" % len(table)
+    out += b"stream\n" + table + b"\nendstream\nendobj\nstartxref\n%d\n%%%%EOF\n" % start
+    if copies:  # the catalog and page tree MuPDF finds when it repairs
+        out += b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>\nendobj\n"
+        out += b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+    return out

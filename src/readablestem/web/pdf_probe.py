@@ -830,6 +830,13 @@ def _rect(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def _out_of_memory(exc: BaseException) -> bool:
+    """Whether `exc` is the address-space cap ending an allocation (`MemoryError`, or MuPDF's
+    own report of one). Only the kind is read: the text of a MuPDF error quotes the PDF."""
+    text = str(exc).lower()
+    return isinstance(exc, MemoryError) or "alloc" in text or "out of memory" in text
+
+
 def _move_main(args: list[str]) -> int:
     """The `move` mode: the checks that load no page, then the moved bytes (module text). The
     arguments are the page limit and, after it, the most bytes a stored file may be (the
@@ -844,15 +851,16 @@ def _move_main(args: list[str]) -> int:
         pages = check_file(data, max_pages=int(args[0]))
         moved = structure_move.move(data, limit=int(args[1]) if len(args) > 1 else None)
         answer: dict[str, object] = {"ok": True, "pages": pages}
-    except (structure_move.MovedTooLarge, MemoryError):  # more than the file's size allows
+    except structure_move.MovedTooLarge:
         answer, moved = {"ok": False, "code": "too_large"}, b""
     except (ProbeRejected, structure_move.NotMoved) as exc:
         refused = exc if isinstance(exc, ProbeRejected) else _refusal(exc)
         answer, moved = {"ok": False, "code": refused.code}, b""
         if refused.pages is not None:
             answer["pages"] = refused.pages
-    except Exception:  # anything MuPDF raises
-        answer, moved = {"ok": False, "code": "unreadable"}, b""
+    except Exception as exc:  # anything MuPDF raises; one that ran out of memory: too much
+        code = "too_large" if _out_of_memory(exc) else "unreadable"
+        answer, moved = {"ok": False, "code": code}, b""
     sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n" + moved)
     return 0
 
@@ -877,10 +885,24 @@ def _render_main(args: list[str], data: bytes) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def _read_pdf(cap: bool) -> bytes:
+    """The PDF on stdin. Where the parent says the server vouches it is moved, `for_pages` takes
+    it as it is; every other bytes are moved by this child, so with `cap` (this process is the
+    child) it has the move child's address space (`move_limit`), the probe's where it does not
+    move."""
+    data = sys.stdin.buffer.read()
+    told = structure_move.told_moved()
+    if told:
+        structure_move.trust(data)
+    if cap:
+        limit_memory(MEMORY_LIMIT_BYTES if told else move_limit(len(data)))
+    return data
+
+
+def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args and args[0] == "extract":
-        data = sys.stdin.buffer.read()
+        data = _read_pdf(cap)
         try:
             part = extract(data, [int(p) for p in args[1].split(",")], shrink=args[2] == "1")
         except Exception:  # ProbeRejected, bad arguments, anything MuPDF raises
@@ -890,7 +912,7 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] == "move":
         return _move_main(args[1:])
     if args and args[0] in {"render", "sizes", "text", "outline"}:
-        data = sys.stdin.buffer.read()
+        data = _read_pdf(cap)
         try:
             if args[0] == "render":
                 return _render_main(args[1:], data)
@@ -909,7 +931,7 @@ def main(argv: list[str] | None = None) -> int:
     max_pages = int(args[0]) if args else 1
     images = "image_pages" in args[1:]  # accept them; and count them
     counted = images or "count" in args[1:]  # count them only
-    data = sys.stdin.buffer.read()
+    data = _read_pdf(cap)
     try:
         pages, image_pages = inspect(
             data, max_pages=max_pages, allow_image_pages=images, count=counted
@@ -933,8 +955,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # here, not in main(): never cap a process that imports this module; the `move` child caps
-    # itself once it knows how large the file is (`move_limit`)
-    if sys.argv[1:2] != ["move"]:
-        limit_memory()
-    raise SystemExit(main())
+    # here, not in main(): never cap a process that imports this module. The `move` child caps
+    # itself once it knows how large the file is (`move_limit`), and so does every child that has
+    # to move what it is given (`_read_pdf`)
+    raise SystemExit(main(cap=True))

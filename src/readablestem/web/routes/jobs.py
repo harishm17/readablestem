@@ -1236,7 +1236,9 @@ def _place_files(
             if remaining < 1.0:
                 raise UploadRejected("unreadable")
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
-            uploaded_size = len(data)  # what was sent: the moved bytes are larger (object streams)
+            # what was sent: the size the person's limit is judged by (the moved bytes that are
+            # stored are about as large, and at most `structure_move.moved_cap`)
+            uploaded_size = len(data)
             if uploaded_size > s.upload_limit_bytes:  # the PDF made from a Word file can be big
                 raise UploadRejected("too_large")
             # The PDF is moved first (`core.structure_move`: its structure tree to a private key,
@@ -1327,6 +1329,7 @@ def _place_files(
                 revises=revises,
                 now=utcnow(),
                 office=census.to_json() if census else None,
+                moved=True,  # `data` is what `inspect_upload` gave: the move's bytes
             )
         except TooManyJobs as exc:
             placed.append(

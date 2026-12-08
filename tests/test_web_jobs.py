@@ -27,7 +27,7 @@ from fixtures.web.support import (
 from readablestem.core import structure_move
 from readablestem.pipeline import source_facts, tagged
 from readablestem.web.database import as_utc, utc_today
-from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope
+from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope, upload_of
 from readablestem.web.routes.jobs import content_disposition, download_filename
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.uploads import (
@@ -82,6 +82,14 @@ def test_upload_queues_a_job_with_the_pdf_and_24_hour_retention(web):
             pymupdf.open(stream=blob.content)[1].get_text()
             == pymupdf.open(stream=pdf)[1].get_text()
         )
+        # The server keeps the digest of the bytes the move wrote with the job: a child is told to
+        # skip the move only for stored bytes that still have it (never for bytes that say so).
+        assert blob.moved_sha256 == structure_move.digest(blob.content)
+        assert isinstance(upload_of(session, job.id), structure_move.Moved)
+        blob.moved_sha256 = "0" * 64  # not what was stored: moved again, by whoever opens it
+        session.flush()
+        assert not isinstance(upload_of(session, job.id), structure_move.Moved)
+        session.rollback()
     # A tagged file is stored with its structure tree moved off the catalog (MuPDF never runs a
     # page of a file that has one), and its conversion is handed those bytes: the tree is still
     # read.
@@ -96,7 +104,7 @@ def test_upload_queues_a_job_with_the_pdf_and_24_hour_retention(web):
     web.run_worker()  # the first upload
     assert web.run_worker() == job.id
     read = web.converter.calls[-1]["pdf"]  # what the conversion is handed
-    assert read == blob.content
+    assert read == blob.content and isinstance(read, structure_move.Moved)
     assert tagged.read(read, [0]).alt_count == 2
     assert source_facts.structure_notices(read) == []
 

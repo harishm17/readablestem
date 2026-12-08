@@ -21,7 +21,7 @@ from readablestem.pipeline import figure_step, page_links, source_facts, tagged,
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
-from tagged_support import alternating, runnable_page, walled_file
+from tagged_support import alternating, no_pages_until_loaded, runnable_page, walled_file
 from test_layout_analyze import font_page
 from test_steps_support import figure_element, make_settings, use_fallback_router
 
@@ -519,48 +519,6 @@ def _lazily_repaired(data: bytes, *, marker: bool = False) -> bytes:
     return broken + b"\n%d 0 obj\n%s\nendobj\n" % (catalog, original.encode())
 
 
-def _no_pages_until_loaded(*, copies: bool = True) -> bytes:
-    """A file whose cross-reference stream gives a catalog with no tree and a page tree of no
-    pages, while one object stream's row points at a page object: a fresh open finds no page, and
-    loading every object (the upload's object check) makes MuPDF repair the file from the copies
-    written after the table, a catalog with a structure tree and a one-page tree. Without
-    `copies` there is nothing to repair into: a file with no pages."""
-    content = b"/P <</MCID 0>> BDC BT /F1 12 Tf 20 100 Td (neutral) Tj ET EMC"
-    inner, header = b"<< /Junk 1 >>", b"7 0 "
-    packed = b"<< /Type /ObjStm /N 1 /First %d /Length %d >>\nstream\n" % (
-        len(header),
-        len(header + inner),
-    )
-    objects = {
-        1: b"<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> >>",
-        2: b"<< /Type /Pages /Kids [] /Count 0 >>",
-        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R "
-        b"/Resources << /Font << /F1 6 0 R >> >> /StructParents 0 >>",
-        4: b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
-        5: b"<< /Type /StructTreeRoot /K [10 0 R] /ParentTree 11 0 R >>",
-        6: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        8: packed + header + inner + b"\nendstream",
-        10: b"<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
-        11: b"<< /Nums [0 [10 0 R]] >>",
-    }
-    out, where = b"%PDF-1.7\n", {}
-    for number, body in objects.items():
-        where[number] = len(out)
-        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
-    start = len(out)
-    rows = {0: (0, 0, 65535), 7: (2, 8, 0), 8: (1, where[3], 0), 9: (0, 0, 0), 12: (1, start, 0)}
-    table = b"".join(
-        bytes([kind]) + a.to_bytes(4, "big") + b.to_bytes(2, "big")
-        for kind, a, b in (rows.get(n) or (1, where.get(n, 0), 0) for n in range(13))
-    )
-    out += b"12 0 obj\n<< /Type /XRef /Size 13 /W [1 4 2] /Root 1 0 R /Length %d >>\n" % len(table)
-    out += b"stream\n" + table + b"\nendstream\nendobj\nstartxref\n%d\n%%%%EOF\n" % start
-    if copies:  # the catalog and page tree MuPDF finds when it repairs
-        out += b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>\nendobj\n"
-        out += b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-    return out
-
-
 def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     book = _book(8, weight=60_000)
     part = pdf_probe.extract(book, [4, 5])
@@ -948,7 +906,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     # no page and no tree, the object check repairs it into a one-page file with a tree) is
     # moved from that view: its bytes are never handed back as they came, so no page of it runs
     # with the tree. A file with no page after the full load gives no bytes at all.
-    shaped = _no_pages_until_loaded()
+    shaped = no_pages_until_loaded()
     fresh = pymupdf.open(stream=shaped)
     assert (fresh.page_count, structure_move.has_tree(fresh)) == (0, False)  # the shape is built
     moved = structure_move.for_pages(shaped)
@@ -958,7 +916,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
     assert (plain.page_count, structure_move.has_tree(plain)) == (1, False)
     assert plain.xref_get_key(plain.pdf_catalog(), structure_move.PRIVATE_KEY)[0] == "xref"
-    empty = _no_pages_until_loaded(copies=False)
+    empty = no_pages_until_loaded(copies=False)
     with pytest.raises(structure_move.NoPages):
         structure_move.for_pages(empty)
     assert all(made is not empty for _, made in structure_move._KEPT)  # and none is kept
@@ -968,14 +926,27 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     written = pymupdf.Document.tobytes
 
     def no_packing(doc, *args, **kwargs):
-        if kwargs.get("use_objstms"):
+        if kwargs.get(
+            "use_objstms"
+        ):  # a failed packed write leaves the document it edited as it is
+            doc.xref_set_key(doc.pdf_catalog(), "Pages", "null")
             raise RuntimeError("cannot find object in xref")
         return written(doc, *args, **kwargs)
 
     monkeypatch.setattr(pymupdf.Document, "tobytes", no_packing)
-    unpacked = structure_move.move(_book(3))
-    assert not structure_move.has_tree(pymupdf.open(stream=unpacked))
+    unpacked = structure_move.move(_book(3))  # written again from the original bytes
+    plain = pymupdf.open(stream=unpacked)
+    assert not structure_move.has_tree(plain) and plain.page_count == 3
     assert tagged.read(unpacked, [0]).headings
+    # A write that loses a page is not taken for the file moved.
+    book = _book(3)
+    monkeypatch.setattr(
+        pymupdf.Document,
+        "tobytes",
+        lambda doc, *args, **kwargs: doc.delete_page(2) or written(doc, *args, **kwargs),
+    )
+    with pytest.raises(structure_move.NotMoved):
+        structure_move.move(book)
     monkeypatch.undo()
 
     # The ParentTree is read once for the document, each entry charged: 400,001 entries of a

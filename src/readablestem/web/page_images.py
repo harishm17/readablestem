@@ -40,6 +40,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Generator, Iterable
 from contextlib import AbstractContextManager, contextmanager
 
+from readablestem.core import structure_move
 from readablestem.core.childenv import child_env
 from readablestem.web.pdf_probe import PNG_MAGIC
 
@@ -203,7 +204,9 @@ def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
             capture_output=True,
             timeout=timeout_s,
             check=False,
-            env=child_env(),  # no keys or secrets for the process that reads the PDF
+            # no keys or secrets for the process that reads the PDF; told where the server
+            # vouches the PDF is moved (`core.structure_move.Moved`), so it is not moved again
+            env=child_env(moved=isinstance(data, structure_move.Moved)),
         )
     except (subprocess.TimeoutExpired, OSError):
         raise RenderFailed() from None

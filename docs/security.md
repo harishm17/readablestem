@@ -700,21 +700,30 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   the private key `RSStructTreeRoot`, the file is written (object streams and deflate, every
   object number kept, the `/ID` set before the write, so the same bytes for the same file), at
   most 4 times the upload's size (1 MB at least) and no more than the upload limit, over which
-  the upload is refused as too large (the child's output is read no further than that), and the
-  bytes are reopened to
-  check that the catalog has no `/StructTreeRoot` and that MuPDF did not repair them. Where the
-  check fails the file is read as untagged. No key a file carries is trusted: `for_pages` passes
-  bytes through only where `move` made them in this process, and moves every other bytes, so a file
-  that says it was moved, or that MuPDF repairs lazily and so reads its tree back from a later
-  copy of the catalog, is moved like any other. Moving bytes moved before keeps the tree under the
-  private key.
+  the upload is refused as too large (the child's output is read no further than that, and a
+  child that runs out of memory says the same), and the bytes are reopened to check that the
+  catalog has no `/StructTreeRoot`, that MuPDF did not repair them and that every page is still
+  there with its contents entry. A file MuPDF cannot write with object streams is written again
+  from its original bytes without them. Where the check fails the file is read as untagged. It is
+  decided on the file as MuPDF has it after loading every object (the object check that triggers
+  a repair runs before the pages are counted), and it never gives back the bytes it was given: a
+  file with a password or with no page is refused, not passed on. No key a file carries is
+  trusted: `for_pages` passes bytes through only where `move` made them in this process or the
+  server vouches for them, and moves every other bytes, so a file that says it was moved, or that
+  MuPDF repairs lazily and so reads its tree back from a later copy of the catalog, is moved like
+  any other. Moving bytes moved before keeps the tree under the private key.
 - The upload runs it in a child (`pdf_probe move`, with the checks that load no page) and stores the
   moved bytes, so the stored file, a part cut from it (`tagged_cut`, `pdf_probe.extract`, which
   carry the private key across `Document.select`), a review image, a conversion child and an
-  evaluation all run moved bytes. A file stored before the change, a file the CLI reads and a PDF
-  figure of a LaTeX project are moved at the start of the conversion (`access.runnable`), and
-  every child that opens a PDF moves the bytes it is given (`for_pages`), so it needs no word of
-  the parent's.
+  evaluation all run moved bytes. The page checks of the upload's probe run on the move child's
+  bytes (the file is moved once). The server keeps the digest of the stored moved bytes with the
+  job (`blobs.moved_sha256`); where it opens them for a child (`db.upload_of`) and they still
+  have it, the child is told (an environment variable the parent sets, never anything in the
+  bytes) and reads them as they are. A child given any other bytes (a file stored before the
+  record existed, a part, the CLI, a PDF figure of a LaTeX project, or stored bytes whose digest is
+  not the record's) moves them itself, at the start of its work (`access.runnable`,
+  `for_pages`), with the address space the upload's move child has (the probe's 768 MiB and 8
+  times the file), and a child given vouched bytes has the probe's.
 - The reader of the structure tree is ours (`pipeline/layout/stated.py`): it reads the tree from
   the private key with object reads only, and every loop over what the file controls (an element's
   `/K`, a chain of `/P` links, the `ParentTree`'s nodes and entries, resources, operators) counts

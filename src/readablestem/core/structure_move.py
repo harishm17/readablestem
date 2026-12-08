@@ -24,25 +24,33 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
 - No marker in a file is trusted. A file can carry any key, and MuPDF repairs a damaged one on
   the first page it runs by reading the last catalog again, so a file that says it was moved
-  could put its tree back. `for_pages` passes bytes through only where `move` made them in this
-  process (the identity of the bytes object, kept for the last few); every other bytes, stored
-  or uploaded or read from disk, whatever keys it carries, are moved, and moving bytes that were
-  moved already keeps the tree where it is (the private key stays, and is replaced only where
-  the file has a `/StructTreeRoot` again). `REPAIRED_KEY` keeps the one fact the first write
-  loses: that MuPDF had to repair the file (`pipeline.source_facts.repair_notices` says so). A
-  file can carry it too, and then says only that it was repaired: a notice, nothing MuPDF runs.
+  could put its tree back. Trust comes from the server, never from the bytes. `for_pages` passes
+  bytes through only where `move` made them in this process (the identity of the bytes object,
+  kept for the last few) or where the server vouches for them: an upload's moved bytes are
+  stored with their digest (`web.db.Blob.moved_sha256`), and `vouch` makes `Moved` of the stored
+  bytes only where the digest is the record's. A child process is told so by its parent
+  (`childenv.MOVED_ENV`, set for a `Moved`) and `trust`s the bytes it reads from stdin. Every other
+  bytes, stored before the record existed or uploaded or read from disk, whatever keys they
+  carry, are moved, and moving bytes that were moved already keeps the tree where it is (the
+  private key stays, and is replaced only where the file has a `/StructTreeRoot` again).
+  `REPAIRED_KEY` keeps the one fact the first write loses: that MuPDF had to repair the file
+  (`pipeline.source_facts.repair_notices` says so). A file can carry it too, and then says only
+  that it was repaired: a notice, nothing MuPDF runs.
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
+import os
 import re
 from collections.abc import Callable
 
 import pymupdf
 
 from readablestem.core import content_budget
+from readablestem.core.childenv import MOVED_ENV
 
 log = logging.getLogger(__name__)
 
@@ -124,13 +132,17 @@ def _open(data: bytes) -> pymupdf.Document:
 _ID = re.compile(r"\[\s*<([0-9A-Fa-f]{32})>\s*<[0-9A-Fa-f]*>\s*\]")
 
 
-def _write(doc: pymupdf.Document, ident: str, cap: int) -> bytes:
-    """The bytes of `doc` (at most `cap`), with the trailer's `/ID` set before the write. Its
-    first half is the file's own (where it has one of the usual 16 bytes), its second `ident`, a
-    digest of the bytes the move began with. MuPDF makes the second half new at each write unless
-    `WRITE` tells it not to, and a patch of the written bytes cannot find an ID that sits in a
-    cross-reference stream. Written packed (`WRITE`), and where MuPDF cannot write the file so,
-    without object streams (`UNPACKED`)."""
+class _CannotWrite(NotMoved):
+    """MuPDF cannot write the file the way `options` say (packed: an object the table has no
+    place for): the move starts again, from the original bytes, with the next way."""
+
+
+def _write(doc: pymupdf.Document, ident: str, cap: int, options: dict) -> bytes:
+    """The bytes of `doc` (at most `cap`), written as `options` say, with the trailer's `/ID` set
+    before the write. Its first half is the file's own (where it has one of the usual 16 bytes),
+    its second `ident`, a digest of the bytes the move began with. MuPDF makes the second half
+    new at each write unless `WRITE` tells it not to, and a patch of the written bytes cannot
+    find an ID that sits in a cross-reference stream."""
     try:
         first = ident
         kind, value = doc.xref_get_key(-1, "ID")
@@ -138,12 +150,9 @@ def _write(doc: pymupdf.Document, ident: str, cap: int) -> bytes:
         if found:
             first = found.group(1).upper()
         doc.xref_set_key(-1, "ID", f"[<{first}> <{ident}>]")
-        try:
-            out = bytes(doc.tobytes(**WRITE))
-        except Exception:  # an object the table has no place for: the same, in no object stream
-            out = bytes(doc.tobytes(**UNPACKED))
+        out = bytes(doc.tobytes(**options))
     except Exception as exc:
-        raise NotMoved from exc
+        raise _CannotWrite from exc
     if len(out) > cap:
         raise MovedTooLarge
     return out
@@ -175,10 +184,22 @@ def move(data: bytes, *, limit: int | None = None) -> bytes:
     objects inflate past the budget (writing the file would expand them: `check_objects` runs
     first, as the upload does before it calls this). Never the bytes it was given: a file's
     pages and tree are decided on what MuPDF has after it has loaded every object and made any
-    repair, which a file can arrange to differ from what a fresh open shows. Deterministic: the
-    same bytes give the same bytes."""
+    repair, which a file can arrange to differ from what a fresh open shows. Written packed
+    (`WRITE`) and, where MuPDF cannot write the file so, again from the original bytes without
+    object streams (`UNPACKED`). Deterministic: the same bytes give the same bytes."""
     ident = hashlib.sha256(data).hexdigest()[:32].upper()
     cap = moved_cap(len(data), limit)
+    try:
+        return _move(data, ident, cap, WRITE)
+    except _CannotWrite:  # an object the table has no place for: a fresh open, no object streams
+        try:
+            return _move(data, ident, cap, UNPACKED)
+        except _CannotWrite:
+            raise NotMoved from None
+
+
+def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
+    """One attempt of `move`, from the original bytes, writing as `options` say."""
     doc = _open(data)
     try:
         if doc.needs_pass:  # no page of it runs without the password
@@ -198,12 +219,13 @@ def move(data: bytes, *, limit: int | None = None) -> bytes:
         if _page_count(doc) == 0:  # no page to run (and MuPDF writes none)
             raise NoPages(before)
         _edit(doc, keep_tree=True, repaired=before)
-        moved = _write(doc, ident, cap)
-        if _repaired(doc) == before and _clean(moved):
+        shape = _shape(doc)
+        moved = _write(doc, ident, cap, options)
+        if _repaired(doc) == before and _clean(moved, shape):
             return _made(moved)
         doc.close()
         doc = _open(data)
-        first = _write(doc, ident, cap)  # loads every object: any repair is made here
+        first = _write(doc, ident, cap, options)  # loads every object: any repair is made here
         repaired = _repaired(doc)
     finally:
         doc.close()
@@ -211,10 +233,11 @@ def move(data: bytes, *, limit: int | None = None) -> bytes:
         doc = _open(first)
         try:
             _edit(doc, keep_tree=keep_tree, repaired=repaired)
-            moved = _write(doc, ident, cap)
+            shape = _shape(doc)
+            moved = _write(doc, ident, cap, options)
         finally:
             doc.close()
-        if _clean(moved):
+        if _clean(moved, shape):
             return _made(moved)
         log.warning("structure_move: the tree could not be moved: it is dropped")
     raise NotMoved
@@ -227,11 +250,25 @@ def _page_count(doc: pymupdf.Document) -> int:
         return -1  # damaged: `_repaired` and the write say what is left of it
 
 
-def _clean(moved: bytes) -> bool:
-    """Whether `moved` opens without a repair and has no `/StructTreeRoot` in its catalog."""
+def _shape(doc: pymupdf.Document) -> list[tuple[int, str]] | None:
+    """What a page is made of, from the page objects alone (nothing is run): each page's object
+    number and its `/Contents` entry. The writes keep every object number, so a written file
+    has the same."""
+    try:
+        return [
+            (xref := doc.page_xref(number), doc.xref_get_key(xref, "Contents")[1])
+            for number in range(doc.page_count)
+        ]
+    except Exception:
+        return None
+
+
+def _clean(moved: bytes, shape: list[tuple[int, str]] | None) -> bool:
+    """Whether `moved` opens without a repair, has no `/StructTreeRoot` in its catalog and keeps
+    the pages it was written from, each with its contents (`shape`)."""
     check = _open(moved)
     try:
-        return not has_tree(check) and not check.is_repaired
+        return not has_tree(check) and not check.is_repaired and _shape(check) == shape
     finally:
         check.close()
 
@@ -254,19 +291,53 @@ def repaired(doc: pymupdf.Document) -> bool:
 
 _KEPT: list[tuple[bytes, bytes]] = []  # the last few (bytes, bytes MuPDF may run)
 
+# A parent that gives a child bytes it vouches for (`Moved`) sets `childenv.MOVED_ENV`, and the
+# child `trust`s the bytes it reads from stdin: said by the parent, never by anything in the bytes.
+
+
+class Moved(bytes):
+    """Bytes the server vouches `move` wrote: made by `vouch` and nowhere else. A bytes object
+    from a file, an upload, a stored row without its record or a child's output is never one."""
+
+
+def digest(moved: bytes) -> str:
+    """What the server records of the bytes `move` wrote for an upload."""
+    return hashlib.sha256(moved).hexdigest()
+
+
+def vouch(stored: bytes, recorded: str | None) -> bytes:
+    """`stored` as `Moved` where `recorded` (what was kept of the bytes `move` wrote, with the
+    job) is their digest; else `stored` as it is, and a pass over it moves it."""
+    if recorded and hmac.compare_digest(digest(stored), recorded):
+        return Moved(stored)
+    return stored
+
+
+def trust(data: bytes) -> None:
+    """In a child that was told (`told_moved`) its stdin bytes are moved: `for_pages` passes
+    this very bytes object through."""
+    _KEPT.append((data, data))
+    del _KEPT[:-8]
+
+
+def told_moved() -> bool:
+    """Whether the parent of this process vouched for the bytes it is given."""
+    return os.environ.get(MOVED_ENV) == "1"
+
 
 def _made(moved: bytes) -> bytes:
     """`moved`, noted as written by `move` in this process (the one thing `for_pages` trusts)."""
-    _KEPT.append((moved, moved))
-    del _KEPT[:-8]
+    trust(moved)
     return moved
 
 
 def for_pages(data: bytes) -> bytes:
     """`data` where MuPDF may run its pages: itself where `move` wrote it in this process (the
-    same bytes object), else `move(data)`, whatever the bytes say of themselves. The last few
-    answers are kept by the identity of the bytes, so a file that must be moved is moved once
-    however many passes ask. Raises `NotMoved`."""
+    same bytes object) or the server vouches for it (`Moved`), else `move(data)`, whatever the
+    bytes say of themselves. The last few answers are kept by the identity of the bytes, so a
+    file that must be moved is moved once however many passes ask. Raises `NotMoved`."""
+    if isinstance(data, Moved):
+        return data
     for held, made in _KEPT:
         if held is data:
             return made

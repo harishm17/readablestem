@@ -6,10 +6,12 @@ the service stops taking uploads while it holds too much (`web/storage.py`).
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import timedelta
 from html import unescape
 
+import pymupdf
 import pytest
 from sqlalchemy import select
 
@@ -24,8 +26,11 @@ MB = 1024 * 1024
 
 
 def padded(megabytes: float, pages: int = 1) -> bytes:
-    """A PDF with trailing bytes, so it weighs what a test needs."""
-    return make_pdf(pages) + b"\n%" + b"x" * int(megabytes * MB)
+    """A PDF carrying an attachment of random bytes, so it still weighs what a test needs after
+    the upload's move rewrote it (trailing bytes and compressible filler do not survive that)."""
+    doc = pymupdf.open(stream=make_pdf(pages), filetype="pdf")
+    doc.embfile_add("pad", os.urandom(int(megabytes * MB)))
+    return doc.tobytes()
 
 
 def flat(html: str) -> str:
