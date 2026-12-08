@@ -74,7 +74,12 @@ LISTED = 40  # unknown glyphs and gaps listed per file, at most
 # production), since the paths behind them drop and hold glyphs too: `switches()`.
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
-LIGATURE_EXTRA = 2  # letters a ligature's code can stand for beyond itself ("ffi" is three)
+# The control codes that TeX fonts give a ligature (OT1 0x0B-0x0F, Cork/T1 0x1B-0x1F), by the
+# number of letters the glyph stands for: ff, fi, fl, then ffi, ffl.
+LIGATURE_LETTERS = {
+    **dict(zip(range(0x0B, 0x10), (2, 2, 2, 3, 3), strict=True)),
+    **dict(zip(range(0x1B, 0x20), (2, 2, 2, 3, 3), strict=True)),
+}
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
 BULLETS = frozenset(
     "\u2022\u25e6\u25aa\u25ab\u2023\u2043\u2219\u25cf\u25cb\u25a0\u25a1\u25b8\u25ba"
@@ -190,11 +195,39 @@ def _switches() -> dict[str, Any]:
     )
 
 
-def _unresolved(char: str) -> bool:
-    """A character a plain text layer holds for a glyph it could not name: the replacement
-    character, a control code (a ligature's code), a private-use code, or the accent a letter is
-    drawn with (a modifier symbol or letter, which layout joins to its base letter)."""
-    return char == "\ufffd" or unicodedata.category(char) in ("Cc", "Co", "Sk", "Lm")
+def _first_in_reading_order(glyphs: list[tuple[str, tuple[float, ...]]]) -> str:
+    """The character of the glyph a reader meets first: the leftmost on the top line of
+    `glyphs` (character and box each; the line is the glyphs whose box the top glyph's centre
+    falls in), wherever the content stream drew them. A list item's marker is that glyph."""
+    boxed = [(char, box) for char, box in glyphs if len(box) == 4]
+    if not boxed:
+        return ""
+    top = min(boxed, key=lambda g: g[1][1] + g[1][3])
+    middle = (top[1][1] + top[1][3]) / 2
+    line = [g for g in boxed if g[1][1] <= middle <= g[1][3]]
+    return min(line, key=lambda g: g[1][0])[0]
+
+
+def _slack(char: str) -> tuple[int, int]:
+    """How far the ids' count for a font can sit above and below a plain count of its characters
+    (`_glyphs_of`) because of this character, as (up, down): zero for a character that is read
+    as it stands.
+
+    A control code that is a ligature's (`LIGATURE_LETTERS`) is one plain character and the
+    letters it stands for in the ids, so the ids may be higher by the letters beyond the first
+    (ff, fi, fl: 1; ffi, ffl: 2). Any other control code (T1 0x17 draws nothing) and the accent
+    a letter is drawn with (a modifier symbol or letter, which layout joins to its base letter)
+    are a plain character with no glyph of its own in the ids: the ids may be lower by one.
+    The replacement character U+FFFD is a plain character that layout reads as a blank (the
+    ids lose it: measured on one paper, 12 of them, each a glyph fewer), so it too may lower the
+    ids by one. A private-use code (a bracket piece) is read one for one: no allowance, and none
+    was needed on the checked set."""
+    if unicodedata.category(char) == "Cc":
+        letters = LIGATURE_LETTERS.get(ord(char))
+        return (letters - 1, 0) if letters else (0, 1)
+    if char == "\ufffd" or unicodedata.category(char) in ("Sk", "Lm"):
+        return 0, 1
+    return 0, 0
 
 
 def _glyphs_of(
@@ -208,12 +241,13 @@ def _glyphs_of(
 
       drawing font      its glyphs are strokes (`glyph_strokes.is_drawing_font`), not in the ids;
       unresolved codes  a font whose plain characters include codes with no letter of their own
-                        (`_unresolved`: a ligature's code, the accent of a composed letter, a
-                        private-use bracket piece) that layout reads as the letters or the
-                        composed character they stand for: the difference is excused up to what
-                        the font's codes can explain, no further (a ligature's code stands for
-                        at most three letters, "ffi": two more than the code; an accent or a
-                        bracket piece for one more);
+                        that layout reads as the letters they stand for, or drops (`_slack`):
+                        the ids may be above the plain count by a ligature code's letters
+                        beyond the first (ff, fi, fl: 1; ffi, ffl: 2), and below it by one for
+                        an accent (joined to its letter), a replacement character or a
+                        code that draws nothing; a difference the other way, or a private-use
+                        piece that differs at all, fails. Control codes count in the plain
+                        count even where Python calls them whitespace;
       object marks      U+FFFC, a picture's place, has no ink and is no glyph.
     """
     import pymupdf
@@ -234,7 +268,8 @@ def _glyphs_of(
                         ids_fonts[span["font"]] += 1
     plain = 0
     plain_fonts: Counter[str] = Counter()
-    unresolved: Counter[str] = Counter()  # per font, the letters its codes can explain
+    up: Counter[str] = Counter()  # per font, how far above the plain count its codes allow
+    down: Counter[str] = Counter()  # and how far below
     for block in page.get_text(
         "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
     )["blocks"]:
@@ -243,11 +278,12 @@ def _glyphs_of(
         for line in block["lines"]:
             for span in line["spans"]:
                 for ch in span["chars"]:
-                    if _unresolved(ch["c"]):  # (some control codes are "whitespace" to Python)
-                        unresolved[span["font"]] += (
-                            LIGATURE_EXTRA if unicodedata.category(ch["c"]) == "Cc" else 1
-                        )
-                    if ch["c"].isspace():
+                    more, fewer = _slack(ch["c"])
+                    up[span["font"]] += more
+                    down[span["font"]] += fewer
+                    # a control code is a character even where Python calls it whitespace
+                    # (OT1 0x0B-0x0D, Cork 0x1B-0x1F): the ids count the glyph it names
+                    if ch["c"].isspace() and unicodedata.category(ch["c"]) != "Cc":
                         continue
                     plain += 1
                     if ch["c"] != "\ufffc" and not is_drawing_font(span["font"]):
@@ -255,7 +291,7 @@ def _glyphs_of(
     unexplained = [
         font
         for font in sorted({*ids_fonts, *plain_fonts})
-        if abs(ids_fonts[font] - plain_fonts[font]) > unresolved[font]
+        if not -down[font] <= ids_fonts[font] - plain_fonts[font] <= up[font]
     ]
     return found, plain, unexplained
 
@@ -363,16 +399,16 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
     for element in result.elements:
         if element.page not in found:
             continue
-        held = "".join(
-            found.get(page, {}).get(gid, ("", ()))[0]
+        glyphs = [
+            found.get(page, {}).get(gid, ("", ()))
             for page, first, stop in element.owned_glyphs
             for gid in range(first, stop)
-        )
+        ]
+        held = "".join(char for char, _ in glyphs)
         have = _letters(held)  # as one string: a letter and its accent are one in NFKC
         said = _said(element)
         caption = getattr(element, "caption_marked", None) or element.caption
         written = f"{element.text or ''} {caption or ''}"
-        spelled = _spelled(held)
         lead = _spelled(element.list_marker)[:1]
         held_not_said, said_not_held = _by_design(
             kinds[element.id],
@@ -380,7 +416,7 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
             said - have,
             element.list_marker,
             written,
-            marker_held=bool(lead) and spelled.startswith(lead),
+            marker_held=bool(lead) and _spelled(_first_in_reading_order(glyphs)).startswith(lead),
         )
         if held_not_said or said_not_held:
             gaps.append(
