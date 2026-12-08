@@ -113,6 +113,15 @@ def has_tree(doc: pymupdf.Document) -> bool:
     return bool(mupdf.pdf_dict_get(_catalog(doc), mupdf.PDF_ENUM_NAME_StructTreeRoot).m_internal)
 
 
+def marked(doc: pymupdf.Document) -> bool:
+    """Whether the catalog says the file is tagged (`/MarkInfo /Marked true`). Never raises."""
+    try:
+        kind, value = doc.xref_get_key(doc.pdf_catalog(), "MarkInfo/Marked")
+    except Exception:
+        return False
+    return str(kind) == "bool" and str(value).strip() == "true"
+
+
 def private_root(doc: pymupdf.Document) -> pymupdf.mupdf.PdfObj:
     """The structure tree's root as `move` left it, or a null object."""
     return mupdf.pdf_dict_gets(_catalog(doc), PRIVATE_KEY)

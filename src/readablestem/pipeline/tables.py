@@ -2597,11 +2597,13 @@ def fill(
     words: Sequence[_Word],
     *,
     header_rows: int = 0,
+    stated_headers: bool = False,
     clean: Callable[[str], str] = lambda s: " ".join(s.split()),
 ) -> TableGrid | None:
     """The grid with the PDF's own words in its cells, or None when `slots` do not make a
     usable grid. Each word goes to the cell its box overlaps most (the nearest cell when
-    it overlaps none); a cell's words are read line by line, left to right."""
+    it overlaps none); a cell's words are read line by line, left to right. `stated_headers`:
+    the file states the header rows, so what a header cell holds does not question them."""
     placed = _place(slots, words)
     if placed is None:
         return None
@@ -2624,7 +2626,7 @@ def fill(
             )
         )
     grid = TableGrid(rows=rows, cols=cols, cells=cells)
-    return _with_headers(grid, header_rows)
+    return _with_headers(grid, header_rows, stated=stated_headers)
 
 
 def _place(
@@ -2781,13 +2783,15 @@ def _rounded(box: BBox) -> BBox:
     return (round(box[0], 2), round(box[1], 2), round(box[2], 2), round(box[3], 2))
 
 
-def _with_headers(grid: TableGrid, header_rows: int) -> TableGrid:
+def _with_headers(grid: TableGrid, header_rows: int, *, stated: bool = False) -> TableGrid:
     """Mark the top `header_rows` rows as column headers, fewer if a cell would span from
-    them into the body; none for a one-row grid. Empty cells there stay data cells."""
+    them into the body; none for a one-row grid. Empty cells there stay data cells. Rows
+    that look like a label and its value ("Mass | 2 kg") are not headers, unless the file
+    states them (`stated`)."""
     count = max(0, min(header_rows, grid.rows - 1))
     while count and any(c.row < count < c.row + c.row_span for c in grid.cells):
         count -= 1
-    if any(c.row < count and _QUANTITY.match(c.text) for c in grid.cells):
+    if not stated and any(c.row < count and _QUANTITY.match(c.text) for c in grid.cells):
         count = 0  # "Mass | 2 kg": a label and its value, not a header row
     cells = [
         c.model_copy(update={"header": "col" if c.row < count and not c.is_empty else None})
@@ -2881,11 +2885,16 @@ def find(
     clean: Callable[[str], str] = lambda s: " ".join(s.split()),
     budget: DetectorBudget | None = None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> list[PageTable]:
     """The data tables of a page that passed layout's probe, in top-to-bottom order.
 
     `lines` and `paths` are what layout extracted from the page (display coordinates);
-    `clean` is layout's text cleaning, applied to every cell and caption. Never raises:
+    `clean` is layout's text cleaning, applied to every cell and caption. `detected` and
+    `extra` are for a search of one part of the page (`layout.stated_claim`): the detector's
+    boxes for that part, in place of the detector's own search, and boxes to try besides.
+    Never raises:
     a page whose tables cannot be worked out is read as if it had none (one content-free
     warning), so a job is never lost to table detection. `detector` is what layout's probe
     of the detector's own reading said of this page (`DetectorSource`): MuPDF does not
@@ -2893,7 +2902,14 @@ def find(
     """
     try:
         tables, _ = find_with_judgements(
-            page, lines, paths, clean=clean, budget=budget, detector=detector
+            page,
+            lines,
+            paths,
+            clean=clean,
+            budget=budget,
+            detector=detector,
+            detected=detected,
+            extra=extra,
         )
     except Exception as exc:
         log.warning("table detection failed on a page: %s", type(exc).__name__)
@@ -2909,6 +2925,8 @@ def find_with_judgements(
     clean: Callable[[str], str] = lambda s: " ".join(s.split()),
     budget: DetectorBudget | None = None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> tuple[list[PageTable], list[tuple[Proposal, Judgement]]]:
     """`find`, plus every proposal with its judgement (for the evaluation)."""
     turn = _page_turn(lines)
@@ -2922,8 +2940,19 @@ def find_with_judgements(
             clean=clean,
             budget=budget,
             detector="none" if detector == "none" else "page",
+            detected=detected,
+            extra=extra,
         )
-    return _find_in(page, lines, paths, clean=clean, budget=budget, detector=detector)
+    return _find_in(
+        page,
+        lines,
+        paths,
+        clean=clean,
+        budget=budget,
+        detector=detector,
+        detected=detected,
+        extra=extra,
+    )
 
 
 def _find_in(
@@ -2934,9 +2963,12 @@ def _find_in(
     clean: Callable[[str], str],
     budget: DetectorBudget | None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> tuple[list[PageTable], list[tuple[Proposal, Judgement]]]:
     view = _PageView.of(page, lines, paths)
-    proposals = [*_detected(page, budget, detector), *own_proposals(view)]
+    found_here = _detected(page, budget, detector) if detected is None else detected
+    proposals = [*found_here, *own_proposals(view), *extra]
     if not proposals:
         return [], []
     judged = [(p, judge(p, view)) for p in proposals]
@@ -3309,12 +3341,16 @@ def _find_turned(
     clean: Callable[[str], str],
     budget: DetectorBudget | None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> tuple[list[PageTable], list[tuple[Proposal, Judgement]]]:
     """`_find_in` on the page turned upright: the lines and paths are turned to match (the
     indices stay, so the lines a table claims are the same ones), the detector and the
     structure model are run on a copy of the page given the extra /Rotate, and what comes
     back is turned again into the page's own frame. The grid says how far the picture of
-    the table has to be turned to read it (`TableGrid.turned`)."""
+    the table has to be turned to read it (`TableGrid.turned`). A search of one part of the page
+    (`detected`, `extra`) stays in it: the detector's boxes on the turned copy count where they
+    overlap a box it was given, and the boxes to try besides are turned with the page."""
     rect = page.rect
     forward, back = _turner(turn, rect.width, rect.height)
     turned_lines = [
@@ -3349,8 +3385,22 @@ def _find_turned(
             copy.close()
             raise
     try:
+        found_here = None
+        if detected is not None:
+            found_here = [
+                p
+                for p in _detected(sideways, budget, detector)
+                if any(_overlaps(_map_box(p.bbox, back), q.bbox) for q in detected)
+            ]
         found, judged = _find_in(
-            sideways, turned_lines, turned_paths, clean=clean, budget=budget, detector=detector
+            sideways,
+            turned_lines,
+            turned_paths,
+            clean=clean,
+            budget=budget,
+            detector=detector,
+            detected=found_here,
+            extra=[Proposal(_map_box(p.bbox, forward), [], p.header_rows, p.source) for p in extra],
         )
     finally:
         with _pdf_lock():

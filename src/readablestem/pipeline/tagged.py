@@ -127,9 +127,8 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
             log.warning("tagged: the PDF could not be opened: %s", type(exc).__name__)
             return TaggedPdf(unread=sorted(wanted))
         try:
-            kind, value = _key_of(doc, doc.pdf_catalog(), "MarkInfo/Marked")
             kind_root, _ = _key_of(doc, doc.pdf_catalog(), structure_move.PRIVATE_KEY)
-            if not (kind == "bool" and value.strip() == "true") or kind_root == "null":
+            if not structure_move.marked(doc) or kind_root == "null":
                 return TaggedPdf()
             tagged = TaggedPdf()
             figures: list[tuple[int, TaggedFigure]] = []
