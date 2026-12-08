@@ -728,6 +728,10 @@ def runnable(pdf_bytes: bytes) -> bytes:
         return structure_move.for_pages(pdf_bytes)
     except content_budget.ContentTooLarge as exc:
         raise LayoutError("content_too_large", str(exc)) from None
+    except structure_move.MovedTooLarge:
+        raise LayoutError(
+            "content_too_large", "the file holds far more than its size says"
+        ) from None
     except structure_move.NotMoved as exc:
         raise LayoutError("unreadable", "the file could not be opened as a PDF") from exc
 

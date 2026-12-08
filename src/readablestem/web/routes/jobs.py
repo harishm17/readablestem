@@ -1249,6 +1249,7 @@ def _place_files(
                 timeout_s=limit_s,
                 allow_image_pages=bool(s.feature_image_pages and image_pages),
                 count_image_pages=s.feature_image_pages,
+                max_bytes=s.upload_limit_bytes,
             )
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have

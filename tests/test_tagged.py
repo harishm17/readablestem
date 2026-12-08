@@ -911,7 +911,10 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     doc.xref_set_key(page.xref, "StructParents", "999999")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    moved = structure_move.move(doc.tobytes(deflate=True, use_objstms=1, garbage=1))
+    packed = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+    moved = structure_move.move(packed)
+    assert len(moved) < 2 * len(packed)  # object streams stay object streams: no growth
+    assert structure_move.move(packed) == moved  # and the same file gives the same bytes
     start = time.monotonic()
     found = tagged.read(moved, [0])
     stated.read_page(runnable_page(moved))

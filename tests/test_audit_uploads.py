@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 import zlib
 
+import pymupdf
 import pytest
 from sqlalchemy import func, select
 
@@ -331,6 +332,22 @@ def test_a_decompression_bomb_costs_a_child_process_for_a_bounded_time():
         inspect_pdf_isolated(bomb, max_pages=5, timeout_s=1.5)
     assert rejected.value.code == "content_too_large"
     assert time.monotonic() - started < 15
+
+
+def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large():
+    """The moved bytes are what is stored: over the size cap (the upload's size and limit) the
+    upload is refused with the usual too-large answer, before they are held."""
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 100), "x")
+    root = doc.get_new_xref()
+    doc.update_object(root, "<< /Type /StructTreeRoot /K [] >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    packed = doc.tobytes(garbage=4, deflate=True, use_objstms=1)
+    pages, _, moved = uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
+    assert pages == 1 and moved
+    with pytest.raises(UploadRejected) as rejected:
+        uploads.inspect_upload(packed, max_pages=5, max_bytes=len(packed))
+    assert rejected.value.code == "too_large"
 
 
 def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):

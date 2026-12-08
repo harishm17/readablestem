@@ -697,8 +697,11 @@ which key MuPDF walks with in each kind of stream) was never complete. The bound
 happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`.**
 
 - `structure_move.move` turns PDF bytes into bytes MuPDF may run: the catalog's tree is moved to
-  the private key `RSStructTreeRoot`, the file is written (object streams written out, every
-  object number and stream kept, the same bytes for the same file), and the bytes are reopened to
+  the private key `RSStructTreeRoot`, the file is written (object streams and deflate, every
+  object number kept, the `/ID` set before the write, so the same bytes for the same file), at
+  most 4 times the upload's size (1 MB at least) and no more than the upload limit, over which
+  the upload is refused as too large (the child's output is read no further than that), and the
+  bytes are reopened to
   check that the catalog has no `/StructTreeRoot` and that MuPDF did not repair them. Where the
   check fails the file is read as untagged. No key a file carries is trusted: `for_pages` passes
   bytes through only where `move` made them in this process, and moves every other bytes, so a file

@@ -14,8 +14,10 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
   again from the trailer and drops what was edited in memory, so it would put the tree back),
   the file is written first, then edited and written again. Where the check still fails the file
   is read as untagged (the tree dropped, no `PRIVATE_KEY`), never with the tree. The writes keep
-  every object number and every stream as it was (`WRITE`), so what the file holds is the same;
-  object streams are written out as plain objects, so the bytes are larger than the file's.
+  every object number as it was and the same objects (`WRITE`: object streams, unfiltered
+  streams deflated, the `/ID` set and not made new), so what the file holds is the same, the bytes
+  are about the size of the file's, and the same file gives the same bytes. The bytes are at most
+  `moved_cap` of the file's size and the caller's limit: over it, `MovedTooLarge`.
 - Our own reader (`pipeline.layout.stated`) reads the tree from `PRIVATE_KEY`, with object reads
   only, bounded by its own counts. `Document.select` keeps only five catalog keys and drops the
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
@@ -45,15 +47,35 @@ log = logging.getLogger(__name__)
 
 PRIVATE_KEY = "RSStructTreeRoot"
 REPAIRED_KEY = "RSRepaired"
-# Every write: the same objects under the same numbers, streams as they are (no garbage collection,
-# no recompression, no object streams), so the same file gives the same bytes.
-WRITE = {"garbage": 0, "deflate": False, "use_objstms": 0}
+# Every write: the same objects under the same numbers (no garbage collection), written the way a
+# producer writes a PDF (object streams, unfiltered streams deflated), so a file does not grow by
+# what its own object streams saved. `no_new_id`: the `/ID` is set (`_write`), never made new by
+# MuPDF, so the same file gives the same bytes.
+WRITE = {"garbage": 0, "deflate": True, "use_objstms": 1, "no_new_id": True}
 
 mupdf = pymupdf.mupdf
 
 
 class NotMoved(Exception):
     """The bytes could not be made into a file MuPDF may run (it cannot be opened or written)."""
+
+
+class MovedTooLarge(NotMoved):
+    """The moved bytes are over `moved_cap`: the file holds more than a file of its size should."""
+
+
+# What a moved file may be: `MAX_GROWTH` times the bytes it came from, but at least `MIN_ROOM`
+# (a few kilobytes of file and its cross-reference table are some tens), and no more than the
+# upload limit the caller gives. Written with object streams and deflate a file does not grow:
+# real books come out smaller, a hostile file of many tiny objects is what grows.
+MAX_GROWTH = 4
+MIN_ROOM = 1_000_000
+
+
+def moved_cap(size: int, limit: int | None = None) -> int:
+    """The most bytes `move` may give for `size` bytes, given the caller's `limit`."""
+    cap = max(MAX_GROWTH * size, MIN_ROOM)
+    return cap if limit is None else min(cap, max(limit, size))
 
 
 def _catalog(doc: pymupdf.Document) -> pymupdf.mupdf.PdfObj:
@@ -82,24 +104,28 @@ def _open(data: bytes) -> pymupdf.Document:
     return doc
 
 
-_ID = re.compile(rb"(/ID\s*\[\s*<[0-9A-Fa-f]*>\s*<)([0-9A-Fa-f]*)(>\s*\])")
+_ID = re.compile(r"\[\s*<([0-9A-Fa-f]{32})>\s*<[0-9A-Fa-f]*>\s*\]")
 
 
-def _write(doc: pymupdf.Document) -> bytes:
-    """The bytes of `doc`, with the second half of the trailer's `/ID` (which MuPDF makes new at
-    each write) made from the bytes themselves, so the same file gives the same bytes."""
+def _write(doc: pymupdf.Document, ident: str, cap: int) -> bytes:
+    """The bytes of `doc` (at most `cap`), with the trailer's `/ID` set before the write. Its
+    first half is the file's own (where it has one of the usual 16 bytes), its second `ident`, a
+    digest of the bytes the move began with. MuPDF makes the second half new at each write unless
+    `WRITE` tells it not to, and a patch of the written bytes cannot find an ID that sits in a
+    cross-reference stream."""
     try:
+        first = ident
+        kind, value = doc.xref_get_key(-1, "ID")
+        found = _ID.fullmatch(value.strip()) if kind == "array" else None
+        if found:
+            first = found.group(1).upper()
+        doc.xref_set_key(-1, "ID", f"[<{first}> <{ident}>]")
         out = bytes(doc.tobytes(**WRITE))
     except Exception as exc:
         raise NotMoved from exc
-    tail = max(0, len(out) - 4096)
-    matches = list(_ID.finditer(out, tail))
-    if not matches:
-        return out
-    found = matches[-1]  # the trailer's
-    width = len(found.group(2))
-    digest = hashlib.sha256(out[: found.start(2)] + out[found.end(2) :]).hexdigest()
-    return out[: found.start(2)] + digest[:width].upper().encode() + out[found.end(2) :]
+    if len(out) > cap:
+        raise MovedTooLarge
+    return out
 
 
 def _edit(doc: pymupdf.Document, *, keep_tree: bool, repaired: bool) -> None:
@@ -120,11 +146,14 @@ def _edit(doc: pymupdf.Document, *, keep_tree: bool, repaired: bool) -> None:
         mupdf.pdf_dict_puts(catalog, REPAIRED_KEY, mupdf.PdfObj(mupdf.PDF_TRUE))
 
 
-def move(data: bytes) -> bytes:
+def move(data: bytes, *, limit: int | None = None) -> bytes:
     """`data` as bytes MuPDF may run (see the module text). Raises `NotMoved` where the file
-    cannot be opened or written, and `content_budget.ContentTooLarge` where its objects inflate
+    cannot be opened or written, `MovedTooLarge` where the bytes written are over `moved_cap`
+    (with the caller's `limit`), and `content_budget.ContentTooLarge` where its objects inflate
     past the budget (writing the file would expand them: `check_objects` runs first, as the
     upload does before it calls this). Deterministic: the same bytes give the same bytes."""
+    ident = hashlib.sha256(data).hexdigest()[:32].upper()
+    cap = moved_cap(len(data), limit)
     doc = _open(data)
     try:
         if doc.needs_pass:  # no page of it runs without the password: callers say "encrypted"
@@ -142,12 +171,12 @@ def move(data: bytes) -> bytes:
         # what was edited in memory) is written first, so the repair is made before the edit.
         before = _repaired(doc)
         _edit(doc, keep_tree=True, repaired=before)
-        moved = _write(doc)
+        moved = _write(doc, ident, cap)
         if _repaired(doc) == before and _clean(moved):
             return _made(moved)
         doc.close()
         doc = _open(data)
-        first = _write(doc)  # loads every object: any repair is made here, on this copy
+        first = _write(doc, ident, cap)  # loads every object: any repair is made here
         repaired = _repaired(doc)
     finally:
         doc.close()
@@ -155,7 +184,7 @@ def move(data: bytes) -> bytes:
         doc = _open(first)
         try:
             _edit(doc, keep_tree=keep_tree, repaired=repaired)
-            moved = _write(doc)
+            moved = _write(doc, ident, cap)
         finally:
             doc.close()
         if _clean(moved):

@@ -286,8 +286,8 @@ MOVE_MEMORY_PER_BYTE = 8  # moving writes the file three times and holds it as o
 
 def move_limit(size: int) -> int:
     """The address-space cap of the `move` child for an upload of `size` bytes: the probe's, and
-    what holding the file as objects and as the written copies takes (a file's object streams are
-    written out, so the moved bytes can be several times the upload)."""
+    what holding the file as objects and as the written copies takes (the moved bytes are at
+    most `structure_move.moved_cap` of the upload)."""
     return MEMORY_LIMIT_BYTES + MOVE_MEMORY_PER_BYTE * size
 
 
@@ -820,7 +820,9 @@ def _rect(value: str) -> tuple[float, float, float, float]:
 
 
 def _move_main(args: list[str]) -> int:
-    """The `move` mode: the checks that load no page, then the moved bytes (module text)."""
+    """The `move` mode: the checks that load no page, then the moved bytes (module text). The
+    arguments are the page limit and, after it, the most bytes a stored file may be (the
+    upload limit): moved bytes over `structure_move.moved_cap` are "too_large"."""
     data = sys.stdin.buffer.read()
     limit_memory(move_limit(len(data)))
     try:
@@ -829,8 +831,10 @@ def _move_main(args: list[str]) -> int:
         if not looks_like_pdf(data):
             raise ProbeRejected("not_pdf")
         pages = check_file(data, max_pages=int(args[0]))
-        moved = structure_move.move(data)
+        moved = structure_move.move(data, limit=int(args[1]) if len(args) > 1 else None)
         answer: dict[str, object] = {"ok": True, "pages": pages}
+    except structure_move.MovedTooLarge:
+        answer, moved = {"ok": False, "code": "too_large"}, b""
     except ProbeRejected as exc:
         answer, moved = {"ok": False, "code": exc.code}, b""
         if exc.pages is not None:
