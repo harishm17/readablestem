@@ -33,6 +33,7 @@ CONTAINERS = frozenset({"THead", "TBody", "TFoot"})
 CELLS = frozenset({"TH", "TD"})
 MAX_WALK = 20_000  # elements read under one Table: more is a hostile or broken tree
 MAX_WALK_DEPTH = 40
+MAX_GATE_RESOURCES = 5_000  # XObjects the gate looks at: more and the page is not gated
 BAND_TOL = 1.0  # points: two cells of different columns (rows) may overlap this much
 PAD = 2.0  # points a slot reaches past the characters it holds
 SLOT_TOL = 3.0  # points a cell's characters may reach out of its slot
@@ -255,8 +256,85 @@ def read(page: pymupdf.Page) -> list[STable] | None:
     return None
 
 
+def _keys_of(page: pymupdf.Page, tree: stated._Tree) -> set[int] | None:
+    """The `ParentTree` keys the page's sequences can be under: its own, those of the forms it
+    paints (through their own resources) and those of its pictures; None where the resources are
+    more than `MAX_GATE_RESOURCES` objects."""
+    pdf_page = mupdf.pdf_page_from_fz_page(page.this)
+    keys = {stated._struct_key(pdf_page.obj(), "StructParents")}
+    held: set[int] = set()  # the forms looked at
+    pending = [mupdf.pdf_page_resources(pdf_page)]
+    looked = 0
+    while pending:
+        xobjects = mupdf.pdf_dict_gets(pending.pop(), "XObject")
+        if not mupdf.pdf_is_dict(xobjects):
+            continue
+        for i in range(int(mupdf.pdf_dict_len(xobjects))):
+            looked += 1
+            if looked > MAX_GATE_RESOURCES:
+                return None
+            item = mupdf.pdf_dict_get_val(xobjects, i)
+            keys.add(stated._struct_key(item, "StructParent"))
+            keys.add(stated._struct_key(item, "StructParents"))
+            number = int(mupdf.pdf_to_num(item))
+            if number in held and number:
+                continue
+            held.add(number)
+            if mupdf.pdf_is_dict(mupdf.pdf_dict_gets(item, "Resources")):
+                pending.append(mupdf.pdf_dict_gets(item, "Resources"))
+    tree.spend(looked)
+    keys.discard(-1)
+    return keys
+
+
+def _may_hold_table(page: pymupdf.Page, tree: stated._Tree) -> bool:
+    """Whether the structure tree lets the page hold a stated `Table`, read from the `ParentTree`
+    alone, without running the page: some element a sequence of the page can name is a `Table` or
+    is under one. A superset of the pages `_read` finds a `Table` on (the sequences it runs are
+    under the keys `_keys_of` lists), so a page this refuses has none."""
+    keys = _keys_of(page, tree)
+    if keys is None:
+        return True
+    values = tree.parent_values()
+    verdict: dict[int, bool] = {}  # an element's object number -> a Table is it or above it
+    for key in keys:
+        value = values.get(key)
+        if value is None:
+            continue
+        if mupdf.pdf_is_array(value):
+            length = min(int(mupdf.pdf_array_len(value)), stated.MAX_ELEMENTS)
+            tree.spend(length)
+            elements = [mupdf.pdf_array_get(value, i) for i in range(length)]
+        else:
+            elements = [value]
+        for element in elements:
+            path: list[int] = []
+            found = False
+            for _ in range(stated.MAX_DEPTH):
+                if not mupdf.pdf_is_dict(element):
+                    break
+                number = int(mupdf.pdf_to_num(element))
+                if number and number in verdict:
+                    found = verdict[number]
+                    break
+                if number:
+                    path.append(number)
+                if tree.standard_type(element) == "Table":
+                    found = True
+                    break
+                element = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_P)
+            else:
+                found = True  # deeper than the reader looks: left to it
+            if found:
+                return True
+            verdict.update(dict.fromkeys(path, False))
+    return False
+
+
 def _read(page: pymupdf.Page, tree: stated._Tree) -> list[STable] | None:
     tree.begin_page()
+    if not _may_hold_table(page, tree):
+        return None
     page_type.turn_page(page)
     named = stated._run_marks(page, tree, emit=False)  # the sequences alone: no painting yet
     first = stated._Nodes(tree)
