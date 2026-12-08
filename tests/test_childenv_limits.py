@@ -6,7 +6,9 @@ from readablestem.web.isolated_convert import child_environment
 
 def test_child_env_caps_threads_and_arenas_for_every_capped_child(monkeypatch):
     monkeypatch.setenv("OMP_NUM_THREADS", "64")  # the parent's own value must not leak through
+    monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "0")  # no telemetry to Microsoft from the models
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-for-children")
     for env in (child_env(), child_environment()):
         assert env["OMP_NUM_THREADS"] == "1" and env["MALLOC_ARENA_MAX"] == "2"
+        assert env["ORT_DISABLE_TELEMETRY"] == "1"
         assert "ANTHROPIC_API_KEY" not in env

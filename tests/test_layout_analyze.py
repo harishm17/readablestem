@@ -160,6 +160,10 @@ def test_which_drawn_things_make_an_equation_box_a_drawings_label():
         ),
         "frame": (lambda p: p.draw_rect(square(270, 120, 325, 160), color=(0,) * 3), False),
         "underline": (lambda p: p.draw_line((278, 154), (330, 154), width=0.5), False),
+        "rule at its foot, ending short": (
+            lambda p: p.draw_line((200, 153), (272, 153), width=0.5),
+            False,
+        ),
         "margin bar": (lambda p: p.draw_line((278, 100), (278, 200), width=1), False),
     }
     for name, (ink, expected) in cases.items():
