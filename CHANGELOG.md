@@ -61,7 +61,7 @@
   the path (layout output of the 14 untagged census files, 144 pages: identical to before).
   This restores what the private `RSStructTreeRoot` hid from MuPDF's table hunt: f0045 p0
   (two tables merged) and f0233 p11 (a table cut short, 5 cell drawings lost).
-  Census, 56 tagged files pages 0–14 plus 3 files to page 39, 42 pages carrying a stated table,
+  Census, 55 tagged files pages 0–14 plus 3 files to page 39, 42 pages carrying a stated table,
   against the release before the tree moved: 0 pages worse (exact 95% interval 0 to 8.4%), 11
   better (13.9 to 42.0%: two tables no longer merged, a merged row split, a table found or a
   wrong span gone), 26 identical (45.6 to 76.4%), 5 changed in box or header only. Time on
