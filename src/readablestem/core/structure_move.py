@@ -18,8 +18,8 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
   allows them, unfiltered streams deflated, the `/ID` set and not made new), so what the file
   holds is the same (but for an object MuPDF cannot parse, in a file cut off or damaged, which
   is written as null, as MuPDF reads it), the bytes are about the size of the file's, and the same
-  file gives the same bytes. The bytes are at most `moved_cap` of the file's size and the caller's limit: over it,
-  `MovedTooLarge`.
+  file gives the same bytes. The bytes are at most `moved_cap` of the file's size and the
+  caller's limit: over it, `MovedTooLarge`.
 - Our own reader (`pipeline.layout.stated`) reads the tree from `PRIVATE_KEY`, with object reads
   only, bounded by its own counts. `Document.select` keeps only five catalog keys and drops the
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
