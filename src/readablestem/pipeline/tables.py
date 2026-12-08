@@ -1046,8 +1046,10 @@ class _PageView:
 def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[bool]:
     """`inside` (per character: its centre lies in a box) made to cut at word gaps. A word is
     a run of inked characters with no gap wider than `WORD_GAP` between them; it goes whole to
-    the side (in or out) that holds more of its width, in on a tie. A blank goes with the word
-    before it, or with the word after it when none is before."""
+    the side (in or out) that holds more of its width, in on a tie; a word of no width at all
+    goes with the word before it (the one after it when none is before). A blank goes with the
+    word before it, or with the word after it when none is before. Gaps are measured as a
+    distance, so a line set right to left is cut as one set left to right."""
     word: list[int | None] = []  # per character: its word, None for a blank
     n = -1
     for k, ch in enumerate(chars):
@@ -1055,7 +1057,9 @@ def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[boo
             word.append(None)
             continue
         prev = chars[k - 1] if k and word[k - 1] is not None else None
-        if prev is None or ch.x0 - prev.x1 > WORD_GAP * max(ch.size, prev.size, 1.0):
+        if prev is None or max(ch.x0 - prev.x1, prev.x0 - ch.x1) > WORD_GAP * max(
+            ch.size, prev.size, 1.0
+        ):
             n += 1
         word.append(n)
     held = [0.0] * (n + 1)
@@ -1064,16 +1068,23 @@ def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[boo
         if w is not None:
             whole[w] += chars[k].x1 - chars[k].x0
             held[w] += (chars[k].x1 - chars[k].x0) * inside[k]
+    sides: list[bool | None] = [
+        held[w] * 2 >= whole[w] if whole[w] > 0 else None for w in range(n + 1)
+    ]
+    for w in range(n + 1):  # a word of no width: the side of the word before it, else after
+        if sides[w] is None:
+            others = [*sides[:w][::-1], *sides[w + 1 :]]
+            sides[w] = next((side for side in others if side is not None), None)
     out = list(inside)
     for k, w in enumerate(word):
         if w is None:
             near = next((word[m] for m in range(k, -1, -1) if word[m] is not None), None)
             if near is None:
                 near = next((word[m] for m in range(k, len(word)) if word[m] is not None), None)
-            if near is not None:
-                out[k] = held[near] * 2 >= whole[near]
-        else:
-            out[k] = held[w] * 2 >= whole[w]
+            if near is not None and (side := sides[near]) is not None:
+                out[k] = side
+        elif (side := sides[w]) is not None:
+            out[k] = side
     return out
 
 
