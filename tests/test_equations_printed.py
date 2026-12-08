@@ -91,3 +91,10 @@ def test_a_pairing_miss_is_counted_apart_and_never_as_right():
     assert metrics["pairing_misses"] == 1
     assert metrics["matched_exact_printed"] == 0.5
     assert metrics["matched_exact_printed_without_pairing_misses"] == 1.0
+
+    # With no LaTeX key (the OpenStax sample is MathML only) nothing is printed and compared: no
+    # pair is scored wrong or counted as a pairing miss.
+    bare = [{k: v for k, v in g.items() if k != "latex"} for g in gold]
+    row = pe.document_page_item("physics/p", bare, elements, fixes, [], [])
+    assert all("exact_printed" not in p and "pairing_miss" not in p for p in row["pairs"])
+    assert "pairing_misses" not in pe.document_metrics([row])

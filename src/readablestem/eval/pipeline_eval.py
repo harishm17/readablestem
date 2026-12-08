@@ -1465,9 +1465,21 @@ def document_page_item(
             if read is not None
             else chem_score.missing_chem(gold[gi]["mathml"])
         )
-        printed = exact_printed(
-            proposal.latex if proposal is not None else None, gold[gi].get("latex")
-        )
+        # Only for gold that has LaTeX (the real-world sets do; the OpenStax sample is MathML only),
+        # as in the equations task: with no LaTeX key there is nothing to print and compare.
+        printed_fields = {}
+        if gold[gi].get("latex"):
+            printed = exact_printed(
+                proposal.latex if proposal is not None else None, gold[gi]["latex"]
+            )
+            printed_fields = {
+                "exact_printed": printed,
+                "pairing_miss": not printed
+                and (
+                    is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
+                    or _longer_span(gold_sigs[gi], read, (element.text or "")[:300])
+                ),
+            }
         matched.append(
             {
                 "gold_id": gold[gi]["id"],
@@ -1480,12 +1492,7 @@ def document_page_item(
                 # Beside it for one release (eval.equations_printed): the canonical-form score,
                 # and whether the pair is a pairing miss (the answer is what the file's own
                 # characters say and the gold is another region's), which is never right.
-                "exact_printed": printed,
-                "pairing_miss": not printed
-                and (
-                    is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
-                    or _longer_span(gold_sigs[gi], read, (element.text or "")[:300])
-                ),
+                **printed_fields,
                 "teds": result.teds,
                 "exact_stream_v2": stream.exact,
                 "stream_similarity": stream.similarity,
