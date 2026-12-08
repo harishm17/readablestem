@@ -284,9 +284,16 @@ class ReplaySite:
 
     def work(self, *, limit_s: float, env: dict[str, str] | None = None) -> Ran:
         """Runs the queued jobs to the end in a process of its own (`queue_runner.py`),
-        stopped with everything it started after `limit_s` seconds."""
+        stopped with everything it started after `limit_s` seconds. It only replays: it never
+        asks a model, even in a live refresh (a hostile file states the parts it leaves
+        unanswered), and the key is not written to its settings file."""
+        replay = {
+            "model_answers_offline": True,
+            "model_answers_live_usd": None,
+            "anthropic_api_key": "sk-ant-replay-sends-nothing",
+        }
         settings = self._folder / "settings.pickle"
-        settings.write_bytes(pickle.dumps(self.settings))
+        settings.write_bytes(pickle.dumps(Settings(**(self.settings.model_dump() | replay))))
         out = self._folder / "ran.json"
         out.unlink(missing_ok=True)
         log = self._folder / "ran.log"
@@ -333,8 +340,12 @@ class ReplaySite:
         the test when the upload is refused, or when the conversion needed an answer the
         recording does not hold, unless the file is listed in `OWED` with that many. A file
         this machine cannot replay is skipped only after its upload was taken, so every
-        corpus file present is shown to pass the upload's checks."""
+        corpus file present is shown to pass the upload's checks. A live refresh never
+        converts a file whose answers are kept out of the repository: it is not sent to a
+        model."""
         entry = corpus.load_manifest()[entry_id]
+        if MODE == "live" and not entry.may_commit:
+            pytest.skip(f"{entry_id} is {entry.license}: never sent to a model")
         before = len(self._clients)
         sent = upload(
             self.browser,

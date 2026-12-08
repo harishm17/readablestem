@@ -4,7 +4,9 @@ recording does not hold fails by name.
 That every corpus file converts from the recording is the eval gate's burden replay
 (`eval burden --against data/eval/burden-corpus.json --same` in CI): a file that no longer
 converts ends with an error there and differs from the record. So one file made for the corpus
-(its answers are in the repository) is converted here, through the real app.
+(its answers are in the repository) is converted here, through the real app. A refresh
+(`scripts/corpus_refresh.py`) converts every corpus file, the way `corpus.UPLOADS` says, since
+the recording it writes is what that replay reads.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from pathlib import Path
 import harness
 import pytest
 
+from readablestem.eval import corpus
 from readablestem.ops import step_report
 from readablestem.web import step_facts
 from readablestem.web.db import session_scope
@@ -52,6 +55,26 @@ def test_the_step_facts_account_for_the_job(converted: tuple[harness.ReplaySite,
     assert made.counted_calls == job.model_calls
     assert made.wall_s is not None
     assert made.stage_s == pytest.approx(made.wall_s, rel=0.05)
+
+
+@pytest.mark.skipif(not harness.LOG, reason="run by a refresh; CI's burden replay checks them")
+@pytest.mark.parametrize(
+    ("entry_id", "ticked"),
+    [
+        pytest.param(entry_id, ticked, id="+".join([entry_id, *ticked]))
+        for entry_id in corpus.load_manifest()
+        for ticked in corpus.uploads(entry_id)
+    ],
+)
+def test_every_corpus_file_converts_from_the_recording(
+    tmp_path: Path, entry_id: str, ticked: dict[str, bool]
+) -> None:
+    # A site of its own per upload: one account keeps at most 40 documents.
+    site = harness.ReplaySite(tmp_path)
+    try:
+        site.convert(entry_id, **ticked)  # fails on an answer the recording lacks
+    finally:
+        site.close()
 
 
 @pytest.mark.skipif(harness.MODE != "offline", reason="a refresh records what the tests ask")

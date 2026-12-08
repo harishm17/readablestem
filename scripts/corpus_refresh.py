@@ -5,12 +5,13 @@
     uv run python scripts/corpus_refresh.py --from OLD.jsonl      # move an older recording
     uv run python scripts/corpus_refresh.py --live --max-usd 0.50 # pay for what is missing
 
-The workflow tests (`pytest -m workflow`) convert every corpus file through the real app.
-This script runs them against one working copy of the recording and then writes what they
-read back as the recording: `tests/workflows/corpus/answers.jsonl.gz` for answers read from
-files that may be committed, and the cache's `answers.jsonl.gz` for the rest
-(`eval/corpus.py`). An answer no test read is dropped (not by a `--live` run: it leaves the
-hostile-file tests out, so what they alone read would look unread).
+The workflow tests (`pytest -m workflow`) convert corpus files through the real app; in a
+refresh they convert every corpus file (`test_replay_complete.py`). This script runs them
+against one working copy of the recording and then writes what they read back as the
+recording: `tests/workflows/corpus/answers.jsonl.gz` for answers read from files that may be
+committed, and the cache's `answers.jsonl.gz` for the rest (`eval/corpus.py`). An answer no
+test read is dropped, but only when every test passed and every corpus file was converted.
+A live run never converts a file whose answers are kept out of the repository.
 
 Nothing is sent to a model unless `--live` is given, and `--live` needs `--max-usd`: the
 most this run may pay for answers the recording lacks, never set above $1.00. Past it new
@@ -41,7 +42,6 @@ from readablestem.eval import corpus  # noqa: E402
 from readablestem.proof.bundle import dump_line  # noqa: E402
 
 MOST_USD = 1.00
-HOSTILE = "tests/workflows/test_wf49_hostile_input.py"
 
 
 def parse(argv: list[str] | None) -> argparse.Namespace:
@@ -125,11 +125,10 @@ def main(argv: list[str] | None = None) -> int:
             "CORPUS_ANSWERS_MAX_USD": str(args.max_usd or 0),
         }
         # One process: the tests append to one file, and the limit on paying is per process.
+        # The hostile-file tests run too: their queue only replays (`ReplaySite.work`), so a
+        # hostile case keeps the parts it states unanswered, while the next person's file
+        # they convert is recorded as any corpus file is.
         tests = [sys.executable, "-m", "pytest", "tests/workflows", "-m", "workflow"]
-        if args.live:
-            # A hostile case states how many of its parts stay unanswered; paid answers would
-            # be recorded for it and break that count on every later replay.
-            tests += ["--ignore", HOSTILE]
         quiet = ["-q", "-p", "no:cacheprovider", "-p", "no:xdist", "--show-capture=no"]
         code = subprocess.run([*tests, *quiet], cwd=REPO, env=env, check=False).returncode
         conversions = [
@@ -146,11 +145,13 @@ def main(argv: list[str] | None = None) -> int:
         kept_out: set[str] = set()
         for one in conversions:
             (may_commit if one["commit"] else kept_out).update(one["keys"])
-        if code != 0 or args.live:
+        absent = set(corpus.load_manifest()) - {one["entry"] for one in conversions}
+        if code != 0 or absent:
             # A test that did not run read nothing, so "unread" proves nothing today: no
             # answer is dropped, and one whose file is not known stays out of the repository.
-            # A live refresh leaves the hostile-file tests out, so it never drops either.
-            why = "the tests did not pass" if code != 0 else "a live refresh leaves tests out"
+            # So too when a corpus file was not converted (not on this machine, or kept out
+            # of a live run): what it alone reads would look unread.
+            why = "the tests did not pass" if code != 0 else f"{len(absent)} files not converted"
             print(f"{why}: no answer is dropped")
             may_commit |= {row["k"] for row in committed}
             kept_out |= have - may_commit
