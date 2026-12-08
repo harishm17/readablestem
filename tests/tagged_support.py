@@ -58,6 +58,123 @@ def alternating(n):
     return "".join(f"/Figure <</MCID {i % 2}>> BDC 72 600 5 5 re f EMC\n" for i in range(n))
 
 
+def table_file(
+    tables,
+    *,
+    tree: str = "stated",
+    paragraph: str = "Results of the trial",
+    listed: int = 0,
+    figure_in_cell: tuple[int, int, int] | None = None,
+    ragged: int | None = None,
+    shaded_row: tuple[int, int] | None = None,
+):
+    """A one-page tagged file of `Table` elements with ruled cells, for the stated-table path.
+    Each table is `(left, top, widths, row_height, rows)` in page units from the top-left, where
+    `rows` is a list of cell-text lists; a text of several lines (separated by `|`) is several
+    marked paragraphs in one cell. The cells are stroked rectangles (artifacts). With
+    `tree="none"` the file has no structure tree, only the marked content. `listed` lists the
+    first table's first row that many more times (a hostile tree); `figure_in_cell` is
+    `(table, row, column)` of a cell that also holds a drawing the tree states as a Figure; with
+    `ragged` the tree of that table gives its last row one cell fewer than the page paints (the
+    last two cells' text in one element). `shaded_row` is `(table, row)` of a row whose shading,
+    a filled rectangle with no text, is a `Span` the tree lists in the row beside its cells."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 60), "x")
+    font = next(iter(page.get_fonts()))[4]
+    stream = [f"/P <</MCID 0>> BDC BT /{font} 11 Tf 72 780 Td ({paragraph}) Tj ET EMC\n"]
+    elements = [("P", None)]  # (type, children) by MCID; table cells are filled in below
+    cells_of: list[list[list[list[int]]]] = []  # table -> row -> cell -> the MCIDs it holds
+    figure_mcid = None
+    shading: dict[tuple[int, int], int] = {}  # (table, row) -> the MCID of its shading
+    for t, (left, top, widths, height, rows) in enumerate(tables):
+        cells_of.append([])
+        for r, row in enumerate(rows):
+            cells_of[t].append([])
+            y = top + r * height
+            x = left
+            if shaded_row == (t, r):
+                shading[t, r] = len(elements)
+                elements.append(("Span", None))
+                stream.append(
+                    f"/Span <</MCID {shading[t, r]}>> BDC 0.9 g {left:.1f} {842 - y - height:.1f} "
+                    f"{sum(widths)} {height} re f 0 g EMC\n"
+                )
+            for c, text in enumerate(row):
+                w = widths[c]
+                stream.append(
+                    f"/Artifact BMC 0.6 w {x:.1f} {842 - y - height:.1f} {w} {height} re S EMC\n"
+                )
+                lines = text.split("|") if text else [""]
+                kids = []
+                for k, line in enumerate(lines):
+                    mcid = len(elements)
+                    elements.append(("P", None))
+                    kids.append(mcid)
+                    base = 842 - y - height + 6 + (len(lines) - 1 - k) * 13
+                    stream.append(
+                        f"/P <</MCID {mcid}>> BDC BT /{font} 10 Tf {x + 4:.1f} {base:.1f} Td "
+                        f"({line}) Tj ET EMC\n"
+                    )
+                if figure_in_cell == (t, r, c):
+                    figure_mcid = len(elements)
+                    elements.append(("Figure", None))
+                    stream.append(
+                        f"/Figure <</MCID {figure_mcid}>> BDC 0 g {x + w - 22:.1f} "
+                        f"{842 - y - height + 4:.1f} 16 16 re f EMC\n"
+                    )
+                cells_of[t][r].append(kids + ([figure_mcid] if figure_in_cell == (t, r, c) else []))
+                x += w
+    doc.update_stream(page.get_contents()[0], "".join(stream).encode())
+    if ragged is not None:
+        last = cells_of[ragged][-1]
+        last[-2:] = [last[-2] + last[-1]]
+    if tree == "stated":
+        number = [doc.get_new_xref() for _ in elements]
+        root, top, parents = (doc.get_new_xref() for _ in range(3))
+        at = f"/Pg {page.xref} 0 R"
+        owner = {}  # MCID -> its cell
+        table_refs = []
+        for t, rows in enumerate(cells_of):
+            table = doc.get_new_xref()
+            row_refs = []
+            for r, row in enumerate(rows):
+                tr = doc.get_new_xref()
+                cell_refs = []
+                for kids in row:
+                    cell = doc.get_new_xref()
+                    owner.update({m: cell for m in kids})
+                    first = len(row_refs) == 0 and len(rows) > 2
+                    kind = "TH" if first else "TD"
+                    refs = " ".join(f"{number[m]} 0 R" for m in kids)
+                    doc.update_object(cell, f"<< /S /{kind} /P {tr} 0 R /K [{refs}] >>")
+                    cell_refs.append(f"{cell} 0 R")
+                if (t, r) in shading:
+                    owner[shading[t, r]] = tr
+                    cell_refs.append(f"{number[shading[t, r]]} 0 R")
+                doc.update_object(tr, f"<< /S /TR /P {table} 0 R /K [{' '.join(cell_refs)}] >>")
+                row_refs.append(f"{tr} 0 R")
+            again = row_refs[:1] * listed if t == 0 else []
+            body = " ".join(row_refs + again)
+            doc.update_object(table, f"<< /S /Table /P {top} 0 R /K [{body}] >>")
+            table_refs.append(f"{table} 0 R")
+        for mcid, (kind, _) in enumerate(elements):
+            alt = " /Alt (a square)" if kind == "Figure" else ""
+            parent = owner.get(mcid, top)
+            doc.update_object(number[mcid], f"<< /S /{kind} /P {parent} 0 R {at} /K {mcid}{alt} >>")
+        listing = " ".join([f"{number[0]} 0 R", *table_refs])
+        doc.update_object(top, f"<< /S /Document /P {root} 0 R /K [{listing}] >>")
+        marks = " ".join(f"{x} 0 R" for x in number)
+        doc.update_object(parents, f"<< /Nums [0 [{marks}]] >>")
+        doc.update_object(
+            root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>"
+        )
+        doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes()
+
+
 def no_pages_until_loaded(*, copies: bool = True) -> bytes:
     """A file whose cross-reference stream gives a catalog with no tree and a page tree of no
     pages, while one object stream's row points at a page object: a fresh open finds no page, and

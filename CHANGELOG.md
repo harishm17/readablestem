@@ -48,6 +48,30 @@
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
 
+## Unreleased: the tables a tagged file states
+
+- A page of a tagged file whose structure tree states a `Table` has that table read from the
+  file (`layout/stated_tables.py`, `layout/stated_claim.py`): its rows and columns from the
+  `TR`/`TH`/`TD` elements, checked against the painted page (every cell's characters in one
+  band, no cell outside its slot, no foreign character inside, no span; a `Span` a row lists
+  beside its cells, which holds the row's rules and shading and no character, is left out of
+  the grid, and one that holds a character or a figure refuses the table), grown to the rules the
+  page draws, built by `tables.fill`, with a stated `THead` or all-`TH` row as the header.
+  A table the page does not bear out goes to the detector alone, on its own region; a table that
+  reads as layout (a cell of 250 characters or a fifth of the page, a list or table in a cell,
+  one row or column) is left to the detector as before. Untagged files and pages never enter
+  the path (layout output of the 14 untagged census files, 144 pages: identical to before).
+  This restores what the private `RSStructTreeRoot` hid from MuPDF's table hunt: f0045 p0
+  (two tables merged) and f0233 p11 (a table cut short, 5 cell drawings lost).
+  Census, 55 tagged files pages 0–14 plus 3 files to page 39, 42 pages carrying a stated table,
+  against the release before the tree moved: 0 pages worse (exact 95% interval 0 to 8.4%), 12
+  better (15.7 to 44.6%: two tables no longer merged, a merged row split, a table found, an
+  11 by 11 table that was drawn as figures, or a wrong span gone), 25 identical (43.3 to 74.4%),
+  5 changed in box or header only. Time on
+  f0067 and f0065 pages 0–39 is that of the release (15.1 and 7.0 s against 15.1 and 7.0 s;
+  the repeats ran up to 1.1 s slower, as did the release's); the file that lists one table over
+  and over costs 4.0 s against 2.3 s and is bounded by the page budget.
+
 ## Unreleased: the fixes of review 77 on the outlined-formula layout and the mark check
 
 - One definition of a glyph set on the maths axis (a flag of the outline table; `EM_UNITS` is gone),

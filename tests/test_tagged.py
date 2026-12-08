@@ -22,7 +22,13 @@ from readablestem.pipeline import figure_step, page_links, source_facts, tagged,
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
-from tagged_support import alternating, no_pages_until_loaded, runnable_page, walled_file
+from tagged_support import (
+    alternating,
+    no_pages_until_loaded,
+    runnable_page,
+    table_file,
+    walled_file,
+)
 from test_layout_analyze import font_page
 from test_steps_support import figure_element, make_settings, use_fallback_router
 
@@ -1115,6 +1121,66 @@ def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_
     ]
     assert len(kids) == 1
     assert not re.search(r"(?<![\w/])0(?![\w])", re.sub(r"<<.*?>>", "", kids[0], flags=re.S))
+
+
+# ----------------------------------------------------------------- the tables the file states
+
+_FIRST = (72, 100, [80, 80, 80], 18, [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]])
+_SECOND = (72, 164, [120, 120], 18, [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]])
+
+
+def _tables(data):
+    return [e for e in analyze(data).elements if e.kind is Kind.TABLE]
+
+
+def _grid(element):
+    cells = element.table.cells
+    return [[c.text for c in cells if c.row == r] for r in range(element.table.rows)]
+
+
+def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
+    # The structure tree is off the reader the table detector uses, so the tables are the file's
+    # to state: where the cells are, and where the grid ends.
+    # (the file lists a row's shading beside its cells, as a `Span` that owns no character)
+    first, second = _tables(table_file([_FIRST, _SECOND], shaded_row=(0, 1)))
+    assert _grid(first) == [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]]
+    assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
+    assert first.table.header_rows == 1
+    # each ends at its own outer rule, though the text of the second stops well short of it
+    assert (first.bbox[2], second.bbox[2]) == (pytest.approx(312.0), pytest.approx(312.0))
+    assert first.bbox[3] < second.bbox[1]
+    # the page has no other text of the cells: it is in the tables, and the sentence is left
+    elements = analyze(table_file([_FIRST, _SECOND])).elements
+    assert [e.text for e in elements if e.kind is Kind.PARAGRAPH] == ["Results of the trial"]
+
+
+def test_a_drawing_in_a_cell_of_a_stated_table_stays_a_drawing():
+    rows = [["h1", "h2"], ["one", "two"], ["three", "four"]]
+    data = table_file([(72, 100, [120, 120], 30, rows)], figure_in_cell=(0, 2, 1))
+    (table,) = _tables(data)
+    assert _grid(table) == rows
+    figures = [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
+    assert len(figures) == 1 and figures[0].bbox[1] >= table.bbox[1]
+
+
+def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbour():
+    # The tree gives the first table's last row one cell fewer than the page paints: not a table
+    # the page can show, so its text stays text, in order, and the second table is as before.
+    elements = analyze(table_file([_FIRST, _SECOND], ragged=0)).elements
+    (second,) = [e for e in elements if e.kind is Kind.TABLE]
+    assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
+    text = [e.text for e in elements if e.kind is Kind.PARAGRAPH]
+    assert text[0] == "Results of the trial"
+    assert text[1:] == ["a", "b", "c", "1", "3", "4", "5", "6"]
+    # a file that says nothing of its structure is read as it was: no stated table
+    assert not _tables(table_file([_FIRST, _SECOND], tree="none"))
+
+
+def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
+    start = time.monotonic()
+    tables = _tables(table_file([_FIRST, _SECOND], listed=20_000))
+    assert time.monotonic() - start < 15
+    assert [t.table.rows for t in tables] == [3, 4]
 
 
 # ----------------------------------------------------------------- the figure step
