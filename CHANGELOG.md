@@ -666,9 +666,12 @@
   the boxes under them. `pipeline/glyph_boxes.py` is the one reader of the page's characters,
   spans, lines and text trace for layout, the page type, the source facts and the web probe.
   Over 1,023,122 glyphs of the tables set's 45 documents, 78 glyphs were that far from their
-  origin and none are now; the headings, dev-v2 and census sets are in the pull request. The
-  macron is also read: the table's cell says `𝛚¯𝑡`, where 0.5.27 lost the overbar. Tables-local
-  TEDS moves from 0.9153 to 0.9161 (0.9155 at 0.5.27).
+  origin and none are now; the same count on the headings gold's 3 documents, the dev-v2 dev
+  set's 12 and the census's 69 files (1,942,559 glyphs: 6 such glyphs, none now) finds no other.
+  On the census's 674 pages that layout read the elements, grids and boxes of every page are
+  unchanged, and every printed character is still held by exactly one element or on the page's
+  record. The macron is also read: the table's cell says `𝛚¯𝑡`, where 0.5.27 lost the overbar.
+  The tables-local report is made again (TEDS 0.9153 to 0.9161, 0.9155 at 0.5.27).
 
 ### No telemetry from the layout and table models
 

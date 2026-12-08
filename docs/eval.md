@@ -59,12 +59,14 @@ The committed development-set reports:
 
 Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: every score is the
 same as at 0.5.27 (F1 0.850, 96 of 121). Tables local: detection, structure and header scores are
-the same; TEDS moved from 0.9155 to 0.9153, TEDS with headers from 0.9000 to 0.8998 (the same two
-with the tables the page found: 0.9442 to 0.9440, 0.9283 to 0.9281). The whole move is one table
-of one document, the grid style of `physics/6-3-rotational-motion` (`tab-002`): one of its 13
-cells is no longer read as the gold cell (a maths cell, f1 1.0 to 0.5), so that table's TEDS is
-0.964 to 0.926 and the mean over 197 tables moves 0.0002. That table fails in local mode
-(`table_not_rebuilt`) either way. Which 0.5.28 change did it was not bisected. The false-table
+the same; TEDS is 0.9161 (0.9155 at 0.5.27), TEDS with headers 0.9006 (0.9000), and the same two
+with the tables the page found 0.9448 and 0.9289 (0.9442, 0.9283). The whole move is one table of
+one document, the grid style of `physics/6-3-rotational-motion` (`tab-002`). Its overbar glyph
+(a one-glyph Type 3 font Chromium prints a macron with) was given a box 219 pt tall by MuPDF, which
+took the table's `x = v̄t` cell away from it at 0.5.28 (at 0.5.27 the table took two lines of a paragraph
+that run past it and said none of their words);
+`pipeline/glyph_boxes.py` now keeps a glyph's box at its glyph, and that cell reads again with
+its overbar (the table still fails in local mode, `table_not_rebuilt`, either way). The false-table
 count stays 5.
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
 | `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
