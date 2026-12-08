@@ -1160,6 +1160,18 @@ def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
     dates = [["March", "20", "Monday"], ["April", "3", "Friday"], ["May", "9", "Sunday"]]
     (calendar,) = _tables(table_file([(72, 100, [80, 80, 80], 18, dates)]))
     assert _grid(calendar) == dates and calendar.table.header_rows == 0
+    # a grid whose cell borders are drawn one cell at a time, with a gap between the rows, has
+    # its empty middle column on those borders
+    widths = [60, 150, 60]
+    borders = "0.6 w " + " ".join(
+        f"{72 + sum(widths[:c])} {727 - 18 * r} {w} 15 re S"
+        for r in range(3)
+        for c, w in enumerate(widths)
+    )
+    rows = [["a", "", "c"], ["1", "", "3"], ["4", "", "6"]]
+    (gapped,) = _tables(table_file([(72, 100, widths, 18, rows, False)], drawn=borders))
+    (middle,) = [c for c in gapped.table.cells if (c.row, c.col) == (0, 1)]
+    assert (middle.bbox[0], middle.bbox[2]) == (pytest.approx(132.0), pytest.approx(282.0))
     # each ends at its own outer rule, though the text of the second stops well short of it
     assert (first.bbox[2], second.bbox[2]) == (pytest.approx(312.0), pytest.approx(312.0))
     assert first.bbox[3] < second.bbox[1]

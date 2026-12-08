@@ -36,6 +36,9 @@ FIRST_STEP = 48.0
 CHAIN_GAP = 6.0
 MAX_STEPS = 10
 RULE_THIN = 3.0  # points: a rule or a rule's thickness this thin
+RULE_SHARE = (
+    0.5  # of the box's height or width: a line is a rule of the grid where its pieces cover it
+)
 
 # A row with no character, no fill and no rule across it is the whitespace between two rows, not
 # a row of the table (a worksheet row to write in is taller, or has a rule). Fitted on the five
@@ -388,15 +391,30 @@ def _claim_paths(
 def _rules(
     view: tables._PageView, box: BBox, figures: _Boxes, charge: Spend
 ) -> tuple[list[float], list[float]]:
-    """The positions of the drawn rules inside the box that run most of its height (vertical) or
-    width (horizontal): where the page paints the grid's interior edges. The detector's own reading
-    of the rules (`tables._rules`), less those on the box's edges and those a Figure holds."""
+    """The positions of the drawn rules inside the box that cover most of its height (vertical) or
+    width (horizontal): where the page paints the grid's interior edges, less the box's own edges
+    and those a Figure holds. A line is read by the coverage of its pieces (`tables._merged_rules`,
+    gaps allowed), not by the chains `tables._rules` needs for a column rule: a grid drawn cell by
+    cell, with a gap between its rows, has rules the chains do not find."""
     x0, y0, x1, y1 = box
     charge(len(view.vsegs) + len(view.hsegs))
-    horizontal, vertical = tables._rules(view, box, view.body_size)
+    vertical = tables._merged_rules(view.vsegs, y0, y1, (x0, x1))
+    horizontal = tables._merged_rules(view.hsegs, x0, x1, (y0, y1))
     return (
-        [x for x in vertical if x0 < x < x1 and not figures.at(x, (y0 + y1) / 2)],
-        [y for y in horizontal if y0 < y < y1 and not figures.at((x0 + x1) / 2, y)],
+        [
+            x
+            for x, covered in vertical
+            if x0 < x < x1
+            and covered >= RULE_SHARE * (y1 - y0)
+            and not figures.at(x, (y0 + y1) / 2)
+        ],
+        [
+            y
+            for y, covered in horizontal
+            if y0 < y < y1
+            and covered >= RULE_SHARE * (x1 - x0)
+            and not figures.at((x0 + x1) / 2, y)
+        ],
     )
 
 
