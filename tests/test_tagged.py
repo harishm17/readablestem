@@ -744,7 +744,7 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     assert [_in_no_group(s) for s in (distinct, spaced, unmarked, after, line)] == [0] * 5
 
 
-def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time():
+def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(monkeypatch):
     # One element that is not of a standard type, listed 45 times at each of four levels: a
     # search for the Figure below it that visits every listing again takes half a minute.
     n = 45
@@ -901,6 +901,21 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     )  # moved bytes of another object: moved again
     assert again is not moved and not structure_move.has_tree(pymupdf.open(stream=again))
     assert tagged.read(again, [0]).headings  # and the tree it holds is kept
+
+    # A file MuPDF cannot write with object streams (a real book lists 97 objects it cannot load)
+    # is moved without them, not turned away.
+    written = pymupdf.Document.tobytes
+
+    def no_packing(doc, *args, **kwargs):
+        if kwargs.get("use_objstms"):
+            raise RuntimeError("cannot find object in xref")
+        return written(doc, *args, **kwargs)
+
+    monkeypatch.setattr(pymupdf.Document, "tobytes", no_packing)
+    unpacked = structure_move.move(_book(3))
+    assert not structure_move.has_tree(pymupdf.open(stream=unpacked))
+    assert tagged.read(unpacked, [0]).headings
+    monkeypatch.undo()
 
     # The ParentTree is read once for the document, each entry charged: 400,001 entries of a
     # number tree with none of the page's keys, and 20,000 forms each with a key it has not.

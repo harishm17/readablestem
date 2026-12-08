@@ -14,10 +14,11 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
   again from the trailer and drops what was edited in memory, so it would put the tree back),
   the file is written first, then edited and written again. Where the check still fails the file
   is read as untagged (the tree dropped, no `PRIVATE_KEY`), never with the tree. The writes keep
-  every object number as it was and the same objects (`WRITE`: object streams, unfiltered
-  streams deflated, the `/ID` set and not made new), so what the file holds is the same, the bytes
-  are about the size of the file's, and the same file gives the same bytes. The bytes are at most
-  `moved_cap` of the file's size and the caller's limit: over it, `MovedTooLarge`.
+  every object number as it was and the same objects (`WRITE`: object streams where the file
+  allows them, unfiltered streams deflated, the `/ID` set and not made new), so what the file
+  holds is the same, the bytes are about the size of the file's, and the same file gives the same
+  bytes. The bytes are at most `moved_cap` of the file's size and the caller's limit: over it,
+  `MovedTooLarge`.
 - Our own reader (`pipeline.layout.stated`) reads the tree from `PRIVATE_KEY`, with object reads
   only, bounded by its own counts. `Document.select` keeps only five catalog keys and drops the
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
@@ -51,7 +52,10 @@ REPAIRED_KEY = "RSRepaired"
 # producer writes a PDF (object streams, unfiltered streams deflated), so a file does not grow by
 # what its own object streams saved. `no_new_id`: the `/ID` is set (`_write`), never made new by
 # MuPDF, so the same file gives the same bytes.
+# A file with an object that is not where its table says (a real book had one) cannot be written
+# with object streams: MuPDF stops at the object. It is written without them (`UNPACKED`).
 WRITE = {"garbage": 0, "deflate": True, "use_objstms": 1, "no_new_id": True}
+UNPACKED = {**WRITE, "use_objstms": 0}
 
 mupdf = pymupdf.mupdf
 
@@ -112,7 +116,8 @@ def _write(doc: pymupdf.Document, ident: str, cap: int) -> bytes:
     first half is the file's own (where it has one of the usual 16 bytes), its second `ident`, a
     digest of the bytes the move began with. MuPDF makes the second half new at each write unless
     `WRITE` tells it not to, and a patch of the written bytes cannot find an ID that sits in a
-    cross-reference stream."""
+    cross-reference stream. Written packed (`WRITE`), and where MuPDF cannot write the file so,
+    without object streams (`UNPACKED`)."""
     try:
         first = ident
         kind, value = doc.xref_get_key(-1, "ID")
@@ -120,7 +125,10 @@ def _write(doc: pymupdf.Document, ident: str, cap: int) -> bytes:
         if found:
             first = found.group(1).upper()
         doc.xref_set_key(-1, "ID", f"[<{first}> <{ident}>]")
-        out = bytes(doc.tobytes(**WRITE))
+        try:
+            out = bytes(doc.tobytes(**WRITE))
+        except Exception:  # an object the table has no place for: the same, in no object stream
+            out = bytes(doc.tobytes(**UNPACKED))
     except Exception as exc:
         raise NotMoved from exc
     if len(out) > cap:
