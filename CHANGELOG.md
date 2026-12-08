@@ -28,7 +28,8 @@
   what is left of the line on each side is a row of its own there, so no word is said half by
   the table and half by the page, and the two ends are not read as one line across the table. A
   line that runs past both sides of a box (a title with the table in its middle) is not the
-  table's at all, and a column rule on the box's own edge cuts no word of a cell.
+  table's at all, and a table's outermost column rules (its border, wherever its box edge
+  falls) cut no word of a cell.
 - The glyph check found three more places where a glyph was on no record or on the wrong
   element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
   of an equation (the equation holds it), and the operator between the halves of a formula that
