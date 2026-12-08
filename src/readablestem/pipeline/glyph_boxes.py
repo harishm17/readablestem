@@ -29,11 +29,15 @@ and with `TEXT_MEDIABOX_CLIP` it drops each whose box has its middle off the pag
 away by the page's own clip paths. A flipped glyph's box lands 20 em from its line, so a macron
 on a line in the top part of a page was lost before it could be put back ("x" heard for
 "x bar"). Every read here is therefore made twice: as asked (MuPDF's own choice of what to
-leave out, clip paths and all) and again for every glyph (a `clip=` wider than any page, no
-`TEXT_MEDIABOX_CLIP`). A glyph the second read fits that the first one lost is given back where
-its fitted box is on the page (or in the `clip=` rectangle) by the rules of the flag (`_Clip`);
-a glyph MuPDF left out for another reason (a clip path, a box that was never wrong) stays out.
-A page where no glyph is given back is the first read, as it was.
+leave out) and again for every glyph: with the caller's `flags` (a glyph a clip path hides
+stays out, as in the first read) and a `clip=` wider than any page (which alone lifts the
+page-edge cull). A glyph the second read fits that the first one lost is given back where its
+fitted box is on the page and meets the caller's `clip=` area by the rule of MuPDF's first
+read (`_Clip`: the box overlaps the area, touching does not count; with `TEXT_MEDIABOX_CLIP`
+MuPDF judges the glyph's outline, which no box tells, so the fitted box, which holds the
+outline, stands in and a glyph whose box meets the area but whose outline does not is given
+back); a glyph MuPDF left out for another reason (a clip path, a box that was never wrong)
+stays out. A page where no glyph is given back is the first read, as it was.
 """
 
 from __future__ import annotations
@@ -59,8 +63,9 @@ EVERYWHERE = (-1e4, -1e4, 1e4, 1e4)
 @dataclass(frozen=True)
 class _Clip:
     """Where a glyph MuPDF lost to its wrong box may be given back, judged on the fitted box: it
-    meets `area` (the caller's `clip=`, else the page: MuPDF reads in the page's own, unturned
-    frame) and, with `TEXT_MEDIABOX_CLIP` (`middle`), its middle is on the page."""
+    overlaps `area` (the caller's `clip=`, else the page: MuPDF reads in the page's own,
+    unturned frame) as MuPDF's own read has it, and, with `TEXT_MEDIABOX_CLIP` (`middle`), its
+    middle is on the page."""
 
     page: pymupdf.Rect
     area: pymupdf.Rect
@@ -68,8 +73,13 @@ class _Clip:
 
     def keeps(self, box: Sequence[float]) -> bool:
         a = self.area
-        # a closed test: a space MuPDF adds, a ligature's later characters, have no width or height
-        if not (min(box[2], a.x1) >= max(box[0], a.x0) and min(box[3], a.y1) >= max(box[1], a.y0)):
+        across = min(box[2], a.x1) - max(box[0], a.x0)
+        down = min(box[3], a.y1) - max(box[1], a.y0)
+        # MuPDF keeps a glyph whose box overlaps the area; one that only touches it is out. A box
+        # with no width or height (a space MuPDF adds, a ligature's later characters) can only
+        # touch, so it is kept where it lies in or on the area.
+        flat = box[2] <= box[0] or box[3] <= box[1]
+        if not (across >= 0 and down >= 0 if flat else across > 0 and down > 0):
             return False
         if self.middle:
             x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
@@ -97,9 +107,7 @@ def _lost(page: pymupdf.Page, blocks: list[dict[str, Any]], flags: int, kwargs: 
     (`_Clip`). None where no glyph is given back, so `blocks` stands as it is."""
     if "textpage" in kwargs:  # a read of its own: nothing to ask again
         return None
-    wide = page.get_text(
-        "rawdict", **{**kwargs, "flags": flags & ~pymupdf.TEXT_MEDIABOX_CLIP, "clip": EVERYWHERE}
-    )["blocks"]
+    wide = page.get_text("rawdict", **{**kwargs, "flags": flags, "clip": EVERYWHERE})["blocks"]
     moved: list[dict[str, Any]] = []
     fit(wide, moved)
     if not moved:

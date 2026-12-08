@@ -291,11 +291,12 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
     assert read.count("abcab") == 80
 
 
-def _overbar_page(top: int = 540) -> bytes:
+def _overbar_page(top: int = 540, hidden: bool = False) -> bytes:
     """A page of six lines (the first at height `top` above the foot of the page) whose last has
     an overbar after "mean speed", set the way Chromium prints a macron: a one-glyph Type 3 font
     whose matrix flips y and whose /FontBBox lists top below bottom, so MuPDF reports the glyph's
-    box 20 em above its line."""
+    box 20 em above its line. With `hidden` the last line is drawn inside a clip path that
+    leaves it out of the picture."""
     doc = pymupdf.open()
     page = _page(doc, LETTER)
     bar = doc.get_new_xref()
@@ -330,10 +331,11 @@ def _overbar_page(top: int = 540) -> bytes:
     ]
     head, tail = lines[-1].split("mean speed")
     last = top - 15 * (len(lines) - 1)
-    ops.append(
+    line = (
         f"BT /F1 11 Tf 1 0 0 1 72 {last} Tm ({head}mean speed) Tj"
         f" /F2 11 Tf (~) Tj /F1 11 Tf ({tail}) Tj ET"
     )
+    ops.append(f"q 1 1 20 20 re W n {line} Q" if hidden else line)
     content = doc.get_new_xref()
     doc.update_object(content, "<<>>")
     doc.update_stream(content, "\n".join(ops).encode())
@@ -350,6 +352,15 @@ def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line(top):
     (paragraph,) = [e for e in out.elements if e.kind == Kind.PARAGRAPH]
     assert paragraph.bbox[1] > 792 - top - 12  # the first line's top: not the glyph's box
     assert (paragraph.text or "").count("In these steps the mean speed\u00af") == 1
+
+
+def test_an_overbar_glyph_inside_a_clip_path_that_hides_it_stays_out():
+    # The second read that gives a flipped glyph back keeps the caller's flags, so a glyph a
+    # clip path hides is out of it as it is out of the first read: no stray bar is spoken.
+    out = layout.analyze(_overbar_page(540, hidden=True))
+    read = "".join(element.text or "" for element in out.elements)
+    assert "\u00af" not in read
+    assert "mean speed" not in read
 
 
 def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():
