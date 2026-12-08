@@ -674,6 +674,20 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     }
     same = over("AB", "AB")
     assert (same.level, same.why) == (stated.ORDER, stated.CHARS)
+
+    # A page that cannot be stated for that still gives the headings whose own characters are
+    # theirs; the one whose characters are another element's too is left out, and counted.
+    def fallen(f):
+        return (
+            f"/H1 << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td (Title) Tj ET EMC\n"
+            f"/P << /MCID 1 >> BDC BT /{f} 11 Tf 72 600 Td (AB) Tj ET EMC\n"
+            f"/H2 << /MCID 2 >> BDC BT /{f} 11 Tf 72.2 600 Td (AB) Tj ET EMC\n"
+        )
+
+    kids = [("H1", 0, ""), ("P", 1, ""), ("H2", 2, "")]
+    assert stated.read_page(_marked_page(fallen, kids)).level == stated.ORDER
+    found = stated.tags(_marked_page(fallen, kids))
+    assert (found.headings, found.left_out) == (((1, "Title"),), 1)
     # A space two elements set at one place goes to the element of the character before it,
     # so each keeps its own word boundaries.
     spaced = over("A B", "X Y")

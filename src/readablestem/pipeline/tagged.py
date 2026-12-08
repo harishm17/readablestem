@@ -18,9 +18,11 @@ uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
 
 Reading never fails a conversion: a PDF whose tags cannot be read gives none. Headings and
 figures come from the one reader of the structure tree (`layout.stated`): the file's tree is
-read from the private key it was moved to (`core.structure_move`), never by MuPDF. A heading is a
-group of the page's tree-level reading whose standard type (the roles mapped) is `H1` to `H6`,
-with its text; a page read at a lower level has none.
+read from the private key it was moved to (`core.structure_move`), never by MuPDF. A heading is an
+element whose standard type (the roles mapped) is `H1` to `H6`, with the characters its own marked
+sequences own, whatever level the rest of the page can be stated at (`stated.tags`). One whose own
+characters the page cannot tell from another element's is left out and counted
+(`TaggedPdf.headings_left_out`).
 """
 
 from __future__ import annotations
@@ -68,11 +70,13 @@ class TaggedPdf:
     """What the tags of the analysed pages say. `unread` is the 0-based pages whose figures were
     not read (the reader gave up on the page's work, MuPDF could not run it, or the file could
     not be opened): `figures` is then not all the figures with alt text the pages hold, and a
-    count made from it is not a count (`alt_count`)."""
+    count made from it is not a count (`alt_count`). `headings_left_out` counts the stated
+    headings whose text the page's characters cannot give (they are not in `headings`)."""
 
     headings: list[TaggedHeading] = field(default_factory=list)
     figures: list[TaggedFigure] = field(default_factory=list)
     unread: list[int] = field(default_factory=list)
+    headings_left_out: int = 0  # stated headings whose text the page's characters cannot give
 
     @property
     def alt_cut(self) -> int:
@@ -106,16 +110,6 @@ def _key_of(doc: pymupdf.Document, xref: int, key: str) -> tuple[str, str]:
     return str(kind), str(value)
 
 
-def _struct_figures(page: pymupdf.Page, number: int) -> list[tuple[int, TaggedFigure]]:
-    """The `Figure` elements with alt text on a page, as the one reader of the structure tree
-    states them (`layout.stated`), each with the element's object number."""
-    return [
-        (figure.xref, TaggedFigure(number, figure.alt, figure.bbox, figure.alt_cut))
-        for figure in stated.figures(page)
-        if figure.alt.strip()
-    ]
-
-
 def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
     """The tagged headings and figure alt texts of the analysed `pages` (0-based); empty
     for an untagged PDF. Never raises. Holds layout's PyMuPDF lock."""
@@ -140,22 +134,22 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
                 if 0 <= number < doc.page_count:
                     page = doc[number]
                     try:
-                        figures.extend(_struct_figures(page, number))
-                    except Exception as exc:
-                        log.warning("tagged: figures could not be read: %s", type(exc).__name__)
-                        tagged.unread.append(number)
-                    else:
-                        if stated.unread(page):
-                            tagged.unread.append(number)
-                    if stated.too_much(page):
-                        continue  # the reader gave up on this page: it is not read again
-                    try:
-                        tagged.headings.extend(
-                            TaggedHeading(number, level, text)
-                            for level, text in stated.headings(page)
-                        )
+                        found = stated.tags(page)  # one read of the page's tree: both
                     except Exception as exc:  # one page's tags unreadable: the others count
                         log.warning("tagged: a page could not be read: %s", type(exc).__name__)
+                        tagged.unread.append(number)
+                        continue
+                    if stated.unread(page):
+                        tagged.unread.append(number)
+                    figures.extend(
+                        (figure.xref, TaggedFigure(number, figure.alt, figure.bbox, figure.alt_cut))
+                        for figure in found.figures
+                        if figure.alt.strip()
+                    )
+                    tagged.headings.extend(
+                        TaggedHeading(number, level, text) for level, text in found.headings
+                    )
+                    tagged.headings_left_out += found.left_out
             tagged.figures = [tag for _, tag in sorted(figures, key=lambda item: item[0])]
             return tagged
         except Exception as exc:

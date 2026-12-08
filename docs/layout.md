@@ -3873,7 +3873,12 @@ its own elements for the headings, the `Figure` elements for the figures), used 
   aside) makes it a heading even in body-size regular type (a paragraph becomes a
   heading), with the reason `tagged heading h2`; the tag's level is the raw level
   (`heading_levels`) and the evidence is strong (confidence 0.90, no weak-evidence note).
-  A tag over text that layout split or joined differently changes nothing;
+  A tag over text that layout split or joined differently changes nothing. A heading's text is
+  the characters its own marked sequences own, read with the page's figures in one read
+  (`stated.tags`); it does not need the page to be stated at the tree level, so a page that
+  falls back (a character two elements may both have painted) still gives the headings whose
+  characters are their own. A heading with such a character is left out and counted
+  (`TaggedPdf.headings_left_out`);
 - a `Figure`'s `Alt`, matched to the figure by its `BBox` (or alone on the page), goes to
   `Element.source_alt` when `check_alt` finds no error and it is not Word's own
   "Description automatically generated". The figure step sends it to the model as context

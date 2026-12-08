@@ -339,7 +339,6 @@ class _Tree:
         self.values_limit = False  # indexing the `ParentTree` took more than a document may
         self.page_work = 0  # units spent on this page, and on the document so far
         self.doc_work = 0
-        self.limited: set[int] = set()  # pages (their numbers) that `figures` ended in `LIMIT`
         self.unread: set[int] = set()  # pages whose figures were not read: `LIMIT` or an error
         try:
             root = structure_move.private_root(doc)
@@ -1239,20 +1238,24 @@ def _figures_of(
     return tuple(f for _, _, f in sorted(found, key=lambda item: item[:2]))
 
 
-def too_much(page: pymupdf.Page) -> bool:
-    """True where the reader gave up on this page for the work it asks (`LIMIT`): a caller that
-    reads the page another way for the same file, at a cost the file controls, can leave it."""
-    with contextlib.suppress(Exception):
-        return page.number in _tree_of(page).limited
-    return False
-
-
 def unread(page: pymupdf.Page) -> bool:
     """True where `figures` did not read this page's figures (`LIMIT`, or an error): a count of
     figures over such a page is not a count of what it holds."""
     with contextlib.suppress(Exception):
         return page.number in _tree_of(page).unread
     return True
+
+
+@dataclass(frozen=True, slots=True)
+class Tags:
+    """What one read of a page's structure tree gives a caller that wants no statement: the
+    `Figure` elements the page paints and the headings it states, `(level 1 to 6, text)` in the
+    tree's order. `left_out` counts the stated headings whose text the page cannot give (see
+    `tags`)."""
+
+    figures: tuple[Figure, ...] = ()
+    headings: tuple[tuple[int, str], ...] = ()
+    left_out: int = 0
 
 
 def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figure]:
@@ -1263,28 +1266,48 @@ def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figu
     (`unread` says which pages were not read)."""
     if statement is not None:
         return list(statement.figures)
+    return list(_read_tags(page, headings=False).figures)
+
+
+def tags(page: pymupdf.Page) -> Tags:
+    """The page's figures and headings from one read of its tree. The figures are `figures`'.
+    A heading is an outermost element whose standard type (the `RoleMap` applied) is `H1` to `H6`
+    (one inside another is part of the outer); its text is the characters its own marked sequences
+    own (and those of the elements under it), as layout reads them (`font_codes`), whatever level
+    the page can be stated at: a page whose other characters are ambiguous (`_attribute`) or that
+    falls back to the marked or the order level still gives the headings whose own characters are
+    not. A heading with a character that painting of another element may also have painted, and
+    every heading of a page whose characters cannot be told apart at all, is left out and counted
+    in `left_out`. The page's text is read, as for a statement, only where its sequences name a
+    heading. Never raises."""
+    return _read_tags(page, headings=True)
+
+
+def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
     try:
         tree = _tree_of(page)
         if tree.root is None:
-            return []
+            return Tags()
         tree.begin_page()
         page_type.turn_page(page)
         marks = _run_marks(page, tree, emit=False)
         nodes = _Nodes(tree)
         _resolve(marks, nodes, tree)
-        return list(_figures_of(nodes, marks, tree, page))
+        found = _figures_of(nodes, marks, tree, page)
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
         with contextlib.suppress(Exception):
-            tree = _tree_of(page)
-            tree.limited.add(page.number)
-            tree.unread.add(page.number)
-        return []
+            _tree_of(page).unread.add(page.number)
+        return Tags()
     except Exception as exc:
         log.warning("stated: a page's figures could not be read: %s", type(exc).__name__)
         with contextlib.suppress(Exception):
             _tree_of(page).unread.add(page.number)
-        return []
+        return Tags()
+    if not headings:
+        return Tags(found)
+    shown, left_out = _headings_of(page, tree, nodes)
+    return Tags(found, shown, left_out)
 
 
 # ------------------------------------------------------------------- the two runs, aligned
@@ -1519,16 +1542,18 @@ def _check_reported(run: _Run, owners: list[int]) -> None:
 # Owners that are no element: what is painted outside every sequence (or by one that resolves to
 # no element, or by an annotation), inside `/Artifact`, and while a soft mask is drawn.
 _UNMARKED, _ARTIFACT, _MASKED = -1, -2, -4
+_DOUBT = -5  # `_attribute`: a character that several owners may have painted and no rule settles
 
 
-def _shown_owners(run: _Run, owners: list[int]) -> set[int]:
+def _shown_owners(run: _Run, owners: list[int], *, strict: bool = True) -> set[int]:
     """The owners of the marked content that text which paints nothing (a clip) was shown in,
     from the processor. Raises `_Failed(MCID)` for one in a sequence whose element the file's
-    tree does not hold (`_check_reported`)."""
+    tree does not hold (`_check_reported`), unless `strict` is off (the headings, which read only
+    the elements they name)."""
     found: set[int] = set()
     for seq in run.marks.unpainted:
         owner = owners[seq] if seq >= 0 else _UNMARKED
-        if owner == -3:
+        if owner == -3 and strict:
             raise _Failed(MCID)
         found.add(owner)
     return found
@@ -1542,35 +1567,37 @@ def _owner_of_call(run: _Run, owners: list[int], call: int) -> int:
     return owners[seq] if seq >= 0 else _UNMARKED
 
 
-def _collect(
+def _attribute(
     facts: _Facts, owner: Any, shown: set[int]
-) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
-    """The drawings and the characters by owner, where `owner(call)` names it. Every character
-    that a call painted goes to one owner; none is left out. Where calls of different owners may
-    have painted it:
+) -> tuple[dict[int, list[int]], dict[int, int], dict[int, frozenset[int]]]:
+    """The drawings by owner and the owner of each character (`owned`, by ordinal), where
+    `owner(call)` names it, and for the characters the page cannot give to one owner (`_DOUBT`
+    in `owned`) the owners they may be of (`doubt`). Every character that a call painted goes to
+    one owner; none is left out. Where calls of different owners may have painted it:
 
     - none of the owners is an element (what is painted outside every element: unmarked, an
       artifact, a soft mask's): it goes to the first of those in that order, so content wins over
       an artifact (`max` of the owner numbers, `_UNMARKED` > `_ARTIFACT` > `_MASKED`);
     - a blank character (a space, which two elements may both set at one place) goes to the owner
       of the character before it in its span, where that character has a single owner (as an
-      unpainted space does); where there is none, the page cannot say whose it is and
-      `_Failed(CHARS)` is raised;
+      unpainted space does); where there is none, the page cannot say whose it is (`_DOUBT`);
     - any other character with an element among its owners is one the page cannot give to an
-      owner: `_Failed(CHARS)`.
+      owner (`_DOUBT`, with the owners that painted it).
 
     A character no call painted (a space nothing painted, a ligature's second letter, text that
     is only a clip) goes to the owner of the character before it where it is in the same span, as
-    the space and the letter are the span's, as is a blank that starts one. Text that only a clip
-    showed (a character that starts a span, or any that is no blank and follows an owner that
-    showed no clip: a watermark on the line of an element's words, in their font) goes to the owner
-    of the marked content that text was shown in, which the processor knows (`shown`, the owners
-    of every such show on the page), where there is one; where there are several the page cannot
-    say whose it is and `_Failed(CHARS)` is raised."""
+    the space and the letter are the span's, as is a blank that starts one (and a doubt of the one
+    before is its doubt). Text that only a clip showed (a character that starts a span, or any
+    that is no blank and follows an owner that showed no clip: a watermark on the line of an
+    element's words, in their font) goes to the owner of the marked content that text was shown
+    in, which the processor knows (`shown`, the owners of every such show on the page), where
+    there is one; where there are several the page cannot say whose it is (`_DOUBT`, with
+    `shown`)."""
     paths: dict[int, list[int]] = {}
     for index, call in enumerate(facts.drawing_call):
         paths.setdefault(owner(call), []).append(index)
     owned: dict[int, int] = {}
+    doubt: dict[int, frozenset[int]] = {}
     sure: int | None = None  # the single owner of the character before, in the same span
     last: int | None = None  # the owner of the character before, whatever it was
     for ordinal, calls in enumerate(facts.char_calls):
@@ -1585,9 +1612,13 @@ def _collect(
                 # text only a clip showed: the marked content the processor saw it shown in. Where
                 # it follows the text of another owner in its span, it is no part of that text
                 if len(shown) != 1:
-                    raise _Failed(CHARS)
+                    owned[ordinal] = last = _DOUBT
+                    doubt[ordinal] = frozenset(shown)
+                    continue
                 last = next(iter(shown))
             owned[ordinal] = last if last is not None else _UNMARKED
+            if last == _DOUBT:
+                doubt[ordinal] = doubt[ordinal - 1]
             continue
         owners = {owner(call) for call in calls}
         if len(owners) == 1:
@@ -1597,8 +1628,20 @@ def _collect(
         elif sure is not None and all(_blank(ord(c)) for c in facts.plain[ordinal][1]):
             which = sure
         else:
-            raise _Failed(CHARS)
+            which, sure = _DOUBT, None
+            doubt[ordinal] = frozenset(owners)
         owned[ordinal] = last = which
+    return paths, owned, doubt
+
+
+def _collect(
+    facts: _Facts, owner: Any, shown: set[int]
+) -> tuple[dict[int, list[int]], dict[int, list[int]]]:
+    """The drawings and the characters by owner (`_attribute`). Raises `_Failed(CHARS)` where a
+    character is one the page cannot give to an owner: a statement of the page has none."""
+    paths, owned, doubt = _attribute(facts, owner, shown)
+    if doubt:
+        raise _Failed(CHARS)
     chars: dict[int, list[int]] = {}
     for ordinal in sorted(owned):
         chars.setdefault(owned[ordinal], []).append(ordinal)
@@ -1882,36 +1925,6 @@ def _read(page: pymupdf.Page) -> Statement:
 _HEADING = re.compile(r"H([1-6])")
 
 
-def headings(page: pymupdf.Page) -> list[tuple[int, str]]:
-    """The headings the page's tree states, as (level 1 to 6, text) in the tree's order: the
-    `Statement` groups whose standard type (the `RoleMap` applied) is `H1` to `H6`, with the
-    characters of their subtree, as layout reads them (`font_codes`). A heading inside a heading
-    is part of the outer one. Only a page read at the tree level has them: one read at a lower
-    level, or not at all (`LIMIT`), gives none. The page is read in full only where its
-    sequences name a heading. Never raises."""
-    try:
-        tree = _tree_of(page)
-        if tree.root is None:
-            return []
-        tree.begin_page()
-        page_type.turn_page(page)
-        marks = _run_marks(page, tree, emit=False)
-        nodes = _Nodes(tree)
-        _resolve(marks, nodes, tree)
-        tree.spend(len(nodes.elements))
-        if not any(_HEADING.fullmatch(tree.standard_type(e)) for e in nodes.elements):
-            return []
-        statement = _read(page)
-        if statement.level != TREE:
-            return []
-        return _heading_texts(page, statement)
-    except _Failed as failure:
-        log.warning("stated: a page's headings were not read: %s", failure.why)
-    except Exception as exc:
-        log.warning("stated: a page's headings could not be read: %s", type(exc).__name__)
-    return []
-
-
 LIGATURE = 8  # the most letters one character's code is read as in a heading
 
 
@@ -1940,30 +1953,97 @@ def _spell(layout: list[str], stated: list[str]) -> list[str] | None:
     return out if at == len(layout) else None
 
 
-def _heading_texts(page: pymupdf.Page, statement: Statement) -> list[tuple[int, str]]:
-    """The text of each outermost heading group of a tree-level `Statement`, from the characters as
-    layout reads them (the codes of TeX and symbol fonts as what they draw, `font_codes`), or from
-    the statement's own where that reading has other characters (a font of drawn glyphs)."""
+def _spelled(page: pymupdf.Page, plain: Sequence[tuple[Any, str]]) -> list[str]:
+    """The text of each character of the plain reading as layout reads it (the codes of TeX and
+    symbol fonts as what they draw, `font_codes`), or as the reading's own where layout's has
+    other characters (a font of drawn glyphs)."""
     from readablestem.pipeline.layout import rows  # layout's own reading of the characters
 
     blocks = [b for b in rows._text_blocks(page) if b.get("type") == 0]
-    spelled = _spell(
+    stated = [text for _, text in plain]
+    return _spell(
         [c["c"] for block in blocks for line in block["lines"] for span in line["spans"]
          for c in span["chars"]],
-        [text for _, text in statement.chars],
-    ) or [text for _, text in statement.chars]  # fmt: skip
+        stated,
+    ) or stated  # fmt: skip
+
+
+def _outermost_headings(nodes: _Nodes, tree: _Tree) -> tuple[list[int], list[int], dict[int, int]]:
+    """For each node of `nodes` the outermost heading element it is or is under (-1 for none), the
+    nodes that are such headings, and each one's level."""
+    head_of: list[int] = []
+    tops: list[int] = []
+    levels: dict[int, int] = {}
+    for node, element in enumerate(nodes.elements):  # a parent is made before its children
+        parent = nodes.parents[node]
+        if parent >= 0 and head_of[parent] >= 0:
+            head_of.append(head_of[parent])
+            continue
+        match = _HEADING.fullmatch(tree.standard_type(element))
+        head_of.append(node if match else -1)
+        if match:
+            tops.append(node)
+            levels[node] = int(match.group(1))
+    return head_of, tops, levels
+
+
+def _headings_of(
+    page: pymupdf.Page, tree: _Tree, named: _Nodes
+) -> tuple[tuple[tuple[int, str], ...], int]:
+    """The page's headings and how many were left out (`tags`). `named` is the elements the page's
+    sequences name, read without the painting: the page is run, and its characters attributed
+    (`_attribute`), only where one of them is a heading. Never raises: a page that cannot be run
+    for it leaves out every heading it names."""
+    tops = _outermost_headings(named, tree)[1]
+    if not tops:
+        return (), 0
+    try:
+        return _read_headings(page, tree)
+    except _Failed as failure:
+        log.warning("stated: a page's headings were not read: %s", failure.why)
+    except Exception as exc:
+        log.warning("stated: a page's headings could not be read: %s", type(exc).__name__)
+    return (), len(tops)
+
+
+def _read_headings(page: pymupdf.Page, tree: _Tree) -> tuple[tuple[tuple[int, str], ...], int]:
+    drawings: list[dict] = page.get_cdrawings()
+    tree.charge(len(drawings) * DRAWING_COST)
+    run = _scan(page, tree)
+    run.owners = _resolve(run.marks, run.nodes, tree)
+    tree.spend(len(run.nodes.elements))
+    head_of, tops, levels = _outermost_headings(run.nodes, tree)
+    if not tops:
+        return (), 0
+    try:
+        facts = _conserve(page, drawings, run)
+    except _Failed as failure:  # no character can be given to an owner
+        log.warning("stated: a page's headings were not read: %s", failure.why)
+        return (), len(tops)
+    _, owned, doubt = _attribute(
+        facts,
+        lambda call: _owner_of_call(run, run.owners, call),
+        _shown_owners(run, run.owners, strict=False),
+    )
+    spoiled = {
+        head_of[c]
+        for candidates in doubt.values()
+        for c in candidates
+        if 0 <= c < len(head_of) and head_of[c] >= 0
+    }
+    own: dict[int, list[int]] = {}
+    for ordinal in sorted(owned):
+        owner = owned[ordinal]
+        if 0 <= owner < len(head_of) and head_of[owner] >= 0:
+            own.setdefault(head_of[owner], []).append(ordinal)
+    tree.spend(len(run.nodes.links))  # the chains and the reading order
+    chains = run.nodes.chains()
+    spelled = _spelled(page, facts.plain)
     out: list[tuple[int, str]] = []
-    inside: set[int] = set()
-    for index, group in enumerate(statement.groups):  # a parent comes before its children
-        match = _HEADING.fullmatch(group.standard)
-        if group.parent in inside or index in inside:
-            inside.add(index)
-            continue
-        if not match:
-            continue
-        inside.add(index)
-        _, chars = statement.subtree(index)
-        text = " ".join("".join(spelled[o] for o in chars).split())
+    for top in sorted(
+        (t for t in tops if t not in spoiled), key=lambda n: [i for _, i in chains[n]]
+    ):
+        text = " ".join("".join(spelled[o] for o in own.get(top, ())).split())
         if text:
-            out.append((int(match.group(1)), text))
-    return out
+            out.append((levels[top], text))
+    return tuple(out), len(spoiled)
