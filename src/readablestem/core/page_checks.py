@@ -179,13 +179,7 @@ ROWS: tuple[CheckLine, ...] = (
     _document(
         "structure_ignored",
         "optional",
-        "a tagged PDF whose structure tree costs more to read than a conversion may spend",
-        not_checked=True,
-    ),
-    _document(
-        "structure_unread",
-        "optional",
-        "a tagged PDF whose structure tree could not be read, so it was set aside",
+        "a tagged PDF whose structure tree was set aside when it was uploaded",
         not_checked=True,
     ),
     _page("page_omitted", "none", "a page the reviewer left out of the student file"),

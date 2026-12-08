@@ -134,7 +134,6 @@ _OPEN = "print('open', flush=True)"  # what the child writes once it has the doc
 @pytest.mark.parametrize(
     ("child", "limited", "detector_reads", "not_searched"),
     [
-        (f"{_OPEN}\nif sys.argv[3] != 'copy': {_FAULT}", True, "a copy of the page", []),
         (f"{_OPEN}\n{_FAULT}", True, "nothing", [0]),
         (f"{_OPEN}\ntime.sleep(60)", True, "nothing", [0]),
         (f"{_OPEN}\ntime.sleep(2)", False, "the page", []),
@@ -143,7 +142,6 @@ _OPEN = "print('open', flush=True)"  # what the child writes once it has the doc
     ],
     ids=[
         "the page faults",
-        "its copy faults too",
         "no time left",
         "an eval has no time limit",
         "the child itself fails",
@@ -154,8 +152,8 @@ def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
     monkeypatch, child, limited, detector_reads, not_searched
 ):
     # arXiv 2501.02633, page 22: MuPDF ended the process inside the text extraction the
-    # detector asks for, and the job with it; a copy of the page alone was read. A page the
-    # detector may not read at all is listed as not searched, which the conversion says. A
+    # detector asks for (with the document's structure tree, which no page run has now). A page
+    # the detector may not read at all is listed as not searched, which the conversion says. A
     # child that fails by itself has said nothing of the page: it is read as before. The
     # clock is the machine's, so an eval waits for the child.
     monkeypatch.setattr(access, "_HUNTED", OrderedDict())
@@ -177,9 +175,6 @@ def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
     result = analyze(slides, pages=[0], table_search_limited=limited)
     assert result.elements
     assert result.tables_not_searched == not_searched
-    assert (
-        set(read_in)
-        == {"a copy of the page": {1}, "the page": {pages}, "nothing": set()}[detector_reads]
-    )
+    assert set(read_in) == {"the page": {pages}, "nothing": set()}[detector_reads]
     if detector_reads != "nothing":
         assert any(e.kind is Kind.TABLE for e in result.elements)

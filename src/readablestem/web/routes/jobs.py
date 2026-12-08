@@ -1236,11 +1236,13 @@ def _place_files(
             if remaining < 1.0:
                 raise UploadRejected("unreadable")
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
-            # With the offer on, the same probe counts the scanned and handwritten pages
-            # (`page_type.ImagePageCount`): they are read when asked, and said when not. It
-            # also counts MuPDF's walk of the structure tree, which costs a pass what the file
-            # says inside calls no budget stops: a file whose walk costs more than a course
-            # document's ever has is read without its tree (the conversion says so).
+            uploaded_size = len(data)  # what was sent: the moved bytes are larger (object streams)
+            if uploaded_size > s.upload_limit_bytes:  # the PDF made from a Word file can be big
+                raise UploadRejected("too_large")
+            # The PDF is moved first (`core.structure_move`: its structure tree to a private key,
+            # so MuPDF never runs a page of it with a tree to walk) and the moved bytes are what
+            # is stored. With the offer on, the probe counts the scanned and handwritten pages
+            # (`page_type.ImagePageCount`): they are read when asked, and said when not.
             pages, found, data = inspect_upload(
                 data,
                 max_pages=s.source_page_limit,
@@ -1250,8 +1252,6 @@ def _place_files(
             )
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have
-            if len(data) > s.upload_limit_bytes:  # the PDF made from a Word file can be big
-                raise UploadRejected("too_large")
         except UploadRejected as exc:
             placed.append(
                 Placed(
@@ -1266,7 +1266,7 @@ def _place_files(
                 )
             )
             continue
-        too_big = len(data) > max_upload_bytes(s.max_upload_mb)
+        too_big = uploaded_size > max_upload_bytes(s.max_upload_mb)
         # Scanned and handwritten pages the box was not checked for (`scans_note` says them).
         scans = asdict(found) if found.possible and not convert_images else None
         if pages > s.max_pages_per_job or too_big:

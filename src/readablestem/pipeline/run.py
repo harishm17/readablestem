@@ -2389,7 +2389,11 @@ def _convert(
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
-    """`convert_pdf`'s body, with its options already in force."""
+    """`convert_pdf`'s body, with its options already in force. `pdf_bytes` is first made into
+    bytes MuPDF may run (`core.structure_move`: a stored file is that already, a file from
+    outside is moved here), so no pass below, and no child it starts, runs a page of a file
+    that has a structure tree."""
+    pdf_bytes = layout.access.runnable(pdf_bytes)
     tracer = tracer or NoopTracer()
     started = time.perf_counter()
     font_codes.configure(settings.font_code_tables)

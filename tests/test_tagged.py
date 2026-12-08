@@ -14,14 +14,14 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from readablestem.core import structure_bound
+from readablestem.core import structure_move
 from readablestem.core.types import Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import figure_step, page_links, source_facts, tagged, text_pass
 from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import pdf_probe
-from tagged_support import alternating, walled_file
+from tagged_support import alternating, runnable_page, walled_file
 from test_layout_analyze import font_page
 from test_steps_support import figure_element, make_settings, use_fallback_router
 
@@ -88,7 +88,7 @@ def test_a_body_size_line_the_tags_call_a_heading_becomes_one(pdf, layout):
 def test_a_tag_over_other_text_changes_nothing(pdf, layout):
     found = tagged.read(pdf, [0])
     wrong = tagged.TaggedPdf(
-        [tagged.TaggedHeading(0, 2, "A heading nobody printed", (0, 0, 10, 10))], found.figures
+        [tagged.TaggedHeading(0, 2, "A heading nobody printed")], found.figures
     )
     elements = tagged.apply(layout.elements, wrong)
     assert [e.kind for e in elements if e.text] == [e.kind for e in layout.elements if e.text]
@@ -230,7 +230,7 @@ def _figure_pdf(*, tree: bool = True, listed: bool = True, marked: bool = True) 
 
 def test_the_figure_the_file_states_is_a_group_of_its_own_drawings_and_characters():
     data = _figure_pdf()
-    page = pymupdf.open(stream=data)[0]
+    page = runnable_page(data)
     statement = stated.read_page(page)
     assert (statement.level, statement.why) == (stated.TREE, "")
     figure = next(g for g in statement.groups if g.standard == "Figure")
@@ -244,19 +244,19 @@ def test_the_figure_the_file_states_is_a_group_of_its_own_drawings_and_character
     assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A neutral formula")]
 
     # the same content without its tree: the marks still say where the figure is
-    marks = stated.read_page(pymupdf.open(stream=_figure_pdf(tree=False))[0])
+    marks = stated.read_page(runnable_page(_figure_pdf(tree=False)))
     assert (marks.level, marks.why) == (stated.MARKED, stated.NO_TREE)
     mark = next(g for g in marks.groups if g.standard == "Figure")
     assert len(mark.paths) == 3 and _text(marks, mark) == "x"
 
     # and without the marks: one run of the drawings in the file's order
-    bare = stated.read_page(pymupdf.open(stream=_figure_pdf(tree=False, marked=False))[0])
+    bare = stated.read_page(runnable_page(_figure_pdf(tree=False, marked=False)))
     assert (bare.level, bare.why) == (stated.ORDER, stated.NO_TREE)
     assert [len(g.paths) for g in bare.groups] == [3]
 
     # a tree that leaves out an element the page paints fails conservation, and says why
-    torn = stated.read_page(pymupdf.open(stream=_figure_pdf(listed=False))[0])
-    assert (torn.level, torn.why) == (stated.MARKED, stated.TREE_MISMATCH)
+    torn = stated.read_page(runnable_page(_figure_pdf(listed=False)))
+    assert (torn.level, torn.why) == (stated.MARKED, stated.MCID)
 
 
 def _text(statement, group) -> str:
@@ -319,7 +319,7 @@ def _marked_page(
     doc.xref_set_key(page.xref, "StructParents", "0")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    return pymupdf.open(stream=doc.tobytes())[0]
+    return runnable_page(doc.tobytes())
 
 
 def test_what_is_painted_after_an_element_is_not_the_elements_unless_it_is_marked_as_its_own():
@@ -411,7 +411,7 @@ def test_a_page_that_cannot_be_read_at_the_tree_level_says_why_and_never_raises(
     # an element deeper than the reader follows is more work than a page may take
     deep_page = _marked_page(content, kids, depth=100)
     deep = stated.read_page(deep_page)
-    assert (deep.level, deep.why) == (stated.ORDER, stated.LIMIT)
+    assert (deep.level, deep.why) == (stated.MARKED, stated.UNRESOLVED)
     assert stated.figures(deep_page) == []
     # a page of a document that is closed is an error the reader names, not one it raises
     page = _marked_page(content, kids)
@@ -736,7 +736,7 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     data = doc.tobytes()
     start = time.monotonic()
     found = tagged.read(data, [0])
-    stated.read_page(pymupdf.open(stream=data)[0])
+    stated.read_page(runnable_page(data))
     assert time.monotonic() - start < 5
     assert [x.alt for x in found.figures] in ([], ["pic"])  # a page too much work says nothing
     # The same cost from the other side: one element that is not of a standard type holds all
@@ -808,105 +808,71 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     assert [x.alt for x in found.figures] == ["pic"]  # not read as none, and not left unmarked
     assert found.alt_count == 1
 
-    # And MuPDF's own walk, which no step of the reader sees: to report each Figure of three
-    # pages it walks the siblings before it in the Document's `/K`, which starts with a million
-    # listings of one small element. The reader charges that walk before MuPDF runs a page.
+    # MuPDF's own walk of the tree costs it 15 s for a page that alternates between two Figures
+    # 10,000 times behind 100,000 listings of one small element, and as much inside a tiling cell
+    # painted by a fill and a stroke, or inside a form with its own `/StructParent`. The
+    # upload moves the tree off the catalog, so MuPDF never runs a page of a file that has one
+    # (nothing is counted, nothing is stripped), and the reader reads the tree from where it
+    # was moved to: every file is moved, rendered, its text layer read and its tree read in time.
+    paints = "q /Pattern cs /P0 scn 0 0 100 100 re f Q q /Pattern CS /P0 SCN 5 w 0 0 100 100 re S Q"
+    both = "/Pattern cs /P0 scn /Pattern CS /P0 SCN 0 0 100 100 re B"
+    hostile = [
+        walled_file(alternating(10_000)),
+        walled_file(f"/Figure <</MCID 0>> BDC {paints} EMC", cell=alternating(1_500)),
+        walled_file(f"/Figure <</MCID 0>> BDC {both} EMC", cell=alternating(50), listed=10),
+        walled_file("/Fm0 Do " * 10, form=alternating(2_000), form_key="/StructParent"),
+    ]
+    start = time.monotonic()
+    for data in hostile:
+        moved = structure_move.move(data)
+        plain = pymupdf.open(stream=moved)
+        assert plain.xref_get_key(plain.pdf_catalog(), "StructTreeRoot")[0] == "null"
+        assert plain.xref_get_key(plain.pdf_catalog(), structure_move.PRIVATE_KEY)[0] == "xref"
+        plain[0].get_pixmap(dpi=72)
+        plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
+        assert structure_move.move(data) == moved  # the same file gives the same bytes
+        assert structure_move.for_pages(moved) is moved  # and a moved file is not moved again
+        tagged.read(moved, [0])
+        assert source_facts.structure_notices(moved) == []
+    assert time.monotonic() - start < 20
+    # a file MuPDF has to repair (its cross-reference table is gone) is moved too, and says so
+    broken = _book(3).replace(b"startxref", b"startxref\n9", 1)
+    moved = structure_move.move(broken)
+    plain = pymupdf.open(stream=moved)
+    assert plain.xref_get_key(plain.pdf_catalog(), "StructTreeRoot")[0] == "null"
+    assert structure_move.repaired(plain) and tagged.read(moved, [0]).headings
+
+    # The ParentTree is read once for the document, each entry charged: 400,001 entries of a
+    # number tree with none of the page's keys, and 20,000 forms each with a key it has not.
     doc = pymupdf.open()
-    root, d, y, parents = (doc.get_new_xref() for _ in range(4))
-    nums, listed = [], []
-    for number in range(3):
-        doc.new_page().insert_text((72, 100), "x")
-        marks = "".join(f"/Figure <</MCID {i}>> BDC 72 600 5 5 re f EMC\n" for i in range(200))
-        doc.update_stream(doc[number].get_contents()[0], marks.encode())
-        made = [doc.get_new_xref() for _ in range(200)]
-        for i, f in enumerate(made):
-            at = f"/Pg {doc[number].xref} 0 R"
-            doc.update_object(f, f"<< /S /Figure /P {d} 0 R {at} /K {i} /Alt (pic) >>")
-        listed += made
-        nums.append(f"{number} [{' '.join(f'{f} 0 R' for f in made)}]")
-        doc.xref_set_key(doc[number].xref, "StructParents", str(number))
-    doc.update_object(y, f"<< /S /Span /P {d} 0 R /K [] >>")
-    kids = " ".join([f"{y} 0 R"] * 1_000_000 + [f"{f} 0 R" for f in listed])
-    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
-    doc.update_object(parents, f"<< /Nums [{' '.join(nums)}] >>")
+    doc.new_page().insert_text((72, 100), "x")
+    forms = 20_000
+    made = [doc.get_new_xref() for _ in range(forms)]
+    for i, form in enumerate(made):
+        doc.update_object(
+            form,
+            f"<< /Type /XObject /Subtype /Form /BBox [0 0 600 800] /Resources << >> "
+            f"/StructParent {900_000 + i} >>",
+        )
+        doc.update_stream(form, b"/Figure <</MCID 0>> BDC 0 0 5 5 re f EMC")
+    page = doc[0]
+    names = " ".join(f"/F{i} {form} 0 R" for i, form in enumerate(made))
+    doc.xref_set_key(page.xref, "Resources", f"<< /XObject << {names} >> >>")
+    doc.update_stream(page.get_contents()[0], " ".join(f"/F{i} Do" for i in range(forms)).encode())
+    root, d, parents = (doc.get_new_xref() for _ in range(3))
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [] >>")
+    nums = " ".join(f"{i} []" for i in range(400_001))
+    doc.update_object(parents, f"<< /Nums [{nums}] >>")
     doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "999999")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    data = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
+    moved = structure_move.move(doc.tobytes(deflate=True, use_objstms=1, garbage=1))
     start = time.monotonic()
-    found = tagged.read(data, range(3))
-    assert time.monotonic() - start < 5  # 9 s with the walk uncharged
-    assert found.alt_count is None  # pages the reader gave up on are said, not counted as empty
-
-    # MuPDF walks again at every change of the marked element, not once for each element: a page
-    # that alternates between two Figures 10,000 times, behind 100,000 listings of one small
-    # element, costs it 15 s, with no more than 100,000 elements and 10,000 changes to be counted.
-    hostile = walled_file(alternating(10_000))
-    start = time.monotonic()
-    found = tagged.read(hostile, [0])
-    assert time.monotonic() - start < 5  # 16 s with each change charged as one element
-    assert found.alt_count is None
-
-    # A render and the text layer with its structure pay that walk inside MuPDF too (4 s each
-    # here, 100 s for a few more changes), so the upload bounds it once: the file is read
-    # without its tree, as an untagged one, and the conversion says so. A tagged file whose walk
-    # is what a course document's is (the book of the cut tests) is left as it is.
-    start = time.monotonic()
-    verdict = pdf_probe.inspect_structure(hostile, max_pages=10)[2]
-    assert verdict == structure_bound.COST
-    untagged = pdf_probe.strip_structure(hostile, verdict)
-    assert time.monotonic() - start < 5
-    plain = pymupdf.open(stream=untagged)
-    start = time.monotonic()
-    plain[0].get_pixmap(dpi=72)
-    plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
-    assert time.monotonic() - start < 1
-    assert not tagged.read(untagged, [0])
-    assert [n.code for n in source_facts.structure_notices(untagged)] == ["structure_ignored"]
-    assert source_facts.structure_notices(hostile) == []
-    assert pdf_probe.inspect_structure(_book(8), max_pages=10)[2] == ""
-    # and a part cut from it keeps the fact
-    assert [n.code for n in source_facts.structure_notices(pdf_probe.extract(untagged, [0]))] == [
-        "structure_ignored"
-    ]
-    # a file this bound could not read says so, not "time"
-    unread = pdf_probe.strip_structure(hostile, structure_bound.UNREADABLE)
-    assert [n.code for n in source_facts.structure_notices(unread)] == ["structure_unread"]
-
-    # MuPDF runs a tiling pattern's cell once for each paint, with the marked element the paint
-    # is in, and walks the tree again at each change in it: a cell that alternates 1,500 times,
-    # painted by a fill and a stroke, costs it as much as a page that alternates 3,000 times, and
-    # the page's own stream has no change to count. Each paint is counted, the cell run with the
-    # element in force, so the bound sees it and the file is read without its tree.
-    paints = "q /Pattern cs /P0 scn 0 0 100 100 re f Q q /Pattern CS /P0 SCN 5 w 0 0 100 100 re S Q"
-    in_cell = walled_file(f"/Figure <</MCID 0>> BDC {paints} EMC", cell=alternating(1_500))
-    start = time.monotonic()
-    assert pdf_probe.inspect_structure(in_cell, max_pages=10)[2] == structure_bound.COST
-    assert time.monotonic() - start < 5
-    stripped = pymupdf.open(stream=pdf_probe.strip_structure(in_cell, structure_bound.COST))
-    start = time.monotonic()
-    stripped[0].get_pixmap(dpi=72)
-    assert time.monotonic() - start < 1
-    # A cell run as often as the paint says but the tree walked from one change only is left alone
-    cheap = walled_file(f"/Figure <</MCID 0>> BDC {paints} EMC", cell=alternating(2), listed=10)
-    assert pdf_probe.inspect_structure(cheap, max_pages=10)[2] == ""
-    # What the count does not model is refused as a cost: MuPDF's own cost of a fill and a stroke
-    # that are both tiling patterns grows with the square of the cell, whatever the cell holds
-    # (stripping the tree takes away only the walk's share of it).
-    both = "/Pattern cs /P0 scn /Pattern CS /P0 SCN 0 0 100 100 re B"
-    both_file = walled_file(f"/Figure <</MCID 0>> BDC {both} EMC", cell=alternating(50), listed=10)
-    assert pdf_probe.inspect_structure(both_file, max_pages=10)[2] == structure_bound.COST
-
-    # MuPDF walks inside a form with the form's own `/StructParent` (and inside nothing else's
-    # form): a form that carries one, drawn ten times and alternating 2,000 times, costs it as
-    # much as a page that alternates 40,000 times, and a form with only `/StructParents` costs
-    # nothing. Each is told as MuPDF runs it.
-    keyed = walled_file("/Fm0 Do " * 10, form=alternating(2_000), form_key="/StructParent")
-    start = time.monotonic()
-    assert pdf_probe.inspect_structure(keyed, max_pages=10)[2] == structure_bound.COST
-    assert time.monotonic() - start < 5
-    plural = walled_file("/Fm0 Do " * 10, form=alternating(2_000), form_key="/StructParents")
-    assert pdf_probe.inspect_structure(plural, max_pages=10)[2] == ""
+    found = tagged.read(moved, [0])
+    stated.read_page(runnable_page(moved))
+    assert time.monotonic() - start < 10
+    assert found.figures == []
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():

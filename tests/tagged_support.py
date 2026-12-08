@@ -5,6 +5,14 @@ from __future__ import annotations
 
 import pymupdf
 
+from readablestem.core import structure_move
+
+
+def runnable_page(data, number=0):
+    """Page `number` of `data` as the pipeline opens it: the structure tree moved off the
+    catalog (`core.structure_move`), where the reader finds it."""
+    return structure_move.open_for_pages(data)[number]
+
 
 def walled_file(page_stream, cell=None, listed=100_000, form=None, form_key="/StructParent"):
     """The file of that page: its two Figures behind `listed` listings of one small element.

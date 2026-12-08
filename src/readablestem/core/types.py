@@ -1081,11 +1081,10 @@ NOTICE_CODES = frozenset(
         # copy), "file_repaired" when it has content on every page (optional).
         "file_cut_off",
         "file_repaired",
-        # A tagged PDF whose structure tree was set aside because reading it would cost more
-        # than a conversion may spend (`pdf_probe.structure_verdict`): read as an untagged file;
-        # "structure_unread" when a page could not be read to count that.
+        # A tagged PDF whose structure tree was set aside when it was uploaded (a file stored
+        # before the tree was moved off the catalog, `core.structure_move`): read as an untagged
+        # file.
         "structure_ignored",
-        "structure_unread",
         # Review edits (T3-16): a page the reviewer left out of the student file.
         "page_omitted",
         # Review edits: paragraphs or list items of a page the reviewer left out (`count`).

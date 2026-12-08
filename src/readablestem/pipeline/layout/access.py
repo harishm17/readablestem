@@ -21,7 +21,7 @@ from typing import Any
 
 import pymupdf
 
-from readablestem.core import content_budget
+from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.core.types import BBox, Element
 from readablestem.pipeline import page_type, tables
@@ -60,7 +60,9 @@ PROBE_MEMORY_BYTES = 768 * 1024 * 1024
 
 # The structured text the table detector reads a page by: the flags `pymupdf.layout` 1.28.2
 # gives MuPDF (`pymupdf_util_base.extract_base_elements`), which turn MuPDF's own table hunt
-# on. Read them there again when the pin of the add-on moves (docs/dependencies.md).
+# on. Read them there again when the pin of the add-on moves (docs/dependencies.md). The pages
+# run here have no structure tree for `TEXT_COLLECT_STRUCTURE` to report (`core.structure_move`);
+# the flag stays so the hunt reads as the detector does.
 HUNT_FLAGS = (
     pymupdf.TEXT_PRESERVE_IMAGES
     | pymupdf.TEXT_PRESERVE_WHITESPACE
@@ -421,7 +423,7 @@ def _digest(pdf_bytes: bytes) -> str:
 # Pages that rendered in a child process, by document hash (hashes only, no content).
 _PROBED: OrderedDict[str, set[int]] = OrderedDict()
 PROBED_MEMORY = 64  # documents remembered
-# What `hunt_failures` found of each page it tried, by document hash: "page", "copy", "none".
+# What `hunt_failures` found of each page it tried, by document hash: "page" or "none".
 _HUNTED: OrderedDict[str, dict[int, tables.DetectorSource]] = OrderedDict()
 
 # Runs in a fresh interpreter: open the PDF from stdin, then extract and render each page
@@ -550,6 +552,7 @@ def _probe_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float | None = N
     its own memory and renders at most `PROBE_MAX_SIDE_PX` on a page's long side, so a
     huge page box costs megabytes, not a gigabyte.
     """
+    pdf_bytes = runnable(pdf_bytes)  # the child opens these, never a file with a tree
     command = [
         sys.executable,
         "-I",  # isolated: no PYTHON* variables, user site or current directory on the path
@@ -593,7 +596,7 @@ _HUNT_SCRIPT = """
 import sys
 try:  # cap this process's address space first, as the probe does
     import resource
-    limit = int(sys.argv[4])
+    limit = int(sys.argv[3])
     soft, hard = resource.getrlimit(resource.RLIMIT_AS)
     if hard != resource.RLIM_INFINITY:
         limit = min(limit, hard)
@@ -610,11 +613,7 @@ sys.stdout.flush()
 for number in map(int, sys.argv[1].split(",")):
     try:
         page = doc[number]
-        if sum(len(d["items"]) for d in page.get_cdrawings()) <= int(sys.argv[5]):
-            if sys.argv[3] == "copy":
-                alone = pymupdf.open()
-                alone.insert_pdf(doc, from_page=number, to_page=number)
-                page = alone[0]
+        if sum(len(d["items"]) for d in page.get_cdrawings()) <= int(sys.argv[4]):
             page.get_textpage(flags=int(sys.argv[2]))
     except Exception:
         pass
@@ -627,15 +626,17 @@ def hunt_failures(
     pdf_bytes: bytes, key: str, pages: list[int], *, limited: bool = True
 ) -> dict[int, tables.DetectorSource]:
     """The pages of `pages` (pages the probe passed) on which the table detector may not read
-    the page where it is, each with what is left for it there (`tables.DetectorSource`):
-    "copy" or "none". Hold `_LOCK`.
+    the page: each is "none" (`tables.DetectorSource`). Hold `_LOCK`.
 
     Among the detector's first steps is a structured-text extraction with MuPDF's table hunt
     on (`HUNT_FLAGS`), and on some pages MuPDF ends the process there. The extraction is tried
     in a child, page after page. When MuPDF faults in the child (`_HUNT_FAULTS`), the page it
-    was at is the one: a second child reads a copy of that page alone ("copy" when it lives,
-    "none" when MuPDF faults there too), and the pages after it go to a new child. Those
-    answers are remembered for the document.
+    was at is the one ("none": the detector does not read it) and the pages after it go to a new
+    child. Those answers are remembered for the document. The fault that made a copy of the page
+    worth trying (arXiv 2501.02633, page 22) needs the document's structure tree, which no page
+    run here has (`core.structure_move`): the page reads where it is (measured 2026-12-07: 587
+    pages of the 60 census files and that paper, at the page's own reading, none fault, and that
+    page reads in place), so a page that faults is read by nobody.
 
     `limited`: all the children together have the time one child has for all the pages, and
     the pages not tried by then are "none" for this call only: the table search of such a
@@ -650,21 +651,16 @@ def hunt_failures(
     budget = HUNT_TIMEOUT_S + PROBE_PER_PAGE_S * max(0, len(todo) - 1)
     until = time.monotonic() + budget if limited else math.inf
     while todo:
-        survived, end = _hunt_pages(pdf_bytes, todo, "page", until - time.monotonic())
+        survived, end = _hunt_pages(pdf_bytes, todo, until - time.monotonic())
         known.update(dict.fromkeys(survived, "page"))
         todo = todo[len(survived) :]
         if end == "fault" and todo:
-            alone, end = _hunt_pages(pdf_bytes, todo[:1], "copy", until - time.monotonic())
-            if alone or end == "fault":
-                died = todo.pop(0)
-                known[died] = "copy" if alone else "none"
-                log.warning(  # the page and what is read, nothing of the page
-                    "page %d ends the table detector's reading where it is: %s",
-                    died + 1,
-                    "a copy of the page is read" if alone else "so does a copy, no search",
-                )
-                continue
-            unsearched = todo[:1]  # it faulted where it is, whatever became of its copy
+            died = todo.pop(0)
+            known[died] = "none"
+            log.warning(  # the page, nothing of what is on it
+                "page %d ends the table detector's reading: no search", died + 1
+            )
+            continue
         if end == "late":
             unsearched = todo
             log.warning("no time left to try the table detector's reading: %d pages", len(todo))
@@ -680,15 +676,14 @@ def hunt_failures(
     return found
 
 
-def _hunt_pages(
-    pdf_bytes: bytes, pages: list[int], source: tables.DetectorSource, at_most_s: float
-) -> tuple[list[int], str]:
+def _hunt_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float) -> tuple[list[int], str]:
     """Run `_HUNT_SCRIPT` on `pages` for at most `at_most_s`: the pages it got through, in
     order, and how it ended: "done", "fault" (MuPDF ended it at the next page), "late" (the
     time ran out) or the code of an end of its own. Its output is "open" and the page numbers
     it wrote; nothing else is kept."""
     if at_most_s <= 0:
         return [], "late"
+    pdf_bytes = runnable(pdf_bytes)  # the child opens these, never a file with a tree
     command = [
         sys.executable,
         "-I",  # isolated, as the probe
@@ -696,7 +691,6 @@ def _hunt_pages(
         _HUNT_SCRIPT,
         ",".join(map(str, pages)),
         str(HUNT_FLAGS),
-        source,
         str(PROBE_MEMORY_BYTES + 2 * len(pdf_bytes)),
         str(tables.MAX_DETECTOR_ITEMS),
     ]
@@ -723,9 +717,23 @@ def _hunt_pages(
     return pages[:count], "done" if count == len(pages) else end
 
 
-def _open(pdf_bytes: bytes) -> pymupdf.Document:
+def runnable(pdf_bytes: bytes) -> bytes:
+    """`pdf_bytes` as bytes MuPDF may run (`structure_move.for_pages`: the structure tree moved
+    off the catalog; bytes already moved pass through). Every open of a PDF here, and every child
+    that reads one, is given these, so no page is run with a tree for MuPDF to walk. Raises
+    `LayoutError` where the file cannot be read."""
     if not pdf_bytes:
         raise LayoutError("unreadable", "the file is empty")
+    try:
+        return structure_move.for_pages(pdf_bytes)
+    except content_budget.ContentTooLarge as exc:
+        raise LayoutError("content_too_large", str(exc)) from None
+    except structure_move.NotMoved as exc:
+        raise LayoutError("unreadable", "the file could not be opened as a PDF") from exc
+
+
+def _open(pdf_bytes: bytes) -> pymupdf.Document:
+    pdf_bytes = runnable(pdf_bytes)
     try:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception as exc:  # MuPDF raises several types for damaged or non-PDF input

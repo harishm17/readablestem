@@ -152,8 +152,7 @@ def analyze(
 
     The selected pages are first rendered once in a child process (see `_probe_pages`),
     and a second child reads each as the table detector will (`hunt_failures`): a page
-    that kills it is searched for tables on a copy of the page alone, or not by the
-    detector at all;
+    that kills it is not searched for tables by the detector at all;
     the document is opened for this call only and closed again, so analysis leaves no
     user content in this module (only `crop` caches documents).
 

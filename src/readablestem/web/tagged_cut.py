@@ -20,12 +20,14 @@ its own pages, or carry no tree.
 - the `/ParentTree` is rebuilt as one flat number tree of the kept keys, every entry naming kept
   elements only; `/RoleMap` and `/ClassMap` stay; the `/IDTree` and an element's `/Ref` (they
   point at elements anywhere) go;
-- the tree is taken off the catalog while `select` runs (it would work on the whole tree) and put
-  back after it (`TreeCut.attach`). `select` also drops the link annotations that point at pages
-  the part does not hold, so `attach` first takes out the object references to annotations that
-  are no longer on a page of the part, then checks the tree: every kept page that resolved in the
-  source resolves in the part. A tree that cannot be cut (work bounds, a broken `/P` chain) or
-  does not resolve is dropped, and the part does not say it is tagged.
+- the tree is taken off the catalog while `select` runs (it would work on the whole tree; `select`
+  keeps five catalog keys and drops the private one the file's tree was moved to,
+  `structure_move.PRIVATE_KEY`) and put back after it (`TreeCut.attach`). `select` also drops the
+  link annotations that point at pages the part does not hold, so `attach` first takes out the
+  object references to annotations that are no longer on a page of the part, then checks the
+  tree: every kept page that resolved in the source resolves in the part. A tree that cannot be
+  cut (work bounds, a broken `/P` chain) or does not resolve is dropped, and the part does not
+  say it is tagged.
 
 The property of a pruned tree, that the tests and the proof check: every element of the part's
 tree is a kept element; every kid of every element is a kept element or a content reference
@@ -45,6 +47,8 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
+
+from readablestem.core import structure_move
 
 if TYPE_CHECKING:
     import pymupdf
@@ -75,14 +79,14 @@ class TreeCut:
         resolved for in the source; else it is left off and the part is not tagged."""
         catalog = doc.pdf_catalog()
         try:
-            doc.xref_set_key(catalog, "StructTreeRoot", f"{self.root} 0 R")
+            doc.xref_set_key(catalog, structure_move.PRIVATE_KEY, f"{self.root} 0 R")
             _drop_gone_annotations(doc, self.steps)
             if self.resolved > 0 and _resolved_pages(doc) == self.resolved:
                 return True
         except Exception as exc:
             log.warning("tagged_cut: the cut tree could not be put back: %s", type(exc).__name__)
         with contextlib.suppress(Exception):
-            doc.xref_set_key(catalog, "StructTreeRoot", "null")
+            doc.xref_set_key(catalog, structure_move.PRIVATE_KEY, "null")
         return False
 
 
@@ -92,16 +96,13 @@ def prune(doc: pymupdf.Document, pages: list[int]) -> TreeCut | None:
     import pymupdf
 
     catalog = doc.pdf_catalog()
-    kind, value = doc.xref_get_key(catalog, "StructTreeRoot")
+    kind, value = doc.xref_get_key(catalog, structure_move.PRIVATE_KEY)
     if kind == "null":
         return None
     mupdf = pymupdf.mupdf
     pdf = pymupdf._as_pdf_document(doc)
-    root = mupdf.pdf_dict_get(
-        mupdf.pdf_dict_get(mupdf.pdf_trailer(pdf), mupdf.PDF_ENUM_NAME_Root),
-        mupdf.PDF_ENUM_NAME_StructTreeRoot,
-    )
-    doc.xref_set_key(catalog, "StructTreeRoot", "null")  # off, whatever happens below
+    root = structure_move.private_root(doc)
+    doc.xref_set_key(catalog, structure_move.PRIVATE_KEY, "null")  # off, whatever happens below
     try:
         if kind != "xref" or not mupdf.pdf_is_dict(root):
             # A root written into the catalog has no object number to take it off by or to point
@@ -128,9 +129,7 @@ def _drop_gone_annotations(doc: pymupdf.Document, steps: int) -> None:
 
     m = pymupdf.mupdf
     pdf = pymupdf._as_pdf_document(doc)
-    root = m.pdf_dict_get(
-        m.pdf_dict_get(m.pdf_trailer(pdf), m.PDF_ENUM_NAME_Root), m.PDF_ENUM_NAME_StructTreeRoot
-    )
+    root = structure_move.private_root(doc)
     spent = [steps]
 
     def step(n: int) -> None:
@@ -221,19 +220,26 @@ def _resolved_pages(doc: pymupdf.Document) -> int:
 
     mupdf = pymupdf.mupdf
     pdf = pymupdf._as_pdf_document(doc)
-    root = mupdf.pdf_dict_get(
-        mupdf.pdf_dict_get(mupdf.pdf_trailer(pdf), mupdf.PDF_ENUM_NAME_Root),
-        mupdf.PDF_ENUM_NAME_StructTreeRoot,
-    )
+    root = structure_move.private_root(doc)
     tree = mupdf.pdf_dict_gets(root, "ParentTree")
+    if not mupdf.pdf_is_dict(tree):
+        return 0
+    steps = [0]
+
+    def step(n: int) -> None:
+        steps[0] += n
+        if steps[0] > MAX_STEPS:
+            raise _TooMuch
+
+    values = structure_move.read_number_tree(tree, step)
     count = 0
     for number in range(doc.page_count):
         page = mupdf.pdf_lookup_page_obj(pdf, number)
         key = mupdf.pdf_dict_gets(page, "StructParents")
         if not mupdf.pdf_is_int(key):
             continue
-        value = mupdf.pdf_lookup_number(tree, int(mupdf.pdf_to_int(key)))
-        if value is not None and value.m_internal and _holds_element(mupdf, value):
+        value = values.get(int(mupdf.pdf_to_int(key)))
+        if value is not None and _holds_element(mupdf, value):
             count += 1
     return count
 
@@ -262,6 +268,7 @@ class _Cutter:
         self.plans: list[tuple[Any, list[Any]]] = []  # per element to rewrite: the kids it keeps
         self.pg_cache: dict[int, int] = {}
         self.old_tree = mupdf.pdf_dict_gets(root, "ParentTree")
+        self._values: dict[int, Any] | None = None  # the old `ParentTree`, read once (`_value`)
         self.annots: set[int] = set()  # the annotations on the kept pages
 
     # -- bounds
@@ -329,8 +336,15 @@ class _Cutter:
         return sorted(keys)
 
     def _value(self, key: int) -> Any:
-        value = self.m.pdf_lookup_number(self.old_tree, key)
-        return value if value is not None and value.m_internal else None
+        """What the old `ParentTree` holds under `key`. The tree is read once, every entry
+        charged to the cut's steps: a lookup for each key would walk a flat tree to its end for
+        each key it has not."""
+        if self._values is None:
+            if not self.m.pdf_is_dict(self.old_tree):
+                self._values = {}
+            else:
+                self._values = structure_move.read_number_tree(self.old_tree, self._step)
+        return self._values.get(key)
 
     # -- the elements to keep
     def _mark_live(self, element: Any) -> None:

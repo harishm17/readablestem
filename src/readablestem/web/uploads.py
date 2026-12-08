@@ -40,6 +40,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 import unicodedata
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -49,7 +50,6 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
 
-from readablestem.core import structure_bound
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
@@ -344,15 +344,13 @@ def inspect_pdf_detail(
     deployment offers to read them), how many pages the probe found the image page pass would
     read, by kind, "at least" when some page's drawings were not analysed
     (`page_type.ImagePageCount`; none without either)."""
-    pages, found, _ = _probe(
+    return _probe(
         data,
         max_pages=max_pages,
         timeout_s=timeout_s,
         allow_image_pages=allow_image_pages,
         count_image_pages=count_image_pages,
-        structure=False,
     )
-    return pages, found
 
 
 def inspect_upload(
@@ -363,25 +361,73 @@ def inspect_upload(
     allow_image_pages: bool = False,
     count_image_pages: bool = False,
 ) -> tuple[int, ImagePageCount, bytes]:
-    """`inspect_pdf_detail` for an upload, and the upload's bytes: `data`, or where MuPDF's walk
-    of its structure tree would cost a pass more than `core.structure_bound` allows (a render,
-    the text layer with its structure, the reader pay it inside MuPDF, where no budget can stop
-    it), the PDF without that tree and with the catalog key that makes the conversion say so
-    (`pdf_probe.strip_structure`). The walk is counted by the probe's own child, in its own
-    time, so a file with no tree pays nothing for it and no second child starts; only a file
-    past the bound goes on to `untag`. Raises `UploadRejected("unreadable")` where the walk
-    could not be counted in time: a file that cannot be bounded is not read."""
-    pages, found, verdict = _probe(
-        data,
+    """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
+    (`core.structure_move`: its structure tree moved to a private key, so no page of it is ever
+    run with a tree to walk). Two children, each in its own time: `move` does the checks that
+    load no page and writes the moved bytes; the probe then runs the page checks on them, so a
+    file that would take MuPDF long to run never reaches a page run with its tree. The time
+    given is shared between them, two thirds to the move. Raises `UploadRejected`."""
+    started = time.monotonic()
+    pages, moved = _move(data, max_pages=max_pages, timeout_s=timeout_s * 2 / 3)
+    left = max(timeout_s - (time.monotonic() - started), 1.0)
+    _, found = _probe(
+        moved,
         max_pages=max_pages,
-        timeout_s=timeout_s,
+        timeout_s=left,
         allow_image_pages=allow_image_pages,
         count_image_pages=count_image_pages,
-        structure=True,
     )
-    if verdict:
-        data = _untag(data, verdict)
-    return pages, found, data
+    return pages, found, moved
+
+
+def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
+    """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("unreadable")` where
+    it does not finish in time or cannot start."""
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
+            input=data,
+            capture_output=True,  # MuPDF's own messages are discarded, never logged
+            timeout=timeout_s,
+            check=False,
+            env=child_env(),  # no keys or secrets for the process that reads the PDF
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        raise UploadRejected("unreadable") from None
+    return completed.stdout
+
+
+def _answer(line: bytes) -> dict:
+    """A child's one JSON line as a dict, or `UploadRejected` for a rejection it says or a
+    line that is none."""
+    try:
+        answer = json.loads(line.decode("utf-8").strip())
+    except ValueError:
+        raise UploadRejected("unreadable") from None
+    if not isinstance(answer, dict):
+        raise UploadRejected("unreadable")
+    if answer.get("ok") is True and isinstance(answer.get("pages"), int):
+        return answer
+    code = answer.get("code")
+    pages = answer.get("pages")
+    raise UploadRejected(
+        code if code in REJECTION_STATUS else "unreadable",
+        pages if isinstance(pages, int) and not isinstance(pages, bool) else None,
+    )
+
+
+def _move(data: bytes, *, max_pages: int, timeout_s: float) -> tuple[int, bytes]:
+    """`(pages, moved bytes)` from the `move` child (`pdf_probe`, module text). Raises
+    `UploadRejected`; a child that does not give back a PDF is not trusted."""
+    if not data:
+        raise UploadRejected("empty")
+    if not looks_like_pdf(data):
+        raise UploadRejected("not_pdf")
+    first, _, moved = _run_child(["move", str(max_pages)], data, timeout_s).partition(b"\n")
+    answer = _answer(first)
+    if not looks_like_pdf(moved):
+        raise UploadRejected("unreadable")
+    return answer["pages"], moved
 
 
 def _probe(
@@ -391,63 +437,36 @@ def _probe(
     timeout_s: float,
     allow_image_pages: bool,
     count_image_pages: bool,
-    structure: bool,
-) -> tuple[int, ImagePageCount, str]:
-    """The probe child's answer: `(pages, image_pages, structure verdict)`. Raises
-    `UploadRejected`."""
+) -> tuple[int, ImagePageCount]:
+    """The probe child's answer, `(pages, image_pages)`. Raises `UploadRejected`."""
     if not data:
         raise UploadRejected("empty")
     if not looks_like_pdf(data):
         raise UploadRejected("not_pdf")
-    try:
-        completed = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "readablestem.web.pdf_probe",
-                str(max_pages),
-                *(["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []),
-                *(["structure"] if structure else []),
-            ],
-            input=data,
-            capture_output=True,  # MuPDF's own messages are discarded, never logged
-            timeout=timeout_s,
-            check=False,
-            env=child_env(),  # no keys or secrets for the process that reads the PDF
-        )
-        answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
-    except (subprocess.TimeoutExpired, ValueError, IndexError, OSError):
-        raise UploadRejected("unreadable") from None
-    if not isinstance(answer, dict):
-        raise UploadRejected("unreadable")
-    if answer.get("ok") is True and isinstance(answer.get("pages"), int):
-        from readablestem.pipeline.page_type import ImagePageCount
+    out = _run_child(
+        [
+            str(max_pages),
+            *(["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []),
+        ],
+        data,
+        timeout_s,
+    )
+    lines = out.decode("utf-8", "replace").strip().splitlines()
+    answer = _answer(lines[-1].encode() if lines else b"")
+    from readablestem.pipeline.page_type import ImagePageCount
 
-        counts = answer.get("image_pages")
-        counts = counts if isinstance(counts, dict) else {}
+    counts = answer.get("image_pages")
+    counts = counts if isinstance(counts, dict) else {}
 
-        def count(key: str) -> int:
-            value = counts.get(key)
-            return value if isinstance(value, int) and not isinstance(value, bool) else 0
+    def count(key: str) -> int:
+        value = counts.get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
-        verdict = answer.get("structure", "")
-        if structure and verdict not in ("", *structure_bound.REASONS):
-            raise UploadRejected("unreadable")  # a child that does not say is not trusted
-        return (
-            answer["pages"],
-            ImagePageCount(
-                max(count("scanned"), 0),
-                max(count("handwritten"), 0),
-                max(count("unread"), 0),
-                max(count("unanalysed"), 0),
-            ),
-            verdict if structure else "",
-        )
-    code = answer.get("code")
-    pages = answer.get("pages")
-    raise UploadRejected(
-        code if code in REJECTION_STATUS else "unreadable",
-        pages if isinstance(pages, int) and not isinstance(pages, bool) else None,
+    return answer["pages"], ImagePageCount(
+        max(count("scanned"), 0),
+        max(count("handwritten"), 0),
+        max(count("unread"), 0),
+        max(count("unanalysed"), 0),
     )
 
 
@@ -486,28 +505,6 @@ def extract_part_isolated(
         raise ExtractFailed from None
     if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
         raise ExtractFailed
-    return completed.stdout
-
-
-UNTAG_TIMEOUT_S = 30.0
-
-
-def _untag(data: bytes, reason: str, *, timeout_s: float = UNTAG_TIMEOUT_S) -> bytes:
-    """`data` without its structure tree (`pdf_probe.strip_structure`, a child process like the
-    probe), for a file the probe found past the bound. Raises `UploadRejected("unreadable")`."""
-    try:
-        completed = subprocess.run(
-            [sys.executable, "-m", "readablestem.web.pdf_probe", "untag", reason],
-            input=data,
-            capture_output=True,
-            timeout=timeout_s,
-            check=False,
-            env=child_env(),
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        raise UploadRejected("unreadable") from None
-    if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
-        raise UploadRejected("unreadable")
     return completed.stdout
 
 

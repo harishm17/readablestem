@@ -1,12 +1,8 @@
 """Open an uploaded PDF and count its pages, in a child process.
 
 `python -m readablestem.web.pdf_probe MAX_PAGES` reads the PDF from stdin and prints one
-JSON line: {"ok": true, "pages": N} or {"ok": false, "code": CATEGORY}. With `structure` after
-the page limit it also says whether MuPDF's walk of the file's structure tree is within what
-`core.structure_bound` allows: {"ok": true, "pages": N, "structure": ""} where it is (or the file
-has no tree), "cost" where it is not, "unreadable" where it could not be counted. It is counted
-in the same child, after the checks, so an upload starts no second one for it and an untagged
-file pays nothing.
+JSON line: {"ok": true, "pages": N} or {"ok": false, "code": CATEGORY}. It runs on bytes MuPDF
+may run (`core.structure_move`): the upload's first child, `move`, makes them.
 
 Why a separate process: MuPDF is C code parsing bytes from the internet. If a malformed
 file crashes or hangs it, only this child dies (the caller kills it after a timeout and
@@ -66,10 +62,12 @@ The review screen uses the same child, with the same memory cap, for two more th
   right has none and does not say it is tagged. The bookmarks and named destinations that
   land on the part's pages are kept, and the links to pages it does not hold are removed. On
   any failure it writes nothing and exits with status 2.
-- `python -m readablestem.web.pdf_probe untag REASON` reads a PDF from stdin and writes it
-  without its structure tree to stdout, with the catalog key `structure_bound.IGNORED_KEY` set
-  to REASON (`structure_bound.COST` or `UNREADABLE`, what the probe said of it) that makes the
-  conversion say so. Only a file the probe found past the bound is sent to it. 2 on failure.
+- `python -m readablestem.web.pdf_probe move MAX_PAGES` reads an upload from stdin and prints
+  one JSON line, then, where it is {"ok": true, "pages": N}, a newline and the bytes MuPDF may
+  run (`structure_move.move`: the catalog's structure tree moved to a private key). It does the
+  checks that load no page first (the file opens, no password, `content_budget.check_objects`,
+  the page count and limit, the annotations per page), since moving writes every object. Its
+  address-space cap grows with the file (`move_limit`). The probe above then runs on its output.
 - `python -m readablestem.web.pdf_probe outline` prints {"ok": true, "starts": [P, ...]}: the
   0-based pages where the PDF's top-level bookmarks point (chapter starts), for suggesting
   where to cut a large file in parts.
@@ -92,7 +90,7 @@ import sys
 import unicodedata
 from typing import TYPE_CHECKING, Any
 
-from readablestem.core import content_budget, structure_bound
+from readablestem.core import content_budget, structure_bound, structure_move
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
 from readablestem.web import tagged_cut
 
@@ -150,33 +148,37 @@ def inspect(
     drawings were not analysed). It is counted with `allow_image_pages` (the person asked for
     them to be converted: a document of such pages is not refused, and one with none is not
     refused either, the request just does not apply) and with `count` (the deployment offers
-    to read them: the person is told how many there are); none otherwise."""
-    pages, image_pages, _ = inspect_structure(
-        data,
-        max_pages=max_pages,
-        allow_image_pages=allow_image_pages,
-        count=count,
-        structure=False,
-    )
-    return pages, image_pages
-
-
-def inspect_structure(
-    data: bytes,
-    *,
-    max_pages: int,
-    allow_image_pages: bool = False,
-    count: bool = False,
-    structure: bool = True,
-) -> tuple[int, ImagePageCount, str]:
-    """`inspect` and, with `structure`, what MuPDF's walk of the file's structure tree costs the
-    passes that collect it (`structure_verdict`): "" where it is within bounds or the file has
-    no tree, `structure_bound.COST` or `UNREADABLE` where `strip_structure` is to be applied.
-    The count follows the checks, so a file they refuse is never counted."""
+    to read them: the person is told how many there are); none otherwise. The checks that load
+    no page run on `data` as it is; the pages are loaded from `structure_move.for_pages(data)`."""
     if not data:
         raise ProbeRejected("empty")
     if not looks_like_pdf(data):
         raise ProbeRejected("not_pdf")
+    pages = check_file(data, max_pages=max_pages)
+    try:
+        movable = structure_move.for_pages(data)
+    except structure_move.NotMoved:
+        raise ProbeRejected("unreadable") from None
+    import pymupdf
+
+    try:
+        doc = pymupdf.open(stream=movable, filetype="pdf")
+    except Exception:
+        raise ProbeRejected("unreadable") from None
+    try:
+        image_pages = _check_pages(
+            doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
+        )
+    finally:
+        doc.close()
+    return pages, image_pages
+
+
+def check_file(data: bytes, *, max_pages: int) -> int:
+    """The page count of `data`, or raise ProbeRejected, from the checks that load no page of it
+    (nothing here runs a content stream or the structure tree): it opens, needs no password, its
+    objects inflate within the content budget, it has pages and not more than `max_pages`, and
+    no page lists more annotations than a course file does."""
     import pymupdf
 
     pymupdf.TOOLS.mupdf_display_errors(False)
@@ -204,13 +206,9 @@ def inspect_structure(
         if pages > max_pages:
             raise ProbeRejected("too_many_pages", pages=pages)
         _check_links(doc)  # before any page is loaded: loading one reads its /Annots
-        image_pages = _check_pages(
-            doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
-        )
-        verdict = structure_verdict(doc) if structure else ""
     finally:
         doc.close()
-    return pages, image_pages, verdict
+    return pages
 
 
 def _check_links(doc: pymupdf.Document) -> None:
@@ -283,6 +281,16 @@ def _check_pages(
     return found
 
 
+MOVE_MEMORY_PER_BYTE = 8  # moving writes the file three times and holds it as objects
+
+
+def move_limit(size: int) -> int:
+    """The address-space cap of the `move` child for an upload of `size` bytes: the probe's, and
+    what holding the file as objects and as the written copies takes (a file's object streams are
+    written out, so the moved bytes can be several times the upload)."""
+    return MEMORY_LIMIT_BYTES + MOVE_MEMORY_PER_BYTE * size
+
+
 def limit_memory(max_bytes: int = MEMORY_LIMIT_BYTES) -> None:
     """Cap this process's address space (Linux, macOS). Best effort elsewhere."""
     try:
@@ -330,8 +338,8 @@ def _open(data: bytes) -> pymupdf.Document:
     if not looks_like_pdf(data):
         raise ProbeRejected("not_pdf")
     try:
-        doc = pymupdf.open(stream=data, filetype="pdf")
-    except Exception:
+        doc = pymupdf.open(stream=structure_move.for_pages(data), filetype="pdf")
+    except Exception:  # NotMoved, or a file PyMuPDF cannot open
         raise ProbeRejected("unreadable") from None
     if doc.needs_pass:
         doc.close()
@@ -560,8 +568,11 @@ def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
     """The catalog keys of the source that the part keeps (`Document.select` drops them):
     `/Lang`, a fact about the document that the conversion reads (the language of the text, of
     a short text it cannot detect, and what the job page tells an instructor), `/MarkInfo`
-    (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`)
-    and the key that says the file's tree was dropped for its cost (`strip_structure`).
+    (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`),
+    the key that says the file's tree was dropped for its cost (`structure_bound.IGNORED_KEY`, of
+    a file stored before the tree was moved) and the two `core.structure_move` keys: that the
+    part's bytes need no second move, and that MuPDF repaired the file it was cut from. The
+    private key holding the tree is put back by `tagged_cut` (`TreeCut.attach`).
     The rest of what `select` drops is read from no part: `/ViewerPreferences`, `/Metadata`,
     `/OutputIntents`, `/PageMode`, `/OpenAction` and `/AcroForm` (a form's fields are the
     widgets on the page, which `select` leaves). `/Outlines` and the named destinations are cut
@@ -578,6 +589,10 @@ def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
         kind, value = doc.xref_get_key(catalog, structure_bound.IGNORED_KEY)
         if kind == "name" and value.lstrip("/") in structure_bound.REASONS:  # its tree was dropped
             keys[structure_bound.IGNORED_KEY] = "/" + value.lstrip("/")
+        for flag in (structure_move.MOVED_KEY, structure_move.REPAIRED_KEY):
+            kind, value = doc.xref_get_key(catalog, flag)
+            if kind == "bool" and value.strip() == "true":
+                keys[flag] = "true"
         kind, value = doc.xref_get_key(catalog, "Lang")
         if kind == "string":
             keys["Lang"] = pymupdf.get_pdf_str(value)
@@ -727,43 +742,6 @@ def _named_destinations(doc: pymupdf.Document) -> dict[str, dict]:
         return {}
 
 
-def structure_verdict(doc: pymupdf.Document) -> str:
-    """The empty string where MuPDF's walk of the file's structure tree costs a pass over
-    `structure_bound.WINDOW_PAGES` pages no more than `structure_bound.MAX_STRUCTURE_WALK`, or
-    the file has no tree; `structure_bound.COST` where it costs more or cannot be bounded;
-    `structure_bound.UNREADABLE` where a page could not be read to count it. A render, the text
-    layer with its structure and the reader pay that walk inside MuPDF where no budget can stop
-    it, so it is bounded once, from the tree and the pages' operators (`stated.walk_cost`).
-    Without `/StructTreeRoot` MuPDF does not walk at all, and the reader is never imported."""
-    if doc.xref_get_key(doc.pdf_catalog(), "StructTreeRoot")[0] == "null":
-        return ""
-    from readablestem.pipeline.layout import stated
-
-    try:
-        cost = stated.walk_cost(
-            doc, window=structure_bound.WINDOW_PAGES, limit=structure_bound.MAX_STRUCTURE_WALK
-        )
-    except stated.WalkUnreadable:
-        return structure_bound.UNREADABLE
-    if cost is not None and cost <= structure_bound.MAX_STRUCTURE_WALK:
-        return ""
-    return structure_bound.COST
-
-
-def strip_structure(data: bytes, reason: str) -> bytes:
-    """The PDF without its structure tree, as the product reads an untagged file, with the
-    catalog key that says why (`reason`: what `structure_verdict` said). Raises ProbeRejected."""
-    doc = _open(data)
-    try:
-        catalog = doc.pdf_catalog()
-        doc.xref_set_key(catalog, "StructTreeRoot", "null")
-        doc.xref_set_key(catalog, "MarkInfo", "null")
-        doc.xref_set_key(catalog, structure_bound.IGNORED_KEY, "/" + reason)
-        return doc.tobytes(garbage=2, deflate=True)
-    finally:
-        doc.close()
-
-
 def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
     """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected.
     The part is a small PDF of its pages: its structure tree is cut to them (`tagged_cut`) or,
@@ -842,6 +820,28 @@ def _rect(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def _move_main(args: list[str]) -> int:
+    """The `move` mode: the checks that load no page, then the moved bytes (module text)."""
+    data = sys.stdin.buffer.read()
+    limit_memory(move_limit(len(data)))
+    try:
+        if not data:
+            raise ProbeRejected("empty")
+        if not looks_like_pdf(data):
+            raise ProbeRejected("not_pdf")
+        pages = check_file(data, max_pages=int(args[0]))
+        moved = structure_move.move(data)
+        answer: dict[str, object] = {"ok": True, "pages": pages}
+    except ProbeRejected as exc:
+        answer, moved = {"ok": False, "code": exc.code}, b""
+        if exc.pages is not None:
+            answer["pages"] = exc.pages
+    except Exception:  # NotMoved, anything MuPDF raises
+        answer, moved = {"ok": False, "code": "unreadable"}, b""
+    sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n" + moved)
+    return 0
+
+
 def _render_main(args: list[str], data: bytes) -> int:
     page, zoom, max_side = int(args[0]), float(args[1]), int(args[2])
     options = dict(zip(args[3::2], args[4::2], strict=False))
@@ -872,16 +872,8 @@ def main(argv: list[str] | None = None) -> int:
             return RENDER_FAILED
         sys.stdout.buffer.write(part)
         return 0
-    if args and args[0] == "untag":
-        data = sys.stdin.buffer.read()
-        try:
-            if len(args) != 2 or args[1] not in structure_bound.REASONS:
-                return RENDER_FAILED
-            stripped = strip_structure(data, args[1])
-        except Exception:  # ProbeRejected, anything MuPDF raises
-            return RENDER_FAILED
-        sys.stdout.buffer.write(stripped)
-        return 0
+    if args and args[0] == "move":
+        return _move_main(args[1:])
     if args and args[0] in {"render", "sizes", "text", "outline"}:
         data = sys.stdin.buffer.read()
         try:
@@ -904,16 +896,10 @@ def main(argv: list[str] | None = None) -> int:
     counted = images or "count" in args[1:]  # count them only
     data = sys.stdin.buffer.read()
     try:
-        pages, image_pages, verdict = inspect_structure(
-            data,
-            max_pages=max_pages,
-            allow_image_pages=images,
-            count=counted,
-            structure="structure" in args[1:],
+        pages, image_pages = inspect(
+            data, max_pages=max_pages, allow_image_pages=images, count=counted
         )
         answer: dict[str, object] = {"ok": True, "pages": pages}
-        if "structure" in args[1:]:
-            answer["structure"] = verdict
         if counted:
             answer["image_pages"] = {
                 "scanned": image_pages.scanned,
@@ -932,5 +918,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    limit_memory()  # here, not in main(): never cap a process that imports this module
+    # here, not in main(): never cap a process that imports this module; the `move` child caps
+    # itself once it knows how large the file is (`move_limit`)
+    if sys.argv[1:2] != ["move"]:
+        limit_memory()
     raise SystemExit(main())

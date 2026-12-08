@@ -39,7 +39,7 @@ from xml.etree.ElementTree import Element as XmlElement
 import defusedxml.ElementTree as SafeET
 import pymupdf
 
-from readablestem.core import structure_bound
+from readablestem.core import structure_bound, structure_move
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
@@ -54,7 +54,6 @@ from readablestem.pipeline.notices import (
     CUT_OFF,
     REPAIRED,
     STRUCTURE_IGNORED,
-    STRUCTURE_UNREAD,
 )
 
 log = logging.getLogger(__name__)
@@ -364,7 +363,8 @@ def _repair_state(pdf_bytes: bytes) -> tuple[bool, int] | None:
             doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
             try:
                 pages = doc.page_count  # counting the pages is what repairs a lost page tree
-                return bool(doc.is_repaired), pages
+                # a moved file says what MuPDF found when it was moved (`structure_move`)
+                return structure_move.repaired(doc), pages
             finally:
                 doc.close()
         except Exception as exc:
@@ -376,11 +376,10 @@ def _repair_state(pdf_bytes: bytes) -> tuple[bool, int] | None:
 
 def structure_notices(pdf_bytes: bytes) -> list[Notice]:
     """`structure_ignored` (optional, one for the document) for a PDF whose structure tree was
-    dropped when it was uploaded because MuPDF's walk of it costs more than a conversion may
-    spend, `structure_unread` where a page could not be read to count that
-    (`pdf_probe.strip_structure` leaves `structure_bound.IGNORED_KEY` in the catalog, named for
-    the reason; every part cut from the file keeps it). Holds layout's lock like `measure`. Never
-    raises: a file it cannot judge says nothing."""
+    dropped when it was uploaded, which an upload did before the tree was moved off the catalog
+    instead (`core.structure_move`): such a file carries `structure_bound.IGNORED_KEY`, and every
+    part cut from it keeps it. Holds layout's lock like `measure`. Never raises: a file it cannot
+    judge says nothing."""
     lock = getattr(layout, "_LOCK", None)
     with lock if lock is not None else contextlib.nullcontext():
         pymupdf.TOOLS.mupdf_display_errors(False)
@@ -389,11 +388,8 @@ def structure_notices(pdf_bytes: bytes) -> list[Notice]:
             doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
             try:
                 kind, value = doc.xref_get_key(doc.pdf_catalog(), structure_bound.IGNORED_KEY)
-                said = {
-                    structure_bound.COST: STRUCTURE_IGNORED,
-                    structure_bound.UNREADABLE: STRUCTURE_UNREAD,
-                }.get(value.lstrip("/") if kind == "name" else "")
-                return [make(said)] if said else []
+                said = kind == "name" and value.lstrip("/") in structure_bound.REASONS
+                return [make(STRUCTURE_IGNORED)] if said else []
             finally:
                 doc.close()
         except Exception as exc:

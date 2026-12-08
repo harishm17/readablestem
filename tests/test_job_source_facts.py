@@ -21,6 +21,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import tagged
 from readablestem.pipeline.layout import stated
 from readablestem.pipeline.source_facts import flattened_parts, measure, structure_parts
+from tagged_support import runnable_page
 from test_layout_analyze import font_page
 
 MATH = "http://www.w3.org/1998/Math/MathML"
@@ -214,7 +215,7 @@ def crowded_pdf(chains: int, depth: int) -> bytes:
     return doc.tobytes()
 
 
-def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
+def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map(monkeypatch):
     # Page 1 has a figure with alt text too: a job that analysed page 0 alone does not claim it.
     data = tagged_pdf(alts=["A cart", "A graph"], role_map=True, later=["Another cart"])
     one = counted(data, [0])
@@ -226,8 +227,10 @@ def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map():
     # a caller that has not read the tree makes no claim
     assert measure(data, pages=[0], elements=[], fixes=[]).images_with_alt is None
     # nor does one whose reader gave up on the page: it is not "0 of 1 pictures have alt text"
-    assert counted(crowded_pdf(10, 60), [0]).images_with_alt == 1
-    crowded = counted(crowded_pdf(400, 60), [0])
+    crowd = crowded_pdf(400, 60)
+    assert counted(crowd, [0]).images_with_alt == 1
+    monkeypatch.setattr(stated, "MAX_TREE_WORK", 1_000)
+    crowded = counted(crowd, [0])
     assert (crowded.tagged, crowded.images, crowded.images_with_alt) == (True, 1, None)
 
 
@@ -267,7 +270,7 @@ def picture_both_ways() -> bytes:
 
 def test_a_picture_the_tree_holds_by_marks_and_by_reference_is_one_picture():
     data = picture_both_ways()
-    assert [f.alt for f in stated.figures(pymupdf.open(stream=data)[0])] == ["A cart"]
+    assert [f.alt for f in stated.figures(runnable_page(data))] == ["A cart"]
     assert [(f.page, f.alt) for f in tagged.read(data, [0]).figures] == [(0, "A cart")]
     facts = counted(data, [0])
     assert (facts.images, facts.images_with_alt) == (2, 1)  # not "2 of 2 have alt text"

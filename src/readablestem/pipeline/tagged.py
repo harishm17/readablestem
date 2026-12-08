@@ -16,9 +16,11 @@ uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
   The figure step shows it to the model as context and offers it to a reviewer when the
   model gives no usable description. It never goes into the output on its own.
 
-Reading never fails a conversion: a PDF whose tags cannot be read gives none. Headings come
-from MuPDF's structured text (the text of each tagged heading, with the roles mapped to the
-standard types); figures from the one reader of the structure tree (`layout.stated`).
+Reading never fails a conversion: a PDF whose tags cannot be read gives none. Headings and
+figures come from the one reader of the structure tree (`layout.stated`): the file's tree is
+read from the private key it was moved to (`core.structure_move`), never by MuPDF. A heading is a
+group of the page's tree-level reading whose standard type (the roles mapped) is `H1` to `H6`,
+with its text; a page read at a lower level has none.
 """
 
 from __future__ import annotations
@@ -31,13 +33,13 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
+from readablestem.core import structure_move
 from readablestem.core.types import BBox, Element, Kind
-from readablestem.pipeline import font_codes, layout, page_type, validate
+from readablestem.pipeline import layout, validate
 from readablestem.pipeline.layout import REASON_TAGGED, stated
 
 log = logging.getLogger(__name__)
 
-_HEADING_TYPE = re.compile(r"H([1-6])")
 MAX_HEADING_CHARS = 200  # a tag over a longer paragraph is a tagging slip, not a heading
 MIN_OVERLAP = 0.3  # share of the smaller box a figure and its tag must share
 # Word and PowerPoint fill an empty alt text with a sentence like this one.
@@ -49,7 +51,6 @@ class TaggedHeading:
     page: int
     level: int
     text: str
-    bbox: BBox
 
 
 @dataclass(frozen=True)
@@ -97,61 +98,6 @@ def _key(text: str) -> str:
 # --------------------------------------------------------------------------- reading
 
 
-def _struct_headings(page: pymupdf.Page, number: int) -> list[TaggedHeading]:
-    out: list[TaggedHeading] = []
-
-    def text_of(blocks: Iterable[dict]) -> str:
-        parts = []
-        for block in blocks:
-            if block.get("type") == 0:
-                parts.extend(
-                    char.get("c", "")
-                    for line in block.get("lines", ())
-                    for span in line.get("spans", ())
-                    for char in span.get("chars", ())
-                )
-            elif block.get("type") == 2:
-                parts.append(text_of(block.get("blocks", ())))
-        return " ".join("".join(parts).split())
-
-    def walk(blocks: Iterable[dict], depth: int) -> None:
-        for block in blocks:
-            if block.get("type") != 2 or depth > 64:
-                continue
-            match = _HEADING_TYPE.fullmatch(str(block.get("std", "")))
-            if match:
-                text = text_of(block.get("blocks", ()))
-                if text:
-                    out.append(
-                        TaggedHeading(number, int(match.group(1)), text, tuple(block["bbox"]))
-                    )
-            else:
-                walk(block.get("blocks", ()), depth + 1)
-
-    flags = (
-        pymupdf.TEXT_COLLECT_STRUCTURE
-        | pymupdf.TEXT_PRESERVE_WHITESPACE
-        | page_type.actualtext_flag(page)
-    )
-    blocks = page.get_text("rawdict", flags=flags).get("blocks", ())
-    # The characters as layout reads them (`font_codes`): a heading set with a ligature code
-    # or a symbol font must read as the layout's text of the same line, or no element matches.
-    font_codes.remap(_text_blocks(blocks))
-    walk(blocks, 0)
-    return out
-
-
-def _text_blocks(blocks: Iterable[dict], depth: int = 0) -> list[dict]:
-    """The text blocks inside a structure tree's blocks, in order."""
-    found: list[dict] = []
-    for block in blocks:
-        if block.get("type") == 0:
-            found.append(block)
-        elif block.get("type") == 2 and depth <= 64:
-            found.extend(_text_blocks(block.get("blocks", ()), depth + 1))
-    return found
-
-
 def _key_of(doc: pymupdf.Document, xref: int, key: str) -> tuple[str, str]:
     try:
         kind, value = doc.xref_get_key(xref, key)
@@ -179,13 +125,13 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
-            doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+            doc = structure_move.open_for_pages(pdf_bytes)
         except Exception as exc:
             log.warning("tagged: the PDF could not be opened: %s", type(exc).__name__)
             return TaggedPdf(unread=sorted(wanted))
         try:
             kind, value = _key_of(doc, doc.pdf_catalog(), "MarkInfo/Marked")
-            kind_root, _ = _key_of(doc, doc.pdf_catalog(), "StructTreeRoot")
+            kind_root, _ = _key_of(doc, doc.pdf_catalog(), structure_move.PRIVATE_KEY)
             if not (kind == "bool" and value.strip() == "true") or kind_root == "null":
                 return TaggedPdf()
             tagged = TaggedPdf()
@@ -201,11 +147,13 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
                     else:
                         if stated.unread(page):
                             tagged.unread.append(number)
-                    if stated.too_much(page) or not stated.may_run(page):
-                        continue  # the reader gave up on this page: MuPDF is not run on it again
+                    if stated.too_much(page):
+                        continue  # the reader gave up on this page: it is not read again
                     try:
-                        page_type.turn_page(page)
-                        tagged.headings.extend(_struct_headings(page, number))
+                        tagged.headings.extend(
+                            TaggedHeading(number, level, text)
+                            for level, text in stated.headings(page)
+                        )
                     except Exception as exc:  # one page's tags unreadable: the others count
                         log.warning("tagged: a page could not be read: %s", type(exc).__name__)
             tagged.figures = [tag for _, tag in sorted(figures, key=lambda item: item[0])]

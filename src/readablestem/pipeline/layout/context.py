@@ -77,7 +77,7 @@ class _Document:
     ink: page_type.InkBudget = field(default_factory=page_type.InkBudget)
     detector: tables.DetectorBudget = field(default_factory=tables.DetectorBudget)
     # Pages the table detector cannot read where they are (`access.hunt_failures`), each
-    # with what it may read instead (`tables.DetectorSource`: "copy" or "none").
+    # with what it may read instead (`tables.DetectorSource`: "none").
     detector_sources: Mapping[int, tables.DetectorSource] = field(default_factory=dict)
 
 

@@ -10,7 +10,7 @@ from the text flow. Deterministic; no model calls. docs/tables.md explains the n
    use (`cpu_allowance`): left alone it sizes its thread pools from the host's cores and
    runs 5-9 times slower on a 1-CPU container. MuPDF messages `find_tables` prints (they
    can quote the PDF) are captured and dropped. Layout says where the detector may read a
-   page (`DetectorSource`): the page, a copy of it alone, or nowhere, after a child tried
+   page (`DetectorSource`): the page or nowhere, after a child tried
    the reading that can end the process (`layout.access.hunt_failures`).
 2. **Arbitrate** (`judge`): on real course manuals the detector's precision was 0.68: it
    also boxes vector figures, tables of contents, equations and bullet lists. A box stays
@@ -691,12 +691,11 @@ def _positions(values: Iterable[float]) -> int:
 # pages MuPDF does not raise there: it ends the process (a segmentation fault on page 22 of
 # arXiv 2501.02633, PyMuPDF 1.28.2; the fault needs the document's structure tree). Layout
 # tries that reading in a child first (`layout.access.hunt_failures`) and says of each page:
-# "page", the page where it is; "copy", a copy of the page alone in a document of its own,
-# which takes no structure tree along, for a page that killed the child where it is; "none",
-# when the copy killed it too or the time to try the page ran out: only the page's own rules
-# and aligned text propose a table there, and the page is listed and said like a page the
-# time budget refused (`DetectorBudget.refused`, the notice `tables_not_searched`).
-DetectorSource = Literal["page", "copy", "none"]
+# "page", the page where it is; "none", for a page that killed the child or when the time to try
+# the page ran out: only the page's own rules and aligned text propose a table there, and the page
+# is listed and said like a page the time budget refused (`DetectorBudget.refused`, the notice
+# `tables_not_searched`).
+DetectorSource = Literal["page", "none"]
 
 
 def _detected(
@@ -705,31 +704,17 @@ def _detected(
     """`propose`, on what layout's probe left of the page for the detector to read."""
     if source == "page":
         return propose(page, budget)
-    if source == "none":  # a search that is not made, said as the budget's own are
-        if budget is not None:
-            budget.refused += 1
-        _warn_once("detector_unread", "table detection skipped on a page the detector cannot read")
-        return []
-    with _pdf_lock():
-        copy = pymupdf.open()
-        try:  # (the page's boxes and /Rotate come along, so the proposals are in its frame)
-            copy.insert_pdf(page.parent, from_page=page.number, to_page=page.number)
-            alone = copy[0]
-        except Exception:  # no copy can be made: the search is not made, and that is said
-            copy.close()
-            return _detected(page, budget, "none")
-    try:
-        return propose(alone, budget)
-    finally:
-        with _pdf_lock():
-            copy.close()
+    # a search that is not made, said as the budget's own are
+    if budget is not None:
+        budget.refused += 1
+    _warn_once("detector_unread", "table detection skipped on a page the detector cannot read")
+    return []
 
 
 def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Proposal]:
     """Candidate tables on a page that passed layout's probe (never run it on one that did
     not: the layout model renders the page, where the known MuPDF aborts are) and whose
-    reading for the detector was tried in a child (`_detected` passes the page, or a copy
-    of it alone when the page where it is kills MuPDF)."""
+    reading for the detector was tried in a child (`_detected`)."""
     if budget is not None and not budget.open():
         _warn_once("detector_budget", "table detection stopped: this document took too long")
         return []

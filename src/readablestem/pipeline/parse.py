@@ -25,6 +25,7 @@ from typing import Literal
 
 import pymupdf
 
+from readablestem.core import structure_move
 from readablestem.pipeline import font_codes
 
 ElementKind = Literal["text", "image", "equation_candidate"]
@@ -111,7 +112,7 @@ def equation_score(text: str, fonts: list[str], has_superscript: bool) -> tuple[
 def parse_pdf(path: str | Path, pages: list[int] | None = None) -> list[Element]:
     """Return elements for the given 0-based pages (all pages by default)."""
     elements: list[Element] = []
-    with pymupdf.open(path) as doc:
+    with structure_move.open_for_pages(Path(path).read_bytes()) as doc:
         page_numbers = pages if pages is not None else range(doc.page_count)
         for number in page_numbers:
             elements.extend(parse_page(doc[number], number))
@@ -215,6 +216,6 @@ def render_region(
     path: str | Path, page: int, bbox: tuple[float, float, float, float], dpi: int = 200
 ) -> bytes:
     """PNG bytes of a page region; the input the vision step will receive."""
-    with pymupdf.open(path) as doc:
+    with structure_move.open_for_pages(Path(path).read_bytes()) as doc:
         pixmap = doc[page].get_pixmap(clip=pymupdf.Rect(bbox), dpi=dpi)
         return pixmap.tobytes("png")

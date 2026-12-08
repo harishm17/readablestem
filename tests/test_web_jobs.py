@@ -24,7 +24,8 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.pipeline import source_facts
+from readablestem.core import structure_move
+from readablestem.pipeline import source_facts, tagged
 from readablestem.web.database import as_utc, utc_today
 from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope
 from readablestem.web.routes.jobs import content_disposition, download_filename
@@ -75,9 +76,15 @@ def test_upload_queues_a_job_with_the_pdf_and_24_hour_retention(web):
     assert keep == timedelta(hours=24)
     with session_scope(web.ctx.factory) as session:
         blob = session.scalar(select(Blob).where(Blob.job_id == job.id))
-        assert blob is not None and blob.kind == "upload" and blob.content == pdf
-    # A tagged file whose structure tree costs a pass more than a course document's ever has is
-    # stored without the tree, and its conversion says so.
+        assert blob is not None and blob.kind == "upload"
+        assert structure_move.is_moved(pymupdf.open(stream=blob.content))  # stored as it is run
+        assert (
+            pymupdf.open(stream=blob.content)[1].get_text()
+            == pymupdf.open(stream=pdf)[1].get_text()
+        )
+    # A tagged file is stored with its structure tree moved off the catalog (MuPDF never runs a
+    # page of a file that has one), and its conversion is handed those bytes: the tree is still
+    # read.
     hostile = walled_file(alternating(4_000))
     job = web.job(job_id_from(upload(web.browser, hostile, filename="tagged.pdf")))
     with session_scope(web.ctx.factory) as session:
@@ -85,10 +92,13 @@ def test_upload_queues_a_job_with_the_pdf_and_24_hour_retention(web):
         assert blob is not None and blob.content != hostile
         stored = pymupdf.open(stream=blob.content)
         assert stored.xref_get_key(stored.pdf_catalog(), "StructTreeRoot")[0] == "null"
+        assert stored.xref_get_key(stored.pdf_catalog(), "RSStructTreeRoot")[0] == "xref"
     web.run_worker()  # the first upload
     assert web.run_worker() == job.id
     read = web.converter.calls[-1]["pdf"]  # what the conversion is handed
-    assert [n.code for n in source_facts.structure_notices(read)] == ["structure_ignored"]
+    assert read == blob.content
+    assert tagged.read(read, [0]).alt_count == 2
+    assert source_facts.structure_notices(read) == []
 
 
 def test_an_upload_sent_twice_with_its_request_token_makes_one_document(web):
