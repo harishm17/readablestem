@@ -119,7 +119,8 @@ MAX_DEPTH = 64
 #    `\\middle.`) says nothing; a cell the writer left empty in an entry table
 #    (`data-typed-empty`) is "blank", book spacing is not said; a table is aligned rows when
 #    the converter recorded it (`data-aligned-rows`); a determinant that is not square is a
-#    matrix; an augmented matrix says its bar, a ruled table does not.
+#    matrix; an augmented matrix says its bar, a ruled table does not; a fill-in blank in text
+#    (`\\underline{~}`) is "blank", and bold text is said as its own letters.
 SPEECH_VERSION = 5
 
 
