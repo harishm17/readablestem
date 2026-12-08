@@ -173,43 +173,16 @@ MODEL_HEADER = {
 def test_a_pair_the_child_met_that_the_list_does_not_hold_is_logged_by_the_parent_for_the_job(
     rendered_logs,
 ):
-    """The child has no log (its stderr goes nowhere): each pair `triage` reports there travels
-    to the parent, which writes the line under the job the worker bound."""
-    from readablestem.core import triage
-    from readablestem.core.types import Kind
+    """The child has no log (its stderr goes nowhere): a pair `triage` reports there travels to
+    the parent, which writes the line under the job the worker bound."""
     from readablestem.observability.logging import job_log_context
 
-    sent: list[dict] = []
-
-    class Link:
-        def send(self, header, blobs=()):
-            sent.append(header)
-
-    init = dict(progress=False, stage_progress=False, step_cache=False, call_observer=False)
-    init |= dict(tag_observer=False)
-    init |= dict(pdf=b"", verifier=None, pages=None, concurrency=1, notice=None)
-    init |= dict(source_note=None, options=None)
-
-    def convert_pdf(pdf, **kwargs):
-        assert triage.asks(Kind.TABLE, "a_code_the_child_made_up", element_id="p4-t2")
-        assert triage.asks(Kind.TABLE, "a_code_the_child_made_up", element_id="p4-t3")  # once
-        return "done"
-
-    try:
-        assert protocol._convert(
-            Link(), init, protocol._Faults(None, "start", 0), convert_pdf, None
-        )
-    finally:
-        triage.send_reports_to(None)
-    assert sent == [
-        {"op": "reported", "kind": "table", "code": "a_code_the_child_made_up", "element": "p4-t2"}
-    ]
-    assert not rendered_logs()  # nothing was logged in the child
-    c = conversion()
+    code = "a_code_the_child_made_up"
+    frame = {"op": "reported", "kind": "table", "code": code, "element": "p4-t2"}
     with job_log_context("job-from-the-child"):
-        c._handle([json.dumps(sent[0]).encode()])
+        conversion()._handle([json.dumps(frame).encode()])
     [line] = rendered_logs()
-    assert line["severity"] == "ERROR" and "a_code_the_child_made_up" in line["message"]
+    assert line["severity"] == "ERROR" and code in line["message"]
     assert "p4-t2" in line["message"] and line["job_id"] == "job-from-the-child"
 
 

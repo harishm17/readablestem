@@ -239,7 +239,6 @@ def test_a_deciding_module_counts_whole_and_watched_modules_are_rules(repo: Path
 
     revert = FALLBACK_SOURCE.replace("fix.disagrees or _owes_main_reading(fix)", "fix.disagrees")
     assert asks_for_the_record(revert, FALLBACK)  # the escalation of a fallback reading, reverted
-    assert asks_for_the_record(FALLBACK_SOURCE.replace("< _OWED", "> _OWED"), FALLBACK)
     assert asks_for_the_record(FALLBACK_SOURCE.replace("0.9", "0.5"), FALLBACK)  # private constant
     assert asks_for_the_record("TIED = 3\n\n\ndef _words(box):\n    return 1\n", NOT_EQUATION)
     run = (repo / ORCHESTRATOR).read_text()

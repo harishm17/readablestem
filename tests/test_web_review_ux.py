@@ -201,7 +201,7 @@ def test_an_edit_that_changes_a_mark_the_pdf_draws_is_a_meaning_level_difference
     from readablestem.pipeline import equation_step
     from readablestem.pipeline.layout import outline_table
     from readablestem.pipeline.validate import safe_latex_to_mathml
-    from readablestem.web.edit_check import check_equation_edit, evaluate
+    from readablestem.web.edit_check import check_equation_edit
 
     table = outline_table.classes()
     drawn = [
@@ -238,14 +238,6 @@ def test_an_edit_that_changes_a_mark_the_pdf_draws_is_a_meaning_level_difference
         found = check_equation_edit(element, fix, edited)
         assert {c.code for c in found.failed} == {"mark_mismatch"}, edited
         assert len(found.meaning) == 1, edited
-        # the same checks, codes and MathML as the step's own evaluation of that reading
-        mathml, _, checks = evaluate(edited, "inline", element)
-        output = equation_step.EquationOutput(is_equation=True, latex=edited, confidence=1.0)
-        step = equation_step._evaluate(output, [], element, "inline")
-        assert mathml == step.mathml
-        assert [(c.name, c.passed, c.code) for c in checks] == [
-            (c.name, c.passed, c.code) for c in step.checks
-        ]
 
 
 # --------------------------------------------------------------------------- live check

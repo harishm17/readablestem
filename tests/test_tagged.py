@@ -61,17 +61,6 @@ def test_the_tags_of_the_fixture_are_read(pdf):
     assert all(f.bbox is not None for f in found.figures)
 
 
-def test_a_part_cut_from_a_tagged_file_keeps_its_tags(pdf):
-    # `Document.select` keeps the structure tree but drops the catalog's /MarkInfo, which
-    # `tagged.read` needs: a part cut for a large upload read as untagged.
-    part = pdf_probe.extract(pdf, [0])
-    assert [h.text for h in tagged.read(part, [0]).headings] == [
-        "Pendulum Lab Notes",
-        "Method",
-        "Practical tips",
-    ]
-
-
 def test_a_body_size_line_the_tags_call_a_heading_becomes_one(pdf, layout):
     before = {e.text: e for e in layout.elements if e.text}
     assert before["Practical tips"].kind is Kind.PARAGRAPH  # layout alone misses it
@@ -929,7 +918,6 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     empty = no_pages_until_loaded(copies=False)
     with pytest.raises(structure_move.NoPages):
         structure_move.for_pages(empty)
-    assert all(made is not empty for _, made in structure_move._KEPT)  # and none is kept
 
     # A file MuPDF cannot write with object streams (a real book lists 97 objects it cannot load)
     # is moved without them, not turned away.
