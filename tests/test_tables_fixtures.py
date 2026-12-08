@@ -109,7 +109,7 @@ def test_maths_in_cells_keeps_its_symbols_with_their_letters(latex):
 
 
 def test_word_tables_are_found_with_their_captions(word):
-    measured, blank = found(word)
+    measured, blank, terms = found(word)
     assert measured.caption == "Table 1. Pendulum measurements from the demonstration"
     assert blank.caption == "Table 2. Record your data here"
     assert rows(measured)[0] == ["Length (m)", "Ten swings (s)", "Period (s)", "g (m/s\u00b2)"]
@@ -117,6 +117,12 @@ def test_word_tables_are_found_with_their_captions(word):
     assert measured.table is not None and measured.table.header_rows == 1
     assert rows(blank)[0] == ["Trial", "Length (m)", "Ten swings (s)", "Period (s)"]
     assert len(rows(blank)) == 6 and all(not any(r) for r in rows(blank)[1:])
+    # the file states the unruled "Key terms" list as a table too: a term and its meaning a row
+    assert terms.caption is None and [r[0] for r in rows(terms)] == [
+        "Period",
+        "Amplitude",
+        "Uncertainty",
+    ]
 
 
 def test_a_detected_table_is_kept_as_an_image_with_a_required_decision():
@@ -130,12 +136,12 @@ def test_a_detected_table_is_kept_as_an_image_with_a_required_decision():
     )
     result = output.result
     fixes = [f for f in result.fixes if f.kind == Kind.TABLE]
-    assert len(fixes) == 2
+    assert len(fixes) == 3  # the two captioned tables and the unruled "Key terms" table
     assert all(
         (f.status, f.reason, f.review) == (Status.FAILED, "table_not_rebuilt", "required")
         for f in fixes
     )
-    assert result.html.count(f'alt="{TABLE_NOT_CONVERTED_ALT}"') == 2
+    assert result.html.count(f'alt="{TABLE_NOT_CONVERTED_ALT}"') == 3
     assert "<figcaption>Table 2. Record your data here</figcaption>" in result.html
     assert "17.94" not in result.html  # the numbers are in the image, not in paragraphs
 
