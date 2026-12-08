@@ -277,8 +277,10 @@ def _glyphs_of(
             continue
         for line in block["lines"]:
             for span in line["spans"]:
+                drawn = is_drawing_font(span["font"])
                 for ch in span["chars"]:
-                    more, fewer = _slack(ch["c"])
+                    # (a drawing font's characters are in neither count: no allowance for them)
+                    more, fewer = (0, 0) if drawn else _slack(ch["c"])
                     up[span["font"]] += more
                     down[span["font"]] += fewer
                     # a control code is a character even where Python calls it whitespace
@@ -286,7 +288,7 @@ def _glyphs_of(
                     if ch["c"].isspace() and unicodedata.category(ch["c"]) != "Cc":
                         continue
                     plain += 1
-                    if ch["c"] != "\ufffc" and not is_drawing_font(span["font"]):
+                    if ch["c"] != "\ufffc" and not drawn:
                         plain_fonts[span["font"]] += 1
     unexplained = [
         font
