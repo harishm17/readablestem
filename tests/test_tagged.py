@@ -1155,6 +1155,11 @@ def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
     assert _grid(first) == [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]]
     assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
     assert first.table.header_rows == 1
+    # a first row the file states as the header that holds a value ("20") reads as data, as it
+    # does in any table (a calendar's first entry is not what the columns are called)
+    dates = [["March", "20", "Monday"], ["April", "3", "Friday"], ["May", "9", "Sunday"]]
+    (calendar,) = _tables(table_file([(72, 100, [80, 80, 80], 18, dates)]))
+    assert _grid(calendar) == dates and calendar.table.header_rows == 0
     # each ends at its own outer rule, though the text of the second stops well short of it
     assert (first.bbox[2], second.bbox[2]) == (pytest.approx(312.0), pytest.approx(312.0))
     assert first.bbox[3] < second.bbox[1]
@@ -1170,6 +1175,22 @@ def test_a_drawing_in_a_cell_of_a_stated_table_stays_a_drawing():
     assert _grid(table) == rows
     figures = [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
     assert len(figures) == 1 and figures[0].bbox[1] >= table.bbox[1]
+
+
+def test_a_stated_tables_frame_is_all_its_own_and_stays_on_the_page():
+    # A table the page cannot show (its cells stand at the corners of the page) is no obstacle to
+    # the table among them: this one is built to the whole of its ruled frame, which leaves no
+    # drawing behind over it.
+    corners = (20, 30, [540, 20], 365, [["w00", "w01"], ["w10", "w11"]], False)
+    inner = (72, 500, [80, 80, 80], 18, [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]])
+    data = table_file([corners, inner], ragged=0)
+    (table,) = _tables(data)
+    assert table.bbox[2] == pytest.approx(312.0)
+    assert not [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
+    # a frame that runs on past the edge of the page is not followed past it
+    edge = (515, 100, [40, 40], 18, [["x", "y"], ["7", "8"]])
+    (table,) = _tables(table_file([edge], drawn="0.6 w 595 82 40 18 re S"))
+    assert table.bbox[2] <= 595
 
 
 def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbour():
@@ -1188,6 +1209,12 @@ def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbo
 def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
     start = time.monotonic()
     tables = _tables(table_file([_FIRST, _SECOND], listed=20_000))
+    assert time.monotonic() - start < 15
+    assert [t.table.rows for t in tables] == [3, 4]
+    # A cell of thousands of Figures and rules all over the table: each rule has to be told from
+    # the Figures near it, which is not a question for every Figure.
+    start = time.monotonic()
+    tables = _tables(table_file([_FIRST, _SECOND], crowd=(3000, 3000)))
     assert time.monotonic() - start < 15
     assert [t.table.rows for t in tables] == [3, 4]
 

@@ -44,7 +44,13 @@ SPACER_MAX_HEIGHT = 24.0
 SPACER_RULE_SHARE = 0.6  # of the table's width, for a rule inside a row or on both its edges
 SPACER_FILL_SHARE = 0.3  # of the row's height
 
+# A path or a rule is part of a Figure of the table where this share of it is inside the Figure (or
+# of the Figure inside it): a drawing in a cell is not the table's border.
+FIGURE_SHARE = 0.8
+CELL = 8.0  # points: the side of a square of `_Boxes`' grid
+
 Obstacles = list[BBox]
+Spend = Callable[[int], None]  # takes units of work from the page's budget (`stated._Tree.spend`)
 
 
 def _centre(b: BBox) -> tuple[float, float]:
@@ -64,14 +70,88 @@ def _centre_in(b: BBox, box: BBox, pad: float = 0.0) -> bool:
     return box[0] - pad <= cx <= box[2] + pad and box[1] - pad <= cy <= box[3] + pad
 
 
-def _limits(box: BBox, obstacles: Obstacles) -> BBox:
-    """How far the box may grow on each side (x0, y0, x1, y1) before it takes in something the
-    page says is not the table's: the nearest obstacle beyond each side that overlaps the box's
-    span there. An obstacle is beyond a side by its centre; it limits growth there even where its
-    edge is a point or two inside the box (a line of text close under the last row)."""
+class _Boxes:
+    """The boxes of a table's Figures on a grid of `CELL`-point squares, so that asking about one
+    path costs the Figures near it and not all of them (a table of thousands of Figures and a
+    page of thousands of rules would otherwise be thousands of times thousands of questions).
+    Both questions rest on one fact: a box with `FIGURE_SHARE` (over a half) of its area in
+    another has its centre in it. Registering the boxes and every question are charged, so a page
+    that still asks too much (all its Figures in one square) runs out of budget (`spend`)."""
+
+    def __init__(self, boxes: Sequence[BBox], width: float, height: float, spend: Spend) -> None:
+        self.boxes = list(boxes)
+        self.spend = spend
+        self.nx, self.ny = int(width // CELL) + 1, int(height // CELL) + 1
+        self.holding: dict[tuple[int, int], list[int]] = {}  # square -> the boxes that touch it
+        self.centred: dict[tuple[int, int], list[int]] = {}  # square -> the boxes centred in it
+        self.asked: dict[tuple[str, BBox], bool] = {}  # the answers given: a path is asked of often
+        for k, b in enumerate(self.boxes):
+            (i0, j0), (i1, j1) = self._cell(b[0], b[1]), self._cell(b[2], b[3])
+            spend((i1 - i0 + 1) * (j1 - j0 + 1))
+            for i in range(i0, i1 + 1):
+                for j in range(j0, j1 + 1):
+                    self.holding.setdefault((i, j), []).append(k)
+            self.centred.setdefault(self._cell(*_centre(b)), []).append(k)
+
+    def _cell(self, x: float, y: float) -> tuple[int, int]:
+        return min(max(int(x // CELL), 0), self.nx - 1), min(max(int(y // CELL), 0), self.ny - 1)
+
+    def holds(self, box: BBox) -> bool:
+        """Is `box` (a path's) `FIGURE_SHARE` inside one of the Figures?"""
+        if ("holds", box) not in self.asked:
+            near = self.holding.get(self._cell(*_centre(box)), ())
+            self.spend(len(near) + 1)
+            self.asked["holds", box] = any(_box_in(box, self.boxes[k], FIGURE_SHARE) for k in near)
+        return self.asked["holds", box]
+
+    def inside(self, box: BBox) -> bool:
+        """Is one of the Figures `FIGURE_SHARE` inside `box`?"""
+        if ("inside", box) in self.asked:
+            return self.asked["inside", box]
+        (i0, j0), (i1, j1) = self._cell(box[0], box[1]), self._cell(box[2], box[3])
+        squares = (i1 - i0 + 1) * (j1 - j0 + 1)
+        if squares > len(self.centred):  # fewer squares hold a Figure's centre than the box spans
+            near = [
+                k
+                for (i, j), ks in self.centred.items()
+                if i0 <= i <= i1 and j0 <= j <= j1
+                for k in ks
+            ]
+        else:
+            near = [
+                k
+                for i in range(i0, i1 + 1)
+                for j in range(j0, j1 + 1)
+                for k in self.centred.get((i, j), ())
+            ]
+        self.spend(min(squares, len(self.centred)) + len(near) + 1)
+        self.asked["inside", box] = any(_box_in(self.boxes[k], box, FIGURE_SHARE) for k in near)
+        return self.asked["inside", box]
+
+    def at(self, x: float, y: float) -> bool:
+        """Does the point lie in one of the Figures?"""
+        near = self.holding.get(self._cell(x, y), ())
+        self.spend(len(near) + 1)
+        return any(
+            self.boxes[k][0] <= x <= self.boxes[k][2] and self.boxes[k][1] <= y <= self.boxes[k][3]
+            for k in near
+        )
+
+
+def _limits(box: BBox, obstacles: Obstacles, page: BBox) -> BBox:
+    """How far the box may grow on each side (x0, y0, x1, y1) before it leaves the page or takes in
+    something the page says is not the table's: the nearest obstacle beyond each side that
+    overlaps the box's span there. An obstacle is beyond a side by its centre; it limits growth
+    there even where its edge is a point or two inside the box (a line of text close under the
+    last row). One that holds the box's own centre is beyond no side: it is the extent of a
+    refused table whose cells lie scattered over the page, with this table among them, and the
+    characters in it are obstacles of their own."""
     x0, y0, x1, y1 = box
-    left, top, right, bottom = -1e9, -1e9, 1e9, 1e9
+    left, top, right, bottom = page
+    bx, by = _centre(box)
     for o in obstacles:
+        if o[0] <= bx <= o[2] and o[1] <= by <= o[3]:
+            continue
         cx, cy = _centre(o)
         across = min(o[2], x1) - max(o[0], x0) > 0
         along = min(o[3], y1) - max(o[1], y0) > 0
@@ -90,10 +170,11 @@ def _extend(
     box: BBox,
     paths: Sequence[tables.PathLike],
     taken: set[int],
-    figures: Sequence[BBox],
+    figures: _Boxes,
     pitch: tuple[float, float],
     obstacles: Obstacles,
-    charge: Callable[[int], None],
+    page: BBox,
+    charge: Spend,
     shape: tuple[int, int] = (0, 0),
 ) -> BBox:
     """The painted extent of a stated grid: the box of its characters grown along the rules and
@@ -104,10 +185,13 @@ def _extend(
     columns (rows) than the table states (`shape`: columns, rows): an empty column has no text
     to put the box beside its rule. Growth never takes a rule or fill that another table
     has claimed (`taken`), or one in a Figure of the table (`figures`: a drawing in a cell is not
-    its border), and never crosses what `_limits` says."""
+    its border), and never crosses what `_limits` says: the page's edge, a neighbour, a character
+    the tree gives to something else. A side that is closed on a rule takes the rule's middle
+    only within those limits."""
     px, py = pitch
     reach = max(px * max(shape[0], 1), py * max(shape[1], 1)) + MAX_STEPS * CHAIN_GAP
     window = (box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach)
+    charge(len(paths))
     near = [
         (i, p)
         for i, p in enumerate(paths)
@@ -116,7 +200,7 @@ def _extend(
         and p.bbox[0] <= window[2]
         and p.bbox[3] >= window[1]
         and p.bbox[1] <= window[3]
-        and not any(_box_in(p.bbox, f, 0.8) for f in figures)
+        and not figures.holds(p.bbox)
     ]
     candidates = []
     for _, p in near:
@@ -141,25 +225,27 @@ def _extend(
             else:
                 candidates.append(("f", x0, y0, x1, y1))
     bx0, by0, bx1, by1 = box
+    charge(len(obstacles))
+    sx0, sy0, sx1, sy1 = _limits(box, obstacles, page)
     # a side that lies on a rule is closed; the box reaches the rule's middle where it is just out
     closed = [False] * 4  # left, top, right, bottom
     for kind, x0, y0, x1, y1 in candidates:
         if kind == "h" and min(x1, bx1) - max(x0, bx0) >= 0.5 * min(x1 - x0, bx1 - bx0):
             yy = (y0 + y1) / 2
             if abs(yy - by0) <= RULE_THIN:
-                closed[1], by0 = True, min(by0, yy)
+                closed[1], by0 = True, min(by0, max(yy, sy0))
             if abs(yy - by1) <= RULE_THIN:
-                closed[3], by1 = True, max(by1, yy)
+                closed[3], by1 = True, max(by1, min(yy, sy1))
         elif kind == "v" and min(y1, by1) - max(y0, by0) >= 0.5 * min(y1 - y0, by1 - by0):
             xx = (x0 + x1) / 2
             if abs(xx - bx0) <= RULE_THIN:
-                closed[0], bx0 = True, min(bx0, xx)
+                closed[0], bx0 = True, min(bx0, max(xx, sx0))
             if abs(xx - bx1) <= RULE_THIN:
-                closed[2], bx1 = True, max(bx1, xx)
+                closed[2], bx1 = True, max(bx1, min(xx, sx1))
     for step in range(MAX_STEPS):
         before = (bx0, by0, bx1, by1)
         charge(len(obstacles))
-        lx0, ly0, lx1, ly1 = _limits(before, obstacles)
+        lx0, ly0, lx1, ly1 = _limits(before, obstacles, page)
         bw, bh = bx1 - bx0, by1 - by0
         spanned_x, spanned_y = {0.0}, {0.0}  # the rules inside the box, by position
         for kind, x0, y0, x1, y1 in candidates:
@@ -243,74 +329,57 @@ def _extend(
 
 
 def _claim_paths(
-    paths: Sequence[tables.PathLike], box: BBox, taken: set[int], figures: Sequence[BBox]
+    paths: Sequence[tables.PathLike], box: BBox, taken: set[int], figures: _Boxes, charge: Spend
 ) -> set[int]:
     """`tables._claimed_paths` for the grid's painted extent, less what another table claimed and
-    what a Figure of the table holds (a drawing in a cell stays a drawing), and with the rounded
-    frame that is the table's outline."""
+    what a Figure of the table holds (a drawing in a cell stays a drawing), with the rounded
+    frame that is the table's outline, and with the pieces of the table's own frame that reach
+    out of the box where growth was stopped (a cell's rectangle, a rule): a path that overlaps
+    the box and is no larger than it is a part of the grid, and left behind it would be a figure
+    over the table."""
+    charge(2 * len(paths))
     claimed = {i for i in tables._claimed_paths(paths, box) if i not in taken}
-    area = (box[2] - box[0]) * (box[3] - box[1])
+    width, height = box[2] - box[0], box[3] - box[1]
     for i, p in enumerate(paths):
         b = p.bbox
-        if (
-            p.curved
-            and i not in taken
-            and box[0] - 3 <= b[0]
-            and b[2] <= box[2] + 3
-            and box[1] - 3 <= b[1]
-            and b[3] <= box[3] + 3
-            and (b[2] - b[0]) * (b[3] - b[1]) >= 0.9 * area
-            and not any(_box_in(b, f, 0.8) for f in figures)
-        ):
-            claimed.add(i)
-    if figures:
-        claimed = {
-            i
-            for i in claimed
-            if not any(
-                _box_in(paths[i].bbox, f, 0.8) or _box_in(f, paths[i].bbox, 0.8) for f in figures
+        if i in taken:
+            continue
+        if p.curved:
+            frame = (
+                box[0] - 3 <= b[0]
+                and b[2] <= box[2] + 3
+                and box[1] - 3 <= b[1]
+                and b[3] <= box[3] + 3
+                and (b[2] - b[0]) * (b[3] - b[1]) >= 0.9 * width * height
             )
-        }
-    return claimed
-
-
-def _long_rules(
-    pieces: Sequence[tuple[float, float, float]],
-    low: float,
-    high: float,
-    along: tuple[float, float],
-) -> list[float]:
-    """The positions strictly between `low` and `high` where the rule pieces `(from, to, at)` that
-    lie there, together (a ruled cell's four sides are four short pieces), cover at least half of
-    the stretch `along`."""
-    at: dict[float, list[tuple[float, float]]] = {}
-    for a, b, x in pieces:
-        if low < x < high:
-            at.setdefault(round(x, 1), []).append((max(a, along[0]), min(b, along[1])))
-    long = []
-    for x, spans in at.items():
-        covered, end = 0.0, along[0]
-        for a, b in sorted(spans):
-            if b > max(a, end):
-                covered += b - max(a, end)
-                end = b
-        if covered >= 0.5 * (along[1] - along[0]):
-            long.append(x)
-    return sorted(long)
+        else:
+            frame = (
+                b[2] - b[0] <= width
+                and b[3] - b[1] <= height
+                and b[2] >= box[0] - 3
+                and b[0] <= box[2] + 3
+                and b[3] >= box[1] - 3
+                and b[1] <= box[3] + 3
+            )
+        if frame and not figures.holds(b):
+            claimed.add(i)
+    return {
+        i for i in claimed if not (figures.holds(paths[i].bbox) or figures.inside(paths[i].bbox))
+    }
 
 
 def _rules(
-    view: tables._PageView, box: BBox, figures: Sequence[BBox]
+    view: tables._PageView, box: BBox, figures: _Boxes, charge: Spend
 ) -> tuple[list[float], list[float]]:
     """The positions of the drawn rules inside the box that run most of its height (vertical) or
-    width (horizontal): where the page paints the grid's interior edges."""
+    width (horizontal): where the page paints the grid's interior edges. The detector's own reading
+    of the rules (`tables._rules`), less those on the box's edges and those a Figure holds."""
     x0, y0, x1, y1 = box
-    vertical = _long_rules(view.vsegs, x0, x1, (y0, y1))
-    horizontal = _long_rules(view.hsegs, y0, y1, (x0, x1))
-    inside = lambda x, y: any(f[0] <= x <= f[2] and f[1] <= y <= f[3] for f in figures)  # noqa: E731
+    charge(len(view.vsegs) + len(view.hsegs))
+    horizontal, vertical = tables._rules(view, box, view.body_size)
     return (
-        [x for x in vertical if not inside(x, (y0 + y1) / 2)],
-        [y for y in horizontal if not inside((x0 + x1) / 2, y)],
+        [x for x in vertical if x0 < x < x1 and not figures.at(x, (y0 + y1) / 2)],
+        [y for y in horizontal if y0 < y < y1 and not figures.at((x0 + x1) / 2, y)],
     )
 
 
@@ -318,7 +387,8 @@ def _spacer_rows(
     cells: list[stt.Cell],
     lattice: stt.Lattice,
     paths: Sequence[tables.PathLike],
-    figures: Sequence[BBox],
+    figures: _Boxes,
+    charge: Spend,
 ) -> set[int]:
     """The rows (from the lattice's first) that are whitespace between two rows: no character in
     any cell, no taller than `SPACER_MAX_HEIGHT`, no fill under a share of their height, no rule
@@ -329,6 +399,7 @@ def _spacer_rows(
     for c in cells:
         inked[c.r - lattice.first] += c.nchars
     tw = max(xs[-1] - xs[0], 1e-6)
+    charge(len(paths))
     near = [
         p
         for p in paths
@@ -336,7 +407,7 @@ def _spacer_rows(
         and p.bbox[0] <= xs[-1] + 2
         and p.bbox[3] >= ys[0] - 2
         and p.bbox[1] <= ys[-1] + 2
-        and not any(_box_in(p.bbox, f, 0.8) for f in figures)
+        and not figures.holds(p.bbox)
     ]
     drop = set()
     for k in range(rows):
@@ -393,20 +464,23 @@ def _build(
     decision: stt.Decision,
     text_box: BBox,
     lattice: stt.Lattice,
-    figures: Sequence[BBox],
+    figures: _Boxes,
     view: tables._PageView,
     paths: Sequence[tables.PathLike],
     proposal: tables.Proposal | None,
     clean: Callable[[str], str],
+    spend: Spend,
 ) -> tables.PageTable | None:
     """The `PageTable` of an accepted stated grid: the lattice's slots, the page's words by
     `tables.fill`. The header rows are the file's own where it states them; where it does not
     (a table whose header row Word did not mark), the detector's evidence for the same table
-    (`tables._header_rows_at`), which the guard of `tables._with_headers` then checks as before."""
+    (`tables._header_rows_at`). Either way `tables._with_headers` checks them against the page as
+    for any table: a row that holds a value ("20", "2 kg") reads as data, so the file's statement
+    of it as a header is not followed."""
     xs, ys, first = lattice.xs, lattice.ys, lattice.first
     rows = lattice.last - first + 1
     cells = decision.cells
-    dropped = _spacer_rows(cells, lattice, paths, figures)
+    dropped = _spacer_rows(cells, lattice, paths, figures, spend)
     new_row = {}
     for k in range(rows):
         if k not in dropped:
@@ -423,9 +497,7 @@ def _build(
     header = len([k for k in range(min(stated, rows)) if k not in dropped])
     if not stated and proposal is not None:
         header = tables._header_rows_at(slots, proposal)
-    grid = tables.fill(
-        slots, text.words, header_rows=header, stated_headers=bool(stated), clean=clean
-    )
+    grid = tables.fill(slots, text.words, header_rows=header, clean=clean)
     if grid is None:
         return None
     return tables.PageTable(
@@ -501,8 +573,17 @@ def _run(
     if not accepted and not refused:
         return None  # layout tables only: the page's own text, as before
     view = tables._PageView.of(page, frags, paths)
+    tree = sts[0].chars.tree
+
+    def spend(units: int) -> None:
+        tree.spend(units, 1)
+
     source = document.detector_sources.get(number, "page")
-    detected = tables._detected(page, document.detector, source)
+    # the detector reads a page the prefilter would leave to the text as it does the page's own
+    # search: not at all (`layout.tables._claim_tables`)
+    detected: list[tables.Proposal] = []
+    if not prefilter or tables.may_hold_table(page, frags, paths):
+        detected = tables._detected(page, document.detector, source)
     page_area = width * height
 
     # the accepted tables, top to bottom: each grows over what the page paints around it
@@ -517,6 +598,7 @@ def _run(
         others = [s.region for j, s in enumerate(sts) if j != i and s.region is not None]
         others += [_box(decisions[j]) for j in accepted if j != i]
         obstacles = [*stt.foreign_boxes(st), *others, *grown_boxes]
+        figures = _Boxes(st.figures, width, height, spend)
         guess = lattice.box  # with the columns that have no character placed by the others' width
         pitch = (
             max(FIRST_STEP, 1.5 * (guess[2] - guess[0]) / max(st.cols, 1)),
@@ -526,17 +608,18 @@ def _run(
             text_box,
             paths,
             taken,
-            st.figures,
+            figures,
             pitch,
             obstacles,
-            lambda n, t=st: t.chars.tree.spend(n, 1),
+            (0.0, 0.0, width, height),
+            spend,
             (st.cols, st.rows),
         )
         if (grown[2] - grown[0]) * (grown[3] - grown[1]) > stt.MAX_PAGE_SHARE * page_area or (
             stt.foreign_in(st, grown)
         ):
             grown = text_box
-        vrules, hrules = _rules(view, grown, st.figures)
+        vrules, hrules = _rules(view, grown, figures, spend)
         final = stt.build_lattice(
             decision.cells,
             st.cols,
@@ -558,14 +641,15 @@ def _run(
         proposal = max(
             near, key=lambda p: tables._area(tables._intersection(p.bbox, text_box)), default=None
         )
-        table = _build(st, decision, text_box, final, st.figures, view, paths, proposal, clean)
+        table = _build(st, decision, text_box, final, figures, view, paths, proposal, clean, spend)
         if table is None:
             if sts[i].region is not None:
                 refused.append(i)
             continue
+        spend(len(frags))
         table.lines = tables._claimed_lines(view, text_box)
         table.bbox = tables._rounded(grown)
-        table.paths = _claim_paths(paths, grown, taken, st.figures)
+        table.paths = _claim_paths(paths, grown, taken, figures, spend)
         taken |= table.paths
         grown_boxes.append(grown)
         built[i] = table
@@ -614,6 +698,7 @@ def _run(
     found_here: list[tables.PageTable] = []
     for i, region in regions.items():
         band = (region[0], region[1] - CAPTION_BAND, region[2], region[3] + CAPTION_BAND)
+        spend(len(frags) + len(paths))
         lines = []
         for k, f in enumerate(frags):
             if k in used_lines:
@@ -623,17 +708,18 @@ def _run(
                 region[0] <= cx <= region[2] and band[1] <= cy <= band[3]
             ):
                 lines.append(k)
-        hidden_lines |= {k for k in lines if _centre_in(frags[k].bbox, region, stt.PAD)}
+        mine = {k for k in lines if _centre_in(frags[k].bbox, region, stt.PAD)}
         st = sts[i]
         others = [s.region for j, s in enumerate(sts) if j != i and s.region is not None]
         extent = _extend(
             region,
             paths,
             used_paths,
-            [],
+            _Boxes([], width, height, spend),
             (FIRST_STEP, FIRST_STEP),
             [*stt.foreign_boxes(st), *others, *(t.bbox for t in accepted_tables)],
-            lambda n, t=st: t.chars.tree.spend(n, 1),
+            (0.0, 0.0, width, height),
+            spend,
         )
         if (extent[2] - extent[0]) * (extent[3] - extent[1]) > stt.MAX_PAGE_SHARE * page_area:
             extent = region
@@ -663,6 +749,10 @@ def _run(
                 _header_from(t, straddling[i])
         if accept is not None:
             got = accept(got)
+        if got:
+            hidden_lines |= mine
+        else:  # a refused table the search of its own part finds nothing in is the page's again
+            page_wide.extend([*scoped[i], *straddling[i]])
         for t in got:
             t.reasons.append(REASON_STATED_FALLBACK)
         found_here.extend(got)
@@ -720,14 +810,7 @@ def _box(decision: stt.Decision) -> BBox:
     there."""
     assert decision.lattice is not None
     boxes = [c.box for c in decision.cells if c.box is not None]
-    if not boxes:
-        return decision.lattice.box
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
-    )
+    return stt._union(boxes) if boxes else decision.lattice.box
 
 
 def _top(decision: stt.Decision) -> float:
