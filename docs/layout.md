@@ -5452,13 +5452,16 @@ follows (`_hunt_pages`):
 
 - It gets through its pages: each is `"page"`, the detector reads it where it is.
 - MuPDF ends it (a segmentation fault, an abort, a bus error, an illegal instruction or an
-  arithmetic fault: `_HUNT_FAULTS`): the first page it did not write is the one, it is
-  `"none"` (the detector is not run on it) and the rest go to a new child.
+  arithmetic fault: `_HUNT_FAULTS`), or the page needs more memory than a child may have (the
+  child's own cap trips on it and it exits with `HUNT_EXIT_MEMORY` before writing the page, as
+  the probe's "memory"; or a SIGKILL this process did not send, the kernel's memory killer, as in
+  the probe): the first page it did not write is the one, it is `"none"` (the detector is not run
+  on it, so the worker never makes that allocation) and the rest go to a new child.
 - The time runs out. All the children of a call together have `HUNT_TIMEOUT_S` (30 s) and
   `PROBE_PER_PAGE_S` (2 s) for each page after the first; the pages not tried by then are
   `"none"` for this call. Evals and replays (`table_search_limited` False) have no such
   limit, so what they find does not depend on the machine.
-- It ends in any other way (an exit code of its own, a kill from outside, a fault before
+- It ends in any other way (an exit code of its own, a fault before
   it has written that the document is open): that says nothing of a page. An error is
   logged and the pages it did not get to are read as they were before there was a child.
 

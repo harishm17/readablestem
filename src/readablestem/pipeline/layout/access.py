@@ -85,11 +85,27 @@ HUNT_FLAGS = (
 # which it is left out), and the document that used most of its time 12% of it
 # (docs/layout.md, "A page the table detector cannot read").
 HUNT_TIMEOUT_S = 30.0
-# The ways a child ends that are the page's doing: MuPDF faulted or gave up while it read it.
-# Any other end that is not a clean one (an exit code, a kill from outside) is the child's own.
+HUNT_EXIT_MEMORY = 75  # the exit status of a hunt child that ran out of its own memory cap
+# The ways a child ends that are the page's doing: MuPDF faulted or gave up while it read it, or
+# the page needed more memory than a child may have: the child's own cap (`HUNT_EXIT_MEMORY`) or
+# a SIGKILL that this process did not send (its own timeout is caught first), which is the
+# kernel's memory killer, as in the probe. Any other end that is not a clean one (an exit code
+# of its own, a kill from outside that is no memory's) is the child's own.
 _HUNT_FAULTS = frozenset(
-    -number
-    for number in (signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS, signal.SIGILL, signal.SIGFPE)
+    {
+        *(
+            -number
+            for number in (
+                signal.SIGSEGV,
+                signal.SIGABRT,
+                signal.SIGBUS,
+                signal.SIGILL,
+                signal.SIGFPE,
+                signal.SIGKILL,
+            )
+        ),
+        HUNT_EXIT_MEMORY,
+    }
 )
 CROP_PAD = 2.0  # crop's default padding around an element box (pt)
 TEXT_FLAGS = page_type.TEXT_FLAGS  # whitespace kept, clipped to the CropBox, glyph boxes
@@ -426,10 +442,19 @@ PROBED_MEMORY = 64  # documents remembered
 # What `hunt_failures` found of each page it tried, by document hash: "page" or "none".
 _HUNTED: OrderedDict[str, dict[int, tables.DetectorSource]] = OrderedDict()
 
+# In the children's scripts: did this error come from the memory cap the child set on itself?
+_STARVED = """
+def out_of_memory(exc):
+    text = str(exc).lower()
+    return isinstance(exc, MemoryError | SystemError) or "alloc" in text or "out of memory" in text
+"""
+
 # Runs in a fresh interpreter: open the PDF from stdin, then extract and render each page
 # the way analyze and crop will. Python errors are fine (the parent handles them); only a
 # crash (MuPDF aborting the process) or a hang matters, so they are swallowed per page.
-_PROBE_SCRIPT = """
+_PROBE_SCRIPT = (
+    _STARVED
+    + """
 import sys
 try:  # cap this process's address space first (Linux, macOS; best effort elsewhere)
     import resource
@@ -457,11 +482,10 @@ for number in map(int, sys.argv[1].split(",")):
         scale = min(zoom, max_side / side)
         page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
     except Exception as exc:
-        text = str(exc).lower()
-        if isinstance(exc, MemoryError | SystemError) or "alloc" in text or "out of memory" in text:
-            starved = True
+        starved = starved or out_of_memory(exc)
 sys.stdout.write("memory" if starved else "ok")
 """
+)
 
 
 def _ensure_probed(pdf_bytes: bytes, key: str, pages: list[int]) -> None:
@@ -597,7 +621,9 @@ def _probe_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float | None = N
 # read here either: `tables.propose` leaves it out by the same count, and the reading of such
 # a page can take minutes (page 7 of arXiv 2410.12036, 2.1 million items, did not end in 600 s).
 # "open" is written once the document is open: a fault before that is the child's own.
-_HUNT_SCRIPT = """
+_HUNT_SCRIPT = (
+    _STARVED
+    + """
 import sys
 try:  # cap this process's address space first, as the probe does
     import resource
@@ -620,11 +646,13 @@ for number in map(int, sys.argv[1].split(",")):
         page = doc[number]
         if sum(len(d["items"]) for d in page.get_cdrawings()) <= int(sys.argv[4]):
             page.get_textpage(flags=int(sys.argv[2]))
-    except Exception:
-        pass
+    except Exception as exc:
+        if out_of_memory(exc):  # as the probe's "memory": the page is the child's end, unwritten
+            sys.exit(int(sys.argv[5]))
     sys.stdout.write(f"{number}\\n")
     sys.stdout.flush()
 """
+)
 
 
 def hunt_failures(
@@ -698,6 +726,7 @@ def _hunt_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float) -> tuple[l
         str(HUNT_FLAGS),
         str(PROBE_MEMORY_BYTES + 2 * len(pdf_bytes)),
         str(tables.MAX_DETECTOR_ITEMS),
+        str(HUNT_EXIT_MEMORY),
     ]
     try:
         child = subprocess.run(
