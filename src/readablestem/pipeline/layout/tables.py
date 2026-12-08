@@ -12,6 +12,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import tables
+from readablestem.pipeline.layout import stated_claim
 from readablestem.pipeline.layout.blocks import _contents_lines, _dominant_size
 from readablestem.pipeline.layout.context import _PLAIN, _Document
 from readablestem.pipeline.layout.glyphs import (
@@ -38,6 +39,9 @@ LOWERED_CELL_REASON = "lowered text in cells"  # a table with a subscript, writt
 # Run the table detector only on pages that could hold a table (`tables.may_hold_table`).
 # The result is the same either way; switched off, only to check that.
 TABLE_PREFILTER = True
+# A tagged page's `Table` elements are the tables the file states; each is claimed from its
+# stated grid where the page bears it out (`stated_claim`). Switched off, the detector alone.
+STATED_TABLES = True
 
 
 def _claim_tables(
@@ -60,7 +64,23 @@ def _claim_tables(
     that row (`tables.join_split_row`). `accept` (with the region tree on) is asked about what
     the detector proposes, before anything is taken out of the page: the tree is built from the
     whole page, and a proposal it refuses (WS15.2) is left where it is."""
-    if TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
+    stated = (
+        stated_claim.run(
+            page,
+            number,
+            frags[number],
+            paths[number],
+            clean=_clean,
+            document=document,
+            accept=accept,
+            prefilter=TABLE_PREFILTER,
+        )
+        if STATED_TABLES
+        else None
+    )
+    if stated is not None:
+        found = stated
+    elif TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
         found = []  # nothing the detector could find would be kept (`may_hold_table`)
     else:
         found = tables.find(
