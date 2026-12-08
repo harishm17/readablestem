@@ -508,6 +508,17 @@ def _edges(
     return edges if all(a <= b for a, b in itertools.pairwise(edges)) else "bands"
 
 
+def _on_rules(edges: list[float], rules: Sequence[float]) -> None:
+    """Where the page draws exactly as many rules between the outer edges as the grid has interior
+    edges, those are the interior edges (columns with no character are placed by it)."""
+    inner: list[float] = []
+    for x in sorted(r for r in rules if edges[0] < r < edges[-1]):
+        if not inner or x - inner[-1] > 2 * BAND_TOL:
+            inner.append(x)
+    if len(inner) == len(edges) - 2:
+        edges[1:-1] = inner
+
+
 def build_lattice(
     cells: list[Cell],
     cols: int,
@@ -541,6 +552,8 @@ def build_lattice(
     if outer is not None:
         xs[0], xs[-1] = min(xs[0], outer[0]), max(xs[-1], outer[2])
         ys[0], ys[-1] = min(ys[0], outer[1]), max(ys[-1], outer[3])
+        _on_rules(xs, vrules)
+        _on_rules(ys, hrules)
     for c in cells:
         if c.box is None:
             continue

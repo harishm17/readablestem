@@ -94,16 +94,19 @@ def _extend(
     pitch: tuple[float, float],
     obstacles: Obstacles,
     charge: Callable[[int], None],
+    shape: tuple[int, int] = (0, 0),
 ) -> BBox:
     """The painted extent of a stated grid: the box of its characters grown along the rules and
     shading that continue it. A side whose edge lies on a drawn rule (the table's own border) is
     where the table stops there. On the others the first step takes, per side, the nearest rule
     within one row (column) pitch, the cell padding beyond the last text; later steps only a rule
-    within `CHAIN_GAP` of the edge reached. Growth never takes a rule or fill that another table
+    within `CHAIN_GAP` of the edge reached, except along a direction in which the box spans fewer
+    columns (rows) than the table states (`shape`: columns, rows): an empty column has no text
+    to put the box beside its rule. Growth never takes a rule or fill that another table
     has claimed (`taken`), or one in a Figure of the table (`figures`: a drawing in a cell is not
     its border), and never crosses what `_limits` says."""
     px, py = pitch
-    reach = max(px, py) + MAX_STEPS * CHAIN_GAP
+    reach = max(px * max(shape[0], 1), py * max(shape[1], 1)) + MAX_STEPS * CHAIN_GAP
     window = (box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach)
     near = [
         (i, p)
@@ -158,8 +161,28 @@ def _extend(
         charge(len(obstacles))
         lx0, ly0, lx1, ly1 = _limits(before, obstacles)
         bw, bh = bx1 - bx0, by1 - by0
+        spanned_x, spanned_y = {0.0}, {0.0}  # the rules inside the box, by position
+        for kind, x0, y0, x1, y1 in candidates:
+            xx, yy = (x0 + x1) / 2, (y0 + y1) / 2
+            if (
+                kind == "v"
+                and min(y1, by1) - max(y0, by0) >= 0.5 * min(y1 - y0, bh)
+                and bx0 + RULE_THIN < xx < bx1 - RULE_THIN
+            ):
+                spanned_x.add(round(xx))
+            elif (
+                kind == "h"
+                and min(x1, bx1) - max(x0, bx0) >= 0.5 * min(x1 - x0, bw)
+                and by0 + RULE_THIN < yy < by1 - RULE_THIN
+            ):
+                spanned_y.add(round(yy))
+        # the next column (row) is as wide (high) as those the box has, by up to half again
         reach_x = px if step == 0 else CHAIN_GAP
         reach_y = py if step == 0 else CHAIN_GAP
+        if step and len(spanned_x) < shape[0]:
+            reach_x = max(px, 1.5 * bw / len(spanned_x))
+        if step and len(spanned_y) < shape[1]:
+            reach_y = max(py, 1.5 * bh / len(spanned_y))
         # per side: the nearest rule beyond the edge, within reach (and inside the limits)
         best: dict[str, tuple[float, float]] = {}
 
@@ -490,13 +513,14 @@ def _run(
         st, decision = sts[i], decisions[i]
         lattice = decision.lattice
         assert lattice is not None
-        text_box = lattice.box
+        text_box = _box(decision)
         others = [s.region for j, s in enumerate(sts) if j != i and s.region is not None]
         others += [_box(decisions[j]) for j in accepted if j != i]
         obstacles = [*stt.foreign_boxes(st), *others, *grown_boxes]
+        guess = lattice.box  # with the columns that have no character placed by the others' width
         pitch = (
-            max(FIRST_STEP, 1.5 * (text_box[2] - text_box[0]) / max(st.cols, 1)),
-            max(FIRST_STEP, 1.5 * (text_box[3] - text_box[1]) / max(st.rows, 1)),
+            max(FIRST_STEP, 1.5 * (guess[2] - guess[0]) / max(st.cols, 1)),
+            max(FIRST_STEP, 1.5 * (guess[3] - guess[1]) / max(st.rows, 1)),
         )
         grown = _extend(
             text_box,
@@ -506,6 +530,7 @@ def _run(
             pitch,
             obstacles,
             lambda n, t=st: t.chars.tree.spend(n, 1),
+            (st.cols, st.rows),
         )
         if (grown[2] - grown[0]) * (grown[3] - grown[1]) > stt.MAX_PAGE_SHARE * page_area or (
             stt.foreign_in(st, grown)
@@ -566,6 +591,7 @@ def _run(
             regions[i] = (r[0] - stt.PAD, r[1] - stt.PAD, r[2] + stt.PAD, r[3] + stt.PAD)
     page_wide: list[tables.Proposal] = []
     scoped: dict[int, list[tables.Proposal]] = {i: [] for i in regions}
+    straddling: dict[int, list[tables.Proposal]] = {i: [] for i in regions}  # header evidence only
     for p in detected:
         if any(tables._overlaps(p.bbox, t.bbox) for t in accepted_tables):
             log.debug("stated tables: a detector box was dropped: %s", _digits(p.bbox))
@@ -578,6 +604,7 @@ def _run(
         if inside:
             scoped[inside[0]].append(p)
         else:
+            straddling[hit[0]].append(p)
             log.debug(
                 "stated tables: a detector box straddles a refused table: %s", _digits(p.bbox)
             )
@@ -632,6 +659,8 @@ def _run(
         for t in got:
             t.lines = {lines[k] for k in t.lines}
             t.paths = {drawn[k] for k in t.paths}
+            if t.grid.header_rows == 0:  # a straddling box's header rows are evidence, not a grid
+                _header_from(t, straddling[i])
         if accept is not None:
             got = accept(got)
         for t in got:
@@ -669,9 +698,36 @@ def _run(
     return out
 
 
+def _header_from(table: tables.PageTable, boxes: Sequence[tables.Proposal]) -> None:
+    """Header rows for a table built on a refused table's own region, from the detector boxes that
+    overlapped it and were wider (the evidence `tables._header_rows_at` reads off a box)."""
+    grid = table.grid
+    slots = [
+        tables.Slot(c.row, c.col, c.row_span, c.col_span, c.bbox)
+        for c in grid.cells
+        if c.bbox is not None
+    ]
+    for p in boxes:
+        count = tables._header_rows_at(slots, p)
+        if count:
+            table.grid = tables._with_headers(grid, count)
+            return
+
+
 def _box(decision: stt.Decision) -> BBox:
+    """The box of the characters of the table's cells (the lattice's, where none has any): a
+    column with no character is placed by a guess, and the painted extent is found from what is
+    there."""
     assert decision.lattice is not None
-    return decision.lattice.box
+    boxes = [c.box for c in decision.cells if c.box is not None]
+    if not boxes:
+        return decision.lattice.box
+    return (
+        min(b[0] for b in boxes),
+        min(b[1] for b in boxes),
+        max(b[2] for b in boxes),
+        max(b[3] for b in boxes),
+    )
 
 
 def _top(decision: stt.Decision) -> float:
