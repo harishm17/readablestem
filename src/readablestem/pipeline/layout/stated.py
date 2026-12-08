@@ -197,7 +197,6 @@ MAX_CALLS = 1_500_000  # painting calls on one page
 MAX_OPS = 6_000_000  # operators the processor looks at on one page
 MAX_SEQUENCES = 400_000  # marked-content sequences on one page
 MAX_FORMS = 200_000  # form XObjects run on one page
-MAX_RESOURCES = 5_000  # XObjects looked at in the resources a page draws with, without running it
 # Work is counted in units of about a microsecond: every step the reader takes is charged what
 # it costs, so a budget is a time. Measured on the box (2026-12-05) at the slowest each kind of
 # step took, over shapes that make it the whole cost, and rounded up:
@@ -339,6 +338,7 @@ class _Tree:
         self.values: dict[int, Any] | None = None  # the `ParentTree`, indexed (`parent_values`)
         self.values_limit = False  # indexing the `ParentTree` took more than a document may
         self.page_work = 0  # units spent on this page, and on the document so far
+        self.drawn: tuple[int, Any] | None = None  # the page's `_drawn_resources`, made once
         self.doc_work = 0
         self.unread: set[int] = set()  # pages whose figures were not read: `LIMIT` or an error
         try:
@@ -359,6 +359,7 @@ class _Tree:
     def begin_page(self) -> None:
         """Start a page's count. Raises `_Failed(LIMIT)` where the document has spent its work."""
         self.page_work = 0
+        self.drawn = None
         if self.doc_work > MAX_DOC_WORK:
             raise _Failed(LIMIT)
 
@@ -1406,20 +1407,33 @@ def _may_name_heading(page: pymupdf.Page, tree: _Tree) -> bool:
         return True
 
 
-def _drawn_resources(page: pymupdf.Page) -> tuple[list[Any], list[Any]] | None:
+def _drawn_resources(page: pymupdf.Page, tree: _Tree) -> tuple[list[Any], list[Any]] | None:
     """The resource dictionaries a page draws with, without running it: its own and those of the
-    forms it paints, nested (a form once, however often it is listed, so a cycle ends), and the
-    XObjects found in them. None where there are more than `MAX_RESOURCES` XObjects."""
-    resources = [mupdf.pdf_page_resources(mupdf.pdf_page_from_fz_page(page.this))]
+    forms it paints, nested, and the XObjects found in them. A form is looked at once, however
+    often it is listed, and so is a resource dictionary, by object number, however many forms
+    share it (a cycle ends, and the walk grows with the distinct dictionaries, not with the forms
+    that name them). None where the XObjects found are more than `MAX_FORMS`, the most forms a run
+    of the page takes: the walk looks at what a run could paint, so a page it gives up on is one the
+    run gives up on too. Each dictionary is charged to the page before it is read. Made once for
+    a page (`_keys_of` and `_reads_pattern_cells` ask for it)."""
+    if tree.drawn is not None and tree.drawn[0] == page.number:
+        return tree.drawn[1]
+    first = mupdf.pdf_page_resources(mupdf.pdf_page_from_fz_page(page.this))
+    resources = [first]
     items: list[Any] = []
     held: set[int] = set()  # the forms looked at
+    walked = {int(mupdf.pdf_to_num(first))}  # the resource dictionaries met (0: a direct one)
+    walk: tuple[list[Any], list[Any]] | None = (resources, items)
     for found in resources:  # grows as forms are met
         xobjects = mupdf.pdf_dict_gets(found, "XObject")
         if not mupdf.pdf_is_dict(xobjects):
             continue
-        for index in range(int(mupdf.pdf_dict_len(xobjects))):
-            if len(items) >= MAX_RESOURCES:
-                return None
+        count = int(mupdf.pdf_dict_len(xobjects))
+        if len(items) + count > MAX_FORMS:
+            walk = None
+            break
+        tree.spend(count)
+        for index in range(count):
             item = mupdf.pdf_dict_get_val(xobjects, index)
             items.append(item)
             number = int(mupdf.pdf_to_num(item))
@@ -1427,9 +1441,16 @@ def _drawn_resources(page: pymupdf.Page) -> tuple[list[Any], list[Any]] | None:
                 if number in held:
                     continue
                 held.add(number)
-            if mupdf.pdf_is_dict(mupdf.pdf_dict_gets(item, "Resources")):
-                resources.append(mupdf.pdf_dict_gets(item, "Resources"))
-    return resources, items
+            inner = mupdf.pdf_dict_gets(item, "Resources")
+            if mupdf.pdf_is_dict(inner):
+                where = int(mupdf.pdf_to_num(inner))
+                if where:
+                    if where in walked:
+                        continue
+                    walked.add(where)
+                resources.append(inner)
+    tree.drawn = (page.number, walk)
+    return walk
 
 
 def _reads_pattern_cells(page: pymupdf.Page, tree: _Tree) -> bool:
@@ -1439,12 +1460,10 @@ def _reads_pattern_cells(page: pymupdf.Page, tree: _Tree) -> bool:
     (`emit=True`) runs it, so a page that has one is read by that run whatever its sequences
     name, for the figures as for the headings and the tables."""
     try:
-        walk = _drawn_resources(page)
+        walk = _drawn_resources(page, tree)
         if walk is None:
             return True
-        resources, items = walk
-        tree.spend(len(items))
-        for found in resources:
+        for found in walk[0]:
             table = mupdf.pdf_dict_gets(found, "Pattern")
             if not mupdf.pdf_is_dict(table):
                 continue

@@ -258,8 +258,8 @@ def read(page: pymupdf.Page) -> list[STable] | None:
 def _keys_of(page: pymupdf.Page, tree: stated._Tree) -> set[int] | None:
     """The `ParentTree` keys the page's sequences can be under: its own, those of the forms it
     paints (through their own resources) and those of its pictures; None where the resources are
-    more than `stated.MAX_RESOURCES` objects."""
-    walk = stated._drawn_resources(page)
+    more than `stated.MAX_FORMS` objects."""
+    walk = stated._drawn_resources(page, tree)
     if walk is None:
         return None
     tree.spend(len(walk[1]))
