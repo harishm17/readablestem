@@ -732,6 +732,10 @@ def runnable(pdf_bytes: bytes) -> bytes:
         raise LayoutError(
             "content_too_large", "the file holds far more than its size says"
         ) from None
+    except structure_move.Encrypted:
+        raise LayoutError("encrypted", "the PDF needs a password to open") from None
+    except structure_move.NoPages:
+        raise LayoutError("no_pages", "the PDF has no pages") from None
     except structure_move.NotMoved as exc:
         raise LayoutError("unreadable", "the file could not be opened as a PDF") from exc
 

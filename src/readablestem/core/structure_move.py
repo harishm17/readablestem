@@ -68,6 +68,19 @@ class MovedTooLarge(NotMoved):
     """The moved bytes are over `moved_cap`: the file holds more than a file of its size should."""
 
 
+class Encrypted(NotMoved):
+    """The file needs a password: no page of it runs, and no bytes are given for it."""
+
+
+class NoPages(NotMoved):
+    """The file has no pages once MuPDF has loaded every object (`repaired`: after a repair, so
+    it is damaged rather than empty). There are no bytes to give for it."""
+
+    def __init__(self, repaired: bool) -> None:
+        super().__init__("no_pages")
+        self.repaired = repaired
+
+
 # What a moved file may be: `MAX_GROWTH` times the bytes it came from, but at least `MIN_ROOM`
 # (a few kilobytes of file and its cross-reference table are some tens), and no more than the
 # upload limit the caller gives. Written with object streams and deflate a file does not grow:
@@ -155,19 +168,21 @@ def _edit(doc: pymupdf.Document, *, keep_tree: bool, repaired: bool) -> None:
 
 
 def move(data: bytes, *, limit: int | None = None) -> bytes:
-    """`data` as bytes MuPDF may run (see the module text). Raises `NotMoved` where the file
-    cannot be opened or written, `MovedTooLarge` where the bytes written are over `moved_cap`
-    (with the caller's `limit`), and `content_budget.ContentTooLarge` where its objects inflate
-    past the budget (writing the file would expand them: `check_objects` runs first, as the
-    upload does before it calls this). Deterministic: the same bytes give the same bytes."""
+    """`data` as bytes MuPDF may run (see the module text). Raises `Encrypted` where the file
+    needs a password, `NoPages` where it has no page once every object is loaded, `NotMoved`
+    where it cannot be opened or written, `MovedTooLarge` where the bytes written are over
+    `moved_cap` (with the caller's `limit`), and `content_budget.ContentTooLarge` where its
+    objects inflate past the budget (writing the file would expand them: `check_objects` runs
+    first, as the upload does before it calls this). Never the bytes it was given: a file's
+    pages and tree are decided on what MuPDF has after it has loaded every object and made any
+    repair, which a file can arrange to differ from what a fresh open shows. Deterministic: the
+    same bytes give the same bytes."""
     ident = hashlib.sha256(data).hexdigest()[:32].upper()
     cap = moved_cap(len(data), limit)
     doc = _open(data)
     try:
-        if doc.needs_pass:  # no page of it runs without the password: callers say "encrypted"
-            return data
-        if _page_count(doc) == 0:  # no page to run (and MuPDF writes none): callers say "no_pages"
-            return data
+        if doc.needs_pass:  # no page of it runs without the password
+            raise Encrypted
         try:
             content_budget.check_objects(doc)
         except content_budget.ContentTooLarge:
@@ -177,7 +192,11 @@ def move(data: bytes, *, limit: int | None = None) -> bytes:
         # The usual file is edited and written once. A file MuPDF repairs while it is written (an
         # object it cannot find: the repair finds the catalog again from the trailer and drops
         # what was edited in memory) is written first, so the repair is made before the edit.
+        # Counting the pages is what makes MuPDF repair a lost page tree, so the repair is
+        # known before the file is judged to have none.
         before = _repaired(doc)
+        if _page_count(doc) == 0:  # no page to run (and MuPDF writes none)
+            raise NoPages(before)
         _edit(doc, keep_tree=True, repaired=before)
         moved = _write(doc, ident, cap)
         if _repaired(doc) == before and _clean(moved):

@@ -157,8 +157,8 @@ def inspect(
     pages = check_file(data, max_pages=max_pages)
     try:
         movable = structure_move.for_pages(data)
-    except structure_move.NotMoved:
-        raise ProbeRejected("unreadable") from None
+    except structure_move.NotMoved as exc:
+        raise _refusal(exc) from None
     import pymupdf
 
     try:
@@ -172,6 +172,15 @@ def inspect(
     finally:
         doc.close()
     return pages, image_pages
+
+
+def _refusal(exc: structure_move.NotMoved) -> ProbeRejected:
+    """What a file `structure_move` gives no bytes for is refused as."""
+    if isinstance(exc, structure_move.Encrypted):
+        return ProbeRejected("encrypted")
+    if isinstance(exc, structure_move.NoPages):
+        return ProbeRejected("damaged" if exc.repaired else "no_pages")
+    return ProbeRejected("unreadable")
 
 
 def check_file(data: bytes, *, max_pages: int) -> int:
@@ -339,7 +348,9 @@ def _open(data: bytes) -> pymupdf.Document:
         raise ProbeRejected("not_pdf")
     try:
         doc = pymupdf.open(stream=structure_move.for_pages(data), filetype="pdf")
-    except Exception:  # NotMoved, or a file PyMuPDF cannot open
+    except structure_move.NotMoved as exc:
+        raise _refusal(exc) from None
+    except Exception:  # a file PyMuPDF cannot open
         raise ProbeRejected("unreadable") from None
     if doc.needs_pass:
         doc.close()
@@ -833,13 +844,14 @@ def _move_main(args: list[str]) -> int:
         pages = check_file(data, max_pages=int(args[0]))
         moved = structure_move.move(data, limit=int(args[1]) if len(args) > 1 else None)
         answer: dict[str, object] = {"ok": True, "pages": pages}
-    except structure_move.MovedTooLarge:
+    except (structure_move.MovedTooLarge, MemoryError):  # more than the file's size allows
         answer, moved = {"ok": False, "code": "too_large"}, b""
-    except ProbeRejected as exc:
-        answer, moved = {"ok": False, "code": exc.code}, b""
-        if exc.pages is not None:
-            answer["pages"] = exc.pages
-    except Exception:  # NotMoved, anything MuPDF raises
+    except (ProbeRejected, structure_move.NotMoved) as exc:
+        refused = exc if isinstance(exc, ProbeRejected) else _refusal(exc)
+        answer, moved = {"ok": False, "code": refused.code}, b""
+        if refused.pages is not None:
+            answer["pages"] = refused.pages
+    except Exception:  # anything MuPDF raises
         answer, moved = {"ok": False, "code": "unreadable"}, b""
     sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n" + moved)
     return 0
