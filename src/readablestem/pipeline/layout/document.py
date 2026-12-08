@@ -41,6 +41,7 @@ from readablestem.pipeline.layout.access import (
     _select_pages,
     hunt_failures,
     probe_failures,
+    unreadable,
 )
 from readablestem.pipeline.layout.blocks import (
     MAX_HEADING_CHARS,
@@ -240,7 +241,7 @@ def analyze(
                     page_order,
                 )
             except (RuntimeError, pymupdf.mupdf.FzErrorBase) as exc:  # damaged content
-                raise LayoutError("unreadable", "the PDF could not be parsed") from exc
+                raise unreadable(exc, "the PDF could not be parsed") from exc
             finally:
                 doc.close()
         finally:

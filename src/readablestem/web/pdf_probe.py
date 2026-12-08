@@ -333,6 +333,9 @@ MARK_WIDTH_PX = 2.5  # outline width in the rendered image, whatever the zoom
 MARK_GAP_PT = 0.8  # space between a glyph and its outline
 MARK_SLACK_PT = 2.0  # glyphs this far outside the marked region still count (scripts)
 RENDER_FAILED = 2  # exit status when nothing was rendered
+# exit status of a child whose allocation failed where no handler of its own was: the parent
+# says "too_large", as for an answer that says so (`web.uploads`)
+EXIT_OUT_OF_MEMORY = 71
 
 
 def _fold(ch: str) -> str:
@@ -358,8 +361,8 @@ def _open(data: bytes) -> pymupdf.Document:
         doc = pymupdf.open(stream=structure_move.for_pages(data), filetype="pdf")
     except structure_move.NotMoved as exc:
         raise _refusal(exc) from None
-    except Exception:  # a file PyMuPDF cannot open
-        raise ProbeRejected("unreadable") from None
+    except Exception as exc:  # a file PyMuPDF cannot open (or has no room to)
+        raise _unreadable(exc) from None
     if doc.needs_pass:
         doc.close()
         raise ProbeRejected("encrypted")
@@ -948,8 +951,8 @@ def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
         answer = {"ok": False, "code": exc.code}
         if exc.pages is not None:
             answer["pages"] = exc.pages
-    except Exception:
-        answer = {"ok": False, "code": "unreadable"}
+    except Exception as exc:
+        answer = {"ok": False, "code": _unreadable(exc).code}
     sys.stdout.write(json.dumps(answer) + "\n")
     return 0
 
@@ -958,4 +961,8 @@ if __name__ == "__main__":
     # here, not in main(): never cap a process that imports this module. The `move` child caps
     # itself once it knows how large the file is (`move_limit`), and so does every child that has
     # to move what it is given (`_read_pdf`)
-    raise SystemExit(main(cap=True))
+    try:
+        status = main(cap=True)
+    except MemoryError:  # the address-space cap ended an allocation outside any handler of main's
+        status = EXIT_OUT_OF_MEMORY
+    raise SystemExit(status)

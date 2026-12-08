@@ -737,7 +737,16 @@ def runnable(pdf_bytes: bytes) -> bytes:
     except structure_move.NoPages:
         raise LayoutError("no_pages", "the PDF has no pages") from None
     except structure_move.NotMoved as exc:
-        raise LayoutError("unreadable", "the file could not be opened as a PDF") from exc
+        raise unreadable(exc, "the file could not be opened as a PDF") from exc
+
+
+def unreadable(exc: BaseException, message: str) -> Exception:
+    """What a failure of MuPDF on the file is raised as: `MemoryError` where an allocation failed
+    (the conversion child ends "conversion_oom", `web.conversion_child._classify`: the file needs
+    more than a conversion may use), else `LayoutError("unreadable")`."""
+    if isinstance(exc, structure_move.OutOfMemory) or structure_move.out_of_memory(exc):
+        return MemoryError("the file needs more memory than a conversion may use")
+    return LayoutError("unreadable", message)
 
 
 def _open(pdf_bytes: bytes) -> pymupdf.Document:
@@ -745,7 +754,7 @@ def _open(pdf_bytes: bytes) -> pymupdf.Document:
     try:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception as exc:  # MuPDF raises several types for damaged or non-PDF input
-        raise LayoutError("unreadable", "the file could not be opened as a PDF") from exc
+        raise unreadable(exc, "the file could not be opened as a PDF") from exc
     if not doc.is_pdf:  # MuPDF sniffs content and happily opens a PNG as a 1-page document
         doc.close()
         raise LayoutError("unreadable", "the file is not a PDF")

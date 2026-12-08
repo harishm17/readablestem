@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import io
 import json
+import signal
 import subprocess
 import sys
 import threading
@@ -54,7 +55,12 @@ from readablestem.core import structure_move
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
-from readablestem.web.pdf_probe import ProbeRejected, looks_like_pdf, probe
+from readablestem.web.pdf_probe import (
+    EXIT_OUT_OF_MEMORY,
+    ProbeRejected,
+    looks_like_pdf,
+    probe,
+)
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -391,7 +397,8 @@ def inspect_upload(
 
 def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = False) -> bytes:
     """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("unreadable")` where
-    it does not finish in time or cannot start. The child is told the bytes are moved where
+    it does not finish in time or cannot start, `"too_large"` where it ran out of memory without
+    an answer (`_out_of_memory`). The child is told the bytes are moved where
     `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
     try:
         completed = subprocess.run(
@@ -404,6 +411,8 @@ def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = 
         )
     except (subprocess.TimeoutExpired, OSError):
         raise UploadRejected("unreadable") from None
+    if _out_of_memory(completed.returncode):
+        raise UploadRejected("too_large")
     return completed.stdout
 
 
@@ -417,7 +426,7 @@ def _run_move_child(
     over `max_bytes` (and a line for its answer): `UploadRejected("too_large")`. The bytes are
     read as they come, so nothing over the cap is held here. A child that does not end with exit
     code 0 (it died part-way through its output) gives `UploadRejected("unreadable")`, never
-    its bytes."""
+    its bytes; one that ran out of memory without an answer (`_out_of_memory`), "too_large"."""
     try:
         child = subprocess.Popen(
             [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
@@ -462,8 +471,17 @@ def _run_move_child(
         child.wait()
         feeder.join()
     if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
-        raise UploadRejected("unreadable")
+        raise UploadRejected(
+            "too_large" if not fired.is_set() and _out_of_memory(status) else "unreadable"
+        )
     return line, bytes(body)
+
+
+def _out_of_memory(status: int) -> bool:
+    """Whether a child's exit status is the address-space cap ending an allocation outside any
+    handler of its own (`EXIT_OUT_OF_MEMORY`), or SIGKILL that this process did not send: the
+    kernel's OOM killer. Only the kind is read."""
+    return status in (EXIT_OUT_OF_MEMORY, -signal.SIGKILL)
 
 
 def _answer(line: bytes) -> dict:

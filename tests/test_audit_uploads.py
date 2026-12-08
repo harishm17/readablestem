@@ -30,6 +30,7 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.core import structure_move
+from readablestem.pipeline.layout import analyze
 from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 from readablestem.web.uploads import UploadRejected, inspect_pdf_isolated, safe_filename
@@ -366,6 +367,17 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
     assert pdf_probe.main(["move", "5"]) == 0
     sys.stdout.flush()
     assert json.loads(sys.stdout.buffer.getvalue().splitlines()[0])["code"] == "too_large"
+    # The conversion's own move of such a file is an allocation failure too (the conversion child
+    # ends "conversion_oom"), not an unreadable file.
+    with pytest.raises(MemoryError):
+        analyze(packed)
+    monkeypatch.undo()
+    # A file the probe's own open has no room for is too large, not unreadable.
+    moved = structure_move.for_pages(packed)
+    monkeypatch.setattr(pymupdf, "open", exhausted)
+    with pytest.raises(pdf_probe.ProbeRejected) as rejected:
+        pdf_probe.page_sizes(moved)
+    assert rejected.value.code == "too_large"
     monkeypatch.undo()
     # Pages that cannot be listed are not "the same pages": a written file is not called clean
     # because neither it nor the original gave a list.
@@ -390,6 +402,16 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
     with pytest.raises(UploadRejected) as rejected:
         uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
     assert rejected.value.code == "unreadable"
+    # One the kernel killed (its memory ran out: SIGKILL that this process did not send) is too
+    # large, not unreadable.
+    dies.write_text(
+        f"#!/bin/sh\ncat > /dev/null\n"
+        f"if [ \"$3\" = move ]; then printf '{ok}\\n%%PDF-1.4'; kill -9 $$; fi\n"
+        f"echo '{ok}'\n"
+    )
+    with pytest.raises(UploadRejected) as rejected:
+        uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
+    assert rejected.value.code == "too_large"
 
 
 def test_a_child_does_not_move_bytes_the_server_vouches_for_and_moves_every_other():
