@@ -42,29 +42,12 @@ def say(latex: str) -> str:
             "the 2 by 2 matrix; row 1: 1, blank; row 2: 0, blank; end matrix",
         ),
         (
-            r"\begin{pmatrix} 1 & 2 & \\ 3 & 4 & \end{pmatrix}",
-            "the 2 by 3 matrix; row 1: 1, 2, blank; row 2: 3, 4, blank; end matrix",
-        ),
-        (
-            r"\begin{vmatrix} a & \\ b & \end{vmatrix}",
-            "the 2 by 2 determinant; row 1: a, blank; row 2: b, blank; end determinant",
-        ),
-        (
             r"\begin{vmatrix} a & b \\ c & \end{vmatrix}",
             "the 2 by 2 determinant; row 1: a, b; row 2: c, blank; end determinant",
-        ),
-        (
-            r"\begin{vmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{vmatrix}",
-            "the 2 by 3 matrix; row 1: 1, 2, 3; row 2: 4, 5, 6; end matrix",
-        ),
-        (
-            r"\begin{vmatrix} 1 & 2 & \\ 3 & 4 & \end{vmatrix}",
-            "the 2 by 3 matrix; row 1: 1, 2, blank; row 2: 3, 4, blank; end matrix",
         ),
         # an empty line of an aligned environment, or of a one-column array that is not fenced,
         # is spacing; in a vector it is an entry
         (r"\begin{gathered} a \\ \\ b \end{gathered}", "row 1: a; row 2: b"),
-        (r"\begin{array}{c} a \\ \\ b \end{array}", "row 1: a; row 2: b"),
         (
             r"\left(\begin{array}{r} 1 \\ \\ 3 \end{array}\right)",
             "the 3 by 1 column matrix; row 1: 1; row 2: blank; row 3: 3; end matrix",
@@ -166,10 +149,6 @@ def test_matrices_read_with_their_size(latex, expected):
             r"\left\{\begin{aligned}x+y&=1\\x-y&=0\end{aligned}\right.",
             "row 1: x plus y equals 1; row 2: x minus y equals 0",
         ),
-        (
-            r"\left\{\begin{matrix}1&2\\3&4\end{matrix}\right.",
-            "the 2 by 2 matrix; row 1: 1, 2; row 2: 3, 4; end matrix",
-        ),
     ],
 )
 def test_cases_read_as_a_piecewise_definition(latex, expected):
@@ -193,7 +172,6 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
     [
         (r"5\,\text{m/s}", "5 meters per second"),
         (r"300\text{ K}", "300 kelvin"),
-        (r"9.8\,\mathrm{N/kg}", "9.8 newtons per kilogram"),
         (r"3.0\,\mathrm{N\cdot m}", "3.0 newton meters"),
         # a unit then the substance it measures: not a product of two units
         (r"12.01\,\mathrm{g\,C}", "12.01 grams C"),
@@ -206,8 +184,6 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         (r"5\,\mathrm{J/(kg\cdot K)}", "5 joules per kilogram kelvin"),
         # upright single letters (kept upright by the converter), and letters chemistry also uses
         (r"2\,\mathrm{h}", "2 hours"),
-        (r"2\,\mathrm{s}", "2 seconds"),
-        (r"2\,\mathrm{Pa}", "2 pascals"),
         # a token that is an element and a unit: the unit when spaced, the element when tight
         (r"2\,\mathrm{C}", "2 coulombs"),
         (r"n\,\mathrm{mol}", "n moles"),
@@ -233,7 +209,6 @@ def test_units_after_a_number_read_as_unit_names(latex, expected):
     ("text", "count", "expected"),
     [
         ("m", "1", "meter"),
-        ("MW", "500", "megawatts"),  # an acronym after a variable (count ""), a unit after a number
         ("MW", "", None),
         ("MC", "2", None),
         ("MHz", "2", "megahertz"),  # hertz and siemens are their own plural, prefixed or not

@@ -447,6 +447,7 @@ def test_right_to_left_text_is_flagged_and_a_lam_alef_ligature_keeps_its_letter_
     [
         ("sheeted cover of the plane.", "⟦p1-e1⟧-sheeted cover of the plane."),
         ("and m-sheeted covers.", "⟦p1-e1⟧- and m-sheeted covers."),
+        ("3 is the value.", "⟦p1-e1⟧- 3 is the value."),  # a subtraction split over the lines
     ],
 )
 def test_a_hyphen_after_inline_maths_at_a_line_end_joins_its_word_but_not_a_suspended_one(

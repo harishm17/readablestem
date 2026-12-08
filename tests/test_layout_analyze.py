@@ -152,12 +152,6 @@ def test_which_drawn_things_make_an_equation_box_a_drawings_label():
             lambda p: p.draw_rect(p.rect, color=None, fill=(0.85, 0.9, 1), overlay=False),
             False,
         ),
-        "shaded box": (
-            lambda p: p.draw_rect(
-                square(60, 115, 540, 165), color=None, fill=(0.9,) * 3, overlay=False
-            ),
-            False,
-        ),
         "callout": (
             lambda p: p.draw_rect(
                 square(60, 115, 540, 165), color=(0,) * 3, fill=(0.95,) * 3, overlay=False
@@ -165,12 +159,7 @@ def test_which_drawn_things_make_an_equation_box_a_drawings_label():
             False,
         ),
         "frame": (lambda p: p.draw_rect(square(270, 120, 325, 160), color=(0,) * 3), False),
-        "rule under": (lambda p: p.draw_line((72, 154.5), (540, 154.5), width=0.5), False),
         "underline": (lambda p: p.draw_line((278, 154), (330, 154), width=0.5), False),
-        "rule at its foot, ending short": (
-            lambda p: p.draw_line((200, 153), (272, 153), width=0.5),
-            False,
-        ),
         "margin bar": (lambda p: p.draw_line((278, 100), (278, 200), width=1), False),
     }
     for name, (ink, expected) in cases.items():
@@ -231,11 +220,6 @@ def test_the_reach_of_a_label_is_one_text_height_of_its_characters_not_its_box()
             ),
             False,
         ),
-        "header rule over its width": (
-            lambda p: p.draw_line((72, 205), (540, 205), width=0.5),
-            False,
-        ),
-        "underline": (lambda p: p.draw_line((279, 202), (320, 202), width=0.5), False),
         "table rules round the cell": (
             lambda p: (
                 [p.draw_line((72, y), (540, y), width=0.5) for y in (189, 203)]

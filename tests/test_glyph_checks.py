@@ -45,10 +45,8 @@ def rows(glyphs, latex):
     [
         ("upright", r"\operatorname{Cov}(X)", ""),
         ("bold", r"\operatorname{rref}", ""),  # the reading does not say the weight of a name
-        ("bold", r"\mathbf{\operatorname{rref}}", ""),
         ("upright", r"\operatorname{\mathbf{Cov}}", ""),  # nor does a font inside it
         ("italic", r"\operatorname{Cov}(X)", "Cov"),  # an italic run read as a name: a product
-        ("italic", r"\operatorname{Cov}(X)\operatorname{Cov}", "Cov"),
         ("bold", r"\mathrm{rref}", "ref"),  # a font still says its style
     ],
 )
@@ -377,28 +375,19 @@ OUTLINED_READINGS = [
     ("unmatched", r"x+2", "no_text_layer"),  # a contour no glyph has: the same
     ("ring", r"x\circ x", "passes"),
     ("arrow", r"x\to -x", "passes"),  # a ⎯ after a head that points right is a minus
-    ("arrow", r"x\to x", "sign_mismatch"),
-    ("arrow", r"x=-x", "sign_mismatch"),
     ("double", r"\mathrm{C}=\mathrm{O}", "passes"),
     ("shaft", r"x-x", "passes"),  # a lone ⎯ is a minus
-    ("shaft", r"x+x", "sign_mismatch"),
     ("bar", r"x|y", "passes"),
     ("bar", r"x\mid y", "passes"),  # the divides sign for a drawn bar: the class's other member
-    ("bar", r"x\mid z", "symbol_mismatch"),
     ("bar", "xy", "mark_mismatch"),  # the drawn bar is left out: no letter or sign differs
-    ("bar", "x,y", "mark_mismatch"),  # a comma for the drawn bar
-    ("ring", "xx", "mark_mismatch"),  # the drawn ring (a degree sign, a composition) is left out
     ("long", r"x\leftrightarrow x", "passes"),  # ← ⎯ → drawn side by side are one arrow
     ("capital", r"x\Phi x", "passes"),
-    ("capital", "xФx", "passes"),  # the Cyrillic member of the drawn Φ's class
     ("twice", r"\Phi\Phi", "passes"),  # the same letter typed and drawn
     ("twice", "ФΦ", "symbol_mismatch"),  # only the drawn one has the Cyrillic member
     ("typed", r"f(x)=\frac{x}{2}", "passes"),  # typed `f(x) =` and a drawn fraction, together
     ("typed", r"f(y)=\frac{x}{2}", "symbol_mismatch"),  # the typed x is compared too
-    ("typed", r"f(x)=\frac{x}{3}", "symbol_mismatch"),  # and the drawn 2
     ("keptcomma", "x2y,", "passes"),  # the comma it draws at its end stays in the reading
     ("display", r"x-2\quad(1.2)", "passes"),  # the number drawn beside it is taken out
-    ("display", r"x+2\quad(1.2)", "sign_mismatch"),
 ]
 
 

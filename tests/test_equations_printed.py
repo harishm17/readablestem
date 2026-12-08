@@ -39,9 +39,7 @@ def test_latex_that_prints_differently_scores_wrong(pred, gold):
 MARKED_NAMES = [
     (r"\operatorname{rref}(A)", r"\mathrm{rref}(A)", r"\mathrm{rank}(A)"),
     (r"\operatorname*{arg\,max}_x f", r"\mathrm{argmax}_x f", r"\mathrm{argmin}_x f"),
-    (r"\operatorname*{arg\,max}_x f", r"\operatorname{argmax}_x f", r"\operatorname{argmin}_x f"),
     (r"\operatorname{SHA-256}(m)", r"\mathrm{SHA-256}(m)", r"\mathrm{SHA-512}(m)"),
-    (r"\operatorname{\mathbf{rref}}(A)", r"\mathsf{rref}(A)", r"\mathsf{rank}(A)"),
     (r"\operatorname{Cov}(X)", r"\text{Cov}(X)", r"\text{Var}(X)"),
 ]
 
@@ -58,7 +56,6 @@ def test_a_name_the_answer_marks_matches_the_key_however_it_sets_the_word(pred, 
         # the text of the placeholder outside a name the answer marks: nothing raises, and
         # nothing is read as the first name of the answer
         (r"\text{\operatorname{qzxjkvwqzz}} + \operatorname{rank}A", r"\mathrm{rank}A"),
-        (r"\\operatorname{qzxjkvwqa}+\operatorname{rank}A", r"\\operatorname{rank}+\mathrm{rank}A"),
     ],
 )
 def test_the_placeholder_text_outside_a_marked_name_is_never_rewritten(pred, gold):

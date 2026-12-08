@@ -7,7 +7,6 @@ without its hyphen. `pipeline/hyphens.py` tells them apart with a list of Englis
 
 from __future__ import annotations
 
-from readablestem.pipeline import hyphens
 from readablestem.pipeline.layout import _line_break
 
 
@@ -17,14 +16,6 @@ def test_a_soft_hyphen_always_goes_and_other_line_ends_are_joined_with_a_space()
     assert _line_break("a range 5-", "7 m") == ("a range 5-", "")  # one number, one token
     assert _line_break("a range 5-", "x m") == ("a range 5-", " ")  # no letter before the hyphen
     assert _line_break("a dash \u2013", "like this") == ("a dash \u2013", " ")
-
-
-def test_a_hyphen_after_a_formula_joins_a_word_and_not_a_number():
-    # "x-" then "intercept" is a compound; `a -` then `3` is a subtraction split across the
-    # formula's edge, and "x- and y-intercepts" is a suspended hyphen.
-    assert hyphens.compound_after_formula("intercept of the line")
-    assert not hyphens.compound_after_formula("3 is the value")
-    assert not hyphens.compound_after_formula("and y-intercepts")
 
 
 def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_space():
