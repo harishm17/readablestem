@@ -446,11 +446,12 @@ def test_a_file_of_only_handwriting_the_probe_could_not_finish_gives_its_pages_b
     def probe_here(data, *, max_pages, **_):
         # The probe runs in a child process, which a patched constant does not reach.
         try:
-            return pdf_probe.probe(data, max_pages=max_pages)
+            pages = pdf_probe.probe(data, max_pages=max_pages)
         except pdf_probe.ProbeRejected as exc:
             raise UploadRejected(exc.code, exc.pages) from None
+        return pages, page_type.ImagePageCount(), data
 
-    monkeypatch.setattr(jobs_routes, "inspect_pdf_isolated", probe_here)
+    monkeypatch.setattr(jobs_routes, "inspect_upload", probe_here)
     refused = upload(env.browser, ink)
     assert refused.status_code == 422  # the probe finished: refused, nothing counted
     with pytest.raises(pdf_probe.ProbeRejected) as said:
