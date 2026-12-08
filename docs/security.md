@@ -292,7 +292,7 @@ script injected into an app page is refused by the policy.
 | Answers to an upload of several files | one row per upload, names and numbers only, kept 1 hour, deleted with the person; readable by its owner only (404 for anyone else) | `web/upload_result.py`, `ops.retention.purge_upload_results` |
 | Word and PowerPoint files of one upload | their conversions share 180 s (`OFFICE_BUDGET_S`); the rest are refused with a reason | `routes/jobs.py` (`_place_files`) |
 | Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
-| Probe child | 30 s timeout, 768 MiB address space, minimal environment | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
+| Probe children | 30 s together (two thirds to the `move` child, which writes the PDF with its structure tree moved off the catalog, the rest to the page checks), 768 MiB address space (the move child: the file plus 8 times its size), minimal environment | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
 | Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
 | Word and PowerPoint (T3-30) | File checks in a child with a minimal environment and a 768 MiB cap (a ZIP of more than 3000 entries, 500 MB unpacked or an entry over 250 MB is refused unopened: with the 100 MB upload limit that is the same room for compression as the 200 MB and 30 MB were; the sizes are read from the ZIP's directory, nothing is unpacked to check); LibreOffice in its own session and process group with 2 GiB address space, CPU, output-size and open-file limits and `OFFICE_TIMEOUT_S` (90 s) then killed; one conversion at a time per instance; the PDF it makes is probed like any upload | `convert_office_isolated`, `office_convert` |
 | Daily pages per person | `PER_USER_DAILY_PAGE_QUOTA` (invited), `OPEN_TIER_DAILY_PAGE_QUOTA` (open tier); not given back when a job fails, except a file the conversion finds is only scans or handwriting (the upload refuses it uncounted when its probe can tell), and a document canceled before it began | `web/quota.py`, `web/access.py`, `web/worker.py` |
@@ -679,50 +679,54 @@ same way before any step reads them, so a job, `readablestem convert` and the ev
 with the same code whatever the file passed before, and a PDF figure of a LaTeX project over
 the page budget is left without a picture (`source/figures.py`).
 
-**What a file's links and structure tree may cost** (`core/structure_bound.py`, bounded once
-per upload by the probe, before any pass reads a page). MuPDF reads a page's `/Annots` when it
-loads the page, and an array that is an object of its own and shared by many pages is read again
-for each of them; it walks the structure tree inside calls no budget of ours can stop (a render,
-the text layer with its structure collected, the stated-content reader), at every change of the
-marked element, over the siblings before it in its parent's `/K`. Both are counted from the
-file's own objects and operators, with MuPDF's device never run. The walk is counted with the
-key MuPDF itself walks with in each content stream it runs (the table is in `pipeline/layout/stated.py`, from
-MuPDF 1.28.2): the page's contents with the page's `/StructParents`; a form with its own
-`/StructParent`, and none where it has none (not the page's key, and not its `/StructParents`);
-the cell of a tiling pattern with the key of each paint that uses it (a path's fill and its
-stroke are two paints, an image mask or text shown in a pattern colour one each, a cell that
-paints with another pattern one more run of that). Measured 2026-12-07 on a page that
-alternates two elements 2,000 times behind 20,000 listings: 0.32 to 0.36 s where MuPDF walks
-(a form, an annotation's appearance stream or a soft-mask group carrying `/StructParent`,
-a cell, the page), 0.01 s where it does not (a form with no `/StructParent`, whatever the
-page's key; a form with only `/StructParents`; a Type 3 glyph procedure, which has no key). An
-annotation's appearance, a soft-mask group and a Type 3 glyph procedure are not counted; they
-are run only to see whether marked content is met in them with a key in force, and where it
-is, the page is refused as a cost, with the pass never run. So is a fill colour and a stroke colour
-that are both tiling patterns in one graphics state with marked content in the cell: that cost is
-MuPDF's own cost of such a paint, which grows with the square of the cell, whatever the cell
-holds and with no tree at all, so stripping the tree takes away only the walk's share of it.
-What bounds it for any file, tagged or not, is the probe child's page checks, not this count:
-the child's 768 MiB address space ends a page that draws such a cell of about 1,000 sequences
-or more (a render takes 0.22 s at 700 sequences, which pass, 7 s at 4,000, which is refused as
-`unreadable` after the child's 30 s) and the conversion's own page probe (`_ensure_probed`)
-refuses it the same way. A page MuPDF cannot read at all (a pattern that paints itself is one)
-is refused by the same checks as `unreadable` before the count runs; no file that reaches
-`structure_unread` has been built, and that outcome stays as a fail-closed backstop.
-A page that lists more than 5,000 annotations, or the
-100 largest pages together more than 50,000 (a shared array counted for each page that names
-it), is refused with `too_many_links` (422), before a page is loaded; a real course file had at
-most 165 on a page and 22,844 in a document (321 of the 400 census files, 2026-12-05). A file
-whose walk of the tree would cost a pass over 100 pages more than 2,000,000 units (about two
-seconds; 12.9 times the largest of the 321 census files and five textbook parts, 154,963) is read
-without its tree, as an untagged file, and the conversion says so (`structure_ignored`,
-optional, one line for the document, or `structure_unread` where a page could not be read to
-count it): the walk is counted in the probe's own child, so a file with no tree pays nothing and
-no second child starts; only a file past the bound goes on to `pdf_probe untag`, which drops
-`/StructTreeRoot` and `/MarkInfo` and leaves a catalog key, naming the reason, that every part
-cut from the file keeps.
-A render and a structure text pass of the 100,000-listing, 4,000-change hostile page took 3.9 s
-and 4.4 s with the tree, 0.01 s each without it.
+**What a file's links and structure tree may cost** (`core/structure_move.py`,
+`core/structure_bound.py`). MuPDF reads a page's `/Annots` when it loads the page, and an array
+that is an object of its own and shared by many pages is read again for each of them. A page that
+lists more than 5,000 annotations, or the 100 largest pages together more than 50,000 (a shared
+array counted for each page that names it), is refused with `too_many_links` (422), before a page
+is loaded; a real course file had at most 165 on a page and 22,844 in a document (321 of the 400
+census files, 2026-12-05).
+
+MuPDF also does structure work for every page it runs when the catalog has a `/StructTreeRoot`:
+it looks a marked-content number up in the tree, finds the element again at each change of the
+marked element over the siblings before it in its parent's `/K`, and does the same for each form,
+pattern cell, annotation appearance and soft-mask group it runs. That work is inside calls no
+budget of ours can stop (a render, the text layer with its structure collected). Four reviews each
+found another file of 1 to 40 KB that made it cost 8 to 34 s a page, and counting it (a table of
+which key MuPDF walks with in each kind of stream) was never complete. The bound is that it never
+happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`.**
+
+- `structure_move.move` turns PDF bytes into bytes MuPDF may run: the catalog's tree is moved to
+  the private key `RSStructTreeRoot`, the file is written (object streams written out, every
+  object number and stream kept, the same bytes for the same file), and the bytes are reopened to
+  check that the catalog has no `/StructTreeRoot` and that MuPDF did not repair them. Where the
+  check fails the file is read as untagged. A key an upload already carries is dropped first.
+- The upload runs it in a child (`pdf_probe move`, with the checks that load no page) and stores the
+  moved bytes, so the stored file, a part cut from it (`tagged_cut`, `pdf_probe.extract`, which
+  carry the private key across `Document.select`), a review image, a conversion child and an
+  evaluation all run moved bytes. A file stored before the change, a file the CLI reads and a PDF
+  figure of a LaTeX project are moved at the start of the conversion (`access.runnable`); bytes
+  already moved pass through unchanged. The probe, the hunt and the conversion's children are given
+  moved bytes too.
+- The reader of the structure tree is ours (`pipeline/layout/stated.py`): it reads the tree from
+  the private key with object reads only, and every loop over what the file controls (an element's
+  `/K`, a chain of `/P` links, the `ParentTree`'s nodes and entries, resources, operators) counts
+  against `MAX_TREE_WORK` for a page and `MAX_DOC_WORK` for a document. The `ParentTree` is
+  indexed once for a document (`structure_move.read_number_tree`, shared with `web/tagged_cut.py`)
+  and each entry is charged as it is read, so a number tree of 800,000 entries with the page's keys
+  missing, or 20,000 forms each naming a key it has not, costs what its entries cost and no more.
+  A sequence whose `MCID` is not a non-negative integer with its own slot in the array under its
+  key is unowned: the reader never searches for it.
+- A file the tree of which MuPDF's table hunt needs (a page whose hunt faults without it) is not
+  a case: the hunt reads moved bytes, and the copy fallback (`hunt_failures`) is gone.
+- `structure_ignored` (a catalog key `IGNORED_KEY`, `structure_bound.REASONS`) remains for files and
+  parts stored before the move, whose tree was dropped for its cost then; new uploads never have
+  it. `structure_unread` is gone with the count it reported.
+
+Measured 2026-12-07: a render and a structure text pass of a 100,000-listing page that alternates
+two elements 4,000 times took 3.9 s and 4.4 s with the tree under `/StructTreeRoot` and 0.01 s each
+once it is moved. Every hostile file of reviews 109, 111, 112 and 113 is moved at upload and its
+pages converted in the time its stripped file takes (the table is in the wave-15 result, T1h).
 
 **A real paper over the page budget** (measured 2026-11-19 on a public 23-page, 11.8 MB paper
 from the development set, the one real file the corpus work found refused by it). One page

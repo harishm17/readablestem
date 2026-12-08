@@ -3864,8 +3864,10 @@ output is:"), so joining them would have made one block of two. The two stay two
 ### Tagged PDFs (T2-18, `pipeline/tagged.py`)
 
 A PDF exported from Word or PowerPoint with tags carries a structure tree. Read once after
-layout (`read`, MuPDF's structured text for the headings, the structure elements for the
-figures), used as proposals (`apply`):
+layout (`read`; both come from the one reader of the structure tree, `pipeline/layout/stated.py`,
+which reads it from the key the upload moved it to, `core/structure_move.py`: the standard types of
+its own elements for the headings, the `Figure` elements for the figures), used as proposals
+(`apply`):
 
 - a tagged `H1` to `H6` over a line whose text is the same (letters and digits, case
   aside) makes it a heading even in body-size regular type (a paragraph becomes a
@@ -5321,10 +5323,15 @@ segmentation fault in MuPDF 1.28.2; the probe passes the page, and the plain tex
 the drawing are fine. The fault needs four of the flags together (`TEXT_COLLECT_VECTORS`,
 `TEXT_COLLECT_STRUCTURE`, `TEXT_TABLE_HUNT`, `TEXT_LAZY_VECTORS`; those four alone die, any
 three do not) and the document's structure tree: the PDF is tagged, the page is read once
-the catalog's StructTreeRoot or the page's own StructParents is taken away, and a copy of
-the page alone in a new document (`Document.insert_pdf`, which carries the page's content,
-its boxes, Rotate and UserUnit, inherited ones too, and leaves the tree behind) is read
-without harm, turned or not.
+the catalog's StructTreeRoot or the page's own StructParents is taken away. Since 2026-12-07
+no page is run with a tree for MuPDF to find (`core/structure_move.py`: the tree is moved to a
+private catalog key at upload, and at the start of a conversion for a file stored before), so the
+page is read on moved bytes and the fault does not happen: measured on the page's original file
+(the one crash known) and on every page of the tagged census (60 files, the first 15 pages), the
+hunt child ends normally on moved bytes, and the page that died where it was is read. The guard
+that was built for the fault, a second child that reads a one-page copy of the page that died,
+is removed with its cause; the first child stays (see below), because the detector's own reading
+is MuPDF's and has faulted before.
 
 So after the probe, `analyze` has a second child make that reading on every selected page
 the probe passed, one page after another, and write each page's number once the page is
@@ -5336,11 +5343,8 @@ follows (`_hunt_pages`):
 
 - It gets through its pages: each is `"page"`, the detector reads it where it is.
 - MuPDF ends it (a segmentation fault, an abort, a bus error, an illegal instruction or an
-  arithmetic fault: `_HUNT_FAULTS`): the first page it did not write is the one. That page
-  is tried again in a child of its own as a copy, and the rest go to a new child. If the
-  copy is read the page is `"copy"`: the detector reads a one-page copy, and everything
-  else, the page's lines, the arbitration, the grid and the fill, reads the page itself. If
-  MuPDF faults on the copy too the page is `"none"`: the detector is not run on it.
+  arithmetic fault: `_HUNT_FAULTS`): the first page it did not write is the one, it is
+  `"none"` (the detector is not run on it) and the rest go to a new child.
 - The time runs out. All the children of a call together have `HUNT_TIMEOUT_S` (30 s) and
   `PROBE_PER_PAGE_S` (2 s) for each page after the first; the pages not tried by then are
   `"none"` for this call. Evals and replays (`table_search_limited` False) have no such
@@ -5348,11 +5352,8 @@ follows (`_hunt_pages`):
 - It ends in any other way (an exit code of its own, a kill from outside, a fault before
   it has written that the document is open): that says nothing of a page. An error is
   logged and the pages it did not get to are read as they were before there was a child.
-  One page is not: a page that faulted where it is, whose copy's child then failed by
-  itself or ran out of time, is `"none"` for this call, since it is known not to be
-  readable where it is.
 
-`"page"`, `"copy"` and a `"none"` that MuPDF's faults gave are remembered for the document
+`"page"` and a `"none"` that MuPDF's faults gave are remembered for the document
 (`_HUNTED`, by the hash of its bytes and then by page, the last `PROBED_MEMORY` documents),
 so a second `analyze` starts no child for those pages. An answer the clock gave is not
 remembered, and neither are the pages a failed child left: the next `analyze` of the
@@ -5363,29 +5364,17 @@ page the detector's time budget refused is said: `tables._detected` counts the s
 was not made (`DetectorBudget.refused`), so the page is in `Layout.tables_not_searched`, the
 conversion writes the "not finished" fact `table_search` for it and the page carries the
 notice `tables_not_searched`; tables are still proposed from the page's own lines and
-rules. A page whose copy cannot be made in this process (`insert_pdf` raises) is said the
-same way. The count is made before the detector's own two ways out (a page over
+rules. The count is made before the detector's own two ways out (a page over
 `MAX_DETECTOR_ITEMS`, the add-on not installed), so a page the clock left that the
 detector would not have read anyway is listed too: said once too often, never too seldom.
 A page the table step never takes to the detector (one kept as its image, one
-`may_hold_table` passes over) is not listed, whatever its answer.
-For a page whose copy faults too the fact's reason (`time_limit`) and the notice's
-words (the time ran out) name the wrong cause; no such page has been seen, and a teacher
-is told to compare the page either way. The children have the probe's memory cap and
-environment. There is no limit on their number but the time: a tagged file every page of
-which faults is read as copies, two children a page (page 22 twelve times in one file: 24
-children, 6.4 s in them, 12 tables found). The log
+`may_hold_table` passes over) is not listed, whatever its answer. The children have the
+probe's memory cap and environment. There is no limit on their number but the time. The log
 names the page and what is read, nothing of the page.
 
-How often (2026-11-25, every page read where it is and as a one-page copy turned a quarter
-either way): on the 367 other public papers of the collection (11,079 pages read; one page
-left out for its 2.1 million items), the 60 development files (954 pages) and the 25 files
-of the corpus (1,202 pages) no page dies. The fault needs a structure tree, so the number
-that matters is smaller: 18 of those papers are tagged (452 pages), none of the development
-files, and 22 of the corpus files (1,137 pages). One dying page in 1,616 tagged pages of 41
-tagged files, then, and it is the one that was found by its crash. Course files exported
-from Word and PowerPoint are tagged far more often than papers; the log line above is how
-production counts the next ones.
+How often (2026-11-25, every page read where it is): on the 367 other public papers of the
+collection (11,079 pages read; one page left out for its 2.1 million items), the 60 development
+files (954 pages) and the 25 files of the corpus (1,202 pages) no page dies.
 
 What it costs, on the same files with the child's own steps (the items counted, then the
 reading): 391 s for the 11,080 pages of the papers, 42 s for the 954 pages of the
@@ -5398,15 +5387,6 @@ child also reads pages the detector will not (a page kept as its image, a page t
 step's own test passes over): that costs time out of the same limit and nothing else. The
 detector makes the same reading again in this process, so a page that is slow here was as
 slow before, once.
-
-What it changes: nothing for a document none of whose pages faults there, as long as the
-children end in time (the child's reading is thrown away; the detector reads the page as
-before). A copy is read nearly as its page, not exactly. On the paper's other 26 pages one
-has proposals, and its outer boxes are the same to the point while its cell boxes differ by
-up to 0.02 pt. On the first 12 pages of ten other tagged papers (111 pages) 8 pages have
-proposals and on 6 of them page and copy differ: outer boxes by up to 3 pt, and on one page
-the page has a proposal the copy has not. The layout (`analyze`, every element) was the same
-on all 137 pages. On untagged files no difference was found.
 
 What it does not cover: a page turned on its side is read by the detector through a turned
 one-page copy (`tables._find_turned`), which has no structure tree and is not tried by the

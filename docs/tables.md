@@ -349,15 +349,12 @@ blank tables as figures) without rebuilding anything; meaning would be lost othe
   2501.02633, page 22, a tagged PDF) that reading ends the process in MuPDF 1.28.2 although
   the probe passes the page. Layout has a second child make the same reading on every page
   first (`access.hunt_failures`) and tells `find` what it found (`detector`, a
-  `DetectorSource`): `"page"`, the detector reads the page as always; `"copy"`, it reads a
-  copy of the page alone in a new document, which has the page's content, boxes and Rotate
-  and not the document's structure tree, the thing the fault needs (arbitration, grid and
-  fill read the page itself); `"none"`, MuPDF faults on the copy too, no copy can be made or the
-  time to try the page ran out, and the detector is not run: the page gets the tables its own lines and
+  `DetectorSource`): `"page"`, the detector reads the page as always; `"none"`, MuPDF faults there
+  or the time to try the page ran out, and the detector is not run: the page gets the tables its own lines and
   rules show ("Recall on real documents") and is said as a page whose search was not made
-  (`DetectorBudget.refused`, the notice `tables_not_searched`). A copy is read nearly as its
-  page: on 137 pages of 11 tagged papers some proposals differ by up to 3 pt and one is
-  missing on the copy, and no layout differs. Cost: one child for a document, 35 ms a page.
+  (`DetectorBudget.refused`, the notice `tables_not_searched`). The fault found on that page needs
+  the document's structure tree, which no page run has any more (`core/structure_move.py`), so it
+  does not happen. Cost: one child for a document, 35 ms a page.
   [layout.md](layout.md), "A page the table detector cannot read", has the measured cause,
   the bounds and what is not covered.
 - **Threads.** pymupdf.layout builds its onnxruntime sessions with default options, which
