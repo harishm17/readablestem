@@ -118,6 +118,18 @@ def _marked(mathml: str) -> list[bool]:
                 and "2 plus blank equals 5 see x here" in mathml_to_speech(m)
             ),
         ),
+        # the blank is decided once, in the speech, whichever spelling drew it: an underlined
+        # space or a run of underscores is "blank"; an underscore glued to letters or digits, or
+        # inside a font group (a name), is said as the underscore it prints
+        (
+            "underlined space or underscores: a blank alone, an underscore in a name",
+            r"\_\_\_ + 3\ 3 + \underline{\phantom{xx}} = 7\ fdm\underline{~}2d\ "
+            r"\mathrm{max\underline{~}iter}",
+            lambda m: (
+                mathml_to_speech(m)
+                == "blank plus 3 3 plus blank equals 7 f d m _ 2 d maximum _ iter"
+            ),
+        ),
         ("escaped backslash", r"a \\underline{~}", lambda m: tokens(m)[0] == "a"),
         (
             "script on a matrix",

@@ -77,9 +77,11 @@ from readablestem.pipeline.mathml_shape import (
 from readablestem.pipeline.operator_names import (
     NamesLostError,
     flatten_nested_text,
+    font_group_spans,
     mark_names,
     restore_names,
     sub_outside_text,
+    text_spans,
 )
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -663,14 +665,21 @@ def rewrite_author_fonts(latex: str) -> str:
     r"""Author spellings latex2mathml sets wrongly, written the way it sets right:
     `\textrm{\bf div}` -> `\textbf{div}` and `\mbox{\it ab}` -> `\textit{ab}` (a font switch
     opening a text command came out as the literal text `\bf div`); and `\underline{~}`, the
-    printed underscore of `fdm\underline{~}2d`, -> `\_` (it broke the text around it). On its
-    own, in maths (`2 + \underline{~} = 5`), it is a blank to fill in: `\text{\_}`, a text
-    token the speech says "blank" (a bare `\_` is `<mi>_</mi>`, an underscore in a name).
-    Like the other rewrites, a command inside another's text stays as written
+    printed underscore of `fdm\underline{~}2d`, -> `\_` where it is text or in a font group
+    (`\texttt{fdm\underline{~}2d}` broke the text around it; `\mathrm{max\underline{~}iter}` is
+    the name as printed). In maths it is left to the converter, which draws an underlined space:
+    the speech says "blank" for it (`speech._blank_at`) unless it is glued to a letter or digit on
+    both sides. Like the other rewrites, a command inside another's text stays as written
     (`sub_outside_text`) and an escaped backslash (`a \\underline{~}`) is not a command. A
     one-letter `\mathrm` is `_rewrite_upright_letters`'."""
-    s = sub_outside_text(_UNDERLINED_SPACE, r"\1\\text{\\_}", latex)
-    s = _UNDERLINED_SPACE.sub(r"\1\\_", s)  # what is left is in text, where `_` is a character
+    printed = text_spans(latex) + font_group_spans(latex)
+
+    def underscore(match: re.Match[str]) -> str:
+        if any(start <= match.start() < end for start, end in printed):
+            return f"{match.group(1)}\\_"
+        return match.group(0)
+
+    s = _UNDERLINED_SPACE.sub(underscore, latex)
     return sub_outside_text(_TEXT_FONT_SWITCH, _font_group, s)
 
 

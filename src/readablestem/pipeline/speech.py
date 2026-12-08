@@ -119,8 +119,10 @@ MAX_DEPTH = 64
 #    `\\middle.`) says nothing; a cell the writer left empty in an entry table
 #    (`data-typed-empty`) is "blank", book spacing is not said; a table is aligned rows when
 #    the converter recorded it (`data-aligned-rows`); a determinant that is not square is a
-#    matrix; an augmented matrix says its bar, a ruled table does not; a fill-in blank in text
-#    (`\\underline{~}`) is "blank", and bold text is said as its own letters.
+#    matrix; an augmented matrix says its bar, a ruled table does not; a fill-in blank in maths or
+#    text (an underlined space, a run of underscores of its own) is "blank", but an underscore
+#    between a letter or digit and another, or in a font group, is the printed underscore, and
+#    bold text is said as its own letters.
 SPEECH_VERSION = 5
 
 
@@ -463,12 +465,14 @@ def _speak_mo(node: ET.Element) -> list[str]:
 def _speak_mtext(node: ET.Element) -> list[str]:
     """Text verbatim, except words that are exactly one maths symbol or Greek letter, and capitals
     that spell element symbols (`NO`, `CO`), which are said as the letters. A word of only
-    underscores is a blank to fill in, said "blank" (as `inline_text` says one in a paragraph)."""
+    underscores is a blank to fill in, said "blank" (as `inline_text` says one in a paragraph),
+    unless it is typewriter text (`\\texttt{x \\_ y}`), where it is printed."""
     if speech_chem.capital_symbols((node.text or "").strip()):
         return [" ".join((node.text or "").strip())]
     words = []
+    printed = node.get("mathvariant") == "monospace"
     for word in (node.text or "").split():
-        symbol = BLANK if not word.strip("_") else _symbol_text(word)
+        symbol = BLANK if not word.strip("_") and not printed else _symbol_text(word)
         words.append(symbol if symbol is not None else word)
     return words
 
@@ -490,6 +494,8 @@ _NAME_SYMBOLS = frozenset("∞∂∇∅ℏℓ")
 def _is_plain_token(node: ET.Element) -> bool:
     r"""A letter, a number or a word. The converter leaves some relations and operators as `mi`
     (`\geqslant`, `\pm`): a sign is not a token a short form can run into."""
+    if _blank_underline(node):
+        return True  # a blank to fill in is one word, as the text token it replaced was
     text = _text_of(node)
     if node.tag == "mi" and not (text[:1].isalnum() or text[:1] in _NAME_SYMBOLS):
         return False
@@ -846,7 +852,73 @@ def _accent_base(base: ET.Element) -> list[str]:
     return words if base.tag in _TOKENS else ["the quantity", *words, "end quantity"]
 
 
+_UNDERLINES = frozenset(mark for mark, said in UNDER_ACCENTS.items() if said == "{} underlined")
+_EDGE_TOKENS = frozenset({"mi", "mn", "mtext", "ms"})
+
+
+def _only_space(node: ET.Element) -> bool:
+    """Nothing but space: an `mspace`, a token of whitespace, or a row of those (an empty one
+    too)."""
+    if node.tag == "mspace":
+        return True
+    if node.tag in _TOKENS:
+        return not "".join(node.itertext()).strip()
+    return node.tag in {"mrow", "mstyle", "mpadded"} and all(_only_space(kid) for kid in node)
+
+
+def _blank_underline(node: ET.Element) -> bool:
+    """An underlined space (`\\underline{\\ }`, `\\underline{\\hspace{2cm}}`, or a book's
+    `munder` of an empty row over `_`, `\u203e` or `\u00af`): the line left to fill in."""
+    return (
+        node.tag == "munder"
+        and len(node) == 2
+        and _only_space(node[0])
+        and node[1].tag == "mo"
+        and _text_of(node[1]) in _UNDERLINES
+    )
+
+
+def _underscores(node: ET.Element) -> bool:
+    """A token of only underscores that stands for itself: not in a font group (`\\mathrm{a\\_b}`
+    is an `mi` with a `mathvariant`, a printed underscore)."""
+    text = "".join(node.itertext()).strip()
+    return (
+        node.tag in {"mi", "mo", "mtext", "ms"}
+        and bool(text)
+        and not text.strip("_")
+        and node.get("mathvariant") is None
+    )
+
+
+def _edge_is_alphanumeric(node: ET.Element, end: int) -> bool:
+    text = _text_of(node) if node.tag in _EDGE_TOKENS else ""
+    return bool(text) and text[end].isalnum()
+
+
+def _blank_at(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
+    """A fill-in blank at `kids[i]`, said once whatever made the markup: an underlined space, or
+    a run of tokens of only underscores. Between a letter or digit and another (`x\\underline{~}1`,
+    `max\\_iter`) it is a printed underscore and is said as the underscore it is."""
+    if _blank_underline(kids[i]):
+        end = i + 1
+    elif _underscores(kids[i]):
+        end = i + 1
+        while end < len(kids) and _underscores(kids[end]):
+            end += 1
+    else:
+        return None
+    glued = (
+        i > 0
+        and end < len(kids)
+        and _edge_is_alphanumeric(kids[i - 1], -1)
+        and _edge_is_alphanumeric(kids[end], 0)
+    )
+    return (["_"] * (end - i), end - i) if glued else ([BLANK], end - i)
+
+
 def _speak_munder(node: ET.Element) -> list[str]:
+    if _blank_underline(node):
+        return [BLANK]
     if len(node) != 2:
         return _speak_children(node)
     base, under = node[0], node[1]
@@ -882,8 +954,12 @@ def _speak_munderover(node: ET.Element) -> list[str]:
     return [*_accent_base(base), "with", *_speak(under), "below and", *_speak(over), "above"]
 
 
+def _is_token(node: ET.Element) -> bool:
+    return node.tag in _TOKENS or _blank_underline(node)
+
+
 def _is_compound(node: ET.Element) -> bool:
-    return len(node) > 1 or (len(node) == 1 and node[0].tag not in _TOKENS)
+    return len(node) > 1 or (len(node) == 1 and not _is_token(node[0]))
 
 
 def _speak_msqrt(node: ET.Element) -> list[str]:
@@ -903,9 +979,7 @@ def _speak_mroot(node: ET.Element) -> list[str]:
     else:
         words = ["the root of index", *_speak(index), "of"]
     words += _speak(base)
-    return (
-        [*words, "end root"] if base.tag not in _TOKENS or id(node) in _CONTINUED.get() else words
-    )
+    return [*words, "end root"] if not _is_token(base) or id(node) in _CONTINUED.get() else words
 
 
 def _speak_menclose(node: ET.Element) -> list[str]:
@@ -1826,7 +1900,8 @@ def _speak_children(node: ET.Element) -> list[str]:
     i = 0
     measured_to = -1  # the sibling a unit read just ended before
     while i < len(kids):
-        found = _fenced_table(kids, i) or _nuclide(kids, i) or _degrees(kids, i)
+        found = _blank_at(kids, i) or _fenced_table(kids, i) or _nuclide(kids, i)
+        found = found or _degrees(kids, i)
         if found is None:
             found = _measured_unit(kids, i)
             measured_to = i + found[1] if found else measured_to

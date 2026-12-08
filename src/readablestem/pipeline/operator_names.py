@@ -131,6 +131,30 @@ def text_spans(latex: str) -> list[tuple[int, int]]:
     return spans
 
 
+_MATH_FONT = re.compile(r"\\(?:math(?:bf|bb|cal|frak|it|normal|rm|sf|scr|tt)|boldsymbol|bm)$")
+
+
+def font_group_spans(latex: str) -> list[tuple[int, int]]:
+    r"""The spans of `latex` that are the argument of a font of maths (`\mathrm{...}`,
+    `\mathtt{...}`, `\boldsymbol{...}`) or of `\operatorname{...}`: the braces' inside. What is
+    written there is set in that font and printed as written (`\mathrm{max\_iter}`)."""
+    spans: list[tuple[int, int]] = []
+    cursor = 0
+    while (match := _SCAN.search(latex, cursor)) is not None:
+        cursor = match.end()
+        start = None
+        if match.group("name") is not None:
+            start = match.end()
+        elif match.group("word") is not None and _MATH_FONT.fullmatch(match.group("word")):
+            rest = latex[match.end() :]
+            gap = len(rest) - len(rest.lstrip())
+            if rest[gap : gap + 1] == "{":
+                start = match.end() + gap + 1
+        if start is not None and (end := _braced(latex, start)) is not None:
+            spans.append((start, end))
+    return spans
+
+
 _NESTED_TEXT = re.compile(
     r"\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sf|tt|up)?)(?![A-Za-z])\s*\{"
     r"(?:\s*\\(?:bf|it|rm|sf|tt)(?![A-Za-z])\s*)?"
