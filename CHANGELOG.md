@@ -28,6 +28,13 @@
 - The walk over a page's resources counts each resource dictionary once. Forms that share one no
   longer make the walk quadratic, and no longer make a page with no tiling pattern read as one
   that has it (which sent it to the slow full run and turned off the table gate).
+- A table the file states whose cells hold a display equation (a "name | formula" list: a
+  function's name, then its formula) is left to the page's own path, as one that holds a
+  paragraph or a list already is: each name is a paragraph and each formula an equation with
+  its MathML, as before stated tables, and not a table read as data with a formula that
+  comes out as text or a block kept as an image. A cell is an equation where the page's own
+  rules make its line one (`inline_runs._classify_row`, after the page's lines are merged into
+  rows); a cell that is only a list label ("a)") is not.
 - A table hunt child that the kernel kills, or that runs out of its own memory cap, leaves that
   page unread by the table detector, as a MuPDF fault does, and the rest of the pages go to a
   new child. Before, the worker read the remaining pages itself and made the allocation that had

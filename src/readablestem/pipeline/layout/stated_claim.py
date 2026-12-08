@@ -11,13 +11,19 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
+from typing import cast
 
 import pymupdf
 
 from readablestem.core.types import BBox
 from readablestem.pipeline import tables
+from readablestem.pipeline.layout import stated
 from readablestem.pipeline.layout import stated_tables as stt
 from readablestem.pipeline.layout.context import _Document
+from readablestem.pipeline.layout.inline_runs import _classify_row
+from readablestem.pipeline.layout.lists import is_item_tag
+from readablestem.pipeline.layout.rows import _merge_baselines
+from readablestem.pipeline.layout.shared import _Row
 
 log = logging.getLogger(__name__)
 
@@ -553,6 +559,43 @@ def _build(
     )
 
 
+def _equation_cells(
+    tree: stated._Tree, frags: Sequence[_Row], document: _Document
+) -> Callable[[stt.Cell], bool]:
+    """Whether the page's own path writes a cell's characters as a display equation. The page's
+    lines are merged into rows (`rows._merge_baselines`: a name and a formula that stand within
+    four font sizes of each other are one row of prose, set wider apart they are two rows) and
+    each row is classified as the page's own path does (`inline_runs._classify_row`: "math"); a
+    cell is an equation where a glyph of it is in a "math" row. It is worked out once, on the
+    first cell asked, and charged to the page. What the page's path has beyond this (the column
+    gutter, the list markers that need a sibling row, a stacked fraction's rules) is not known
+    here: the gutter and the rules are left out, and a row that is only a list label ("a)",
+    `lists.is_item_tag`) is a marker there, not a formula."""
+    centres: list[tuple[float, float]] | None = None
+
+    def math_centres() -> list[tuple[float, float]]:
+        copies = [_Row(list(line.chars), line.vertical, diagonal=line.diagonal) for line in frags]
+        found = []
+        for row in _merge_baselines(copies, None):
+            _classify_row(row, document=document)
+            if row.kind == "math" and not is_item_tag("".join(c.c for c in row.ink)):
+                found.extend(((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2) for c in row.ink)
+        return found
+
+    def is_equation(cell: stt.Cell) -> bool:
+        nonlocal centres
+        if cell.box is None:
+            return False
+        if centres is None:
+            tree.spend(sum(len(line.chars) for line in frags), 1)
+            centres = math_centres()
+        tree.spend(len(centres), 1)
+        x0, y0, x1, y1 = cell.box
+        return any(x0 <= x <= x1 and y0 <= y <= y1 for x, y in centres)
+
+    return is_equation
+
+
 def run(
     page: pymupdf.Page,
     number: int,
@@ -599,7 +642,8 @@ def _run(
     if not sts:
         return None
     width, height = page.rect.width, page.rect.height
-    decisions = [stt.decide(st, width, height) for st in sts]
+    equation = _equation_cells(sts[0].chars.tree, cast("Sequence[_Row]", frags), document)
+    decisions = [stt.decide(st, width, height, equation) for st in sts]
     accepted = [i for i, d in enumerate(decisions) if d.kind == stt.ACCEPT]
     refused = [
         i for i, d in enumerate(decisions) if d.kind == stt.REFUSE and sts[i].region is not None

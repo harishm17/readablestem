@@ -16,7 +16,7 @@ from __future__ import annotations
 import itertools
 import logging
 import statistics
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import pymupdf
@@ -475,8 +475,12 @@ def foreign_boxes(st: STable) -> list[BBox]:
 
 
 # ------------------------------------------------------------------------------ the decision
-def _layout_like(st: STable, cells: list[Cell], height: float) -> str | None:
-    """Why the table is the page's layout and not data (a code), or None."""
+def _layout_like(
+    st: STable, cells: list[Cell], height: float, equation: Callable[[Cell], bool]
+) -> str | None:
+    """Why the table is the page's layout and not data (a code), or None. `equation` says whether
+    the page's own path would write a cell's characters as a display equation (a table of
+    "name | formula" is those equations, read with their names, not a table of data)."""
     if len({c.r for c in cells}) < 2 or st.cols < 2:
         return "one_row_or_column"
     if any(c.nchars >= LAYOUT_CELL_CHARS for c in cells):
@@ -485,10 +489,12 @@ def _layout_like(st: STable, cells: list[Cell], height: float) -> str | None:
         return "tall_cell"
     if any(c.nested for c in cells):
         return "list_or_table_in_cell"
+    if any(c.box and equation(c) for c in cells):
+        return "equation_cell"
     return None
 
 
-def decide(st: STable, width: float, height: float) -> Decision:
+def decide(st: STable, width: float, height: float, equation: Callable[[Cell], bool]) -> Decision:
     """Whether the page paints the stated table as a table of data. A statement the page does
     not bear out is refused with the check that failed: structure (a cell with no row, or a
     character or a Figure in a child of a row that is no cell), spoiled
@@ -496,7 +502,8 @@ def decide(st: STable, width: float, height: float) -> Decision:
     cells are not the table's columns), the lattice (`bands`, `cell_outside_slot`), too_wide, and
     foreign (a character the tree gives to anything else inside the grid's box, where the cells'
     words are taken from). The rows kept are those the page paints, and those between them: a
-    table that goes on over pages is cut for each."""
+    table that goes on over pages is cut for each. `equation` is asked of each cell with
+    characters (`_layout_like`)."""
     if st.status != "ok":
         return Decision(REFUSE, st.status)
     here = [r for r, held in enumerate(st.row_here) if held]
@@ -504,7 +511,7 @@ def decide(st: STable, width: float, height: float) -> Decision:
         return Decision(REFUSE, "no_rows_here")
     first, last = here[0], here[-1]
     cells = [c for c in st.cells if first <= c.r <= last]
-    kind = _layout_like(st, cells, height)
+    kind = _layout_like(st, cells, height, equation)
     if kind:
         return Decision(LAYOUT, kind)
     per_row: dict[int, int] = {}

@@ -1159,6 +1159,16 @@ def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbo
     assert text[1:] == ["a", "b", "c", "1", "3", "4", "5", "6"]
     # a file that says nothing of its structure is read as it was: no stated table
     assert not _tables(table_file([_FIRST, _SECOND], tree="none"))
+    # A stated table of "name | formula" is what the page's own path reads as a paragraph and a
+    # display equation for each pair, so that is what the student gets; a table of values stays one
+    pairs = [["Cost", "f(x) = x^2 + 1"], ["Total", "g(x) = 2x + 3"]]
+    elements = analyze(table_file([(72, 100, [120, 200], 18, pairs, False)])).elements
+    assert not [e for e in elements if e.kind is Kind.TABLE]
+    equations = [e.text for e in elements if e.kind is Kind.EQUATION]
+    assert equations == ["f(x) = x^2 + 1", "g(x) = 2x + 3"]
+    values = [["Cost", "12 kg"], ["Total", "7 kg"], ["Mass", "5 kg"]]
+    (kept,) = _tables(table_file([(72, 100, [120, 200], 18, values, False)]))
+    assert _grid(kept) == values
 
 
 def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
