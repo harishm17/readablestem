@@ -64,8 +64,10 @@ def _claim_tables(
     whole page, and a proposal it refuses (WS15.2) is left where it is.
 
     A table takes the glyphs it picked (`PageTable.picks`) and no others: the rest of a line
-    that runs on past its box goes back to the page's text as a row of its own. `taken`, when
-    given, gets for each line that was cut (by the `id` of its row) the row of what was taken."""
+    that runs on past its box goes back to the page's text as one row per side (a line cut
+    at a word gap, whole words to the side that holds most of their width); a line that runs
+    past both sides of the box is not taken at all. `taken`, when given, gets for each line
+    that was cut (by the `id` of its row) the row of what was taken."""
     if TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
         found = []  # nothing the detector could find would be kept (`may_hold_table`)
     else:
