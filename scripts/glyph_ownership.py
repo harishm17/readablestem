@@ -74,12 +74,6 @@ LISTED = 40  # unknown glyphs and gaps listed per file, at most
 # production), since the paths behind them drop and hold glyphs too: `switches()`.
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
-# The control codes that TeX fonts give a ligature (OT1 0x0B-0x0F, Cork/T1 0x1B-0x1F), by the
-# number of letters the glyph stands for: ff, fi, fl, then ffi, ffl.
-LIGATURE_LETTERS = {
-    **dict(zip(range(0x0B, 0x10), (2, 2, 2, 3, 3), strict=True)),
-    **dict(zip(range(0x1B, 0x20), (2, 2, 2, 3, 3), strict=True)),
-}
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
 BULLETS = frozenset(
     "\u2022\u25e6\u25aa\u25ab\u2023\u2043\u2219\u25cf\u25cb\u25a0\u25a1\u25b8\u25ba"
@@ -208,24 +202,43 @@ def _first_in_reading_order(glyphs: list[tuple[str, tuple[float, ...]]]) -> str:
     return min(line, key=lambda g: g[1][0])[0]
 
 
-def _slack(char: str) -> tuple[int, int]:
+def _slack(span: dict[str, Any], index: int, ot1: set[str]) -> tuple[int, int]:
     """How far the ids' count for a font can sit above and below a plain count of its characters
-    (`_glyphs_of`) because of this character, as (up, down): zero for a character that is read
-    as it stands.
+    (`_glyphs_of`) because of the character at `index` of `span`, as (up, down): zero for a
+    character that is read as it stands. Each case is a place where the plain layer shows what
+    layout does with the character (the functions it uses are the ones layout calls):
 
-    A control code that is a ligature's (`LIGATURE_LETTERS`) is one plain character and the
-    letters it stands for in the ids, so the ids may be higher by the letters beyond the first
-    (ff, fi, fl: 1; ffi, ffl: 2). Any other control code (T1 0x17 draws nothing) and the accent
-    a letter is drawn with (a modifier symbol or letter, which layout joins to its base letter)
-    are a plain character with no glyph of its own in the ids: the ids may be lower by one.
-    The replacement character U+FFFD is a plain character that layout reads as a blank (the
-    ids lose it: measured on one paper, 12 of them, each a glyph fewer), so it too may lower the
-    ids by one. A private-use code (a bracket piece) is read one for one: no allowance, and none
-    was needed on the checked set."""
-    if unicodedata.category(char) == "Cc":
-        letters = LIGATURE_LETTERS.get(ord(char))
-        return (letters - 1, 0) if letters else (0, 1)
-    if char == "\ufffd" or unicodedata.category(char) in ("Sk", "Lm"):
+    A TeX control code that layout reads as a ligature (`font_codes.tex_reading`: the font has
+    no table of its own, the code is a ligature's in its encoding, a letter is beside it) is
+    one plain character and the letters it stands for in the ids: the ids may be higher by the
+    letters beyond the first (ff, fi, fl: 1; ffi, ffl: 2). A control code that draws nothing
+    (T1 0x17), and a whitespace control code that layout leaves as it is (a newline code), count
+    in the plain count and have no glyph: the ids may be lower by one.
+    A spacing accent (read as layout reads it, so TeX's accent codes too) whose centre lies over
+    the letter after it, when the two make one character (`font_codes.joined_accent`), is joined
+    to the letter: the ids lose it. The replacement character U+FFFD beside an l or L printed at
+    its origin is TeX's `\\l` or `\\L` stroke (`glyph_names.stroke_partner`): layout reads the
+    pair as one letter, and the ids lose the l. Any other accent or U+FFFD is read for itself
+    and gets no allowance, and a private-use code (a bracket piece) is read one for one."""
+    from readablestem.pipeline import font_codes, glyph_names
+
+    chars = span["chars"]
+    char = chars[index]["c"]
+    if char == "\ufffd":
+        return (0, 1) if glyph_names.stroke_partner(span, index) is not None else (0, 0)
+
+    def read(at: int) -> dict[str, Any]:  # the character as layout reads it, same box
+        text = font_codes.tex_reading(span["font"], chars, at, ot1)
+        return chars[at] if text is None else dict(chars[at], c=text)
+
+    reading = read(index)["c"]
+    if len(reading) > 1:
+        return len(reading) - 1, 0
+    if not reading or (
+        reading == char and char.isspace() and unicodedata.category(char) == "Cc"
+    ):  # (the plain count has a control code even where Python calls it whitespace)
+        return 0, 1
+    if index + 1 < len(chars) and font_codes.joined_accent(read(index), read(index + 1)):
         return 0, 1
     return 0, 0
 
@@ -240,18 +253,22 @@ def _glyphs_of(
     named, each by font:
 
       drawing font      its glyphs are strokes (`glyph_strokes.is_drawing_font`), not in the ids;
-      unresolved codes  a font whose plain characters include codes with no letter of their own
-                        that layout reads as the letters they stand for, or drops (`_slack`):
-                        the ids may be above the plain count by a ligature code's letters
-                        beyond the first (ff, fi, fl: 1; ffi, ffl: 2), and below it by one for
-                        an accent (joined to its letter), a replacement character or a
-                        code that draws nothing; a difference the other way, or a private-use
-                        piece that differs at all, fails. Control codes count in the plain
-                        count even where Python calls them whitespace;
+      unresolved codes  a font whose plain characters include codes that layout reads as other
+                        characters or joins (`_slack`): the ids may be above the plain count by
+                        a TeX ligature code's letters beyond the first (ff, fi, fl: 1; ffi,
+                        ffl: 2, in a font layout reads in TeX's encoding), and below it by one
+                        for a spacing accent that lies over the letter after it and composes
+                        with it, a U+FFFD at the origin of an l or L (TeX's `\\l` stroke), a
+                        control code that draws nothing or a whitespace one layout leaves (a
+                        newline code); a difference the other way, any other
+                        accent or U+FFFD that differs at all, or a private-use piece that
+                        differs at all, fails. Control codes count in the plain count even
+                        where Python calls them whitespace;
       object marks      U+FFFC, a picture's place, has no ink and is no glyph.
     """
     import pymupdf
 
+    from readablestem.pipeline import font_codes
     from readablestem.pipeline.glyph_strokes import is_drawing_font
     from readablestem.pipeline.layout.rows import raw_glyphs
 
@@ -270,26 +287,30 @@ def _glyphs_of(
     plain_fonts: Counter[str] = Counter()
     up: Counter[str] = Counter()  # per font, how far above the plain count its codes allow
     down: Counter[str] = Counter()  # and how far below
-    for block in page.get_text(
-        "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
-    )["blocks"]:
-        if block.get("type") != 0:
-            continue
-        for line in block["lines"]:
-            for span in line["spans"]:
-                drawn = is_drawing_font(span["font"])
-                for ch in span["chars"]:
-                    # (a drawing font's characters are in neither count: no allowance for them)
-                    more, fewer = (0, 0) if drawn else _slack(ch["c"])
-                    up[span["font"]] += more
-                    down[span["font"]] += fewer
-                    # a control code is a character even where Python calls it whitespace
-                    # (OT1 0x0B-0x0D, Cork 0x1B-0x1F): the ids count the glyph it names
-                    if ch["c"].isspace() and unicodedata.category(ch["c"]) != "Cc":
-                        continue
-                    plain += 1
-                    if ch["c"] != "\ufffc" and not drawn:
-                        plain_fonts[span["font"]] += 1
+    spans = [
+        span
+        for block in page.get_text(
+            "rawdict", flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP
+        )["blocks"]
+        if block.get("type") == 0
+        for line in block["lines"]
+        for span in line["spans"]
+    ]
+    ot1 = font_codes.ot1_fonts(spans)
+    for span in spans:
+        drawn = is_drawing_font(span["font"])
+        for index, ch in enumerate(span["chars"]):
+            # (a drawing font's characters are in neither count: no allowance for them)
+            more, fewer = (0, 0) if drawn else _slack(span, index, ot1)
+            up[span["font"]] += more
+            down[span["font"]] += fewer
+            # a control code is a character even where Python calls it whitespace
+            # (OT1 0x0B-0x0D, Cork 0x1B-0x1F): the ids count the glyph it names
+            if ch["c"].isspace() and unicodedata.category(ch["c"]) != "Cc":
+                continue
+            plain += 1
+            if ch["c"] != "\ufffc" and not drawn:
+                plain_fonts[span["font"]] += 1
     unexplained = [
         font
         for font in sorted({*ids_fonts, *plain_fonts})
