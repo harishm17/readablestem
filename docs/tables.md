@@ -366,8 +366,10 @@ blank tables as figures) without rebuilding anything; meaning would be lost othe
   gives the base's boxes on six of them (f0155 p3, f0158 p3, f0360 p7, f0399 p0, and the two
   that never changed), and does nothing for f0045 p0, f0226 p0, f0233 p11 and f0398 p0, whose
   difference comes from the grouped blocks. That grouping can only come from the tree, which
-  MuPDF does not get back; a second detector that bounds the hunt by the stated `Table`
-  elements is not built. The flag change is not made either: it patches the add-on's private
+  MuPDF does not get back. Instead the stated `Table` elements are read directly
+  (`layout/stated_tables.py`, [layout.md](layout.md), "Tables the file states"): a table whose
+  statement the page bears out is built from it, one that does not goes to the detector on its
+  own region. The flag change is not made either: it patches the add-on's private
   `create_stext_page`, and it recovers none of the two pages the review measured as worse.
   [layout.md](layout.md), "A page the table detector cannot read", has the measured cause,
   the bounds and what is not covered.
