@@ -874,6 +874,34 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     assert time.monotonic() - start < 10
     assert found.figures == []
 
+    # A chain that never reaches the root, named by 60,000 sequences: each link walked is charged
+    # and the failed walk is made once, however many sequences name it.
+    doc = pymupdf.open()
+    page = doc.new_page(width=200, height=200)
+    root, parents = doc.get_new_xref(), doc.get_new_xref()
+    chain = [doc.get_new_xref() for _ in range(stated.MAX_DEPTH)]
+    for i, element in enumerate(chain):
+        above = chain[i + 1] if i + 1 < len(chain) else root  # the root does not list the top
+        kids = f"[{chain[i - 1]} 0 R]" if i else "[0]"
+        doc.update_object(element, f"<< /S /P /P {above} 0 R /K {kids} >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K [] /ParentTree {parents} 0 R >>")
+    doc.update_object(parents, f"<< /Nums [0 [{chain[0]} 0 R]] >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    stream = doc.get_new_xref()
+    doc.update_object(stream, "<< >>")
+    doc.update_stream(stream, b"/P <</MCID 0>> BDC 0 0 1 1 re f EMC\n" * 60_000)
+    doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
+    moved = structure_move.move(doc.tobytes(deflate=True))
+    start = time.monotonic()
+    found = stated.read_page(runnable_page(moved))
+    assert time.monotonic() - start < 3
+    assert (found.level, found.why) in {
+        (stated.MARKED, stated.UNRESOLVED),
+        (stated.ORDER, stated.LIMIT),
+    }
+
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
     # An element's own /Pg is the page its sequence numbers are on, and a kid with none inherits

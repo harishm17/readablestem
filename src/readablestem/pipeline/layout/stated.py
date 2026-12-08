@@ -113,8 +113,9 @@ kind of step costs and what was measured), and charges a listing before it reads
 it is read (`structure_move.read_number_tree`, which `web.tagged_cut` shares), so a number tree of
 800,000 entries costs 800,000 steps however many keys are asked of it and however many are
 missing; what an element lists is indexed once for the document, so an object the file lists in
-many places is read once and charged once. One that runs out ends the page in `LIMIT`. The budget
-of a page is `MAX_TREE_WORK` for the tree and `MAX_CALLS`, `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH`
+many places is read once and charged once; a walk up from an element charges every link it
+looks at, and one that ends without reaching the root is made once for the document. One that runs out ends the page in
+`LIMIT`. The budget of a page is `MAX_TREE_WORK` for the tree and `MAX_CALLS`, `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH`
 for the page's own parts; that of a document, kept by its tree reader over every page asked for,
 is `MAX_DOC_WORK`: the pages after it runs out say `LIMIT` at once. There is no account of MuPDF's
 own cost: MuPDF runs no page with a structure tree, so it walks none.
@@ -330,6 +331,9 @@ class _Tree:
         self.roles: Any = None
         self.slots: dict[int, dict[int, int]] = {}  # parent number -> kid number -> index in /K
         self.chain_of_number: dict[int, tuple[Chain, tuple[Any, ...]]] = {}
+        # element number -> the fewest elements a chain through it can have, where a walk up from
+        # it ended without a chain (`chain_of`), so that walk is not made again
+        self.needs: dict[int, int] = {}
         self.values: dict[int, Any] | None = None  # the `ParentTree`, indexed (`parent_values`)
         self.values_limit = False  # indexing the `ParentTree` took more than a document may
         self.page_work = 0  # units spent on this page, and on the document so far
@@ -391,6 +395,8 @@ class _Tree:
                     if kid and kid not in table:
                         table[kid] = i
                 self.slots[parent_number] = table
+            else:
+                self.spend()
             return table.get(number, -1)
         self.spend(count)
         for i in range(count):
@@ -403,32 +409,36 @@ class _Tree:
         it (the last is `element`), found by the `/P` links and the index each link has in its
         parent's `/K`; None where they do not lead to the root, an element is not listed by its
         parent, or the chain is deeper than `MAX_DEPTH`. What is above an element is found once
-        for each object number. Raises `_Failed(LIMIT)` where finding it takes more work than a
-        page or a document may."""
+        for each object number, and so is what is not: a walk that gives no chain is remembered
+        for every element on it (`needs`), so 60,000 sequences that name one failing chain walk it
+        once. Every link looked at is charged (`spend`), whether the walk gives a chain or not.
+        Raises `_Failed(LIMIT)` where finding it takes more work than a page or a document may."""
         path: list[tuple[Any, int, int]] = []  # the element and each ancestor below the root
         base: tuple[Chain, tuple[Any, ...]] = ((), ())
         node = element
         try:
             for _ in range(MAX_DEPTH + 1):
+                self.spend()
                 number = int(mupdf.pdf_to_num(node))
                 if number and number in self.chain_of_number:
                     base = self.chain_of_number[number]
                     break
+                known = self.needs.get(number, 0) if number else 0
+                if len(path) + known > MAX_DEPTH:
+                    return self._dead(path, known)
                 up = mupdf.pdf_dict_get(node, mupdf.PDF_ENUM_NAME_P)
-                if not mupdf.pdf_is_dict(up):
-                    return None
-                slot = self._slot(up, node, number)
-                if slot < 0:
-                    return None
+                slot = self._slot(up, node, number) if mupdf.pdf_is_dict(up) else -1
+                if slot < 0:  # no parent lists it: no chain through it, however far
+                    path.append((node, number, slot))
+                    return self._dead(path, MAX_DEPTH)
                 path.append((node, number, slot))
                 if _same(up, self.root):
                     break
                 node = up
-            else:
-                return None
+            else:  # cut off: the last one's parent is not the root, and is one more element
+                return self._dead(path, 1)
             if len(base[0]) + len(path) > MAX_DEPTH:
-                return None
-            self.spend(len(path))
+                return self._dead(path, len(base[0]))
             chain, elements = base
             for held, number, slot in reversed(path):
                 name = mupdf.pdf_to_name(mupdf.pdf_dict_get(held, mupdf.PDF_ENUM_NAME_S))
@@ -441,6 +451,17 @@ class _Tree:
             raise
         except Exception:
             return None
+
+    def _dead(self, path: list[tuple[Any, int, int]], above: int) -> None:
+        """Remember that `path` (an element and its ancestors, the element first) has no chain
+        within `MAX_DEPTH`: a chain through each has at least as many elements as are left of the
+        path from it, and `above` more above the last. A later walk that comes to one of them with
+        that many links already walked stops there."""
+        for index, (_, number, _slot) in enumerate(path):
+            if number:
+                needs = min(len(path) - index + above, MAX_DEPTH + 1)
+                self.needs[number] = max(self.needs.get(number, 0), needs)
+        return None
 
     def standard(self, element: Any) -> str:
         """The standard structure type of `element`'s role, through the RoleMap."""
