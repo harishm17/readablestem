@@ -134,6 +134,7 @@ from readablestem.core.types import (
     SourceFacts,
     Stage,
     Status,
+    TagFacts,
     inline_marker,
 )
 from readablestem.models import question
@@ -2781,6 +2782,11 @@ def _convert(
             stops + step_facts.capped(ordered),
             shadowed.facts(),
             sorted([*page_steps, *crop_trace.facts()], key=lambda fact: fact.page),
+            TagFacts(
+                pages_not_read=len(read_tags.unread),
+                headings_nothing_to_say=read_tags.headings_empty,
+                headings_could_not_give=read_tags.headings_left_out,
+            ),
         )
         wall_ms = round((time.perf_counter() - started) * 1000)
         stats = _stats(page_list, elements, ordered, run.page_ms, wall_ms)

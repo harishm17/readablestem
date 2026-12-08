@@ -22,7 +22,8 @@ read from the private key it was moved to (`core.structure_move`), never by MuPD
 element whose standard type (the roles mapped) is `H1` to `H6`, with the characters its own marked
 sequences own, whatever level the rest of the page can be stated at (`stated.tags`). One whose own
 characters the page cannot tell from another element's is left out and counted
-(`TaggedPdf.headings_left_out`).
+(`TaggedPdf.headings_left_out`); one whose element holds no text is counted apart
+(`TaggedPdf.headings_empty`), since there was nothing to say of it.
 """
 
 from __future__ import annotations
@@ -71,15 +72,18 @@ class TaggedPdf:
     not read (the reader gave up on the page's work, MuPDF could not run it, or the file could
     not be opened): `figures` is then not all the figures with alt text the pages hold, and a
     count made from it is not a count (`alt_count`). `headings_left_out` counts the stated
-    headings that are not in `headings`: those whose text the page's characters cannot give
-    (ambiguous, or none), and those on a page that could not be read, where the page's own
-    sequences name them (a page in `unread` whose `ParentTree` could not be read counts none).
-    `read` logs both counts once for a job."""
+    headings that are not in `headings` for want of text the page could not give: its
+    characters are ambiguous (another element may have painted them), or the page could not be
+    read and its own sequences name them (a page in `unread` whose `ParentTree` could not be
+    read counts none). That is a loss. `headings_empty` counts those whose element holds no
+    text: nothing to say, and no loss. The counts go with the job's step facts
+    (`core.types.TagFacts`), which the worker logs once."""
 
     headings: list[TaggedHeading] = field(default_factory=list)
     figures: list[TaggedFigure] = field(default_factory=list)
     unread: list[int] = field(default_factory=list)
-    headings_left_out: int = 0  # stated headings whose text the page's characters cannot give
+    headings_left_out: int = 0  # stated headings with text the page could not give
+    headings_empty: int = 0  # stated headings whose element holds no text
 
     @property
     def alt_cut(self) -> int:
@@ -153,13 +157,8 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
                         TaggedHeading(number, level, text) for level, text in found.headings
                     )
                     tagged.headings_left_out += found.left_out
+                    tagged.headings_empty += found.empty
             tagged.figures = [tag for _, tag in sorted(figures, key=lambda item: item[0])]
-            if tagged.headings_left_out or tagged.unread:  # one line for the job
-                log.info(
-                    "tagged: %d stated headings left out, %d pages not read",
-                    tagged.headings_left_out,
-                    len(tagged.unread),
-                )
             return tagged
         except Exception as exc:
             log.warning("tagged: the PDF could not be read: %s", type(exc).__name__)

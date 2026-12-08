@@ -24,6 +24,7 @@ from sqlalchemy import select
 from fixtures.web.support import ALICE, WebEnv, make_pdf, make_settings
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
+from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
 from readablestem.pipeline import run as run_module
 from readablestem.pipeline.layout import LayoutError
@@ -44,6 +45,7 @@ from readablestem.web.isolated_convert import (
 )
 from readablestem.web.views import job_error_message
 from readablestem.web.worker import Worker, default_converter, error_code_for
+from tagged_support import empty_heading_pdf
 
 LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
 
@@ -252,6 +254,16 @@ def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_s
     assert own_budget.spent_usd > 0
     assert kid_budget.spent_usd == pytest.approx(own_budget.spent_usd)
     assert kid_budget.calls == own_budget.calls
+
+    # What reading the file's tags left unsaid comes back with the facts: the child's own log is
+    # not kept. A heading that holds no text is counted as nothing to say, not as a loss.
+    tagged_file = empty_heading_pdf()
+    told = convert_isolated(tagged_file, settings=settings, client=offline_client(settings)[0])
+    assert told.facts.tags == TagFacts(headings_nothing_to_say=1)
+    assert (
+        convert_pdf(tagged_file, settings=settings, client=offline_client(settings)[0]).facts.tags
+        == told.facts.tags
+    )
 
 
 def test_an_error_the_pipeline_raises_arrives_as_the_same_error():

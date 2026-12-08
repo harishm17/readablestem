@@ -98,3 +98,30 @@ def no_pages_until_loaded(*, copies: bool = True) -> bytes:
         out += b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>\nendobj\n"
         out += b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
     return out
+
+
+def empty_heading_pdf() -> bytes:
+    """A tagged page: a heading whose element paints only a space, then a paragraph."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "x")
+    font = next(iter(page.get_fonts()))[4]
+    stream = (
+        f"/H1 << /MCID 0 >> BDC BT /{font} 11 Tf 72 700 Td ( ) Tj ET EMC\n"
+        f"/P << /MCID 1 >> BDC BT /{font} 11 Tf 72 600 Td (A paragraph of plain words.) Tj ET EMC\n"
+    )
+    doc.update_stream(page.get_contents()[0], stream.encode())
+    root, top, parents, heading, body = (doc.get_new_xref() for _ in range(5))
+    for xref, kind, mcid in ((heading, "H1", 0), (body, "P", 1)):
+        doc.update_object(
+            xref, f"<< /Type /StructElem /S /{kind} /P {top} 0 R /Pg {page.xref} 0 R /K {mcid} >>"
+        )
+    doc.update_object(
+        top, f"<< /Type /StructElem /S /Document /P {root} 0 R /K [{heading} 0 R {body} 0 R] >>"
+    )
+    doc.update_object(parents, f"<< /Nums [0 [{heading} 0 R {body} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes()

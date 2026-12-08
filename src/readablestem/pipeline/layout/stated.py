@@ -1256,12 +1256,13 @@ def unread(page: pymupdf.Page) -> bool:
 class Tags:
     """What one read of a page's structure tree gives a caller that wants no statement: the
     `Figure` elements the page paints and the headings it states, `(level 1 to 6, text)` in the
-    tree's order. `left_out` counts the stated headings whose text the page cannot give (see
-    `tags`)."""
+    tree's order. `left_out` counts the stated headings whose text the page cannot give, a loss
+    (see `tags`); `empty` those whose element holds no text, which there is nothing to say of."""
 
     figures: tuple[Figure, ...] = ()
     headings: tuple[tuple[int, str], ...] = ()
     left_out: int = 0
+    empty: int = 0
 
 
 def figures(page: pymupdf.Page, statement: Statement | None = None) -> list[Figure]:
@@ -1284,7 +1285,8 @@ def tags(page: pymupdf.Page) -> Tags:
     falls back to the marked or the order level still gives the headings whose own characters are
     not. A heading with a character that painting of another element may also have painted, and
     every heading of a page whose characters cannot be told apart at all, is left out and counted
-    in `left_out`. The page's text is read, as for a statement, only where its sequences name a
+    in `left_out`; a heading whose own characters spell nothing is counted in `empty`, not as a
+    loss. The page's text is read, as for a statement, only where its sequences name a
     heading. A section number the file sets outside the heading's own subtree is not part of its
     text: two census books set a numbered heading as a list item, `L > LI > [Lbl, Lbody > H1]`,
     the number in the `Lbl` beside the `Lbody` the `H1` is in, so the stated text is the heading
@@ -1317,8 +1319,8 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         return _unread_tags(page, headings)
     if not headings:
         return Tags(found)
-    shown, left_out = _headings_of(page, tree, nodes, marks if recorded else None, owners)
-    return Tags(found, shown, left_out)
+    shown, left_out, empty = _headings_of(page, tree, nodes, marks if recorded else None, owners)
+    return Tags(found, shown, left_out, empty)
 
 
 def _marks_or_none(page: pymupdf.Page, tree: _Tree) -> _Marks | None:
@@ -2138,8 +2140,9 @@ def _outermost_headings(nodes: _Nodes, tree: _Tree) -> tuple[list[int], list[int
 
 def _headings_of(
     page: pymupdf.Page, tree: _Tree, named: _Nodes, marks: _Marks | None, owners: list[int]
-) -> tuple[tuple[tuple[int, str], ...], int]:
-    """The page's headings and how many were left out (`tags`). `named` is the elements the page's
+) -> tuple[tuple[tuple[int, str], ...], int, int]:
+    """The page's headings, how many were left out (text the page could not give) and how many
+    hold no text (nothing to say). `named` is the elements the page's
     sequences name, `marks` the run they were read from with its painting calls recorded (None
     where that could not be done) and `owners` the owner of each sequence. The page's painting
     and characters are read (`_paint`, `_attribute`) only where one of its elements is a heading,
@@ -2147,9 +2150,9 @@ def _headings_of(
     out every heading it names."""
     tops = _outermost_headings(named, tree)[1]
     if not tops:
-        return (), 0
+        return (), 0, 0
     if marks is None:
-        return (), len(tops)
+        return (), len(tops), 0
     try:
         run = _Run(_paint(page, tree), marks, named, owners)
         return _read_headings(page, tree, run)
@@ -2157,24 +2160,24 @@ def _headings_of(
         log.warning("stated: a page's headings were not read: %s", failure.why)
     except Exception as exc:
         log.warning("stated: a page's headings could not be read: %s", type(exc).__name__)
-    return (), len(tops)
+    return (), len(tops), 0
 
 
 def _read_headings(
     page: pymupdf.Page, tree: _Tree, run: _Run
-) -> tuple[tuple[tuple[int, str], ...], int]:
+) -> tuple[tuple[tuple[int, str], ...], int, int]:
     raw: list[dict] = []  # the page's one extraction of its characters, kept for `_spelled`
     drawings: list[dict] = page.get_cdrawings()
     tree.charge(len(drawings) * DRAWING_COST)
     tree.spend(len(run.nodes.elements))
     head_of, tops, levels = _outermost_headings(run.nodes, tree)
     if not tops:
-        return (), 0
+        return (), 0, 0
     try:
         facts = _conserve(page, drawings, run, raw)
     except _Failed as failure:  # no character can be given to an owner
         log.warning("stated: a page's headings were not read: %s", failure.why)
-        return (), len(tops)
+        return (), len(tops), 0
     _, owned, doubt = _attribute(
         facts,
         lambda call: _owner_of_call(run, run.owners, call),
@@ -2204,4 +2207,4 @@ def _read_headings(
             out.append((levels[top], text))
         else:
             empty += 1
-    return tuple(out), len(spoiled) + empty
+    return tuple(out), len(spoiled), empty

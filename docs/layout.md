@@ -3878,7 +3878,9 @@ its own elements for the headings, the `Figure` elements for the figures), used 
   (`stated.tags`); it does not need the page to be stated at the tree level, so a page that
   falls back (a character two elements may both have painted) still gives the headings whose
   characters are their own. A heading with such a character is left out and counted
-  (`TaggedPdf.headings_left_out`);
+  (`TaggedPdf.headings_left_out`, a loss); one whose element holds no text is counted apart
+  (`TaggedPdf.headings_empty`, nothing to say). Both counts and the pages not read go with the
+  job's step facts (`TagFacts`) and the worker logs them once (`job_tags`);
 - a `Figure`'s `Alt`, matched to the figure by its `BBox` (or alone on the page), goes to
   `Element.source_alt` when `check_alt` finds no error and it is not Word's own
   "Description automatically generated". The figure step sends it to the model as context

@@ -176,5 +176,7 @@ def log_job(job_id: str, pages: int, facts: StepFacts) -> None:
         )
     for step, said in shadow.agreement(facts.shadow).items():
         log_event(logger, "job_shadow", job_id=job_id, step=step, **said)
+    if facts.tags:  # one line for the job, where reading its tags left something unsaid
+        log_event(logger, "job_tags", job_id=job_id, **facts.tags.model_dump())
     seconds: dict[str, Any] = {f"{fact.stage}_s": round(fact.seconds, 2) for fact in facts.stages}
     log_event(logger, "job_stages", job_id=job_id, pages=pages, **seconds)

@@ -1669,6 +1669,21 @@ class ShadowFact(BaseModel):
     share: float | None = None
 
 
+class TagFacts(BaseModel):
+    """What reading the file's structure tree left unsaid (`pipeline.tagged.read`). Content-free:
+    three counts. The conversion runs in a child whose own log is not kept, so the counts come
+    back with the facts and the worker logs them (`web.step_facts.log_job`)."""
+
+    pages_not_read: int = 0  # pages whose tags were not read (too much work, or an error)
+    headings_nothing_to_say: int = 0  # stated headings whose element holds no text: no loss
+    headings_could_not_give: int = 0  # stated headings with text the page could not give: a loss
+
+    def __bool__(self) -> bool:
+        return bool(
+            self.pages_not_read or self.headings_nothing_to_say or self.headings_could_not_give
+        )
+
+
 class StepFacts(BaseModel):
     """What a conversion measured of itself (`pipeline.step_facts`). Content-free."""
 
@@ -1679,6 +1694,7 @@ class StepFacts(BaseModel):
     # The page trace: where each page's time went. Kept in the run record of a measurement
     # (`eval speed`) only: the web worker stores `calls`, `stages` and `not_finished`.
     page_steps: list[PageStageFact] = Field(default_factory=list)
+    tags: TagFacts = Field(default_factory=TagFacts)
 
 
 class ConversionOutput(BaseModel):
