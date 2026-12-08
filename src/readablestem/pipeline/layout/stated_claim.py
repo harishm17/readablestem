@@ -368,43 +368,18 @@ def _claim_paths(
     }
 
 
-def _long_rules(
-    pieces: Sequence[tuple[float, float, float]],
-    low: float,
-    high: float,
-    along: tuple[float, float],
-) -> list[float]:
-    """The positions strictly between `low` and `high` where the rule pieces `(from, to, at)` that
-    lie there, together (a ruled cell's four sides are four short pieces), cover at least half of
-    the stretch `along`."""
-    at: dict[float, list[tuple[float, float]]] = {}
-    for a, b, x in pieces:
-        if low < x < high:
-            at.setdefault(round(x, 1), []).append((max(a, along[0]), min(b, along[1])))
-    long = []
-    for x, spans in at.items():
-        covered, end = 0.0, along[0]
-        for a, b in sorted(spans):
-            if b > max(a, end):
-                covered += b - max(a, end)
-                end = b
-        if covered >= 0.5 * (along[1] - along[0]):
-            long.append(x)
-    return sorted(long)
-
-
 def _rules(
     view: tables._PageView, box: BBox, figures: _Boxes, charge: Spend
 ) -> tuple[list[float], list[float]]:
     """The positions of the drawn rules inside the box that run most of its height (vertical) or
-    width (horizontal): where the page paints the grid's interior edges."""
+    width (horizontal): where the page paints the grid's interior edges. The detector's own reading
+    of the rules (`tables._rules`), less those on the box's edges and those a Figure holds."""
     x0, y0, x1, y1 = box
     charge(len(view.vsegs) + len(view.hsegs))
-    vertical = _long_rules(view.vsegs, x0, x1, (y0, y1))
-    horizontal = _long_rules(view.hsegs, y0, y1, (x0, x1))
+    horizontal, vertical = tables._rules(view, box, view.body_size)
     return (
-        [x for x in vertical if not figures.at(x, (y0 + y1) / 2)],
-        [y for y in horizontal if not figures.at((x0 + x1) / 2, y)],
+        [x for x in vertical if x0 < x < x1 and not figures.at(x, (y0 + y1) / 2)],
+        [y for y in horizontal if y0 < y < y1 and not figures.at((x0 + x1) / 2, y)],
     )
 
 
@@ -835,14 +810,7 @@ def _box(decision: stt.Decision) -> BBox:
     there."""
     assert decision.lattice is not None
     boxes = [c.box for c in decision.cells if c.box is not None]
-    if not boxes:
-        return decision.lattice.box
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
-    )
+    return stt._union(boxes) if boxes else decision.lattice.box
 
 
 def _top(decision: stt.Decision) -> float:
