@@ -1095,7 +1095,13 @@ class Worker:
         finally:
             self._current = None
             if attempt.tags is not None:  # one line for the attempt, stored, failed or stopped
-                log_event(logger, "job_tags", job_id=claim.job_id, **attempt.tags.model_dump())
+                log_event(
+                    logger,
+                    "job_tags",
+                    job_id=claim.job_id,
+                    attempt=claim.attempt,  # a retry is told from a duplicate
+                    **attempt.tags.model_dump(),
+                )
             # Whatever this attempt still holds is over with it (an abandoned conversion
             # thread settles late and its spend still counts). Only this attempt's: when its
             # lease ran out and the job was requeued, a new attempt may already hold its own.

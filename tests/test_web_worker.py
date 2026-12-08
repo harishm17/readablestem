@@ -105,7 +105,12 @@ def test_worker_converts_a_job_and_stores_everything(env, caplog):
     env.converter.tags = TagFacts(pages_not_read=1, headings_could_not_give=2)
     assert env.run_worker() == job_id
     assert tag_lines(caplog) == [
-        {"pages_not_read": 1, "headings_nothing_to_say": 0, "headings_could_not_give": 2}
+        {
+            "attempt": 1,
+            "pages_not_read": 1,
+            "headings_nothing_to_say": 0,
+            "headings_could_not_give": 2,
+        }
     ]
     job = env.job(job_id)
     assert job.status == "done"
