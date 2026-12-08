@@ -1,6 +1,6 @@
 """Check that every glyph of a document's text layer is accounted for by layout.
 
-    uv run python scripts/glyph_ownership.py run OUT_DIR [--extra DIR ...] [--jobs N]
+    uv run python scripts/glyph_ownership.py run OUT_DIR [--extra DIR ...] [--jobs N] [--pages N]
     uv run python scripts/glyph_ownership.py report OUT_DIR
 
 A glyph is one inked character of a page (`rows.number_glyphs`; docs/layout.md "Glyph
@@ -35,6 +35,8 @@ The differences that are by design, each read as said (`_said`):
   list marker          a list item holds the glyphs of its marker; `list_marker` says them (a
                        marker that is drawn, not typed, has none: only then are the marker's own
                        symbol characters, or a bullet character, said and not held);
+  hollow bullet        a list item's marker that is the letter "o" read as a hollow bullet
+                       (`layout.lists._HOLLOW_BULLET`): the item holds the letter, says "◦";
   caption              a figure and a table hold the glyphs of their caption (`caption`); the
                        text leaves them out;
   display equation     an equation holds the glyphs of its label (`equation_label`);
@@ -75,6 +77,7 @@ LISTED = 40  # unknown glyphs and gaps listed per file, at most
 INLINE_MARKERS = re.compile("⟦[^⟧]*⟧")  # `core.types.INLINE_MARKER`
 SLIDE_STEP = re.compile(r" \(step \d+ of \d+\)$")  # `pipeline.slides` (STEP_REASON)
 HYPHENS = "\u2010\u2011\u2012\u2013\u2014\u2212"
+HOLLOW_BULLET = "\u25e6"  # `layout.lists._HOLLOW_BULLET`: the letter "o" read as a bullet
 BULLETS = frozenset(
     "\u2022\u25e6\u25aa\u25ab\u2023\u2043\u2219\u25cf\u25cb\u25a0\u25a1\u25b8\u25ba"
 )
@@ -148,6 +151,7 @@ def _by_design(
     marker: str | None = None,
     text: str | None = None,
     marker_held: bool = False,
+    hollow: bool = False,
 ) -> tuple[str, str]:
     """The two sides of a comparison without what is by design (the module docstring):
     held and not said ("-" only: a hyphen at a line's end that a join takes out, a dash that is
@@ -155,7 +159,11 @@ def _by_design(
     own symbol characters, `marker`, only when no glyph of it is held (`marker_held`: a typed
     marker whose punctuation is lost is a gap), or a bullet character; the `^`, `_` and
     brackets `text` writes for raised and lowered text: no more of each than it writes, and
-    none that a glyph has)."""
+    none that a glyph has). Held and not said, too: the one letter "o" that is a list item's
+    marker read as a hollow bullet (`hollow`: Word's second-level bullet, set in Courier New,
+    `layout.lists._HOLLOW_BULLET`), the item says the bullet and holds the letter."""
+    if hollow and extra["o"] > 0:
+        extra = extra - Counter("o")
     held = "".join(sorted(extra.elements()))
     if set(held) <= {"-"}:
         held = ""
@@ -331,6 +339,9 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
     from readablestem.pipeline import layout
 
     data = Path(path).read_bytes()
+    if pages is not None:  # the first N pages of a shorter file are all of its pages
+        with pymupdf.open(stream=data, filetype="pdf") as probe:
+            pages = [n for n in pages if n < probe.page_count]
     try:
         result = layout.analyze(data, pages=pages, **(_switches() if switches else {}))
     except layout.LayoutError as exc:
@@ -444,6 +455,8 @@ def check(path: str, pages: list[int] | None = None, switches: bool = False) -> 
             element.list_marker,
             written,
             marker_held=bool(lead) and _spelled(_first_in_reading_order(glyphs)).startswith(lead),
+            hollow=element.list_marker == HOLLOW_BULLET
+            and _spelled(_first_in_reading_order(glyphs)).startswith("o"),
         )
         if held_not_said or said_not_held:
             gaps.append(
@@ -471,10 +484,11 @@ def run(args: argparse.Namespace) -> int:
     for extra in args.extra or []:
         pdfs += sorted(Path(extra).rglob("*.pdf"))
     names = {label(p): p for p in pdfs}
+    pages = list(range(args.pages)) if args.pages else None
     print(f"{len(names)} PDFs -> {out}", flush=True)
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         futures = {
-            pool.submit(check, str(p), None, args.switches): name for name, p in names.items()
+            pool.submit(check, str(p), pages, args.switches): name for name, p in names.items()
         }
         for done in as_completed(futures):
             name = futures[done]
@@ -578,6 +592,7 @@ def main() -> int:
     one.add_argument("--extra", action="append", help="another directory of PDFs")
     one.add_argument("--jobs", type=int, default=2)
     one.add_argument("--extra-only", action="store_true", help="only the --extra directories")
+    one.add_argument("--pages", type=int, help="only the first N pages of each PDF")
     one.add_argument("--switches", action="store_true", help="with the six layout switches on")
     one.set_defaults(run=run)
     rep = sub.add_parser("report")
