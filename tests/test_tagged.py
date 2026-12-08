@@ -653,7 +653,7 @@ def test_a_part_whose_pages_the_tree_does_not_cover_does_not_say_it_is_tagged():
     assert [f.alt for f in tagged.read(both, [0, 1]).figures] == ["Figure 4"]
 
 
-def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
+def test_two_elements_painting_at_the_same_point_keep_their_own_characters(monkeypatch, caplog):
     # Two overprinted lines of different elements: each character goes to the element whose
     # glyph it is. Where two glyphs are the same character at the same point the page cannot
     # say whose each is, and it does not say.
@@ -688,6 +688,36 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters():
     assert stated.read_page(_marked_page(fallen, kids)).level == stated.ORDER
     found = stated.tags(_marked_page(fallen, kids))
     assert (found.headings, found.left_out) == (((1, "Title"),), 1)
+
+    # Every other way a stated heading is not output is counted too: its characters spell
+    # nothing, and a page that could not be read (too much work, or an error) whose own
+    # sequences name headings. That page is unread, and the count is the one the job logs.
+    def blank(f):
+        return (
+            f"/H1 << /MCID 0 >> BDC BT /{f} 11 Tf 72 700 Td ( ) Tj ET EMC\n"
+            f"/P << /MCID 1 >> BDC BT /{f} 11 Tf 72 600 Td (AB) Tj ET EMC\n"
+        )
+
+    empty = stated.tags(_marked_page(blank, [("H1", 0, ""), ("P", 1, "")]))
+    assert (empty.headings, empty.left_out) == ((), 1)
+
+    def give_up(failure):
+        def run(*_a):
+            raise failure
+
+        return run
+
+    for failure in (stated._Failed(stated.LIMIT), RuntimeError("boom")):
+        with monkeypatch.context() as patched:
+            patched.setattr(stated, "_resolve", give_up(failure))
+            page = _marked_page(fallen, kids)
+            gave = stated.tags(page)
+            assert (gave.headings, gave.left_out, stated.unread(page)) == ((), 2, True)
+            with caplog.at_level("INFO", logger=tagged.log.name):
+                counted = tagged.read(page.parent.tobytes(), [0])
+            assert (counted.headings_left_out, counted.unread) == (2, [0])
+            assert "2 stated headings left out, 1 pages not read" in caplog.text
+            caplog.clear()
     # A space two elements set at one place goes to the element of the character before it,
     # so each keeps its own word boundaries.
     spaced = over("A B", "X Y")

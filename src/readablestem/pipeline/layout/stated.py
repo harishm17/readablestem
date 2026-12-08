@@ -1296,18 +1296,66 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         found = _figures_of(nodes, marks, tree, page)
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
-        with contextlib.suppress(Exception):
-            _tree_of(page).unread.add(page.number)
-        return Tags()
+        return _unread_tags(page, headings)
     except Exception as exc:
         log.warning("stated: a page's figures could not be read: %s", type(exc).__name__)
-        with contextlib.suppress(Exception):
-            _tree_of(page).unread.add(page.number)
-        return Tags()
+        return _unread_tags(page, headings)
     if not headings:
         return Tags(found)
     shown, left_out = _headings_of(page, tree, nodes)
     return Tags(found, shown, left_out)
+
+
+def _unread_tags(page: pymupdf.Page, headings: bool) -> Tags:
+    """What a page whose reading failed gives: no figures and no headings, the page marked
+    unread, and (for a caller that wants the headings) the count of those its own sequences
+    name (`_named_headings`), so the headings the failure took are left out and counted, not
+    lost. Never raises."""
+    left_out = 0
+    with contextlib.suppress(Exception):
+        tree = _tree_of(page)
+        tree.unread.add(page.number)
+        if headings:
+            left_out = _named_headings(page, tree)
+    return Tags(left_out=left_out)
+
+
+def _named_headings(page: pymupdf.Page, tree: _Tree) -> int:
+    """How many outermost headings the page's own marked sequences name, from the `ParentTree`'s
+    array under the page's key, without running the page. It is the count of what a page that
+    could not be read left out: at least that many, since a heading only a form's sequences name
+    is under another key. 0 where the `ParentTree` cannot be read within the work a page may take
+    (that page is then in `unread`, and its headings are not counted). Never raises."""
+    try:
+        pdf_page = mupdf.pdf_page_from_fz_page(page.this)
+        key = _struct_key(pdf_page.obj(), "StructParents")
+        tree.begin_page()  # the page's own budget was what ran out; this walk has a fresh one
+        value = tree.parent_values().get(key) if key >= 0 else None
+        if value is None or not mupdf.pdf_is_array(value):
+            return 0
+        length = min(int(mupdf.pdf_array_len(value)), MAX_ELEMENTS)
+        tree.spend(length)
+        numbers: set[int] = set()
+        direct: list[Any] = []  # a heading written into its parent has no number
+        for index in range(length):
+            element = mupdf.pdf_array_get(value, index)
+            top = None
+            for _ in range(MAX_DEPTH):  # the outermost heading it is or is under
+                if not mupdf.pdf_is_dict(element):
+                    break
+                if _HEADING.fullmatch(tree.standard_type(element)):
+                    top = element
+                element = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_P)
+            if top is None:
+                continue
+            number = int(mupdf.pdf_to_num(top))
+            if number:
+                numbers.add(number)
+            elif not any(_same(top, held) for held in direct):
+                direct.append(top)
+        return len(numbers) + len(direct)
+    except Exception:
+        return 0
 
 
 # ------------------------------------------------------------------- the two runs, aligned
@@ -2040,10 +2088,13 @@ def _read_headings(page: pymupdf.Page, tree: _Tree) -> tuple[tuple[tuple[int, st
     chains = run.nodes.chains()
     spelled = _spelled(page, facts.plain)
     out: list[tuple[int, str]] = []
+    empty = 0  # a heading whose own characters spell nothing: stated, and nothing to say
     for top in sorted(
         (t for t in tops if t not in spoiled), key=lambda n: [i for _, i in chains[n]]
     ):
         text = " ".join("".join(spelled[o] for o in own.get(top, ())).split())
         if text:
             out.append((levels[top], text))
-    return tuple(out), len(spoiled)
+        else:
+            empty += 1
+    return tuple(out), len(spoiled) + empty
