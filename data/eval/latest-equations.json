@@ -1,17 +1,219 @@
 {
   "schema_version": 1,
   "task": "equations",
-  "date": "2026-10-21",
-  "pipeline_version": "0.5.0",
+  "date": "2026-12-08",
+  "pipeline_version": "0.5.28",
+  "profile": {
+    "name": "development settings",
+    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "confirmed": false,
+    "differs": [
+      "DECISIONS_EQUATION_SHADOW",
+      "DECISIONS_FIGURE_VERIFY",
+      "EQUATION_GLYPH_CHECKS",
+      "EQUATION_GLYPH_RECONCILE",
+      "EQUATION_LINE_CONTEXT",
+      "FEATURE_IMAGE_PAGES",
+      "FEATURE_LATEX_SOURCE",
+      "FEATURE_LAYOUT_MODEL_ORDER",
+      "FEATURE_LONG_DESCRIPTIONS",
+      "FEATURE_NOTATION_MEMORY",
+      "FEATURE_TABLES",
+      "LAYOUT_DISPLAY_GROUPING",
+      "LAYOUT_FIGURE_ART",
+      "LAYOUT_INLINE_JOINS",
+      "LAYOUT_JOIN_PANELS",
+      "LAYOUT_MATCHING_UNDER",
+      "REGION_TREE"
+    ],
+    "counted_off": [
+      "OFFICE_INPUT_ENABLED"
+    ]
+  },
+  "flags": {
+    "ABSTAIN_CONFIDENCE": 0.4,
+    "ACCEPT_CONFIDENCE_BY_MODEL": {},
+    "ANTHROPIC_EFFORT_CHEAP": "low",
+    "ANTHROPIC_EFFORT_EQUATION": null,
+    "ANTHROPIC_EFFORT_FIGURE": null,
+    "ANTHROPIC_EFFORT_IMAGE_PAGES": null,
+    "ANTHROPIC_EFFORT_MAIN": "medium",
+    "ANTHROPIC_EFFORT_PAGE_AUDIT": null,
+    "ANTHROPIC_EFFORT_PAGE_MATH": null,
+    "ANTHROPIC_EFFORT_PAGE_ORDER": null,
+    "ANTHROPIC_EFFORT_PAGE_WITNESS": null,
+    "ANTHROPIC_NOTICE_IN_SYSTEM": true,
+    "ANTHROPIC_REFUSAL_FALLBACK": true,
+    "AUTO_ACCEPT_CONFIDENCE": 0.85,
+    "CLAUDE_CHECK_EFFORT": "low",
+    "CLAUDE_CHECK_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_CHECK_SCOPE": "accepted",
+    "CLAUDE_SECOND_CHECK": "off",
+    "CONTENT_RUNS": true,
+    "DECISIONS_EQUATION_FLAG_AT": 0.2,
+    "DECISIONS_EQUATION_SHADOW": true,
+    "DECISIONS_FIGURE_FLAG_BELOW": 0.5,
+    "DECISIONS_FIGURE_VERIFY": true,
+    "DECISIONS_MODEL": "gpt-6-luna",
+    "EQUATION_FILE_FACTS": false,
+    "EQUATION_GLYPH_CHECKS": false,
+    "EQUATION_GLYPH_RECONCILE": false,
+    "EQUATION_LINE_CONTEXT": false,
+    "FEATURE_IMAGE_PAGES": false,
+    "FEATURE_LAYOUT_MODEL_ORDER": false,
+    "FEATURE_LONG_DESCRIPTIONS": false,
+    "FEATURE_NOTATION_MEMORY": false,
+    "FEATURE_PAGE_MATH": false,
+    "FEATURE_PAGE_WITNESS": false,
+    "FEATURE_TABLES": false,
+    "FIGURE_LABELS_ALWAYS": false,
+    "FIGURE_MODEL_MAX_EDGE_PX": null,
+    "FONT_CODE_TABLES": true,
+    "IMAGE_PAGES_DPI": 200,
+    "IMAGE_PAGES_MODEL": null,
+    "IMAGE_PAGES_OMISSION_CHECK": true,
+    "IMAGE_PAGES_RECOVER_OMISSIONS": true,
+    "IMAGE_PAGES_SECOND_READER": "off",
+    "IMAGE_PAGES_SECOND_READING": false,
+    "IMAGE_PAGES_VECTOR_CHECKS": true,
+    "IMAGE_PAGES_VECTOR_CROPS": false,
+    "LAYOUT_DISPLAY_GROUPING": false,
+    "LAYOUT_FIGURE_ART": false,
+    "LAYOUT_INLINE_JOINS": false,
+    "LAYOUT_JOIN_PANELS": false,
+    "LAYOUT_MATCHING_UNDER": false,
+    "MATH_READER_CLAUDE_EFFORT": "medium",
+    "MATH_READER_CLAUDE_ENABLED": false,
+    "MATH_READER_CLAUDE_MODEL": "claude-sonnet-5-5",
+    "MATH_READER_LOCAL_ENABLED": false,
+    "MATH_READER_OPENAI_ENABLED": false,
+    "MATH_READER_OPENAI_MODEL": "gpt-6-luna",
+    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
+    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
+    "PAGE_CHECK_SIGNALS": false,
+    "PAGE_MATH_AGREEMENT_LIFT": true,
+    "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
+    "PAGE_MATH_MODEL": null,
+    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
+    "PAGE_ORDER_MODEL": null,
+    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
+    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
+    "REGION_TREE": "off",
+    "SCAN_LAYER_CHECK": false,
+    "TABLE_FILE_FACTS": false,
+    "models.anthropic_client.FALLBACK_BETA": "server-side-fallback-2026-07-01",
+    "models.anthropic_client.FALLBACK_MODELS": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5"
+    ],
+    "models.base.UNTRUSTED_NOTICE": "sha256:c8c6be044f2c",
+    "models.claude_verifier.ALT_LIMIT": 900,
+    "models.claude_verifier.CAPTION_LIMIT": 600,
+    "models.claude_verifier.LATEX_LIMIT": 1200,
+    "models.claude_verifier.MAX_OUTPUT_TOKENS": 256,
+    "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
+    "models.verifier.ALT_LIMIT": 1000,
+    "models.verifier.CAPTION_LIMIT": 1000,
+    "models.verifier.EQUATION_VERSION": "equation_match-18ab8c34",
+    "models.verifier.FIGURE_VERSION": "figure_alt-16a00e69",
+    "models.verifier.LATEX_LIMIT": 2000,
+    "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
+    "pipeline.equation_step.MAX_OUTPUT_TOKENS": 2048,
+    "pipeline.equation_step.MEANING_MISMATCH_FACTOR": 0.6,
+    "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
+    "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
+    "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
+    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 4096,
+    "pipeline.figure_step.MAX_LABEL_CHARS": 600,
+    "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
+    "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
+    "pipeline.heading_step.ACCEPT_AT": 0.85,
+    "pipeline.heading_step.MIN_LETTERS": 4,
+    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
+    "pipeline.image_page.CONFIDENCE_VALUE": {
+      "high": 0.95,
+      "low": 0.4,
+      "medium": 0.7
+    },
+    "pipeline.image_page.DEFAULT_EFFORT": "low",
+    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
+    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
+    "pipeline.image_page.LAYER_MIN_WORDS": 20,
+    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
+    "pipeline.image_page.MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.image_page.MAX_SIDE_PX": 2576,
+    "pipeline.image_page.RECOVERY_MARGIN": 15,
+    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
+    "pipeline.image_page_check.CROP_MARGIN_PX": 14,
+    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
+    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
+    "pipeline.image_page_check.MIN_CROP_HEIGHT_PX": 48,
+    "pipeline.layout.access.CROP_PAD": 2.0,
+    "pipeline.layout.access.LINE_BAND": 0.8,
+    "pipeline.layout.access.LINE_MARK": [
+      208,
+      16,
+      16
+    ],
+    "pipeline.layout.access.LINE_SIDE": 150.0,
+    "pipeline.notation_memory.BOLD_LETTER_CONFIDENCE": 0.95,
+    "pipeline.notation_memory.MAX_CONTEXT_CHARS": 700,
+    "pipeline.notation_memory.MAX_CONTEXT_ENTRIES": 24,
+    "pipeline.page_math.CONTEXT_CHARS": 7600,
+    "pipeline.page_math.DEFAULT_EFFORT": "medium",
+    "pipeline.page_math.MIN_PAGE_CHARS": 4,
+    "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
+    "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
+    "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
+    "pipeline.page_order.CONTEXT_CHARS": 30000,
+    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "pipeline.page_order.EQUATION_CHARS": 200,
+    "pipeline.page_order.FURNITURE_CHARS": 200,
+    "pipeline.page_order.FURNITURE_SHARE": 0.08,
+    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
+    "pipeline.page_witness.IMAGE_DPI": 200,
+    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
+    "pipeline.page_witness.MAX_WINDOWS": 3,
+    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
+    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
+    "pipeline.run.CONTEXT_CHARS": 600,
+    "pipeline.table_step.BASE_OUTPUT_TOKENS": 2048,
+    "pipeline.table_step.CONTEXT_CHARS": 8000,
+    "pipeline.table_step.MAX_OUTPUT_TOKENS": 16384,
+    "pipeline.table_step.MIN_OUTPUT_TOKENS": 4096,
+    "pipeline.table_step.NUMERIC_SHARE": 0.5,
+    "pipeline.table_step.OUTPUT_TOKENS_PER_SLOT": 40,
+    "pipeline.tables.CROP_DPI": 144,
+    "pipeline.tables.CROP_PAD": 4.0,
+    "pipeline.validate.ALT_MAX_CHARS": 300,
+    "pipeline.validate.ALT_WARN_CHARS": 150,
+    "pipeline.validate.MAX_LATEX_CHARS": 2000,
+    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
+    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
+    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
+    "pipeline.witness_reconcile.TIE_BELOW": 0.05
+  },
+  "provenance": {
+    "commit": "ee7dae4103b186a8de9dc4f18028f72c132bd52f",
+    "clean": true,
+    "pipeline_version": "0.5.28",
+    "render_version": 11,
+    "tools": {
+      "pandoc": "pandoc 3.7.0.2",
+      "latexml": "latexml (LaTeXML version 0.8.8)",
+      "pymupdf": "1.28.2",
+      "fonts": "fonts-liberation=1:2.1.5-3build1 fonts-noto-core=20201225-2build1"
+    }
+  },
   "prompt_versions": {
-    "equation": "equation-68ebbbf9"
+    "equation": "equation-66136423"
   },
   "models": {
     "main": "claude-opus-5-5",
     "cheap": "claude-haiku-5-5"
   },
   "models_used": [
-    "claude-haiku-5-5",
     "claude-opus-5-5"
   ],
   "client": "anthropic",
@@ -27,13 +229,13 @@
   "complete": true,
   "stopped_reason": null,
   "metrics": {
-    "exact_strict": 0.4,
-    "exact_lenient": 0.7666666666666667,
+    "exact_strict": 0.43333333333333335,
+    "exact_lenient": 0.8,
     "exact_lenient_ci95": [
-      0.5907167369328042,
-      0.8820761191944214
+      0.6269430343619583,
+      0.9049489287811706
     ],
-    "mean_teds": 0.8671047046106055,
+    "mean_teds": 0.8707083082142091,
     "proposal_rate": 1.0,
     "secondary_stream_v2": {
       "label": "stream v2 (secondary; the primary scorer is exact_lenient)",
@@ -47,44 +249,26 @@
     },
     "by_status": {
       "accepted": {
-        "n": 28,
-        "share": 0.9333333333333333,
-        "exact_lenient": 0.7857142857142857,
-        "mean_teds": 0.8792958569807509
-      },
-      "needs_review": {
-        "n": 2,
-        "share": 0.06666666666666667,
-        "exact_lenient": 0.5,
-        "mean_teds": 0.6964285714285714
+        "n": 30,
+        "share": 1.0,
+        "exact_lenient": 0.8,
+        "mean_teds": 0.8707083082142091
       }
     },
     "by_route": {
-      "cheap": {
-        "n": 12,
-        "share": 0.4,
-        "exact_lenient": 1.0,
-        "mean_teds": 0.9027777777777778
-      },
       "main": {
-        "n": 17,
-        "share": 0.5666666666666667,
-        "exact_lenient": 0.5882352941176471,
-        "mean_teds": 0.8635181061755783
-      },
-      "escalated": {
-        "n": 1,
-        "share": 0.03333333333333333,
-        "exact_lenient": 1.0,
-        "mean_teds": 0.5
+        "n": 30,
+        "share": 1.0,
+        "exact_lenient": 0.8,
+        "mean_teds": 0.8707083082142091
       }
     },
     "by_display": {
       "block": {
         "n": 17,
         "share": 0.5666666666666667,
-        "exact_lenient": 0.5882352941176471,
-        "mean_teds": 0.8635181061755783
+        "exact_lenient": 0.6470588235294118,
+        "mean_teds": 0.8698774066525259
       },
       "inline": {
         "n": 13,
@@ -98,93 +282,91 @@
         "threshold": 0.5,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.55,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.6,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.65,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.7,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.75,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.8,
         "kept": 30,
         "coverage": 1.0,
-        "accuracy": 0.7666666666666667,
-        "mean_teds": 0.8671047046106055
+        "accuracy": 0.8,
+        "mean_teds": 0.8707083082142091
       },
       {
         "threshold": 0.85,
-        "kept": 28,
-        "coverage": 0.9333333333333333,
-        "accuracy": 0.7857142857142857,
-        "mean_teds": 0.8792958569807509
+        "kept": 29,
+        "coverage": 0.9666666666666667,
+        "accuracy": 0.8275862068965517,
+        "mean_teds": 0.8699445552954873
       },
       {
         "threshold": 0.9,
-        "kept": 16,
-        "coverage": 0.5333333333333333,
-        "accuracy": 0.75,
-        "mean_teds": 0.868288734115347
+        "kept": 18,
+        "coverage": 0.6,
+        "accuracy": 0.7222222222222222,
+        "mean_teds": 0.8886143761242109
       },
       {
         "threshold": 0.95,
-        "kept": 6,
-        "coverage": 0.2,
-        "accuracy": 0.6666666666666666,
-        "mean_teds": 0.8510101010101011
+        "kept": 11,
+        "coverage": 0.36666666666666664,
+        "accuracy": 0.8181818181818182,
+        "mean_teds": 0.8732782369146005
       }
     ],
     "review_load": {
-      "required": 2,
+      "required": 0,
       "optional": 0,
-      "required_per_item": 0.0667,
+      "required_per_item": 0.0,
       "optional_per_item": 0.0,
       "sections": 3,
-      "required_per_section": 0.6667,
+      "required_per_section": 0.0,
       "optional_per_section": 0.0,
-      "required_by_reason": {
-        "below_accept": 2
-      },
+      "required_by_reason": {},
       "optional_by_reason": {},
       "flags": {
         "units": 30,
-        "required_units": 2,
-        "required_units_wrong": 1,
-        "wrong": 7,
-        "wrong_required": 1,
-        "flag_precision": 0.5,
-        "flag_recall": 0.14285714285714285
+        "required_units": 0,
+        "required_units_wrong": 0,
+        "wrong": 6,
+        "wrong_required": 0,
+        "flag_precision": null,
+        "flag_recall": 0.0
       },
       "scorer_gaps": [
         "openstax/physics/2-2-speed-and-velocity/eq-003",
@@ -195,11 +377,11 @@
       ],
       "flags_excluding_scorer_gaps": {
         "units": 25,
-        "required_units": 1,
+        "required_units": 0,
         "required_units_wrong": 0,
-        "wrong": 2,
+        "wrong": 1,
         "wrong_required": 0,
-        "flag_precision": 0.0,
+        "flag_precision": null,
         "flag_recall": 0.0
       },
       "wrong_not_required": [
@@ -216,10 +398,10 @@
           "scorer_gap": true
         },
         {
-          "id": "openstax/physics/2-2-speed-and-velocity/eq-007",
+          "id": "openstax/physics/2-2-speed-and-velocity/eq-010",
           "review": "none",
           "reasons": [],
-          "scorer_gap": false
+          "scorer_gap": true
         },
         {
           "id": "openstax/physics/2-3-position-vs-time-graphs/eq-004",
@@ -243,21 +425,17 @@
     },
     "second_check": {
       "mode": "shadow",
-      "versions": [
-        "check_equation-5e97a227"
-      ],
-      "ran": 28,
-      "outcomes": {
-        "ok": 28
-      },
+      "versions": [],
+      "ran": 0,
+      "outcomes": {},
       "final": {
-        "answered": 28,
-        "wrong": 6,
-        "auroc_vs_wrong": 0.4773,
-        "auroc_vs_wrong_excluding_scorer_gaps": 0.4773,
-        "would_flag": 1,
-        "would_flag_precision": 0.0,
-        "would_flag_recall": 0.0,
+        "answered": 0,
+        "wrong": 0,
+        "auroc_vs_wrong": null,
+        "auroc_vs_wrong_excluding_scorer_gaps": null,
+        "would_flag": 0,
+        "would_flag_precision": null,
+        "would_flag_recall": null,
         "would_flag_wrong_excluding_scorer_gaps": 0
       },
       "cheap_stage": {
@@ -266,103 +444,60 @@
         "would_flag": 0,
         "mean_p_meaning": null
       },
-      "p_meaning": {
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-001": 0.0,
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-002": 0.0,
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-003": 0.0,
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-004": 0.0,
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-005": 0.0,
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-006": 0.0,
-        "openstax/physics/2-1-relative-motion-distance-and-displacement/eq-007": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-000": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-001": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-002": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-003": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-004": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-005": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-006": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-007": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-008": 1.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-009": 0.0,
-        "openstax/physics/2-2-speed-and-velocity/eq-011": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-000": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-001": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-002": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-003": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-004": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-005": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-006": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-007": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-008": 0.0,
-        "openstax/physics/2-3-position-vs-time-graphs/eq-009": 0.0
-      },
-      "cost_usd": 0.0241913,
-      "per_equation_usd": 0.00080638,
-      "requests": 28
+      "p_meaning": {},
+      "cost_usd": 0,
+      "per_equation_usd": 0.0,
+      "requests": 0
     }
   },
   "cost": {
-    "total_usd": 0.09916049,
-    "pipeline_usd": 0.09916049,
-    "per_item_usd": 0.0033053496666666667,
+    "total_usd": 0.0969908,
+    "pipeline_usd": 0.0969908,
+    "per_item_usd": 0.0032330266666666667,
     "per_item_unit": "equation",
-    "model_calls": 31,
-    "verifier_usd": 0.0241913,
-    "verifier_per_item_usd": 0.0008063766666666667,
-    "verifier_requests": 28,
-    "budget_spent_usd": 0.08113089,
-    "budget_calls": 31,
+    "model_calls": 30,
+    "verifier_usd": 0,
+    "verifier_per_item_usd": 0.0,
+    "verifier_requests": 0,
+    "budget_spent_usd": 0.0969908,
+    "budget_calls": 30,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 1519.0,
-    "p95": 3737.8500000000004,
+    "p50": 1262.5,
+    "p95": 1849.45,
     "n": 30,
     "basis": "sum of model-call latencies per item (excludes rendering)"
   },
   "answers_file": {
     "by_step": {
-      "equation/claude-haiku-5-5": {
-        "calls": 13.0,
-        "input": 38121.0,
-        "cached": 33864.0,
-        "written": 2822.0,
-        "output": 539.0,
-        "usd": 0.001104,
-        "steady_usd": 0.00078
-      },
       "equation/claude-opus-5-5": {
-        "calls": 18.0,
-        "input": 54086.0,
-        "cached": 47974.0,
-        "written": 2822.0,
-        "output": 1850.0,
-        "usd": 0.073865,
-        "steady_usd": 0.060319
+        "calls": 30.0,
+        "input": 94019.0,
+        "cached": 86449.0,
+        "written": 2981.0,
+        "output": 2322.0,
+        "usd": 0.096991,
+        "steady_usd": 0.082682
       }
     },
-    "steady_cost_usd": 0.061099,
+    "steady_cost_usd": 0.082682,
     "answers_file_hits": 0,
-    "answers_file_misses": 31,
-    "live_cost_usd": 0.074969,
+    "answers_file_misses": 30,
+    "live_cost_usd": 0.096991,
     "replayed_cost_usd": 0.0,
-    "second_check": {
-      "by_step": {
-        "check/claude-sonnet-5-5": {
-          "calls": 28.0,
-          "input": 35663.0,
-          "cached": 29349.0,
-          "written": 1087.0,
-          "output": 515.0,
-          "usd": 0.024191,
-          "steady_usd": 0.021691
-        }
-      },
-      "steady_cost_usd": 0.021691,
-      "answers_file_hits": 24,
-      "answers_file_misses": 4,
-      "live_cost_usd": 0.006162,
-      "replayed_cost_usd": 0.01803
+    "answers_file_missed_because": {
+      "no answer recorded for this picture": 29,
+      "no answer recorded for this step": 1
     }
+  },
+  "recording": {
+    "run": "gold/runs/20261208T200259Z",
+    "sha": "ee7dae4103b186a8de9dc4f18028f72c132bd52f",
+    "files": [
+      "items.jsonl",
+      "report.json",
+      "run.json"
+    ]
   }
 }
