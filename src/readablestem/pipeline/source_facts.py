@@ -39,6 +39,7 @@ from xml.etree.ElementTree import Element as XmlElement
 import defusedxml.ElementTree as SafeET
 import pymupdf
 
+from readablestem.core import structure_bound, structure_move
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
@@ -49,7 +50,11 @@ from readablestem.core.types import (
     SourceFacts,
 )
 from readablestem.pipeline import font_codes, layout, page_type, text_pass
-from readablestem.pipeline.notices import CUT_OFF, REPAIRED
+from readablestem.pipeline.notices import (
+    CUT_OFF,
+    REPAIRED,
+    STRUCTURE_IGNORED,
+)
 
 log = logging.getLogger(__name__)
 
@@ -72,10 +77,6 @@ _PRIMES = frozenset("′″‴'")
 _MAX_MATHML_CHARS = 200_000
 # Bold faces as layout recognises them: font flags bit 4, or the font's name.
 _BOLD_FLAG = 16
-# Walking every object of a hostile file is bounded: past this many, alt text is
-# reported as unknown rather than counted.
-_MAX_OBJECTS = 250_000
-_ROLE = re.compile(r"/([A-Za-z0-9_.#-]{1,64})\s*/Figure\b")
 
 
 # --------------------------------------------------------------------------- equations
@@ -204,38 +205,6 @@ def _has_title(doc) -> bool:
     return layout._meaningful_title((doc.metadata or {}).get("title")) is not None
 
 
-def _figure_roles(doc) -> set[str]:
-    """Structure types that mean a figure: /Figure and any role mapped to it."""
-    roles = {"Figure"}
-    kind, value = _key(doc, doc.pdf_catalog(), "StructTreeRoot/RoleMap")
-    if kind == "dict":
-        roles.update(_ROLE.findall(value))
-    elif kind == "xref":
-        with contextlib.suppress(Exception):
-            xref = int(value.split()[0])
-            roles.update(_ROLE.findall(doc.xref_object(xref, compressed=True)))
-    return roles
-
-
-def _figures_with_alt(doc) -> int | None:
-    """Structure elements of a figure type with alt text, or None when the file has too
-    many objects to look at. Every object is looked at once (no tree walk, so a cycle in
-    a hostile structure tree cannot loop)."""
-    count = doc.xref_length()
-    if count > _MAX_OBJECTS:
-        return None
-    roles = _figure_roles(doc)
-    found = 0
-    for xref in range(1, count):
-        kind, value = _key(doc, xref, "S")
-        if kind != "name" or value.lstrip("/") not in roles:
-            continue
-        alt_kind, alt = _key(doc, xref, "Alt")
-        if alt_kind == "string" and alt.strip():
-            found += 1
-    return found
-
-
 def _pictures(page) -> int:
     """Raster images drawn on the page at a readable size (layout's decoration limit)."""
     least = layout.MIN_IMAGE_PT
@@ -291,7 +260,11 @@ def _bold_plain_letters(page, element: Element, letters: list[tuple[float, float
 
 
 def _from_pdf(
-    pdf_bytes: bytes, pages: list[int], equations: list[Element], facts: SourceFacts
+    pdf_bytes: bytes,
+    pages: list[int],
+    equations: list[Element],
+    facts: SourceFacts,
+    figures_with_alt: int | None,
 ) -> SourceFacts:
     try:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
@@ -326,9 +299,8 @@ def _from_pdf(
             except Exception as exc:  # one unreadable page leaves the others counted
                 log.warning("source facts: a page could not be read: %s", type(exc).__name__)
         update |= {"images": images, "links": links, "bold_maths_letters": bold}
-        if tagged:
-            with_alt = _figures_with_alt(doc)
-            update["images_with_alt"] = None if with_alt is None else min(with_alt, images)
+        if tagged and figures_with_alt is not None:
+            update["images_with_alt"] = min(figures_with_alt, images)
         return facts.model_copy(update=update)
     except Exception as exc:
         log.warning("source facts: the PDF could not be read: %s", type(exc).__name__)
@@ -343,9 +315,14 @@ def measure(
     pages: Iterable[int],
     elements: Iterable[Element],
     fixes: Iterable[Fix],
+    figures_with_alt: int | None = None,
 ) -> SourceFacts:
     """The facts for the analysed `pages` (0-based) of this PDF, given what layout found
     (`elements`) and the steps proposed (`fixes`, the first per element). Never raises.
+    `figures_with_alt` is the number of `Figure` elements with alt text on `pages`, as the
+    caller read them (`tagged.read`: the structure tree is read once for a job, there); without
+    it (None: the caller did not read them, or did not finish) a tagged file's `images_with_alt`
+    is not given, and the job page says the count was not checked.
 
     PyMuPDF is not thread-safe: this holds layout's lock (when it has one), like every
     other PyMuPDF call in the pipeline, and quiets MuPDF's messages, which can quote the
@@ -366,7 +343,7 @@ def measure(
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
-            return _from_pdf(pdf_bytes, sorted(set(pages)), equations, facts)
+            return _from_pdf(pdf_bytes, sorted(set(pages)), equations, facts, figures_with_alt)
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store can quote the PDF
 
@@ -386,12 +363,38 @@ def _repair_state(pdf_bytes: bytes) -> tuple[bool, int] | None:
             doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
             try:
                 pages = doc.page_count  # counting the pages is what repairs a lost page tree
-                return bool(doc.is_repaired), pages
+                # a moved file says what MuPDF found when it was moved (`structure_move`)
+                return structure_move.repaired(doc), pages
             finally:
                 doc.close()
         except Exception as exc:
             log.warning("repair check: the PDF could not be opened: %s", type(exc).__name__)
             return None
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store can quote the PDF
+
+
+def structure_notices(pdf_bytes: bytes) -> list[Notice]:
+    """`structure_ignored` (optional, one for the document) for a PDF whose structure tree was
+    dropped when it was uploaded, which an upload did before the tree was moved off the catalog
+    instead (`core.structure_move`): such a file carries `structure_bound.IGNORED_KEY`, and every
+    part cut from it keeps it. Holds layout's lock like `measure`. Never raises: a file it cannot
+    judge says nothing."""
+    lock = getattr(layout, "_LOCK", None)
+    with lock if lock is not None else contextlib.nullcontext():
+        pymupdf.TOOLS.mupdf_display_errors(False)
+        pymupdf.TOOLS.mupdf_display_warnings(False)
+        try:
+            doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+            try:
+                kind, value = doc.xref_get_key(doc.pdf_catalog(), structure_bound.IGNORED_KEY)
+                said = kind == "name" and value.lstrip("/") in structure_bound.REASONS
+                return [make(STRUCTURE_IGNORED)] if said else []
+            finally:
+                doc.close()
+        except Exception as exc:
+            log.warning("structure check: the PDF could not be read: %s", type(exc).__name__)
+            return []
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store can quote the PDF
 

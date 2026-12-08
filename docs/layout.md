@@ -1105,8 +1105,9 @@ With `EQUATION_FILE_FACTS` it also says how each glyph's character was recovered
   predicted headings to 7); and a bold term that runs into its definition on a line, one entry per
   line that starts with one after a sentence end (LaTeX description lists). A paragraph
   that only looks like one (an indented first line) and text outside such a section are
-  left alone. Not read: a glossary set as an unruled two-column table (the Word fixture
-  in the dev set), an entry split across a page break, and terms and definitions that
+  left alone. Not read: a glossary set as an unruled two-column table (this pass leaves it to
+  the table step, which claims it where the file states the table: the Word fixture in the
+  dev set), an entry split across a page break, and terms and definitions that
   share a line without a bold term.
   Outside such a section, three or more paragraph blocks in a row that open with a lead term
   are entries too when their terms are in alphabetical order (`_lead_entries`,
@@ -2142,6 +2143,49 @@ computed over typed and decoded alike (a drawn "(1.2)" beside a display is its n
 `Element.text` is never written: it decides the first model and so is part of the question key.
 `run.read_glyphs` reads a complete decode though the element has no text. The checks that read the span:
 docs/steps.md, "Glyph checks".
+
+### Labels for outlined maths (wave 14, step 2)
+
+OpenStax's printed PDFs draw formulas as outlines, so a decode of them has no text layer to be
+checked against. The books' web edition holds the same formulas as MathML; it is the label.
+`readablestem.eval.outline_labels` reads it and compares a decode with it; `scripts/outline_labels.py`
+runs it (`probe` on a set of outlined elements, `select`, `fetch` and `label` for the private set).
+No model is called anywhere in it.
+
+- **Extraction** (`extract_formulas`): the presentation tree only (the duplicated content tree in
+  `annotation-xml` is ignored); invisible operators and `mphantom` are dropped; a styled code
+  point becomes its base letter plus a style; an accent is a token; a root adds its radical sign.
+- **Alignment** (`align`): a PDF page is matched to the web sections by word 3-grams
+  (`locate_pages`), which bounds the formulas an element can be. Within those bounds, the
+  elements and the formulas are paired in order by dynamic programming over how alike their
+  characters are, one element to one formula or to up to six (a formula the PDF breaks across
+  lines, or a step the web joins). A pair needs a similarity of 0.5; an element with no pair is
+  unaligned. Only a page whose prose the sections cover (80 % of its 3-grams) counts against
+  the bar, since the other pages have no formula to pair.
+- **Comparison** (`compare`): the characters of the reading against those of the label as
+  multisets, with minus and hyphen as one, accents folded, characters typed in a box counted
+  apart, and style compared only for letters where the decode said one.
+- **Probe set** (the seven layout-dev-1 excerpts, 727 outlined elements): 612 are on pages the
+  sections cover, 605 of them aligned (1.1 % unaligned; the bar was 5 %). Every difference
+  between a label and a decode that the probe printed was classified by eye and the procedure
+  was frozen before the private set was made.
+- **"Drawn as outlines", before any decode** (`drawn_as_outlines`): the page's text-layer words
+  are matched to the section prose, the page words at a formula's place are its gap, and the
+  formula is typed when 70 % of its letters and digits are in the gap. On the probe set it
+  holds 607 of the 612 formulas paired with an outlined element as outlined (99.2 %).
+  Its precision cannot be measured there: a formula the PDF leaves out looks the same as one
+  it types.
+- **Private set** (`select`, `fetch`, `label`): two chapters each of `introductory-statistics-2e`,
+  `university-physics-volume-2` and `principles-data-science`, one each of `calculus-volume-2`
+  and `college-physics-2e`, ranked by SHA-256 of `wave14-labels|1404|<book>|<chapter>`; a
+  chapter is skipped when it is a development set's, an earlier set used it, it may be sealed, or
+  more than 20 % of its word 8-grams are in such text (counts only are printed). 40 formulas per
+  book with at least two drawn characters, by SHA-256 of `...|<section>|<formula index>`.
+  `introductory-statistics-2e` has 33 (one chapter passed the rule), so the set has 193.
+- **Committed**: the code and `data/outline-labels/registry.json` (chosen chapter numbers,
+  archive and book versions, the PDF's URL, ETag, Last-Modified, size and SHA-256, counts, the
+  label file's SHA-256). The books are CC BY-NC-SA 4.0: the PDFs, web text and labels stay under
+  `~/.cache/readablestem/wave14-labels/`, outside the repository (`refuse_repo`).
 
 **Edge marks of an outlined formula** (`outlines.edge_marks`, called from `elements._page_elements`).
 MathJax draws the comma or full stop that follows a formula, the bracket that goes on into the words
@@ -3828,14 +3872,25 @@ output is:"), so joining them would have made one block of two. The two stay two
 ### Tagged PDFs (T2-18, `pipeline/tagged.py`)
 
 A PDF exported from Word or PowerPoint with tags carries a structure tree. Read once after
-layout (`read`, MuPDF's structured text for the headings, the structure elements for the
-figures), used as proposals (`apply`):
+layout (`read`; both come from the one reader of the structure tree, `pipeline/layout/stated.py`,
+which reads it from the key the upload moved it to, `core/structure_move.py`: the standard types of
+its own elements for the headings, the `Figure` elements for the figures), used as proposals
+(`apply`):
 
 - a tagged `H1` to `H6` over a line whose text is the same (letters and digits, case
   aside) makes it a heading even in body-size regular type (a paragraph becomes a
   heading), with the reason `tagged heading h2`; the tag's level is the raw level
   (`heading_levels`) and the evidence is strong (confidence 0.90, no weak-evidence note).
-  A tag over text that layout split or joined differently changes nothing;
+  A tag over text that layout split or joined differently changes nothing. A heading's text is
+  the characters its own marked sequences own, read with the page's figures in one read
+  (`stated.tags`); it does not need the page to be stated at the tree level, so a page that
+  falls back (a character two elements may both have painted) still gives the headings whose
+  characters are their own. A heading with such a character is left out and counted
+  (`TaggedPdf.headings_left_out`, a loss); one whose element holds no text is counted apart
+  (`TaggedPdf.headings_empty`, nothing to say). Both counts and the pages not read (`TagFacts`)
+  are told to the worker as soon as the tags are read (`convert_pdf(tag_observer=)`, a message of
+  the conversion child), and the worker logs them once for the attempt (`job_tags`), whether it
+  ends stored, failed or stopped;
 - a `Figure`'s `Alt`, matched to the figure by its `BBox` (or alone on the page), goes to
   `Element.source_alt` when `check_alt` finds no error and it is not Word's own
   "Description automatically generated". The figure step sends it to the model as context
@@ -3843,6 +3898,24 @@ figures), used as proposals (`apply`):
   description (failed, abstained, or a description that fails an error check) the tag's
   text is the proposal, NEEDS_REVIEW and required, with the warning `figure.source_alt` /
   `source_alt_unchecked`. It is never written into the output unchecked.
+
+**Tables the file states** (`layout/stated_tables.py`, `layout/stated_claim.py`, on by default,
+`layout/tables.STATED_TABLES`). Where the page's tree has `Table` elements, `_claim_tables` asks
+them first (no stated table on the page, or a file without `MarkInfo/Marked`, and the page goes the
+detector's way as before). A stated table is checked against the page: every cell has a row (a
+child of a row that is no cell, such as the `Span` some producers use for a row's shading and
+rules, is left out of the grid where it owns no character and no `Figure`, and the table is
+refused where it owns one), no character of the cells' boxes belongs to another element, every
+row has the table's columns, the cells' characters fall in distinct column and row bands, no cell
+is prose (250 characters) or a fifth of the page tall, none holds a list or table. A table that passes gets a lattice from the
+painted bands, grown along its own rules and fills to the painted extent (never past a foreign
+character or another table, and stopped at its own border rule), interior edges snapped to drawn
+rules (a ruled cell's four sides count), empty spacer rows dropped, the words by `tables.fill`,
+and the header rows the file states (`THead`, or a row of `TH`; else the detector's evidence for
+the same table). A table that fails goes to the detector alone on its own region
+(`stated grid refused: scoped detector`); the page's detector boxes that overlap an accepted
+table are dropped, the rest search what is left of the page. A stated `ColSpan` or `RowSpan` is
+refused, a layout table is left to today's path, and one page work budget (shared with the tree reader) bounds all of it.
 
 Lists and table header cells are not read from the tags (WS14.11, measured 2026-11-18): the
 only tagged files in the measured sets are generated test files (21 of 332 PDFs; no real
@@ -5254,13 +5327,13 @@ The switch, its prompt and `eval order --levels` were removed; levels stay the r
 
 | Code | When |
 |---|---|
-| `unreadable` | empty input, not a PDF (MuPDF would otherwise open a PNG as a one-page document), damaged content, or a page that crashes or hangs MuPDF in the probe child process |
+| `unreadable` | empty input, not a PDF (MuPDF would otherwise open a PNG as a one-page document), damaged content, or a page that crashes MuPDF in the probe child process |
 | `encrypted` | the PDF needs a user password (owner-only restrictions are fine) |
 | `no_pages` | the file has no pages, or `pages=[]` |
 | `page_out_of_range` | a requested page index is negative or past the end |
 | `too_many_pages` | more pages requested (or in the file, with `pages=None`) than `max_pages` |
 | `content_too_large` | the object streams, a selected page or the selected pages together inflate past the content budget (`core.content_budget`; docs/security.md, "Content budget"), checked before any page is read |
-| `too_complex` | a page needs more time or memory to read than a conversion has |
+| `too_complex` | a page needs more time or memory to read than a conversion has (a probe child that hangs, or is killed from outside for want of memory, included) |
 | `image_too_large` | decoding the pictures took longer than a job may spend (`core.images.DECODE_BUDGET_S`) |
 
 `crop` raises `ValueError` for bad arguments (`dpi <= 0`, `pad < 0`, `max_side_px < 16`) and
@@ -5280,8 +5353,9 @@ its address space capped at `PROBE_MEMORY_BYTES` (768 MB, plus twice the PDF's s
 MuPDF accepts page boxes far past the PDF maximum, and an 18000 pt page at 72 dpi was a
 1 GB pixmap. The display list, where the crash is, is built whatever the zoom; a render
 that runs out of memory under the cap is a Python error there and ignored like the
-others. A child that dies (any non-zero exit) or runs longer than
-`PROBE_TIMEOUT_S` (60 s) fails that probe: `LayoutError("unreadable")` or `("too_complex")`, which
+others. A child that crashes (any non-zero exit but a kill from outside) fails that probe
+as `LayoutError("unreadable")`; one that runs longer than `PROBE_TIMEOUT_S` (60 s), or is killed
+by a SIGKILL this process did not send (the kernel's memory killer), as `("too_complex")`. Either
 fails the file only when no page can be drawn (next paragraph); Python exceptions in
 the child are ignored, because only crashes and hangs matter there. `analyze` probes the
 selected pages; `crop` probes a page `analyze` did not cover. Which pages passed is kept
@@ -5353,10 +5427,15 @@ segmentation fault in MuPDF 1.28.2; the probe passes the page, and the plain tex
 the drawing are fine. The fault needs four of the flags together (`TEXT_COLLECT_VECTORS`,
 `TEXT_COLLECT_STRUCTURE`, `TEXT_TABLE_HUNT`, `TEXT_LAZY_VECTORS`; those four alone die, any
 three do not) and the document's structure tree: the PDF is tagged, the page is read once
-the catalog's StructTreeRoot or the page's own StructParents is taken away, and a copy of
-the page alone in a new document (`Document.insert_pdf`, which carries the page's content,
-its boxes, Rotate and UserUnit, inherited ones too, and leaves the tree behind) is read
-without harm, turned or not.
+the catalog's StructTreeRoot or the page's own StructParents is taken away. Since 2026-12-07
+no page is run with a tree for MuPDF to find (`core/structure_move.py`: the tree is moved to a
+private catalog key at upload, and at the start of a conversion for a file stored before), so the
+page is read on moved bytes and the fault does not happen: measured on the page's original file
+(the one crash known) and on every page of the tagged census (60 files, the first 15 pages), the
+hunt child ends normally on moved bytes, and the page that died where it was is read. The guard
+that was built for the fault, a second child that reads a one-page copy of the page that died,
+is removed with its cause; the first child stays (see below), because the detector's own reading
+is MuPDF's and has faulted before.
 
 So after the probe, `analyze` has a second child make that reading on every selected page
 the probe passed, one page after another, and write each page's number once the page is
@@ -5368,11 +5447,8 @@ follows (`_hunt_pages`):
 
 - It gets through its pages: each is `"page"`, the detector reads it where it is.
 - MuPDF ends it (a segmentation fault, an abort, a bus error, an illegal instruction or an
-  arithmetic fault: `_HUNT_FAULTS`): the first page it did not write is the one. That page
-  is tried again in a child of its own as a copy, and the rest go to a new child. If the
-  copy is read the page is `"copy"`: the detector reads a one-page copy, and everything
-  else, the page's lines, the arbitration, the grid and the fill, reads the page itself. If
-  MuPDF faults on the copy too the page is `"none"`: the detector is not run on it.
+  arithmetic fault: `_HUNT_FAULTS`): the first page it did not write is the one, it is
+  `"none"` (the detector is not run on it) and the rest go to a new child.
 - The time runs out. All the children of a call together have `HUNT_TIMEOUT_S` (30 s) and
   `PROBE_PER_PAGE_S` (2 s) for each page after the first; the pages not tried by then are
   `"none"` for this call. Evals and replays (`table_search_limited` False) have no such
@@ -5380,11 +5456,8 @@ follows (`_hunt_pages`):
 - It ends in any other way (an exit code of its own, a kill from outside, a fault before
   it has written that the document is open): that says nothing of a page. An error is
   logged and the pages it did not get to are read as they were before there was a child.
-  One page is not: a page that faulted where it is, whose copy's child then failed by
-  itself or ran out of time, is `"none"` for this call, since it is known not to be
-  readable where it is.
 
-`"page"`, `"copy"` and a `"none"` that MuPDF's faults gave are remembered for the document
+`"page"` and a `"none"` that MuPDF's faults gave are remembered for the document
 (`_HUNTED`, by the hash of its bytes and then by page, the last `PROBED_MEMORY` documents),
 so a second `analyze` starts no child for those pages. An answer the clock gave is not
 remembered, and neither are the pages a failed child left: the next `analyze` of the
@@ -5395,29 +5468,17 @@ page the detector's time budget refused is said: `tables._detected` counts the s
 was not made (`DetectorBudget.refused`), so the page is in `Layout.tables_not_searched`, the
 conversion writes the "not finished" fact `table_search` for it and the page carries the
 notice `tables_not_searched`; tables are still proposed from the page's own lines and
-rules. A page whose copy cannot be made in this process (`insert_pdf` raises) is said the
-same way. The count is made before the detector's own two ways out (a page over
+rules. The count is made before the detector's own two ways out (a page over
 `MAX_DETECTOR_ITEMS`, the add-on not installed), so a page the clock left that the
 detector would not have read anyway is listed too: said once too often, never too seldom.
 A page the table step never takes to the detector (one kept as its image, one
-`may_hold_table` passes over) is not listed, whatever its answer.
-For a page whose copy faults too the fact's reason (`time_limit`) and the notice's
-words (the time ran out) name the wrong cause; no such page has been seen, and a teacher
-is told to compare the page either way. The children have the probe's memory cap and
-environment. There is no limit on their number but the time: a tagged file every page of
-which faults is read as copies, two children a page (page 22 twelve times in one file: 24
-children, 6.4 s in them, 12 tables found). The log
+`may_hold_table` passes over) is not listed, whatever its answer. The children have the
+probe's memory cap and environment. There is no limit on their number but the time. The log
 names the page and what is read, nothing of the page.
 
-How often (2026-11-25, every page read where it is and as a one-page copy turned a quarter
-either way): on the 367 other public papers of the collection (11,079 pages read; one page
-left out for its 2.1 million items), the 60 development files (954 pages) and the 25 files
-of the corpus (1,202 pages) no page dies. The fault needs a structure tree, so the number
-that matters is smaller: 18 of those papers are tagged (452 pages), none of the development
-files, and 22 of the corpus files (1,137 pages). One dying page in 1,616 tagged pages of 41
-tagged files, then, and it is the one that was found by its crash. Course files exported
-from Word and PowerPoint are tagged far more often than papers; the log line above is how
-production counts the next ones.
+How often (2026-11-25, every page read where it is): on the 367 other public papers of the
+collection (11,079 pages read; one page left out for its 2.1 million items), the 60 development
+files (954 pages) and the 25 files of the corpus (1,202 pages) no page dies.
 
 What it costs, on the same files with the child's own steps (the items counted, then the
 reading): 391 s for the 11,080 pages of the papers, 42 s for the 954 pages of the
@@ -5430,15 +5491,6 @@ child also reads pages the detector will not (a page kept as its image, a page t
 step's own test passes over): that costs time out of the same limit and nothing else. The
 detector makes the same reading again in this process, so a page that is slow here was as
 slow before, once.
-
-What it changes: nothing for a document none of whose pages faults there, as long as the
-children end in time (the child's reading is thrown away; the detector reads the page as
-before). A copy is read nearly as its page, not exactly. On the paper's other 26 pages one
-has proposals, and its outer boxes are the same to the point while its cell boxes differ by
-up to 0.02 pt. On the first 12 pages of ten other tagged papers (111 pages) 8 pages have
-proposals and on 6 of them page and copy differ: outer boxes by up to 3 pt, and on one page
-the page has a proposal the copy has not. The layout (`analyze`, every element) was the same
-on all 137 pages. On untagged files no difference was found.
 
 What it does not cover: a page turned on its side is read by the detector through a turned
 one-page copy (`tables._find_turned`), which has no structure tree and is not tried by the

@@ -68,7 +68,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from pydantic import BaseModel, SecretStr
 
 from readablestem.config import ConfigError, Settings
-from readablestem.core import triage
+from readablestem.core import structure_move, triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.childenv import child_env
 from readablestem.core.types import (
@@ -82,9 +82,11 @@ from readablestem.core.types import (
     ProgressEvent,
     Step,
     StepFacts,
+    TagFacts,
 )
 from readablestem.web import conversion_child as protocol
 from readablestem.web.logsafe import log_event
+from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 
 if TYPE_CHECKING:
     from readablestem.models.base import VisionClient
@@ -358,12 +360,14 @@ class _Conversion:
         stage_progress: StageProgressFn | None,
         step_cache: StepCache | None,
         call_observer: Callable[[ModelCall], None] | None,
+        tag_observer: Callable[[TagFacts], None] | None,
         cancelled: Callable[[], bool] | None,
         limit_s: float | None,
         fault: str | None,
         fault_at: str,
     ) -> None:
         self.pdf = pdf_bytes
+        self.moved = isinstance(pdf_bytes, structure_move.Moved)  # the server vouches for it
         self.settings = settings
         self.client = client
         self.pages = pages
@@ -375,6 +379,7 @@ class _Conversion:
         self.stage_progress = stage_progress
         self.step_cache = step_cache
         self.call_observer = call_observer
+        self.tag_observer = tag_observer
         self.cancelled = cancelled
         self.limit_s = limit_s
         self.fault = fault
@@ -403,7 +408,10 @@ class _Conversion:
     def start(self) -> None:
         from readablestem.models.verifier import verifier_of
 
-        memory = self.settings.conversion_memory_mb * 1024 * 1024 + 2 * len(self.pdf)
+        # bytes that are not vouched for are moved by the child (`core.structure_move`): it has
+        # the room the upload's move child has for them (`pdf_probe.move_limit`)
+        per_byte = 2 if self.moved else MOVE_MEMORY_PER_BYTE
+        memory = self.settings.conversion_memory_mb * 1024 * 1024 + per_byte * len(self.pdf)
         cpu = 0 if self.limit_s is None else max(1, math.ceil(self.limit_s * CPU_FACTOR))
         mine, theirs = socket.socketpair()
         try:
@@ -436,9 +444,11 @@ class _Conversion:
             "stage_progress": self.stage_progress is not None,
             "step_cache": self.step_cache is not None,
             "call_observer": self.call_observer is not None,
+            "tag_observer": self.tag_observer is not None,
             "verifier": verifier_of(self.client) is not None,
             "fault": self.fault,
             "fault_at": self.fault_at,
+            "moved": self.moved,
         }
         threading.Thread(
             target=self._send_init, args=(init,), name="conversion-init", daemon=True
@@ -670,6 +680,9 @@ class _Conversion:
             if not isinstance(code, str) or not (element is None or isinstance(element, str)):
                 raise _Protocol("reported")
             return lambda: self._reported(kind, code[:MAX_REPORTED_CHARS], element)
+        if op == "tags":
+            unsaid = _valid(TagFacts, header["facts"])
+            return lambda: self._tagged(unsaid)
         if op == "done":
             output = self._done(header, blobs)
             return lambda: output
@@ -747,6 +760,11 @@ class _Conversion:
         if self.call_observer is not None:
             with suppress(Exception):
                 self.call_observer(call)
+
+    def _tagged(self, facts: TagFacts) -> None:
+        if self.tag_observer is not None:
+            with suppress(Exception):
+                self.tag_observer(facts)
 
     def _request(self, header: dict[str, Any], images: list[bytes]):
         from readablestem.models.base import VisionRequest
@@ -901,6 +919,7 @@ def convert_isolated(
     stage_progress: StageProgressFn | None = None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     limit_s: float | None = None,
     fault: str | None = None,
@@ -932,6 +951,7 @@ def convert_isolated(
             stage_progress=stage_progress,
             step_cache=step_cache,
             call_observer=call_observer,
+            tag_observer=tag_observer,
             cancelled=cancelled,
             limit_s=limit_s,
             fault=fault,

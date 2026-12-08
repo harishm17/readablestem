@@ -22,6 +22,7 @@ from sqlalchemy import select
 from fixtures.web.support import ALICE, WebEnv, make_settings
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
+from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import conversion_child as protocol
@@ -39,6 +40,7 @@ from readablestem.web.isolated_convert import (
 )
 from readablestem.web.views import job_error_message
 from readablestem.web.worker import Worker, default_converter, error_code_for
+from tagged_support import empty_heading_pdf
 
 LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
 
@@ -140,6 +142,7 @@ def conversion(**overrides) -> _Conversion:
         stage_progress=None,
         step_cache=None,
         call_observer=None,
+        tag_observer=None,
         cancelled=None,
         limit_s=None,
         fault=None,
@@ -183,6 +186,7 @@ def test_a_pair_the_child_met_that_the_list_does_not_hold_is_logged_by_the_paren
             sent.append(header)
 
     init = dict(progress=False, stage_progress=False, step_cache=False, call_observer=False)
+    init |= dict(tag_observer=False)
     init |= dict(pdf=b"", verifier=None, pages=None, concurrency=1, notice=None)
     init |= dict(source_note=None, options=None)
 
@@ -229,6 +233,24 @@ def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_s
     assert own_budget.spent_usd > 0
     assert kid_budget.spent_usd == pytest.approx(own_budget.spent_usd)
     assert kid_budget.calls == own_budget.calls
+
+    # What reading the file's tags left unsaid is told as soon as it is known: the child's own log
+    # is not kept. A heading that holds no text is counted as nothing to say, not as a loss.
+    tagged_file = empty_heading_pdf()
+    told, own_told = [], []
+    convert_isolated(
+        tagged_file,
+        settings=settings,
+        client=offline_client(settings)[0],
+        tag_observer=told.append,
+    )
+    convert_pdf(
+        tagged_file,
+        settings=settings,
+        client=offline_client(settings)[0],
+        tag_observer=own_told.append,
+    )
+    assert told == own_told == [TagFacts(headings_nothing_to_say=1)]
 
 
 # --------------------------------------------------------------------------- a bad child

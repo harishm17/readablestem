@@ -568,6 +568,12 @@ def _figure_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
     if facts.images_with_alt is not None:
         have = "has" if facts.images_with_alt == 1 else "have"
         pdf = f"{facts.images_with_alt} of {plural(facts.images, 'picture')} {have} alt text."
+    elif facts.images and facts.tagged:
+        # the file is tagged and its tags were not all read: nothing is known of its pictures
+        pdf = (
+            f"Perhaps: your PDF is tagged and has {plural(facts.images, 'picture')}, so some "
+            "may have alt text (we did not check)."
+        )
     elif facts.images:
         pdf = (
             f"No: {plural(facts.images, 'picture')}, none with a description. A screen "

@@ -5,7 +5,7 @@ It runs once per conversion, right after layout (`run._convert`, after
 keep, and adds to the elements without changing their text or anything a model sees:
 
 - `Element.links`, "uri" and "internal": the PDF's own link annotations
-  (`Page.get_links`). Web and email links (http, https, mailto) are kept as they are;
+  (`page_links.links_of`). Web and email links (http, https, mailto) are kept as they are;
   a link to a place in this document points at the element there (`target_id`); any
   other link (ftp, a file, a program to launch) is dropped and its text stays, with the
   notice `link_scheme_dropped`. URLs are never fetched.
@@ -95,7 +95,7 @@ from readablestem.core.types import (
     Run,
     is_safe_href,
 )
-from readablestem.pipeline import contrast, language, layout, page_type
+from readablestem.pipeline import contrast, language, layout, page_links, page_type
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.baseline_rules import STRIKE_X_SLACK, Ink, classify
 from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
@@ -241,7 +241,7 @@ def _catalog_lang(doc: pymupdf.Document) -> str | None:
 def _pdf_links(
     doc: pymupdf.Document, number: int, annotations: list[dict], pages: set[int]
 ) -> list[PdfLink]:
-    """The page's link annotations (`Page.get_links`) as the pass uses them; links to a
+    """The page's link annotations (`page_links.links_of`) as the pass uses them; links to a
     page that was not analysed, and named actions ("next page"), are left out."""
     out: list[PdfLink] = []
     for raw in annotations:
@@ -406,7 +406,7 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int], *, figure_art: bool = False
                     found.attachments += names[
                         : max(0, MAX_ATTACHMENT_NAMES - len(found.attachments))
                     ]
-                    annotations = doc[number].get_links()
+                    annotations = page_links.links_of(doc[number])
                     found.annotations += len(annotations)
                     links = _pdf_links(doc, number, annotations, in_doc)
                     if links:
@@ -429,7 +429,7 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int], *, figure_art: bool = False
 def link_count(doc: pymupdf.Document, pages: Iterable[int]) -> int:
     """Link annotations (of any kind) on these 0-based pages of an open PyMuPDF document:
     `SourceFacts.links`. The caller holds layout's lock."""
-    return sum(len(doc[n].get_links()) for n in set(pages) if 0 <= n < doc.page_count)
+    return sum(len(page_links.links_of(doc[n])) for n in set(pages) if 0 <= n < doc.page_count)
 
 
 # ============================================================================ alignment

@@ -15,6 +15,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
+from fixtures.web.support import make_pdf
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
@@ -38,6 +39,8 @@ from readablestem.pipeline.table_step import (
     rebuild,
 )
 from test_steps_support import make_settings
+
+PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
 PNG = b"\x89PNG table crop"
 SETTINGS = make_settings()
@@ -562,7 +565,7 @@ def test_a_conversion_with_tables_on_writes_the_rebuilt_table(monkeypatch):
     client.budget = budget
     settings = make_settings(feature_tables=True)
     with options.using(ConversionOptions()):  # convert_pdf puts the settings' flags in force
-        result = run_module.convert_pdf(b"%PDF-", settings=settings, client=client).result
+        result = run_module.convert_pdf(PDF, settings=settings, client=client).result
     fix = result.fix_for("p1-e1")
     assert fix is not None and (fix.status, fix.review) == (Status.ACCEPTED, "none")
     assert result.prompt_versions["table"] == PROMPT_VERSION

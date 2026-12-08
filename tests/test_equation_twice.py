@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import pytest
 
+from fixtures.web.support import make_pdf
 from readablestem.core import triage
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind, ModelCall, Status
 from readablestem.pipeline import equation_twice
 from readablestem.pipeline.assemble import render_html
+
+PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
 MATH = '<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline">'
 
@@ -167,7 +170,7 @@ def test_the_run_writes_a_repeated_formula_once_with_its_whole_picture_and_what_
     monkeypatch.setattr(figure_step, "describe", lambda *a, **k: None)
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     out = run.convert_pdf(
-        b"%PDF-",
+        PDF,
         settings=Settings(_env_file=None),  # type: ignore[call-arg]
         client=FakeVisionClient(budget=budget),
     )

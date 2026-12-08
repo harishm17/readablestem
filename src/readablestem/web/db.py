@@ -39,6 +39,7 @@ from sqlalchemy import (
     create_engine,
     event,
     false,
+    select,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import (
@@ -50,6 +51,8 @@ from sqlalchemy.orm import (
     sessionmaker,
     undefer,
 )
+
+from readablestem.core import structure_move
 
 
 def utcnow() -> datetime:
@@ -306,11 +309,27 @@ class Blob(Base):
     element_id: Mapped[str | None] = mapped_column(String(64))
     media_type: Mapped[str] = mapped_column(String(64))
     content: Mapped[bytes] = mapped_column(LargeBinary)
+    # An upload's SHA-256 (hex) where the server wrote it from the bytes `core.structure_move.move`
+    # made (`intake.store_job`): the one thing a child is told to skip the move on (`upload_of`).
+    # None for every other blob, and for uploads stored before it existed: those are moved again.
+    moved_sha256: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     job: Mapped[Job] = relationship(back_populates="blobs")
 
     __table_args__ = (UniqueConstraint("job_id", "kind", "element_id", name="uq_blob_slot"),)
+
+
+def upload_of(session: Session, job_id: str) -> bytes | None:
+    """The job's stored upload, or None. Where the server recorded the digest of the bytes
+    `structure_move.move` wrote and the stored bytes have it, they come as `structure_move.Moved`:
+    a child is told so and does not move them again. Any other bytes come as they are."""
+    row = session.execute(
+        select(Blob.content, Blob.moved_sha256).where(Blob.job_id == job_id, Blob.kind == "upload")
+    ).first()
+    if row is None:
+        return None
+    return structure_move.vouch(bytes(row.content), row.moved_sha256)
 
 
 class StepRecord(Base):

@@ -24,6 +24,7 @@ from readablestem.pipeline import (
     named_links,
     outline,
     page_labels,
+    page_links,
     page_type,
     say_once,
     slides,
@@ -40,6 +41,7 @@ from readablestem.pipeline.layout.access import (
     _select_pages,
     hunt_failures,
     probe_failures,
+    unreadable,
 )
 from readablestem.pipeline.layout.blocks import (
     MAX_HEADING_CHARS,
@@ -152,8 +154,7 @@ def analyze(
 
     The selected pages are first rendered once in a child process (see `_probe_pages`),
     and a second child reads each as the table detector will (`hunt_failures`): a page
-    that kills it is searched for tables on a copy of the page alone, or not by the
-    detector at all;
+    that kills it is not searched for tables by the detector at all;
     the document is opened for this call only and closed again, so analysis leaves no
     user content in this module (only `crop` caches documents).
 
@@ -252,7 +253,7 @@ def analyze(
                     page_order,
                 )
             except (RuntimeError, pymupdf.mupdf.FzErrorBase) as exc:  # damaged content
-                raise LayoutError("unreadable", "the PDF could not be parsed") from exc
+                raise unreadable(exc, "the PDF could not be parsed") from exc
             finally:
                 doc.close()
         finally:
@@ -378,7 +379,9 @@ def _link_cuts(doc: pymupdf.Document, rows: dict[int, list[_Row]]) -> hyphens.Li
     for number, page_rows in rows.items():
         try:
             links = [
-                link for link in doc[number].get_links() if link.get("kind") == pymupdf.LINK_URI
+                link
+                for link in page_links.links_of(doc[number])
+                if link.get("kind") == pymupdf.LINK_URI
             ]
         except (RuntimeError, pymupdf.mupdf.FzErrorBase):
             continue

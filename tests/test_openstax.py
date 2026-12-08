@@ -7,6 +7,14 @@ from pathlib import Path
 
 import pytest
 
+from readablestem.eval.outline_labels import (
+    DecodedChar,
+    ElementChars,
+    Formula,
+    Token,
+    align,
+    extract_formulas,
+)
 from readablestem.gold import openstax
 from readablestem.gold.openstax import (
     LicenseError,
@@ -115,6 +123,47 @@ class FakeFetcher:
 @pytest.fixture(scope="module")
 def records() -> list[dict]:
     return extract_elements(FIXTURE, CONTENT_URL)
+
+
+OUTLINE_PAGE = """<div xmlns="http://www.w3.org/1999/xhtml" xmlns:m="http://www.w3.org/1998/Math/MathML">
+<p>An inline <m:math><m:semantics><m:mrow><m:mi>\U0001d465</m:mi><m:mo>\u2212</m:mo>
+<m:mn>1</m:mn><m:mo>\u2062</m:mo><m:mphantom><m:mi>z</m:mi></m:mphantom></m:mrow>
+<m:annotation-xml encoding="MathML-Content"><m:apply><m:minus/><m:ci>x</m:ci></m:apply>
+</m:annotation-xml></m:semantics></m:math> and</p>
+<m:math display="block"><m:mover><m:mi>E</m:mi><m:mo>\u2192</m:mo></m:mover><m:mo>=</m:mo>
+<m:msqrt><m:mi>r</m:mi></m:msqrt><m:mo></m:mo><m:mtext>N</m:mtext></m:math>
+</div>"""
+
+
+def test_outline_label_extraction_normalises_the_web_mathml():
+    inline, display = extract_formulas(OUTLINE_PAGE)
+    # Content MathML, the invisible times, the phantom and the code point's style are normalised.
+    assert inline.display == "inline"
+    assert inline.chars() == [("x", "italic", "mi"), ("\u2212", None, "mo"), ("1", None, "mn")]
+    # A vector's arrow is an accent, the radical sign is added, an empty operator draws nothing.
+    assert display.display == "display"
+    assert [(c, kind) for c, _style, kind in display.chars()] == [
+        ("E", "mi"),
+        ("\u2192", "accent"),
+        ("=", "mo"),
+        ("\u221a", "radical"),
+        ("r", "mi"),
+        ("N", "mtext"),
+    ]
+
+
+def test_outline_label_alignment_pairs_the_formula_in_the_elements_order():
+    """Two formulas with the same characters in another order are not the same: the element
+    `2+1` pairs with the formula `2+1`, not with `1+2` that comes first."""
+
+    def formula(index: int, text: str) -> Formula:
+        return Formula(index, "inline", tuple(Token("mn", c, None) for c in text), ())
+
+    element = ElementChars(
+        "doc", 0, "0:1,1,2,2", 0, "inline", True, tuple(DecodedChar(c) for c in "2+1")
+    )
+    result = align([formula(0, "1+2"), formula(1, "2+1")], [element])
+    assert [(p.formulas, p.elements) for p in result.pairs] == [((1,), (0,))]
 
 
 # ---------------------------------------------------------------------- end to end

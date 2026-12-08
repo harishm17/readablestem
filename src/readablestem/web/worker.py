@@ -104,6 +104,7 @@ from readablestem.core.types import (
     ProgressEvent,
     StageFact,
     StepFacts,
+    TagFacts,
 )
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
@@ -113,7 +114,16 @@ from readablestem.web import combine as combine_rules
 from readablestem.web import retry as retry_rules
 from readablestem.web.carry_snapshot import Earlier
 from readablestem.web.database import as_utc, rowcount, utc_today
-from readablestem.web.db import Blob, Job, JobStatus, ReviewEdit, User, session_scope, utcnow
+from readablestem.web.db import (
+    Blob,
+    Job,
+    JobStatus,
+    ReviewEdit,
+    User,
+    session_scope,
+    upload_of,
+    utcnow,
+)
 from readablestem.web.fair_queue import claim_order_by
 from readablestem.web.isolated_convert import ConversionFailed, convert_isolated, self_check
 from readablestem.web.logsafe import log_event, log_exception
@@ -186,7 +196,7 @@ class Converter(Protocol):
     """`pipeline.run.convert_pdf`, or a fake with the same keyword arguments.
 
     The optional arguments (`tracer`, `options`, `stage_progress`, `concurrency`, `step_cache`,
-    `call_observer`) are passed
+    `call_observer`, `tag_observer`) are passed
     only when set (`Worker._converter_kwargs`), so a fake without them works in every other case.
     """
 
@@ -434,6 +444,10 @@ class _Attempt:
     began: float | None = None
     converted: float | None = None
     facts: StepFacts | None = None
+    # What reading the file's tags left unsaid, as the conversion last told it (it tells as soon
+    # as it knows, so an attempt that fails or is stopped later has it): logged once at the end
+    # of the attempt, whatever the end (`Worker.process`).
+    tags: TagFacts | None = None
     # The course symbols this attempt's conversion was handed (`_converter_kwargs`), kept with
     # the result (`web.notation.applied_record`). User content: never logged.
     notation: list[NotationEntry] = field(default_factory=list)
@@ -885,6 +899,11 @@ class Worker:
         if _accepts(self.converter, "call_observer"):
             kwargs["call_observer"] = lambda call: HEALTH.record(call.outcome)
 
+        # tag_observer: what reading the file's tags left unsaid, kept for the log line of the
+        # attempt (`process`).
+        if _accepts(self.converter, "tag_observer"):
+            kwargs["tag_observer"] = lambda facts: setattr(attempt, "tags", facts)
+
         # concurrency: `MODEL_CONCURRENCY` steps at once, fewer when what is left of the
         # job's cap or of today's cap could not hold that many reservations.
         if _accepts(self.converter, "concurrency"):
@@ -1046,9 +1065,7 @@ class Worker:
                 ).where(Job.id == claim.job_id)
             ).one_or_none()
             pool = access.spend_pool(access.tier_of(session, job.user_id)) if job else None
-            pdf = session.scalar(
-                select(Blob.content).where(Blob.job_id == claim.job_id, Blob.kind == "upload")
-            )
+            pdf = upload_of(session, claim.job_id)
         if job is None:  # deleted between claim and start
             log_event(logger, "job_result_discarded", job_id=claim.job_id)
             return DISCARDED
@@ -1080,6 +1097,14 @@ class Worker:
             return self._convert_and_store(attempt, pdf, page_count, started)
         finally:
             self._current = None
+            if attempt.tags is not None:  # one line for the attempt, stored, failed or stopped
+                log_event(
+                    logger,
+                    "job_tags",
+                    job_id=claim.job_id,
+                    attempt=claim.attempt,  # a retry is told from a duplicate
+                    **attempt.tags.model_dump(),
+                )
             # Whatever this attempt still holds is over with it (an abandoned conversion
             # thread settles late and its spend still counts). Only this attempt's: when its
             # lease ran out and the job was requeued, a new attempt may already hold its own.
@@ -1370,10 +1395,7 @@ class Worker:
         return carry_snapshot.read(session, source, own=own) or snapshot
 
     def _upload_of(self, session: Session, job_id: str) -> bytes | None:
-        found = session.scalar(
-            select(Blob.content).where(Blob.job_id == job_id, Blob.kind == "upload")
-        )
-        return bytes(found) if found is not None else None
+        return upload_of(session, job_id)
 
     def _unchanged(self, session: Session, job: Job, earlier: Earlier) -> carry_edits.Unchanged:
         """Does a page, or a region of it, look the same in the earlier file and in the new

@@ -134,6 +134,7 @@ from readablestem.core.types import (
     SourceFacts,
     Stage,
     Status,
+    TagFacts,
     inline_marker,
 )
 from readablestem.models import question
@@ -1860,12 +1861,25 @@ def _grouped(fixes: list[Fix]) -> list[Fix]:
 
 
 def _source_facts(
-    pdf_bytes: bytes, pages: list[int], elements: list[Element], fixes: list[Fix]
+    pdf_bytes: bytes,
+    pages: list[int],
+    elements: list[Element],
+    fixes: list[Fix],
+    *,
+    figures_with_alt: int | None,
 ) -> SourceFacts | None:
     """`source_facts.measure`, which never raises; None if it did anyway (a bug there
-    must not cost the user a finished conversion)."""
+    must not cost the user a finished conversion). `figures_with_alt` is what `tagged.read` found
+    on the same pages (the structure tree is read once for a job, not once for each use), or None
+    where it did not finish reading them."""
     try:
-        return pdf_facts.measure(pdf_bytes, pages=pages, elements=elements, fixes=fixes)
+        return pdf_facts.measure(
+            pdf_bytes,
+            pages=pages,
+            elements=elements,
+            fixes=fixes,
+            figures_with_alt=figures_with_alt,
+        )
     except Exception as exc:
         log.warning("source facts failed: %s", type(exc).__name__)
         return None
@@ -1954,6 +1968,7 @@ def convert_pdf(
     stage_progress: StageProgressFn | None = None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
@@ -1981,6 +1996,9 @@ def convert_pdf(
     `step_cache` keeps the answers of finished model steps and gives them back to a later
     run of the same document (module docstring); without one every step is asked.
     `call_observer` is told each model request's `ModelCall` when it ends (any thread).
+    `tag_observer` is told what reading the file's tags left unsaid, once, as soon as the tags
+    are read (and not at all where nothing was left unsaid): a conversion that ends in an error
+    or is stopped later has said it already.
 
     `readers` are the second readers of handwriting (`models.math_readers.build_readers`) for
     `Settings.image_pages_second_reader`; without them the local reader is built when it is
@@ -2022,6 +2040,7 @@ def convert_pdf(
             stage_progress=stage_progress,
             step_cache=step_cache,
             call_observer=call_observer,
+            tag_observer=tag_observer,
             readers=readers,
             time_limit_s=time_limit_s,
         )
@@ -2450,10 +2469,15 @@ def _convert(
     stage_progress: StageProgressFn | None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
-    """`convert_pdf`'s body, with its options already in force."""
+    """`convert_pdf`'s body, with its options already in force. `pdf_bytes` is first made into
+    bytes MuPDF may run (`core.structure_move`: bytes are moved here unless `move` made them in
+    this process, a stored file or a file from outside whatever it carries), so no pass below,
+    and no child it starts, runs a page of a file that has a structure tree."""
+    pdf_bytes = layout.access.runnable(pdf_bytes)
     tracer = tracer or NoopTracer()
     started = time.perf_counter()
     font_codes.configure(settings.font_code_tables)
@@ -2657,7 +2681,16 @@ def _convert(
             # Tagged-PDF structure (headings, lists, tables the author marked up) is applied
             # before the steps start: they read the elements it settles. The text pass and
             # the heading decisions run later, beside the steps.
-            elements = tagged.apply(elements, tagged.read(pdf_bytes, readable))
+            read_tags = tagged.read(pdf_bytes, readable)
+            elements = tagged.apply(elements, read_tags)
+            unsaid = TagFacts(
+                pages_not_read=len(read_tags.unread),
+                headings_nothing_to_say=read_tags.headings_empty,
+                headings_could_not_give=read_tags.headings_left_out,
+            )
+            if tag_observer is not None and unsaid:
+                with contextlib.suppress(Exception):  # told, never a reason to stop
+                    tag_observer(unsaid)
             read = len(page_list)
             _send(stage_progress, "layout", read, read, _kind_counts(elements))
             fixes = {f.element_id: f for f in scan_fixes}
@@ -2782,11 +2815,18 @@ def _convert(
             measured.extend(step_facts.of_fix(fix, page))
         labels = _page_labels(pdf_bytes, page_list, [p for p in page_list if p not in readable])
         footnotes = [n.element_id for n in doc.notices if n.code == "footnote" and n.element_id]
-        source_facts = _source_facts(pdf_bytes, readable, elements, ordered)
+        source_facts = _source_facts(
+            pdf_bytes,
+            readable,
+            elements,
+            ordered,
+            figures_with_alt=read_tags.alt_count,
+        )
         # A PDF repaired when it was opened whose last pages are empty looks cut off: the
         # student note says so, and so does the job page until the owner answers.
         repaired = pdf_facts.repair_notices(pdf_bytes, getattr(doc, "page_types", None) or {})
         cut_off = notice_rules.cut_off_pages(repaired)
+        repaired += pdf_facts.structure_notices(pdf_bytes)
         with _span(tracer, "assemble", elements=len(elements), fixes=len(ordered)):
             _send(stage_progress, "assemble")
 

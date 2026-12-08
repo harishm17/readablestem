@@ -415,7 +415,12 @@ def _text_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict]:
     characters from the PDF goes through here (rows, line glyphs, the text pass's glyphs), so
     no path sees the zero-width boxes ligatures come out with, or a line set as glyphs."""
     flags = TEXT_FLAGS | page_type.actualtext_flag(page)  # the page's one choice (page_type)
-    blocks = page.get_text("rawdict", flags=flags, **kwargs)["blocks"]
+    return _refine_blocks(page, page.get_text("rawdict", flags=flags, **kwargs)["blocks"])
+
+
+def _refine_blocks(page: pymupdf.Page, blocks: list[dict]) -> list[dict]:
+    """The refinements of `_text_blocks` made, in place, on a raw text dictionary's blocks that
+    were extracted with `TEXT_FLAGS` and the page's ActualText choice."""
     for block in blocks:  # before anything measures by a span's size
         for line in block.get("lines", ()):
             for span in line["spans"]:

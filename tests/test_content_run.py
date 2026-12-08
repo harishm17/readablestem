@@ -12,6 +12,7 @@ import threading
 import pymupdf
 import pytest
 
+from fixtures.web.support import make_pdf
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
@@ -26,6 +27,8 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step, figure_step, layout, options, run, table_step
 from readablestem.pipeline.assemble_tables import TABLE_NOT_CONVERTED_ALT
 from readablestem.pipeline.layout import Layout
+
+PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
 
 def settings(**kw) -> Settings:
@@ -105,7 +108,7 @@ def recorder(monkeypatch) -> Recorder:
 def convert(s: Settings | None = None, **kw):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     return run.convert_pdf(
-        b"%PDF-", settings=s or settings(), client=FakeVisionClient(budget=budget), **kw
+        PDF, settings=s or settings(), client=FakeVisionClient(budget=budget), **kw
     )
 
 

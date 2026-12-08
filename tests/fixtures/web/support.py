@@ -35,6 +35,7 @@ from readablestem.core.types import (
     Kind,
     ModelCall,
     Status,
+    TagFacts,
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.assemble import RENDER_META, RENDER_VERSION
@@ -231,6 +232,7 @@ class FakeConverter:
         self.calls: list[dict[str, Any]] = []
         self.raises: BaseException | None = None
         self.before_return: Callable[[], None] | None = None
+        self.tags: TagFacts | None = None  # what it tells the tag observer, before anything else
 
     def __call__(
         self,
@@ -243,7 +245,10 @@ class FakeConverter:
         options=None,
         stage_progress=None,
         concurrency=None,
+        tag_observer=None,
     ) -> ConversionOutput:
+        if tag_observer is not None and self.tags is not None:
+            tag_observer(self.tags)
         self.calls.append(
             {
                 "pdf": pdf_bytes,

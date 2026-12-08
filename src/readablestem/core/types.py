@@ -1160,6 +1160,10 @@ NOTICE_CODES = frozenset(
         # copy), "file_repaired" when it has content on every page (optional).
         "file_cut_off",
         "file_repaired",
+        # A tagged PDF whose structure tree was set aside when it was uploaded (a file stored
+        # before the tree was moved off the catalog, `core.structure_move`): read as an untagged
+        # file.
+        "structure_ignored",
         # Review edits (T3-16): a page the reviewer left out of the student file.
         "page_omitted",
         # Review edits: paragraphs or list items of a page the reviewer left out (`count`).
@@ -1745,6 +1749,22 @@ class ShadowFact(BaseModel):
     # A step that measures a page (`Shadow.over_line`) says its figure: a share of the page's
     # words, 0 to 1. None for a step that only compares two answers.
     share: float | None = None
+
+
+class TagFacts(BaseModel):
+    """What reading the file's structure tree left unsaid (`pipeline.tagged.read`). Content-free:
+    three counts. The conversion runs in a child whose own log is not kept, so the counts are
+    told to the caller as soon as they are known (`convert_pdf(tag_observer=)`), and the worker
+    logs them once when the attempt ends, whatever it ends as (`web.worker`, `job_tags`)."""
+
+    pages_not_read: int = 0  # pages whose tags were not read (too much work, or an error)
+    headings_nothing_to_say: int = 0  # stated headings whose element holds no text: no loss
+    headings_could_not_give: int = 0  # stated headings with text the page could not give: a loss
+
+    def __bool__(self) -> bool:
+        return bool(
+            self.pages_not_read or self.headings_nothing_to_say or self.headings_could_not_give
+        )
 
 
 class StepFacts(BaseModel):

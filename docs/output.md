@@ -1143,6 +1143,12 @@ still names the pages and every statement of what was converted (the student not
 accessibility summary, the Canvas README, the record) says they are not in the file.
 `file_repaired` (optional) is the line for a repaired file with content on every page.
 
+`structure_ignored` (optional, one line for the document) says a tagged PDF was read like an
+untagged one: its structure tree was dropped for its cost by an earlier upload
+(`structure_bound.IGNORED_KEY`), so its headings and picture descriptions come from the page. It
+is listed under what was not checked. Only files stored before the structure tree was moved off the
+catalog (`core/structure_move.py`) can say it: a file uploaded now keeps its tree and is read.
+
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
 or changes it, the job is not "Ready to post" (the state "Converted: confirm the
 language", `web.states`) and the open item is counted. Where the document language

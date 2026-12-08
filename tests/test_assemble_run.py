@@ -17,6 +17,7 @@ import pytest
 from latex2mathml.converter import convert
 from pydantic import BaseModel
 
+from fixtures.web.support import make_pdf
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
@@ -35,6 +36,8 @@ from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import equation_step, figure_step, heading_step, layout, run, table_step
 from readablestem.pipeline.layout import Layout, LayoutError
 from readablestem.pipeline.run import CONTEXT_CHARS, PipelineOutput, convert_pdf
+
+PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SECRET = "SECRET-DOCUMENT-TEXT"
@@ -233,7 +236,7 @@ def fixes_by_id(output) -> dict[str, Fix]:
 
 
 def test_converts_a_document_end_to_end(fake):
-    output = convert_pdf(b"%PDF", settings=settings(), client=fake_client(), pages=[0, 1, 2])
+    output = convert_pdf(PDF, settings=settings(), client=fake_client(), pages=[0, 1, 2])
     result = output.result
     assert isinstance(output, PipelineOutput)
     assert fake.analyze_kwargs == {
@@ -283,7 +286,7 @@ def test_converts_a_document_end_to_end(fake):
 
 
 def test_context_text_comes_from_neighbouring_text(fake):
-    convert_pdf(b"%PDF", settings=settings(), client=fake_client())
+    convert_pdf(PDF, settings=settings(), client=fake_client())
     inline = fake.contexts["p1-e2"]
     assert inline == "Speed is [this equation] for a trip."
 
@@ -310,7 +313,7 @@ def budget(max_calls: int = 100, max_usd: float = 100.0, cap: float = 100.0) -> 
 
 def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     output = convert_pdf(
-        b"%PDF", settings=settings(), client=fake_client(budget(max_calls=2)), concurrency=1
+        PDF, settings=settings(), client=fake_client(budget(max_calls=2)), concurrency=1
     )
     fixes = fixes_by_id(output)
     assert [fixes[i].status for i in MODEL_IDS] == [Status.ACCEPTED] * 2 + [Status.FAILED] * 3
@@ -334,7 +337,7 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
 def test_a_failing_step_fails_only_its_element_and_logs_no_content(monkeypatch, caplog):
     FakePipeline(raise_in_step={"p1-e4": RuntimeError(SECRET)}).install(monkeypatch)
     with caplog.at_level(logging.DEBUG):
-        output = convert_pdf(b"%PDF", settings=settings(), client=fake_client())
+        output = convert_pdf(PDF, settings=settings(), client=fake_client())
     fixes = fixes_by_id(output)
     assert (fixes["p1-e4"].status, fixes["p1-e4"].reason) == (Status.FAILED, "internal_error")
     assert all(fixes[i].status is Status.ACCEPTED for i in MODEL_IDS if i != "p1-e4")
@@ -370,7 +373,7 @@ def test_configuration_errors_stop_the_run_instead_of_failing_each_element(
     fake = FakePipeline().install(monkeypatch)
     client = SetupFailsClient(error)
     with caplog.at_level(logging.WARNING), pytest.raises(type(error)):
-        convert_pdf(b"%PDF", settings=settings(), client=client, concurrency=1)
+        convert_pdf(PDF, settings=settings(), client=client, concurrency=1)
     assert client.runs == 1 and len(fake.stepped) == 1  # not once per element
     assert "stopped the run" in caplog.text and str(error) not in caplog.text
 
@@ -407,7 +410,7 @@ def test_the_document_is_released_when_the_run_fails(monkeypatch, failure):
     error, kwargs = failure(monkeypatch)
     kwargs.setdefault("client", fake_client())
     with pytest.raises(error):
-        convert_pdf(b"%PDF", settings=settings(), **kwargs)
+        convert_pdf(PDF, settings=settings(), **kwargs)
     assert [name for name, _ in events] == ["release"]
 
 
@@ -434,7 +437,7 @@ class RecordingTracer:
 
 def test_tracer_spans_are_content_free(fake):
     tracer = RecordingTracer()
-    convert_pdf(b"%PDF", settings=settings(), client=fake_client(), tracer=tracer)
+    convert_pdf(PDF, settings=settings(), client=fake_client(), tracer=tracer)
     names = [name for name, _ in tracer.spans]
     assert names.count("document") == 1 and names.count("page") == 3
     assert names.count("step") == len(MODEL_IDS) and "headings" in names and "assemble" in names
@@ -476,7 +479,7 @@ class FailingTracer:
 @pytest.mark.parametrize("on_enter", [True, False])
 def test_a_broken_tracer_never_stops_a_conversion(fake, on_enter):
     tracer = FailingTracer(on_enter=on_enter)
-    output = convert_pdf(b"%PDF", settings=settings(), client=fake_client(), tracer=tracer)
+    output = convert_pdf(PDF, settings=settings(), client=fake_client(), tracer=tracer)
     assert {f.status for f in output.result.fixes} == {Status.ACCEPTED}
     assert output.result.html
 
@@ -509,7 +512,7 @@ def twin_figures(
     asked = iter(answers)
     client = FakeVisionClient(responders={"figure": lambda request: next(asked)})
     output = convert_pdf(
-        b"%PDF", settings=settings(), client=client, concurrency=2 if first_is_late else 1
+        PDF, settings=settings(), client=client, concurrency=2 if first_is_late else 1
     )
     return client, output
 
@@ -591,7 +594,7 @@ def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_a
         },
         budget=JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100),
     )
-    result = convert_pdf(b"%PDF-", settings=settings(), client=client).result
+    result = convert_pdf(PDF, settings=settings(), client=client).result
     assert "so then holds" in result.html  # a word in its line, where its mark was
     assert "Where speed is small" in result.html  # a display of words: a paragraph
     assert "I am a TA" in result.html

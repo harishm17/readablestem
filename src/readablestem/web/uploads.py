@@ -7,7 +7,7 @@ Uploads are untrusted bytes from the internet, so:
   reading anything.
 - The file is kept in memory (never spooled to disk; a Word or PowerPoint file is the one
   exception, see `web.office_convert`) and is only stored once every check has passed.
-- The PDF is opened in a short-lived child process (`inspect_pdf_isolated`, see
+- The PDF is opened in a short-lived child process (`inspect_upload`, see
   `web.pdf_probe`): a malformed file that crashes or hangs MuPDF takes down a child, not
   the web server.
 
@@ -37,9 +37,11 @@ from __future__ import annotations
 
 import io
 import json
+import signal
 import subprocess
 import sys
 import threading
+import time
 import unicodedata
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -49,10 +51,16 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
 
+from readablestem.core import structure_move
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert
-from readablestem.web.pdf_probe import ProbeRejected, looks_like_pdf, probe
+from readablestem.web.pdf_probe import (
+    EXIT_OUT_OF_MEMORY,
+    ProbeRejected,
+    looks_like_pdf,
+    probe,
+)
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -80,6 +88,7 @@ REJECTION_STATUS = {
     "page_too_large": 422,
     "image_too_large": 422,
     "content_too_large": 422,
+    "too_many_links": 422,
     "scanned": 422,
     "scanned_ocr": 422,
     "handwritten": 422,
@@ -342,51 +351,217 @@ def inspect_pdf_detail(
     deployment offers to read them), how many pages the probe found the image page pass would
     read, by kind, "at least" when some page's drawings were not analysed
     (`page_type.ImagePageCount`; none without either)."""
-    if not data:
-        raise UploadRejected("empty")
-    if not looks_like_pdf(data):
-        raise UploadRejected("not_pdf")
+    return _probe(
+        data,
+        max_pages=max_pages,
+        timeout_s=timeout_s,
+        allow_image_pages=allow_image_pages,
+        count_image_pages=count_image_pages,
+    )
+
+
+def inspect_upload(
+    data: bytes,
+    *,
+    max_pages: int,
+    timeout_s: float = INSPECT_TIMEOUT_S,
+    allow_image_pages: bool = False,
+    count_image_pages: bool = False,
+    max_bytes: int | None = None,
+) -> tuple[int, ImagePageCount, bytes]:
+    """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
+    (`core.structure_move`: its structure tree moved to a private key, so no page of it is ever
+    run with a tree to walk). Two children, each in its own time: `move` does the checks that
+    load no page and writes the moved bytes; the probe then runs the page checks on them (told
+    they are moved: the file is moved once), so a file that would take MuPDF long to run never
+    reaches a page run with its tree. The time given is shared between them, two thirds to the
+    move. The moved bytes are at most
+    `structure_move.moved_cap(len(data), max_bytes)` (`max_bytes` is the most a stored file may
+    be): over it the upload is "too_large", and the child's output is not read past it. Raises
+    `UploadRejected`."""
+    started = time.monotonic()
+    pages, moved = _move(
+        data, max_pages=max_pages, max_bytes=max_bytes, timeout_s=timeout_s * 2 / 3
+    )
+    left = max(timeout_s - (time.monotonic() - started), 1.0)
+    _, found = _probe(
+        moved,
+        max_pages=max_pages,
+        timeout_s=left,
+        allow_image_pages=allow_image_pages,
+        count_image_pages=count_image_pages,
+        moved=True,
+    )
+    return pages, found, moved
+
+
+def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = False) -> bytes:
+    """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("unreadable")` where
+    it does not finish in time or cannot start, `"too_large"` where it ran out of memory without
+    an answer (`_out_of_memory`). The child is told the bytes are moved where
+    `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
     try:
         completed = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "readablestem.web.pdf_probe",
-                str(max_pages),
-                *(["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []),
-            ],
+            [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
             input=data,
             capture_output=True,  # MuPDF's own messages are discarded, never logged
             timeout=timeout_s,
             check=False,
-            env=child_env(),  # no keys or secrets for the process that reads the PDF
+            env=child_env(moved=moved or isinstance(data, structure_move.Moved)),  # no secrets
         )
-        answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
-    except (subprocess.TimeoutExpired, ValueError, IndexError, OSError):
+    except (subprocess.TimeoutExpired, OSError):
+        raise UploadRejected("unreadable") from None
+    if _out_of_memory(completed.returncode):
+        raise UploadRejected("too_large")
+    return completed.stdout
+
+
+MOVE_ANSWER_ROOM = 4096  # the line the `move` child answers with, before the moved bytes
+
+
+def _run_move_child(
+    args: list[str], data: bytes, timeout_s: float, max_bytes: int
+) -> tuple[bytes, bytes]:
+    """`(answer line, moved bytes)` from the `move` child, which is stopped where its output is
+    over `max_bytes` (and a line for its answer): `UploadRejected("too_large")`. The bytes are
+    read as they come, so nothing over the cap is held here. A child that does not end with exit
+    code 0 (it died part-way through its output) gives `UploadRejected("unreadable")`, never
+    its bytes; one that ran out of memory without an answer (`_out_of_memory`), "too_large"."""
+    try:
+        child = subprocess.Popen(
+            [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,  # MuPDF's own messages are discarded, never logged
+            env=child_env(),
+        )
+    except OSError:
+        raise UploadRejected("unreadable") from None
+    fired = threading.Event()
+
+    def expire() -> None:
+        fired.set()
+        child.kill()
+
+    stop = threading.Timer(timeout_s, expire)
+    stop.start()
+
+    def feed() -> None:
+        try:
+            assert child.stdin is not None
+            child.stdin.write(data)
+            child.stdin.close()
+        except (OSError, ValueError):  # the child ended before it read it all
+            pass
+
+    feeder = threading.Thread(target=feed, daemon=True)
+    feeder.start()
+    body = bytearray()
+    try:
+        assert child.stdout is not None
+        line = child.stdout.readline(MOVE_ANSWER_ROOM)
+        while chunk := child.stdout.read(1 << 16):
+            body += chunk
+            if len(body) > max_bytes:
+                raise UploadRejected("too_large")
+        status = child.wait()
+    finally:
+        stop.cancel()
+        child.kill()  # one that is done is not touched; one still running is stopped
+        child.wait()
+        feeder.join()
+    if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
+        raise UploadRejected(
+            "too_large" if not fired.is_set() and _out_of_memory(status) else "unreadable"
+        )
+    return line, bytes(body)
+
+
+def _out_of_memory(status: int) -> bool:
+    """Whether a child's exit status is the address-space cap ending an allocation outside any
+    handler of its own (`EXIT_OUT_OF_MEMORY`), or SIGKILL that this process did not send: the
+    kernel's OOM killer. Only the kind is read."""
+    return status in (EXIT_OUT_OF_MEMORY, -signal.SIGKILL)
+
+
+def _answer(line: bytes) -> dict:
+    """A child's one JSON line as a dict, or `UploadRejected` for a rejection it says or a
+    line that is none."""
+    try:
+        answer = json.loads(line.decode("utf-8").strip())
+    except ValueError:
         raise UploadRejected("unreadable") from None
     if not isinstance(answer, dict):
         raise UploadRejected("unreadable")
     if answer.get("ok") is True and isinstance(answer.get("pages"), int):
-        from readablestem.pipeline.page_type import ImagePageCount
-
-        counts = answer.get("image_pages")
-        counts = counts if isinstance(counts, dict) else {}
-
-        def count(key: str) -> int:
-            value = counts.get(key)
-            return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-        return answer["pages"], ImagePageCount(
-            max(count("scanned"), 0),
-            max(count("handwritten"), 0),
-            max(count("unread"), 0),
-            max(count("unanalysed"), 0),
-        )
+        return answer
     code = answer.get("code")
     pages = answer.get("pages")
     raise UploadRejected(
         code if code in REJECTION_STATUS else "unreadable",
         pages if isinstance(pages, int) and not isinstance(pages, bool) else None,
+    )
+
+
+def _move(
+    data: bytes, *, max_pages: int, max_bytes: int | None, timeout_s: float
+) -> tuple[int, bytes]:
+    """`(pages, moved bytes)` from the `move` child (`pdf_probe`, module text). Raises
+    `UploadRejected`; a child that does not give back a PDF is not trusted, and its output is read
+    up to `structure_move.moved_cap` (and a line for its answer) and no further."""
+    if not data:
+        raise UploadRejected("empty")
+    if not looks_like_pdf(data):
+        raise UploadRejected("not_pdf")
+    cap = structure_move.moved_cap(len(data), max_bytes)
+    args = ["move", str(max_pages)] + ([str(max_bytes)] if max_bytes is not None else [])
+    first, moved = _run_move_child(args, data, timeout_s, cap)
+    answer = _answer(first)
+    if not looks_like_pdf(moved):
+        raise UploadRejected("unreadable")
+    return answer["pages"], moved
+
+
+def _probe(
+    data: bytes,
+    *,
+    max_pages: int,
+    timeout_s: float,
+    allow_image_pages: bool,
+    count_image_pages: bool,
+    moved: bool = False,
+) -> tuple[int, ImagePageCount]:
+    """The probe child's answer, `(pages, image_pages)`. `moved`: `data` is what the `move` child
+    just gave, and the probe does not move it again. Raises `UploadRejected`."""
+    if not data:
+        raise UploadRejected("empty")
+    if not looks_like_pdf(data):
+        raise UploadRejected("not_pdf")
+    out = _run_child(
+        [
+            str(max_pages),
+            *(["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []),
+        ],
+        data,
+        timeout_s,
+        moved=moved,
+    )
+    lines = out.decode("utf-8", "replace").strip().splitlines()
+    answer = _answer(lines[-1].encode() if lines else b"")
+    from readablestem.pipeline.page_type import ImagePageCount
+
+    counts = answer.get("image_pages")
+    counts = counts if isinstance(counts, dict) else {}
+
+    def count(key: str) -> int:
+        value = counts.get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+    return answer["pages"], ImagePageCount(
+        max(count("scanned"), 0),
+        max(count("handwritten"), 0),
+        max(count("unread"), 0),
+        max(count("unanalysed"), 0),
     )
 
 
@@ -419,7 +594,7 @@ def extract_part_isolated(
             capture_output=True,
             timeout=timeout_s,
             check=False,
-            env=child_env(),
+            env=child_env(moved=isinstance(data, structure_move.Moved)),
         )
     except (subprocess.TimeoutExpired, OSError):
         raise ExtractFailed from None
@@ -442,7 +617,7 @@ def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
             capture_output=True,
             timeout=timeout_s,
             check=False,
-            env=child_env(),
+            env=child_env(moved=isinstance(data, structure_move.Moved)),
         )
         if completed.returncode != 0:
             return []
