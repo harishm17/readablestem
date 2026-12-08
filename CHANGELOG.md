@@ -14,7 +14,9 @@
   read as the words they are.
   The eval reports were re-made at this version (docs/eval.md, "Versions of the committed
   reports"): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), document recall 1.000
-  and matched `exact_lenient` 0.767, headings the same, tables local TEDS 0.9161, and the first
+  and matched `exact_lenient` 0.767, headings found the same (F1 0.850) but the 8 asked about
+  at 0.5.27, 6 of them wrong, now accepted with an optional note (accepted precision 0.969 to
+  0.914), tables local TEDS 0.9161, and the first
   committed image-pages report, 36 typed scans, `exact_lenient` 0.628 (159 of 253) at $0.083 a
   page (docs/eval-image-pages.md). The document task no longer scores the printed form against
   a key that has no LaTeX.

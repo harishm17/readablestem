@@ -475,7 +475,7 @@ in `data/eval/`; no gate reads it.
 
 | | Update of 2026-10-22, after the fixes | 0.5.28 |
 |---|---|---|
-| **equations right end to end, primary `exact_lenient`** | 0.597 | **0.628** (159 of 253, 95% CI 0.566 to 0.688) |
+| **equations right end to end, primary `exact_lenient`** | 0.597 | **0.628** (159 of 253, exact 95% Clopper-Pearson interval 0.566 to 0.688) |
 | symbols (credit) | 0.834 | 0.830 |
 | detection recall / precision | 0.901 / 0.644 | 0.905 (229 of 253, CI 0.862 to 0.938) / 0.500 (229 of 458, CI 0.453 to 0.547) |
 | heading F1 / relative level right | 0.961 / 0.716 | 0.961 / 0.649 |

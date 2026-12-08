@@ -63,11 +63,18 @@ The committed development-set reports:
 Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
 replace, one run each): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), mean TEDS 0.871,
 $0.097; document recall 1.000, matched `exact_lenient` 0.767 (the same), precision 0.732 (0.750: one
-more predicted equation, real maths the gold wrote as text; 1.000 without those), 0 axe and 0
+more predicted equation; of the 11 predictions the gold has no equation for, 10 are maths the gold
+wrote as text and one is another kind, all held by the text layer: 0.968 without the first 10,
+1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
-Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: every score is the
-same as at 0.5.27 (F1 0.850, 96 of 121). Tables local: detection, structure and header scores are
+Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
+same as at 0.5.27 (F1 0.850, 96 of 121); the review load is not. Weak evidence for a heading is
+an optional note now and no longer a decision (CHANGELOG 0.5.28, "What asks a person to decide"),
+so the 8 headings that were asked about at 0.5.27 (4 decisions, 6 of the 8 wrong) are accepted:
+required decisions 4 to 0, accepted headings 97 to 105 with precision 0.969 to 0.914 (3 wrong to
+9), flag recall 0.18 to 0, optional notes 20 to 28. Six wrong headings that a reviewer was asked
+about are now shown only as notes. Tables local: detection, structure and header scores are
 the same; TEDS is 0.9161 (0.9155 at 0.5.27), TEDS with headers 0.9006 (0.9000), and the same two
 with the tables the page found 0.9448 and 0.9289 (0.9442, 0.9283). The whole move is one table of
 one document, the grid style of `physics/6-3-rotational-motion` (`tab-002`). Its overbar glyph
