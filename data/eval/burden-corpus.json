@@ -7,7 +7,7 @@
  },
  "profile": {
   "name": "production",
-  "sha256": "4e6db211ccc1c3326f5a00ecdd25283f9c15cf9ea0948b970bff2b5729308de4",
+  "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
   "confirmed": false,
   "differs": [],
   "counted_off": [
@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.27",
- "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
+ "pipeline_version": "0.5.28",
+ "commit": "7e62942a613eb8a97a266a8672b693ca2240aed4",
  "provenance": {
-  "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
+  "commit": "7e62942a613eb8a97a266a8672b693ca2240aed4",
   "clean": true,
-  "pipeline_version": "0.5.27",
+  "pipeline_version": "0.5.28",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -36,85 +36,88 @@
  "not_finished": [],
  "metrics": {
   "uploads": {
-   "measured": 49,
+   "measured": 47,
    "answers_missing": {
-    "r01_syllabus_16851": 14,
+    "r01_syllabus_16851": 20,
     "r02_syllabus_21l704": 4,
     "r03_syllabus_21l708": 8,
     "r04_grading_5310": 8,
-    "r05_labmanual_5310_lab1": 16,
+    "r05_labmanual_5310_lab1": 58,
     "r06_labsafety_5310": 10,
-    "r07_labnotebook_5310": 6,
+    "r07_labnotebook_5310": 16,
     "r08_labhandout_2996": 2,
     "r09_handout_14451": 10,
     "r10_handout_4241": 2,
     "r11_recitation_2003sc": 12,
     "r12_exam_900sc": 12,
-    "r13_exam_3044": 8,
-    "r14_exam_513": 4,
-    "w_exam_5111": 32,
-    "w_exam_5111+exam": 32,
-    "w_lecture_5111": 20,
-    "w_lecture_560": 10,
-    "w_mixed_slides+image_pages": 10,
-    "w_notes_6042_ch2": 28,
-    "w_pset_801": 16,
-    "w_slides_60001_lec1": 70,
-    "w_slides_60001_lec10": 80,
-    "w_solutions_1802": 38
+    "r13_exam_3044": 20,
+    "r14_exam_513": 6,
+    "w_exam_5111": 186,
+    "w_exam_5111+exam": 186,
+    "w_handwritten_6006+image_pages": 2,
+    "w_lecture_5111": 104,
+    "w_lecture_560": 70,
+    "w_mixed_slides+image_pages": 24,
+    "w_notes_6042_ch2": 684,
+    "w_pset_801": 130,
+    "w_scan_slides+image_pages": 12,
+    "w_slides_60001_lec1": 98,
+    "w_slides_60001_lec10": 123,
+    "w_solutions_1802": 1072
    },
+   "not_recorded": 2879,
    "not_measured": []
   },
-  "pages": 124,
-  "decisions": 152,
-  "per_page": 1.2258,
+  "pages": 114,
+  "decisions": 69,
+  "per_page": 0.6053,
   "document": {
    "p50": 0.0,
-   "p95": 5.0,
-   "mean": 0.8742,
+   "p95": 3.5,
+   "mean": 0.6479,
    "max": 8.0
   },
   "page": {
    "p50": 0,
-   "p95": 7,
-   "mean": 1.2258,
-   "max": 17,
-   "none": 0.6532
+   "p95": 4,
+   "mean": 0.6053,
+   "max": 8,
+   "none": 0.7368
   },
   "kinds": {
    "dense_math": {
     "pages": 8,
     "documents": 5,
-    "decisions": 56,
-    "per_page": 7.0,
+    "decisions": 17,
+    "per_page": 2.125,
     "page": {
-     "p50": 4,
-     "p95": 17,
-     "mean": 7.0,
-     "max": 17
+     "p50": 1,
+     "p95": 6,
+     "mean": 2.125,
+     "max": 6
     }
    },
    "figure": {
     "pages": 25,
     "documents": 9,
-    "decisions": 49,
-    "per_page": 1.96,
+    "decisions": 17,
+    "per_page": 0.68,
     "page": {
-     "p50": 1,
-     "p95": 7,
-     "mean": 1.96,
-     "max": 10
+     "p50": 0,
+     "p95": 3,
+     "mean": 0.68,
+     "max": 4
     }
    },
    "scan": {
-    "pages": 12,
-    "documents": 4,
-    "decisions": 16,
-    "per_page": 1.3333,
+    "pages": 2,
+    "documents": 2,
+    "decisions": 9,
+    "per_page": 4.5,
     "page": {
-     "p50": 0,
+     "p50": 1,
      "p95": 8,
-     "mean": 1.3333,
+     "mean": 4.5,
      "max": 8
     }
    },
@@ -133,188 +136,143 @@
    "table": {
     "pages": 21,
     "documents": 17,
-    "decisions": 9,
-    "per_page": 0.4286,
+    "decisions": 7,
+    "per_page": 0.3333,
     "page": {
      "p50": 0,
-     "p95": 2,
-     "mean": 0.4286,
-     "max": 4
+     "p95": 1,
+     "mean": 0.3333,
+     "max": 3
     }
    },
    "typical": {
     "pages": 52,
     "documents": 31,
-    "decisions": 19,
-    "per_page": 0.3654,
+    "decisions": 16,
+    "per_page": 0.3077,
     "page": {
      "p50": 0,
-     "p95": 2,
-     "mean": 0.3654,
+     "p95": 3,
+     "mean": 0.3077,
      "max": 5
     }
    }
   },
   "items": {
-   "equation": 104,
+   "equation": 29,
    "figure": 24,
-   "paragraph": 9,
    "list_item": 6,
-   "heading": 5,
-   "table": 4
+   "paragraph": 5,
+   "table": 5
   },
   "reasons": {
-   "no_text_layer": {
-    "decisions": 66,
-    "per_100_pages": 53.23
-   },
-   "below_accept": {
-    "decisions": 14,
-    "per_100_pages": 11.29
+   "symbol_mismatch": {
+    "decisions": 11,
+    "per_100_pages": 9.65
    },
    "sign_mismatch": {
+    "decisions": 10,
+    "per_100_pages": 8.77
+   },
+   "below_accept": {
     "decisions": 8,
-    "per_100_pages": 6.45
+    "per_100_pages": 7.02
    },
    "text.rtl_order": {
     "decisions": 8,
-    "per_100_pages": 6.45
-   },
-   "single_reading": {
-    "decisions": 7,
-    "per_100_pages": 5.65
+    "per_100_pages": 7.02
    },
    "decoration_unproven": {
     "decisions": 6,
-    "per_100_pages": 4.84
-   },
-   "glyph_style_mismatch": {
-    "decisions": 5,
-    "per_100_pages": 4.03
-   },
-   "heading.weak_evidence": {
-    "decisions": 5,
-    "per_100_pages": 4.03
-   },
-   "low_confidence": {
-    "decisions": 5,
-    "per_100_pages": 4.03
-   },
-   "not_equation": {
-    "decisions": 5,
-    "per_100_pages": 4.03
-   },
-   "symbol_mismatch": {
-    "decisions": 5,
-    "per_100_pages": 4.03
-   },
-   "image_page": {
-    "decisions": 4,
-    "per_100_pages": 3.23
+    "per_100_pages": 5.26
    },
    "long_description_unsure": {
     "decisions": 4,
-    "per_100_pages": 3.23
+    "per_100_pages": 3.51
    },
-   "maths_checked": {
+   "not_equation": {
     "decisions": 4,
-    "per_100_pages": 3.23
-   },
-   "heading.sentence_like": {
-    "decisions": 3,
-    "per_100_pages": 2.42
+    "per_100_pages": 3.51
    },
    "numbers_not_a_table": {
     "decisions": 3,
-    "per_100_pages": 2.42
+    "per_100_pages": 2.63
    },
    "text.option_labels": {
     "decisions": 3,
-    "per_100_pages": 2.42
+    "per_100_pages": 2.63
    },
-   "unread_page": {
-    "decisions": 3,
-    "per_100_pages": 2.42
+   "accent_mismatch": {
+    "decisions": 2,
+    "per_100_pages": 1.75
+   },
+   "empty": {
+    "decisions": 2,
+    "per_100_pages": 1.75
    },
    "half_fraction": {
     "decisions": 2,
-    "per_100_pages": 1.61
+    "per_100_pages": 1.75
    },
    "handwriting_on_page": {
     "decisions": 2,
-    "per_100_pages": 1.61
+    "per_100_pages": 1.75
    },
-   "heading.level_repaired": {
+   "invalid_latex": {
     "decisions": 2,
-    "per_100_pages": 1.61
+    "per_100_pages": 1.75
    },
-   "heading.repeated_label": {
+   "low_confidence": {
     "decisions": 2,
-    "per_100_pages": 1.61
+    "per_100_pages": 1.75
    },
    "no_headers": {
     "decisions": 2,
-    "per_100_pages": 1.61
+    "per_100_pages": 1.75
    },
    "text_layer_mismatch": {
     "decisions": 2,
-    "per_100_pages": 1.61
+    "per_100_pages": 1.75
    },
-   "accent_mismatch": {
-    "decisions": 1,
-    "per_100_pages": 0.81
+   "unknown_command": {
+    "decisions": 2,
+    "per_100_pages": 1.75
    },
-   "box_ends": {
-    "decisions": 1,
-    "per_100_pages": 0.81
+   "unread_page": {
+    "decisions": 2,
+    "per_100_pages": 1.75
    },
-   "empty": {
+   "case_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.81
+    "per_100_pages": 0.88
    },
-   "flag_policy": {
+   "grid_size_differs": {
     "decisions": 1,
-    "per_100_pages": 0.81
+    "per_100_pages": 0.88
    },
-   "invalid_latex": {
+   "mark_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.81
+    "per_100_pages": 0.88
    },
    "number_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.81
-   },
-   "omitted_region": {
-    "decisions": 1,
-    "per_100_pages": 0.81
-   },
-   "row_mismatch": {
-    "decisions": 1,
-    "per_100_pages": 0.81
+    "per_100_pages": 0.88
    },
    "spans_differ": {
     "decisions": 1,
-    "per_100_pages": 0.81
-   },
-   "style_mismatch": {
-    "decisions": 1,
-    "per_100_pages": 0.81
+    "per_100_pages": 0.88
    },
    "too_long": {
     "decisions": 1,
-    "per_100_pages": 0.81
-   },
-   "unknown_command": {
-    "decisions": 1,
-    "per_100_pages": 0.81
+    "per_100_pages": 0.88
    }
   },
   "not_compared": {
-   "equations": 226,
-   "tables_with_math": 4,
+   "equations": 218,
+   "tables_with_math": 3,
    "causes": {
-    "equation.not_compared:no_characters": 66,
-    "equation.not_compared:no_usable_characters": 3
+    "equation.not_compared:no_characters": 2,
+    "equation.not_compared:no_usable_characters": 2
    }
   },
   "documents": [
@@ -387,308 +345,6 @@
     ]
    },
    {
-    "upload": "r16_openstax_physics_ch4_end",
-    "pages": 10,
-    "decisions": 71,
-    "per_page": 7.1,
-    "asked": [
-     [
-      "p1-e17",
-      2
-     ],
-     [
-      "p1-e18",
-      2
-     ],
-     [
-      "p1-e19",
-      2
-     ],
-     [
-      "p1-e20",
-      2
-     ],
-     [
-      "p1-e27",
-      2
-     ],
-     [
-      "p1-e28",
-      2
-     ],
-     [
-      "p1-e29",
-      2
-     ],
-     [
-      "p1-e30",
-      2
-     ],
-     [
-      "p1-e42",
-      2
-     ],
-     [
-      "p2-e2",
-      2
-     ],
-     [
-      "p2-e4",
-      2
-     ],
-     [
-      "p2-e6",
-      2
-     ],
-     [
-      "p2-e7",
-      2
-     ],
-     [
-      "p2-e8",
-      2
-     ],
-     [
-      "p2-e9",
-      2
-     ],
-     [
-      "p2-e18",
-      2
-     ],
-     [
-      "p2-e20",
-      2
-     ],
-     [
-      "p2-e21",
-      2
-     ],
-     [
-      "p2-e22",
-      2
-     ],
-     [
-      "p2-e23",
-      2
-     ],
-     [
-      "p2-e25",
-      2
-     ],
-     [
-      "p2-e32",
-      2
-     ],
-     [
-      "p2-e33",
-      2
-     ],
-     [
-      "p2-e34",
-      2
-     ],
-     [
-      "p2-e39",
-      2
-     ],
-     [
-      "p2-e40",
-      2
-     ],
-     [
-      "p4-e6",
-      2
-     ],
-     [
-      "p4-e16",
-      2
-     ],
-     [
-      "p4-e20",
-      2
-     ],
-     [
-      "p4-e22",
-      2
-     ],
-     [
-      "p4-e23",
-      2
-     ],
-     [
-      "p5-e1",
-      2
-     ],
-     [
-      "p5-e4",
-      2
-     ],
-     [
-      "p5-e13",
-      2
-     ],
-     [
-      "p5-e15",
-      2
-     ],
-     [
-      "p5-e18",
-      2
-     ],
-     [
-      "p5-e23",
-      2
-     ],
-     [
-      "p5-e25",
-      2
-     ],
-     [
-      "p6-e3",
-      2
-     ],
-     [
-      "p6-e5",
-      2
-     ],
-     [
-      "p6-e6",
-      2
-     ],
-     [
-      "p6-e8",
-      2
-     ],
-     [
-      "p6-e9",
-      4
-     ],
-     [
-      "p6-e11",
-      1
-     ],
-     [
-      "p6-e13",
-      2
-     ],
-     [
-      "p6-e14",
-      2
-     ],
-     [
-      "p6-e18",
-      4
-     ],
-     [
-      "p6-e20",
-      2
-     ],
-     [
-      "p7-e1",
-      1
-     ],
-     [
-      "p7-e3",
-      2
-     ],
-     [
-      "p7-e4",
-      2
-     ],
-     [
-      "p7-e7",
-      2
-     ],
-     [
-      "p7-e8",
-      2
-     ],
-     [
-      "p7-e10",
-      2
-     ],
-     [
-      "p7-e12",
-      2
-     ],
-     [
-      "p7-e13",
-      2
-     ],
-     [
-      "p7-e14",
-      2
-     ],
-     [
-      "p7-e15",
-      2
-     ],
-     [
-      "p7-e18",
-      2
-     ],
-     [
-      "p7-e19",
-      2
-     ],
-     [
-      "p8-e1",
-      2
-     ],
-     [
-      "p8-e5",
-      2
-     ],
-     [
-      "p8-e13",
-      2
-     ],
-     [
-      "p8-e14",
-      2
-     ],
-     [
-      "p8-e15",
-      2
-     ],
-     [
-      "p9-e3",
-      2
-     ],
-     [
-      "p9-e4",
-      1
-     ],
-     [
-      "p9-e12",
-      2
-     ],
-     [
-      "p9-e14",
-      2
-     ],
-     [
-      "p9-e15",
-      2
-     ],
-     [
-      "p9-e17",
-      2
-     ]
-    ],
-    "optional": [
-     "p1-e0",
-     "p1-e31",
-     "p3-e3",
-     "p4-e12",
-     "p7-e20",
-     "p7-e22",
-     "p8-e0",
-     "p9-e2"
-    ]
-   },
-   {
     "upload": "d3_arabic_doc",
     "pages": 1,
     "decisions": 5,
@@ -720,8 +376,8 @@
    {
     "upload": "f1_notation",
     "pages": 2,
-    "decisions": 9,
-    "per_page": 4.5,
+    "decisions": 7,
+    "per_page": 3.5,
     "asked": [
      [
       "p1-e3",
@@ -729,23 +385,11 @@
      ],
      [
       "p1-e4",
-      1
-     ],
-     [
-      "p1-e5",
-      1
-     ],
-     [
-      "p1-e7",
-      1
+      2
      ],
      [
       "p1-e15",
-      4
-     ],
-     [
-      "p1-e19",
-      4
+      1
      ],
      [
       "p1-e21",
@@ -757,6 +401,10 @@
      ],
      [
       "p1-e28",
+      2
+     ],
+     [
+      "p2-e4",
       2
      ]
     ],
@@ -772,8 +420,8 @@
    {
     "upload": "e1_mc_columns",
     "pages": 1,
-    "decisions": 4,
-    "per_page": 4.0,
+    "decisions": 3,
+    "per_page": 3.0,
     "asked": [
      [
       "p1-e3",
@@ -784,59 +432,33 @@
       2
      ],
      [
-      "p1-e17",
-      2
-     ],
-     [
       "p1-e27",
       2
      ]
     ],
     "optional": [
+     "p1-e17",
      "p1-e19"
     ]
    },
    {
-    "upload": "d1_scripts",
-    "pages": 2,
-    "decisions": 4,
-    "per_page": 2.0,
-    "asked": [
-     [
-      "p1-e10",
-      2
-     ],
-     [
-      "p1-e12",
-      2
-     ],
-     [
-      "p1-e16",
-      2
-     ],
-     [
-      "p1-e19",
-      1
-     ]
-    ],
-    "optional": []
-   },
-   {
-    "upload": "e2_solutions_rubric",
+    "upload": "r19_poster_codesign",
     "pages": 1,
     "decisions": 2,
     "per_page": 2.0,
     "asked": [
      [
-      "p1-e3",
-      2
+      "p1-e6",
+      4
      ],
      [
-      "p1-e6",
-      2
+      "p1-e24",
+      4
      ]
     ],
-    "optional": []
+    "optional": [
+     "p1-e28"
+    ]
    },
    {
     "upload": "r17_arxiv_ligo",
@@ -850,7 +472,7 @@
      ],
      [
       "p1-e13",
-      1
+      4
      ],
      [
       "p3-e2",
@@ -865,14 +487,6 @@
       2
      ],
      [
-      "p4-e3",
-      4
-     ],
-     [
-      "p4-e5",
-      4
-     ],
-     [
       "p5-e1",
       2
      ],
@@ -885,6 +499,10 @@
       2
      ],
      [
+      "p7-e11",
+      2
+     ],
+     [
       "p7-e12",
       2
      ],
@@ -894,6 +512,10 @@
      ],
      [
       "p8-e1",
+      2
+     ],
+     [
+      "p8-e4",
       2
      ],
      [
@@ -912,10 +534,7 @@
      "p5-e7",
      "p6-e0",
      "p6-e14",
-     "p6-e4",
      "p7-e1",
-     "p7-e11",
-     "p7-e13",
      "p7-e24",
      "p8-e11",
      "p8-e13",
@@ -923,37 +542,26 @@
     ]
    },
    {
-    "upload": "w_handwritten_6006+image_pages",
-    "pages": 4,
-    "decisions": 5,
-    "per_page": 1.25,
+    "upload": "d1_scripts",
+    "pages": 2,
+    "decisions": 3,
+    "per_page": 1.5,
     "asked": [
      [
-      "p1-e0",
-      1
-     ],
-     [
-      "p4-e2",
+      "p1-e10",
       2
      ],
      [
-      "p4-e5",
+      "p1-e12",
       2
      ],
      [
-      "p4-e7",
-      2
-     ],
-     [
-      "p4-e10",
+      "p1-e16",
       2
      ]
     ],
     "optional": [
-     "p4-e1",
-     "p4-e13",
-     "p4-e14",
-     "p4-e4"
+     "p2-e6"
     ]
    },
    {
@@ -971,8 +579,8 @@
       1
      ],
      [
-      "p2-e1",
-      4
+      "p2-e16",
+      1
      ],
      [
       "p2-e17",
@@ -994,13 +602,7 @@
     "optional": [
      "p1-e7",
      "p1-e9",
-     "p2-e10",
      "p2-e11",
-     "p2-e16",
-     "p2-e30",
-     "p2-e6",
-     "p2-e7",
-     "p3-e12",
      "p3-e7",
      "p3-e8",
      "p4-e0",
@@ -1010,18 +612,63 @@
     ]
    },
    {
-    "upload": "r19_poster_codesign",
-    "pages": 1,
-    "decisions": 1,
+    "upload": "r16_openstax_physics_ch4_end",
+    "pages": 10,
+    "decisions": 10,
     "per_page": 1.0,
     "asked": [
      [
-      "p1-e6",
+      "p2-e21",
+      2
+     ],
+     [
+      "p5-e23",
+      2
+     ],
+     [
+      "p6-e6",
+      2
+     ],
+     [
+      "p6-e9",
       4
+     ],
+     [
+      "p6-e11",
+      1
+     ],
+     [
+      "p6-e18",
+      4
+     ],
+     [
+      "p7-e1",
+      1
+     ],
+     [
+      "p8-e5",
+      2
+     ],
+     [
+      "p9-e4",
+      1
+     ],
+     [
+      "p9-e12",
+      2
      ]
     ],
     "optional": [
-     "p1-e28"
+     "p1-e0",
+     "p1-e31",
+     "p2-e22",
+     "p2-e23",
+     "p3-e3",
+     "p4-e12",
+     "p7-e20",
+     "p7-e22",
+     "p8-e0",
+     "p9-e2"
     ]
    },
    {
@@ -1038,112 +685,17 @@
     "optional": []
    },
    {
-    "upload": "s18_exam_twocol",
-    "pages": 3,
-    "decisions": 3,
-    "per_page": 1.0,
+    "upload": "s03_lab_callouts",
+    "pages": 2,
+    "decisions": 1,
+    "per_page": 0.5,
     "asked": [
      [
-      "p2-e7",
-      2
-     ],
-     [
-      "p3-e10",
-      2
-     ],
-     [
-      "p3-e11",
+      "p2-e0",
       2
      ]
     ],
     "optional": []
-   },
-   {
-    "upload": "r15_openstax_chem_ch3",
-    "pages": 10,
-    "decisions": 9,
-    "per_page": 0.9,
-    "asked": [
-     [
-      "p3-e6",
-      5
-     ],
-     [
-      "p3-e9",
-      5
-     ],
-     [
-      "p5-e4",
-      2
-     ],
-     [
-      "p7-e2",
-      2
-     ],
-     [
-      "p8-e3",
-      4
-     ],
-     [
-      "p8-e16",
-      2
-     ],
-     [
-      "p9-e10",
-      4
-     ],
-     [
-      "p9-e16",
-      1
-     ],
-     [
-      "p10-e11",
-      4
-     ]
-    ],
-    "optional": [
-     "p1-e2",
-     "p2-e7",
-     "p3-e13",
-     "p4-e10",
-     "p5-e1",
-     "p5-e14"
-    ]
-   },
-   {
-    "upload": "r20_newsletter_drp",
-    "pages": 6,
-    "decisions": 3,
-    "per_page": 0.5,
-    "asked": [
-     [
-      "p3-e14",
-      5
-     ],
-     [
-      "p4-e8",
-      5
-     ],
-     [
-      "p6-e1",
-      5
-     ]
-    ],
-    "optional": [
-     "p1-e15",
-     "p1-e3",
-     "p1-e7",
-     "p2-e0",
-     "p2-e1",
-     "p2-e10",
-     "p2-e4",
-     "p3-e0",
-     "p4-e0",
-     "p4-e2",
-     "p5-e0",
-     "p6-e0",
-     "p6-e4"
-    ]
    },
    {
     "upload": "s04_worksheet",
@@ -1197,67 +749,53 @@
     "optional": []
    },
    {
-    "upload": "w_scan_slides+image_pages",
-    "pages": 6,
+    "upload": "s18_exam_twocol",
+    "pages": 3,
     "decisions": 1,
-    "per_page": 0.1667,
+    "per_page": 0.3333,
     "asked": [
      [
-      "p1-e4",
+      "p2-e7",
       2
      ]
     ],
     "optional": [
-     "p1-e1",
+     "p3-e10",
+     "p3-e11"
+    ]
+   },
+   {
+    "upload": "r15_openstax_chem_ch3",
+    "pages": 10,
+    "decisions": 2,
+    "per_page": 0.2,
+    "asked": [
+     [
+      "p7-e2",
+      2
+     ],
+     [
+      "p9-e16",
+      1
+     ]
+    ],
+    "optional": [
      "p1-e2",
-     "p1-e3",
-     "p2-e1",
-     "p2-e10",
-     "p2-e2",
-     "p2-e3",
-     "p2-e4",
-     "p2-e5",
-     "p2-e6",
+     "p10-e13",
+     "p10-e4",
      "p2-e7",
-     "p2-e8",
-     "p2-e9",
-     "p3-e1",
-     "p3-e2",
-     "p3-e3",
-     "p3-e4",
-     "p3-e5",
+     "p3-e13",
      "p3-e6",
-     "p4-e1",
-     "p4-e10",
-     "p4-e2",
-     "p4-e3",
-     "p4-e4",
-     "p4-e5",
+     "p3-e9",
+     "p4-e12",
      "p4-e6",
-     "p4-e7",
-     "p4-e8",
-     "p4-e9",
-     "p5-e1",
-     "p5-e10",
-     "p5-e11",
-     "p5-e12",
-     "p5-e2",
-     "p5-e3",
      "p5-e4",
-     "p5-e5",
-     "p5-e6",
-     "p5-e7",
-     "p5-e8",
-     "p5-e9",
-     "p6-e1",
-     "p6-e2",
-     "p6-e3",
-     "p6-e4",
-     "p6-e5",
-     "p6-e6",
-     "p6-e7",
-     "p6-e8",
-     "p6-e9"
+     "p7-e9",
+     "p8-e12",
+     "p8-e18",
+     "p8-e5",
+     "p9-e12",
+     "p9-e4"
     ]
    },
    {
@@ -1359,6 +897,17 @@
     ]
    },
    {
+    "upload": "e2_solutions_rubric",
+    "pages": 1,
+    "decisions": 0,
+    "per_page": 0.0,
+    "asked": [],
+    "optional": [
+     "p1-e3",
+     "p1-e6"
+    ]
+   },
+   {
     "upload": "e3_calendar",
     "pages": 1,
     "decisions": 0,
@@ -1374,9 +923,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e7"
-    ]
+    "optional": []
    },
    {
     "upload": "f3_music",
@@ -1395,6 +942,31 @@
     "optional": []
    },
    {
+    "upload": "r20_newsletter_drp",
+    "pages": 6,
+    "decisions": 0,
+    "per_page": 0.0,
+    "asked": [],
+    "optional": [
+     "p1-e15",
+     "p1-e3",
+     "p1-e7",
+     "p2-e0",
+     "p2-e1",
+     "p2-e10",
+     "p2-e4",
+     "p3-e0",
+     "p3-e14",
+     "p4-e0",
+     "p4-e2",
+     "p4-e8",
+     "p5-e0",
+     "p6-e0",
+     "p6-e1",
+     "p6-e4"
+    ]
+   },
+   {
     "upload": "s01_newsletter_3col",
     "pages": 1,
     "decisions": 0,
@@ -1404,14 +976,6 @@
    },
    {
     "upload": "s02_syllabus_sidebar",
-    "pages": 2,
-    "decisions": 0,
-    "per_page": 0.0,
-    "asked": [],
-    "optional": []
-   },
-   {
-    "upload": "s03_lab_callouts",
     "pages": 2,
     "decisions": 0,
     "per_page": 0.0,
