@@ -297,7 +297,7 @@ section, the reasons for each tier, `flags` and `flags_excluding_scorer_gaps`
 `wrong_not_required`, `scorer_gap`.
 
 Ceiling: scored with known-correct LaTeX for all 30 sample equations, the scorer gives
-exact_lenient 0.80 (24 of 30), exact_strict 0.40, mean TEDS 0.87, with the product's converter (`make eval-latex-check`; 6 known
+exact_lenient 0.83 (25 of 30), exact_strict 0.43, mean TEDS 0.87, with the product's converter (`make eval-latex-check`; 5 known
 normalisation gaps). A perfect transcriber cannot score higher on this sample until
 those gaps are closed.
 
@@ -5954,8 +5954,8 @@ looked at.
 - **One book.** High-school physics, three sections of one chapter, OpenStax's own
   MathML style. Calculus, chemistry notation, matrices and long derivations are not in the
   sample.
-- **The scorer's ceiling.** A perfect transcriber scores exact_lenient 0.80 here (6 known
-  normalisation gaps), so equation numbers understate quality by up to 20 points.
+- **The scorer's ceiling.** A perfect transcriber scores exact_lenient 0.83 here (5 known
+  normalisation gaps), so equation numbers understate quality by up to 17 points.
   Exact match also ignores how a screen reader speaks the result; two different MathML
   trees can read the same.
 - **The judge is a model.** Its pass rate means "agrees with gpt-6.1-sol reading the
