@@ -95,10 +95,16 @@ def _marked(mathml: str) -> list[bool]:
         ),
         # author spellings the converter set wrongly: the text `\bf div`, a broken `\texttt`,
         # a matrix with a script
+        # bold text stays text: its letters are plain, whatever the spelling; the bold is left to
+        # the element's attribute
         (
             "text font switch",
-            r"\textrm{\bf div}\,u",
-            lambda m: tokens(m)[0] == "\U0001d41d\U0001d422\U0001d42f",
+            r"\textrm{\bf div}\,u\ \textbf{Step 1:}\ x = 2",
+            lambda m: (
+                tokens(m)[0] == "div"
+                and not any(0x1D400 <= ord(c) <= 0x1D7FF for t in tokens(m) for c in t)
+                and mathml_to_speech(m) == "div u Step 1: x equals 2"
+            ),
         ),
         ("underlined space", r"\texttt{fdm\underline{~}2d}", lambda m: tokens(m) == ["fdm_2d"]),
         (

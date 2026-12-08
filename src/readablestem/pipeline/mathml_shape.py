@@ -232,12 +232,18 @@ def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
     (`<mstyle mathvariant="bold">` over `<mi>`s): read from the containers, applied to the
     tokens below, and a container's own bold attribute is removed. A token with its own
     attribute and no bold code point to show it (an operator, a letter Unicode has no bold
-    form of) keeps the attribute until the rules below. Other variants are left alone."""
+    form of) keeps the attribute until the rules below. Other variants are left alone. Text
+    (`mtext`: `\\textbf{Step 1:}`) is never baked: a word keeps its own letters, which every
+    reader says and every search finds, and the element keeps the bold as its attribute."""
     own = node.attrib.get("mathvariant")
     variant = own if own in _BOLD_VARIANTS else inherited
     if own is not None and own not in _BOLD_VARIANTS and own != inherited:
         variant = None  # another variant overrides what was inherited
-    if _local(node) in _TOKENS or _local(node) == "mtext":  # `\\textbf{div}` is bold text too
+    if _local(node) == "mtext":  # text stays text: bold text keeps its letters
+        if variant and own is None:
+            node.set("mathvariant", variant)
+        return
+    if _local(node) in _TOKENS:
         if variant and node.text:
             baked = "".join(ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text)
             if baked != node.text:
