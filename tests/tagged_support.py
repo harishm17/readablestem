@@ -242,3 +242,52 @@ def empty_heading_pdf() -> bytes:
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     return doc.tobytes()
+
+
+def pattern_cell_pdf(kind: str) -> bytes:
+    """A tagged page whose one `kind` element (`H1`, or `Figure`) is drawn only by a form inside a
+    tiling pattern's cell: the page's own XObject table is empty, the form keeps its own
+    `/StructParents`, and the page's own sequences name a paragraph."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "x")
+    entry = next(iter(page.get_fonts()))
+    font_ref, font = entry[0], entry[4]
+    drawn = (
+        f"/H1 <</MCID 0>> BDC BT /{font} 18 Tf 72 700 Td (Heading words) Tj ET EMC"
+        if kind == "H1"
+        else "/Figure <</MCID 0>> BDC 0 g 72 650 100 80 re f EMC"
+    )
+    form, pattern, root, top, parents, element, body = (doc.get_new_xref() for _ in range(7))
+    doc.update_object(
+        form,
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 "
+        f"/Resources << /Font << /{font} {font_ref} 0 R >> >> >>",
+    )
+    doc.update_stream(form, drawn.encode())
+    doc.update_object(
+        pattern,
+        "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 612 792] "
+        f"/XStep 612 /YStep 792 /Resources << /XObject << /Fm0 {form} 0 R >> >> >>",
+    )
+    doc.update_stream(pattern, b"/Fm0 Do")
+    kind_, value = doc.xref_get_key(page.xref, "Resources")
+    where = int(value.split()[0]) if kind_ == "xref" else page.xref
+    doc.xref_set_key(
+        where, "Pattern" if kind_ == "xref" else "Resources/Pattern", f"<< /P0 {pattern} 0 R >>"
+    )
+    content = (
+        f"/P <</MCID 0>> BDC BT /{font} 11 Tf 72 600 Td (A paragraph of plain words.) Tj ET EMC\n"
+        "/Pattern cs /P0 scn 0 0 612 792 re f\n"
+    )
+    doc.update_stream(page.get_contents()[0], content.encode())
+    extra = " /Alt (a box)" if kind == "Figure" else ""
+    doc.update_object(element, f"<< /S /{kind} /P {top} 0 R /Pg {page.xref} 0 R /K 0{extra} >>")
+    doc.update_object(body, f"<< /S /P /P {top} 0 R /Pg {page.xref} 0 R /K 0 >>")
+    doc.update_object(top, f"<< /S /Document /P {root} 0 R /K [{element} 0 R {body} 0 R] >>")
+    doc.update_object(parents, f"<< /Nums [0 [{body} 0 R] 1 [{element} 0 R]] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {top} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(page.xref, "StructParents", "0")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    return doc.tobytes()

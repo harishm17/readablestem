@@ -25,6 +25,7 @@ from readablestem.web import pdf_probe
 from tagged_support import (
     alternating,
     no_pages_until_loaded,
+    pattern_cell_pdf,
     runnable_page,
     table_file,
     walled_file,
@@ -909,6 +910,14 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     found = tagged.read(doc.tobytes(deflate=True, garbage=1), range(12))
     assert time.monotonic() - start < 30
     assert (found.unread, found.headings, found.headings_left_out) == ([], [], 0)
+
+    # A heading, or a figure, drawn only by a form inside a tiling pattern's cell is named by the
+    # form's own tree keys: the page's own sequences name none, but its cell is run all the same.
+    found = tagged.read(pattern_cell_pdf("H1"), [0])
+    assert found.headings == [tagged.TaggedHeading(0, 1, "Heading words")]
+    found = tagged.read(pattern_cell_pdf("Figure"), [0])
+    assert found.alt_count == 1
+    assert len(stated.figures(runnable_page(pattern_cell_pdf("Figure")))) == 1
 
     # MuPDF's own walk of the tree costs it 15 s for a page that alternates between two Figures
     # 10,000 times behind 100,000 listings of one small element, and as much inside a tiling cell

@@ -1302,9 +1302,11 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         tree.begin_page()
         page_type.turn_page(page)
         # The one content run of the page, for the figures and the headings both. Its painting
-        # calls are recorded only for a caller that wants the headings, and MuPDF's device runs
-        # (`_paint`) only if the page's sequences name a heading.
-        marks = _marks_or_none(page, tree) if headings and _may_name_heading(page, tree) else None
+        # calls are recorded (the run that also runs the pattern cells) only for a page with a
+        # tiling pattern, or one whose sequences may name a heading for a caller that wants them,
+        # and MuPDF's device runs (`_paint`) only if they do.
+        full = _reads_pattern_cells(page, tree) or (headings and _may_name_heading(page, tree))
+        marks = _marks_or_none(page, tree) if full else None
         recorded = marks is not None
         if marks is None:  # the sequences alone: no painting is read, no heading is
             marks = _run_marks(page, tree, emit=False)
@@ -1368,15 +1370,19 @@ def _may_name_heading(page: pymupdf.Page, tree: _Tree) -> bool:
     sequences the page's own content makes are the elements in the `ParentTree`'s array under its
     key; those a form makes are under the form's key, and a picture's element is its
     `/StructParent`'s: a page that draws a form or a keyed picture may name a heading, as does one
-    that the walk cannot decide (a `ParentTree` over the work a page may take, an error)."""
+    that the walk cannot decide (a table or a `ParentTree` array over `MAX_SEQUENCES`, the most
+    sequences a run takes, or over the work a page may take, an error). A tiling pattern's cell
+    is another content stream, which only a run with its painting recorded runs
+    (`_reads_pattern_cells`)."""
     try:
         pdf_page = mupdf.pdf_page_from_fz_page(page.this)
-        resources = mupdf.pdf_page_resources(pdf_page)
-        table = mupdf.pdf_dict_gets(resources, "XObject")
+        table = mupdf.pdf_dict_gets(mupdf.pdf_page_resources(pdf_page), "XObject")
         if mupdf.pdf_is_dict(table):
             count = int(mupdf.pdf_dict_len(table))
-            tree.spend(min(count, MAX_ELEMENTS))
-            for index in range(min(count, MAX_ELEMENTS)):
+            if count > MAX_SEQUENCES:
+                return True
+            tree.spend(count)
+            for index in range(count):
                 found = mupdf.pdf_dict_get_val(table, index)
                 if mupdf.pdf_is_dict(found) and (
                     mupdf.pdf_to_name(mupdf.pdf_dict_gets(found, "Subtype")) != "Image"
@@ -1387,11 +1393,37 @@ def _may_name_heading(page: pymupdf.Page, tree: _Tree) -> bool:
         value = tree.parent_values().get(key) if key >= 0 else None
         if value is None or not mupdf.pdf_is_array(value):
             return False
-        length = min(int(mupdf.pdf_array_len(value)), MAX_ELEMENTS)
+        length = int(mupdf.pdf_array_len(value))
+        if length > MAX_SEQUENCES:
+            return True
         tree.spend(length)
         return any(
             _heading_above(tree, mupdf.pdf_array_get(value, index)) is not None
             for index in range(length)
+        )
+    except Exception:
+        return True
+
+
+def _reads_pattern_cells(page: pymupdf.Page, tree: _Tree) -> bool:
+    """Whether the page's resources hold a tiling pattern (or the walk cannot tell). The cell of
+    one is a content stream MuPDF runs for the page, whose forms and pictures keep their own
+    `/StructParents`: only a run with its painting recorded (`emit=True`) runs it, so a page that
+    has one is read by that run whatever its sequences name, for the figures as for the
+    headings."""
+    try:
+        resources = mupdf.pdf_page_resources(mupdf.pdf_page_from_fz_page(page.this))
+        table = mupdf.pdf_dict_gets(resources, "Pattern")
+        if not mupdf.pdf_is_dict(table):
+            return False
+        count = int(mupdf.pdf_dict_len(table))
+        if count > MAX_SEQUENCES:
+            return True
+        tree.spend(count)
+        return any(
+            mupdf.pdf_is_dict(found)
+            and mupdf.pdf_to_int_default(mupdf.pdf_dict_gets(found, "PatternType"), 0) == 1
+            for found in (mupdf.pdf_dict_get_val(table, index) for index in range(count))
         )
     except Exception:
         return True
