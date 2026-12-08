@@ -1279,7 +1279,10 @@ def tags(page: pymupdf.Page) -> Tags:
     not. A heading with a character that painting of another element may also have painted, and
     every heading of a page whose characters cannot be told apart at all, is left out and counted
     in `left_out`. The page's text is read, as for a statement, only where its sequences name a
-    heading. Never raises."""
+    heading. A section number the file sets outside the heading's own subtree is not part of its
+    text: two census books set a numbered heading as a list item, `L > LI > [Lbl, Lbody > H1]`,
+    the number in the `Lbl` beside the `Lbody` the `H1` is in, so the stated text is the heading
+    without its number. Never raises."""
     return _read_tags(page, headings=True)
 
 
