@@ -328,15 +328,39 @@ def _extend(
     return bx0, by0, bx1, by1
 
 
+def _on_frame(p: tables.PathLike, box: BBox) -> bool:
+    """Is the path the table's own frame: a rule no longer than the box that lies along one of its
+    edges, a ruled cell no larger than the box that lies over it by more than a rule's thickness
+    (either may reach out of the box where growth was stopped), or a path that is
+    `FIGURE_SHARE` inside the box padded by 3 points? A path that only touches that band (a
+    drawing close under the table) is not the table's."""
+    b = p.bbox
+    width, height = box[2] - box[0], box[3] - box[1]
+    w, h = b[2] - b[0], b[3] - b[1]
+    if h <= RULE_THIN and w <= width:  # a horizontal rule on the top or the bottom edge
+        along = min(b[2], box[2]) - max(b[0], box[0]) >= 0.5 * min(w, width)
+        if along and min(abs(b[1] - box[1]), abs(b[3] - box[3])) <= RULE_THIN:
+            return True
+    if w <= RULE_THIN and h <= height:  # a vertical one, on the left or the right edge
+        along = min(b[3], box[3]) - max(b[1], box[1]) >= 0.5 * min(h, height)
+        if along and min(abs(b[0] - box[0]), abs(b[2] - box[2])) <= RULE_THIN:
+            return True
+    if p.kind == "shape" and not p.filled and w <= width and h <= height:
+        lies = (min(b[2], box[2]) - max(b[0], box[0]), min(b[3], box[3]) - max(b[1], box[1]))
+        if min(lies) > RULE_THIN:
+            return True
+    return _box_in(b, (box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3), FIGURE_SHARE)
+
+
 def _claim_paths(
     paths: Sequence[tables.PathLike], box: BBox, taken: set[int], figures: _Boxes, charge: Spend
 ) -> set[int]:
     """`tables._claimed_paths` for the grid's painted extent, less what another table claimed and
     what a Figure of the table holds (a drawing in a cell stays a drawing), with the rounded
     frame that is the table's outline, and with the pieces of the table's own frame that reach
-    out of the box where growth was stopped (a cell's rectangle, a rule): a path that overlaps
-    the box and is no larger than it is a part of the grid, and left behind it would be a figure
-    over the table."""
+    out of the box where growth was stopped (`_on_frame`: a rule along its edge, a cell's
+    rectangle): left behind they would be a figure over the table. A drawing that only lies close
+    to the box is not the table's."""
     charge(2 * len(paths))
     claimed = {i for i in tables._claimed_paths(paths, box) if i not in taken}
     width, height = box[2] - box[0], box[3] - box[1]
@@ -353,14 +377,7 @@ def _claim_paths(
                 and (b[2] - b[0]) * (b[3] - b[1]) >= 0.9 * width * height
             )
         else:
-            frame = (
-                b[2] - b[0] <= width
-                and b[3] - b[1] <= height
-                and b[2] >= box[0] - 3
-                and b[0] <= box[2] + 3
-                and b[3] >= box[1] - 3
-                and b[1] <= box[3] + 3
-            )
+            frame = _on_frame(p, box)
         if frame and not figures.holds(b):
             claimed.add(i)
     return {

@@ -1187,6 +1187,13 @@ def test_a_stated_tables_frame_is_all_its_own_and_stays_on_the_page():
     (table,) = _tables(data)
     assert table.bbox[2] == pytest.approx(312.0)
     assert not [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
+    # a drawing that lies close under the table (a bar chart 2 points below) is not its frame
+    bars = "0.8 w 72 236 240 50 re S 0 g " + " ".join(
+        f"{82 + 40 * k} 236 24 {10 + 8 * k} re f" for k in range(5)
+    )
+    chart = analyze(table_file([inner], drawn=bars)).elements
+    (figure,) = [e for e in chart if e.kind is Kind.FIGURE]
+    assert figure.bbox[1] >= 554 and figure.bbox[3] == pytest.approx(606)
     # a frame that runs on past the edge of the page is not followed past it
     edge = (515, 100, [40, 40], 18, [["x", "y"], ["7", "8"]])
     (table,) = _tables(table_file([edge], drawn="0.6 w 595 82 40 18 re S"))
