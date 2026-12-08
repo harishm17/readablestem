@@ -1022,12 +1022,16 @@ class _PageView:
         index. A line running across the box gives only the part in it, cut at a word gap: a
         word goes whole to the side that holds most of its width (`_whole_words`), so no word
         is said by a cell and by the page both. A line that does not lie in the box gives
-        nothing (its characters in the box are its own)."""
+        nothing (its characters in the box are its own), and neither does one that runs past
+        both of its sides: a row of a table cannot go beyond the table on both ends, so that
+        line (a title over a figure, with the table's box in its middle) is the page's."""
         x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
         out: dict[int, list[int]] = {}
         for i, line in enumerate(self.lines):
             lx0, ly0, lx1, ly1 = line.bbox
             if line.vertical or not (x0 <= (lx0 + lx1) / 2 <= x1 and y0 <= (ly0 + ly1) / 2 <= y1):
+                continue
+            if lx0 < x0 and lx1 > x1:
                 continue
             inside = [
                 x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1

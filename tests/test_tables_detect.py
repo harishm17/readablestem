@@ -738,17 +738,18 @@ def test_raised_glyphs_stay_exponents_in_the_cells_and_the_caption():
 
 @pytest.mark.parametrize(
     "x",
-    [105, 340, 163],
+    [105, 340, 163, 60],
     ids=[
         "a line that runs across and past the box",
         "a line that starts in it from beside",
         "a box edge that falls inside a word",
+        "a line that runs past both sides of the box",
     ],
 )
 def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x):
     """The detector's box is narrower than the line: the part of the line inside the box is the
     table's, the rest is the page's, every letter of the page is said once and no word is cut
-    between the table and the page."""
+    between the table and the page; a line that runs past both sides is the page's whole."""
     note = "a long note running on past the right border of the table and further"
     box = None
 
@@ -766,6 +767,8 @@ def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x):
     assert said == sorted(c for c in text if c.isalnum())
     words = {w for e in result.elements for w in (e.text or "").split()}
     assert {w for w in text.split() if w in note.split()} <= words  # each said whole
+    if x == 60:
+        assert any(note in " ".join((e.text or "").split()) for e in result.elements)
 
 
 def test_a_table_at_the_top_of_the_next_page_with_the_same_columns_is_marked_continued():
