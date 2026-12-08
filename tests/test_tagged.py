@@ -872,9 +872,11 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
         tagged.read(moved, [0])
         assert source_facts.structure_notices(moved) == []
     assert time.monotonic() - start < 20
-    # a file MuPDF has to repair (its cross-reference table is gone) is moved too, and says so
-    broken = _book(3).replace(b"startxref", b"startxref\n9", 1)
-    moved = structure_move.move(broken)
+    # A file MuPDF repairs only when a page first runs (its table is whole and says the catalog has
+    # no tree, one object's row is broken, the catalog with its tree follows the table) is moved
+    # through the path that reopens the repaired file, writes it, edits it and writes again, and
+    # says it was repaired.
+    moved = structure_move.move(_lazily_repaired(_book(3)))
     plain = pymupdf.open(stream=moved)
     assert plain.xref_get_key(plain.pdf_catalog(), "StructTreeRoot")[0] == "null"
     assert structure_move.repaired(plain) and tagged.read(moved, [0]).headings
