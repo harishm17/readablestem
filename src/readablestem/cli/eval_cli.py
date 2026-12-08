@@ -63,6 +63,17 @@ def _shown(path: Path) -> str:
         return path.name
 
 
+def _devset_label(part: str, gold_dir: Path) -> str:
+    """How a `--set dev-v2` report names its gold: the repository folder of the committed dev
+    part (so `eval.reproduce` can hash its manifest like any other committed gold), and a
+    label for the sealed check part, whose files live outside the repository and whose
+    report is never committed."""
+    shown = _shown(gold_dir)
+    if part == "dev" and shown.startswith("data/") and gold_dir.is_dir():
+        return shown
+    return f"dev-v2 ({part})"
+
+
 def _error(message: str) -> int:
     print(f"error: {message}", file=sys.stderr)
     return 2
@@ -445,7 +456,7 @@ def _run_devset(args: argparse.Namespace) -> int:
         args,
         gold_dir,
         out,
-        gold_label=f"dev-v2 ({args.part})",
+        gold_label=_devset_label(args.part, gold_dir),
         extra=extra,
         cache_dir=cache_dir,
         openstax_cache=openstax_cache,
@@ -739,7 +750,7 @@ def _run_tables_in(
             styles=styles,
             limit=args.limit,
             client_label=label,
-            gold_label=f"dev-v2 ({args.part})" if devset else _shown(gold_dir),
+            gold_label=_devset_label(args.part, gold_dir) if devset else _shown(gold_dir),
             concurrency=args.concurrency,
             budget=budget,
             real_dir=real_dir if (real_dir / tables.LABELS_FILE).is_file() else None,
