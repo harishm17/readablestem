@@ -357,6 +357,41 @@
 - Two assertions that compared the product's converter with itself are deleted
   (`tests/test_devset_authored.py`).
 
+## Unreleased: layout says which element holds each printed character
+
+- `Element.owned_glyphs` (page and id ranges, left out of the dump when empty) and
+  `DocumentResult.page_glyphs` (per page: the glyph count and the ranges no element holds, by
+  reason) are new. Each glyph of a page's text layer is in one element's ranges or on the page's
+  record with one reason (docs/layout.md "Glyph ownership"; `scripts/glyph_ownership.py` checks
+  it). Nothing else changes: the elements, notices, page records and HTML are the same, and a
+  stored result without the fields loads as before.
+- Review 97 closed: a split table row's glyphs move with its text whatever `join_split_row`
+  returns; a continued table's repeated header has its own reason (`repeated_header`); a table
+  cell that is one formula holds its glyphs; for a job that asked for the image page pass
+  (the box, `ConversionOptions.image_pages`, not the deployment's `FEATURE_IMAGE_PAGES`), layout does
+  not join a paragraph onto a page the pass reads (a page the pass leaves unread when its budget
+  stops it keeps the paragraph cut), and the pass lets go only of glyphs no kept element holds
+  (`image_page`); `scripts/glyph_ownership.py` compares each element's held characters with its
+  text and counts the page's glyphs itself. The elements the pass output has are unchanged except
+  that, in a job that asked for the pass, a paragraph no longer goes on over a break onto a page
+  the pass reads; a job that did not ask has its paragraphs joined as before.
+- A table's cell text and the glyphs it claims are one selection. A line that runs on
+  past a table's box is no longer claimed whole (its glyphs outside the box were held by the
+  table and said by nobody), and a paragraph line that only overlaps the box is no longer
+  said by the cells as well as by the paragraph; what a table does not take stays in the
+  page's text. `join_split_row` decides which glyphs move, are printed again or stay, in one
+  place. A table at the edge of its box can read differently from before. A line that crosses
+  a box is cut at a word gap: a word goes whole to the side that holds most of its width, and
+  what is left of the line on each side is a row of its own there, so no word is said half by
+  the table and half by the page, and the two ends are not read as one line across the table. A
+  line that runs past both sides of a box (a title with the table in its middle) is not the
+  table's at all, and a table's outermost column rules (its border, wherever its box edge
+  falls) cut no word of a cell.
+- The glyph check found three more places where a glyph was on no record or on the wrong
+  element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
+  of an equation (the equation holds it), and the operator between the halves of a formula that
+  wrapped across lines (the formula holds it). No element, text or notice changes.
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is

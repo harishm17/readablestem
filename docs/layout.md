@@ -88,6 +88,7 @@ tests import), so `from readablestem.pipeline import layout` and `layout.analyze
 
 | Module | What it holds |
 |---|---|
+| `ownership` | the ledger of glyphs a page lets go of and the ranges an element holds ("Glyph ownership") |
 | `context` | `_Document`, the document context (below), the result types `Layout`, `LayoutError`, `PageStatus`, and the page guard that keeps one failing page from stopping a document |
 | `access` | opening the PDF under the one lock, the document cache, the probe process (see "Untrusted PDFs"), the content budget, `crop`, `crop_line`, `render_page`, `page_ink`, `release` |
 | `glyphs` | `_Char`, font classes and styles, character classes, text cleaning, `glyph_style` |
@@ -3889,6 +3890,74 @@ rules would guess:
 The headings and document evals print the gold pages from HTML with Chromium, which writes
 no outline by default, so their numbers do not move with this; on the authored dev-v2 PDFs
 that have one (Word and LaTeX exports) it is measured below ("Structure fixes, 2026-11-02").
+
+### Glyph ownership (`pipeline/layout/ownership.py`, wave 15)
+
+**Why.** Layout reads the text layer once and then cuts it up: rows, columns, blocks, tables,
+figures, inline equations. Nothing said which printed character ended up in which element, or
+which were let go of, so a step that wants to know whether a character was read had to match
+boxes. A glyph id says it.
+
+**A glyph id.** `rows.number_glyphs` is the one definition. A glyph is one *inked* character of
+the page's raw text dictionary (`rows._text_blocks`: the whole page, no clip), counted from 0 in
+the dictionary's order, per page. It counts the characters of hidden and covered spans (layout
+drops them later and says so), of a ligature (one each), of a picture-only or off-page span, and
+a character whose cleaned text is empty. It does not count whitespace (a blank has no ink and
+layout makes and removes blanks from the gaps), the glyphs of drawing fonts that
+`glyph_strokes.take` reads as strokes, or what MuPDF clips at the CropBox (the page rect, the
+MediaBox cut to the CropBox: a glyph outside it is outside the enumeration and on no record). A blank gets id -1,
+as does every character layout makes (the underscores of a blank, a picture's placeholder, a form
+field's value). `_Char.gid` carries the id; it is no part of equality or hashing, and `replace`
+keeps it.
+
+**What an element holds.** `Element.owned_glyphs` is a list of `(page, first, stop)` ranges
+(`stop` not included), in page then id order; it is left out of the dump when empty. A paragraph
+holds the characters of its rows, and of the later parts of a paragraph joined over a page break
+(on their own pages); an inline equation holds its own typed characters (`_Inline.own`) and the
+paragraph holds the rest; a list marker, a display equation's label, a caption, a table's cells
+and a figure's labels are held by the element that carries them (a block's `taken`, a figure's
+`labels` and `caption_chars`, a table's `claimed`, for the characters that are in no row any
+more; a table that goes on to the next page and takes in the part of that page that carries the
+last row holds those characters too, `claimed_later`: `tables.join_split_row` says which characters it
+moved, with the text, whatever it returns). A table takes the glyphs it picked
+(`PageTable.picks`: of each line whose centre is in its box, the words, cut at a word gap, that
+hold most of their width in the box, each whole; a caption line whole, and a line that runs past
+both of the box's sides not at all: it is the page's); its cells say those and no others (a
+column rule on the box's own edge cuts no word), and what a line holds beyond its box goes back
+to the page's text as one row per side, each with the box of its own characters. A table cell that is one formula (`_cell_maths`) holds
+its own glyphs as an inline equation of the table does, and the table releases them. The sets are derived from the rows at the one place the elements are
+written (`elements._page_elements`).
+
+**What a page keeps.** `DocumentResult.page_glyphs` holds one `PageGlyphs` per page whose text
+was looked at: the glyph count, and the id ranges no element holds, for each reason. A reason is
+one of `core.types.GLYPH_REASONS` and is written by the step that lets the glyphs go, into the
+page's `PageLedger` (`_Document.ledger`):
+
+| reason | where | what |
+| --- | --- | --- |
+| `hidden` | `rows._page_rows` | text nobody can see: render mode 3, 5 % opacity or less, under 2 pt (`page_type.span_hidden`) |
+| `covered` | `rows._page_rows` | text painted over afterwards by an image or a filled shape, text in the colour of what is behind it (white on white), and clip text nothing was painted through (`page_type` `TextStats.covered`) |
+| `repeated_header` | `layout.tables._claim_tables` | the header rows (and the "Table N" caption) a continued table prints again on its next page, when `tables.join_split_row` leaves it nothing else: the table of the page before says them once. `join_split_row` returns the glyphs moved, repeated and kept; a glyph outside every cell box is repeated only as part of a caption said already |
+| `furniture` | `page._prepare_rows`, `page._runs_by_answer` | running heads and feet, page numbers, watermarks, and what the model's page order names furniture |
+| `contents` | `page._page_blocks` | leaders and page numbers of a contents line |
+| `teacher_tag` | `page._page_blocks` | a tag at the start of a paragraph that no reader says |
+| `figure_text` | `page._page_blocks` | text that is part of a drawing and not one of its labels |
+| `deck_furniture` | `document._analyze_document` | what `slides.finish` takes off a slide |
+| `deck_step` | `document._analyze_document` | every glyph of an earlier step of a slide frame (`deck.dropped`) that is not already hidden or covered: the frame's last page has all of it; the page is no page read, but its record is kept |
+| `image_page` | `pipeline.run` | what layout read on a page the image page pass then read again, except what the pass kept of it (`image_page._kept_typed`); for a job that asked for the pass (`ConversionOptions.image_pages`, which run.py passes as `analyze(image_pages=True)`) layout does not join a paragraph onto such a page, so no element of another page holds a glyph on it. A job that did not ask is laid out as before. A page the pass was asked to read and left unread (its budget stopped it) keeps the paragraph cut at the break, because whether a page was read is known only after layout |
+| `page_kept` | `document._analyze_document` | a page kept whole as its picture: nothing on it is read |
+| `page_failed` | `document._analyze_document` | a page a step raised on |
+
+A row dropped as furniture or as drawing text that a figure then claims as a label is the
+figure's (`ownership.settle`). Every glyph of a page is in one element's ranges or in one reason:
+`scripts/glyph_ownership.py` checks it on a set of PDFs: it counts each page's glyphs from the page
+itself, fails a page with text and no record, and compares the characters each element holds with
+the characters of its text. The differences that are by design are named in its docstring (a
+drawn list marker, a hyphen a join takes out, a table cell that is one formula, the marks written
+for raised text, a slide's " (step 1 of 2)", spelling); an image equation holds its number's glyphs,
+a formula that wrapped across lines holds the operator between its halves. A table's cells
+and its claim are one selection, so a table's text is the characters it holds.
+Records written before the field existed load as they were (both fields default to empty).
 
 ## Hidden text and page types (`pipeline/page_type.py`, pipeline 0.4.0)
 

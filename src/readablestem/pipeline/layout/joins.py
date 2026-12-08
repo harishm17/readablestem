@@ -8,7 +8,7 @@ import bisect
 import re
 import statistics
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from itertools import pairwise
 
 from readablestem.core.captions import FIGURE_CAPTION, TABLE_CAPTION
@@ -444,7 +444,9 @@ def _same_edge(
     return False
 
 
-def _join_page_splits(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
+def _join_page_splits(
+    pages: Sequence[_PageBlocks], ctx: _Context, apart: Collection[int] = ()
+) -> None:
     """A paragraph that goes on over a page break is one block again.
 
     The first text of a page continues the last block of the body flow of the page before
@@ -453,11 +455,14 @@ def _join_page_splits(pages: Sequence[_PageBlocks], ctx: _Context) -> None:
     keeps its page and box (an element has one page and one box); the later part stays in
     its page's blocks, marked `joined`, so the notices and the safety net still see it, and
     `_to_elements` writes both parts as one element. A paragraph that runs over a second
-    break joins again."""
+    break joins again. A page in `apart` (one the image page pass reads in place of what layout
+    read there) takes no part of a paragraph and gives none."""
     owner: dict[int, _Block] = {}
     edges: dict[int, tuple[Mapping[str, float], Mapping[str, float]]] = {}
     for before, page in pairwise(pages):
         if page.number != before.number + 1 or not page.blocks:
+            continue
+        if page.number in apart or before.number in apart:
             continue
         last, part = _flow_tail(before, ctx), _flow_head(page)
         if last is None or part is None:

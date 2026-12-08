@@ -1119,7 +1119,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     language = chosen_language(form.fields) or None
     # "Convert scanned or handwritten pages" (ADR 0007): offered by FEATURE_IMAGE_PAGES, used
     # only for a file whose probe finds such pages.
-    image_pages = form.fields.get("image_pages") == "on" and s.feature_image_pages
+    image_pages = s.image_pages_for(form.fields.get("image_pages") == "on")
     main_file = (form.fields.get("main_file") or "").strip()[:200] or None
     placed = await run_in_threadpool(
         _place_files,

@@ -1,7 +1,7 @@
 """Check that a change to layout analysis leaves its output exactly as it was.
 
     uv run python scripts/layout_identity.py snapshot OUT_DIR [--extra DIR ...] [--jobs N]
-    uv run python scripts/layout_identity.py compare BEFORE_DIR AFTER_DIR
+    uv run python scripts/layout_identity.py compare BEFORE_DIR AFTER_DIR [--ignore FIELD ...]
 
 `snapshot` runs `layout.analyze` (no model call) on every PDF of the repository's own
 fixtures and development material and writes one JSON file per PDF to OUT_DIR: every
@@ -9,7 +9,10 @@ element in full (kind, page, bbox, text, display, reasons, ... as `Element.model
 the kept pages and their reasons, the content-free page-type records, the notices, the
 title, the language and the page sizes. Run it on the code before a change and again after
 it, then `compare` the two directories: it lists every PDF whose output differs, with the
-first differing field, and exits 1 if there is any.
+first differing field, and exits 1 if there is any. `--ignore FIELD` sets a field aside, at
+every depth of both sides, for a change that adds a field on purpose (`--ignore owned_glyphs`
+for the glyph ownership of docs/layout.md): only what the change was meant to add should be
+named, and a field named that one side lacks is no difference.
 
 PDFs covered without arguments: `tests/fixtures/**.pdf`, `data/**.pdf` (the development
 set `data/dev-v2/dev`, the authored table sets, the gold material) and the development
@@ -20,7 +23,8 @@ dev-v2/check-*`) and `proof/` are never read. `--extra DIR` adds the PDFs under 
 
 `LAYOUT_DISPLAY_GROUPING=true` in the environment runs the snapshot with the display-grouping
 rules on, and `LAYOUT_INLINE_JOINS=true` with the inline-join rules on (both off by default, as in
-production).
+production). `LAYOUT_IMAGE_PAGES=true` runs it as a job that ticked the image page box
+(`analyze(image_pages=True)`: no paragraph joins onto a page the pass reads).
 
 The ink analysis is bounded per page by counts of work (`page_type.InkBudget`), the same on
 any machine; its clock is only a guard against a hang. The table search still has a time
@@ -44,6 +48,8 @@ from readablestem.core.paths import cache_dir
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_PAGES = cache_dir("dev-v2", "eval-cache", "pages")
 SKIP_PARTS = ("check", "proof", ".venv", "node_modules")
+# Material kept for a final judgement is never opened: any folder or file whose name says so.
+CLOSED_WORDS = ("held", "seal")
 
 
 def repository_pdfs() -> list[Path]:
@@ -56,7 +62,12 @@ def repository_pdfs() -> list[Path]:
 
 def _skipped(path: Path, base: Path) -> bool:
     parts = path.relative_to(base).parts
-    return any(part.startswith("check") or part in SKIP_PARTS for part in parts)
+    return any(
+        part.startswith("check")
+        or part in SKIP_PARTS
+        or any(word in part.lower() for word in CLOSED_WORDS)
+        for part in parts
+    )
 
 
 def label(path: Path) -> str:
@@ -75,6 +86,9 @@ def describe(path: str) -> dict[str, Any]:
 
     started = time.perf_counter()
     try:
+        # The one list of switches that is not `run.layout_switches`: this snapshot is run
+        # against older source trees (`PYTHONPATH=<tree>/src`) to compare them with the head, and
+        # a tree from before that function has no other way to be read the same.
         result = layout.analyze(
             Path(path).read_bytes(),
             display_grouping=os.environ.get("LAYOUT_DISPLAY_GROUPING", "").lower() == "true",
@@ -82,6 +96,7 @@ def describe(path: str) -> dict[str, Any]:
             join_panels=os.environ.get("LAYOUT_JOIN_PANELS", "").lower() == "true",
             figure_art=os.environ.get("LAYOUT_FIGURE_ART", "").lower() == "true",
             matching_under=os.environ.get("LAYOUT_MATCHING_UNDER", "").lower() == "true",
+            image_pages=os.environ.get("LAYOUT_IMAGE_PAGES", "").lower() == "true",
         )
     except layout.LayoutError as exc:
         return {"error": exc.code, "seconds": round(time.perf_counter() - started, 2)}
@@ -148,8 +163,18 @@ def _first_difference(a: Any, b: Any, path: str = "") -> str | None:
     return None if a == b else f"{path}: {a!r} != {b!r}"[:300]
 
 
+def _without(data: Any, fields: frozenset[str]) -> Any:
+    """`data` without the keys in `fields`, at every depth."""
+    if isinstance(data, dict):
+        return {k: _without(v, fields) for k, v in data.items() if k not in fields}
+    if isinstance(data, list):
+        return [_without(v, fields) for v in data]
+    return data
+
+
 def compare(args: argparse.Namespace) -> int:
     before, after = Path(args.before), Path(args.after)
+    ignored = frozenset(args.ignore or ())
     names = sorted({p.name for p in before.glob("*.json")} | {p.name for p in after.glob("*.json")})
     different = same = 0
     for name in names:
@@ -161,7 +186,7 @@ def compare(args: argparse.Namespace) -> int:
         b = json.loads((after / name).read_text())
         a.pop("seconds", None)
         b.pop("seconds", None)
-        found = _first_difference(a, b)
+        found = _first_difference(_without(a, ignored), _without(b, ignored))
         if found:
             different += 1
             print(f"DIFFERENT {name}: {found}")
@@ -183,6 +208,7 @@ def main() -> int:
     comp = sub.add_parser("compare")
     comp.add_argument("before")
     comp.add_argument("after")
+    comp.add_argument("--ignore", action="append", help="a field to set aside (every depth)")
     comp.set_defaults(run=compare)
     args = parser.parse_args()
     return args.run(args)

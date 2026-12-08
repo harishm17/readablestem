@@ -19,7 +19,8 @@ Rules, all on the grids and fixes (no model, no text layer):
 - where the table step wrote LaTeX that differs from the equation's reading (canonical
   comparison), `settle` makes the equation a required decision, so neither is kept silently;
 - an equation whose table is not written as a table (kept as a picture, a grid of another size)
-  is dropped by `settle`: no review item for something nothing shows;
+  is dropped by `settle`: no review item for something nothing shows, and its table holds the
+  glyphs the equation held;
 - nothing else of the cell changes: its text, its header, its span.
 
 The element of a cell is never written on its own (`assemble._placed_equations`).
@@ -40,6 +41,7 @@ from readablestem.core.types import (
     TableGrid,
 )
 from readablestem.pipeline import table_step
+from readablestem.pipeline.layout import ownership
 
 
 def cell_equation_ids(elements: Iterable[Element]) -> set[str]:
@@ -189,7 +191,11 @@ def settle(elements: list[Element], fixes: dict[str, Fix]) -> tuple[list[Element
 
 
 def without_cell_equations_of(elements: list[Element], ids: set[str]) -> list[Element]:
-    """`elements` without the equations in `ids`, and the cells that named them without the id."""
+    """`elements` without the equations in `ids`, and the cells that named them without the id.
+    A cell equation holds its formula's glyphs, which the table let go of
+    (`Element.owned_glyphs`): the table the equation leaves takes them back, so they stay in one
+    element."""
+    given = {e.id: e.owned_glyphs for e in elements if e.id in ids}
     out: list[Element] = []
     for element in elements:
         if element.id in ids:
@@ -203,8 +209,12 @@ def without_cell_equations_of(elements: list[Element], ids: set[str]) -> list[El
                 c.model_copy(update={"equation_id": None}) if c.equation_id in ids else c
                 for c in element.table.cells
             ]
+            back = [given.get(c.equation_id or "", []) for c in element.table.cells]
             element = element.model_copy(
-                update={"table": element.table.model_copy(update={"cells": cells})}
+                update={
+                    "table": element.table.model_copy(update={"cells": cells}),
+                    "owned_glyphs": ownership.union(element.owned_glyphs, *back),
+                }
             )
         out.append(element)
     return out

@@ -206,6 +206,11 @@ class _Char:
     font: str
     flags: int
     colour: int = 0  # the span's sRGB colour (0xRRGGBB)
+    # The glyph's id on its page (`rows.number_glyphs`): its place among the page's inked
+    # characters as layout first reads them, or -1 for a character layout made (a blank it
+    # inserted, the placeholder of a picture, a blank of a form field). Not part of what a
+    # character is: it takes no part in equality or hashing, and a copy keeps it.
+    gid: int = field(default=-1, compare=False, repr=False)
     # A glyph of an inline stacked fraction (numerator or denominator on a thin bar inside
     # a line of text): evidence that its run is maths (`_lift_stacked_fractions`).
     stacked: bool = False

@@ -9,12 +9,14 @@ from datetime import date
 from typing import Any
 
 import pymupdf
+import pytest
 
-from image_page_support import block, cell, math, scan_pdf, text
+from glyph_support import assert_every_glyph_accounted_for
+from image_page_support import block, cell, math, notebook_jpeg, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core import triage
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import DocumentResult, Kind, Status
+from readablestem.core.types import ConversionOptions, DocumentResult, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.ops.report import render_report
 from readablestem.pipeline import run
@@ -215,3 +217,53 @@ def test_a_page_that_is_not_a_scan_is_never_sent_to_the_pass():
     result = convert(out.tobytes(), fake=fake)
     assert "image_page" not in [r.step for r in fake.requests]
     assert result.image_pages is None and result.image_only_pages == []
+
+
+@pytest.mark.parametrize(
+    ("scan_first", "ticked"),
+    [(False, True), (True, True), (False, False)],
+    ids=["typed_then_scan", "scan_then_typed", "not_asked_for"],
+)
+def test_a_paragraph_does_not_go_on_over_a_break_onto_a_page_the_pass_reads(scan_first, ticked):
+    """A paragraph that went on from a typed page to the typed words over a photographed page
+    was said by the typed page's element and again by the pass's reading of the photograph (or
+    went with the replaced elements). Nothing joins a page the pass reads: each sentence is said
+    once, and every glyph is either held by an element or on the page's record."""
+    ran = "the result was written down at once."
+    stop = "the last row of the notes was only"
+    body = [
+        f"The measurement was repeated with care on day {i} of the long series" for i in range(8)
+    ]
+    out = pymupdf.open()
+
+    def typed(lines: list[str]) -> None:
+        page = out.new_page(width=612, height=792)
+        for i, line in enumerate(lines):
+            page.insert_text((72, 72 + 15 * i), line, fontsize=12)
+
+    def photo(line: str) -> None:
+        page = out.new_page(width=612, height=792)
+        page.insert_image(page.rect, stream=notebook_jpeg())
+        page.insert_text((72, 735), line, fontsize=12)
+
+    if scan_first:
+        photo(stop)
+        typed(["and then the last of the readings was written down by the student", *body])
+    else:
+        typed([*body, "The last reading was written down and so"])
+        photo(ran)
+    read = block("paragraph", runs=[text(stop if scan_first else ran)], y0=100, y1=900)
+    # the deployment offers the pass (`feature_image_pages`); the job's own box decides
+    options = ConversionOptions.from_settings(settings(feature_image_pages=True))
+    options.image_pages = ticked
+    result = convert(out.tobytes(), fake=client({"blocks": [read]}), options=options)
+    said = " ".join(e.text or "" for e in result.elements)
+    if not ticked:  # nothing reads the typed pages: the paragraph is one, whatever the offer
+        assert result.image_pages is None
+        paragraph = next(e for e in result.elements if ran in (e.text or ""))
+        assert "written down and so" in (paragraph.text or "")
+        assert said.count(ran) == 1
+    else:
+        assert result.image_only_pages == []
+        assert said.count(stop if scan_first else ran) == 1
+    assert_every_glyph_accounted_for(result.elements, result.page_glyphs)

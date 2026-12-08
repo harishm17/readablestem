@@ -2052,10 +2052,12 @@ def _second_readings(
         return None
 
 
-def _layout_switches(settings: Settings) -> dict[str, Any]:
-    """The layout switches of `settings` as `layout.analyze` takes them: every layout run of a
+def layout_switches(settings: Settings) -> dict[str, Any]:
+    """The layout switches of `settings`, and of the job's own options in force
+    (`pipeline.options.current()`), as `layout.analyze` takes them: every layout run of a
     conversion (the first, and the later ones that lay a model's answer over the rules) is made
-    with the same ones."""
+    with the same ones. The one list of them: a tool that reads a document as a job does calls
+    this under `run_options.using(...)` and does not keep a list of its own."""
     switches: dict[str, Any] = {}
     if settings.layout_display_grouping:
         switches["display_grouping"] = True
@@ -2069,6 +2071,10 @@ def _layout_switches(settings: Settings) -> dict[str, Any]:
         switches["figure_art"] = True
     if settings.layout_matching_under:
         switches["matching_under"] = True
+    if run_options.current().image_pages:
+        # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
+        # whose pass will run keeps a paragraph from going on to a page the pass reads.
+        switches["image_pages"] = True
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2109,7 +2115,7 @@ def _page_math_pass(
         applied = page_math_reconcile.PageMathHook(plan)
         answered = [n for n, p in plan.pages.items() if p.failed is None]
         if answered:
-            grouping = _layout_switches(settings)
+            grouping = layout_switches(settings)
             first_items = None
             if order_collector is not None:
                 grouping["page_order"] = order_collector
@@ -2205,7 +2211,7 @@ def _page_order_pass(
                     pages=pages,
                     max_pages=settings.max_pages_per_job,
                     page_order=applied,
-                    **_layout_switches(settings),
+                    **layout_switches(settings),
                     **more,
                 )
             except Exception as exc:  # the earlier run's pages stand
@@ -2491,7 +2497,7 @@ def _convert(
             )
             if order_collector is not None:
                 extra["page_order"] = order_collector
-            extra.update(_layout_switches(settings))
+            extra.update(layout_switches(settings))
             if stage_progress is not None:
                 # the table search is most of the layout's time: its pages are the count
                 extra["on_page"] = lambda done, total: _send(stage_progress, "layout", done, total)
@@ -2614,6 +2620,8 @@ def _convert(
                 # number over a photographed page) is the pass's to read again: the page
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
+                ledgers = getattr(doc, "glyphs", None) or {}
+                replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
                         *(e for e in elements if e.page not in image_built),
@@ -2625,6 +2633,22 @@ def _convert(
                     ],
                     key=lambda e: (e.page, e.order),
                 )
+                # What layout read on a page the pass read is the pass's: let go of, but only
+                # the glyphs of those pages (layout does not join a paragraph onto them) and
+                # not what the pass kept of it (`image_page._kept_typed`: a title it passed over).
+                still = {
+                    (page, g)
+                    for e in elements
+                    for page, first, stop in e.owned_glyphs
+                    for g in range(first, stop)
+                }
+                for e in replaced:
+                    for page, first, stop in e.owned_glyphs:
+                        if page in image_built and page in ledgers:
+                            ledgers[page].drop(
+                                "image_page",
+                                (g for g in range(first, stop) if (page, g) not in still),
+                            )
             page_list = list(dict.fromkeys([*doc.pages, *(e.page for e in elements)]))
             # A page the probe could not draw is never opened in this process again: nothing
             # reads its tags, links or images (it has only its note).
@@ -2952,6 +2976,10 @@ def _convert(
         page_types=[
             kind.to_record(page)
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
+        ],
+        page_glyphs=[
+            ledger.record(page)
+            for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())
         ],
         page_math=page_math_summary,
         page_order=order_summary,

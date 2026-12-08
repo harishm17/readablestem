@@ -36,6 +36,7 @@ from readablestem.pipeline.layout.blocks import (
     _paragraph_pieces,
     _runs,
     _split_options,
+    _teacher_tag_gids,
 )
 from readablestem.pipeline.layout.context import _Document, _PageGuard
 from readablestem.pipeline.layout.display import (
@@ -239,6 +240,9 @@ def _prepare_rows(
     kept, and the glyphs of the rows left out as `furniture`."""
     height = page.rect.height
     kept, dropped, gone, placed = _split_furniture(page, frags, margins)
+    document.ledger(cast(int, page.number)).drop(
+        "furniture", (c.gid for f in frags if id(f) in gone or id(f) in placed for c in f.chars)
+    )
     if document.region_tree:  # the page's regions, from the fragments (regions.py)
         # No gutter orders the page here, but a rule at the head of one column must still not
         # become the blank of a line in the other (it would reach across the channel).
@@ -457,6 +461,7 @@ def _page_blocks(
     contents = _contents_rows(rows, number)
     if source is not None:
         source.leave_out_at("contents", _cut_boxes(rows, contents))
+    document.ledger(number).drop("contents", _cut_gids(rows, contents))
     rows = contents
     _mark_case_rows(rows)
     rules = [p for p in paths if p.kind in ("hrule", "radical")]
@@ -613,6 +618,7 @@ def _page_blocks(
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
                     pictures=(figure,),
+                    taken=figure.number_chars,
                 )
             )
             continue
@@ -627,6 +633,7 @@ def _page_blocks(
                 font_size=figure.caption_size,
                 reasons=figure.reasons,
                 flat_scripts=figure.flat_scripts,
+                taken=(*(c for r in figure.labels for c in r.chars), *figure.caption_chars),
             )
         )
     blocks.extend(_table_blocks(page_tables))
@@ -714,6 +721,7 @@ def _page_blocks(
             block.pieces = _paragraph_pieces(block, document=document)
             if source is not None:
                 _leave_out_teacher_tags(source, block)
+            document.ledger(number).drop("teacher_tag", _teacher_tag_gids(block))
     final = [b for b in final if b.kind not in _TEXT_BLOCKS or _has_content(b.pieces)]
     _flag_half_fractions(final, rules, text_rows)
     final = _key_term_lines(_term_items(final))
@@ -739,6 +747,9 @@ def _page_blocks(
     outlines.resolve(paths, outlines.pictures_of(final))
     _mark_ink(final, paths, size)
     lap("blocks")
+    document.ledger(number).drop(
+        "figure_text", (c.gid for r in rows if r.absorbed for c in r.chars)
+    )
     return _PageBlocks(number, size, final, left_out, unread)
 
 
@@ -977,6 +988,7 @@ def _runs_by_answer(
     said["furniture"] = len(furniture)
     if source is not None and furniture:
         source.leave_out_at("furniture", _cut_boxes(furniture, []))
+    document.ledger(number).drop("furniture", _cut_gids(furniture, []))
     made: list[tuple[_Run, int]] = []
     continues: dict[int, int] = {}  # a later piece's first row: the last row before it
     answered: list[str] = []
@@ -1168,6 +1180,12 @@ def _answer_order(
             head.append(block)
     groups.sort(key=lambda group: group[0])
     return [*head, *(block for _, group in groups for block in group)]
+
+
+def _cut_gids(before: Sequence[_Row], after: Sequence[_Row]) -> list[int]:
+    """The glyph ids of what `_cut_boxes` finds: the glyphs `before` has and `after` has no more."""
+    kept = {(c.c, c.x0, c.y0) for r in after for c in r.chars}
+    return [c.gid for r in before for c in r.chars if not c.blank and (c.c, c.x0, c.y0) not in kept]
 
 
 def _cut_boxes(before: Sequence[_Row], after: Sequence[_Row]) -> list[BBox]:

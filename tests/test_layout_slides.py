@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pymupdf
 
+from glyph_support import assert_every_glyph_accounted_for
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import layout, slides
 from readablestem.pipeline.layout import analyze
@@ -134,6 +135,15 @@ def test_a_powerpoint_style_deck_loses_its_earlier_steps_and_only_when_it_has_ti
         # the same pages with no title on any of them are not slides: nothing is dropped
         plain = [(size, [(t, y, 20) for t, y, _ in lines[1:]]) for size, lines in pages]
         assert analyze(deck_pdf(plain)).pages == [0, 1, 2, 3]
+        # a step that is not read again leaves every glyph of it on one reason, one the page
+        # printed no one can see included
+        doc = pymupdf.open(stream=deck_pdf(pages))
+        doc[0].insert_text((20, 20), "hidden", fontsize=8, render_mode=3)
+        steps = analyze(doc.tobytes())
+        assert steps.pages == [2, 3]
+        assert_every_glyph_accounted_for(
+            steps.elements, [ledger.record(n) for n, ledger in steps.glyphs.items()]
+        )
 
 
 def test_a_second_title_slide_or_a_new_page_size_starts_a_second_deck_at_the_same_level():

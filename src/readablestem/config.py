@@ -815,6 +815,12 @@ class Settings(BaseSettings):
         `max_pages_per_job`)."""
         return max(self.max_source_pages, self.max_pages_per_job)
 
+    def image_pages_for(self, asked: bool) -> bool:
+        """Whether a job that did (or did not) tick the image-pages box gets the pass: only
+        where the deployment offers it (`FEATURE_IMAGE_PAGES`). The one rule; every place that
+        reads a job's choice goes through here."""
+        return bool(asked) and self.feature_image_pages
+
     def image_pages_estimate(self, pages: int) -> float:
         """What reading `pages` scanned or handwritten pages may cost, in dollars: the per-page
         setting times the pages, at most the per-job setting. The price the upload and the job
