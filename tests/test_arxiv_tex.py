@@ -105,7 +105,13 @@ def test_gather_is_one_equation_per_row_and_multline_one_in_all():
 
 @pytest.mark.parametrize(
     "latex",
-    ["\\ref{eq:one}", "\\unknownmacro{x}", "\\cite{a} + 1"],
+    [
+        "\\ref{eq:one}",
+        "\\unknownmacro{x}",
+        "\\cite{a} + 1",
+        "\\mathbb{\\uppercase{A}}",
+        "\\mathbf{\\uppercase{Z}}_p",
+    ],
 )
 def test_unconvertible_equations_are_refused(latex):
     with pytest.raises(ag.GoldError):

@@ -93,6 +93,19 @@ def _marked(mathml: str) -> list[bool]:
             r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}",
             lambda m: _marked(m) == [False],
         ),
+        # author spellings the converter set wrongly: the text `\bf div`, a broken `\texttt`,
+        # a matrix with a script
+        (
+            "text font switch",
+            r"\textrm{\bf div}\,u",
+            lambda m: tokens(m)[0] == "\U0001d41d\U0001d422\U0001d42f",
+        ),
+        ("underlined space", r"\texttt{fdm\underline{~}2d}", lambda m: tokens(m) == ["fdm_2d"]),
+        (
+            "script on a matrix",
+            r"\begin{pmatrix} a \\ b \end{pmatrix}^{-1}",
+            lambda m: [len(n) for n in _nodes(m, "msup")] == [2],
+        ),
     ],
 )
 def test_the_normal_form_has_one_rule_per_fault(rule: str, latex: str, clean) -> None:  # type: ignore[no-untyped-def]

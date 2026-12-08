@@ -271,7 +271,9 @@ _DISPLAYSTYLE = re.compile(r"\\(?:displaystyle|textstyle)(?![A-Za-z])")
 # A script with nothing before it: at the start, or after a sign or an opening bracket. LaTeX
 # hangs it on the previous symbol, so the numbers of a nuclide after a plus ("+ ^{4}_{2}He")
 # become the plus's own; an empty group gives it an empty base (the nuclide's prefix scripts).
-_BARE_SCRIPT = re.compile(r"(?:^|(?<=[+\-=(\[,<>]))(\s*)(?=[\^_])")
+# A sign that is itself a script (`\sigma_+^2`, `x^-_a`) is not "before" anything: the next
+# script is its base's second one.
+_BARE_SCRIPT = re.compile(r"(?:^|(?<=(?<![\^_])[+\-=(\[,<>]))(\s*)(?=[\^_])")
 
 
 def expand_ce(latex: str) -> str:

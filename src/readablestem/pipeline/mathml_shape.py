@@ -237,7 +237,7 @@ def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
     variant = own if own in _BOLD_VARIANTS else inherited
     if own is not None and own not in _BOLD_VARIANTS and own != inherited:
         variant = None  # another variant overrides what was inherited
-    if _local(node) in _TOKENS:
+    if _local(node) in _TOKENS or _local(node) == "mtext":  # `\\textbf{div}` is bold text too
         if variant and node.text:
             baked = "".join(ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text)
             if baked != node.text:
