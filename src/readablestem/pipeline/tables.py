@@ -1472,6 +1472,24 @@ class _Grid:
         return self.crossings >= max(2, 0.1 * len(self.words))
 
 
+def _inner_rules(lines: list[list[GlyphLike]], rules: list[float]) -> list[float]:
+    """`rules` (x positions of drawn column rules, left to right) without the table's border:
+    the outermost rule on a side, when no word of the cells lies wholly beyond it (a word it
+    runs through is an overhang, not cell text). The box's own inset does not matter, a rule
+    that has cell text beyond it is a column of an open table and stays."""
+    if not rules:
+        return rules
+    words = _segments(lines, [])[1]
+    if not words:
+        return rules
+    first, last = 0, len(rules)
+    if not any(w.x1 <= rules[0] for w in words):
+        first = 1
+    if last - first > 0 and not any(w.x0 >= rules[-1] for w in words):
+        last -= 1
+    return rules[first:last]
+
+
 def _text_grid(
     view: _PageView,
     box: BBox,
@@ -1487,10 +1505,10 @@ def _text_grid(
     else:
         pieces = [[view.lines[i].chars[k] for k in picks[i]] for i in sorted(picks)]
     lines = _visual_lines(pieces)
-    # Drawn column rules cut wherever they are inside the box, text or not (a blank form). A
-    # rule on the box's own edge is the table's border, not a column: the word a table was
-    # given whole (`_PageView.picks`) is not cut again where the border runs through it.
-    drawn = [x for x in column_rules if box[0] + 2 < x < box[2] - 2]
+    # Drawn column rules cut wherever they are inside the box, text or not (a blank form). The
+    # table's outermost rules are its border, not columns: the word a table was given whole
+    # (`_PageView.picks`) is not cut again where the border runs through it.
+    drawn = _inner_rules(lines, [x for x in column_rules if box[0] + 2 < x < box[2] - 2])
     segs, words, crossings = _segments(lines, drawn)
     size = statistics.median([s.size for s in segs]) if segs else 10.0
     text_x0 = min((s.x0 for s in segs), default=box[0])

@@ -737,16 +737,17 @@ def test_raised_glyphs_stay_exponents_in_the_cells_and_the_caption():
 
 
 @pytest.mark.parametrize(
-    "x",
-    [105, 340, 163, 60],
+    ("x", "grow"),
+    [(105, 0), (340, 0), (163, 0), (60, 0), (163, 4)],
     ids=[
         "a line that runs across and past the box",
         "a line that starts in it from beside",
         "a box edge that falls inside a word",
         "a line that runs past both sides of the box",
+        "a box a few points wider than its border rules",
     ],
 )
-def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x):
+def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x, grow):
     """The detector's box is narrower than the line: the part of the line inside the box is the
     table's, the rest is the page's, every letter of the page is said once and no word is cut
     between the table and the page; a line that runs past both sides is the page's whole."""
@@ -755,7 +756,8 @@ def test_a_table_takes_the_glyphs_its_cells_say_and_no_others(monkeypatch, x):
 
     def fill(page):
         nonlocal box
-        box = grid_table(page, [*PENDULUM, ["", "", ""]])
+        x0, y0, x1, y1 = grid_table(page, [*PENDULUM, ["", "", ""]])
+        box = (x0 - grow, y0, x1 + grow, y1)
         write(page, x, 244, note)
 
     data = pdf(fill)
