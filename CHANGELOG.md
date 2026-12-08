@@ -672,6 +672,14 @@
   unchanged, and every printed character is still held by exactly one element or on the page's
   record. The macron is also read: the table's cell says `𝛚¯𝑡`, where 0.5.27 lost the overbar.
   The tables-local report is made again (TEDS 0.9153 to 0.9161, 0.9155 at 0.5.27).
+- The word boxes of the web probe are kept to the glyph too. The compare crop of an equation and
+  the band of a heading are cut at whole words (a word the edge cuts is painted over, a word
+  across the left edge widens the crop), and PyMuPDF's word box is the union of its glyphs'
+  boxes taken before they can be put back, so an overbar swelled the cover over the lines
+  between. `glyph_boxes.words` builds the words from the fitted glyphs, split as PyMuPDF splits
+  them. Over the tables set (179,662 words) the boxes are PyMuPDF's except for the 72 words
+  that hold a displaced glyph, and over the census's tagged files (165,165 words) except for 23
+  whose PyMuPDF box takes in a combining mark or the previous line's last space.
 
 ### No telemetry from the layout and table models
 

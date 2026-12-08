@@ -19,6 +19,7 @@ from fixtures.handwriting.make_fixtures import (
 )
 from readablestem.core.types import Kind
 from readablestem.pipeline import layout, page_type
+from readablestem.web import pdf_probe
 
 LETTER = (612.0, 792.0)
 A4 = (595.28, 841.89)
@@ -290,10 +291,10 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
     assert read.count("abcab") == 80
 
 
-def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line():
-    # Chromium prints the overbar of a mean as a one-glyph Type 3 font whose matrix flips y and
-    # whose /FontBBox lists top below bottom; MuPDF reports that glyph's box 20 em above its
-    # line, which swelled the line to the top of the page and split the paragraph in two.
+def _overbar_page() -> bytes:
+    """A page of six lines whose last has an overbar after "mean speed", set the way Chromium
+    prints a macron: a one-glyph Type 3 font whose matrix flips y and whose /FontBBox lists top
+    below bottom, so MuPDF reports the glyph's box 20 em above its line."""
     doc = pymupdf.open()
     page = _page(doc, LETTER)
     bar = doc.get_new_xref()
@@ -336,10 +337,27 @@ def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line():
     doc.update_object(content, "<<>>")
     doc.update_stream(content, "\n".join(ops).encode())
     doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
-    out = layout.analyze(doc.tobytes())
+    return doc.tobytes()
+
+
+def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line():
+    # MuPDF's box for the overbar swelled the line to the top of the page and split the
+    # paragraph in two.
+    out = layout.analyze(_overbar_page())
     (paragraph,) = [e for e in out.elements if e.kind == Kind.PARAGRAPH]
     assert paragraph.bbox[1] > 240  # the first line's top, 792 - 540 - 11: not the glyph's box
     assert (paragraph.text or "").count("In these steps the mean speed") == 1
+
+
+def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():
+    # A crop whose right edge cuts "speed" and its overbar has the word painted over; the
+    # overbar's own box, 20 em tall, made that cover a band of the page's lines.
+    page = pymupdf.open(stream=_overbar_page())[0]
+    (word,) = [w for w in page.get_text("words") if w[4] == "speed\u00af"]
+    edge = (word[0] + word[2]) / 2
+    covers = pdf_probe.cut_words(page, pymupdf.Rect(0, 0, edge, page.rect.height))
+    assert covers
+    assert max(cover.height for cover in covers) < 3 * 11
 
 
 # --------------------------------------------------------------------------- say once

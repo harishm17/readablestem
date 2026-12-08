@@ -465,6 +465,8 @@ def snap_band(
     so the next column is not pulled in. No edge moves more than `SNAP_MAX_GROW_PT`."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
+
     pad = SNAP_PAD_PT
     top, bottom, left, right = area.y0, area.y1, area.x0, area.x1
     beside = sorted(
@@ -489,7 +491,7 @@ def snap_band(
         bottom = min(cut.y1 + pad, area.y1 + SNAP_MAX_GROW_PT) if first else cut.y0 - pad
     words = [
         pymupdf.Rect(w[:4])
-        for w in page.get_text("words", flags=pymupdf.TEXT_MEDIABOX_CLIP)
+        for w in glyph_boxes.words(page, flags=pymupdf.TEXT_MEDIABOX_CLIP)
         if w[3] > top + 0.5 and w[1] < bottom - 0.5
     ]
     across_left = [w.x0 for w in words if w.x0 < left < w.x1]
@@ -513,8 +515,10 @@ def cut_words(page: pymupdf.Page, area: pymupdf.Rect) -> list[pymupdf.Rect]:
     it keeps its scale)."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
+
     out = []
-    for w in page.get_text("words", flags=pymupdf.TEXT_MEDIABOX_CLIP):
+    for w in glyph_boxes.words(page, flags=pymupdf.TEXT_MEDIABOX_CLIP):
         word = pymupdf.Rect(w[:4])
         if word.y1 <= area.y0 or word.y0 >= area.y1:
             continue

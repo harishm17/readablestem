@@ -52,6 +52,56 @@ def dict_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict[str, Any]]:
     return blocks
 
 
+def words(
+    page: pymupdf.Page, **kwargs: Any
+) -> list[tuple[float, float, float, float, str, int, int, int]]:
+    """`page.get_text("words", **kwargs)` with each word's box the union of its glyphs' fitted
+    boxes: (x0, y0, x1, y1, text, block, line, word), numbered as PyMuPDF numbers them.
+
+    PyMuPDF builds a word's box from the glyph boxes before they can be put back, so one glyph
+    of a flipped font swells the box of its whole word, and the readers that paint over or widen
+    a crop by word boxes (`pdf_probe`) take in the lines between. A word is the run of one
+    line's glyphs between delimiters (a space or any other character at or below 0x20, a no-break
+    space, a bidirectional control), also split where a right-to-left script starts or ends,
+    exactly as PyMuPDF splits it; a joiner cannot start one. The glyphs read are those of
+    `page.get_text("rawdict", **kwargs)`, so `flags=` (`TEXT_MEDIABOX_CLIP`) clips the same way."""
+    out: list[tuple[float, float, float, float, str, int, int, int]] = []
+    for block_no, block in enumerate(raw_blocks(page, **kwargs)):
+        if block.get("type", 0) != 0:
+            continue
+        for line_no, line in enumerate(block.get("lines", ())):
+            for number, (text, boxes) in enumerate(_line_words(line)):
+                out.append((*_union(boxes), text, block_no, line_no, number))
+    return out
+
+
+def _line_words(line: dict[str, Any]) -> list[tuple[str, list[Sequence[float]]]]:
+    """A line's words as (text, the boxes of its glyphs), split as `words` says."""
+    found: list[tuple[str, list[Sequence[float]]]] = []
+    text: list[str] = []
+    boxes: list[Sequence[float]] = []
+    rtl = False
+    for span in line.get("spans", ()):
+        for char in span.get("chars", ()):
+            code = ord(char["c"][:1] or " ")
+            if not text and code == 0x200D:  # a joiner cannot start a word
+                continue
+            delimiter = code <= 32 or code == 160 or 0x202A <= code <= 0x202E
+            script = 0x590 <= code <= 0x900
+            if delimiter or script != rtl:
+                if boxes:
+                    found.append(("".join(text), boxes))
+                text, boxes = [], []
+                if delimiter:
+                    continue
+            text.append(char["c"])
+            rtl = script
+            boxes.append(char["bbox"])
+    if boxes:
+        found.append(("".join(text), boxes))
+    return found
+
+
 def trace(page: pymupdf.Page) -> list[dict[str, Any]]:
     """`page.get_texttrace()`, each span's and glyph's box fitted (a glyph is a tuple of
     character code, glyph id, origin and box)."""
