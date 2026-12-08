@@ -22,11 +22,25 @@ MuPDF's extent (the glyph's advance comes from the font's widths, which this fau
 touch), across it it gets the em box MuPDF itself uses for a font with no metrics,
 `ASCENT` above the baseline and `DESCENT` below it. The spans', lines' and blocks' boxes
 that held a changed box are made again from the boxes under them.
+
+MuPDF also leaves a glyph out on its own, unfitted box, and with a flipped font that is the
+wrong glyph: it never gives a glyph whose box does not meet the page (or the `clip=` rectangle),
+and with `TEXT_MEDIABOX_CLIP` it drops each whose box has its middle off the page or is clipped
+away by the page's own clip paths. A flipped glyph's box lands 20 em from its line, so a macron
+on a line in the top part of a page was lost before it could be put back ("x" heard for
+"x bar"). Every read here is therefore made twice: as asked (MuPDF's own choice of what to
+leave out, clip paths and all) and again for every glyph (a `clip=` wider than any page, no
+`TEXT_MEDIABOX_CLIP`). A glyph the second read fits that the first one lost is given back where
+its fitted box is on the page (or in the `clip=` rectangle) by the rules of the flag (`_Clip`);
+a glyph MuPDF left out for another reason (a clip path, a box that was never wrong) stays out.
+A page where no glyph is given back is the first read, as it was.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import pymupdf
@@ -38,17 +52,137 @@ DESCENT = 0.2  # x the size, below it: its default descender (stored as -0.2)
 Box = tuple[float, float, float, float]
 
 
+# A rectangle no glyph's unfitted box can lie outside of: MuPDF takes `clip=` as the area to read.
+EVERYWHERE = (-1e4, -1e4, 1e4, 1e4)
+
+
+@dataclass(frozen=True)
+class _Clip:
+    """Where a glyph MuPDF lost to its wrong box may be given back, judged on the fitted box: it
+    meets `area` (the caller's `clip=`, else the page: MuPDF reads in the page's own, unturned
+    frame) and, with `TEXT_MEDIABOX_CLIP` (`middle`), its middle is on the page."""
+
+    page: pymupdf.Rect
+    area: pymupdf.Rect
+    middle: bool
+
+    def keeps(self, box: Sequence[float]) -> bool:
+        a = self.area
+        # a closed test: a space MuPDF adds, a ligature's later characters, have no width or height
+        if not (min(box[2], a.x1) >= max(box[0], a.x0) and min(box[3], a.y1) >= max(box[1], a.y0)):
+            return False
+        if self.middle:
+            x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+            return self.page.x0 <= x < self.page.x1 and self.page.y0 <= y < self.page.y1
+        return True
+
+
+def _glyphs(blocks: Iterable[dict[str, Any]]) -> Iterable[dict[str, Any]]:
+    for block in blocks:
+        if block.get("type", 0) == 0:
+            for line in block.get("lines", ()):
+                for span in line.get("spans", ()):
+                    yield from span.get("chars", ())
+
+
+def _key(char: dict[str, Any]) -> tuple[str, float, float]:
+    """A glyph's identity across two reads of the page: its character and where it is drawn
+    (the origin comes from the text matrix, which a wrong font box does not touch)."""
+    return char["c"], round(char["origin"][0], 1), round(char["origin"][1], 1)
+
+
+def _lost(page: pymupdf.Page, blocks: list[dict[str, Any]], flags: int, kwargs: dict[str, Any]):
+    """The page read again for every glyph, its boxes fitted, with only the glyphs `blocks` (the
+    read as asked, fitted) has, and those it lost to a wrong box that the page holds once fitted
+    (`_Clip`). None where no glyph is given back, so `blocks` stands as it is."""
+    if "textpage" in kwargs:  # a read of its own: nothing to ask again
+        return None
+    wide = page.get_text(
+        "rawdict", **{**kwargs, "flags": flags & ~pymupdf.TEXT_MEDIABOX_CLIP, "clip": EVERYWHERE}
+    )["blocks"]
+    moved: list[dict[str, Any]] = []
+    fit(wide, moved)
+    if not moved:
+        return None
+    unturned = pymupdf.Rect(page.rect * page.derotation_matrix)
+    area = kwargs.get("clip")
+    clip = _Clip(
+        unturned,
+        pymupdf.Rect(area) if area else unturned,
+        bool(flags & pymupdf.TEXT_MEDIABOX_CLIP),
+    )
+    given = {id(c) for c in moved if clip.keeps(c["bbox"])}
+    if not given:
+        return None
+    have = Counter(_key(c) for c in _glyphs(blocks))
+    keep = set()
+    for char in _glyphs(wide):
+        if have[_key(char)] > 0:
+            have[_key(char)] -= 1
+            keep.add(id(char))
+        elif id(char) in given:
+            keep.add(id(char))
+    if len(keep) == sum(1 for _ in _glyphs(blocks)):  # nothing was lost after all
+        return None
+    _leave_out(wide, lambda char: id(char) in keep)
+    return wide
+
+
+def _leave_out(blocks: list[dict[str, Any]], keep: Callable[[dict[str, Any]], bool]) -> None:
+    """Drop, in place, the glyphs of text `blocks` (a raw dictionary's) that `keep` says no to,
+    then the spans, lines and blocks left with none, and make again the boxes above a dropped
+    glyph."""
+    for block in list(blocks):
+        if block.get("type", 0) != 0:
+            continue
+        block_changed = False
+        for line in list(block.get("lines", ())):
+            line_changed = False
+            for span in list(line.get("spans", ())):
+                chars = span.get("chars", ())
+                kept = [c for c in chars if keep(c)]
+                if len(kept) == len(chars):
+                    continue
+                line_changed = True
+                span["chars"] = kept
+                if kept:
+                    span["bbox"] = _union(c["bbox"] for c in kept)
+                else:
+                    line["spans"].remove(span)
+            if not line["spans"]:
+                block["lines"].remove(line)
+            elif line_changed:
+                line["bbox"] = _union(s["bbox"] for s in line["spans"])
+            block_changed = block_changed or line_changed
+        if not block["lines"]:
+            blocks.remove(block)
+        elif block_changed:
+            block["bbox"] = _union(line["bbox"] for line in block["lines"])
+
+
+def _flags(kwargs: dict[str, Any], default: int) -> int:
+    flags = kwargs.get("flags")
+    return default if flags is None else int(flags)
+
+
 def raw_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict[str, Any]]:
-    """`page.get_text("rawdict", **kwargs)["blocks"]`, its boxes fitted."""
+    """`page.get_text("rawdict", **kwargs)["blocks"]`, its boxes fitted, and the glyphs MuPDF
+    lost to a wrong box given back where the fitted box is on the page (module text)."""
     blocks = page.get_text("rawdict", **kwargs)["blocks"]
     fit(blocks)
-    return blocks
+    return _lost(page, blocks, _flags(kwargs, pymupdf.TEXTFLAGS_RAWDICT), kwargs) or blocks
 
 
 def dict_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict[str, Any]]:
-    """`page.get_text("dict", **kwargs)["blocks"]`, its boxes fitted."""
-    blocks = page.get_text("dict", **kwargs)["blocks"]
-    fit(blocks)
+    """`page.get_text("dict", **kwargs)["blocks"]`, its boxes fitted: the page is read glyph by
+    glyph (`raw_blocks`, so a glyph lost to a wrong box is given back) and each span's text made
+    from its glyphs."""
+    blocks = raw_blocks(page, **kwargs)
+    for block in blocks:
+        if block.get("type", 0) == 0:
+            for line in block.get("lines", ()):
+                for span in line.get("spans", ()):
+                    span["text"] = "".join(char["c"] for char in span.pop("chars", ()))
     return blocks
 
 
@@ -64,7 +198,8 @@ def words(
     line's glyphs between delimiters (a space or any other character at or below 0x20, a no-break
     space, a bidirectional control), also split where a right-to-left script starts or ends,
     exactly as PyMuPDF splits it; a joiner cannot start one. The glyphs read are those of
-    `page.get_text("rawdict", **kwargs)`, so `flags=` (`TEXT_MEDIABOX_CLIP`) clips the same way."""
+    `raw_blocks(page, **kwargs)`, so `flags=` (`TEXT_MEDIABOX_CLIP`) and `clip=` leave out the
+    glyphs whose fitted box is off the page or the area."""
     out: list[tuple[float, float, float, float, str, int, int, int]] = []
     for block_no, block in enumerate(raw_blocks(page, **kwargs)):
         if block.get("type", 0) != 0:
@@ -122,10 +257,10 @@ def trace(page: pymupdf.Page) -> list[dict[str, Any]]:
     return spans
 
 
-def fit(blocks: Sequence[dict[str, Any]]) -> int:
+def fit(blocks: Sequence[dict[str, Any]], moved: list[dict[str, Any]] | None = None) -> int:
     """Put back, in place, every box of text `blocks` (a raw or plain text dictionary's) that is
     far from its glyph's origin, and make again the boxes above it. Returns how many glyphs,
-    or spans with no glyphs listed, were changed."""
+    or spans with no glyphs listed, were changed; `moved` collects the glyphs."""
     changed = 0
     for block in blocks:
         if block.get("type", 0) != 0:
@@ -135,7 +270,7 @@ def fit(blocks: Sequence[dict[str, Any]]) -> int:
             direction = line.get("dir", (1.0, 0.0))
             line_changed = False
             for span in line.get("spans", ()):
-                done = _fit_span(span, direction)
+                done = _fit_span(span, direction, moved)
                 if done:
                     changed += done
                     line_changed = True
@@ -147,7 +282,9 @@ def fit(blocks: Sequence[dict[str, Any]]) -> int:
     return changed
 
 
-def _fit_span(span: dict[str, Any], direction: Sequence[float]) -> int:
+def _fit_span(
+    span: dict[str, Any], direction: Sequence[float], moved: list[dict[str, Any]] | None = None
+) -> int:
     size = float(span.get("size", 0.0))
     chars = span.get("chars")
     if chars is None:  # a plain dictionary has no glyphs: the span's own box
@@ -162,6 +299,8 @@ def _fit_span(span: dict[str, Any], direction: Sequence[float]) -> int:
         if fitted is not None:
             char["bbox"] = fitted
             changed += 1
+            if moved is not None:
+                moved.append(char)
     if changed:
         span["bbox"] = _union(c["bbox"] for c in chars)
     return changed

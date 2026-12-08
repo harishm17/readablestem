@@ -291,10 +291,11 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
     assert read.count("abcab") == 80
 
 
-def _overbar_page() -> bytes:
-    """A page of six lines whose last has an overbar after "mean speed", set the way Chromium
-    prints a macron: a one-glyph Type 3 font whose matrix flips y and whose /FontBBox lists top
-    below bottom, so MuPDF reports the glyph's box 20 em above its line."""
+def _overbar_page(top: int = 540) -> bytes:
+    """A page of six lines (the first at height `top` above the foot of the page) whose last has
+    an overbar after "mean speed", set the way Chromium prints a macron: a one-glyph Type 3 font
+    whose matrix flips y and whose /FontBBox lists top below bottom, so MuPDF reports the glyph's
+    box 20 em above its line."""
     doc = pymupdf.open()
     page = _page(doc, LETTER)
     bar = doc.get_new_xref()
@@ -324,11 +325,11 @@ def _overbar_page() -> bytes:
         "In these steps the mean speed over the interval is the mean of the first and last.",
     ]
     ops = [
-        f"BT /F1 11 Tf 1 0 0 1 72 {540 - 15 * n} Tm ({text}) Tj ET"
+        f"BT /F1 11 Tf 1 0 0 1 72 {top - 15 * n} Tm ({text}) Tj ET"
         for n, text in enumerate(lines[:-1])
     ]
     head, tail = lines[-1].split("mean speed")
-    last = 540 - 15 * (len(lines) - 1)
+    last = top - 15 * (len(lines) - 1)
     ops.append(
         f"BT /F1 11 Tf 1 0 0 1 72 {last} Tm ({head}mean speed) Tj"
         f" /F2 11 Tf (~) Tj /F1 11 Tf ({tail}) Tj ET"
@@ -340,13 +341,15 @@ def _overbar_page() -> bytes:
     return doc.tobytes()
 
 
-def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line():
+@pytest.mark.parametrize("top", [540, 740], ids=["mid-page", "top-of-page"])
+def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line(top):
     # MuPDF's box for the overbar swelled the line to the top of the page and split the
-    # paragraph in two.
-    out = layout.analyze(_overbar_page())
+    # paragraph in two. On a line in the top part of the page that box lies off the page, and
+    # MuPDF left the overbar out before it could be put back: "mean speed" without its bar.
+    out = layout.analyze(_overbar_page(top))
     (paragraph,) = [e for e in out.elements if e.kind == Kind.PARAGRAPH]
-    assert paragraph.bbox[1] > 240  # the first line's top, 792 - 540 - 11: not the glyph's box
-    assert (paragraph.text or "").count("In these steps the mean speed") == 1
+    assert paragraph.bbox[1] > 792 - top - 12  # the first line's top: not the glyph's box
+    assert (paragraph.text or "").count("In these steps the mean speed\u00af") == 1
 
 
 def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():

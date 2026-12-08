@@ -23,7 +23,7 @@ from typing import Any
 
 import pymupdf
 
-from readablestem.pipeline import page_type
+from readablestem.pipeline import glyph_boxes, page_type
 
 SHORT = {
     "born_digital": "born",
@@ -79,7 +79,7 @@ def classify_file(path: Path, pages: list[int]) -> Classified:
             page = doc[number - 1]
             started = time.perf_counter()
             flags = page_type.TEXT_FLAGS | page_type.actualtext_flag(page)
-            raw = page.get_text("rawdict", flags=flags)["blocks"]
+            raw = glyph_boxes.raw_blocks(page, flags=flags)  # as layout reads the page
             drawn = page.get_cdrawings()  # as layout reads the page: the ink without annotation art
             drawings = page_type.without_annotation_art(page, drawn)
             covers = drawn if len(drawings) != len(drawn) else None

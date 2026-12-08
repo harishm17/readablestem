@@ -819,6 +819,7 @@ def region_text(data: bytes, *, page: int, clip: tuple[float, float, float, floa
     Raises ProbeRejected."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
     from readablestem.pipeline.page_type import actualtext_flag
 
     doc = _open(data)
@@ -831,8 +832,10 @@ def region_text(data: bytes, *, page: int, clip: tuple[float, float, float, floa
             raise ProbeRejected("page_too_large")
         area = pymupdf.Rect(clip) & current.rect
         found = []
-        for x0, y0, x1, y1, word, block, line, number in current.get_text(
-            "words", flags=pymupdf.TEXT_MEDIABOX_CLIP | actualtext_flag(current)
+        # the words' boxes as layout has them (`glyph_boxes`): a raw box of a word set in a flipped
+        # font reaches 20 em from its line, and its middle then falls outside the box drawn round it
+        for x0, y0, x1, y1, word, block, line, number in glyph_boxes.words(
+            current, flags=pymupdf.TEXT_MEDIABOX_CLIP | actualtext_flag(current)
         ):
             if area.x0 <= (x0 + x1) / 2 <= area.x1 and area.y0 <= (y0 + y1) / 2 <= area.y1:
                 found.append((block, line, number, word))

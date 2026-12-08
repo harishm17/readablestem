@@ -50,6 +50,8 @@ from typing import TYPE_CHECKING, Any
 
 import pymupdf
 
+from readablestem.pipeline import glyph_boxes
+
 if TYPE_CHECKING:
     import lxml.html
 
@@ -410,7 +412,7 @@ def pdf_lines(page: pymupdf.Page) -> tuple[list[Line], list[Line], tuple[float, 
     lines: list[Line] = []
     stamps: list[Line] = []
     flags = pymupdf.TEXT_PRESERVE_LIGATURES | pymupdf.TEXT_PRESERVE_WHITESPACE
-    for block in page.get_text("dict", flags=flags)["blocks"]:
+    for block in glyph_boxes.dict_blocks(page, flags=flags):  # the boxes layout reads
         if block.get("type") != 0:
             continue
         for line in block["lines"]:
