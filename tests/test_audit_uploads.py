@@ -298,6 +298,24 @@ def test_a_decompression_bomb_costs_a_child_process_for_a_bounded_time():
     assert time.monotonic() - started < 15
 
 
+def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
+    """The child parses bytes from the internet in C. It is started with a minimal
+    environment, so a bug in the parser cannot read the keys of the server's own."""
+    for name in ("SESSION_SECRET", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"):
+        monkeypatch.setenv(name, "not-a-real-value")
+    seen = {}
+    real_run = uploads.subprocess.run
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs.get("env") or {"INHERITED": "all"})
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(uploads.subprocess, "run", spy)
+    assert inspect_pdf_isolated(make_pdf(1), max_pages=5) == 1
+    assert seen and "INHERITED" not in seen, "the child inherited the whole environment"
+    assert "not-a-real-value" not in seen.values()
+
+
 def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monkeypatch, tmp_path):
     """The moved bytes are what is stored: over the size cap (the upload's size and limit) the
     upload is refused with the usual too-large answer, before they are held."""
