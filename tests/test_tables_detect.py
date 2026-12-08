@@ -738,7 +738,7 @@ def test_raised_glyphs_stay_exponents_in_the_cells_and_the_caption():
 
 @pytest.mark.parametrize(
     "x",
-    [105, 340, 170],
+    [105, 340, 163],
     ids=[
         "a line that runs across and past the box",
         "a line that starts in it from beside",

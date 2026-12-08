@@ -1472,14 +1472,16 @@ def _text_grid(
     else:
         pieces = [[view.lines[i].chars[k] for k in picks[i]] for i in sorted(picks)]
     lines = _visual_lines(pieces)
-    segs, words, crossings = _segments(lines, column_rules)
+    # Drawn column rules cut wherever they are inside the box, text or not (a blank form). A
+    # rule on the box's own edge is the table's border, not a column: the word a table was
+    # given whole (`_PageView.picks`) is not cut again where the border runs through it.
+    drawn = [x for x in column_rules if box[0] + 2 < x < box[2] - 2]
+    segs, words, crossings = _segments(lines, drawn)
     size = statistics.median([s.size for s in segs]) if segs else 10.0
     text_x0 = min((s.x0 for s in segs), default=box[0])
     text_x1 = max((s.x1 for s in segs), default=box[2])
     gaps, tolerated = _gutters(segs, text_x1 - text_x0, tolerant=tolerant)
-    # Drawn column rules cut wherever they are inside the box, text or not (a blank form);
-    # a white gap cuts where no rule runs through it.
-    drawn = [x for x in column_rules if box[0] + 2 < x < box[2] - 2]
+    # A white gap cuts where no drawn rule runs through it.
     cuts = [
         (g0 + g1) / 2
         for g0, g1 in gaps
@@ -1496,7 +1498,7 @@ def _text_grid(
         if x not in drawn and all(abs(x - c) > 2.0 for c in cuts)
     ]
     if soft:
-        segs, words, crossings = _segments(lines, column_rules, [*cuts, *soft])
+        segs, words, crossings = _segments(lines, drawn, [*cuts, *soft])
         cuts = sorted([*cuts, *soft])
     columns = _assign_columns(segs, cuts)
     by_line: dict[int, set[int]] = {}
