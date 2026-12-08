@@ -570,9 +570,9 @@ def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
     a short text it cannot detect, and what the job page tells an instructor), `/MarkInfo`
     (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`),
     the key that says the file's tree was dropped for its cost (`structure_bound.IGNORED_KEY`, of
-    a file stored before the tree was moved) and the two `core.structure_move` keys: that the
-    part's bytes need no second move, and that MuPDF repaired the file it was cut from. The
-    private key holding the tree is put back by `tagged_cut` (`TreeCut.attach`).
+    a file stored before the tree was moved) and the key that says MuPDF repaired the file it was
+    cut from (`core.structure_move`). The private key holding the tree is put back by
+    `tagged_cut` (`TreeCut.attach`).
     The rest of what `select` drops is read from no part: `/ViewerPreferences`, `/Metadata`,
     `/OutputIntents`, `/PageMode`, `/OpenAction` and `/AcroForm` (a form's fields are the
     widgets on the page, which `select` leaves). `/Outlines` and the named destinations are cut
@@ -589,10 +589,9 @@ def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
         kind, value = doc.xref_get_key(catalog, structure_bound.IGNORED_KEY)
         if kind == "name" and value.lstrip("/") in structure_bound.REASONS:  # its tree was dropped
             keys[structure_bound.IGNORED_KEY] = "/" + value.lstrip("/")
-        for flag in (structure_move.MOVED_KEY, structure_move.REPAIRED_KEY):
-            kind, value = doc.xref_get_key(catalog, flag)
-            if kind == "bool" and value.strip() == "true":
-                keys[flag] = "true"
+        kind, value = doc.xref_get_key(catalog, structure_move.REPAIRED_KEY)
+        if kind == "bool" and value.strip() == "true":
+            keys[structure_move.REPAIRED_KEY] = "true"
         kind, value = doc.xref_get_key(catalog, "Lang")
         if kind == "string":
             keys["Lang"] = pymupdf.get_pdf_str(value)

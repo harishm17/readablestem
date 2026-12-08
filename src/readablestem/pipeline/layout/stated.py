@@ -114,11 +114,12 @@ it is read (`structure_move.read_number_tree`, which `web.tagged_cut` shares), s
 800,000 entries costs 800,000 steps however many keys are asked of it and however many are
 missing; what an element lists is indexed once for the document, so an object the file lists in
 many places is read once and charged once; a walk up from an element charges every link it
-looks at, and one that ends without reaching the root is made once for the document. One that runs out ends the page in
-`LIMIT`. The budget of a page is `MAX_TREE_WORK` for the tree and `MAX_CALLS`, `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH`
-for the page's own parts; that of a document, kept by its tree reader over every page asked for,
-is `MAX_DOC_WORK`: the pages after it runs out say `LIMIT` at once. There is no account of MuPDF's
-own cost: MuPDF runs no page with a structure tree, so it walks none.
+looks at, and one that ends without reaching the root is made once for the document. One
+that runs out ends the page in `LIMIT`. The budget of a page is `MAX_TREE_WORK` for the tree and
+`MAX_CALLS`, `MAX_OPS`, `MAX_ELEMENTS`, `MAX_DEPTH` for the page's own parts; that of a
+document, kept by its tree reader over every page asked for, is `MAX_DOC_WORK`: the pages after it
+runs out say `LIMIT` at once. There is no account of MuPDF's own cost: MuPDF runs no page with a
+structure tree, so it walks none.
 
 Not counted: the fixed cost of a page (turning it, the text layer, MuPDF running the content,
 about 5 to 13 ms for a page of a textbook), the parse of the file's own bytes, `pdf_objcmp` of

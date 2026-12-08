@@ -496,6 +496,29 @@ def _book(pages: int = 6, *, tagged_from: int = 0, weight: int = 0) -> bytes:
     return doc.tobytes()
 
 
+def _lazily_repaired(data: bytes, *, marker: bool = False) -> bytes:
+    """`data` as a file whose cross-reference table says its catalog has no structure tree (and,
+    with `marker`, that an earlier version of the move wrote it), while the catalog it was written
+    with follows the table under the same number, and page 0's contents entry is broken so that
+    MuPDF repairs the file when the page first runs: a repair keeps the last copy of each object."""
+    doc = pymupdf.open(stream=data)
+    catalog = doc.pdf_catalog()
+    original = doc.xref_object(catalog, compressed=True)
+    contents = doc[0].get_contents()[0]
+    doc.xref_set_key(catalog, "StructTreeRoot", "null")
+    if marker:
+        doc.xref_set_key(catalog, "RSStructMoved", "true")
+    written = doc.tobytes(garbage=0, deflate=True, use_objstms=0)
+    start = written.rindex(b"\nxref\n") + 6
+    head = re.match(rb"(\d+) (\d+)\r?\n", written[start:])
+    assert head is not None
+    row = start + head.end() + (contents - int(head.group(1))) * 20
+    offset = written.index(b"\n%d 0 obj" % catalog) + 1
+    broken = written[:row] + b"%010d 00000 n \n" % offset + written[row + 20 :]
+    assert len(broken) == len(written)
+    return broken + b"\n%d 0 obj\n%s\nendobj\n" % (catalog, original.encode())
+
+
 def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     book = _book(8, weight=60_000)
     part = pdf_probe.extract(book, [4, 5])
@@ -841,6 +864,27 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time()
     plain = pymupdf.open(stream=moved)
     assert plain.xref_get_key(plain.pdf_catalog(), "StructTreeRoot")[0] == "null"
     assert structure_move.repaired(plain) and tagged.read(moved, [0]).headings
+    # A file that says it was moved is not believed. This one carries the key an earlier version
+    # of the move wrote, its cross-reference table says the catalog has no tree, and the catalog
+    # it was written with, tree and all, follows the table: MuPDF repairs the file when the first
+    # page runs and reads the tree again. Every bytes that `move` did not make are moved.
+    lazy = _lazily_repaired(_book(3), marker=True)
+    unmoved = pymupdf.open(stream=lazy)
+    unmoved[0].get_pixmap(dpi=36)
+    assert structure_move.has_tree(unmoved)  # the shape does what it is built for
+    moved = structure_move.for_pages(lazy)
+    plain = pymupdf.open(stream=moved)
+    plain[0].get_pixmap(dpi=36)
+    plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
+    assert not structure_move.has_tree(plain)
+    assert plain.xref_get_key(plain.pdf_catalog(), structure_move.PRIVATE_KEY)[0] == "xref"
+    assert tagged.read(moved, [0]).headings
+    assert structure_move.for_pages(structure_move.for_pages(lazy)) is moved  # and moved once
+    again = structure_move.for_pages(
+        bytes(bytearray(moved))
+    )  # moved bytes of another object: moved again
+    assert again is not moved and not structure_move.has_tree(pymupdf.open(stream=again))
+    assert tagged.read(again, [0]).headings  # and the tree it holds is kept
 
     # The ParentTree is read once for the document, each entry charged: 400,001 entries of a
     # number tree with none of the page's keys, and 20,000 forms each with a key it has not.

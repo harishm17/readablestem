@@ -719,9 +719,9 @@ def _hunt_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float) -> tuple[l
 
 def runnable(pdf_bytes: bytes) -> bytes:
     """`pdf_bytes` as bytes MuPDF may run (`structure_move.for_pages`: the structure tree moved
-    off the catalog; bytes already moved pass through). Every open of a PDF here, and every child
-    that reads one, is given these, so no page is run with a tree for MuPDF to walk. Raises
-    `LayoutError` where the file cannot be read."""
+    off the catalog; only bytes `move` made in this process pass through). Every open of a PDF
+    here, and every child that reads one, is given these, so no page is run with a tree for MuPDF
+    to walk. Raises `LayoutError` where the file cannot be read."""
     if not pdf_bytes:
         raise LayoutError("unreadable", "the file is empty")
     try:

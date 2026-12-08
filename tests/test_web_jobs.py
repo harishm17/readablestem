@@ -77,7 +77,7 @@ def test_upload_queues_a_job_with_the_pdf_and_24_hour_retention(web):
     with session_scope(web.ctx.factory) as session:
         blob = session.scalar(select(Blob).where(Blob.job_id == job.id))
         assert blob is not None and blob.kind == "upload"
-        assert structure_move.is_moved(pymupdf.open(stream=blob.content))  # stored as it is run
+        assert not structure_move.has_tree(pymupdf.open(stream=blob.content))  # as it is run
         assert (
             pymupdf.open(stream=blob.content)[1].get_text()
             == pymupdf.open(stream=pdf)[1].get_text()

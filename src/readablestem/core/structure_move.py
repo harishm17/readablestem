@@ -19,13 +19,15 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
 - Our own reader (`pipeline.layout.stated`) reads the tree from `PRIVATE_KEY`, with object reads
   only, bounded by its own counts. `Document.select` keeps only five catalog keys and drops the
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
-- `MOVED_KEY` says the bytes were written by `move`, so that a later open of them (a review
-  image, a part, a conversion's child) needs no second write: `for_pages` passes such a file
-  through after checking its catalog. A file without it (stored before this change, or from
-  outside) is moved first. `REPAIRED_KEY` keeps the one fact the first write loses: that MuPDF
-  had to repair the file (`pipeline.source_facts.repair_notices` says so).
-
-A key an uploaded file already carries is dropped first: a file cannot say it was moved.
+- No marker in a file is trusted. A file can carry any key, and MuPDF repairs a damaged one on
+  the first page it runs by reading the last catalog again, so a file that says it was moved
+  could put its tree back. `for_pages` passes bytes through only where `move` made them in this
+  process (the identity of the bytes object, kept for the last few); every other bytes, stored
+  or uploaded or read from disk, whatever keys it carries, are moved, and moving bytes that were
+  moved already keeps the tree where it is (the private key stays, and is replaced only where
+  the file has a `/StructTreeRoot` again). `REPAIRED_KEY` keeps the one fact the first write
+  loses: that MuPDF had to repair the file (`pipeline.source_facts.repair_notices` says so). A
+  file can carry it too, and then says only that it was repaired: a notice, nothing MuPDF runs.
 """
 
 from __future__ import annotations
@@ -42,7 +44,6 @@ from readablestem.core import content_budget
 log = logging.getLogger(__name__)
 
 PRIVATE_KEY = "RSStructTreeRoot"
-MOVED_KEY = "RSStructMoved"
 REPAIRED_KEY = "RSRepaired"
 # Every write: the same objects under the same numbers, streams as they are (no garbage collection,
 # no recompression, no object streams), so the same file gives the same bytes.
@@ -63,12 +64,6 @@ def _catalog(doc: pymupdf.Document) -> pymupdf.mupdf.PdfObj:
 def has_tree(doc: pymupdf.Document) -> bool:
     """Whether the catalog of `doc` has a `/StructTreeRoot` (MuPDF would walk it)."""
     return bool(mupdf.pdf_dict_get(_catalog(doc), mupdf.PDF_ENUM_NAME_StructTreeRoot).m_internal)
-
-
-def is_moved(doc: pymupdf.Document) -> bool:
-    """Whether `doc` was written by `move` and has no `/StructTreeRoot`."""
-    catalog = _catalog(doc)
-    return bool(mupdf.pdf_dict_gets(catalog, MOVED_KEY).m_internal) and not has_tree(doc)
 
 
 def private_root(doc: pymupdf.Document) -> pymupdf.mupdf.PdfObj:
@@ -108,18 +103,19 @@ def _write(doc: pymupdf.Document) -> bytes:
 
 
 def _edit(doc: pymupdf.Document, *, keep_tree: bool, repaired: bool) -> None:
-    """Move (or, without `keep_tree`, drop) the catalog's tree and say the file was moved."""
+    """Move (or, without `keep_tree`, drop) the catalog's tree. Where there is none, a tree
+    already under the private key stays (the file was moved before)."""
     catalog = _catalog(doc)
     if not mupdf.pdf_is_dict(catalog):
         raise NotMoved
     tree = mupdf.pdf_dict_get(catalog, mupdf.PDF_ENUM_NAME_StructTreeRoot)
-    mupdf.pdf_dict_dels(catalog, PRIVATE_KEY)  # a file cannot say it was moved
-    mupdf.pdf_dict_dels(catalog, MOVED_KEY)
-    mupdf.pdf_dict_dels(catalog, REPAIRED_KEY)
-    if tree.m_internal and keep_tree:
-        mupdf.pdf_dict_puts(catalog, PRIVATE_KEY, tree)
-    mupdf.pdf_dict_del(catalog, mupdf.PDF_ENUM_NAME_StructTreeRoot)
-    mupdf.pdf_dict_puts(catalog, MOVED_KEY, mupdf.PdfObj(mupdf.PDF_TRUE))
+    if tree.m_internal:
+        mupdf.pdf_dict_dels(catalog, PRIVATE_KEY)
+        if keep_tree:
+            mupdf.pdf_dict_puts(catalog, PRIVATE_KEY, tree)
+        mupdf.pdf_dict_del(catalog, mupdf.PDF_ENUM_NAME_StructTreeRoot)
+    elif not keep_tree:
+        mupdf.pdf_dict_dels(catalog, PRIVATE_KEY)
     if repaired:
         mupdf.pdf_dict_puts(catalog, REPAIRED_KEY, mupdf.PdfObj(mupdf.PDF_TRUE))
 
@@ -148,7 +144,7 @@ def move(data: bytes) -> bytes:
         _edit(doc, keep_tree=True, repaired=before)
         moved = _write(doc)
         if _repaired(doc) == before and _clean(moved):
-            return moved
+            return _made(moved)
         doc.close()
         doc = _open(data)
         first = _write(doc)  # loads every object: any repair is made here, on this copy
@@ -163,7 +159,7 @@ def move(data: bytes) -> bytes:
         finally:
             doc.close()
         if _clean(moved):
-            return moved
+            return _made(moved)
         log.warning("structure_move: the tree could not be moved: it is dropped")
     raise NotMoved
 
@@ -200,29 +196,27 @@ def repaired(doc: pymupdf.Document) -> bool:
     return bool(mupdf.pdf_dict_gets(_catalog(doc), REPAIRED_KEY).m_internal) or _repaired(doc)
 
 
-_KEPT: list[tuple[bytes, bytes]] = []  # the last few (bytes, what `for_pages` made of them)
+_KEPT: list[tuple[bytes, bytes]] = []  # the last few (bytes, bytes MuPDF may run)
+
+
+def _made(moved: bytes) -> bytes:
+    """`moved`, noted as written by `move` in this process (the one thing `for_pages` trusts)."""
+    _KEPT.append((moved, moved))
+    del _KEPT[:-8]
+    return moved
 
 
 def for_pages(data: bytes) -> bytes:
-    """`data` where MuPDF may run its pages: itself where `move` wrote it (its catalog is
-    checked), else `move(data)`. The last few answers are kept by the identity of the bytes, so
-    a file that must be moved is moved once however many passes ask. Raises `NotMoved`."""
+    """`data` where MuPDF may run its pages: itself where `move` wrote it in this process (the
+    same bytes object), else `move(data)`, whatever the bytes say of themselves. The last few
+    answers are kept by the identity of the bytes, so a file that must be moved is moved once
+    however many passes ask. Raises `NotMoved`."""
     for held, made in _KEPT:
         if held is data:
             return made
-    doc = None
-    try:
-        doc = _open(data)
-        made = data if is_moved(doc) else None
-    except NotMoved:
-        made = None
-    finally:
-        if doc is not None:
-            doc.close()
-    if made is None:
-        made = move(data)
+    made = move(data)
     _KEPT.append((data, made))
-    del _KEPT[:-4]
+    del _KEPT[:-8]
     return made
 
 

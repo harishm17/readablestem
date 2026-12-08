@@ -700,14 +700,18 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   the private key `RSStructTreeRoot`, the file is written (object streams written out, every
   object number and stream kept, the same bytes for the same file), and the bytes are reopened to
   check that the catalog has no `/StructTreeRoot` and that MuPDF did not repair them. Where the
-  check fails the file is read as untagged. A key an upload already carries is dropped first.
+  check fails the file is read as untagged. No key a file carries is trusted: `for_pages` passes
+  bytes through only where `move` made them in this process, and moves every other bytes, so a file
+  that says it was moved, or that MuPDF repairs lazily and so reads its tree back from a later
+  copy of the catalog, is moved like any other. Moving bytes moved before keeps the tree under the
+  private key.
 - The upload runs it in a child (`pdf_probe move`, with the checks that load no page) and stores the
   moved bytes, so the stored file, a part cut from it (`tagged_cut`, `pdf_probe.extract`, which
   carry the private key across `Document.select`), a review image, a conversion child and an
   evaluation all run moved bytes. A file stored before the change, a file the CLI reads and a PDF
-  figure of a LaTeX project are moved at the start of the conversion (`access.runnable`); bytes
-  already moved pass through unchanged. The probe, the hunt and the conversion's children are given
-  moved bytes too.
+  figure of a LaTeX project are moved at the start of the conversion (`access.runnable`), and
+  every child that opens a PDF moves the bytes it is given (`for_pages`), so it needs no word of
+  the parent's.
 - The reader of the structure tree is ours (`pipeline/layout/stated.py`): it reads the tree from
   the private key with object reads only, and every loop over what the file controls (an element's
   `/K`, a chain of `/P` links, the `ParentTree`'s nodes and entries, resources, operators) counts
