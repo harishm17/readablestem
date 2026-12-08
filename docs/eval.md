@@ -1274,6 +1274,15 @@ needs all four Claude reports (equations, headings, figures, document); the Open
 needs the tables report, which records it; any other model setting needs the document
 report.
 
+**A report counts when it was made after the change that needs it.** Each reason for a report
+is tied to the file it comes from: the prompt `.md`, `config.py`, the module whose rule moved,
+the module that holds a moved inline prompt and the modules whose text it reads. The report
+counts as updated only when the pull request changes it in a commit at or after the last commit
+(oldest first, parents before children) that touches one of those files. A record committed
+before the rule it records was changed is not a measure of that rule, so the guard names it
+("the report was made before the change that needs it") and asks for a re-make; the commit that
+changes the rule and the report together counts, and so does a later one.
+
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay
 record"), re-made in the same pull request. The rule is small and has no line numbers. A
@@ -1334,8 +1343,12 @@ waives the whole pull request, and a person sets it on purpose), or put a traile
 `Eval-Unchanged: <reason>` in the last paragraph of a commit message (the reason is required). A
 trailer counts only for the change it sits on: the waiver holds only when every commit of the pull
 request that changes a file that makes a report necessary (a prompt `.md`, `config.py`, a module
-whose acceptance rule or inline prompt moved) carries one. A commit that changes only reports, data
-or docs neither waives nor needs one, so a trailer written for a report commit waives nothing else.
+whose acceptance rule moved, a module that holds a moved inline prompt, and the modules whose text
+that prompt reads; not every changed module of the packages) carries one. A commit that changes
+only reports, data or docs neither waives nor needs one, so a trailer written for a report commit
+waives nothing else. A merge commit counts for the files its own resolution changes (`git log
+--diff-merges=dense-combined`), so a prompt rewritten while resolving a merge is a change of its
+own, and a clean merge is none.
 The guard prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
 model reads is never a refactor: change it and re-run.
 

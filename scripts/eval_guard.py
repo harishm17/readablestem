@@ -12,7 +12,12 @@ concurrency, call limits) are not. It is "a prompt" when a `.md` file under
 `src/readablestem/models/prompts/` (or a folder in it) is added, changed or removed; a
 file only moved without a change of content is not. Either
 needs the matching `latest-*.json` reports in the same pull request (`docs/eval.md`, "How
-to rerun").
+to rerun"), made after the change that needs them: each reason for a report is tied to the file
+it comes from (`Reason`: the prompt `.md`, `config.py`, the module whose rule moved, the module
+that holds a moved inline prompt and the modules whose text it reads), and the report counts as
+updated only when a commit at or after the last commit of the range (oldest first) that touches
+one of those files changes it. A report made before the rule or the prompt moved does not count;
+one committed together with the change does (`updated_reports`).
 
 A change can also move what a student is given without moving a model or a prompt: a rule
 that decides whether a reading is taken as it stands or goes to a person. That is an
@@ -69,9 +74,11 @@ rename, a comment, a typo that is not in the prompt text the model sees): the la
 `eval-unchanged` on the pull request (it waives the whole pull request), or a commit trailer
 `Eval-Unchanged: <reason>` (the reason is required). A trailer counts only for the change it sits
 on: it waives the check only when every commit of the pull request that changes a file that makes
-a report necessary (a prompt `.md`, `config.py`, a module whose acceptance rule or inline prompt
-moved: `trigger_files`) carries one. A commit that changes only reports, data or docs neither
-waives nor needs one. The opt-out is printed in the log so a reviewer sees it.
+a report necessary (a prompt `.md`, `config.py`, a module whose acceptance rule moved or that
+holds a moved inline prompt, the modules whose text that prompt reads: `trigger_files`) carries
+one. A merge commit counts for the files its own resolution changes, not for those it merged. A
+commit that changes only reports, data or docs neither waives nor needs one. The opt-out is
+printed in the log so a reviewer sees it.
 
 Standard library only. Exit 0: fine or opted out. Exit 1: reports missing.
 """
@@ -84,8 +91,9 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 CONFIG = "src/readablestem/config.py"
 PROMPTS_DIR = "src/readablestem/models/prompts/"
@@ -769,31 +777,87 @@ def prompt_name(path: str) -> str | None:
     return rest.rsplit("/", 1)[-1] or None  # a file in a subfolder counts by its own name
 
 
+class Reason(NamedTuple):
+    """Why a report is needed: the words for the log, and the files the reason comes from (the
+    prompt, `config.py`, the module whose rule or inline prompt moved, the modules whose text it
+    reads). `updated_reports` orders the report against the commits that touch them; the
+    waiver by trailer (`trigger_files`) looks at the same files."""
+
+    text: str
+    files: frozenset[str]
+
+
+def _module_path(where: str) -> str:
+    """`pipeline/page_labels.py` (as `where: name` has it) -> the path from the repository root."""
+    return where if where.startswith(SRC) else SRC + where
+
+
 def required_reports(
     changed_files: Iterable[str],
     config_names_changed: Sequence[str],
     rules_changed: Sequence[str] = (),
     inline_changed: Sequence[str] = (),
-) -> dict[str, list[str]]:
+    inline_sources: Mapping[str, Collection[str]] | None = None,
+) -> dict[str, list[Reason]]:
     """Report file name -> the reasons it must change, for this change set. `rules_changed`
     names the acceptance rules the change moves (`rule_changes`), each as `where: name`;
-    `inline_changed` the prompts the code holds itself (`inline_prompt_changes`), the same way."""
-    needed: dict[str, list[str]] = {}
+    `inline_changed` the prompts the code holds itself (`inline_prompt_changes`), the same way,
+    and `inline_sources` the changed modules whose text such a prompt reads (`text_sources`),
+    by that name. The one place that ties a reason to its files."""
+    needed: dict[str, list[Reason]] = {}
     for rule in rules_changed:
-        needed.setdefault(REPLAY_RECORD, []).append(f"acceptance rule {rule} changed")
+        files = frozenset({_module_path(rule.partition(": ")[0])})
+        needed.setdefault(REPLAY_RECORD, []).append(
+            Reason(f"acceptance rule {rule} changed", files)
+        )
     for where_name in inline_changed:
+        files = frozenset(
+            {
+                _module_path(where_name.partition(": ")[0]),
+                *(inline_sources or {}).get(where_name, ()),
+            }
+        )
         for report in inline_prompt_reports(where_name):
-            needed.setdefault(report, []).append(f"inline prompt {where_name} changed")
+            needed.setdefault(report, []).append(
+                Reason(f"inline prompt {where_name} changed", files)
+            )
     for path in sorted(set(changed_files)):
         name = prompt_name(path)
         if name is None:
             continue
         for report in PROMPT_REPORTS.get(name, DEFAULT_PROMPT_REPORTS):
-            needed.setdefault(report, []).append(f"prompt {name}.md changed")
+            needed.setdefault(report, []).append(
+                Reason(f"prompt {name}.md changed", frozenset({path}))
+            )
     for name in config_names_changed:
         for report in MODEL_REPORTS.get(name, DEFAULT_MODEL_REPORTS):
-            needed.setdefault(report, []).append(f"{CONFIG}: {name} changed")
+            needed.setdefault(report, []).append(
+                Reason(f"{CONFIG}: {name} changed", frozenset({CONFIG}))
+            )
     return needed
+
+
+def updated_reports(
+    needed: Mapping[str, Sequence[Reason]],
+    changed_files: Iterable[str],
+    commits: Sequence[tuple[str, Collection[str]]] = (),
+) -> set[str]:
+    """The reports of `needed` that the change updates: the report differs from the base and a
+    commit at or after the last commit that touches a file behind its reasons changed it.
+    `commits` is the range oldest first. A report made before the change that needs it does not
+    count; the commit that changes both does. With no commits (a caller that has only the
+    changed files) a changed report counts."""
+    changed = set(changed_files)
+    done: set[str] = set()
+    for report, reasons in needed.items():
+        path = f"{EVAL_DIR}{report}"
+        if path not in changed:
+            continue
+        behind = set().union(*(reason.files for reason in reasons))
+        last = max((i for i, (_, files) in enumerate(commits) if behind & set(files)), default=0)
+        if not commits or any(path in files for _, files in commits[last:]):
+            done.add(report)
+    return done
 
 
 def trailer_reason(message: str) -> str | None:
@@ -809,28 +873,13 @@ def trailer_reason(message: str) -> str | None:
     return None
 
 
-def trigger_files(
-    changed_files: Iterable[str],
-    config_names_changed: Sequence[str],
-    rules_changed: Sequence[str],
-    inline_changed: Sequence[str],
-) -> set[str]:
-    """The changed files that make a report necessary: a prompt `.md`, `config.py` when a model
-    or acceptance setting moved, a module whose rule moved (`rules_changed`) or whose inline
-    prompt moved (`inline_changed`, and the modules of `TEXT_DIRS` it may have imported the
-    text from). A commit that changes only reports, data or docs touches none."""
-    changed = set(changed_files)
-    found = {path for path in changed if prompt_name(path) is not None}
-    if CONFIG in changed and (
-        config_names_changed or any(r.startswith(CONFIG) for r in rules_changed)
-    ):
-        found.add(CONFIG)
-    for where_name in (*rules_changed, *inline_changed):
-        where = where_name.partition(": ")[0]
-        found.add(where if where.startswith(SRC) else SRC + where)
-    if inline_changed:
-        found |= {path for path in changed if _in_text_dirs(path)}
-    return found & changed
+def trigger_files(needed: Mapping[str, Sequence[Reason]], changed_files: Iterable[str]) -> set[str]:
+    """The changed files that make a report necessary: the files behind the reasons of `needed`
+    (`required_reports`): a prompt `.md`, `config.py` when a model or acceptance setting moved,
+    a module whose rule moved or that holds a moved inline prompt, and the modules whose text
+    that prompt reads. A commit that changes only reports, data or docs touches none."""
+    behind = {path for reasons in needed.values() for reason in reasons for path in reason.files}
+    return behind & set(changed_files)
 
 
 def opt_out(
@@ -868,40 +917,50 @@ def check(
     commits: Iterable[tuple[str, Collection[str]]] = (),
     rules_changed: Sequence[str] = (),
     inline_changed: Sequence[str] = (),
+    inline_sources: Mapping[str, Collection[str]] | None = None,
 ) -> tuple[int, list[str]]:
     """(exit code, lines to print). `rules_changed`: the acceptance rules of the pipeline the
     change moves, each as `where: name`; `inline_changed`: the prompts held in a `models/`
     module that it rewords, the same way; the caller reads both from the two versions of each
-    changed module (`main`). `commits`: each commit of the pull request as (message, files it
-    changes); a trailer waives only the commits that carry it (`opt_out`)."""
+    changed module (`main`), and `inline_sources` the modules whose text those read. `commits`:
+    each commit of the pull request, oldest first, as (message, files it changes); a report
+    counts only when changed at or after the last commit that touches its files
+    (`updated_reports`), and a trailer waives only the commits that carry it (`opt_out`)."""
     names = changed_model_names(base_config, head_config) if CONFIG in changed_files else []
     if CONFIG in changed_files:
         names_rules = changed_model_names(base_config, head_config, is_accept_setting)
         rules_changed = [*rules_changed, *(f"{CONFIG}: {name}" for name in names_rules)]
-    needed = required_reports(changed_files, names, rules_changed, inline_changed)
+    needed = required_reports(changed_files, names, rules_changed, inline_changed, inline_sources)
+    commits = list(commits)
     if not needed:
         return 0, [
             "eval guard: no model constant, prompt or acceptance rule changed; nothing to check"
         ]
-    updated = {f[len(EVAL_DIR) :] for f in changed_files if f.startswith(EVAL_DIR)}
+    updated = updated_reports(needed, changed_files, commits)
     missing = {report: why for report, why in needed.items() if report not in updated}
+    made = {f[len(EVAL_DIR) :] for f in changed_files if f.startswith(EVAL_DIR)}
     if not missing:
         return 0, ["eval guard: every report this change needs is updated: " + ", ".join(needed)]
-    waiver = opt_out(
-        labels, commits, trigger_files(changed_files, names, rules_changed, inline_changed)
-    )
+
+    def describe(report: str, why: Sequence[Reason]) -> str:
+        text = ", ".join(reason.text for reason in why)
+        before = " (the report was made before the change that needs it)" if report in made else ""
+        return f"  {EVAL_DIR}{report}: {text}{before}"
+
+    waiver = opt_out(labels, commits, trigger_files(needed, changed_files))
     if waiver:
         lines = [f"eval guard: waived by {waiver}", "reports not updated:"]
-        lines += [f"  {EVAL_DIR}{report}: {', '.join(why)}" for report, why in missing.items()]
+        lines += [describe(report, why) for report, why in missing.items()]
         return 0, lines
     lines = [
         "eval guard: this change alters a model, a prompt or an acceptance rule but not its "
         "eval report(s):"
     ]
-    lines += [f"  {EVAL_DIR}{report}: {', '.join(why)}" for report, why in sorted(missing.items())]
+    lines += [describe(report, why) for report, why in sorted(missing.items())]
     lines += [
         "",
-        "Re-run the task(s), promote the report `--as latest` and commit it with the change:",
+        "Re-run the task(s), promote the report `--as latest` and commit it with the change, or",
+        "after it (a report made before the change does not count):",
         'docs/eval.md, section "How to rerun" (`readablestem eval pipeline`, then',
         "`readablestem eval promote ... --as latest`).",
         "For an acceptance rule, re-make the replay record "
@@ -956,12 +1015,18 @@ def changed_files(base: str, head: str, cwd: Path | None = None) -> tuple[list[s
 def commits_with_files(
     base: str, head: str, cwd: Path | None = None
 ) -> list[tuple[str, list[str]]]:
-    """Each commit of `base..head` as (its message, the files it changes), from one `git log`.
-    A merge commit lists no files of its own: the commits it merged are in the range."""
+    """Each commit of `base..head` as (its message, the files it changes), oldest first (parents
+    before children), from one `git log`. A merge commit lists the files its own resolution
+    changes (`--diff-merges=dense-combined`: a file where the merge result differs from every
+    parent), not the files of the commits it merged, which are in the range; a clean merge lists
+    none."""
     out = _git(
         "-c",
         "core.quotepath=off",
         "log",
+        "--topo-order",
+        "--reverse",
+        "--diff-merges=dense-combined",
         "--no-renames",
         "--name-only",
         "--format=%x1e%B%x1f",
@@ -975,8 +1040,51 @@ def commits_with_files(
     return commits
 
 
+def text_sources(
+    inline_changed: Iterable[str],
+    changed: Collection[str],
+    files: Collection[str],
+    read: Callable[[str, str], str],
+    refs: Sequence[str],
+) -> dict[str, set[str]]:
+    """For each changed inline prompt `where: label.NAME` (the text of another module, followed
+    one step: `model_texts`), the changed modules of `TEXT_DIRS` that `where` imports as `label`
+    (an alias, or the module's own name), at any of `refs` (the base and the head: an import may
+    be the change). A prompt of `where` itself (`NAME`) reads no other module. The files behind
+    the reason beside `where`, so one unrelated changed module is none of them."""
+    known = set(files) | set(changed)
+    found: dict[str, set[str]] = {}
+    for entry in inline_changed:
+        where, _, name = entry.partition(": ")
+        label, dot, _ = name.partition(".")
+        if not dot:
+            continue
+        dotted: set[str] = set()
+        for ref in refs:
+            source = read(ref, _module_path(where))
+            for alias, (module, taken) in (
+                _import_aliases(ast.parse(source)) if source else {}
+            ).items():
+                if alias == label:
+                    dotted.add(module if taken is None else f"{module}.{taken}")
+                if taken is not None and module.rpartition(".")[2] == label:
+                    dotted.add(module)
+        stems = ["src/" + d.replace(".", "/") for d in dotted]
+        paths = {f for stem in stems for f in (f"{stem}.py", f"{stem}/__init__.py") if f in known}
+        found[entry] = {path for path in paths if path in changed and _in_text_dirs(path)}
+    return found
+
+
+EPILOG = (
+    "A report counts as updated only when it changes in or after the last commit of the range "
+    "(oldest first) that touches a file behind its reasons: a report made before the change "
+    "that needs it does not count. A merge commit counts for the files its own resolution "
+    "changes."
+)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=EPILOG)
     parser.add_argument("--base", required=True, help="the base ref, e.g. origin/main")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--labels-json", default="[]", help="JSON list of the pull request labels")
@@ -1011,6 +1119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _module_reader(args.head, files),
         )
     ]
+    sources = text_sources(inline, changed, files, _show, (base, args.head))
     code, lines = check(
         changed,
         _show(base, config_path),
@@ -1019,6 +1128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         commits,
         rules,
         inline,
+        sources,
     )
     print("\n".join(lines))
     if code:

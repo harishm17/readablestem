@@ -158,6 +158,85 @@ def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> N
     assert guard.main(["--base", "main"]) == 0
 
 
+def test_a_report_made_before_the_change_that_needs_it_does_not_count(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A record committed before the rule moved was not measured at the new rule: only a
+    commit at or after the last change of the rule's module counts, the same commit too."""
+    (repo / RECORD).write_text('{"made": "before"}')
+    _git(repo, "commit", "-qam", "the record, made at the old rule")
+    (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
+    _git(repo, "commit", "-qam", "accept from 0.75")
+    assert guard.main(["--base", "main"]) == 1
+    assert "made before the change" in capsys.readouterr().out
+
+    (repo / RECORD).write_text('{"made": "after"}')
+    _git(repo, "commit", "-qam", "re-make the record")
+    assert guard.main(["--base", "main"]) == 0
+
+    _git(repo, "switch", "-q", "-c", "together", "main")
+    (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.70"))
+    (repo / RECORD).write_text('{"made": "with the rule"}')
+    _git(repo, "commit", "-qam", "the rule and its record")
+    assert guard.main(["--base", "main"]) == 0
+
+
+def test_a_trailer_does_not_waive_a_change_made_inside_a_merge(repo: Path) -> None:
+    """A merge commit lists the files its own resolution changes: the prompt rewritten while
+    resolving is not waived by the trailer of an earlier commit; a clean merge is nothing."""
+    waived = "Whitespace\n\nEval-Unchanged: whitespace only"
+    _git(repo, "switch", "-q", "-c", "side", "main")
+    (repo / "README").write_text("side\n")
+    _git(repo, "add", "README")
+    _git(repo, "commit", "-qm", "side change")
+    _git(repo, "switch", "-q", "topic")
+    (repo / PROMPT).write_text("ask\n\n")
+    _git(repo, "commit", "-qam", waived)
+    _git(repo, "branch", "evil")
+
+    _git(repo, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+    assert guard.main(["--base", "main"]) == 0  # a clean merge changes nothing of its own
+
+    _git(repo, "switch", "-q", "evil")
+    _git(repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+    (repo / PROMPT).write_text("ask and answer in LaTeX only\n")
+    _git(repo, "add", PROMPT)
+    _git(repo, "commit", "-qm", "Merge side")
+    assert guard.main(["--base", "main"]) == 1
+
+
+def test_an_unrelated_module_does_not_block_the_waiver_of_an_inline_prompt(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The trailer on the commit that rewords an inline prompt waives it; a commit that changes
+    another module of `pipeline/` (no rule, no text a request reads) neither needs one nor
+    blocks it. The module whose text the prompt reads is a trigger too."""
+    step = "src/readablestem/pipeline/figure_step.py"
+    other = "src/readablestem/pipeline/unrelated.py"
+    helper = "src/readablestem/pipeline/figure_texts.py"
+    uses = (
+        "from readablestem.pipeline import figure_texts\n"
+        "def figure_request(alt):\n"
+        "    return VisionRequest(instructions=figure_texts.NOTE, context_text=alt)\n"
+    )
+    for path, text in ((step, uses), (other, "X = 1\n"), (helper, "NOTE = 'Alt text:'\n")):
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "before")
+    start = _git(repo, "rev-parse", "HEAD").strip()
+
+    (repo / helper).write_text("NOTE = 'Alt text is:'\n")
+    _git(repo, "commit", "-qam", "reword\n\nEval-Unchanged: a typo outside the text")
+    (repo / other).write_text("X = 2\n")
+    _git(repo, "commit", "-qam", "an unrelated change")
+    assert guard.main(["--base", start]) == 0
+    assert "waived by commit trailer" in capsys.readouterr().out
+
+    (repo / helper).write_text("NOTE = 'Alt text was:'\n")
+    _git(repo, "commit", "-qam", "reword again")  # the helper's text, no trailer
+    assert guard.main(["--base", start]) == 1
+
+
 def test_a_prompt_held_in_python_and_the_converter_checks_are_watched(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
