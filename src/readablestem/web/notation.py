@@ -543,7 +543,7 @@ def conversion_options(
             return None
         exam = bool(job.exam_mode)
         chosen = job.language or None
-        image_pages = bool(job.image_pages) and settings.feature_image_pages
+        image_pages = settings.image_pages_for(job.image_pages)
         found: list[NotationEntry] = []
         if enabled(settings) and job.course_id is not None:
             course = owned_course(session, job.course_id, job.user_id)

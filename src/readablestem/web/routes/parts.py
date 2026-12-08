@@ -280,11 +280,11 @@ def _start_parts(
         done = {p for p in (row.done_pages or []) if isinstance(p, int)}
         course, exam, mode = row.course_id, bool(row.exam_mode), row.retention_mode
         chosen_language = row.language
-        asked_images = bool(row.image_pages) and s.feature_image_pages
+        asked_images = s.image_pages_for(row.image_pages)
         office = dict(row.office_json) if row.office_json else None
     if whole:
         text, shrink = f"1-{total}", False
-        asked_images = bool(images) and s.feature_image_pages
+        asked_images = s.image_pages_for(images)
     try:
         parts = ranges.parse_parts(text, total=total, limit=s.max_pages_per_job, taken=done)
     except ranges.PartsError as exc:

@@ -35,7 +35,6 @@ TWICE = tuple(code for code in say_once.CODES if code != "no_owner")
 
 def _convert(entry: str, image_pages: bool, exam: bool) -> dict[str, Any]:
     """One upload, read and counted (a process of `run`)."""
-    from readablestem.core.types import ConversionOptions
     from readablestem.pipeline import layout, run
     from readablestem.pipeline import options as run_options
 
@@ -48,9 +47,7 @@ def _convert(entry: str, image_pages: bool, exam: bool) -> dict[str, Any]:
     started = time.perf_counter()
     try:
         # the switches a job of these boxes and these settings reads with (`run.layout_switches`)
-        options = ConversionOptions.from_settings(settings).model_copy(
-            update={"exam_mode": exam, "image_pages": image_pages and settings.feature_image_pages}
-        )
+        options = measure.job_options(settings, exam=exam, image_pages=image_pages)
         with run_options.using(options):
             grouping = run.layout_switches(settings)
         doc = layout.analyze(pdf, max_pages=settings.max_pages_per_job, **grouping)
