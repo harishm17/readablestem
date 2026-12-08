@@ -342,6 +342,13 @@ def _mapped(table: _Table, c: str) -> str | None:
     return table.plain.get(code)
 
 
+def table_reading(font: str, c: str) -> str | None:
+    """The character the font's own table (`_TABLES`) has for the code `c` that `remap` reads, or
+    None: the font has no table, the table has no row for it, or tables are off."""
+    table = _table(font) if _ENABLED else None
+    return None if table is None else _mapped(table, c)
+
+
 def named(font: str, char: str, names: set[str]) -> str | None:
     """The character the table of `font` has for a glyph the file names: `names` are what the
     page's font objects of this name call the glyph the reader gave as `char` (U+FFFD or a
@@ -393,12 +400,11 @@ def remap(blocks: list[dict[str, Any]]) -> None:
             continue
         font = span["font"]
         horizontal = abs(line["dir"][0]) >= 0.7
-        table = _table(font)
         changed = False
         new: list[dict[str, Any]] = []
         for index, char in enumerate(chars):
             c = char["c"]
-            row = _mapped(table, c) if table else None
+            row = table_reading(font, c)
             if row is not None:
                 new.append(dict(char, c=row, how="font"))
                 changed = True
