@@ -595,17 +595,47 @@ def _edges(
     return edges if all(a <= b for a, b in itertools.pairwise(edges)) else "bands"
 
 
-def _on_rules(edges: list[float], rules: Sequence[float]) -> None:
+def _on_rules(edges: list[float], rules: Sequence[float]) -> bool:
     """Where the page draws exactly as many rules between the outer edges as the grid has interior
-    edges, those are the interior edges (columns with no character are placed by it). A rule
-    within `BAND_TOL` of an outer edge is that edge's own border, drawn a hair inside it, not an
-    interior one."""
+    edges, those are the interior edges (columns with no character are placed by it), and the
+    answer is True. A rule within `BAND_TOL` of an outer edge is that edge's own border, drawn a
+    hair inside it, not an interior one."""
     inner: list[float] = []
     for x in sorted(r for r in rules if edges[0] + BAND_TOL < r < edges[-1] - BAND_TOL):
         if not inner or x - inner[-1] > 2 * BAND_TOL:
             inner.append(x)
     if len(inner) == len(edges) - 2:
         edges[1:-1] = inner
+        return True
+    return False
+
+
+def _fit_outer(
+    edges: list[float],
+    bands: dict[int, list[tuple[float, float]]],
+    extent: tuple[float, float],
+    reach: tuple[float, float],
+    rules: Sequence[float],
+) -> list[float]:
+    """`edges` with the outer edges at `extent`, the grid's painted extent (`reach` is how far the
+    characters of the cells reach). A grid's own outer edge is drawn where it was read from, so
+    the outer edge only widens to the extent. But where the grid has columns (rows) beyond the
+    characters on a side, that edge is a guess made from the others' width, and the extent, which
+    has grown to the drawn border of those columns, is where it is: it is moved there where the
+    page draws the rules between them (`_on_rules`), whether that moves it in or out. Where it
+    draws none, the guess is kept and only widened, as for any side."""
+    known = sorted(bands)
+    wide = list(edges)
+    wide[0], wide[-1] = min(edges[0], extent[0]), max(edges[-1], extent[1])
+    drawn = list(edges)
+    drawn[0] = extent[0] if known[0] > 0 and extent[0] < reach[0] - BAND_TOL else wide[0]
+    drawn[-1] = (
+        extent[1] if known[-1] < len(edges) - 2 and extent[1] > reach[1] + BAND_TOL else wide[-1]
+    )
+    if drawn != wide and _on_rules(drawn, rules):
+        return drawn
+    _on_rules(wide, rules)
+    return wide
 
 
 def build_lattice(
@@ -639,10 +669,10 @@ def build_lattice(
     if isinstance(xs, str) or isinstance(ys, str):
         return xs if isinstance(xs, str) else str(ys)
     if outer is not None:
-        xs[0], xs[-1] = min(xs[0], outer[0]), max(xs[-1], outer[2])
-        ys[0], ys[-1] = min(ys[0], outer[1]), max(ys[-1], outer[3])
-        _on_rules(xs, vrules)
-        _on_rules(ys, hrules)
+        held = [c.box for c in cells if c.box is not None]
+        reach = _union(held)
+        xs = _fit_outer(xs, column_bands, (outer[0], outer[2]), (reach[0], reach[2]), vrules)
+        ys = _fit_outer(ys, row_bands, (outer[1], outer[3]), (reach[1], reach[3]), hrules)
     for c in cells:
         if c.box is None:
             continue

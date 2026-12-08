@@ -1149,6 +1149,15 @@ def test_a_stated_tables_frame_is_all_its_own_and_stays_on_the_page():
     edge = (515, 100, [40, 40], 18, [["x", "y"], ["7", "8"]])
     (table,) = _tables(table_file([edge], drawn="0.6 w 595 82 40 18 re S"))
     assert table.bbox[2] <= 595
+    # a column with no text at an edge is the table's, its rules too, though the text of the next
+    # column sits flush against the rule between them: no drawing is left of them over the table
+    empty = [["", "b", "c"], ["", "1", "3"], ["", "5", "6"]]
+    for rows in (empty, [row[::-1] for row in empty]):
+        data = table_file([(72, 300, [80, 80, 80], 18, rows)], inset=2)
+        (table,) = _tables(data)
+        edges = {round(x) for c in table.table.cells for x in (c.bbox[0], c.bbox[2])}
+        assert edges == {72, 152, 232, 312} and table.bbox[0] == 72 and table.bbox[2] == 312
+        assert not [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
 
 
 def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbour():

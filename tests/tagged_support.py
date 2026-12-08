@@ -71,6 +71,7 @@ def table_file(
     shaded_row: tuple[int, int] | None = None,
     crowd: tuple[int, int] | None = None,
     drawn: str = "",
+    inset: float = 4,
 ):
     """A one-page tagged file of `Table` elements with ruled cells, for the stated-table path.
     Each table is `(left, top, widths, row_height, rows)` in page units from the top-left, where
@@ -85,7 +86,8 @@ def table_file(
     A table's tuple may end with `False` for a table whose cells are not ruled. `drawn` is more
     content stream, in the page's own units from its bottom-left, drawn as an artifact.
     `crowd` is `(figures, rules)`: that many Figures, each one small drawing, in the second cell of
-    the first table's second row, and that many short rules (artifacts) inside the table's box."""
+    the first table's second row, and that many short rules (artifacts) inside the table's box.
+    `inset` is how far in from its cell's rule the text of a cell starts."""
     doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)
     page.insert_text((72, 60), "x")
@@ -124,7 +126,7 @@ def table_file(
                     kids.append(mcid)
                     base = 842 - y - height + 6 + (len(lines) - 1 - k) * 13
                     stream.append(
-                        f"/P <</MCID {mcid}>> BDC BT /{font} 10 Tf {x + 4:.1f} {base:.1f} Td "
+                        f"/P <</MCID {mcid}>> BDC BT /{font} 10 Tf {x + inset:.1f} {base:.1f} Td "
                         f"({line}) Tj ET EMC\n"
                     )
                 if figure_in_cell == (t, r, c):

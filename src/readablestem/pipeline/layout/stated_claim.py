@@ -179,14 +179,18 @@ def _extend(
     page: BBox,
     charge: Spend,
     shape: tuple[int, int] = (0, 0),
+    bare: tuple[bool, bool, bool, bool] = (False, False, False, False),
 ) -> BBox:
     """The painted extent of a stated grid: the box of its characters grown along the rules and
     shading that continue it. A side whose edge lies on a drawn rule (the table's own border) is
-    where the table stops there. On the others the first step takes, per side, the nearest rule
-    within one row (column) pitch, the cell padding beyond the last text; later steps only a rule
-    within `CHAIN_GAP` of the edge reached, except along a direction in which the box spans fewer
-    columns (rows) than the table states (`shape`: columns, rows): an empty column has no text
-    to put the box beside its rule. Growth never takes a rule or fill that another table
+    where the table stops there, unless the table states columns (rows) beyond the characters on
+    that side (`bare`: left, top, right, bottom): a rule the text of the next column sits flush
+    against is then the edge of an empty column, not the border, and the box goes on over the
+    empty columns' rules to the drawn border. On the others the first step takes, per side, the
+    nearest rule within one row (column) pitch, the cell padding beyond the last text; later steps
+    only a rule within `CHAIN_GAP` of the edge reached, except along a direction in which the box
+    spans fewer columns (rows) than the table states (`shape`: columns, rows): an empty column has
+    no text to put the box beside its rule. Growth never takes a rule or fill that another table
     has claimed (`taken`), or one in a Figure of the table (`figures`: a drawing in a cell is not
     its border), and never crosses what `_limits` says: the page's edge, a neighbour, a character
     the tree gives to something else. A side that is closed on a rule takes the rule's middle
@@ -235,15 +239,15 @@ def _extend(
     for kind, x0, y0, x1, y1 in candidates:
         if kind == "h" and min(x1, bx1) - max(x0, bx0) >= 0.5 * min(x1 - x0, bx1 - bx0):
             yy = (y0 + y1) / 2
-            if abs(yy - by0) <= RULE_THIN:
+            if abs(yy - by0) <= RULE_THIN and not bare[1]:
                 closed[1], by0 = True, min(by0, max(yy, sy0))
-            if abs(yy - by1) <= RULE_THIN:
+            if abs(yy - by1) <= RULE_THIN and not bare[3]:
                 closed[3], by1 = True, max(by1, min(yy, sy1))
         elif kind == "v" and min(y1, by1) - max(y0, by0) >= 0.5 * min(y1 - y0, by1 - by0):
             xx = (x0 + x1) / 2
-            if abs(xx - bx0) <= RULE_THIN:
+            if abs(xx - bx0) <= RULE_THIN and not bare[0]:
                 closed[0], bx0 = True, min(bx0, max(xx, sx0))
-            if abs(xx - bx1) <= RULE_THIN:
+            if abs(xx - bx1) <= RULE_THIN and not bare[2]:
                 closed[2], bx1 = True, max(bx1, min(xx, sx1))
     for step in range(MAX_STEPS):
         before = (bx0, by0, bx1, by1)
@@ -651,6 +655,7 @@ def _run(
             (0.0, 0.0, width, height),
             spend,
             (st.cols, st.rows),
+            _bare(decision, st.cols),
         )
         if (grown[2] - grown[0]) * (grown[3] - grown[1]) > stt.MAX_PAGE_SHARE * page_area or (
             stt.foreign_in(st, grown)
@@ -683,6 +688,17 @@ def _run(
             if sts[i].region is not None:
                 refused.append(i)
             continue
+        # a column with no character and no drawn rules is placed by a guess that can lie outside
+        # the grown box: the table's box takes in its cells, where the page says nothing against it
+        reached = stt._union([grown, *(c.bbox for c in table.grid.cells if c.bbox)])
+        if reached != grown:
+            if (reached[2] - reached[0]) * (reached[3] - reached[1]) > stt.MAX_PAGE_SHARE * (
+                page_area
+            ) or stt.foreign_in(st, reached):
+                if st.region is not None:
+                    refused.append(i)
+                continue
+            grown = reached
         spend(len(frags))
         table.bbox = tables._rounded(grown)
         table.paths = _claim_paths(paths, grown, taken, figures, spend)
@@ -854,6 +870,23 @@ def _box(decision: stt.Decision) -> BBox:
 
 def _top(decision: stt.Decision) -> float:
     return _box(decision)[1]
+
+
+def _bare(decision: stt.Decision, cols: int) -> tuple[bool, bool, bool, bool]:
+    """Per side (left, top, right, bottom): does the table state a column (row) beyond the
+    characters of its cells there? Where it does, the rule beside the characters is the edge of an
+    empty column and not the table's border (`_extend`). A merged row's cell is in no column."""
+    lattice = decision.lattice
+    assert lattice is not None
+    held = [c for c in decision.cells if c.box is not None]
+    columns = [c.c for c in held if not c.merged]
+    rows = [c.r for c in held]
+    return (
+        bool(columns) and min(columns) > 0,
+        bool(rows) and min(rows) > lattice.first,
+        bool(columns) and max(columns) < cols - 1,
+        bool(rows) and max(rows) < lattice.last,
+    )
 
 
 def _digits(box: BBox) -> str:

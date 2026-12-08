@@ -3910,7 +3910,12 @@ row has the table's columns, the cells' characters fall in distinct column and r
 is prose (250 characters) or a fifth of the page tall, none holds a list or table. A table that passes gets a lattice from the
 painted bands, grown along its own rules and fills to the painted extent (never past a foreign
 character or another table, and stopped at its own border rule), interior edges snapped to drawn
-rules (a ruled cell's four sides count), empty spacer rows dropped, the words by `tables.fill`,
+rules (a ruled cell's four sides count). Where the file states more columns (rows) than the
+characters span, a rule beside the characters is the edge of an empty column and not the border:
+the extent goes on over the empty columns' rules to the drawn border, their edges are those rules,
+and their cells lie inside the table's box and claim its rules (where no rules are drawn for them,
+their edges are placed by the other columns' width and the box takes them in). Empty spacer rows
+are dropped, the words by `tables.fill`,
 and the header rows the file states (`THead`, or a row of `TH`; else the detector's evidence for
 the same table). A table that fails goes to the detector alone on its own region
 (`stated grid refused: scoped detector`); the page's detector boxes that overlap an accepted
