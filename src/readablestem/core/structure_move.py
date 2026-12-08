@@ -170,7 +170,9 @@ _ID = re.compile(r"\[\s*<([0-9A-Fa-f]{32})>\s*<[0-9A-Fa-f]*>\s*\]")
 
 class _CannotWrite(NotMoved):
     """MuPDF cannot write the file the way `options` say (packed: an object the table has no
-    place for): the move starts again, from the original bytes, with the next way."""
+    place for): the move starts again, from the original bytes, with the next way. `repaired`
+    is what MuPDF says of the file once the write was tried (`doc.is_repaired`): a write loads
+    every object, and the repair an object it cannot find makes is made there."""
 
 
 def _write(doc: pymupdf.Document, ident: str, cap: int, options: dict) -> bytes:
@@ -188,7 +190,11 @@ def _write(doc: pymupdf.Document, ident: str, cap: int, options: dict) -> bytes:
         doc.xref_set_key(-1, "ID", f"[<{first}> <{ident}>]")
         out = bytes(doc.tobytes(**options))
     except Exception as exc:
-        raise (OutOfMemory if out_of_memory(exc) else _CannotWrite) from exc
+        if out_of_memory(exc):
+            raise OutOfMemory from exc
+        err = _CannotWrite()
+        err.repaired = bool(doc.is_repaired)
+        raise err from exc
     if len(out) > cap:
         raise MovedTooLarge
     return out
@@ -230,11 +236,11 @@ def move(data: bytes, *, limit: int | None = None) -> bytes:
     cap = moved_cap(len(data), limit)
     try:
         return _move(data, ident, cap, WRITE)
-    except _CannotWrite:  # an object the table has no place for: a fresh open, no object streams
+    except _CannotWrite as packed:  # an object the table has no place for: no object streams
         try:
             return _move(data, ident, cap, UNPACKED)
-        except _CannotWrite:
-            raise _not_moved(_opens_repaired(data)) from None
+        except _CannotWrite as unpacked:
+            raise _not_moved(packed.repaired or unpacked.repaired) from None
 
 
 def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
@@ -262,8 +268,8 @@ def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
             return _made(moved)
         doc.close()
         doc = _open(data)
-        first = _write(doc, ident, cap, options)  # loads every object: any repair is made here
-        repaired = _repaired(doc)
+        first, _ = _write_blanking(doc, ident, cap, options)  # loads every object: any repair
+        repaired = _repaired(doc)  # is made here, and is judged once the write was tried
     finally:
         doc.close()
     for keep_tree in (True, False):
@@ -284,19 +290,6 @@ def _not_moved(repaired: bool) -> NotMoved:
     return err
 
 
-def _opens_repaired(data: bytes) -> bool:
-    """Whether MuPDF repairs `data` when it counts its pages (said of a file that cannot be
-    written, so that it is refused as damaged, not unreadable)."""
-    try:
-        doc = _open(data)
-    except NotMoved:
-        return False
-    try:
-        return _repaired(doc)
-    finally:
-        doc.close()
-
-
 def _edited_and_written(
     doc: pymupdf.Document, ident: str, cap: int, options: dict, keep_tree: bool, repaired: bool
 ) -> tuple[bytes, list[tuple[int, str]] | None]:
@@ -306,12 +299,23 @@ def _edited_and_written(
     it when it runs a page, and the file is written again; the pages are read after that."""
     _edit(doc, keep_tree=keep_tree, repaired=repaired)
     shape = _shape(doc, missing_ok=repaired)
+    out, blanked = _write_blanking(doc, ident, cap, options)
+    return out, _shape(doc, missing_ok=repaired) if blanked else shape
+
+
+def _write_blanking(
+    doc: pymupdf.Document, ident: str, cap: int, options: dict
+) -> tuple[bytes, bool]:
+    """The bytes of `doc` (`_write`) and whether objects had to be blanked to write it. Every
+    write of the move goes through here: an object MuPDF cannot parse is blanked
+    (`_blank_unreadable`) and the file is written again. Raises `_CannotWrite` where there is
+    none to blank, or the write still fails."""
     try:
-        return _write(doc, ident, cap, options), shape
+        return _write(doc, ident, cap, options), False
     except _CannotWrite:
         if not _blank_unreadable(doc):
             raise
-    return _write(doc, ident, cap, options), _shape(doc, missing_ok=repaired)
+    return _write(doc, ident, cap, options), True
 
 
 def _blank_unreadable(doc: pymupdf.Document) -> bool:
@@ -319,8 +323,15 @@ def _blank_unreadable(doc: pymupdf.Document) -> bool:
     malformed object) with null, and say whether there was one. MuPDF reads such an object as
     null wherever a page uses it, so no page changes; the objects it can parse are not touched.
     The same file blanks the same objects."""
+    mu = pymupdf.mupdf
+    pdf = pymupdf._as_pdf_document(doc)
     blanked = False
-    for xref in range(1, doc.xref_length()):
+    for xref in range(1, mu.pdf_xref_len(pdf)):
+        # Only the entries in use (as `content_budget.measure_objects` reads them): a file whose
+        # repair numbers one object in the millions has millions of free entries to skip.
+        entry = mu.ll_pdf_get_xref_entry_no_null(pdf.m_internal, xref)
+        if entry.type not in (ord("n"), "n", ord("o"), "o"):
+            continue
         try:
             doc.xref_object(xref, compressed=True)
         except Exception as exc:
