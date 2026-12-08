@@ -6,6 +6,7 @@ auto-generated one, none)."""
 
 from __future__ import annotations
 
+import hashlib
 import random
 import re
 import time
@@ -1028,12 +1029,18 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     packed = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
     moved = structure_move.move(packed)
-    assert len(moved) < 2 * len(packed)  # object streams stay object streams: no growth
-    assert structure_move.move(packed) == moved  # and the same file gives the same bytes
+    # object streams stay object streams: the move keeps every object number (1.19 times the
+    # packed file here), where the unpacked write it replaced made 1.57 times
+    assert len(moved) <= len(packed) * 1.3
+    assert structure_move.move(packed) == moved  # the same file gives the same bytes
+    # ... because the file's /ID is made from the bytes the move began with, not new at each write
+    ident = hashlib.sha256(packed).hexdigest()[:32].upper()
+    value = pymupdf.open(stream=moved).xref_get_key(-1, "ID")[1]
+    assert re.findall(r"<([0-9A-F]+)>", value)[1:] == [ident]
     start = time.monotonic()
     found = tagged.read(moved, [0])
     stated.read_page(runnable_page(moved))
-    assert time.monotonic() - start < 10
+    assert time.monotonic() - start < 20  # 3.2 s under the slot; an entry read per form is hours
     assert found.figures == []
 
     # A chain that never reaches the root, named by 60,000 sequences: each link walked is charged
@@ -1058,11 +1065,11 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     moved = structure_move.move(doc.tobytes(deflate=True))
     start = time.monotonic()
     found = stated.read_page(runnable_page(moved))
-    assert time.monotonic() - start < 3
-    assert (found.level, found.why) in {
-        (stated.MARKED, stated.UNRESOLVED),
-        (stated.ORDER, stated.LIMIT),
-    }
+    # The outcome is the point: with the failed walk made once the page is read to its end (1.8 s
+    # under the slot) and says its sequences name no element; made again for each sequence it
+    # runs into the work limit instead (3.2 s). The time only has to say the work is bounded.
+    assert time.monotonic() - start < 10
+    assert (found.level, found.why) == (stated.MARKED, stated.UNRESOLVED)
 
 
 def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_content():
