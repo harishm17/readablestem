@@ -55,14 +55,24 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-03 | 0.5.27 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-08 | 0.5.28 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+
+Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: every score is the
+same as at 0.5.27 (F1 0.850, 96 of 121). Tables local: detection, structure and header scores are
+the same; TEDS moved from 0.9155 to 0.9153, TEDS with headers from 0.9000 to 0.8998 (the same two
+with the tables the page found: 0.9442 to 0.9440, 0.9283 to 0.9281). The whole move is one table
+of one document, the grid style of `physics/6-3-rotational-motion` (`tab-002`): one of its 13
+cells is no longer read as the gold cell (a maths cell, f1 1.0 to 0.5), so that table's TEDS is
+0.964 to 0.926 and the mean over 197 tables moves 0.0002. That table fails in local mode
+(`table_not_rebuilt`) either way. Which 0.5.28 change did it was not bisected. The false-table
+count stays 5.
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
 | `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
 --require-current` refuses `pipeline X (code: Y)`). Headings and tables-local cost nothing,
-so CI's `eval-gate` job gates those two, re-made at 0.5.27. Equations, figures and document
+so CI's `eval-gate` job gates those two, re-made at 0.5.28. Equations, figures and document
 need a paid run: their latest and baseline reports are historical records of the 0.5.0
 system and no PR gate reads them. A recording could not stand in for a paid run: a replay of
 the recorded answers held none of the requests those three tasks make (0 of 60, 26 and 114
