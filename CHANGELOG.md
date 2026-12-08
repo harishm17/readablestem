@@ -785,10 +785,14 @@
 - A glyph is fitted before it is dropped. MuPDF drops a glyph whose raw font box misses the page
   before the box fit sees it, so the overbar of a mean (a Type 3 glyph with an upside-down box)
   at the top or bottom of a page lost its character: the text read said "mean speed" with no bar.
-  The text read now takes a second, unclipped read, fits it, and gives back only the glyphs the
-  fit moved onto the page; a page with no such glyph is read as before (122 fixture files, no
-  difference). The region text of a witness or an image crop reads through `glyph_boxes`, as the
-  layout does. A text read costs about twice as much (3 ms to 6 ms a page).
+  The text read now takes a second read with a `clip=` wider than any page, fits it, and gives
+  back only the glyphs the fit moved onto the page; a page with no such glyph is read as before
+  (122 fixture files, no difference). The region text of a witness or an image crop reads through
+  `glyph_boxes`, as the layout does. An ordinary page costs about twice as much to read (3 ms to
+  6 ms a page; the second read is made, and fitted, on every page); a page with an overbar costs
+  about four times the single read (600,000 glyphs: 1.15 s to 4.7 s), and a page that draws a
+  million glyphs off the page through one form (2.7 KB) 115 ms to 2.1 s, because MuPDF no longer
+  drops them before Python sees them; the timers still bound it (see review 128 below).
 - The eval guard's `Eval-Unchanged` trailer waives only the change it sits on: the waiver holds
   when every commit that changes a file that makes a report necessary carries it, and the PR
   label still waives the whole PR. A trailer on one commit used to waive every other change in
@@ -797,6 +801,37 @@
   not by all gold. The committed image-pages report is re-scored without a model call: 0.5217
   (132 of 253) to 0.8980 (132 of 147).
 - `PAGE_WITNESS_TIMEOUT_S` and `IMAGE_PAGES_TIMEOUT_S` are described as the least a send may take.
+
+### The fixes of review 128
+
+- The eval guard counts a report as updated only when it was made after the change that needs
+  it. It used to count any commit of the pull request that touched the report, so a record made
+  before a rule moved passed (`burden-corpus.json` at `7e62942a` against `_margin_number`, which
+  changed after it). Each reason for a report is now tied to the file it comes from (the prompt,
+  `config.py`, the module whose rule or inline prompt moved) and the report must change in a
+  commit at or after the last commit of the range that touches one of them; the same commit
+  counts. [docs/eval.md](docs/eval.md), "Eval guard".
+- A merge commit's own changes are seen by the guard (`--diff-merges=dense-combined`): a prompt
+  rewritten while resolving a merge was waived by the trailer of an earlier commit. A clean merge
+  still lists nothing.
+- A changed inline prompt makes triggers of the module that holds it and the modules whose text
+  it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
+  unrelated commit without a trailer no longer blocks the waiver.
+- The second glyph read keeps the caller's flags (`TEXT_MEDIABOX_CLIP`), so a flipped glyph
+  inside a clip path that hides it stays out, as in the first read: the wide `clip=` alone lifts
+  the page-edge cull. Over the review's 3,588 cases (rotations, a CropBox, a MediaBox not at
+  0,0, clip paths, `clip=` areas, three flag sets) the differences from a control glyph with a
+  right box go from 332 to 62; the 288 clip-path ones are gone. The 54 left sit at the top edge
+  of the page or the CropBox, where the macron's ink (6.5 pt above its origin) lies outside it
+  and the control's box does not, so dropping it is right; 8 more are `clip=` areas whose edge
+  cuts the macron's box but not its outline (below).
+  A glyph given back must overlap the caller's `clip=` area as MuPDF's own read has it (touching
+  does not count); with `TEXT_MEDIABOX_CLIP` MuPDF judges the glyph's outline, which no box
+  tells, so the fitted box stands in for it.
+- `core/structure_move.py` no longer says "no page changes": a file whose write makes MuPDF
+  repair it can lose the content stream of a page (the moved file carries `RSRepaired`, so the
+  repair notice fires). The cost of the second read is given for a page with an overbar and a
+  hostile page above.
 
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)

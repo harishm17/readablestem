@@ -16,10 +16,14 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
   is read as untagged (the tree dropped, no `PRIVATE_KEY`), never with the tree. The writes keep
   every object number as it was and the same objects (`WRITE`: object streams where the file
   allows them, unfiltered streams deflated, the `/ID` set and not made new), so what the file
-  holds is the same (but for an object MuPDF cannot parse, in a file cut off or damaged, which
-  is written as null, as MuPDF reads it), the bytes are about the size of the file's, and the same
-  file gives the same bytes. The bytes are at most `moved_cap` of the file's size and the
-  caller's limit: over it, `MovedTooLarge`.
+  holds is the same, but for two cases: an object MuPDF cannot parse, in a file cut off or
+  damaged, is written as null, as MuPDF reads it; and where the write makes MuPDF repair the
+  file, the repair can drop the content stream of a page, so a page of the moved file can be
+  empty where a fresh open of the file read its text. Such bytes carry `REPAIRED_KEY`, and the
+  notice of `pipeline.source_facts.repair_notices` fires (`file_cut_off` where the file's last
+  pages are the empty ones, else `file_repaired`). The bytes are about the size of the file's,
+  and the same file gives the same bytes. The bytes are at most `moved_cap` of the file's size
+  and the caller's limit: over it, `MovedTooLarge`.
 - Our own reader (`pipeline.layout.stated`) reads the tree from `PRIVATE_KEY`, with object reads
   only, bounded by its own counts. `Document.select` keeps only five catalog keys and drops the
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
@@ -321,8 +325,10 @@ def _write_blanking(
 def _blank_unreadable(doc: pymupdf.Document) -> bool:
     """Replace each object of `doc` that MuPDF cannot parse (the end of a cut-off file, a
     malformed object) with null, and say whether there was one. MuPDF reads such an object as
-    null wherever a page uses it, so no page changes; the objects it can parse are not touched.
-    The same file blanks the same objects."""
+    null wherever a page uses it, so the blanking changes no page; the objects it can parse are
+    not touched. (The write after it can still make MuPDF repair a file it could not read, and a
+    repair drops the content stream of a page it cannot place: the module text says what the
+    bytes then carry.) The same file blanks the same objects."""
     mu = pymupdf.mupdf
     pdf = pymupdf._as_pdf_document(doc)
     blanked = False
