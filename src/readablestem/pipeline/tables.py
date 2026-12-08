@@ -1047,7 +1047,7 @@ def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[boo
     """`inside` (per character: its centre lies in a box) made to cut at word gaps. A word is
     a run of inked characters with no gap wider than `WORD_GAP` between them; it goes whole to
     the side (in or out) that holds more of its width, in on a tie; a word of no width at all
-    goes with the word before it (the one after it when none is before). A blank goes with the
+    has nothing to weigh and keeps the side its own centre is on. A blank goes with the
     word before it, or with the word after it when none is before. Gaps are measured as a
     distance, so a line set right to left is cut as one set left to right."""
     word: list[int | None] = []  # per character: its word, None for a blank
@@ -1071,11 +1071,7 @@ def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[boo
     sides: list[bool | None] = [
         held[w] * 2 >= whole[w] if whole[w] > 0 else None for w in range(n + 1)
     ]
-    for w in range(n + 1):  # a word of no width: the side of the word before it, else after
-        if sides[w] is None:
-            others = [*sides[:w][::-1], *sides[w + 1 :]]
-            sides[w] = next((side for side in others if side is not None), None)
-    out = list(inside)
+    out = list(inside)  # a word of no width has no side (None): its centre decides
     for k, w in enumerate(word):
         if w is None:
             near = next((word[m] for m in range(k, -1, -1) if word[m] is not None), None)
