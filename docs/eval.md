@@ -56,6 +56,15 @@ The committed development-set reports:
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
 | `latest-headings.json`, `latest-tables-local.json` | 2026-12-08 | 0.5.28 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-equations.json`, `latest-document.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), each made on a clean tree. Not gated |
+| `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
+| `latest-figures.json` | 2026-10-14 | 0.5.0 | same as the baselines. **Historical record**: not gated |
+
+Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
+replace, one run each): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), mean TEDS 0.871,
+$0.097; document recall 1.000, matched `exact_lenient` 0.767 (the same), precision 0.732 (0.750: one
+more predicted equation, real maths the gold wrote as text; 1.000 without those), 0 axe and 0
+static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
 Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: every score is the
 same as at 0.5.27 (F1 0.850, 96 of 121). Tables local: detection, structure and header scores are
@@ -68,19 +77,17 @@ that run past it and said none of their words);
 `pipeline/glyph_boxes.py` now keeps a glyph's box at its glyph, and that cell reads again with
 its overbar (the table still fails in local mode, `table_not_rebuilt`, either way). The false-table
 count stays 5.
-| `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
-| `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
 --require-current` refuses `pipeline X (code: Y)`). Headings and tables-local cost nothing,
 so CI's `eval-gate` job gates those two, re-made at 0.5.28. Equations, figures and document
-need a paid run: their latest and baseline reports are historical records of the 0.5.0
-system and no PR gate reads them. A recording could not stand in for a paid run: a replay of
-the recorded answers held none of the requests those three tasks make (0 of 60, 26 and 114
-answered). `eval-live.yml` re-measures them weekly on the current code and compares them
-with the baselines; a paid recording of the three is owed before they can gate a pull
-request again. The same job replays the corpus against the committed record (`eval burden
+need a paid run, so no PR gate reads them: equations and document were re-made by hand at
+0.5.28 (table above), figures is a historical record of the 0.5.0 system. A recording could not
+stand in for a paid run: a replay of the recorded answers held none of the requests those three
+tasks make (0 of 60, 26 and 114 answered). `eval-live.yml` re-measures them weekly on the current
+code and compares them with the baselines; a paid recording of the three is owed before they can
+gate a pull request. The same job replays the corpus against the committed record (`eval burden
 --same`, "The replay record, and CI" under `eval burden`) when a change touches the package,
 which finds a change of behavior that a version number alone would not.
 
@@ -1251,9 +1258,8 @@ the tasks that use it (`equation*.md`: equations and document; `figure*.md`: fig
 document; `judge_*`: figures; `check_equation` and `check_figure`: that task; `table.md`:
 tables local and document; `image_page*.md`, `IMAGE_PAGES_MODEL` and
 `ANTHROPIC_EFFORT_IMAGE_PAGES`: `latest-image-pages.json`, a run of the scanned and handwritten
-pages pass (the document task reads typed PDFs and never calls that pass; no such report is committed
-yet, the first prompt change adds it, and the practice-set run in docs/eval-handwriting.md, "Doubtful
-symbols: tried, not shipped", is the model for it); `page_audit.md`, `PAGE_AUDIT_MODEL` and
+pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
+36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md); `page_audit.md`, `PAGE_AUDIT_MODEL` and
 `ANTHROPIC_EFFORT_PAGE_AUDIT`: `latest-page-audit.json`, the audit's own run (`eval page-audit`,
 below: it runs in shadow and changes no output, so the document task does not measure it; no such
 report is committed yet); any other prompt: document); a change to the Claude model pair

@@ -12,8 +12,12 @@
   table and image page first; the reading marks a name (one token for `\operatorname{rank}`)
   and the converter no longer guesses one; bold text and a fill-in blank in an equation are
   read as the words they are.
-  Readings were not re-recorded and the eval reports of these prompts were not re-made at
-  this version: both are owed (`scripts/eval_guard.py`, and the entries below).
+  The eval reports were re-made at this version (docs/eval.md, "Versions of the committed
+  reports"): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), document recall 1.000
+  and matched `exact_lenient` 0.767, headings the same, tables local TEDS 0.9161, and the first
+  committed image-pages report, 36 typed scans, `exact_lenient` 0.628 (159 of 253) at $0.083 a
+  page (docs/eval-image-pages.md). The document task no longer scores the printed form against
+  a key that has no LaTeX.
   The six equation cases of the Decisions canary (`src/readablestem/ops/canary_expected.json`)
   are stale until they are re-recorded with an OpenAI key
   (`readablestem ops decisions-canary --record --max-usd 0.02`); it matters only under

@@ -464,3 +464,30 @@ the earlier load back switches the setting off, and then the silent wrong equati
 papers' recording is the first run's (image page prompt `image_page-632b4d29`, the equation step's recorded
 answers for an older prompt, recovery not asked): its primary is not comparable with the tables above,
 only between its two arms, which are equal (the replay script was deleted with the rule).
+
+## Made again at 0.5.28 (2026-12-08): the first committed report
+
+`data/eval/latest-image-pages.json` is this run: the same 36 typed-scan pages of the six development
+documents, `scripts/typed_scans_check.py run` (page reader `claude-opus-5-5`, effort low, 200 dpi,
+second check off), pipeline 0.5.28 on a clean tree, $2.99 in all. One run, so a few points between this
+and the tables above are inside the noise this document describes. It is the first report of the pass
+in `data/eval/`; no gate reads it.
+
+| | Update of 2026-10-22, after the fixes | 0.5.28 |
+|---|---|---|
+| **equations right end to end, primary `exact_lenient`** | 0.597 | **0.628** (159 of 253, 95% CI 0.566 to 0.688) |
+| symbols (credit) | 0.834 | 0.830 |
+| detection recall / precision | 0.901 / 0.644 | 0.905 (229 of 253, CI 0.862 to 0.938) / 0.500 (229 of 458, CI 0.453 to 0.547) |
+| heading F1 / relative level right | 0.961 / 0.716 | 0.961 / 0.649 |
+| prose WER, all words / 3+ letters | 0.058 / 0.038 | 0.086 / 0.040 |
+| required decisions per page | 3.58 | 0.11 (math is no longer always required, withdrawn 2026-12-05) |
+| silent wrong equations, symbols / strict | 15 / 30 | 16 / 67 (the same withdrawal: inline formulas are no longer all asked about) |
+| page read: $ per page / whole pipeline | 0.093 / 0.107 | 0.072 / 0.083 |
+| seconds per page | 20.5 | 19.4 |
+
+Detection precision and prose WER moved most on one chapter (`chemistry-atoms-first/1-4-measurements`):
+the reader sets its SI-prefix statements ("1 femtosecond (fs) = 1 × 10⁻¹⁵ s") as maths where the gold
+has text and marks only each `×` as maths, so 15 of that chapter's 20 gold equations (the lone `×`
+signs) pair with nothing and its 84 unmatched predictions count against precision. The live 0.5.27 code
+on that chapter alone (same settings, $0.71) predicts more, 102 equations with 97 unmatched against 89
+and 84 here, with the same prose, so the move is not this release's.
