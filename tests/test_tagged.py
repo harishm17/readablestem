@@ -1175,6 +1175,12 @@ def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
     tables = _tables(table_file([_FIRST, _SECOND], listed=20_000))
     assert time.monotonic() - start < 15
     assert [t.table.rows for t in tables] == [3, 4]
+    # A cell of thousands of Figures and rules all over the table: each rule has to be told from
+    # the Figures near it, which is not a question for every Figure.
+    start = time.monotonic()
+    tables = _tables(table_file([_FIRST, _SECOND], crowd=(3000, 3000)))
+    assert time.monotonic() - start < 15
+    assert [t.table.rows for t in tables] == [3, 4]
 
 
 # ----------------------------------------------------------------- the figure step

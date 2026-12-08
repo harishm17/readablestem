@@ -397,7 +397,9 @@ def _char_boxes(raw: list[dict], rm: pymupdf.Matrix) -> list[BBox]:
 
 
 def foreign_boxes(st: STable) -> list[BBox]:
-    """The boxes of the page's characters the tree does not give to this table."""
+    """The boxes of the page's characters the tree does not give to this table (every character
+    of the page is looked at, and charged)."""
+    st.chars.tree.spend(len(st.chars.boxes), 1)
     return [b for b, t in zip(st.chars.boxes, st.chars.table, strict=True) if t != st.index]
 
 
@@ -451,7 +453,6 @@ def decide(st: STable, width: float, height: float) -> Decision:
     box = lattice.box
     if (box[2] - box[0]) * (box[3] - box[1]) > MAX_PAGE_SHARE * width * height:
         return Decision(REFUSE, "too_wide")
-    st.chars.tree.spend(len(st.chars.boxes), 1)
     if foreign_in(st, box):
         return Decision(REFUSE, "foreign")
     return Decision(ACCEPT, lattice=lattice, cells=cells)
@@ -459,7 +460,8 @@ def decide(st: STable, width: float, height: float) -> Decision:
 
 def foreign_in(st: STable, box: BBox) -> int:
     """How many characters the tree does not give to the table lie in its box (the region the
-    words of its cells are taken from)."""
+    words of its cells are taken from); every character of the page is looked at, and charged."""
+    st.chars.tree.spend(len(st.chars.boxes), 1)
     x0, y0, x1, y1 = box[0] - CLAIM_PAD, box[1] - CLAIM_PAD, box[2] + CLAIM_PAD, box[3] + CLAIM_PAD
     return sum(
         1
