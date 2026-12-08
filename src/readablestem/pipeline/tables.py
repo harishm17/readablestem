@@ -2597,13 +2597,11 @@ def fill(
     words: Sequence[_Word],
     *,
     header_rows: int = 0,
-    stated_headers: bool = False,
     clean: Callable[[str], str] = lambda s: " ".join(s.split()),
 ) -> TableGrid | None:
     """The grid with the PDF's own words in its cells, or None when `slots` do not make a
     usable grid. Each word goes to the cell its box overlaps most (the nearest cell when
-    it overlaps none); a cell's words are read line by line, left to right. `stated_headers`:
-    the file states the header rows, so what a header cell holds does not question them."""
+    it overlaps none); a cell's words are read line by line, left to right."""
     placed = _place(slots, words)
     if placed is None:
         return None
@@ -2626,7 +2624,7 @@ def fill(
             )
         )
     grid = TableGrid(rows=rows, cols=cols, cells=cells)
-    return _with_headers(grid, header_rows, stated=stated_headers)
+    return _with_headers(grid, header_rows)
 
 
 def _place(
@@ -2783,15 +2781,14 @@ def _rounded(box: BBox) -> BBox:
     return (round(box[0], 2), round(box[1], 2), round(box[2], 2), round(box[3], 2))
 
 
-def _with_headers(grid: TableGrid, header_rows: int, *, stated: bool = False) -> TableGrid:
+def _with_headers(grid: TableGrid, header_rows: int) -> TableGrid:
     """Mark the top `header_rows` rows as column headers, fewer if a cell would span from
     them into the body; none for a one-row grid. Empty cells there stay data cells. Rows
-    that look like a label and its value ("Mass | 2 kg") are not headers, unless the file
-    states them (`stated`)."""
+    that look like a label and its value ("Mass | 2 kg") are not headers, whatever states them."""
     count = max(0, min(header_rows, grid.rows - 1))
     while count and any(c.row < count < c.row + c.row_span for c in grid.cells):
         count -= 1
-    if not stated and any(c.row < count and _QUANTITY.match(c.text) for c in grid.cells):
+    if any(c.row < count and _QUANTITY.match(c.text) for c in grid.cells):
         count = 0  # "Mass | 2 kg": a label and its value, not a header row
     cells = [
         c.model_copy(update={"header": "col" if c.row < count and not c.is_empty else None})

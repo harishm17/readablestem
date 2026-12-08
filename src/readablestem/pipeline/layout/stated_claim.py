@@ -475,7 +475,9 @@ def _build(
     """The `PageTable` of an accepted stated grid: the lattice's slots, the page's words by
     `tables.fill`. The header rows are the file's own where it states them; where it does not
     (a table whose header row Word did not mark), the detector's evidence for the same table
-    (`tables._header_rows_at`), which the guard of `tables._with_headers` then checks as before."""
+    (`tables._header_rows_at`). Either way `tables._with_headers` checks them against the page as
+    for any table: a row that holds a value ("20", "2 kg") reads as data, so the file's statement
+    of it as a header is not followed."""
     xs, ys, first = lattice.xs, lattice.ys, lattice.first
     rows = lattice.last - first + 1
     cells = decision.cells
@@ -496,9 +498,7 @@ def _build(
     header = len([k for k in range(min(stated, rows)) if k not in dropped])
     if not stated and proposal is not None:
         header = tables._header_rows_at(slots, proposal)
-    grid = tables.fill(
-        slots, text.words, header_rows=header, stated_headers=bool(stated), clean=clean
-    )
+    grid = tables.fill(slots, text.words, header_rows=header, clean=clean)
     if grid is None:
         return None
     return tables.PageTable(

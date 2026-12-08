@@ -1140,6 +1140,11 @@ def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
     assert _grid(first) == [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]]
     assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
     assert first.table.header_rows == 1
+    # a first row the file states as the header that holds a value ("20") reads as data, as it
+    # does in any table (a calendar's first entry is not what the columns are called)
+    dates = [["March", "20", "Monday"], ["April", "3", "Friday"], ["May", "9", "Sunday"]]
+    (calendar,) = _tables(table_file([(72, 100, [80, 80, 80], 18, dates)]))
+    assert _grid(calendar) == dates and calendar.table.header_rows == 0
     # each ends at its own outer rule, though the text of the second stops well short of it
     assert (first.bbox[2], second.bbox[2]) == (pytest.approx(312.0), pytest.approx(312.0))
     assert first.bbox[3] < second.bbox[1]
