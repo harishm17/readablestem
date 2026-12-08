@@ -20,7 +20,7 @@ from readablestem.pipeline import tables
 from readablestem.pipeline.layout import stated
 from readablestem.pipeline.layout import stated_tables as stt
 from readablestem.pipeline.layout.context import _Document
-from readablestem.pipeline.layout.inline_runs import _classify_row
+from readablestem.pipeline.layout.inline_runs import _classify_row, _too_little_for_equation
 from readablestem.pipeline.layout.lists import is_item_tag
 from readablestem.pipeline.layout.rows import _merge_baselines
 from readablestem.pipeline.layout.shared import _Row
@@ -565,12 +565,13 @@ def _equation_cells(
     """Whether the page's own path writes a cell's characters as a display equation. The page's
     lines are merged into rows (`rows._merge_baselines`: a name and a formula that stand within
     four font sizes of each other are one row of prose, set wider apart they are two rows) and
-    each row is classified as the page's own path does (`inline_runs._classify_row`: "math"); a
-    cell is an equation where a glyph of it is in a "math" row. It is worked out once, on the
-    first cell asked, and charged to the page. What the page's path has beyond this (the column
-    gutter, the list markers that need a sibling row, a stacked fraction's rules) is not known
-    here: the gutter and the rules are left out, and a row that is only a list label ("a)",
-    `lists.is_item_tag`) is a marker there, not a formula."""
+    each row is classified as the page's own path does (`inline_runs._classify_row`: "math"), and
+    a row the block step turns back into a paragraph is no equation (`_too_little_for_equation`:
+    "-2", "B+"); a cell is an equation where a glyph of it is in such a row. It is worked out
+    once, on the first cell asked, and charged to the page. What the page's path has beyond this
+    (the column gutter, the list markers that need a sibling row, a stacked fraction's rules) is
+    not known here: the gutter and the rules are left out, and a row that is only a list label
+    ("a)", `lists.is_item_tag`) is a marker there, not a formula."""
     centres: list[tuple[float, float]] | None = None
 
     def math_centres() -> list[tuple[float, float]]:
@@ -578,7 +579,11 @@ def _equation_cells(
         found = []
         for row in _merge_baselines(copies, None):
             _classify_row(row, document=document)
-            if row.kind == "math" and not is_item_tag("".join(c.c for c in row.ink)):
+            if (
+                row.kind == "math"
+                and not is_item_tag("".join(c.c for c in row.ink))
+                and not _too_little_for_equation([row], row.ink)
+            ):
                 found.extend(((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2) for c in row.ink)
         return found
 

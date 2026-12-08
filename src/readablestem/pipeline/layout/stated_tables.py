@@ -16,6 +16,7 @@ from __future__ import annotations
 import itertools
 import logging
 import statistics
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
@@ -479,8 +480,9 @@ def _layout_like(
     st: STable, cells: list[Cell], height: float, equation: Callable[[Cell], bool]
 ) -> str | None:
     """Why the table is the page's layout and not data (a code), or None. `equation` says whether
-    the page's own path would write a cell's characters as a display equation (a table of
-    "name | formula" is those equations, read with their names, not a table of data)."""
+    the page's own path would write a cell's characters as a display equation. A column of
+    them (every body cell with characters is one) is a "name | formula" table, which the page
+    reads as names and equations; one equation among other cells is a table of data."""
     if len({c.r for c in cells}) < 2 or st.cols < 2:
         return "one_row_or_column"
     if any(c.nchars >= LAYOUT_CELL_CHARS for c in cells):
@@ -489,7 +491,13 @@ def _layout_like(
         return "tall_cell"
     if any(c.nested for c in cells):
         return "list_or_table_in_cell"
-    if any(c.box and equation(c) for c in cells):
+    filled = Counter(c.r for c in cells if c.box and c.nchars)
+    # The body: not a header, and in a row of more than one cell (a note under the pairs, "where
+    # ...", is a row of one: it is no pair).
+    body = [
+        c for c in cells if c.box and c.nchars and not (c.th or st.heads[c.r]) and filled[c.r] > 1
+    ]
+    if any(all(equation(c) for c in body if c.c == col) for col in {c.c for c in body}):
         return "equation_cell"
     return None
 
@@ -502,7 +510,7 @@ def decide(st: STable, width: float, height: float, equation: Callable[[Cell], b
     cells are not the table's columns), the lattice (`bands`, `cell_outside_slot`), too_wide, and
     foreign (a character the tree gives to anything else inside the grid's box, where the cells'
     words are taken from). The rows kept are those the page paints, and those between them: a
-    table that goes on over pages is cut for each. `equation` is asked of each cell with
+    table that goes on over pages is cut for each. `equation` is asked of the body cells with
     characters (`_layout_like`)."""
     if st.status != "ok":
         return Decision(REFUSE, st.status)

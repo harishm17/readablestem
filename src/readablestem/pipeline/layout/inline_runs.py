@@ -642,6 +642,12 @@ def _mark_code_runs(rows: list[_Row]) -> None:
         )
 
 
+def _too_little_for_equation(rows: Sequence[_Row], ink: Sequence[_Char]) -> bool:
+    """A run of "math" rows that is no equation: a lone ">4" or "+8" (a table cell, a stray sign,
+    a grade "B+") is too little to call one, and the block step writes it as a paragraph."""
+    return len(rows) == 1 and len(ink) <= 2 and not any(c.math for c in ink)
+
+
 def _classify_row(row: _Row, *, document: _Document = _PLAIN) -> None:
     """Set row.kind: "math" (a display-equation line), "frag" (short maths-only piece such
     as a lone denominator, decided later) or "text"."""

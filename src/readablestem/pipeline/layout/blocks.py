@@ -42,6 +42,7 @@ from readablestem.pipeline.layout.inline_runs import (
     _loose_scripts,
     _script_glyphs,
     _script_kinds,
+    _too_little_for_equation,
 )
 from readablestem.pipeline.layout.lists import (
     _ROMAN,
@@ -2901,9 +2902,7 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
             bold=rows[0].bold,
             reasons=[REASON_LETTER, *(["bold"] if rows[0].bold else [])],
         )
-    # A lone ">4" or "+8" (a table cell, a stray sign) is too little to call an equation.
-    trivial = len(rows) == 1 and len(ink) <= 2 and not any(c.math for c in ink)
-    if run.kind == "math" and not trivial:
+    if run.kind == "math" and not _too_little_for_equation(rows, ink):
         return _equation_block(rows, box, size, ink)
     text = _join_text(rows, document=document)
     letters = sum(c.isalpha() for c in text)

@@ -1169,6 +1169,12 @@ def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbo
     values = [["Cost", "12 kg"], ["Total", "7 kg"], ["Mass", "5 kg"]]
     (kept,) = _tables(table_file([(72, 100, [120, 200], 18, values, False)]))
     assert _grid(kept) == values
+    # One cell the page's path writes as an equation does not make a table of data one: a
+    # function-value table with negative numbers (a lone "-2" is a paragraph there), ruled or not
+    signed = [["x", "f(x)"], ["-2", "4"], ["-1", "1"], ["0", "0"]]
+    for ruled in (False, True):
+        (kept,) = _tables(table_file([(72, 100, [120, 200], 20, signed, ruled)]))
+        assert _grid(kept) == signed
 
 
 def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
