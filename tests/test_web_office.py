@@ -138,11 +138,12 @@ def test_a_pdf_has_no_census(web):
 
 def test_the_name_and_media_type_decide_nothing(web):
     assert send(web.browser, office.docx(), "notes.pdf", "application/pdf").status_code == 303
-    plain = make_pdf(1)
-    assert send(web.browser, plain, "notes.docx", DOCX).status_code == 303  # a PDF stays one
+    assert send(web.browser, make_pdf(1), "notes.docx", DOCX).status_code == 303  # a PDF stays one
     [first, second] = sorted(jobs(web), key=lambda j: j.created_at)
     assert stored_upload(web, first.id).startswith(b"%PDF-")
-    assert stored_upload(web, second.id) == plain
+    with pymupdf.open(stream=stored_upload(web, second.id), filetype="pdf") as stored:
+        # (stored with its structure tree moved: the same page, not the same bytes)
+        assert stored.page_count == 1 and "Kinematics page 1" in stored[0].get_text()
 
 
 # --------------------------------------------------------------------------- refused
