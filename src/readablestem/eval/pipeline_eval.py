@@ -772,18 +772,22 @@ def _printed_rate(key: str, items: Sequence[dict]) -> dict:
     return {key: rate(scored)} if scored else {}
 
 
-def _printed_pair_metrics(pairs: Sequence[dict], gold: int) -> dict:
+def _printed_pair_metrics(pairs: Sequence[dict], gold_latex: int) -> dict:
     """The canonical-form score of the matched pairs, and the pairing misses counted apart.
 
-    A pairing miss (the answer is what the file's own characters say; the gold is another
-    region's) is wrong in `matched_exact_printed` and is also counted in `pairing_misses`, so a
-    reader can take it out of both sides. Nothing when no pair has the field (an older record)."""
+    `end_to_end_exact_printed` is over the gold that has LaTeX (`gold_latex`): only that gold can
+    be scored by what it prints, so a gold equation with MathML alone is neither a hit nor a miss
+    (over all gold it cut the rate by the share of gold with no LaTeX). A pairing miss (the answer
+    is what the file's own characters say; the gold is another region's) is wrong in
+    `matched_exact_printed` and is also counted in `pairing_misses`, so a reader can take it out
+    of both sides. Nothing when no pair has the field and no gold has LaTeX (an older record)."""
     scored = [p for p in pairs if "exact_printed" in p]
-    if not scored:
+    if not scored and not gold_latex:
         return {}
     return {
         "matched_exact_printed": rate(p["exact_printed"] for p in scored),
-        "end_to_end_exact_printed": _safe_div(sum(p["exact_printed"] for p in scored), gold),
+        "gold_equations_with_latex": gold_latex,
+        "end_to_end_exact_printed": _safe_div(sum(p["exact_printed"] for p in scored), gold_latex),
         "pairing_misses": sum(bool(p.get("pairing_miss")) for p in scored),
         "matched_exact_printed_without_pairing_misses": rate(
             p["exact_printed"] for p in scored if not p.get("pairing_miss")
@@ -1557,6 +1561,7 @@ def document_page_item(
         "id": page_id,
         "n_gold": len(gold),
         "n_gold_by_display": dict(Counter(str(g.get("display")) for g in gold)),
+        "n_gold_latex": sum(bool(g.get("latex")) for g in gold),
         "n_pred": len(predicted),
         "matched": len(pairs),
         "pairs": matched,
@@ -2000,7 +2005,7 @@ def document_metrics(items: Sequence[dict]) -> dict:
         "matched_exact_lenient": rate(p["exact_lenient"] for p in pairs),
         "matched_mean_teds": mean(p["teds"] for p in pairs),
         "end_to_end_exact_lenient": _safe_div(sum(p["exact_lenient"] for p in pairs), gold),
-        **_printed_pair_metrics(pairs, gold),
+        **_printed_pair_metrics(pairs, sum(i.get("n_gold_latex", 0) for i in items)),
         # Why the unmatched predictions did not match, and the precision without the
         # inline formulas the gold has no MathML for (maths written as text). A
         # prediction is prose_math only with evidence that it is a formula
@@ -2633,7 +2638,8 @@ HEADLINE = {
                 "judge_factual_error_rate", "judge_errors"],
     "document": ["detection_precision", "detection_recall", "matched_exact_lenient",
                  "end_to_end_exact_lenient", "matched_exact_printed",
-                 "end_to_end_exact_printed", "pairing_misses", "unmatched_predicted",
+                 "gold_equations_with_latex", "end_to_end_exact_printed", "pairing_misses",
+                 "unmatched_predicted",
                  "detection_precision_excluding_prose_math", "split_gold_equations",
                  "static_violations", "axe_violations", "axe_checked_pages",
                  "axe_skipped_pages", "axe_error_pages", "page_errors"],

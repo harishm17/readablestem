@@ -8,7 +8,7 @@ import pytest
 from readablestem.core.types import Element, Kind
 from readablestem.eval import pipeline_eval as pe
 from readablestem.eval.equations_printed import exact_printed
-from test_eval_support import EQ_A, EQ_V, eq_fix, equation
+from test_eval_support import EQ_A, EQ_F, EQ_V, eq_fix, equation
 
 PRINTS_ALIKE = [
     (r"{\rm d}x", r"\mathrm{d}x"),  # a style command
@@ -71,6 +71,7 @@ def test_a_pairing_miss_is_counted_apart_and_never_as_right():
     gold = [
         {**equation("p", 0, EQ_V, "block"), "latex": r"v=\frac{d}{t}"},
         {**equation("p", 1, EQ_A, "block"), "latex": "a=b+c"},
+        equation("p", 2, EQ_F, "block"),  # MathML only: nothing to print, and no element for it
     ]
     elements = [
         Element(
@@ -91,6 +92,9 @@ def test_a_pairing_miss_is_counted_apart_and_never_as_right():
     assert metrics["pairing_misses"] == 1
     assert metrics["matched_exact_printed"] == 0.5
     assert metrics["matched_exact_printed_without_pairing_misses"] == 1.0
+    # End to end is over the gold that has LaTeX (2 of the 3): one of those two is printed right.
+    assert metrics["gold_equations_with_latex"] == 2
+    assert metrics["end_to_end_exact_printed"] == 0.5
 
     # With no LaTeX key (the OpenStax sample is MathML only) nothing is printed and compared: no
     # pair is scored wrong or counted as a pairing miss.

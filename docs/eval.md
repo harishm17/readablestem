@@ -503,7 +503,7 @@ alone. The pairs of the first pass do not change; the second pass's are scored a
 | `detection_recall` | matched / gold equations |
 | `detection_recall_by_display` | recall for gold block and inline equations separately |
 | `matched_exact_lenient` | `exact_lenient` over matched pairs (no proposal = wrong) |
-| `matched_exact_printed`, `end_to_end_exact_printed` | the same two figures under `exact_printed` (above), for one release; a pairing miss is wrong in both. Absent from a report made before it existed |
+| `matched_exact_printed`, `end_to_end_exact_printed` | the same two figures under `exact_printed` (above), for one release; a pairing miss is wrong in both. `end_to_end_exact_printed` is over the gold that has LaTeX (`gold_equations_with_latex`), not over all gold: gold with MathML alone cannot be scored by what it prints (before 0.5.28 it was over all gold, so a set with gold lacking LaTeX read too low). Absent from a report made before it existed |
 | `pairing_misses`, `matched_exact_printed_without_pairing_misses` | the matched pairs whose answer is what the file says and whose gold is another region's, counted apart; and `matched_exact_printed` without them |
 | `matched_mean_teds` | mean TEDS over matched pairs |
 | `end_to_end_exact_lenient` | exactly right equations / gold equations: detection and transcription together |
