@@ -14,6 +14,10 @@
   read as the words they are.
   Readings were not re-recorded and the eval reports of these prompts were not re-made at
   this version: both are owed (`scripts/eval_guard.py`, and the entries below).
+  The six equation cases of the Decisions canary (`src/readablestem/ops/canary_expected.json`)
+  are stale until they are re-recorded with an OpenAI key
+  (`readablestem ops decisions-canary --record --max-usd 0.02`); it matters only under
+  `MODEL_PROVIDER=openai`, and the cron tests no longer depend on that recording.
 
 ### The structure tree is moved before MuPDF runs a page; allocation failures; the headings count
 

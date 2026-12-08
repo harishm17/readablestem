@@ -56,8 +56,29 @@ def figure_fix(*records: Verification) -> Fix:
 # ---------------------------------------------------------------------- the canary
 
 
+@pytest.fixture(autouse=True)
+def todays_recording(monkeypatch):
+    """The recording these tests compare with, made from today's requests: the committed answers
+    under the hashes the canary computes now. The cron and drift tests check scheduling and the
+    comparison, not whether `canary_expected.json` was re-recorded after a wording change (that
+    needs an OpenAI key and only matters under MODEL_PROVIDER=openai, docs/operations.md)."""
+    committed = canary.load_expected()
+    document = {
+        **committed,
+        "cases": {
+            case.id: {
+                "request_sha": canary.request_sha(case.request, committed["model"]),
+                "answers": committed["cases"][case.id]["answers"],
+            }
+            for case in canary.load_cases()
+        },
+    }
+    monkeypatch.setattr(canary, "load_expected", lambda path=None: document)
+    return document
+
+
 class Replay:
-    """A Decider that answers each canary case from the committed expected file,
+    """A Decider that answers each canary case from the recording (`todays_recording`),
     optionally shifted, refused or failing; it records the requests it got."""
 
     def __init__(
@@ -101,6 +122,15 @@ def test_a_refused_reservation_stops_the_run_and_fails_the_rest():
     result = canary.run_canary(Replay(budget_after=3), model="gpt-6-luna")
     assert result.status == "failed" and result.compared == 3
     assert {o for _, o in result.failed} == {"budget_exceeded"}
+
+
+def test_a_recording_made_from_other_requests_is_reported_stale(todays_recording):
+    cases = todays_recording["cases"]
+    first = next(iter(cases))
+    old = {**todays_recording, "cases": {**cases, first: {**cases[first], "request_sha": "0" * 64}}}
+    result = canary.run_canary(Replay(), model="gpt-6-luna", expected=old)
+    assert result.status == "stale" and result.stale == [first]
+    assert result.compared == len(cases) - 1
 
 
 # --------------------------------------------------------------- once a day, cron

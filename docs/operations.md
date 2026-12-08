@@ -570,8 +570,14 @@ of the model or the service, seen the day it happens.
   content.
 - **Expected answers:** `src/readablestem/ops/canary_expected.json`, recorded live on
   2026-10-08 and checked on a second run the same day (20 of 20 identical). Each case
-  stores the SHA-256 of its request as sent; `tests/test_ops_second_check.py` fails when
-  the question wording, the framing or an image changes without a re-recording.
+  stores the SHA-256 of its request as sent; a run whose requests differ reports `stale`
+  for those cases, so a change of wording, framing or image is seen on the next run, not by a
+  test (the cron tests build their recording from today's requests).
+  **Stale since release 0.5.28:** the six equation cases (`equation-circle-*`, `equation-emc2-*`,
+  `equation-fma-*`) were recorded for the earlier equation question and stay stale until
+  re-recorded with an OpenAI key
+  (`readablestem ops decisions-canary --record --max-usd 0.02`). It matters only under
+  `MODEL_PROVIDER=openai`; production runs `anthropic`, where the canary does nothing.
 - **Alert:** an answer that moved by more than 0.02 (or a refusal that appeared or went
   away) logs one ERROR line `decisions_canary_drift` with the counts, the largest move
   and the case ids, and the command exits 1. A case that got no answer is
