@@ -21,7 +21,7 @@ from readablestem.core.types import (
     SourceFacts,
     Status,
 )
-from readablestem.web import states
+from readablestem.web import job_page, states
 
 MATH = "http://www.w3.org/1998/Math/MathML"
 
@@ -127,6 +127,15 @@ def card_result(facts: SourceFacts | None, **kw) -> DocumentResult:
 UNTAGGED = SourceFacts(
     tagged=False, images=1, equations=4, equations_flattened=2, bold_maths_letters=3, links=2
 )
+
+
+def test_a_tagged_pdf_whose_pictures_were_not_all_read_is_not_said_to_have_none_described():
+    facts = UNTAGGED.model_copy(update={"tagged": True, "images_with_alt": None})
+    card = job_page.before_after(card_result(facts))
+    assert card is not None
+    row = {r.question: r for r in card.rows}["hear what a figure shows"]
+    assert "we did not check" in row.pdf
+    assert "none with a description" not in row.pdf
 
 
 # --------------------------------------------------------------------------- language
