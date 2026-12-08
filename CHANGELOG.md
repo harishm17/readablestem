@@ -3,15 +3,80 @@
 ## Pipeline 0.5.28, render 11 (2026-12-08)
 
 - `PIPELINE_VERSION` is 0.5.28 and `RENDER_VERSION` stays 11. In this release (the entries
-  below): a table a tagged file states is read from the file and checked against the page,
-  and holds exactly the characters its cells say; every printed character of a page is held
-  by one element or on the page's record; a PDF that needs more memory than a conversion may
-  use is refused as too large, not as unreadable; what asks a person to decide is a closed
-  list, and the main model reads every equation, figure, table and image page first; the
-  reading marks a name (one token for `\operatorname{rank}`) and the converter no longer
-  guesses one; bold text and a fill-in blank in an equation are read as the words they are.
+  below): MuPDF never runs a page of a file that has a structure tree, which is moved off the
+  catalog at upload (migration `moved_upload_digest`); a table a tagged file states is read
+  from the file and checked against the page, and holds exactly the characters its cells say;
+  every printed character of a page is held by one element or on the page's record; a PDF that
+  needs more memory than a conversion may use is refused as too large, not as unreadable; what
+  asks a person to decide is a closed list, and the main model reads every equation, figure,
+  table and image page first; the reading marks a name (one token for `\operatorname{rank}`)
+  and the converter no longer guesses one; bold text and a fill-in blank in an equation are
+  read as the words they are.
   Readings were not re-recorded and the eval reports of these prompts were not re-made at
   this version: both are owed (`scripts/eval_guard.py`, and the entries below).
+
+### The structure tree is moved before MuPDF runs a page; allocation failures; the headings count
+
+- MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`. It does structure
+  work for every page it runs (a render, the text layer, each form and pattern cell) that no
+  budget of ours can stop, and four reviews each found another 1 to 40 KB file that made it
+  cost 8 to 34 s a page. `core/structure_move.py` moves the catalog's tree to the private key
+  `RSStructTreeRoot` before any MuPDF page run, and the reader of the tree (`stated.py`) reads
+  it from there with object reads only, every loop over what the file controls counted against
+  a page's and a document's work limit. The hand-written cost model and the table hunt's copy
+  fallback are gone. Measured on a page that alternates two elements 4,000 times: a render took
+  3.9 s and the structure text 4.4 s with the tree under `/StructTreeRoot`, and 0.01 s each
+  once it is moved.
+- The move runs at upload, in a child (`pdf_probe move`: 30 s together with the page checks, 768
+  MiB of address space and, for the move, the file plus 8 times its size), and the server stores
+  the moved bytes: the stored file, a part cut from it, a review image, a conversion child and an
+  evaluation all run moved bytes. The file is written with object streams and deflate under an
+  `/ID` taken from the upload, so the same file gives the same bytes, and at most 4 times the
+  upload's size (1 MB at least); a move that would grow past that, or past the upload limit, is
+  refused as too large. A file MuPDF cannot write with object streams is moved without them
+  rather than turned away; one whose pages MuPDF finds only after it loads every object is moved,
+  not handed back as it came; a file with a password or no page is refused, never passed on. The
+  moved bytes are reopened and checked (no `/StructTreeRoot`, not repaired by MuPDF, every page
+  and its contents entry there); where the check fails the file is read as untagged.
+- A stored upload is moved once. The migration `20261207_c8a4e1f7b293_moved_upload_digest`
+  (applied by `readablestem db upgrade`, the deploy's pre-deploy step) adds the nullable
+  `blobs.moved_sha256`, the digest of the moved bytes; its downgrade drops the column. A child
+  that opens the stored bytes is told they are moved (an environment variable the parent sets)
+  only where they still have that digest, and skips a second move. Uploads stored before the
+  migration have no digest: each child moves them itself at the start of its work, as it does a
+  file from the command line, a LaTeX project's PDF figure or a cut part.
+- A file's own words that it was moved are not believed. Bytes pass through only where the move
+  made them in this process or the server vouches for them, so a file that carries the private
+  key, or that MuPDF repairs lazily and so reads its tree back from a later copy of the
+  catalog, is moved like any other.
+- A page that lists more than 5,000 annotations, or the 100 largest pages together more than
+  50,000 (a shared array counted for each page that names it), is refused at upload as
+  `too_many_links` (422), before a page is loaded: MuPDF reads a page's `/Annots` when it loads
+  the page. A real course file had at most 165 on a page and 22,844 in a document (321 of the
+  400 census files). A page of thousands of links now costs milliseconds in the text pass, the
+  footnote links and the cuts, and a cut that takes links out of an `/Annots` several pages share
+  rewrites it once, so no kept page is left with a null in it.
+- An allocation failure is not called unreadable. The conversion's own move and open end as
+  `conversion_oom`, the word a conversion child's out-of-memory answer already had, and
+  `readablestem convert` ends in one line for it, not a traceback. The upload probe's open and its
+  catch-all, and a move or probe child that dies of the address-space cap or of a SIGKILL this
+  process did not send, are `too_large`; a move that runs out of memory is refused as too large
+  and not tried again without object streams. A child killed for another reason, or that times
+  out, stays unreadable.
+- The headings a tagged file states and the page does not give are counted: pages not read (too
+  much work, or an error), headings whose characters spell nothing, and headings it could not
+  give. The count is logged once for the attempt (`job_tags`, with the attempt number) whatever
+  the attempt ends as, so a job that fails later, is cancelled or times out has said it. It was
+  not read anywhere before.
+- A figure's alternate text is read to at most 10,000 characters where it is decoded, and its
+  length is charged to the page's work budget first: a Figure that names a 5 MB alternate text
+  (an 8 KB file) read as 100 million characters over 20 pages. The longest in 60 tagged files
+  and 5 textbook parts is 1,275, so a real file reads as before; the figure records that it was
+  cut (`alt_cut`), and a text that long is no usable alternate text either way.
+- A picture count the reader did not finish is not shown as a fact. Where it gave up on a page
+  of a tagged file (too much work, or MuPDF could not run it) the job page said "0 of 1 picture
+  has alt text" for a picture that has it, and a tagged file whose count was missing said "none
+  with a description"; it now says the pictures were not checked.
 
 ### Tables the file states: the characters each one holds
 
@@ -64,10 +129,16 @@
   "𝐒𝐭𝐞𝐩 1:" and copy and search broke. The element keeps the bold as its `mathvariant`
   attribute and the words are the plain letters; a one-letter bold identifier is still written
   as the bold letter.
-- A fill-in blank (`\underline{~}`, `\underline{\ }`) is drawn as a line and said "blank":
-  `2 + \underline{~} = 5` is "2 plus blank equals 5" (it was "2 plus _ equals 5"). A word of
-  only underscores in an equation's text is said "blank" too. An underscore in a name (`x\_1`)
-  stays an underscore.
+- A fill-in blank is said "blank" whatever drew it, decided once, in the speech: an underlined
+  space (`\underline{~}`, `\underline{\ }`, `\underline{\hspace{2cm}}`, or a book's
+  `munder` of an empty row over an underline) or a run of underscores that stands alone.
+  `2 + \underline{~} = 5` is "2 plus blank equals 5" (it was "2 plus _ equals 5", or "2 plus the
+  quantity end quantity underlined equals 5" for a wider space), and `2 + \_\_\_ = 5` the same.
+  An underscore between a letter or digit and another (`x\_1`, `fdm\underline{~}2d`), in a font
+  group (`\mathrm{max\underline{~}iter}`) or in typewriter text (`\texttt{x \_ y}`) is the
+  printed underscore and is said "_". The author font rewrite changes `\underline{~}` only inside
+  text and font groups, where the converter broke it; in maths the converter's own underlined
+  space stands.
 - The author font rewrite follows the other rewrites' guards: it leaves a text command inside
   another's text alone, skips an escaped backslash (`a \\underline{~}` converts again; it had
   failed), and drops a font switch with nothing after it (`\mbox{\bf }` is no empty bold text).
@@ -129,13 +200,14 @@
   the element is not read at all: a failed decision (`budget_*`), not a cheap stand-in. The eval
   guard counts a module that decides what is accepted whole (private helpers and constants too),
   and `pipeline/not_equation.py` always. `triage.required` no longer raises on a pair the list
-  does not hold: it asks and logs, and the test lists every call.
+  does not hold: it asks and logs, which the runtime test of an unlisted pair checks.
 - A difference between the PDF's letter style and a reading is a note for tables as it is for
   equations; one against what the instructor stated about a letter (course notation) is its own
   decision (`course_notation_mismatch`). A reading that differs from the table's own reading asks
   (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
-  `triage.required(code, kind)`; a test lists the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
-  asks it for a tier changes.
+  `triage.required(code, kind)`, and every code the pipeline can emit is checked to be on the closed
+  list of reasons (a test). The eval guard asks for the burden record when `core/triage.py` or a
+  module that asks it for a tier changes.
 ### The reading marks a name; the converter no longer guesses one
 
 - Review 105: three readings said an interpreting word on evidence that is not unambiguous by
@@ -564,6 +636,17 @@
     full stop after `P(x>32)` was read as a middle dot. Complete decodes: cut 2062 → 2088 of 2152,
     `layout-dev-1` 704 → 710 of 727; no middle dot is decoded where the baseline says a full stop (3
     on the cut PDFs, 0 now).
+
+### The outline glyph table and its licence; the security page's date
+
+- The package ships a table of the glyph outlines of the 55 MathJax-packaged STIX faces,
+  grouped into classes of outlines that match, with a canonical character for each class (the
+  layout reads a formula drawn as outlines with it). It is under the SIL OFL 1.1 with its
+  notices (`THIRD_PARTY_NOTICES.md`, `pipeline/data/outline-glyphs/`), so the package's licence
+  is now `MIT AND OFL-1.1`. fontTools is a development dependency used only by
+  `scripts/build_outline_table.py`.
+- `/security` is dated 2026-12-08, the day `docs/security.md` last changed
+  (`web/page_dates.json`).
 
 ### No telemetry from the layout and table models
 
