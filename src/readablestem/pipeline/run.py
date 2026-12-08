@@ -479,7 +479,14 @@ log = logging.getLogger(__name__)
 # 0.5.27 result, results from 0.5.10 to 0.5.26 load unchanged (`assemble.RENDER_VERSION` stays
 # 11). The migration adds one nullable column (`spend_holds.attempt`) that 0.5.26 never reads,
 # so the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.27"
+# 0.5.28 (2026-12-08): one raise for wave 15 (CHANGELOG.md has each change). A table a tagged
+# file states is read from the file and holds exactly the characters its cells say; every glyph
+# of a page is held by one element or on the page's record (`Element.owned_glyphs`,
+# `DocumentResult.page_glyphs`); a name is one `<mi>`; bold text and a fill-in blank in an
+# equation are read as the words they are. The result gains optional fields only, so 0.5.27
+# opens a 0.5.28 result, results from 0.5.10 to 0.5.27 load unchanged
+# (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.28"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)

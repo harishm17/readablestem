@@ -1,6 +1,77 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.28, render 11 (2026-12-08)
+
+- `PIPELINE_VERSION` is 0.5.28 and `RENDER_VERSION` stays 11. In this release (the entries
+  below): a table a tagged file states is read from the file and checked against the page,
+  and holds exactly the characters its cells say; every printed character of a page is held
+  by one element or on the page's record; a PDF that needs more memory than a conversion may
+  use is refused as too large, not as unreadable; what asks a person to decide is a closed
+  list, and the main model reads every equation, figure, table and image page first; the
+  reading marks a name (one token for `\operatorname{rank}`) and the converter no longer
+  guesses one; bold text and a fill-in blank in an equation are read as the words they are.
+  Readings were not re-recorded and the eval reports of these prompts were not re-made at
+  this version: both are owed (`scripts/eval_guard.py`, and the entries below).
+
+### Tables the file states: the characters each one holds
+
+- A table a tagged file states holds exactly the glyphs its cells say: its text is not said
+  a second time by the page, and a line that runs past the table's edge gives the rest back to
+  the page as text of its own. A stated table is also checked to share no glyph with another
+  element of the page.
+- A stated table whose edge column has no text keeps its rules and its cells. When the file
+  states more columns than the characters span and the next column's text sits against the rule
+  between them, that rule was taken for the table's border and the empty column's boxes came out
+  as a figure beside the table. Now a side with stated columns or rows beyond the characters is
+  not closed on a rule beside the text, and its outer edge is moved to the border the page draws
+  (in or out), or the box takes in its cells where the page draws none.
+- The walk over a page's resources counts each resource dictionary once. Forms that share one no
+  longer make the walk quadratic, and no longer make a page with no tiling pattern read as one
+  that has it (which sent it to the slow full run and turned off the table gate).
+- A table hunt child that the kernel kills, or that runs out of its own memory cap, leaves that
+  page unread by the table detector, as a MuPDF fault does, and the rest of the pages go to a
+  new child. Before, the worker read the remaining pages itself and made the allocation that had
+  just been refused.
+- A PDF whose render probe child is killed by a SIGKILL this process did not send (the
+  kernel's memory killer) is refused as too complex, the memory word the probe already uses; a
+  crash of MuPDF is still the unreadable file.
+- The glyph check (`scripts/glyph_ownership.py`) gives a U+FFFD beside an `l` its stroke
+  allowance only where the file names that glyph suppress, and reads a font's own code table as
+  layout does, so it no longer passes or fails a page on a reading layout does not use.
+
+### The converter: author fonts, scripts on matrices, text in an equation
+
+- Author spellings that latex2mathml set wrongly are written the way it sets right:
+  `\textrm{\bf div}` and `\mbox{\it ab}` (a font switch that opens a text command came out as the
+  literal text `\bf div`) and `\underline{~}` (it broke the text around it). A script on a bracketed
+  matrix (`\begin{pmatrix}...\end{pmatrix}^{-1}`) gets its base as one `mrow`, where browsers drew
+  a broken fragment; a sign that is itself a script
+  (`\sigma_+^2`) no longer splits its base's scripts. The arXiv gold refuses a leftover
+  `\name` even when it is styled or written as bold letters.
+- Bold text in an equation keeps its plain letters. A word or label in bold (`\textbf{Total}`,
+  `\textbf{Step 1:}`, `\text{\bf Solution:}`, `<mtext mathvariant="bold">`) was written as
+  maths-bold code points (U+1D400 block), so the product's speech and a screen reader said
+  "𝐒𝐭𝐞𝐩 1:" and copy and search broke. The element keeps the bold as its `mathvariant`
+  attribute and the words are the plain letters; a one-letter bold identifier is still written
+  as the bold letter.
+- A fill-in blank (`\underline{~}`, `\underline{\ }`) is drawn as a line and said "blank":
+  `2 + \underline{~} = 5` is "2 plus blank equals 5" (it was "2 plus _ equals 5"). A word of
+  only underscores in an equation's text is said "blank" too. An underscore in a name (`x\_1`)
+  stays an underscore.
+- The author font rewrite follows the other rewrites' guards: it leaves a text command inside
+  another's text alone, skips an escaped backslash (`a \\underline{~}` converts again; it had
+  failed), and drops a font switch with nothing after it (`\mbox{\bf }` is no empty bold text).
+  A text command nested in text is written as plain text, so `\text{see \mbox{\bf x} here}`
+  reads "see x here", not "see \textbf{x h e r e }".
+- The scorer's ceiling on known-correct LaTeX is 25 of 30 sample equations (0.83), not 24
+  (0.80): the converter now writes `\mathbf{v}_\textbf{avg}` as the answer key does, so that row
+  has no known gap left (`docs/eval.md`).
+- Two checks the test prune had dropped are back: the job page's figure row never says "none
+  with a description" of a tagged PDF whose pictures were not all read, and the PDF probe child
+  gets none of the server's keys from its environment.
+
+
+### What asks a person to decide, and which model reads first
 
 - Review 103 fixes. A box's reach to a drawing is one text height of its characters (their font
   size, 30 pt at most): a one-line label reaches a picture 10 pt off, and a merged box no longer
@@ -55,7 +126,7 @@
   (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
   `triage.required(code, kind)`; a test lists the sites. The eval guard asks for the burden record when `core/triage.py` or a module that
   asks it for a tier changes.
-## Unreleased: the reading marks a name; the converter no longer guesses one
+### The reading marks a name; the converter no longer guesses one
 
 - Review 105: three readings said an interpreting word on evidence that is not unambiguous by
   itself, each from its own rule. They now ask one test each. Chemistry: `speech_chem.is_species`
@@ -199,9 +270,8 @@
   marks (`\operatorname`, `\sin`) over upright or bold glyphs; an italic run read as a name still
   fails it. `eval/equations_printed.exact_printed` does the same, and the compare page words it
   "upright (a name)".
-- `SPEECH_VERSION` is 5 (the entry on function names below). `PIPELINE_VERSION` is not bumped here: what a
-  conversion stores changes (one `<mi>` for a name), so the raise is owed with the wave's at
-  merge. No reading was re-recorded and no eval report re-made: both are owed
+- `SPEECH_VERSION` is 5 (the entry on function names below). `PIPELINE_VERSION` is raised with the release (0.5.28):
+  what a conversion stores changes (one `<mi>` for a name). No reading was re-recorded and no eval report re-made: both are owed
   (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
 - `scripts/eval_guard.py` now also watches `pipeline/validate.py` and
   `pipeline/text_layer_compare.py` (every function and constant is an acceptance rule), any
@@ -357,7 +427,7 @@
 - Two assertions that compared the product's converter with itself are deleted
   (`tests/test_devset_authored.py`).
 
-## Unreleased: layout says which element holds each printed character
+### Layout says which element holds each printed character
 
 - `Element.owned_glyphs` (page and id ranges, left out of the dump when empty) and
   `DocumentResult.page_glyphs` (per page: the glyph count and the ranges no element holds, by
@@ -391,6 +461,138 @@
   element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
   of an equation (the equation holds it), and the operator between the halves of a formula that
   wrapped across lines (the formula holds it). No element, text or notice changes.
+
+### The tables a tagged file states
+
+- A page of a tagged file whose structure tree states a `Table` has that table read from the
+  file (`layout/stated_tables.py`, `layout/stated_claim.py`): its rows and columns from the
+  `TR`/`TH`/`TD` elements, checked against the painted page (every cell's characters in one
+  band, no cell outside its slot, no foreign character inside, no span; a `Span` a row lists
+  beside its cells, which holds the row's rules and shading and no character, is left out of
+  the grid, and one that holds a character or a figure refuses the table), grown to the rules the
+  page draws, built by `tables.fill`, with a stated `THead` or all-`TH` row as the header.
+  A table the page does not bear out goes to the detector alone, on its own region; a table that
+  reads as layout (a cell of 250 characters or a fifth of the page, a list or table in a cell,
+  one row or column) is left to the detector as before. Untagged files and pages never enter
+  the path (layout output of the 14 untagged census files, 144 pages: identical to before).
+  This restores what the private `RSStructTreeRoot` hid from MuPDF's table hunt: f0045 p0
+  (two tables merged) and f0233 p11 (a table cut short, 5 cell drawings lost).
+  Census, 55 tagged files pages 0–14 plus 3 files to page 39, 42 pages carrying a stated table,
+  against the release before the tree moved: 0 pages worse (exact 95% interval 0 to 8.4%), 12
+  better (15.7 to 44.6%: two tables no longer merged, a merged row split, a table found, an
+  11 by 11 table that was drawn as figures, or a wrong span gone), 25 identical (43.3 to 74.4%),
+  5 changed in box or header only. Time on
+  f0067 and f0065 pages 0–39 is that of the release (15.1 and 7.0 s against 15.1 and 7.0 s;
+  the repeats ran up to 1.1 s slower, as did the release's); the file that lists one table over
+  and over costs 4.0 s against 2.3 s and is bounded by the page budget.
+
+### The fixes of review 77 on the outlined-formula layout and the mark check
+
+- One definition of a glyph set on the maths axis (a flag of the outline table; `EM_UNITS` is gone),
+  of the typed characters of a row that are no part of a formula (`layout/apart.py`) and of an
+  item tag (`apart.is_text_tag`); a formula's span and picture box hold only the formula's own
+  characters, a fraction's bar keeps its numerator with its line only when ink stands on both
+  sides of it (a root's bar is none), and a mark the formula still draws at its end stays in the
+  inline reading (`equation_step.strip_trailing_punctuation`, mirrored in `web/edit_check.py`).
+  A moved mark's blank follows its side, and a left-edge hyphen with a digit after it in the
+  formula is a sign.
+- Against 974228fd (the five cut label PDFs, then `layout-dev-1`): elements 7762 → 7788 and 27011 →
+  27033. Axis flag: 0 of 2283 and 0 of 759 decodes changed. Fraction bars: +2 and −1 elements.
+  Item tags and equation numbers: 11 and 10 equation boxes changed, 4 and 16 added, 1 and 3
+  removed. Typed prose taken out of a formula's span: 17 and 11 boxes changed, 50 and 24 formulas
+  added, 9 and 5 removed. A blank before an opening bracket after a moved mark: 16 and 3
+  paragraphs. A hyphen: 0 and 0. Typed-only formulas changed: 0 and 3 (item tags). Inline readings
+  whose evidence still ends in a sentence mark: 10 → 2 on the cut PDFs, 4 → 0 on `layout-dev-1`;
+  an unpartnered edge bracket 0 → 0 and 1 → 0 (the
+  review counted 14 and 3 on its own state). Layout time on the seven excerpts +0.6 % against
+  492eb27b. 0a-2 replay (five documents, $0): `mark_mismatch` 8 → 2, both real (a dropped pair of
+  brackets, a stray bracket); 180 requests unanswered where the crop or the text beside it
+  changed (75 before).
+
+### An outlined formula never takes in another line's formula
+
+- Formulas an OpenStax PDF draws as outlines were grouped by distance alone, so the ink of two
+  lines of text (6 pt apart, grouped at 12 pt) came out as one picture: 7 of 148 paired labels.
+  `formula_lines.lines_of` now reads a group's lines from the ink (exact scale and baseline of
+  the outlined glyphs) and every grouping site uses it; lines that are the same text stay
+  together unless words or a list marker are beside them. Layout-dev-1: 17 regions differ
+  (12 splits, 3 newly read, 2 same count, 0 merges); the five cut PDFs: 121 regions (88 splits,
+  7 read, 6 same, 4 absorbed fragments, 16 text-only); layout time +0.7 %. Each boundary
+  between two lines is decided on its own: words beside either line, or a list marker at the
+  lower one, cut it; display lines with neither stay one display (19 groups of 51 display
+  blocks on the cut PDFs that a cut of the whole group had split, none on layout-dev-1).
+### The marks an outlined formula draws are checked, and sentence marks stay in the sentence
+
+- `equation.drawn_marks` (code `mark_mismatch`, a meaning-level failure like the sign check, so a
+  decision and a second reading): on a complete outline decode, every character that is no letter,
+  digit, space or invisible operator is compared with the reading as a multiset, after the
+  equivalences in `pipeline/drawn_marks.py` (dashes, product dots, primes, bars, a root's radical
+  sign, a bevelled fraction's slash, arrows with their shafts). It is mirrored in the review screen's
+  edit check, the compare page and the messages. On the B-g recording it fails both of that
+  recording's real errors (a product dot read as a comma, a dropped opening bracket) and, besides a
+  dropped typed bracket, 15 of the 89 accepted-right readings: each differs only by a sentence mark
+  drawn at the formula's edge, which the second change takes out of the picture.
+- An inline picture equation with a complete decode no longer holds the comma, full stop, `;`, `:`,
+  `?`, unpartnered bracket or hyphen that MathJax draws at its edge in its own ink: layout moves them
+  into the paragraph's text beside the marker (`outlines.edge_marks`), drops them from
+  `outline.marks` and shrinks the element's box. Before, those marks were in the picture and in no
+  text the paragraph said (on the five cut label PDFs, 467 marks in 460 elements; on `layout-dev-1`,
+  130 in 128). The equation step no longer drops an edge hyphen from its evidence.
+- Follow-ups, each for every case of its kind:
+  - A formula that mixes typed characters with drawn ones is tested for its edge with the typed
+    glyphs' boxes too (`_Inline.typed`), and a typed bracket with no partner (the `(` of `R_2(`) moves
+    like a drawn one. With the decode change below, 28 more marks moved on the cut PDFs (16 typed
+    trailing brackets, 12 drawn) and 7 on `layout-dev-1` (3 and 4). Left as they were: a drawn mark with a typed glyph beyond it (an item
+    label `(a)` after a sentence mark, an interior comma), a typed comma, full stop or hyphen, and a
+    pair of brackets round the whole formula.
+  - A hyphen moved to the right of the marker, and a hyphen after a typed formula at a line end, join
+    their word with no blank (`x-intercept`, `n-sheeted`) unless a conjunction follows (`x- and
+    y-intercepts`; `hyphens.compound_after_formula`). On `layout-dev-1` 11 blanks went from moved
+    drawn hyphens and 5 from typed formulas at a line end; on the cut PDFs none occurs.
+  - The decode of a mark beside a stretched bracket or a large operator is placed by the baseline of
+    the nearest anchor of its own size that is not one of those (MathJax sets them on the axis). A
+    full stop after `P(x>32)` was read as a middle dot. Complete decodes: cut 2062 → 2088 of 2152,
+    `layout-dev-1` 704 → 710 of 727; no middle dot is decoded where the baseline says a full stop (3
+    on the cut PDFs, 0 now).
+
+### No telemetry from the layout and table models
+
+- ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to
+  Microsoft by default: every process that created a session (each conversion child) opened a
+  TLS connection to a Microsoft address about 15 s later (what it sends was not inspected); no
+  process may talk to a service the deployment does not name. `ORT_DISABLE_TELEMETRY=1` is now
+  set when the package is imported and in every PDF child's environment
+  (`core/childenv.py`); with it the same session opens no connection. SECURITY.md says so.
+
+### A formula the PDF draws as outlines is checked against the characters it draws
+
+- A formula with a complete outline decode (`Element.outline`) now has a text layer: the
+  characters the PDF draws. `line_glyphs` builds the span from the typed characters and the
+  decoded marks in content-stream order (a thin rule is no character), and `GlyphContext.drawn`
+  says for each which is which (`-` typed, otherwise the table's class). `reading_layer` is the
+  one source of the PDF's characters for the step, the second-reading, reconcile and flag-policy
+  paths, `web.edit_check`, `web.compare` and `web.notation`; headings, carry, page edits, notices
+  and records keep `Element.text`. The text-layer, sign, number and case checks treat a decoded
+  character as equal to any member of its class, except the Latin and Greek or Cyrillic
+  look-alikes (rule 2 classes), where only the Latin member is equal; typed characters are never
+  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of an inline formula (the `x-` of "x-axis") is prose, and layout moves it to the paragraph's text (see the entry on edge marks above). Messages say "the characters
+  drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
+  matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
+- A decode is not complete when a mark inside the formula's box belongs to no picture equation
+  (cause `stray`): the crop shows it, the decode never saw it. On the seven excerpts two
+  elements were called complete with marks missing (two digits of a display, a small mark of an
+  inline formula); they are now incomplete and keep their decision.
+- Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation
+  decisions 1121 to 477, on outlined elements 727 to 84 (`no_text_layer` 746 to 45, 23 of them
+  outlined; sign mismatches 5); first equation requests with no recorded answer 0; 28 second
+  readings have none (listed, none made), and where one is missing the first reading's failed
+  checks stand. Of 100 readings marked by eye (seed 1303), the one wrong reading is caught; 10
+  of the 99 right readings need review (95% interval 6% to 18%: 5 incomplete decodes, a typed label the box took in, a bold italic
+  letter the reading sets bold, 3 with no recorded second reading). Typed-only elements' glyphs
+  and keys are unchanged on all of `layout-dev-1` (11,427 elements). Mutations of accepted
+  readings (7,178): changed digit or letter 100%, Latin to Greek or look-alike letter 100% (no
+  look-alike swap passes), flipped sign 98.8%, dropped sign 99.2%, dropped superscript 93.8%.
+
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
@@ -439,137 +641,6 @@
   multi-column 77.4 (77.5; 548 of 708 checks against 549), headers and footers 83.9 (84.0), tiny
   text 65.1, tables 70.6 and baseline 100.0 as before. [docs/eval.md](docs/eval.md), "The
   release of 2026-12-03 (pipeline 0.5.27)".
-
-## Unreleased: the tables a tagged file states
-
-- A page of a tagged file whose structure tree states a `Table` has that table read from the
-  file (`layout/stated_tables.py`, `layout/stated_claim.py`): its rows and columns from the
-  `TR`/`TH`/`TD` elements, checked against the painted page (every cell's characters in one
-  band, no cell outside its slot, no foreign character inside, no span; a `Span` a row lists
-  beside its cells, which holds the row's rules and shading and no character, is left out of
-  the grid, and one that holds a character or a figure refuses the table), grown to the rules the
-  page draws, built by `tables.fill`, with a stated `THead` or all-`TH` row as the header.
-  A table the page does not bear out goes to the detector alone, on its own region; a table that
-  reads as layout (a cell of 250 characters or a fifth of the page, a list or table in a cell,
-  one row or column) is left to the detector as before. Untagged files and pages never enter
-  the path (layout output of the 14 untagged census files, 144 pages: identical to before).
-  This restores what the private `RSStructTreeRoot` hid from MuPDF's table hunt: f0045 p0
-  (two tables merged) and f0233 p11 (a table cut short, 5 cell drawings lost).
-  Census, 55 tagged files pages 0–14 plus 3 files to page 39, 42 pages carrying a stated table,
-  against the release before the tree moved: 0 pages worse (exact 95% interval 0 to 8.4%), 12
-  better (15.7 to 44.6%: two tables no longer merged, a merged row split, a table found, an
-  11 by 11 table that was drawn as figures, or a wrong span gone), 25 identical (43.3 to 74.4%),
-  5 changed in box or header only. Time on
-  f0067 and f0065 pages 0–39 is that of the release (15.1 and 7.0 s against 15.1 and 7.0 s;
-  the repeats ran up to 1.1 s slower, as did the release's); the file that lists one table over
-  and over costs 4.0 s against 2.3 s and is bounded by the page budget.
-
-## Unreleased: the fixes of review 77 on the outlined-formula layout and the mark check
-
-- One definition of a glyph set on the maths axis (a flag of the outline table; `EM_UNITS` is gone),
-  of the typed characters of a row that are no part of a formula (`layout/apart.py`) and of an
-  item tag (`apart.is_text_tag`); a formula's span and picture box hold only the formula's own
-  characters, a fraction's bar keeps its numerator with its line only when ink stands on both
-  sides of it (a root's bar is none), and a mark the formula still draws at its end stays in the
-  inline reading (`equation_step.strip_trailing_punctuation`, mirrored in `web/edit_check.py`).
-  A moved mark's blank follows its side, and a left-edge hyphen with a digit after it in the
-  formula is a sign.
-- Against 974228fd (the five cut label PDFs, then `layout-dev-1`): elements 7762 → 7788 and 27011 →
-  27033. Axis flag: 0 of 2283 and 0 of 759 decodes changed. Fraction bars: +2 and −1 elements.
-  Item tags and equation numbers: 11 and 10 equation boxes changed, 4 and 16 added, 1 and 3
-  removed. Typed prose taken out of a formula's span: 17 and 11 boxes changed, 50 and 24 formulas
-  added, 9 and 5 removed. A blank before an opening bracket after a moved mark: 16 and 3
-  paragraphs. A hyphen: 0 and 0. Typed-only formulas changed: 0 and 3 (item tags). Inline readings
-  whose evidence still ends in a sentence mark: 10 → 2 on the cut PDFs, 4 → 0 on `layout-dev-1`;
-  an unpartnered edge bracket 0 → 0 and 1 → 0 (the
-  review counted 14 and 3 on its own state). Layout time on the seven excerpts +0.6 % against
-  492eb27b. 0a-2 replay (five documents, $0): `mark_mismatch` 8 → 2, both real (a dropped pair of
-  brackets, a stray bracket); 180 requests unanswered where the crop or the text beside it
-  changed (75 before).
-
-## Unreleased: an outlined formula never takes in another line's formula
-
-- Formulas an OpenStax PDF draws as outlines were grouped by distance alone, so the ink of two
-  lines of text (6 pt apart, grouped at 12 pt) came out as one picture: 7 of 148 paired labels.
-  `formula_lines.lines_of` now reads a group's lines from the ink (exact scale and baseline of
-  the outlined glyphs) and every grouping site uses it; lines that are the same text stay
-  together unless words or a list marker are beside them. Layout-dev-1: 17 regions differ
-  (12 splits, 3 newly read, 2 same count, 0 merges); the five cut PDFs: 121 regions (88 splits,
-  7 read, 6 same, 4 absorbed fragments, 16 text-only); layout time +0.7 %. Each boundary
-  between two lines is decided on its own: words beside either line, or a list marker at the
-  lower one, cut it; display lines with neither stay one display (19 groups of 51 display
-  blocks on the cut PDFs that a cut of the whole group had split, none on layout-dev-1).
-## Unreleased: the marks an outlined formula draws are checked, and sentence marks stay in the sentence
-
-- `equation.drawn_marks` (code `mark_mismatch`, a meaning-level failure like the sign check, so a
-  decision and a second reading): on a complete outline decode, every character that is no letter,
-  digit, space or invisible operator is compared with the reading as a multiset, after the
-  equivalences in `pipeline/drawn_marks.py` (dashes, product dots, primes, bars, a root's radical
-  sign, a bevelled fraction's slash, arrows with their shafts). It is mirrored in the review screen's
-  edit check, the compare page and the messages. On the B-g recording it fails both of that
-  recording's real errors (a product dot read as a comma, a dropped opening bracket) and, besides a
-  dropped typed bracket, 15 of the 89 accepted-right readings: each differs only by a sentence mark
-  drawn at the formula's edge, which the second change takes out of the picture.
-- An inline picture equation with a complete decode no longer holds the comma, full stop, `;`, `:`,
-  `?`, unpartnered bracket or hyphen that MathJax draws at its edge in its own ink: layout moves them
-  into the paragraph's text beside the marker (`outlines.edge_marks`), drops them from
-  `outline.marks` and shrinks the element's box. Before, those marks were in the picture and in no
-  text the paragraph said (on the five cut label PDFs, 467 marks in 460 elements; on `layout-dev-1`,
-  130 in 128). The equation step no longer drops an edge hyphen from its evidence.
-- Follow-ups, each for every case of its kind:
-  - A formula that mixes typed characters with drawn ones is tested for its edge with the typed
-    glyphs' boxes too (`_Inline.typed`), and a typed bracket with no partner (the `(` of `R_2(`) moves
-    like a drawn one. With the decode change below, 28 more marks moved on the cut PDFs (16 typed
-    trailing brackets, 12 drawn) and 7 on `layout-dev-1` (3 and 4). Left as they were: a drawn mark with a typed glyph beyond it (an item
-    label `(a)` after a sentence mark, an interior comma), a typed comma, full stop or hyphen, and a
-    pair of brackets round the whole formula.
-  - A hyphen moved to the right of the marker, and a hyphen after a typed formula at a line end, join
-    their word with no blank (`x-intercept`, `n-sheeted`) unless a conjunction follows (`x- and
-    y-intercepts`; `hyphens.compound_after_formula`). On `layout-dev-1` 11 blanks went from moved
-    drawn hyphens and 5 from typed formulas at a line end; on the cut PDFs none occurs.
-  - The decode of a mark beside a stretched bracket or a large operator is placed by the baseline of
-    the nearest anchor of its own size that is not one of those (MathJax sets them on the axis). A
-    full stop after `P(x>32)` was read as a middle dot. Complete decodes: cut 2062 → 2088 of 2152,
-    `layout-dev-1` 704 → 710 of 727; no middle dot is decoded where the baseline says a full stop (3
-    on the cut PDFs, 0 now).
-
-## Unreleased: no telemetry from the layout and table models
-
-- ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to
-  Microsoft by default: every process that created a session (each conversion child) opened a
-  TLS connection to a Microsoft address about 15 s later (what it sends was not inspected); no
-  process may talk to a service the deployment does not name. `ORT_DISABLE_TELEMETRY=1` is now
-  set when the package is imported and in every PDF child's environment
-  (`core/childenv.py`); with it the same session opens no connection. SECURITY.md says so.
-
-## Unreleased: a formula the PDF draws as outlines is checked against the characters it draws
-
-- A formula with a complete outline decode (`Element.outline`) now has a text layer: the
-  characters the PDF draws. `line_glyphs` builds the span from the typed characters and the
-  decoded marks in content-stream order (a thin rule is no character), and `GlyphContext.drawn`
-  says for each which is which (`-` typed, otherwise the table's class). `reading_layer` is the
-  one source of the PDF's characters for the step, the second-reading, reconcile and flag-policy
-  paths, `web.edit_check`, `web.compare` and `web.notation`; headings, carry, page edits, notices
-  and records keep `Element.text`. The text-layer, sign, number and case checks treat a decoded
-  character as equal to any member of its class, except the Latin and Greek or Cyrillic
-  look-alikes (rule 2 classes), where only the Latin member is equal; typed characters are never
-  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of an inline formula (the `x-` of "x-axis") is prose, and layout moves it to the paragraph's text (see the entry on edge marks above). Messages say "the characters
-  drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
-  matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
-- A decode is not complete when a mark inside the formula's box belongs to no picture equation
-  (cause `stray`): the crop shows it, the decode never saw it. On the seven excerpts two
-  elements were called complete with marks missing (two digits of a display, a small mark of an
-  inline formula); they are now incomplete and keep their decision.
-- Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation
-  decisions 1121 to 477, on outlined elements 727 to 84 (`no_text_layer` 746 to 45, 23 of them
-  outlined; sign mismatches 5); first equation requests with no recorded answer 0; 28 second
-  readings have none (listed, none made), and where one is missing the first reading's failed
-  checks stand. Of 100 readings marked by eye (seed 1303), the one wrong reading is caught; 10
-  of the 99 right readings need review (95% interval 6% to 18%: 5 incomplete decodes, a typed label the box took in, a bold italic
-  letter the reading sets bold, 3 with no recorded second reading). Typed-only elements' glyphs
-  and keys are unchanged on all of `layout-dev-1` (11,427 elements). Mutations of accepted
-  readings (7,178): changed digit or letter 100%, Latin to Greek or look-alike letter 100% (no
-  look-alike swap passes), flipped sign 98.8%, dropped sign 99.2%, dropped superscript 93.8%.
 
 ## Unreleased: order scorer 8, the student page heard as a browser shows it
 
