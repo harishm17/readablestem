@@ -773,6 +773,31 @@
   readings (7,178): changed digit or letter 100%, Latin to Greek or look-alike letter 100% (no
   look-alike swap passes), flipped sign 98.8%, dropped sign 99.2%, dropped superscript 93.8%.
 
+### The fixes of review 127
+
+- The structure move writes a file that MuPDF repairs while writing through the same
+  blank-and-write-again step on every path. A file with a stale table entry and an object MuPDF
+  cannot parse kept none of its pages (it was refused as unreadable); it keeps them now. A file it
+  still cannot write is called damaged by what MuPDF says after the write was tried
+  (`doc.is_repaired`), not by what it said on opening. Blanking reads only the table entries in
+  use: a file whose table claims 8,000,000 entries took 22.8 s to blank and takes 13.9 s.
+  [docs/security.md](docs/security.md).
+- A glyph is fitted before it is dropped. MuPDF drops a glyph whose raw font box misses the page
+  before the box fit sees it, so the overbar of a mean (a Type 3 glyph with an upside-down box)
+  at the top or bottom of a page lost its character: the text read said "mean speed" with no bar.
+  The text read now takes a second, unclipped read, fits it, and gives back only the glyphs the
+  fit moved onto the page; a page with no such glyph is read as before (122 fixture files, no
+  difference). The region text of a witness or an image crop reads through `glyph_boxes`, as the
+  layout does. A text read costs about twice as much (3 ms to 6 ms a page).
+- The eval guard's `Eval-Unchanged` trailer waives only the change it sits on: the waiver holds
+  when every commit that changes a file that makes a report necessary carries it, and the PR
+  label still waives the whole PR. A trailer on one commit used to waive every other change in
+  the PR ([docs/eval.md](docs/eval.md), "Eval guard").
+- `end_to_end_exact_printed` divides by the gold that has LaTeX (`gold_equations_with_latex`),
+  not by all gold. The committed image-pages report is re-scored without a model call: 0.5217
+  (132 of 253) to 0.8980 (132 of 147).
+- `PAGE_WITNESS_TIMEOUT_S` and `IMAGE_PAGES_TIMEOUT_S` are described as the least a send may take.
+
 
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
