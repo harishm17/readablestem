@@ -252,9 +252,7 @@ def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
         before = _repaired(doc)
         if _page_count(doc) == 0:  # no page to run (and MuPDF writes none)
             raise NoPages(before)
-        _edit(doc, keep_tree=True, repaired=before)
-        shape = _shape(doc)
-        moved = _write(doc, ident, cap, options)
+        moved, shape = _edited_and_written(doc, ident, cap, options, True, before)
         if _repaired(doc) == before and _clean(moved, shape):
             return _made(moved)
         doc.close()
@@ -266,15 +264,47 @@ def _move(data: bytes, ident: str, cap: int, options: dict) -> bytes:
     for keep_tree in (True, False):
         doc = _open(first)
         try:
-            _edit(doc, keep_tree=keep_tree, repaired=repaired)
-            shape = _shape(doc)
-            moved = _write(doc, ident, cap, options)
+            moved, shape = _edited_and_written(doc, ident, cap, options, keep_tree, repaired)
         finally:
             doc.close()
         if _clean(moved, shape):
             return _made(moved)
         log.warning("structure_move: the tree could not be moved: it is dropped")
     raise NotMoved
+
+
+def _edited_and_written(
+    doc: pymupdf.Document, ident: str, cap: int, options: dict, keep_tree: bool, repaired: bool
+) -> tuple[bytes, list[tuple[int, str]] | None]:
+    """`doc` with its tree moved (`_edit`), the pages it was written from (`_shape`) and the bytes
+    written. A file cut off in the middle of an object (a download that stopped) lists objects
+    MuPDF cannot parse and so cannot write: each is blanked (`_blank_unreadable`), as MuPDF reads
+    it when it runs a page, and the file is written again; the pages are read after that."""
+    _edit(doc, keep_tree=keep_tree, repaired=repaired)
+    shape = _shape(doc, missing_ok=repaired)
+    try:
+        return _write(doc, ident, cap, options), shape
+    except _CannotWrite:
+        if not _blank_unreadable(doc):
+            raise
+    return _write(doc, ident, cap, options), _shape(doc, missing_ok=repaired)
+
+
+def _blank_unreadable(doc: pymupdf.Document) -> bool:
+    """Replace each object of `doc` that MuPDF cannot parse (the end of a cut-off file, a
+    malformed object) with null, and say whether there was one. MuPDF reads such an object as
+    null wherever a page uses it, so no page changes; the objects it can parse are not touched.
+    The same file blanks the same objects."""
+    blanked = False
+    for xref in range(1, doc.xref_length()):
+        try:
+            doc.xref_object(xref, compressed=True)
+        except Exception as exc:
+            if out_of_memory(exc):
+                raise OutOfMemory from exc
+            doc.update_object(xref, "null")
+            blanked = True
+    return blanked
 
 
 def _page_count(doc: pymupdf.Document) -> int:
@@ -286,20 +316,34 @@ def _page_count(doc: pymupdf.Document) -> int:
         return -1  # damaged: `_repaired` and the write say what is left of it
 
 
-def _shape(doc: pymupdf.Document) -> list[tuple[int, str]] | None:
+def _shape(doc: pymupdf.Document, *, missing_ok: bool = False) -> list[tuple[int, str]] | None:
     """What a page is made of, from the page objects alone (nothing is run): each page's object
     number and its `/Contents` entry. The writes keep every object number, so a written file
     has the same. None where the pages cannot be read: nothing is then known of them, and no
-    written file is said to have kept them (`_clean`)."""
+    written file is said to have kept them (`_clean`). With `missing_ok` (a file MuPDF repaired:
+    one cut off lists pages whose objects it lacks) such a page is listed as missing, not
+    unreadable."""
     try:
-        return [
-            (xref := doc.page_xref(number), doc.xref_get_key(xref, "Contents")[1])
-            for number in range(doc.page_count)
-        ]
+        return [_page_shape(doc, number, missing_ok) for number in range(doc.page_count)]
     except Exception as exc:
         if out_of_memory(exc):
             raise OutOfMemory from exc
         return None
+
+
+def _page_shape(doc: pymupdf.Document, number: int, missing_ok: bool) -> tuple[int, str]:
+    """One page's object number and `/Contents`. A page the file lists whose object it does not
+    have (a file cut off before it) is `(-1, "")`: the page is there and empty, as MuPDF reads
+    it, and a written file must say the same of it."""
+    try:
+        xref = doc.page_xref(number)
+        return xref, doc.xref_get_key(xref, "Contents")[1]
+    except Exception as exc:
+        if out_of_memory(exc):
+            raise OutOfMemory from exc
+        if missing_ok:
+            return -1, ""
+        raise
 
 
 def _clean(moved: bytes, shape: list[tuple[int, str]] | None) -> bool:
@@ -311,7 +355,7 @@ def _clean(moved: bytes, shape: list[tuple[int, str]] | None) -> bool:
     try:
         if shape is None or has_tree(check) or check.is_repaired:
             return False
-        return _shape(check) == shape
+        return _shape(check, missing_ok=True) == shape
     finally:
         check.close()
 
