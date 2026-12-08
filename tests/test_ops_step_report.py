@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import CallFact, StageFact, StepFacts, TagFacts
+from readablestem.core.types import CallFact, StageFact, StepFacts
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.ops.step_report import Measured, report
 from readablestem.pipeline.shadow import Shadow
@@ -138,19 +138,3 @@ def test_a_step_in_shadow_is_counted_by_what_it_said_and_its_failure_goes_no_fur
         "failed": 1,
     }
     assert "x = " not in facts.model_dump_json()
-
-    # What reading the file's tags left unsaid is logged once for the job, as counts; a job
-    # with nothing unsaid logs no line.
-    caplog.clear()
-    step_facts.log_job("job-2", 3, StepFacts())
-    assert not [r for r in caplog.records if r.getMessage() == "job_tags"]
-    step_facts.log_job(
-        "job-3", 3, StepFacts(tags=TagFacts(pages_not_read=1, headings_could_not_give=2))
-    )
-    [line] = [r for r in caplog.records if r.getMessage() == "job_tags"]
-    assert getattr(line, FIELDS_ATTR) == {
-        "job_id": "job-3",
-        "pages_not_read": 1,
-        "headings_nothing_to_say": 0,
-        "headings_could_not_give": 2,
-    }

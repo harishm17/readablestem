@@ -21,7 +21,8 @@ the process that reads the hostile file, so the parent never unpickles anything 
 Child to parent `op`s: "model" (a `VisionRequest`'s fields; the images are the blobs),
 "verify", "progress", "stage", "cache_lookup", "cache_store", "cache_answer", "cache_keep"
 (each answered, by `id`),
-"observe" (a finished model call; not answered), and the last frame: "done" (the result as
+"observe" (a finished model call; not answered), "tags" (what reading the file's tags left
+unsaid, sent as soon as it is known; not answered), and the last frame: "done" (the result as
 JSON, the crops as blobs) or "error" (a category, never an exception message: MuPDF's
 messages quote the PDF).
 """
@@ -44,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import sandbox
 
 if TYPE_CHECKING:
-    from readablestem.core.types import Element, Fix, ModelCall, ProgressEvent
+    from readablestem.core.types import Element, Fix, ModelCall, ProgressEvent, TagFacts
     from readablestem.models.base import VisionRequest
 
 # The largest frame the parent reads from the child: a result with its crops is tens of
@@ -530,6 +531,13 @@ def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, set
                 link.send({"op": "observe", "call": call.model_dump(mode="json")})
 
         kwargs["call_observer"] = observe
+    if init["tag_observer"]:
+
+        def tagged_facts(facts: TagFacts) -> None:
+            with contextlib.suppress(OSError):  # the parent is gone: the reader exits us
+                link.send({"op": "tags", "facts": facts.model_dump(mode="json")})
+
+        kwargs["tag_observer"] = tagged_facts
     from readablestem.core import structure_move
 
     if init.get("moved"):  # the parent vouches for the bytes: `for_pages` takes them as they are

@@ -81,6 +81,7 @@ from readablestem.core.types import (
     ProgressEvent,
     Step,
     StepFacts,
+    TagFacts,
 )
 from readablestem.web import conversion_child as protocol
 from readablestem.web.logsafe import log_event
@@ -356,6 +357,7 @@ class _Conversion:
         stage_progress: StageProgressFn | None,
         step_cache: StepCache | None,
         call_observer: Callable[[ModelCall], None] | None,
+        tag_observer: Callable[[TagFacts], None] | None,
         cancelled: Callable[[], bool] | None,
         limit_s: float | None,
         fault: str | None,
@@ -374,6 +376,7 @@ class _Conversion:
         self.stage_progress = stage_progress
         self.step_cache = step_cache
         self.call_observer = call_observer
+        self.tag_observer = tag_observer
         self.cancelled = cancelled
         self.limit_s = limit_s
         self.fault = fault
@@ -438,6 +441,7 @@ class _Conversion:
             "stage_progress": self.stage_progress is not None,
             "step_cache": self.step_cache is not None,
             "call_observer": self.call_observer is not None,
+            "tag_observer": self.tag_observer is not None,
             "verifier": verifier_of(self.client) is not None,
             "fault": self.fault,
             "fault_at": self.fault_at,
@@ -668,6 +672,9 @@ class _Conversion:
         if op == "observe":
             call = _valid(ModelCall, header["call"])
             return lambda: self._observed(call)
+        if op == "tags":
+            unsaid = _valid(TagFacts, header["facts"])
+            return lambda: self._tagged(unsaid)
         if op == "done":
             output = self._done(header, blobs)
             return lambda: output
@@ -737,6 +744,11 @@ class _Conversion:
         if self.call_observer is not None:
             with suppress(Exception):
                 self.call_observer(call)
+
+    def _tagged(self, facts: TagFacts) -> None:
+        if self.tag_observer is not None:
+            with suppress(Exception):
+                self.tag_observer(facts)
 
     def _request(self, header: dict[str, Any], images: list[bytes]):
         from readablestem.models.base import VisionRequest
@@ -891,6 +903,7 @@ def convert_isolated(
     stage_progress: StageProgressFn | None = None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     limit_s: float | None = None,
     fault: str | None = None,
@@ -922,6 +935,7 @@ def convert_isolated(
             stage_progress=stage_progress,
             step_cache=step_cache,
             call_observer=call_observer,
+            tag_observer=tag_observer,
             cancelled=cancelled,
             limit_s=limit_s,
             fault=fault,

@@ -1898,6 +1898,7 @@ def convert_pdf(
     stage_progress: StageProgressFn | None = None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
@@ -1925,6 +1926,9 @@ def convert_pdf(
     `step_cache` keeps the answers of finished model steps and gives them back to a later
     run of the same document (module docstring); without one every step is asked.
     `call_observer` is told each model request's `ModelCall` when it ends (any thread).
+    `tag_observer` is told what reading the file's tags left unsaid, once, as soon as the tags
+    are read (and not at all where nothing was left unsaid): a conversion that ends in an error
+    or is stopped later has said it already.
 
     `readers` are the second readers of handwriting (`models.math_readers.build_readers`) for
     `Settings.image_pages_second_reader`; without them the local reader is built when it is
@@ -1966,6 +1970,7 @@ def convert_pdf(
             stage_progress=stage_progress,
             step_cache=step_cache,
             call_observer=call_observer,
+            tag_observer=tag_observer,
             readers=readers,
             time_limit_s=time_limit_s,
         )
@@ -2387,6 +2392,7 @@ def _convert(
     stage_progress: StageProgressFn | None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
@@ -2579,6 +2585,14 @@ def _convert(
             # the heading decisions run later, beside the steps.
             read_tags = tagged.read(pdf_bytes, readable)
             elements = tagged.apply(elements, read_tags)
+            unsaid = TagFacts(
+                pages_not_read=len(read_tags.unread),
+                headings_nothing_to_say=read_tags.headings_empty,
+                headings_could_not_give=read_tags.headings_left_out,
+            )
+            if tag_observer is not None and unsaid:
+                with contextlib.suppress(Exception):  # told, never a reason to stop
+                    tag_observer(unsaid)
             read = len(page_list)
             _send(stage_progress, "layout", read, read, _kind_counts(elements))
             fixes = {f.element_id: f for f in scan_fixes}
@@ -2782,11 +2796,6 @@ def _convert(
             stops + step_facts.capped(ordered),
             shadowed.facts(),
             sorted([*page_steps, *crop_trace.facts()], key=lambda fact: fact.page),
-            TagFacts(
-                pages_not_read=len(read_tags.unread),
-                headings_nothing_to_say=read_tags.headings_empty,
-                headings_could_not_give=read_tags.headings_left_out,
-            ),
         )
         wall_ms = round((time.perf_counter() - started) * 1000)
         stats = _stats(page_list, elements, ordered, run.page_ms, wall_ms)

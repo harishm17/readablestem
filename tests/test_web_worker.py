@@ -30,7 +30,7 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ConversionOutput
+from readablestem.core.types import ConversionOutput, TagFacts
 from readablestem.models import make_vision_client
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
@@ -89,10 +89,24 @@ def blobs(env, job_id: str, kind: str) -> dict[str | None, bytes]:
         return {b.element_id: b.content for b in rows}
 
 
-def test_worker_converts_a_job_and_stores_everything(env):
+def tag_lines(caplog) -> list[dict]:
+    """The `job_tags` lines (what reading the file's tags left unsaid): one per attempt."""
+    return [
+        {k: v for k, v in r.a11y_fields.items() if k != "job_id"}
+        for r in caplog.records
+        if r.getMessage() == "job_tags"
+    ]
+
+
+def test_worker_converts_a_job_and_stores_everything(env, caplog):
+    caplog.set_level(logging.INFO)
     pdf = make_pdf(1, text="unique bytes")
     job_id = queue_job(env, pdf=pdf)
+    env.converter.tags = TagFacts(pages_not_read=1, headings_could_not_give=2)
     assert env.run_worker() == job_id
+    assert tag_lines(caplog) == [
+        {"pages_not_read": 1, "headings_nothing_to_say": 0, "headings_could_not_give": 2}
+    ]
     job = env.job(job_id)
     assert job.status == "done"
     assert job.finished_at is not None and job.lease_until is None
@@ -239,9 +253,11 @@ def test_failures_become_category_codes_and_logs_stay_content_free(env, caplog, 
     caplog.set_level(logging.DEBUG)
     job_id = queue_job(env)
     env.converter.raises = exc
+    env.converter.tags = TagFacts(headings_nothing_to_say=3)  # read before the conversion failed
     env.run_worker()
     job = env.job(job_id)
     assert job.status == "failed" and job.error_code == code
+    assert len(tag_lines(caplog)) == 1  # the job failed after its tags were read: still said
     assert job.finished_at is not None and job.lease_until is None
     assert error_code_for(exc) == code
     [failed] = [r for r in caplog.records if r.getMessage() == "job_failed"]
@@ -252,8 +268,10 @@ def test_failures_become_category_codes_and_logs_stay_content_free(env, caplog, 
         assert secret not in text
 
 
-def test_a_job_deleted_while_converting_is_not_resurrected(env):
+def test_a_job_deleted_while_converting_is_not_resurrected(env, caplog):
+    caplog.set_level(logging.INFO)
     job_id = queue_job(env)
+    env.converter.tags = TagFacts(pages_not_read=2)
 
     def delete_it() -> None:
         with session_scope(env.ctx.factory) as session:
@@ -264,6 +282,7 @@ def test_a_job_deleted_while_converting_is_not_resurrected(env):
     claim = worker.claim()
     assert claim is not None
     assert worker.process(claim) == "discarded"
+    assert len(tag_lines(caplog)) == 1  # said once, though nothing of the conversion is kept
     with session_scope(env.ctx.factory) as session:
         assert session.get(Job, job_id) is None
         assert session.scalar(select(Blob).where(Blob.job_id == job_id)) is None

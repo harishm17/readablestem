@@ -1671,8 +1671,9 @@ class ShadowFact(BaseModel):
 
 class TagFacts(BaseModel):
     """What reading the file's structure tree left unsaid (`pipeline.tagged.read`). Content-free:
-    three counts. The conversion runs in a child whose own log is not kept, so the counts come
-    back with the facts and the worker logs them (`web.step_facts.log_job`)."""
+    three counts. The conversion runs in a child whose own log is not kept, so the counts are
+    told to the caller as soon as they are known (`convert_pdf(tag_observer=)`), and the worker
+    logs them once when the attempt ends, whatever it ends as (`web.worker`, `job_tags`)."""
 
     pages_not_read: int = 0  # pages whose tags were not read (too much work, or an error)
     headings_nothing_to_say: int = 0  # stated headings whose element holds no text: no loss
@@ -1694,7 +1695,6 @@ class StepFacts(BaseModel):
     # The page trace: where each page's time went. Kept in the run record of a measurement
     # (`eval speed`) only: the web worker stores `calls`, `stages` and `not_finished`.
     page_steps: list[PageStageFact] = Field(default_factory=list)
-    tags: TagFacts = Field(default_factory=TagFacts)
 
 
 class ConversionOutput(BaseModel):

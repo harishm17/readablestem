@@ -45,7 +45,6 @@ from readablestem.core.types import (
     StageFact,
     Status,
     StepFacts,
-    TagFacts,
 )
 
 # Steps whose requests are not in a job's call count: they are asked about an answer the
@@ -261,13 +260,11 @@ def gathered(
     not_finished: Iterable[NotFinished] = (),
     shadow: Iterable[ShadowFact] = (),
     page_steps: Iterable[PageStageFact] = (),
-    tags: TagFacts | None = None,
 ) -> StepFacts:
     """The facts of one conversion, its calls ordered by page and step so that two runs of
     one document give the same list whatever order their threads finished in. `shadow` is
     what the steps run in shadow said (`pipeline.shadow.Shadow.facts`, already in order).
-    `page_steps` is the page trace, already in order. `tags` is what reading the file's tags left
-    unsaid."""
+    `page_steps` is the page trace, already in order."""
     ordered = sorted(calls, key=lambda c: (c.page is None, c.page or 0, c.step, c.attempt))
     stops = sorted(not_finished, key=lambda n: (n.step, n.page is None, n.page or 0, n.reason))
     return StepFacts(
@@ -276,5 +273,4 @@ def gathered(
         not_finished=stops,
         shadow=list(shadow),
         page_steps=list(page_steps),
-        tags=tags or TagFacts(),
     )

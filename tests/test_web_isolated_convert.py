@@ -165,6 +165,7 @@ def conversion(**overrides) -> _Conversion:
         stage_progress=None,
         step_cache=None,
         call_observer=None,
+        tag_observer=None,
         cancelled=None,
         limit_s=None,
         fault=None,
@@ -255,15 +256,23 @@ def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_s
     assert kid_budget.spent_usd == pytest.approx(own_budget.spent_usd)
     assert kid_budget.calls == own_budget.calls
 
-    # What reading the file's tags left unsaid comes back with the facts: the child's own log is
-    # not kept. A heading that holds no text is counted as nothing to say, not as a loss.
+    # What reading the file's tags left unsaid is told as soon as it is known: the child's own log
+    # is not kept. A heading that holds no text is counted as nothing to say, not as a loss.
     tagged_file = empty_heading_pdf()
-    told = convert_isolated(tagged_file, settings=settings, client=offline_client(settings)[0])
-    assert told.facts.tags == TagFacts(headings_nothing_to_say=1)
-    assert (
-        convert_pdf(tagged_file, settings=settings, client=offline_client(settings)[0]).facts.tags
-        == told.facts.tags
+    told, own_told = [], []
+    convert_isolated(
+        tagged_file,
+        settings=settings,
+        client=offline_client(settings)[0],
+        tag_observer=told.append,
     )
+    convert_pdf(
+        tagged_file,
+        settings=settings,
+        client=offline_client(settings)[0],
+        tag_observer=own_told.append,
+    )
+    assert told == own_told == [TagFacts(headings_nothing_to_say=1)]
 
 
 def test_an_error_the_pipeline_raises_arrives_as_the_same_error():

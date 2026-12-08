@@ -104,6 +104,7 @@ from readablestem.core.types import (
     ProgressEvent,
     StageFact,
     StepFacts,
+    TagFacts,
 )
 from readablestem.ops import limits
 from readablestem.pipeline import step_facts as pipeline_step_facts
@@ -194,7 +195,7 @@ class Converter(Protocol):
     """`pipeline.run.convert_pdf`, or a fake with the same keyword arguments.
 
     The optional arguments (`tracer`, `options`, `stage_progress`, `concurrency`, `step_cache`,
-    `call_observer`) are passed
+    `call_observer`, `tag_observer`) are passed
     only when set (`Worker._converter_kwargs`), so a fake without them works in every other case.
     """
 
@@ -442,6 +443,10 @@ class _Attempt:
     began: float | None = None
     converted: float | None = None
     facts: StepFacts | None = None
+    # What reading the file's tags left unsaid, as the conversion last told it (it tells as soon
+    # as it knows, so an attempt that fails or is stopped later has it): logged once at the end
+    # of the attempt, whatever the end (`Worker.process`).
+    tags: TagFacts | None = None
     # The course symbols this attempt's conversion was handed (`_converter_kwargs`), kept with
     # the result (`web.notation.applied_record`). User content: never logged.
     notation: list[NotationEntry] = field(default_factory=list)
@@ -893,6 +898,11 @@ class Worker:
         if _accepts(self.converter, "call_observer"):
             kwargs["call_observer"] = lambda call: HEALTH.record(call.outcome)
 
+        # tag_observer: what reading the file's tags left unsaid, kept for the log line of the
+        # attempt (`process`).
+        if _accepts(self.converter, "tag_observer"):
+            kwargs["tag_observer"] = lambda facts: setattr(attempt, "tags", facts)
+
         # concurrency: `MODEL_CONCURRENCY` steps at once, fewer when what is left of the
         # job's cap or of today's cap could not hold that many reservations.
         if _accepts(self.converter, "concurrency"):
@@ -1084,6 +1094,8 @@ class Worker:
             return self._convert_and_store(attempt, pdf, page_count, started)
         finally:
             self._current = None
+            if attempt.tags is not None:  # one line for the attempt, stored, failed or stopped
+                log_event(logger, "job_tags", job_id=claim.job_id, **attempt.tags.model_dump())
             # Whatever this attempt still holds is over with it (an abandoned conversion
             # thread settles late and its spend still counts). Only this attempt's: when its
             # lease ran out and the job was requeued, a new attempt may already hold its own.

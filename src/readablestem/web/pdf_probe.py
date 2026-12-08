@@ -9,7 +9,7 @@ file crashes or hangs it, only this child dies (the caller kills it after a time
 treats the file as unreadable). It also keeps PyMuPDF, which is not thread-safe, off the
 web server's request threads. Kept free of web-framework imports so it starts fast. The
 child caps its own address space (`MEMORY_LIMIT_BYTES`), so a file that makes MuPDF
-allocate without bound fails here as "unreadable" instead of exhausting the instance.
+allocate without bound fails here as "too_large" instead of exhausting the instance.
 
 Besides counting pages it refuses, before any quota is spent:
 
