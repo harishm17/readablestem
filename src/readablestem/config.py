@@ -588,9 +588,11 @@ class Settings(BaseSettings):
     # case counts every token the reply may use, thinking included: $0.05 to $0.09 for a page
     # that costs about one cent (2026-11-11).
     page_audit_max_usd_per_page: float = Field(default=0.10, gt=0, le=1.0)
-    # Seconds one witness call may take. A dense page with thinking takes a minute or more (the
-    # E1 dev run saw 58 s answers and timeouts at `model_timeout_s`), and a timeout is charged
-    # its whole worst-case reservation.
+    # Seconds one witness call may take, at least: a call that may write a long answer gets longer
+    # (`models.base.send_timeout_s`: 30 s plus its output room, thinking included, at 60 tokens a
+    # second: 269 s at the default output limit, more than this). A dense page with thinking takes
+    # a minute or more (the E1 dev run saw 58 s answers and timeouts at `model_timeout_s`), and a
+    # timeout is charged its whole worst-case reservation.
     page_witness_timeout_s: float = Field(default=240.0, gt=0, le=600)
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
@@ -636,8 +638,9 @@ class Settings(BaseSettings):
     # (docs/deploy-railway.md, "Before FEATURE_COURSE_GRANTS is turned on").
     feature_course_grants: bool = False
     image_pages_model: str | None = None
-    # Seconds the model may take to write one page (a dense page is a few thousand tokens;
-    # `model_timeout_s` is for a crop's short answer).
+    # Seconds the model may take to write one page, at least (a dense page is a few thousand
+    # tokens; `model_timeout_s` is for a crop's short answer): a send whose output room needs
+    # longer at 60 tokens a second gets that (`models.base.send_timeout_s`).
     image_pages_timeout_s: float = Field(default=180.0, gt=0)
     # Resolution of the page picture the model reads (long side capped at 2,576 px, where
     # Claude stops scaling a picture down).

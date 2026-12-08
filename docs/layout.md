@@ -4382,7 +4382,7 @@ or the whole run for the CLI and the eval with `FEATURE_IMAGE_PAGES`), the kept 
 `unread_page`, not handwriting on a typed page) are read by `pipeline/image_page.py`: one vision
 call per page, the page at 200 dpi, long side at most 2,576 px (`IMAGE_PAGES_DPI`), the main model
 unless `IMAGE_PAGES_MODEL` says otherwise, effort `ANTHROPIC_EFFORT_IMAGE_PAGES` (default low), up
-to `IMAGE_PAGES_TIMEOUT_S` (180) per send. The answer is a list of blocks in reading order
+to `IMAGE_PAGES_TIMEOUT_S` (180) per send, or the time its output room needs at 60 tokens a second when that is longer. The answer is a list of blocks in reading order
 (heading with a level, paragraph or list item as text and inline-math runs, display equation,
 figure with a short description, table as a grid), each with a box on a 0 to 1000 scale and a
 confidence, an unreadable word being the marker `[illegible]`. `image_page.build` makes elements

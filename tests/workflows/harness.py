@@ -35,11 +35,12 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import lxml.html
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
 from fixtures.web.support import fetch, job_id_from, login, make_settings, token, upload
@@ -235,6 +236,20 @@ class _Lines(logging.Handler):
         self.lines.append((record.getMessage(), fields))
 
 
+REPLAY_SECRET = "replay-sends-nothing"
+# The environment names of the model keys, which the queue runner never gets: it replays.
+MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+
+
+def _secret_fields() -> list[str]:
+    """The names of the `Settings` fields that hold a `SecretStr`, found by their type."""
+    return [
+        name
+        for name, field in Settings.model_fields.items()
+        if field.annotation is SecretStr or SecretStr in get_args(field.annotation)
+    ]
+
+
 class ReplaySite:
     """One app and database, signed in as the owner, converting from the recording."""
 
@@ -287,10 +302,17 @@ class ReplaySite:
         stopped with everything it started after `limit_s` seconds. It only replays: it never
         asks a model, even in a live refresh (a hostile file states the parts it leaves
         unanswered), and the key is not written to its settings file."""
+        # Every secret the site holds (a key of a provider, the tracing key, the session and sign-in
+        # secrets, found by their type, so one added later is covered too) is replaced in the copy
+        # the process reads; the model keys are also taken out of its environment.
         replay = {
+            name: SecretStr(REPLAY_SECRET)
+            for name in _secret_fields()
+            if getattr(self.settings, name) is not None
+        } | {
             "model_answers_offline": True,
             "model_answers_live_usd": None,
-            "anthropic_api_key": "sk-ant-replay-sends-nothing",
+            "anthropic_api_key": SecretStr("sk-ant-replay-sends-nothing"),
         }
         settings = self._folder / "settings.pickle"
         settings.write_bytes(pickle.dumps(Settings(**(self.settings.model_dump() | replay))))
@@ -302,7 +324,7 @@ class ReplaySite:
                 [sys.executable, str(Path(__file__).with_name("queue_runner.py")), settings, out],
                 stdout=lines,
                 stderr=subprocess.STDOUT,
-                env=os.environ | (env or {}),
+                env={k: v for k, v in os.environ.items() if k not in MODEL_KEYS} | (env or {}),
                 start_new_session=True,
             )
             try:

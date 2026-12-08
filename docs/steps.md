@@ -883,7 +883,7 @@ layout's. Measurements: [eval-page-math.md](eval-page-math.md).
 ## Page witness and the glyph-checked second reading (equations; `FEATURE_PAGE_WITNESS`, off)
 
 With the flag on, one call per math page (`pipeline/page_witness.py`, prompt `page_witness`, model
-`PAGE_WITNESS_MODEL`, default in `config.py`, output limit `PAGE_WITNESS_MAX_OUTPUT_TOKENS`, timeout `PAGE_WITNESS_TIMEOUT_S` (a timeout is charged its whole worst-case reservation), effort
+`PAGE_WITNESS_MODEL`, default in `config.py`, output limit `PAGE_WITNESS_MAX_OUTPUT_TOKENS`, timeout `PAGE_WITNESS_TIMEOUT_S` (240 s at least; a call whose output room needs longer at 60 tokens a second, 269 s at the default limit, gets that; a timeout is charged its whole worst-case reservation), effort
 `ANTHROPIC_EFFORT_PAGE_WITNESS`, default medium) reads every formula on the page from the page image and the
 numbered text-layer rows, table cells, captions and figure labels included. Each formula is anchored by a quote
 of its text-layer row(s); `page_math.locate` and `page_math.verify` decide whether the quote holds, so a formula
