@@ -7,8 +7,9 @@ name: Eval guard
 # data/eval/burden-corpus.json for an acceptance rule, so the change was measured. Logic and
 # the report mapping: scripts/eval_guard.py (tests: tests/test_eval_guard.py). Opt-out for a
 # change that does not alter what a model is asked, which model answers or what is accepted:
-# the label `eval-unchanged`, or a commit trailer `Eval-Unchanged: <reason>` (docs/eval.md,
-# "Eval guard"). Spends nothing.
+# the label `eval-unchanged` (the whole pull request), or a commit trailer
+# `Eval-Unchanged: <reason>` on every commit that changes a file that needs a report; a trailer
+# waives only the commit it sits on (docs/eval.md, "Eval guard"). Spends nothing.
 
 on:
   pull_request:

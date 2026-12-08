@@ -1329,9 +1329,14 @@ imports it, so changing the helper's text asks for the same reports as changing 
 What is not found: a prompt put together two modules away.
 
 Opt-out, for a change that does not alter what a model is asked, which model answers or what
-is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request, or put a
-trailer `Eval-Unchanged: <reason>` in the last paragraph of any of its commit messages (the reason is required). The guard
-prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
+is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request (it
+waives the whole pull request, and a person sets it on purpose), or put a trailer
+`Eval-Unchanged: <reason>` in the last paragraph of a commit message (the reason is required). A
+trailer counts only for the change it sits on: the waiver holds only when every commit of the pull
+request that changes a file that makes a report necessary (a prompt `.md`, `config.py`, a module
+whose acceptance rule or inline prompt moved) carries one. A commit that changes only reports, data
+or docs neither waives nor needs one, so a trailer written for a report commit waives nothing else.
+The guard prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
 model reads is never a refactor: change it and re-run.
 
 ## Results (pipeline 0.4.0, 2026-10-12, gpt-6.1-sol and gpt-6-luna)

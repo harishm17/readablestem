@@ -66,9 +66,12 @@ on; any other the document report).
 
 Opt-out for a change that does not alter what a model is asked or which model answers (a
 rename, a comment, a typo that is not in the prompt text the model sees): the label
-`eval-unchanged` on the pull request, or a commit trailer `Eval-Unchanged: <reason>` (the
-reason is required) in any commit of it. The opt-out is printed in the log so a reviewer
-sees it.
+`eval-unchanged` on the pull request (it waives the whole pull request), or a commit trailer
+`Eval-Unchanged: <reason>` (the reason is required). A trailer counts only for the change it sits
+on: it waives the check only when every commit of the pull request that changes a file that makes
+a report necessary (a prompt `.md`, `config.py`, a module whose acceptance rule or inline prompt
+moved: `trigger_files`) carries one. A commit that changes only reports, data or docs neither
+waives nor needs one. The opt-out is printed in the log so a reviewer sees it.
 
 Standard library only. Exit 0: fine or opted out. Exit 1: reports missing.
 """
@@ -793,20 +796,68 @@ def required_reports(
     return needed
 
 
-def opt_out(labels: Iterable[str], commit_messages: Iterable[str]) -> str | None:
-    """Why the check is waived (the label, or the trailer's reason), or None."""
+def trailer_reason(message: str) -> str | None:
+    """The reason of the `Eval-Unchanged: <reason>` trailer in one commit message, or None.
+    A trailer sits in the last paragraph, after the subject and a body or blank line."""
+    paragraphs = [p for p in re.split(r"\n\s*\n", message.strip()) if p.strip()]
+    if len(paragraphs) < 2:
+        return None
+    for line in paragraphs[-1].splitlines():
+        found = TRAILER.match(line.strip())
+        if found:
+            return found.group(1).strip()
+    return None
+
+
+def trigger_files(
+    changed_files: Iterable[str],
+    config_names_changed: Sequence[str],
+    rules_changed: Sequence[str],
+    inline_changed: Sequence[str],
+) -> set[str]:
+    """The changed files that make a report necessary: a prompt `.md`, `config.py` when a model
+    or acceptance setting moved, a module whose rule moved (`rules_changed`) or whose inline
+    prompt moved (`inline_changed`, and the modules of `TEXT_DIRS` it may have imported the
+    text from). A commit that changes only reports, data or docs touches none."""
+    changed = set(changed_files)
+    found = {path for path in changed if prompt_name(path) is not None}
+    if CONFIG in changed and (
+        config_names_changed or any(r.startswith(CONFIG) for r in rules_changed)
+    ):
+        found.add(CONFIG)
+    for where_name in (*rules_changed, *inline_changed):
+        where = where_name.partition(": ")[0]
+        found.add(where if where.startswith(SRC) else SRC + where)
+    if inline_changed:
+        found |= {path for path in changed if _in_text_dirs(path)}
+    return found & changed
+
+
+def opt_out(
+    labels: Iterable[str],
+    commits: Iterable[tuple[str, Collection[str]]],
+    triggers: Collection[str],
+) -> str | None:
+    """Why the check is waived (the label, or the trailers' reasons), or None.
+
+    The label waives the whole pull request. A trailer counts only for the change it sits on:
+    every commit that changes a file of `triggers` (`trigger_files`) must carry one, and a
+    commit that changes none of them neither waives nor needs one. `commits` holds each
+    commit's message and the files it changes."""
     if any(label.strip().lower() == OPT_OUT_LABEL for label in labels):
         return f"label {OPT_OUT_LABEL}"
-    for message in commit_messages:
-        # A trailer sits in the last paragraph, after the subject and a body or blank line.
-        paragraphs = [p for p in re.split(r"\n\s*\n", message.strip()) if p.strip()]
-        if len(paragraphs) < 2:
+    reasons: list[str] = []
+    for message, files in commits:
+        if not set(files) & set(triggers):
             continue
-        for line in paragraphs[-1].splitlines():
-            found = TRAILER.match(line.strip())
-            if found:
-                return f"commit trailer Eval-Unchanged: {found.group(1).strip()}"
-    return None
+        reason = trailer_reason(message)
+        if reason is None:
+            return None
+        if reason not in reasons:
+            reasons.append(reason)
+    if not reasons:
+        return None
+    return "commit trailer Eval-Unchanged on every commit that changes it: " + "; ".join(reasons)
 
 
 def check(
@@ -814,14 +865,15 @@ def check(
     base_config: str,
     head_config: str,
     labels: Iterable[str] = (),
-    commit_messages: Iterable[str] = (),
+    commits: Iterable[tuple[str, Collection[str]]] = (),
     rules_changed: Sequence[str] = (),
     inline_changed: Sequence[str] = (),
 ) -> tuple[int, list[str]]:
     """(exit code, lines to print). `rules_changed`: the acceptance rules of the pipeline the
     change moves, each as `where: name`; `inline_changed`: the prompts held in a `models/`
     module that it rewords, the same way; the caller reads both from the two versions of each
-    changed module (`main`)."""
+    changed module (`main`). `commits`: each commit of the pull request as (message, files it
+    changes); a trailer waives only the commits that carry it (`opt_out`)."""
     names = changed_model_names(base_config, head_config) if CONFIG in changed_files else []
     if CONFIG in changed_files:
         names_rules = changed_model_names(base_config, head_config, is_accept_setting)
@@ -835,7 +887,9 @@ def check(
     missing = {report: why for report, why in needed.items() if report not in updated}
     if not missing:
         return 0, ["eval guard: every report this change needs is updated: " + ", ".join(needed)]
-    waiver = opt_out(labels, commit_messages)
+    waiver = opt_out(
+        labels, commits, trigger_files(changed_files, names, rules_changed, inline_changed)
+    )
     if waiver:
         lines = [f"eval guard: waived by {waiver}", "reports not updated:"]
         lines += [f"  {EVAL_DIR}{report}: {', '.join(why)}" for report, why in missing.items()]
@@ -859,8 +913,9 @@ def check(
         "",
         "If the change does not alter what a model is asked, which model answers or what a",
         f"rule accepts (a rename, a comment), add the label `{OPT_OUT_LABEL}` to the pull",
-        "request, or a commit trailer `Eval-Unchanged: <reason>`. Both are documented in",
-        'docs/eval.md, "Eval guard".',
+        "request, or a commit trailer `Eval-Unchanged: <reason>` on every commit that changes a",
+        "file that needs a report (a trailer waives only the commit it sits on). Both are",
+        'documented in docs/eval.md, "Eval guard".',
     ]
     return 1, lines
 
@@ -898,6 +953,28 @@ def changed_files(base: str, head: str, cwd: Path | None = None) -> tuple[list[s
     return files, config_path
 
 
+def commits_with_files(
+    base: str, head: str, cwd: Path | None = None
+) -> list[tuple[str, list[str]]]:
+    """Each commit of `base..head` as (its message, the files it changes), from one `git log`.
+    A merge commit lists no files of its own: the commits it merged are in the range."""
+    out = _git(
+        "-c",
+        "core.quotepath=off",
+        "log",
+        "--no-renames",
+        "--name-only",
+        "--format=%x1e%B%x1f",
+        f"{base}..{head}",
+        cwd=cwd,
+    )
+    commits = []
+    for chunk in out.split("\x1e")[1:]:
+        message, _, names = chunk.partition("\x1f")
+        commits.append((message, [line for line in names.splitlines() if line]))
+    return commits
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--base", required=True, help="the base ref, e.g. origin/main")
@@ -910,7 +987,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--labels-json must be a JSON list of strings")
     changed, config_path = changed_files(args.base, args.head)
     base = _git("merge-base", args.base, args.head).strip()
-    messages = _git("log", "--format=%B%x00", f"{args.base}..{args.head}").split("\x00")
+    commits = commits_with_files(args.base, args.head)
     files = _git("ls-tree", "-r", "--name-only", args.head, "src/readablestem").split()
     watched = watched_paths(files, lambda path: _show(args.head, path))
     rules = [
@@ -939,7 +1016,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _show(base, config_path),
         _show(args.head, CONFIG),
         labels,
-        messages,
+        commits,
         rules,
         inline,
     )

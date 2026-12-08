@@ -78,10 +78,30 @@ def test_label_waives_with_a_visible_note() -> None:
 
 def test_trailer_waives_only_with_a_reason() -> None:
     ok = "Fix typo\n\nbody\n\nEval-Unchanged: whitespace in a comment line of the prompt\n"
-    code, lines = guard.check([PROMPT], "", "", commit_messages=["other", ok])
+    code, lines = guard.check([PROMPT], "", "", commits=[("other", []), (ok, [PROMPT])])
     assert code == 0 and "whitespace in a comment" in lines[0]
-    assert guard.check([PROMPT], "", "", commit_messages=["x\n\nEval-Unchanged:\n"])[0] == 1
-    assert guard.check([PROMPT], "", "", labels=["eval"], commit_messages=["no trailer"])[0] == 1
+    bare = ("x\n\nEval-Unchanged:\n", [PROMPT])
+    assert guard.check([PROMPT], "", "", commits=[bare])[0] == 1
+    assert (
+        guard.check([PROMPT], "", "", labels=["eval"], commits=[("no trailer", [PROMPT])])[0] == 1
+    )
+
+
+def test_a_trailer_waives_only_the_change_it_sits_on() -> None:
+    """A trailer written for a report commit ("the record itself") must not waive the prompt
+    change of another commit; a trailer on every commit that changes a prompt does."""
+    report = "Re-made report\n\nEval-Unchanged: the record itself\n"
+    prompt = ("Reword the prompt", [PROMPT])
+    changed = [PROMPT, "data/eval/latest-headings.json"]
+    code, lines = guard.check(
+        changed, "", "", commits=[prompt, (report, ["data/eval/latest-headings.json"])]
+    )
+    assert code == 1 and "waived" not in "\n".join(lines)
+
+    carried = ("Reword the prompt\n\nEval-Unchanged: a typo outside the text\n", [PROMPT])
+    assert guard.check(changed, "", "", commits=[carried, (report, [])])[0] == 0
+    assert guard.check(changed, "", "", commits=[carried, prompt])[0] == 1  # one commit has none
+    assert guard.check(changed, "", "", labels=["eval-unchanged"], commits=[prompt])[0] == 0
 
 
 def _git(repo: Path, *args: str) -> str:
