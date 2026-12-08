@@ -139,7 +139,7 @@ use = "settings from the environment"
 [python.pymupdf]
 use = "reads PDFs: text, pictures, structure; renders pages"
 reads = "every uploaded PDF"
-runs_in = "the conversion child: a separate process with memory, time and file-size limits, so a file that crashes, hangs or balloons the parser costs that child and nothing else"
+runs_in = "the conversion child: a separate process with memory, time and file-size limits, so a file that crashes, hangs or balloons the parser costs that child and nothing else; the probe bounds the annotations a page lists (`core/structure_bound.py`), and the upload moves the structure tree off the catalog so MuPDF never runs a page of a file that has one (`core/structure_move.py`). `pipeline/page_links.py` calls `Page.first_link`, `pymupdf.Link(raw)` and `utils.getLinkDict`, which PyMuPDF does not document as API: they are those of 1.28.2, the pin, and are checked again when it moves"
 hostile = ["tests/test_audit_uploads.py", "tests/workflows/test_wf49_hostile_input.py"]
 
 [python.pymupdf-layout]
