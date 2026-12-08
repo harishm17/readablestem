@@ -5252,13 +5252,13 @@ The switch, its prompt and `eval order --levels` were removed; levels stay the r
 
 | Code | When |
 |---|---|
-| `unreadable` | empty input, not a PDF (MuPDF would otherwise open a PNG as a one-page document), damaged content, or a page that crashes or hangs MuPDF in the probe child process |
+| `unreadable` | empty input, not a PDF (MuPDF would otherwise open a PNG as a one-page document), damaged content, or a page that crashes MuPDF in the probe child process |
 | `encrypted` | the PDF needs a user password (owner-only restrictions are fine) |
 | `no_pages` | the file has no pages, or `pages=[]` |
 | `page_out_of_range` | a requested page index is negative or past the end |
 | `too_many_pages` | more pages requested (or in the file, with `pages=None`) than `max_pages` |
 | `content_too_large` | the object streams, a selected page or the selected pages together inflate past the content budget (`core.content_budget`; docs/security.md, "Content budget"), checked before any page is read |
-| `too_complex` | a page needs more time or memory to read than a conversion has |
+| `too_complex` | a page needs more time or memory to read than a conversion has (a probe child that hangs, or is killed from outside for want of memory, included) |
 | `image_too_large` | decoding the pictures took longer than a job may spend (`core.images.DECODE_BUDGET_S`) |
 
 `crop` raises `ValueError` for bad arguments (`dpi <= 0`, `pad < 0`, `max_side_px < 16`) and
@@ -5278,8 +5278,9 @@ its address space capped at `PROBE_MEMORY_BYTES` (768 MB, plus twice the PDF's s
 MuPDF accepts page boxes far past the PDF maximum, and an 18000 pt page at 72 dpi was a
 1 GB pixmap. The display list, where the crash is, is built whatever the zoom; a render
 that runs out of memory under the cap is a Python error there and ignored like the
-others. A child that dies (any non-zero exit) or runs longer than
-`PROBE_TIMEOUT_S` (60 s) fails that probe: `LayoutError("unreadable")` or `("too_complex")`, which
+others. A child that crashes (any non-zero exit but a kill from outside) fails that probe
+as `LayoutError("unreadable")`; one that runs longer than `PROBE_TIMEOUT_S` (60 s), or is killed
+by a SIGKILL this process did not send (the kernel's memory killer), as `("too_complex")`. Either
 fails the file only when no page can be drawn (next paragraph); Python exceptions in
 the child are ignored, because only crashes and hangs matter there. `analyze` probes the
 selected pages; `crop` probes a page `analyze` did not cover. Which pages passed is kept

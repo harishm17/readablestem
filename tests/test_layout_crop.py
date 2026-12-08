@@ -94,9 +94,9 @@ def unprobed(monkeypatch):
 
 
 def test_a_pdf_that_kills_the_renderer_is_unreadable_not_fatal(monkeypatch, unprobed):
-    # MuPDF dies of SIGABRT; SIGKILL is the same for the parent and skips the core dump.
+    # MuPDF crashes the child (SIGSEGV): the file is unreadable, and the server stands.
     monkeypatch.setattr(
-        access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
+        access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), signal.SIGSEGV)"
     )
     data = block_pdf()
     with pytest.raises(LayoutError) as exc:
@@ -105,6 +105,14 @@ def test_a_pdf_that_kills_the_renderer_is_unreadable_not_fatal(monkeypatch, unpr
     with pytest.raises(LayoutError) as exc:
         crop(data, element((100, 100, 200, 150)))
     assert exc.value.code == "unreadable"
+    # A SIGKILL this process did not send is the kernel's memory killer: the PDF asks for too
+    # much, as for a page that runs out of the child's own memory.
+    monkeypatch.setattr(
+        access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
+    )
+    with pytest.raises(LayoutError) as exc:
+        analyze(data)
+    assert exc.value.code == "too_complex"
 
 
 def test_a_pdf_that_hangs_the_renderer_is_too_complex_not_a_hang(monkeypatch, unprobed):

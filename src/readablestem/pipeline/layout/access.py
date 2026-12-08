@@ -541,7 +541,8 @@ def _halve(pdf_bytes: bytes, pages: list[int], first: LayoutError) -> dict[int, 
 
 
 def _probe_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float | None = None) -> None:
-    """Extract and render `pages` in a child process; LayoutError("unreadable") if it dies.
+    """Extract and render `pages` in a child process; LayoutError("unreadable") if it crashes,
+    "too_complex" if it takes too long or runs out of memory (killed from outside included).
     `at_most_s` cuts the child's time limit to that many seconds.
 
     Some damaged PDFs make MuPDF abort the whole process (a glibc double free while
@@ -578,7 +579,11 @@ def _probe_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float | None = N
         )
     except subprocess.TimeoutExpired:
         raise LayoutError("too_complex", "the PDF took too long to render") from None
-    if result.returncode == 0 and result.stdout == b"memory":
+    # (the child's own memory cap answers "memory"; a SIGKILL that is not this process's, whose
+    # timeout is caught above, is the kernel's memory killer)
+    if (
+        result.returncode == 0 and result.stdout == b"memory"
+    ) or result.returncode == -signal.SIGKILL:
         raise LayoutError("too_complex", "the PDF needs more memory than a page may use")
     if result.returncode != 0 or result.stdout != b"ok":
         raise LayoutError("unreadable", "the PDF could not be rendered")
