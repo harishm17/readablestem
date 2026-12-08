@@ -138,14 +138,20 @@ class _Boxes:
         )
 
 
-def _limits(box: BBox, obstacles: Obstacles) -> BBox:
-    """How far the box may grow on each side (x0, y0, x1, y1) before it takes in something the
-    page says is not the table's: the nearest obstacle beyond each side that overlaps the box's
-    span there. An obstacle is beyond a side by its centre; it limits growth there even where its
-    edge is a point or two inside the box (a line of text close under the last row)."""
+def _limits(box: BBox, obstacles: Obstacles, page: BBox) -> BBox:
+    """How far the box may grow on each side (x0, y0, x1, y1) before it leaves the page or takes in
+    something the page says is not the table's: the nearest obstacle beyond each side that
+    overlaps the box's span there. An obstacle is beyond a side by its centre; it limits growth
+    there even where its edge is a point or two inside the box (a line of text close under the
+    last row). One that holds the box's own centre is beyond no side: it is the extent of a
+    refused table whose cells lie scattered over the page, with this table among them, and the
+    characters in it are obstacles of their own."""
     x0, y0, x1, y1 = box
-    left, top, right, bottom = -1e9, -1e9, 1e9, 1e9
+    left, top, right, bottom = page
+    bx, by = _centre(box)
     for o in obstacles:
+        if o[0] <= bx <= o[2] and o[1] <= by <= o[3]:
+            continue
         cx, cy = _centre(o)
         across = min(o[2], x1) - max(o[0], x0) > 0
         along = min(o[3], y1) - max(o[1], y0) > 0
@@ -167,6 +173,7 @@ def _extend(
     figures: _Boxes,
     pitch: tuple[float, float],
     obstacles: Obstacles,
+    page: BBox,
     charge: Spend,
     shape: tuple[int, int] = (0, 0),
 ) -> BBox:
@@ -178,7 +185,9 @@ def _extend(
     columns (rows) than the table states (`shape`: columns, rows): an empty column has no text
     to put the box beside its rule. Growth never takes a rule or fill that another table
     has claimed (`taken`), or one in a Figure of the table (`figures`: a drawing in a cell is not
-    its border), and never crosses what `_limits` says."""
+    its border), and never crosses what `_limits` says: the page's edge, a neighbour, a character
+    the tree gives to something else. A side that is closed on a rule takes the rule's middle
+    only within those limits."""
     px, py = pitch
     reach = max(px * max(shape[0], 1), py * max(shape[1], 1)) + MAX_STEPS * CHAIN_GAP
     window = (box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach)
@@ -216,25 +225,27 @@ def _extend(
             else:
                 candidates.append(("f", x0, y0, x1, y1))
     bx0, by0, bx1, by1 = box
+    charge(len(obstacles))
+    sx0, sy0, sx1, sy1 = _limits(box, obstacles, page)
     # a side that lies on a rule is closed; the box reaches the rule's middle where it is just out
     closed = [False] * 4  # left, top, right, bottom
     for kind, x0, y0, x1, y1 in candidates:
         if kind == "h" and min(x1, bx1) - max(x0, bx0) >= 0.5 * min(x1 - x0, bx1 - bx0):
             yy = (y0 + y1) / 2
             if abs(yy - by0) <= RULE_THIN:
-                closed[1], by0 = True, min(by0, yy)
+                closed[1], by0 = True, min(by0, max(yy, sy0))
             if abs(yy - by1) <= RULE_THIN:
-                closed[3], by1 = True, max(by1, yy)
+                closed[3], by1 = True, max(by1, min(yy, sy1))
         elif kind == "v" and min(y1, by1) - max(y0, by0) >= 0.5 * min(y1 - y0, by1 - by0):
             xx = (x0 + x1) / 2
             if abs(xx - bx0) <= RULE_THIN:
-                closed[0], bx0 = True, min(bx0, xx)
+                closed[0], bx0 = True, min(bx0, max(xx, sx0))
             if abs(xx - bx1) <= RULE_THIN:
-                closed[2], bx1 = True, max(bx1, xx)
+                closed[2], bx1 = True, max(bx1, min(xx, sx1))
     for step in range(MAX_STEPS):
         before = (bx0, by0, bx1, by1)
         charge(len(obstacles))
-        lx0, ly0, lx1, ly1 = _limits(before, obstacles)
+        lx0, ly0, lx1, ly1 = _limits(before, obstacles, page)
         bw, bh = bx1 - bx0, by1 - by0
         spanned_x, spanned_y = {0.0}, {0.0}  # the rules inside the box, by position
         for kind, x0, y0, x1, y1 in candidates:
@@ -321,23 +332,36 @@ def _claim_paths(
     paths: Sequence[tables.PathLike], box: BBox, taken: set[int], figures: _Boxes, charge: Spend
 ) -> set[int]:
     """`tables._claimed_paths` for the grid's painted extent, less what another table claimed and
-    what a Figure of the table holds (a drawing in a cell stays a drawing), and with the rounded
-    frame that is the table's outline."""
+    what a Figure of the table holds (a drawing in a cell stays a drawing), with the rounded
+    frame that is the table's outline, and with the pieces of the table's own frame that reach
+    out of the box where growth was stopped (a cell's rectangle, a rule): a path that overlaps
+    the box and is no larger than it is a part of the grid, and left behind it would be a figure
+    over the table."""
     charge(2 * len(paths))
     claimed = {i for i in tables._claimed_paths(paths, box) if i not in taken}
-    area = (box[2] - box[0]) * (box[3] - box[1])
+    width, height = box[2] - box[0], box[3] - box[1]
     for i, p in enumerate(paths):
         b = p.bbox
-        if (
-            p.curved
-            and i not in taken
-            and box[0] - 3 <= b[0]
-            and b[2] <= box[2] + 3
-            and box[1] - 3 <= b[1]
-            and b[3] <= box[3] + 3
-            and (b[2] - b[0]) * (b[3] - b[1]) >= 0.9 * area
-            and not figures.holds(b)
-        ):
+        if i in taken:
+            continue
+        if p.curved:
+            frame = (
+                box[0] - 3 <= b[0]
+                and b[2] <= box[2] + 3
+                and box[1] - 3 <= b[1]
+                and b[3] <= box[3] + 3
+                and (b[2] - b[0]) * (b[3] - b[1]) >= 0.9 * width * height
+            )
+        else:
+            frame = (
+                b[2] - b[0] <= width
+                and b[3] - b[1] <= height
+                and b[2] >= box[0] - 3
+                and b[0] <= box[2] + 3
+                and b[3] >= box[1] - 3
+                and b[1] <= box[3] + 3
+            )
+        if frame and not figures.holds(b):
             claimed.add(i)
     return {
         i for i in claimed if not (figures.holds(paths[i].bbox) or figures.inside(paths[i].bbox))
@@ -608,6 +632,7 @@ def _run(
             figures,
             pitch,
             obstacles,
+            (0.0, 0.0, width, height),
             spend,
             (st.cols, st.rows),
         )
@@ -714,6 +739,7 @@ def _run(
             _Boxes([], width, height, spend),
             (FIRST_STEP, FIRST_STEP),
             [*stt.foreign_boxes(st), *others, *(t.bbox for t in accepted_tables)],
+            (0.0, 0.0, width, height),
             spend,
         )
         if (extent[2] - extent[0]) * (extent[3] - extent[1]) > stt.MAX_PAGE_SHARE * page_area:

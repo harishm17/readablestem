@@ -70,6 +70,7 @@ def table_file(
     ragged: int | None = None,
     shaded_row: tuple[int, int] | None = None,
     crowd: tuple[int, int] | None = None,
+    drawn: str = "",
 ):
     """A one-page tagged file of `Table` elements with ruled cells, for the stated-table path.
     Each table is `(left, top, widths, row_height, rows)` in page units from the top-left, where
@@ -81,6 +82,8 @@ def table_file(
     `ragged` the tree of that table gives its last row one cell fewer than the page paints (the
     last two cells' text in one element). `shaded_row` is `(table, row)` of a row whose shading,
     a filled rectangle with no text, is a `Span` the tree lists in the row beside its cells.
+    A table's tuple may end with `False` for a table whose cells are not ruled. `drawn` is more
+    content stream, in the page's own units from its bottom-left, drawn as an artifact.
     `crowd` is `(figures, rules)`: that many Figures, each one small drawing, in the second cell of
     the first table's second row, and that many short rules (artifacts) inside the table's box."""
     doc = pymupdf.open()
@@ -93,7 +96,7 @@ def table_file(
     figure_mcid = None
     scatter = random.Random(7)
     shading: dict[tuple[int, int], int] = {}  # (table, row) -> the MCID of its shading
-    for t, (left, top, widths, height, rows) in enumerate(tables):
+    for t, (left, top, widths, height, rows, *ruled) in enumerate(tables):
         cells_of.append([])
         for r, row in enumerate(rows):
             cells_of[t].append([])
@@ -108,9 +111,11 @@ def table_file(
                 )
             for c, text in enumerate(row):
                 w = widths[c]
-                stream.append(
-                    f"/Artifact BMC 0.6 w {x:.1f} {842 - y - height:.1f} {w} {height} re S EMC\n"
-                )
+                if not ruled or ruled[0]:
+                    stream.append(
+                        f"/Artifact BMC 0.6 w {x:.1f} {842 - y - height:.1f} {w} {height} re S "
+                        "EMC\n"
+                    )
                 lines = text.split("|") if text else [""]
                 kids = []
                 for k, line in enumerate(lines):
@@ -140,7 +145,7 @@ def table_file(
                 cells_of[t][r].append(kids + ([figure_mcid] if figure_in_cell == (t, r, c) else []))
                 x += w
     if crowd:
-        left, top, widths, height, rows = tables[0]
+        left, top, widths, height, rows, *_ = tables[0]
         stream.append("/Artifact BMC 0 g\n")
         for _ in range(crowd[1]):
             x, y = (
@@ -149,6 +154,8 @@ def table_file(
             )
             stream.append(f"{x:.1f} {842 - y:.1f} {scatter.uniform(3, 9):.1f} 0.3 re f\n")
         stream.append("EMC\n")
+    if drawn:
+        stream.append(f"/Artifact BMC {drawn} EMC\n")
     doc.update_stream(page.get_contents()[0], "".join(stream).encode())
     if ragged is not None:
         last = cells_of[ragged][-1]

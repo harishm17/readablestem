@@ -1162,6 +1162,22 @@ def test_a_drawing_in_a_cell_of_a_stated_table_stays_a_drawing():
     assert len(figures) == 1 and figures[0].bbox[1] >= table.bbox[1]
 
 
+def test_a_stated_tables_frame_is_all_its_own_and_stays_on_the_page():
+    # A table the page cannot show (its cells stand at the corners of the page) is no obstacle to
+    # the table among them: this one is built to the whole of its ruled frame, which leaves no
+    # drawing behind over it.
+    corners = (20, 30, [540, 20], 365, [["w00", "w01"], ["w10", "w11"]], False)
+    inner = (72, 500, [80, 80, 80], 18, [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]])
+    data = table_file([corners, inner], ragged=0)
+    (table,) = _tables(data)
+    assert table.bbox[2] == pytest.approx(312.0)
+    assert not [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
+    # a frame that runs on past the edge of the page is not followed past it
+    edge = (515, 100, [40, 40], 18, [["x", "y"], ["7", "8"]])
+    (table,) = _tables(table_file([edge], drawn="0.6 w 595 82 40 18 re S"))
+    assert table.bbox[2] <= 595
+
+
 def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbour():
     # The tree gives the first table's last row one cell fewer than the page paints: not a table
     # the page can show, so its text stays text, in order, and the second table is as before.
