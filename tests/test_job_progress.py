@@ -22,6 +22,8 @@ from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, session_scope
 from readablestem.web.worker import JobCancelled
 
+PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
+
 
 def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
@@ -70,9 +72,7 @@ def fake_steps(monkeypatch):
 
 def convert(**kw):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
-    return run.convert_pdf(
-        b"%PDF-", settings=settings(), client=FakeVisionClient(budget=budget), **kw
-    )
+    return run.convert_pdf(PDF, settings=settings(), client=FakeVisionClient(budget=budget), **kw)
 
 
 def events_of(**kw) -> list[ProgressEvent]:
