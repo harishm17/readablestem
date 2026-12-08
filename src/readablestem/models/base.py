@@ -170,6 +170,14 @@ def send_timeout_s(
     return max(limit, FIRST_TOKEN_ALLOWANCE_S + max_tokens / FLOOR_OUTPUT_TOKENS_PER_S)
 
 
+def resend_after_timeout(timeout_s: float, default_s: float) -> bool:
+    """Whether a send that timed out is sent again to the same model: only when its limit was
+    `default_s` (`Settings.model_timeout_s`), where a timeout may be passing. A send given
+    longer, the whole time its answer needs at the floor rate (`send_timeout_s`), would wait as
+    long again: the step's fallback, if any, is asked instead."""
+    return timeout_s <= default_s
+
+
 # The request header that names the Anthropic workspace a call is billed to. Here and not in
 # `anthropic_client`, so the HTTP math reader can use it without loading the SDKs.
 WORKSPACE_HEADER = "anthropic-workspace-id"

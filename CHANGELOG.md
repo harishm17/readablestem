@@ -37,7 +37,9 @@
   second (`models.base.send_timeout_s`): about 5.6 minutes for a table, 98 s for an equation,
   and the request's own `timeout_s` and `MODEL_TIMEOUT_S` stay as lower bounds. The second
   check (`CLAUDE_CHECK_TIMEOUT_S`) and the Decisions check stay short. The limit is not part of
-  the recorded request key.
+  the recorded request key. A send that had that longer limit and still timed out is not sent
+  again to the same model (`models.base.resend_after_timeout`): the step's fallback is asked at
+  once, so a table that hangs holds the job for one limit, not three.
 
 ### The structure tree is moved before MuPDF runs a page; allocation failures; the headings count
 

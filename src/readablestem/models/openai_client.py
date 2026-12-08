@@ -60,7 +60,7 @@ import re
 import threading
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final, Literal, cast
 
 import openai
@@ -83,6 +83,7 @@ from readablestem.models.base import (  # (the retry constants live there, for t
     VisionRequest,
     fenced_context,
     rate_gate,
+    resend_after_timeout,
     send_timeout_s,
 )
 from readablestem.models.pricing import cost_usd, estimate_max_cost_usd
@@ -326,7 +327,12 @@ class OpenAIVisionClient:
                 ),
             )
         except openai.OpenAIError as exc:
-            return _error_reply(exc)
+            reply = _error_reply(exc)
+            if reply.outcome == "timeout" and not resend_after_timeout(
+                timeout_s, self._settings.model_timeout_s
+            ):
+                reply = replace(reply, retryable=False)
+            return reply
 
         body: object = None
         http_response = _read(raw, "http_response")

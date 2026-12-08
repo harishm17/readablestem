@@ -41,6 +41,7 @@ from readablestem.models.base import (
     MAX_RETRY_DELAY_S,
     RETRYABLE_STATUSES,
     rate_gate,
+    resend_after_timeout,
     send_timeout_s,
 )
 from readablestem.models.math_readers import prompt
@@ -322,7 +323,10 @@ class HttpReader(ABC):
             if exc.kind == "not_sent":
                 return _Send("api_error", 0.0, code="not_sent", retryable=True)
             outcome: Outcome = "timeout" if exc.kind == "timeout" else "api_error"
-            return _Send(outcome, estimate, code=exc.kind, retryable=True)
+            again = outcome != "timeout" or resend_after_timeout(
+                self.max_read_s, self._settings.model_timeout_s
+            )
+            return _Send(outcome, estimate, code=exc.kind, retryable=again)
         status = reply.status
         if status in RETRYABLE_STATUSES or status >= 500:
             return _Send(

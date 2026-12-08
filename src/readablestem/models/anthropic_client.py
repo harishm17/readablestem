@@ -59,7 +59,7 @@ import logging
 import threading
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final, cast
 
 import anthropic
@@ -74,6 +74,7 @@ from readablestem.models.base import (
     T,
     VisionRequest,
     rate_gate,
+    resend_after_timeout,
     send_timeout_s,
     sent_context,
     sent_system,
@@ -388,7 +389,12 @@ class AnthropicVisionClient:
             else:
                 raw = sdk.messages.with_raw_response.create(**params)
         except anthropic.AnthropicError as exc:
-            return _error_reply(exc)
+            reply = _error_reply(exc)
+            if reply.outcome == "timeout" and not resend_after_timeout(
+                timeout_s, self._settings.model_timeout_s
+            ):
+                reply = replace(reply, retryable=False)
+            return reply
 
         http_response = _read(raw, "http_response")
         status = _read(http_response, "status_code")

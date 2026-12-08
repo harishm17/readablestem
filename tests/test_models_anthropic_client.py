@@ -284,6 +284,15 @@ def test_a_send_may_take_as_long_as_the_answer_it_may_write():
     read_s = [w.requests[0].extensions["timeout"]["read"] for w in (short, table)]
     assert read_s[0] < 120  # a short answer keeps a short limit
     assert read_s[1] >= (16384 + 2048) / 70  # the longest answer a table may ask for fits
+    # A send that had that whole time and still timed out is not sent again to the same
+    # model (the router asks the fallback): the student does not wait it out three times.
+    hung = Wire(httpx2.ReadTimeout("slow"))
+    _, call = run(
+        hung,
+        make_request(step="table", max_output_tokens=16384),
+        settings=make_settings(model_max_retries=2),
+    )
+    assert (call.outcome, len(hung.requests)) == ("timeout", 1)
 
 
 def test_errors_never_log_the_provider_message(caplog: pytest.LogCaptureFixture, no_backoff):
