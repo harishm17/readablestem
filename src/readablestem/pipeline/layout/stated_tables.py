@@ -604,9 +604,11 @@ def _edges(
 
 def _on_rules(edges: list[float], rules: Sequence[float]) -> None:
     """Where the page draws exactly as many rules between the outer edges as the grid has interior
-    edges, those are the interior edges (columns with no character are placed by it)."""
+    edges, those are the interior edges (columns with no character are placed by it). A rule
+    within `BAND_TOL` of an outer edge is that edge's own border, drawn a hair inside it, not an
+    interior one."""
     inner: list[float] = []
-    for x in sorted(r for r in rules if edges[0] < r < edges[-1]):
+    for x in sorted(r for r in rules if edges[0] + BAND_TOL < r < edges[-1] - BAND_TOL):
         if not inner or x - inner[-1] > 2 * BAND_TOL:
             inner.append(x)
     if len(inner) == len(edges) - 2:

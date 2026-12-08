@@ -1098,8 +1098,9 @@ With `EQUATION_FILE_FACTS` it also says how each glyph's character was recovered
   predicted headings to 7); and a bold term that runs into its definition on a line, one entry per
   line that starts with one after a sentence end (LaTeX description lists). A paragraph
   that only looks like one (an indented first line) and text outside such a section are
-  left alone. Not read: a glossary set as an unruled two-column table (the Word fixture
-  in the dev set), an entry split across a page break, and terms and definitions that
+  left alone. Not read: a glossary set as an unruled two-column table (this pass leaves it to
+  the table step, which claims it where the file states the table: the Word fixture in the
+  dev set), an entry split across a page break, and terms and definitions that
   share a line without a bold term.
   Outside such a section, three or more paragraph blocks in a row that open with a lead term
   are entries too when their terms are in alphabetical order (`_lead_entries`,
