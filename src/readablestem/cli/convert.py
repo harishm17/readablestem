@@ -428,6 +428,13 @@ def _convert(args: argparse.Namespace) -> int:
             else ""
         )
         raise _CliError(f"cannot convert {args.pdf}: {exc.code}{hint}") from None
+    except (
+        MemoryError
+    ):  # the file needs more than a conversion may use (the web's "conversion_oom")
+        raise _CliError(
+            f"cannot convert {args.pdf}: this PDF needed more memory than a conversion may use. "
+            "Try splitting it into smaller parts."
+        ) from None
     finally:
         tracer.flush()  # spans are exported in batches; send them before the process exits
 

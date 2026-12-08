@@ -335,6 +335,15 @@ def test_layout_errors_exit_2_with_their_code(pdf, tmp_path, pipeline, monkeypat
     err = capsys.readouterr().err
     assert "too_many_pages" in err and "--pages" in err
 
+    # a file that takes more memory than a conversion may use ends the same way, in one line
+    def too_big(pdf_bytes, *, pages=None, max_pages=None):
+        raise MemoryError("the file needs more memory than a conversion may use")
+
+    monkeypatch.setattr(layout, "analyze", too_big)
+    assert run(pdf, "--out", tmp_path / "o.html", "--fake") == 2
+    err = capsys.readouterr().err
+    assert "needed more memory than a conversion may use" in err and "Traceback" not in err
+
 
 @pytest.mark.parametrize(
     "args",
