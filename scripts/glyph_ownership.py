@@ -191,12 +191,16 @@ def _switches() -> dict[str, Any]:
 
 def _first_in_reading_order(glyphs: list[tuple[str, tuple[float, ...]]]) -> str:
     """The character of the glyph a reader meets first: the leftmost on the top line of
-    `glyphs` (character and box each; the line is the glyphs whose box the top glyph's centre
-    falls in), wherever the content stream drew them. A list item's marker is that glyph."""
+    `glyphs` (character and box each), wherever the content stream drew them. A list item's
+    marker is that glyph. The top line is found from the glyphs that are as tall as a line's
+    (a raised glyph, smaller than the rest, with its centre above every line box, is not a
+    line): the line of the highest of them is the glyphs whose box its centre falls in."""
     boxed = [(char, box) for char, box in glyphs if len(box) == 4]
     if not boxed:
         return ""
-    top = min(boxed, key=lambda g: g[1][1] + g[1][3])
+    heights = sorted(box[3] - box[1] for _, box in boxed)
+    tall = [g for g in boxed if g[1][3] - g[1][1] >= 0.75 * heights[len(heights) // 2]]
+    top = min(tall, key=lambda g: g[1][1] + g[1][3])
     middle = (top[1][1] + top[1][3]) / 2
     line = [g for g in boxed if g[1][1] <= middle <= g[1][3]]
     return min(line, key=lambda g: g[1][0])[0]
