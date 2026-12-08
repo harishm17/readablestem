@@ -58,7 +58,9 @@ The send loop (`engine.py`) follows `models/openai_client.py`:
   notice for the document and never as a failed fix: a failed fix with a `budget_` reason stops the
   whole job in `pipeline/run.py`),
   so second readings cannot use up the dollars the conversion needs.
-- Each send is bounded by `MODEL_TIMEOUT_S`. Connection errors, timeouts and HTTP 408, 409,
+- Each send is bounded by `MODEL_TIMEOUT_S`, or by what its reply limit needs when that is longer
+  (30 s plus the tokens it may write at 60 a second: 81 s for the Claude reader's 1,024 tokens and
+  2,048 for thinking). Connection errors, timeouts and HTTP 408, 409,
   429 and 5xx are resent up to `MODEL_MAX_RETRIES` times, each resend reserving and settling on
   its own, with the same backoff and `retry-after` rule; a 429 pauses the gate of the provider ("anthropic"
   or "openai"), which the step clients of that provider share. A refused resend returns the failure already had.
@@ -247,7 +249,8 @@ quietly give every equation a "no second reading" notice.
 **Time.** The share is `IMAGE_PAGES_SECOND_READER_TIME_S`, and never more than what the job's own
 time limit leaves after 20% of it is kept for the output and the checks (`share_s`; the worker's
 limit travels to the child, `convert_pdf(time_limit_s=)`). A read is not started unless its worst
-case (`max_read_s`: the local reader's `MATH_READER_LOCAL_TIME_S`, else `MODEL_TIMEOUT_S`) fits in
+case (`max_read_s`: the local reader's `MATH_READER_LOCAL_TIME_S`, else the send limit above, at
+least `MODEL_TIMEOUT_S`) fits in
 what is left, so a finished job is never turned into a timeout by its second readings.
 
 The counts are logged without content (`second_reader_done`) and traced as a `second_readings`

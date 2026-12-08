@@ -300,6 +300,7 @@ def make_claude_verifier(settings: Settings, budget: JobBudget, *, fake: bool = 
 
     # The check keeps the prompt it was measured with: the untrusted-text notice stays in the
     # user message beside the fenced text, not in the system block (`anthropic_notice_in_system`).
+    # Its send is held to `claude_check_timeout_s` whatever its output room (`fixed_timeout`).
     own = settings.model_copy(
         update={
             "model_timeout_s": settings.claude_check_timeout_s,
@@ -307,4 +308,6 @@ def make_claude_verifier(settings: Settings, budget: JobBudget, *, fake: bool = 
             "anthropic_notice_in_system": False,
         }
     )
-    return ClaudeVerifier(AnthropicVisionClient(own, budget, count_calls=False), model)
+    return ClaudeVerifier(
+        AnthropicVisionClient(own, budget, count_calls=False, fixed_timeout=True), model
+    )

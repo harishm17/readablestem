@@ -52,7 +52,9 @@ class VisionRequest:
     # client's own setting for the model (`Settings.anthropic_effort_for`).
     effort: str | None = None
     # Seconds one send may take, when this step needs longer than `Settings.model_timeout_s`
-    # (the image page pass writes a whole page: ADR 0007). None: the client's own setting.
+    # (the image page pass writes a whole page: ADR 0007). None: the client's own setting. A
+    # send never gets less than its output room needs either (`send_timeout_s`). Not part of
+    # the recorded request key.
     timeout_s: float | None = None
 
 
@@ -139,6 +141,34 @@ MAX_RETRY_AFTER_S: Final = 60.0
 # Transient HTTP statuses besides 5xx (request timeout, lock contention, rate limit). An error
 # status carries no usage and is not billed, so resending costs only the reservation.
 RETRYABLE_STATUSES: Final[frozenset[int]] = frozenset({408, 409, 429})
+
+# How long a send may take is set by the answer it may write, not only by `Settings.
+# model_timeout_s` (60 s): the client waits at least `FIRST_TOKEN_ALLOWANCE_S` plus the tokens
+# it asked for at `FLOOR_OUTPUT_TOKENS_PER_S`. Output rates of the successful calls over 200
+# output tokens in the corpus recording (tokens per second, p10 / p50 / p90): claude-opus-5-5
+# table 105 / 125 / 147 (44 calls, largest answer 3,823 tokens), equation 71 / 89 / 108 (114),
+# figure 71 / 85 / 102 (214), image page 92 / 114 / 119 (10); claude-haiku-5-5 table 191 / 250 /
+# 329 (46, largest 11,290 tokens in 50 s). The slowest p10 is 71, so the floor is 60. A table
+# may ask for 16,384 tokens and thinking on top (about 18,400): 60 s timed out every table
+# answer over about 6,000 tokens on Opus and sent it to the fallback model, after the student
+# had waited the time of every retry.
+FIRST_TOKEN_ALLOWANCE_S: Final = 30.0
+FLOOR_OUTPUT_TOKENS_PER_S: Final = 60.0
+
+
+def send_timeout_s(
+    default_s: float, max_tokens: int, *, own_s: float | None = None, fixed: bool = False
+) -> float:
+    """Seconds one send may take: `default_s` (`Settings.model_timeout_s`), the request's own
+    limit `own_s` (`VisionRequest.timeout_s`), or what writing `max_tokens` output tokens
+    (thinking included, as the provider counts it) needs at the floor rate, whichever is
+    longest. `fixed`: the caller's limit is a cap (an optional, fail-open check), so only
+    `default_s` and `own_s` count."""
+    limit = max(default_s, own_s or 0.0)
+    if fixed:
+        return limit
+    return max(limit, FIRST_TOKEN_ALLOWANCE_S + max_tokens / FLOOR_OUTPUT_TOKENS_PER_S)
+
 
 # The request header that names the Anthropic workspace a call is billed to. Here and not in
 # `anthropic_client`, so the HTTP math reader can use it without loading the SDKs.

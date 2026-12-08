@@ -275,6 +275,17 @@ def test_a_timeout_after_sending_is_charged_its_full_reservation():
     assert budget.spent_usd == pytest.approx(estimate)
 
 
+def test_a_send_may_take_as_long_as_the_answer_it_may_write():
+    """A table asks for up to 16,384 tokens (thinking on top). At 70 tokens a second that is
+    over four minutes: a send held to `model_timeout_s` (60 s) times out and falls back."""
+    short, table = Wire(message_body()), Wire(message_body())
+    run(short, make_request(max_output_tokens=1024))
+    run(table, make_request(step="table", max_output_tokens=16384))
+    read_s = [w.requests[0].extensions["timeout"]["read"] for w in (short, table)]
+    assert read_s[0] < 120  # a short answer keeps a short limit
+    assert read_s[1] >= (16384 + 2048) / 70  # the longest answer a table may ask for fits
+
+
 def test_errors_never_log_the_provider_message(caplog: pytest.LogCaptureFixture, no_backoff):
     wire = Wire(httpx2.Response(500, json=error_body("api_error", SECRET)))
     with caplog.at_level(logging.DEBUG):

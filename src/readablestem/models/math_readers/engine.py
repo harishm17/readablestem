@@ -10,7 +10,8 @@ Same rules as `models.openai_client`, in the same order:
   refused resend returns the failure already had.
 - Retries live here, each resend reserving and settling on its own. Connection errors,
   timeouts and HTTP 408/409/429/5xx are resent up to `Settings.model_max_retries` times,
-  each send bounded by `Settings.model_timeout_s`, with the same backoff and `retry-after`
+  each send bounded by `models.base.send_timeout_s` (`Settings.model_timeout_s`, or longer for
+  the reply the request allows), with the same backoff and `retry-after`
   rule as the OpenAI client; a 429 pauses the process's gate for that provider.
 - Charge per send: a reply that was processed, the price it states (or the reservation
   when it states none); an HTTP error or a request that never left: $0; a timeout or a
@@ -40,7 +41,9 @@ from readablestem.models.base import (
     MAX_RETRY_DELAY_S,
     RETRYABLE_STATUSES,
     rate_gate,
+    send_timeout_s,
 )
+from readablestem.models.math_readers import prompt
 from readablestem.models.math_readers.base import (
     Candidate,
     ReaderCall,
@@ -53,6 +56,7 @@ from readablestem.models.math_readers.transport import (
     Transport,
     TransportError,
 )
+from readablestem.models.pricing import output_token_limit
 from readablestem.observability.logging import log_fields
 
 log = logging.getLogger(__name__)
@@ -213,6 +217,14 @@ class HttpReader(ABC):
         self._transport: Transport = transport or HttpxTransport()
         self._jitter = jitter
 
+    @property
+    def max_read_s(self) -> float:
+        """The longest one send may take: the model timeout, or longer for the reply the
+        reader asks for (`prompt.REPLY_TOKENS`, thinking included: `models.base.send_timeout_s`).
+        A caller that must stay inside a share of time starts no read that would not fit."""
+        tokens = output_token_limit(self.model, prompt.REPLY_TOKENS)
+        return send_timeout_s(self._settings.model_timeout_s, tokens)
+
     @abstractmethod
     def _prepare(self, request: ReadRequest) -> Prepared: ...
 
@@ -304,7 +316,7 @@ class HttpReader(ABC):
                 prepared.url,
                 headers=prepared.headers,
                 content=prepared.content,
-                timeout_s=self._settings.model_timeout_s,
+                timeout_s=self.max_read_s,
             )
         except TransportError as exc:
             if exc.kind == "not_sent":

@@ -83,6 +83,7 @@ from readablestem.models.base import (  # (the retry constants live there, for t
     VisionRequest,
     fenced_context,
     rate_gate,
+    send_timeout_s,
 )
 from readablestem.models.pricing import cost_usd, estimate_max_cost_usd
 from readablestem.observability.logging import log_fields
@@ -304,8 +305,13 @@ class OpenAIVisionClient:
         content: list[ResponseInputContentParam],
     ) -> _Reply:
         """Send the request and classify what came back. Never raises for provider errors."""
-        if request.timeout_s is not None:  # this step needs longer than the client's default
-            sdk = sdk.with_options(timeout=request.timeout_s, max_retries=0)
+        # A send waits for the answer it may write (`send_timeout_s`); reasoning tokens are
+        # inside `max_output_tokens` on this API.
+        timeout_s = send_timeout_s(
+            self._settings.model_timeout_s, request.max_output_tokens, own_s=request.timeout_s
+        )
+        if timeout_s > self._settings.model_timeout_s:
+            sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
         try:
             raw = sdk.responses.with_raw_response.parse(
                 model=request.model,

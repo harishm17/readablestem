@@ -23,6 +23,22 @@
   (`readablestem ops decisions-canary --record --max-usd 0.02`); it matters only under
   `MODEL_PROVIDER=openai`, and the cron tests no longer depend on that recording.
 
+### A model send waits for the answer it may write
+
+- A send's time limit was `MODEL_TIMEOUT_S` (60 s) unless the request set its own, and only the
+  image page and page witness steps did. Since the main model reads every equation, figure,
+  table and image page first, that cut off the tables: Opus writes 70 to 150 tokens a second
+  (recorded calls over 200 tokens, p10 to p90), a table may ask for 16,384 tokens, and an answer
+  over about 6,000 tokens cannot end in 60 s. It timed out, was retried, and then fell back to
+  Haiku after the student had waited; `s06_landscape_table` shows it (Opus ended without an
+  answer, Haiku wrote 11,290 tokens in 50 s), and a timed-out call is never recorded, so its
+  replay could not match. Now every send in `models/anthropic_client.py`, `openai_client.py` and
+  the math readers waits at least 30 s plus its output limit (thinking included) at 60 tokens a
+  second (`models.base.send_timeout_s`): about 5.6 minutes for a table, 98 s for an equation,
+  and the request's own `timeout_s` and `MODEL_TIMEOUT_S` stay as lower bounds. The second
+  check (`CLAUDE_CHECK_TIMEOUT_S`) and the Decisions check stay short. The limit is not part of
+  the recorded request key.
+
 ### The structure tree is moved before MuPDF runs a page; allocation failures; the headings count
 
 - MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`. It does structure

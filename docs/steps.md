@@ -1754,7 +1754,7 @@ records: of the elements the first pass accepted, the share the check did not fl
 in dollars only (`count_calls=False` on the check's own `AnthropicVisionClient`): it counts
 against the job and daily dollar caps, never against the job's model-call cap, so it
 cannot use up the calls a later element needs. One send, no retries, `CLAUDE_CHECK_TIMEOUT_S`
-(45 s). Fail-open: an error, a timeout, a refusal, invalid output, a missing key or no
+(45 s, a hard limit: the output room does not lengthen it). Fail-open: an error, a timeout, a refusal, invalid output, a missing key or no
 budget leaves the fix as it would be without the check and records the outcome code.
 Document text travels only in `context_text` (fenced by the client after `fence_data`).
 Not part of a proof: `proof.runner.live_client` leaves Claude proof recordings without it,

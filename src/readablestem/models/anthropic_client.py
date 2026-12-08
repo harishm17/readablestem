@@ -74,6 +74,7 @@ from readablestem.models.base import (
     T,
     VisionRequest,
     rate_gate,
+    send_timeout_s,
     sent_context,
     sent_system,
 )
@@ -150,7 +151,9 @@ class AnthropicVisionClient:
     the workspace header when `settings.anthropic_workspace_id` is set. `http_client` is
     passed to that SDK client (tests give it a scripted transport). `verifier` is the job's
     second automated check, if any (`models.claude_verifier`, T2-20); `count_calls=False`
-    makes the client reserve dollars only, which is how the check's own client is built.
+    makes the client reserve dollars only, which is how the check's own client is built, and
+    `fixed_timeout=True` keeps `settings.model_timeout_s` as the send's whole limit instead of
+    letting the output room lengthen it (`models.base.send_timeout_s`).
     """
 
     def __init__(
@@ -162,8 +165,12 @@ class AnthropicVisionClient:
         http_client: httpx2.Client | None = None,
         verifier: Any = None,
         count_calls: bool = True,
+        fixed_timeout: bool = False,
     ) -> None:
         self.verifier = verifier
+        # True: a send's limit is exactly `settings.model_timeout_s`, however long an answer
+        # the request allows (the second check's client: it is optional and fails open).
+        self._fixed_timeout = fixed_timeout
         # False: every send holds dollars only, not one of the job's model calls (the
         # second check's client, `models.claude_verifier`).
         self._count_calls = count_calls
@@ -363,8 +370,16 @@ class AnthropicVisionClient:
     ) -> _Reply:
         """Send the request and classify what came back. Never raises for provider errors."""
         params = self._params(request, schema, content)
-        if request.timeout_s is not None:  # this step needs longer than the client's default
-            sdk = sdk.with_options(timeout=request.timeout_s, max_retries=0)
+        # A send waits for the answer it may write (`send_timeout_s`); thinking is inside the
+        # `max_tokens` sent, so the allowance is counted there.
+        timeout_s = send_timeout_s(
+            self._settings.model_timeout_s,
+            params["max_tokens"],
+            own_s=request.timeout_s,
+            fixed=self._fixed_timeout,
+        )
+        if timeout_s > self._settings.model_timeout_s:
+            sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
         try:
             if self._uses_fallback(request.model):
                 raw = sdk.beta.messages.with_raw_response.create(

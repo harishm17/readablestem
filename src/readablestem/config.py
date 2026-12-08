@@ -235,6 +235,10 @@ class Settings(BaseSettings):
     # classifier declines is re-run by Anthropic on the model it recommends. Turn off to
     # have a refusal come back as a refusal.
     anthropic_refusal_fallback: bool = True
+    # Seconds one model send may take, at least: a send that may write a long answer gets longer
+    # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
+    # second; a table's 16,384 tokens get about 5 minutes). The checks that must stay short are
+    # held to `claude_check_timeout_s` and `decisions_timeout_s`.
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
