@@ -41,6 +41,31 @@
   again to the same model (`models.base.resend_after_timeout`): the step's fallback is asked at
   once, so a table that hangs holds the job for one limit, not three.
 
+### The corpus recording, its refresh, and the decisions record
+
+- A refresh (`scripts/corpus_refresh.py`) converts every corpus file again. The test cut of
+  0.5.28 had removed the workflow test that converted them all, so a refresh read only what the
+  remaining workflow tests convert and would have dropped about 700 recorded answers as unread.
+  `tests/workflows/test_replay_complete.py` now converts every upload of every corpus file
+  from the recording when a refresh runs it (CI's decisions replay checks the same uploads), and
+  a refresh drops an unread answer only when every test passed and every corpus file was
+  converted. A live refresh skips the files whose answers are kept out of the repository, so it
+  never sends them, and keeps their answers; the hostile-input file it used to leave out is
+  converted like the rest.
+- The recording was made again for this release in three capped live refreshes ($1.04, $0.92
+  and $0.24): 250 answers that reading with the main model first and the changed equation and
+  table prompts ask for. The repository's recording holds 977 answers (727 at 0.5.27), none
+  dropped. The 25 kept-out files were not sent; their 26 uploads owe answers and are set apart.
+- The decisions record (`data/eval/burden-corpus.json`) was made again at 0.5.28 by a no-key
+  replay: 47 uploads, 114 pages, 69 required decisions, 0.605 a page, 74% of pages asking
+  nothing. The same 47 uploads asked 1.226 a page at 0.5.27; nearly all of the drop is the
+  OpenStax physics chapter (71 decisions to 10), whose outlined formulas were each a decision
+  for want of a text layer and are now checked against the characters their outlines draw (a
+  formula that differs is still asked), and the chemistry chapter (9 to 2). Two uploads ask one more each
+  (`s03`, `r19`). Two image-page uploads of kept-out files (`w_handwritten_6006`,
+  `w_scan_slides`) are set apart now because their prompt changed, so the record measures 47
+  uploads where the 0.5.27 one measured 49. `eval burden --same` passes against it.
+
 ### The structure tree is moved before MuPDF runs a page; allocation failures; the headings count
 
 - MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`. It does structure

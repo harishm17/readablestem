@@ -3002,7 +3002,11 @@ test fails if a file misses more or fewer than its count. Their conversions stil
 as when a model is unavailable.
 
 **Refreshing.** `scripts/corpus_refresh.py` runs the same tests against a working copy of
-the recording and writes back what they read; an answer no test read is dropped.
+the recording and writes back what they read. In a refresh, `test_replay_complete.py` also
+converts every upload of every corpus file, so every answer a conversion asks for is read; an
+answer no test read is dropped, and only when every test passed and every corpus file was
+converted (otherwise nothing is dropped and the script says why). A live refresh skips the
+files whose answers are kept out of the repository and keeps their answers.
 
 ```bash
 uv run python scripts/corpus_refresh.py --check                # replay; write nothing
@@ -4251,8 +4255,32 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made 2026-11-27 at pipeline 0.5.24 by
-`eval burden --out`, production profile `4e6db211ccc1`, the flag policy on): the same 47
+**The record now kept** (`data/eval/burden-corpus.json`, made 2026-12-08 at pipeline 0.5.28 by
+`eval burden --out` on a no-key replay at `7e62942a`, production profile): 47 uploads, 114
+pages, 69 required decisions, 0.605 a page; a document asks 0.00 a page at the median, 3.50
+at p95 and 8.00 at the most (`r21_infographic_orcid`), and 74% of pages ask nothing. The
+recording was made again for 0.5.28 (CHANGELOG, "The corpus recording, its refresh, and the
+decisions record"), so the uploads of every committable file are measured. The 26 uploads of
+the 25 kept-out files are set apart as owing answers; two more than at 0.5.27, the image-page
+uploads of `w_handwritten_6006` and `w_scan_slides`, whose prompt changed. The bar was not
+judged (49 uploads measured then, 47 now). On the 47 uploads in both, 0.5.27 asked 1.226 a
+page; `r16_openstax_physics_ch4_end` asks 10 where it asked 71 and `r15_openstax_chem_ch3` 2
+where it asked 9; `s03` and `r19` each ask one more. Most of the drop is r16's outlined
+formulas: at 0.5.27 each was a decision for want of a text layer (`no_text_layer`, 66), and at
+0.5.28 each is checked against the characters its outlines draw (CHANGELOG, "A formula the PDF
+draws as outlines is checked against the characters it draws"), so a formula that matches is
+not asked and one that differs still is (`symbol_mismatch` 5 to 11, `sign_mismatch` 8 to 10 over
+the set). Formulas accepted with no characters to hold them against fell from 66 to 2. Fewer
+decisions are read with the silent-error counts: the equation, document and image-pages reports
+of 0.5.28 (versions table) are those counts for the readings this moves.
+`eval burden --same` against this record passes.
+
+The 0.5.26 and 0.5.27 records (made 2026-12-01 and 2026-12-03, 49 uploads, 124 pages) asked 93
+and 152 decisions; the change between them is r16's outlined formulas, kept as picture
+equations at 0.5.27 and each a decision (12 to 71).
+
+**The 0.5.24 record** (`data/eval/burden-corpus.json`, made 2026-11-27 at pipeline 0.5.24 by
+`eval burden --out`, production profile `4e6db211ccc1`, the flag policy on): 47
 uploads and 110 pages, 72 decisions, 0.654 a page. Against 0.5.23, three uploads move:
 `r15_openstax_chem_ch3` asks one more (an accepted equation the flag policy asks about
 again), `s18_exam_twocol` one more (`text.option_labels`), and `e1_mc_columns` one fewer (5
