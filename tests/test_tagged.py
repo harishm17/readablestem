@@ -9,6 +9,7 @@ from __future__ import annotations
 import random
 import re
 import time
+from collections import Counter
 from pathlib import Path
 
 import pymupdf
@@ -688,6 +689,27 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters(monke
     assert stated.read_page(_marked_page(fallen, kids)).level == stated.ORDER
     found = stated.tags(_marked_page(fallen, kids))
     assert (found.headings, found.left_out) == (((1, "Title"),), 1)
+
+    # The page is read once for its figures and its headings: one run of its content, one
+    # resolution of its sequences, one extraction of its characters.
+    work = Counter()
+
+    def counted(owner, name, key=None):
+        real = getattr(owner, name)
+
+        def run(*a, **k):
+            if key is None or a[1:2] == (key,):
+                work[name] += 1
+            return real(*a, **k)
+
+        monkeypatch.setattr(owner, name, run)
+
+    counted(stated, "_run_marks")
+    counted(stated, "_resolve")
+    counted(pymupdf.Page, "get_text", "rawdict")
+    stated.tags(_marked_page(fallen, kids))
+    assert (work["_run_marks"], work["_resolve"], work["get_text"]) == (1, 1, 1)
+    monkeypatch.undo()
 
     # Every other way a stated heading is not output is counted too: its characters spell
     # nothing, and a page that could not be read (too much work, or an error) whose own

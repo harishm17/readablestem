@@ -1287,15 +1287,22 @@ def tags(page: pymupdf.Page) -> Tags:
 
 
 def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
+    run: _Run | None = None
     try:
         tree = _tree_of(page)
         if tree.root is None:
             return Tags()
         tree.begin_page()
         page_type.turn_page(page)
-        marks = _run_marks(page, tree, emit=False)
-        nodes = _Nodes(tree)
-        _resolve(marks, nodes, tree)
+        if headings:  # the one run of the page: the figures and the headings both read it
+            run = _scan_or_none(page, tree)
+        if run is not None:
+            marks, nodes = run.marks, run.nodes
+            run.owners = _resolve(marks, nodes, tree)
+        else:  # the sequences alone: no painting is read, no heading is
+            marks = _run_marks(page, tree, emit=False)
+            nodes = _Nodes(tree)
+            _resolve(marks, nodes, tree)
         found = _figures_of(nodes, marks, tree, page)
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
@@ -1305,8 +1312,20 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         return _unread_tags(page, headings)
     if not headings:
         return Tags(found)
-    shown, left_out = _headings_of(page, tree, nodes)
+    shown, left_out = _headings_of(page, tree, nodes, run)
     return Tags(found, shown, left_out)
+
+
+def _scan_or_none(page: pymupdf.Page, tree: _Tree) -> _Run | None:
+    """`_scan`, or None where the page cannot be run with its painting (the figures are then read
+    from its sequences alone, and the headings it names are left out and counted)."""
+    try:
+        return _scan(page, tree)
+    except _Failed as failure:
+        log.warning("stated: a page's headings were not read: %s", failure.why)
+    except Exception as exc:
+        log.warning("stated: a page's headings could not be read: %s", type(exc).__name__)
+    return None
 
 
 def _unread_tags(page: pymupdf.Page, headings: bool) -> Tags:
@@ -1420,18 +1439,26 @@ def _reconcile(
     return first, second
 
 
-def _plain_chars(page: pymupdf.Page) -> tuple[list[tuple[tuple[int, int], str]], set[int]]:
+def _plain_chars(
+    page: pymupdf.Page, raw: list[dict] | None = None
+) -> tuple[list[tuple[tuple[int, int], str]], set[int]]:
     """The characters of the plain reading (origin key and text) and the ordinals that start a
-    span."""
+    span. A caller that wants layout's reading of the same characters (`_spelled`) passes a list
+    in `raw`, which gets the extraction's blocks, so the page is extracted once."""
     flags = page_type.TEXT_FLAGS | page_type.actualtext_flag(page)
     plain: list[tuple[tuple[int, int], str]] = []
     starts: set[int] = set()
-    for block in page.get_text("rawdict", flags=flags)["blocks"]:
+    blocks = page.get_text("rawdict", flags=flags)["blocks"]
+    if raw is not None:
+        raw.extend(blocks)
+    for block in blocks:
         if block.get("type") == 0:
             for line in block["lines"]:
                 for span in line["spans"]:
                     starts.add(len(plain))
-                    plain.extend((page_type.origin_key(c["origin"]), c["c"]) for c in span["chars"])
+                    chars = span["chars"]
+                    keys = page_type.origin_keys(c["origin"] for c in chars)
+                    plain.extend(zip(keys, (c["c"] for c in chars), strict=True))
     return plain, starts
 
 
@@ -1458,21 +1485,42 @@ def _painted_by(
     out: dict[tuple[int, int], list[tuple[int, int]]] = {}
     calls: set[int] = set()
     inked: set[int] = set()
-    frame = page.rect * page.derotation_matrix  # the trace is in the unrotated page's space
+    # the trace is in the unrotated page's space; plain numbers, as `pymupdf.Rect.intersects`
+    # compares them (neither box empty or infinite, and the two overlap), with no `Rect` made
+    fx0, fy0, fx1, fy1 = page.rect * page.derotation_matrix
+    frame_open = fx0 < fx1 and fy0 < fy1 and not _unbounded(fx0, fy0, fx1, fy1)
     for span in page.get_texttrace():
         seq = int(span.get("seqno", -1))
         calls.add(seq)
-        for ch in span.get("chars", ()):
-            out.setdefault(page_type.origin_key(ch[2]), []).append((seq, int(ch[0])))
-            if not _blank(int(ch[0])) and pymupdf.Rect(ch[3]).intersects(frame):
-                inked.add(seq)
+        chars = span.get("chars", ())
+        for ch, key in zip(chars, page_type.origin_keys(c[2] for c in chars), strict=True):
+            out.setdefault(key, []).append((seq, int(ch[0])))
+            if frame_open and seq not in inked and not _blank(int(ch[0])):
+                x0, y0, x1, y1 = ch[3]
+                if (
+                    x0 < x1
+                    and y0 < y1
+                    and not _unbounded(x0, y0, x1, y1)
+                    and x0 < fx1
+                    and fx0 < x1
+                    and y0 < fy1
+                    and fy0 < y1
+                ):
+                    inked.add(seq)
     return out, calls, calls - inked
+
+
+def _unbounded(x0: float, y0: float, x1: float, y1: float) -> bool:
+    """The infinite rectangle (`pymupdf.Rect.is_infinite`)."""
+    return x0 == y0 == pymupdf.FZ_MIN_INF_RECT and x1 == y1 == pymupdf.FZ_MAX_INF_RECT
 
 
 def _calls_of(glyphs: Sequence[tuple[int, int]], text: str) -> tuple[int, ...]:
     """The calls that may have painted a character, from the glyphs the trace holds at its
     origin: those whose character code is the character's, or all of them where none is (the
     text layer reads ActualText and ligatures its own way)."""
+    if len(glyphs) == 1:  # the one glyph there is: its call, whatever its code
+        return (glyphs[0][0],)
     same = [call for call, code in glyphs if len(text) == 1 and code == ord(text)]
     return tuple(sorted(set(same or [call for call, _ in glyphs])))
 
@@ -1502,14 +1550,17 @@ class _Facts:
     starts: set[int]  # the ordinals that start a span of the plain reading
 
 
-def _conserve(page: pymupdf.Page, drawings: Sequence[dict], run: _Run) -> _Facts:
-    """Check what both levels rest on. Raises `_Failed` with the cause."""
+def _conserve(
+    page: pymupdf.Page, drawings: Sequence[dict], run: _Run, raw: list[dict] | None = None
+) -> _Facts:
+    """Check what both levels rest on. Raises `_Failed` with the cause. `raw` is what
+    `_plain_chars` hands back of its extraction."""
     device = run.device
     if device.over:
         raise _Failed(LIMIT)
     _align(run)
     first, _second = _reconcile(device.kinds, device.empty, drawings)
-    plain, starts = _plain_chars(page)
+    plain, starts = _plain_chars(page, raw)
     painted, traced, blank = _painted_by(page)
     total = len(device.kinds)
     if any(not 0 <= c < total or device.kinds[c] != _TEXT for c in traced) or any(
@@ -2004,13 +2055,14 @@ def _spell(layout: list[str], stated: list[str]) -> list[str] | None:
     return out if at == len(layout) else None
 
 
-def _spelled(page: pymupdf.Page, plain: Sequence[tuple[Any, str]]) -> list[str]:
+def _spelled(page: pymupdf.Page, plain: Sequence[tuple[Any, str]], raw: list[dict]) -> list[str]:
     """The text of each character of the plain reading as layout reads it (the codes of TeX and
     symbol fonts as what they draw, `font_codes`), or as the reading's own where layout's has
-    other characters (a font of drawn glyphs)."""
+    other characters (a font of drawn glyphs). `raw` is the extraction `_plain_chars` read, which
+    layout's reading refines in place (it was read into `plain` before)."""
     from readablestem.pipeline.layout import rows  # layout's own reading of the characters
 
-    blocks = [b for b in rows._text_blocks(page) if b.get("type") == 0]
+    blocks = [b for b in rows._refine_blocks(page, raw) if b.get("type") == 0]
     stated = [text for _, text in plain]
     return _spell(
         [c["c"] for block in blocks for line in block["lines"] for span in line["spans"]
@@ -2039,17 +2091,19 @@ def _outermost_headings(nodes: _Nodes, tree: _Tree) -> tuple[list[int], list[int
 
 
 def _headings_of(
-    page: pymupdf.Page, tree: _Tree, named: _Nodes
+    page: pymupdf.Page, tree: _Tree, named: _Nodes, run: _Run | None
 ) -> tuple[tuple[tuple[int, str], ...], int]:
     """The page's headings and how many were left out (`tags`). `named` is the elements the page's
-    sequences name, read without the painting: the page is run, and its characters attributed
-    (`_attribute`), only where one of them is a heading. Never raises: a page that cannot be run
-    for it leaves out every heading it names."""
+    sequences name and `run` the run of the page they were read from (None where it could not be
+    made): the page's characters are attributed (`_attribute`) only where one of them is a
+    heading. Never raises: a page that cannot be run for it leaves out every heading it names."""
     tops = _outermost_headings(named, tree)[1]
     if not tops:
         return (), 0
+    if run is None:
+        return (), len(tops)
     try:
-        return _read_headings(page, tree)
+        return _read_headings(page, tree, run)
     except _Failed as failure:
         log.warning("stated: a page's headings were not read: %s", failure.why)
     except Exception as exc:
@@ -2057,17 +2111,18 @@ def _headings_of(
     return (), len(tops)
 
 
-def _read_headings(page: pymupdf.Page, tree: _Tree) -> tuple[tuple[tuple[int, str], ...], int]:
+def _read_headings(
+    page: pymupdf.Page, tree: _Tree, run: _Run
+) -> tuple[tuple[tuple[int, str], ...], int]:
+    raw: list[dict] = []  # the page's one extraction of its characters, kept for `_spelled`
     drawings: list[dict] = page.get_cdrawings()
     tree.charge(len(drawings) * DRAWING_COST)
-    run = _scan(page, tree)
-    run.owners = _resolve(run.marks, run.nodes, tree)
     tree.spend(len(run.nodes.elements))
     head_of, tops, levels = _outermost_headings(run.nodes, tree)
     if not tops:
         return (), 0
     try:
-        facts = _conserve(page, drawings, run)
+        facts = _conserve(page, drawings, run, raw)
     except _Failed as failure:  # no character can be given to an owner
         log.warning("stated: a page's headings were not read: %s", failure.why)
         return (), len(tops)
@@ -2089,7 +2144,7 @@ def _read_headings(page: pymupdf.Page, tree: _Tree) -> tuple[tuple[tuple[int, st
             own.setdefault(head_of[owner], []).append(ordinal)
     tree.spend(len(run.nodes.links))  # the chains and the reading order
     chains = run.nodes.chains()
-    spelled = _spelled(page, facts.plain)
+    spelled = _spelled(page, facts.plain, raw)
     out: list[tuple[int, str]] = []
     empty = 0  # a heading whose own characters spell nothing: stated, and nothing to say
     for top in sorted(

@@ -502,6 +502,11 @@ def origin_key(origin: Sequence[float]) -> tuple[int, int]:
     return round(origin[0] * 2), round(origin[1] * 2)
 
 
+def origin_keys(origins: Iterable[Sequence[float]]) -> list[tuple[int, int]]:
+    """`origin_key` of each origin: one call for a span's characters."""
+    return [(round(x * 2), round(y * 2)) for x, y in origins]
+
+
 def _ink(ch: str) -> bool:
     return ord(ch[:1] or " ") not in SPACES
 
