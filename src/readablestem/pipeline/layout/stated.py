@@ -1181,6 +1181,12 @@ def _scan(page: pymupdf.Page, tree: _Tree) -> _Run:
     """Run the page, once through MuPDF's content-stream processor and once through its device.
     Raises `_Failed(LIMIT)` where either takes more than a page may."""
     marks = _run_marks(page, tree, emit=True)
+    return _Run(_paint(page, tree), marks, _Nodes(tree))
+
+
+def _paint(page: pymupdf.Page, tree: _Tree) -> _Device:
+    """Run the page through MuPDF's device: the painting calls it makes, charged to the
+    document's work. Raises `_Failed(LIMIT)` where that takes more than a page may."""
     device = _Device()
     try:
         # What `fz_run_page` does, in its three parts: only the contents have operators.
@@ -1198,7 +1204,7 @@ def _scan(page: pymupdf.Page, tree: _Tree) -> _Run:
     tree.charge(_device_cost(device))
     if device.over:
         raise _Failed(LIMIT)
-    return _Run(device, marks, _Nodes(tree))
+    return device
 
 
 def _figures_of(
@@ -1287,22 +1293,21 @@ def tags(page: pymupdf.Page) -> Tags:
 
 
 def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
-    run: _Run | None = None
     try:
         tree = _tree_of(page)
         if tree.root is None:
             return Tags()
         tree.begin_page()
         page_type.turn_page(page)
-        if headings:  # the one run of the page: the figures and the headings both read it
-            run = _scan_or_none(page, tree)
-        if run is not None:
-            marks, nodes = run.marks, run.nodes
-            run.owners = _resolve(marks, nodes, tree)
-        else:  # the sequences alone: no painting is read, no heading is
+        # The one content run of the page, for the figures and the headings both. Its painting
+        # calls are recorded only for a caller that wants the headings, and MuPDF's device runs
+        # (`_paint`) only if the page's sequences name a heading.
+        marks = _marks_or_none(page, tree) if headings and _may_name_heading(page, tree) else None
+        recorded = marks is not None
+        if marks is None:  # the sequences alone: no painting is read, no heading is
             marks = _run_marks(page, tree, emit=False)
-            nodes = _Nodes(tree)
-            _resolve(marks, nodes, tree)
+        nodes = _Nodes(tree)
+        owners = _resolve(marks, nodes, tree)
         found = _figures_of(nodes, marks, tree, page)
     except _Failed as failure:  # more work than a page may take
         log.warning("stated: a page's figures were not read: %s", failure.why)
@@ -1312,15 +1317,16 @@ def _read_tags(page: pymupdf.Page, *, headings: bool) -> Tags:
         return _unread_tags(page, headings)
     if not headings:
         return Tags(found)
-    shown, left_out = _headings_of(page, tree, nodes, run)
+    shown, left_out = _headings_of(page, tree, nodes, marks if recorded else None, owners)
     return Tags(found, shown, left_out)
 
 
-def _scan_or_none(page: pymupdf.Page, tree: _Tree) -> _Run | None:
-    """`_scan`, or None where the page cannot be run with its painting (the figures are then read
-    from its sequences alone, and the headings it names are left out and counted)."""
+def _marks_or_none(page: pymupdf.Page, tree: _Tree) -> _Marks | None:
+    """The page's run through the content-stream processor with its painting calls recorded, or
+    None where that cannot be done (the figures are then read from its sequences alone, and the
+    headings it names are left out and counted)."""
     try:
-        return _scan(page, tree)
+        return _run_marks(page, tree, emit=True)
     except _Failed as failure:
         log.warning("stated: a page's headings were not read: %s", failure.why)
     except Exception as exc:
@@ -1342,6 +1348,53 @@ def _unread_tags(page: pymupdf.Page, headings: bool) -> Tags:
     return Tags(left_out=left_out)
 
 
+def _heading_above(tree: _Tree, element: Any) -> Any:
+    """The outermost heading `element` is or is under (following `/P`), or None."""
+    top = None
+    for _ in range(MAX_DEPTH):
+        if not mupdf.pdf_is_dict(element):
+            break
+        if _HEADING.fullmatch(tree.standard_type(element)):
+            top = element
+        element = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_P)
+    return top
+
+
+def _may_name_heading(page: pymupdf.Page, tree: _Tree) -> bool:
+    """False only where the page's marked sequences cannot name a heading, decided without
+    running the page, so that a page with none is not run with its painting recorded. The
+    sequences the page's own content makes are the elements in the `ParentTree`'s array under its
+    key; those a form makes are under the form's key, and a picture's element is its
+    `/StructParent`'s: a page that draws a form or a keyed picture may name a heading, as does one
+    that the walk cannot decide (a `ParentTree` over the work a page may take, an error)."""
+    try:
+        pdf_page = mupdf.pdf_page_from_fz_page(page.this)
+        resources = mupdf.pdf_page_resources(pdf_page)
+        table = mupdf.pdf_dict_gets(resources, "XObject")
+        if mupdf.pdf_is_dict(table):
+            count = int(mupdf.pdf_dict_len(table))
+            tree.spend(min(count, MAX_ELEMENTS))
+            for index in range(min(count, MAX_ELEMENTS)):
+                found = mupdf.pdf_dict_get_val(table, index)
+                if mupdf.pdf_is_dict(found) and (
+                    mupdf.pdf_to_name(mupdf.pdf_dict_gets(found, "Subtype")) != "Image"
+                    or mupdf.pdf_is_int(mupdf.pdf_dict_gets(found, "StructParent"))
+                ):
+                    return True
+        key = _struct_key(pdf_page.obj(), "StructParents")
+        value = tree.parent_values().get(key) if key >= 0 else None
+        if value is None or not mupdf.pdf_is_array(value):
+            return False
+        length = min(int(mupdf.pdf_array_len(value)), MAX_ELEMENTS)
+        tree.spend(length)
+        return any(
+            _heading_above(tree, mupdf.pdf_array_get(value, index)) is not None
+            for index in range(length)
+        )
+    except Exception:
+        return True
+
+
 def _named_headings(page: pymupdf.Page, tree: _Tree) -> int:
     """How many outermost headings the page's own marked sequences name, from the `ParentTree`'s
     array under the page's key, without running the page. It is the count of what a page that
@@ -1360,14 +1413,7 @@ def _named_headings(page: pymupdf.Page, tree: _Tree) -> int:
         numbers: set[int] = set()
         direct: list[Any] = []  # a heading written into its parent has no number
         for index in range(length):
-            element = mupdf.pdf_array_get(value, index)
-            top = None
-            for _ in range(MAX_DEPTH):  # the outermost heading it is or is under
-                if not mupdf.pdf_is_dict(element):
-                    break
-                if _HEADING.fullmatch(tree.standard_type(element)):
-                    top = element
-                element = mupdf.pdf_dict_get(element, mupdf.PDF_ENUM_NAME_P)
+            top = _heading_above(tree, mupdf.pdf_array_get(value, index))
             if top is None:
                 continue
             number = int(mupdf.pdf_to_num(top))
@@ -2091,18 +2137,21 @@ def _outermost_headings(nodes: _Nodes, tree: _Tree) -> tuple[list[int], list[int
 
 
 def _headings_of(
-    page: pymupdf.Page, tree: _Tree, named: _Nodes, run: _Run | None
+    page: pymupdf.Page, tree: _Tree, named: _Nodes, marks: _Marks | None, owners: list[int]
 ) -> tuple[tuple[tuple[int, str], ...], int]:
     """The page's headings and how many were left out (`tags`). `named` is the elements the page's
-    sequences name and `run` the run of the page they were read from (None where it could not be
-    made): the page's characters are attributed (`_attribute`) only where one of them is a
-    heading. Never raises: a page that cannot be run for it leaves out every heading it names."""
+    sequences name, `marks` the run they were read from with its painting calls recorded (None
+    where that could not be done) and `owners` the owner of each sequence. The page's painting
+    and characters are read (`_paint`, `_attribute`) only where one of its elements is a heading,
+    so a page with none costs nothing more. Never raises: a page that cannot be run for it leaves
+    out every heading it names."""
     tops = _outermost_headings(named, tree)[1]
     if not tops:
         return (), 0
-    if run is None:
+    if marks is None:
         return (), len(tops)
     try:
+        run = _Run(_paint(page, tree), marks, named, owners)
         return _read_headings(page, tree, run)
     except _Failed as failure:
         log.warning("stated: a page's headings were not read: %s", failure.why)

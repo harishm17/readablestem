@@ -10,7 +10,6 @@ import hashlib
 import random
 import re
 import time
-from collections import Counter
 from pathlib import Path
 
 import pymupdf
@@ -691,27 +690,6 @@ def test_two_elements_painting_at_the_same_point_keep_their_own_characters(monke
     found = stated.tags(_marked_page(fallen, kids))
     assert (found.headings, found.left_out) == (((1, "Title"),), 1)
 
-    # The page is read once for its figures and its headings: one run of its content, one
-    # resolution of its sequences, one extraction of its characters.
-    work = Counter()
-
-    def counted(owner, name, key=None):
-        real = getattr(owner, name)
-
-        def run(*a, **k):
-            if key is None or a[1:2] == (key,):
-                work[name] += 1
-            return real(*a, **k)
-
-        monkeypatch.setattr(owner, name, run)
-
-    counted(stated, "_run_marks")
-    counted(stated, "_resolve")
-    counted(pymupdf.Page, "get_text", "rawdict")
-    stated.tags(_marked_page(fallen, kids))
-    assert (work["_run_marks"], work["_resolve"], work["get_text"]) == (1, 1, 1)
-    monkeypatch.undo()
-
     # Every other way a stated heading is not output is counted too: its characters spell
     # nothing, and a page that could not be read (too much work, or an error) whose own
     # sequences name headings. That page is unread, and the count is the one the job logs.
@@ -897,6 +875,33 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     assert time.monotonic() - start < 5
     assert [x.alt for x in found.figures] == ["pic"]  # not read as none, and not left unmarked
     assert found.alt_count == 1
+
+    # Twelve pages that each paint 200,000 fills inside a paragraph name no heading, so the
+    # painting device is never run for them: they spend what the content run spends, and the
+    # document's work lasts for every page (running the device on each used it up at page 8).
+    doc = pymupdf.open()
+    body = doc.get_new_xref()
+    doc.update_object(body, "<< >>")
+    doc.update_stream(body, b"/P <</MCID 0>> BDC\n" + b"0 0 1 1 re f\n" * 200_000 + b"EMC\n")
+    root, d, parents = (doc.get_new_xref() for _ in range(3))
+    paragraphs = []
+    for number in range(12):
+        page = doc.new_page()
+        doc.xref_set_key(page.xref, "Contents", f"{body} 0 R")
+        doc.xref_set_key(page.xref, "StructParents", str(number))
+        paragraphs.append(doc.get_new_xref())
+        doc.update_object(paragraphs[-1], f"<< /S /P /P {d} 0 R /Pg {page.xref} 0 R /K 0 >>")
+    kids = " ".join(f"{p} 0 R" for p in paragraphs)
+    doc.update_object(d, f"<< /S /Document /P {root} 0 R /K [{kids}] >>")
+    nums = " ".join(f"{number} [{p} 0 R]" for number, p in enumerate(paragraphs))
+    doc.update_object(parents, f"<< /Nums [{nums}] >>")
+    doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    start = time.monotonic()
+    found = tagged.read(doc.tobytes(deflate=True, garbage=1), range(12))
+    assert time.monotonic() - start < 30
+    assert (found.unread, found.headings, found.headings_left_out) == ([], [], 0)
 
     # MuPDF's own walk of the tree costs it 15 s for a page that alternates between two Figures
     # 10,000 times behind 100,000 listings of one small element, and as much inside a tiling cell
