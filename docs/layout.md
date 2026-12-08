@@ -3914,9 +3914,11 @@ and a figure's labels are held by the element that carries them (a block's `take
 more; a table that goes on to the next page and takes in the part of that page that carries the
 last row holds those characters too, `claimed_later`: `tables.join_split_row` says which characters it
 moved, with the text, whatever it returns). A table takes the glyphs it picked
-(`PageTable.picks`: the characters of each line whose centre and whose own centre are in its box,
-a caption line whole); its cells say those and no others, and what a line holds beyond
-its box goes back to the page's text as a row of its own. A table cell that is one formula (`_cell_maths`) holds
+(`PageTable.picks`: of each line whose centre is in its box, the words, cut at a word gap, that
+hold most of their width in the box, each whole; a caption line whole, and a line that runs past
+both of the box's sides not at all: it is the page's); its cells say those and no others (a
+column rule on the box's own edge cuts no word), and what a line holds beyond its box goes back
+to the page's text as one row per side, each with the box of its own characters. A table cell that is one formula (`_cell_maths`) holds
 its own glyphs as an inline equation of the table does, and the table releases them. The sets are derived from the rows at the one place the elements are
 written (`elements._page_elements`).
 

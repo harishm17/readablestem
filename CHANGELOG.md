@@ -23,8 +23,12 @@
   table and said by nobody), and a paragraph line that only overlaps the box is no longer
   said by the cells as well as by the paragraph; what a table does not take stays in the
   page's text. `join_split_row` decides which glyphs move, are printed again or stay, in one
-  place. A table at the edge of its box can read differently from before: the part of such a
-  line outside the box is the paragraph's.
+  place. A table at the edge of its box can read differently from before. A line that crosses
+  a box is cut at a word gap: a word goes whole to the side that holds most of its width, and
+  what is left of the line on each side is a row of its own there, so no word is said half by
+  the table and half by the page, and the two ends are not read as one line across the table. A
+  line that runs past both sides of a box (a title with the table in its middle) is not the
+  table's at all, and a column rule on the box's own edge cuts no word of a cell.
 - The glyph check found three more places where a glyph was on no record or on the wrong
   element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
   of an equation (the equation holds it), and the operator between the halves of a formula that
