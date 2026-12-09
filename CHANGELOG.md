@@ -826,10 +826,20 @@
 - Review 131: R is the commit the report names whenever git has it, an ancestor of the head or not
   (the reasons are read tree to tree from R, not from the merge-base), so a record made on another
   branch or on a main commit not merged, and brought in by cherry-pick, copy or revert, no longer
-  passes; only a stamp git does not know falls back. Reports are stamped with the state of the
-  source taken before the run (`pipeline_eval`, `tables`, the `eval` replays, page audit, probes
-  and the olmOCR bench), and `eval ... --records` keeps it, so `--from` stamps a report with the
-  state the records were measured on, or as made on a tree with changes when they carry none.
+  passes. Reports are stamped with the state of the source taken before the run
+  (`pipeline_eval`, `tables`, the `eval` replays, `eval order --set`, page audit, probes and the
+  olmOCR bench), and checked again when they are written: a tree that changed during the run is
+  stamped as having changes. `eval ... --records` keeps it, so `--from` stamps a report with the
+  state the records were measured on, or as made on a tree with changes when they carry none; an
+  olmOCR run that reuses pages of an earlier run is stamped as having changes unless the run
+  folder records the same clean state.
+- Review 132: a report whose clean stamp names a commit the clone does not have is not counted:
+  the guard says "push the branch it was made on, or make the report again" and keeps all its
+  reasons, instead of passing it from the commit that brought it in. `fetch-depth: 0` fetches the
+  branches on GitHub, the tags and the pull request ref, so a commit only on an unpushed, deleted
+  or force-pushed branch is not there; main merges with merge commits, so a rebase and force-push
+  of a branch that holds a record is rare. No stamp, a stamp of a tree with changes or a stamp
+  that is no full sha still falls back to the last commit that changed the report.
 - A changed inline prompt makes triggers of the module that holds it and the modules whose text
   it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
   unrelated commit without a trailer no longer blocks the waiver.

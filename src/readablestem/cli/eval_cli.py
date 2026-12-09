@@ -1007,6 +1007,7 @@ def _measured(
                 outputs=outputs,
             )
         )
+    source = run_record.source_at_write(source)
     if args.records is not None:
         args.records.parent.mkdir(parents=True, exist_ok=True)
         kept = {"runs": [[done.as_dict() for done in run] for run in made], "source": list(source)}
@@ -1125,13 +1126,14 @@ def _cmd_burden(args: argparse.Namespace) -> int:
 
 def _scored_set(
     args: argparse.Namespace,
-) -> tuple[list[Any], dict[str, Any], tuple[str, bool] | None] | int:
+) -> tuple[list[Any], dict[str, Any], tuple[str, bool]] | int:
     """`eval order --set`: the documents of a layout gold set scored (or read from
-    `--from`), and the set's registry; an exit code when it cannot be done. The folder must
-    be the registered one, and a held-out set is scored only when the caller says the
-    score is for a release."""
+    `--from`), the set's registry, and the state of the source they were scored on (taken before
+    the run and checked again when it ends; for `--from`, the one the kept file carries); an
+    exit code when it cannot be done. The folder must be the registered one, and a held-out set
+    is scored only when the caller says the score is for a release."""
     from readablestem.cli import layout_gold as sets
-    from readablestem.eval import measure, order_report, split
+    from readablestem.eval import corpus, measure, order_report, run_record, split
     from readablestem.gold import layout_gold
 
     listed = sets.registry_path(args.set, args.registry)
@@ -1171,7 +1173,7 @@ def _scored_set(
         unknown = sorted({done.upload for done in run} - known)
         if unknown:
             return _error(f"{args.records_from}: not documents of {args.set}: {', '.join(unknown)}")
-        return run, registry, None
+        return run, registry, _kept_source(kept)
     if not (root / "gold").is_dir():
         return _error(f"no set at {root} (a folder with files/ and gold/)")
     problems = layout_gold.verify_set(root, registry)
@@ -1180,12 +1182,16 @@ def _scored_set(
     unknown = sorted(set(args.only or ()) - known)
     if unknown:
         return _error(f"not in {args.set}: {', '.join(unknown)}")
-    source = None  # of a release run: the source as it was before the run was listed
+    source = run_record.source_state(corpus.REPO)  # before the run: the stamp names its code
+    after_listing = None
     if sets.held_out(registry):
+        # A release run lists itself in a tracked file first: the source as it was before that
+        # write is the one to stamp, and the tree after it the one that must still hold.
         noted = _note_release_run(listed, args.set)
         if isinstance(noted, str):
             return _error(noted)
         source = noted
+        after_listing = run_record.source_state(corpus.REPO)
 
     def said(done: Any) -> None:
         print(f"{done.upload}: {done.error or f'{done.pages} pages'}", file=sys.stderr, flush=True)
@@ -1196,9 +1202,10 @@ def _scored_set(
     run = order_report.set_run(
         root, only=args.only or (), at_once=args.at_once, said=said, answers=answers
     )
+    source = run_record.source_at_write(source, taken=after_listing)
     if args.records is not None:
         args.records.parent.mkdir(parents=True, exist_ok=True)
-        kept = {"runs": [[done.as_dict() for done in run]]}
+        kept = {"runs": [[done.as_dict() for done in run]], "source": list(source)}
         args.records.write_text(json.dumps(kept), encoding="utf-8")
     return run, registry, source
 
@@ -1478,7 +1485,7 @@ def _cmd_say_once(args: argparse.Namespace) -> int:
 
     run = say_once_report.run(uploads, at_once=args.at_once, said=said)
     metrics = say_once_report.report(run)
-    record = measure.record(run, settings, metrics, source=source)
+    record = measure.record(run, settings, metrics, source=run_record.source_at_write(source))
     _write_record(args.out, record)
     print(say_once_report.render(record))
     if not metrics["uploads"]["measured"]:
@@ -1608,7 +1615,7 @@ def _cmd_page_audit(args: argparse.Namespace) -> int:
             client_label=label,
             with_output_picture=args.rendered,
             gold_pages=args.gold_pages,
-            source=source,
+            source=run_record.source_at_write(source),
         )
         if earlier is not None:
             found["against"] = audit_eval.against(found, earlier)
@@ -1760,7 +1767,7 @@ def _calibrate_probes_in(args: argparse.Namespace, rec: Any) -> int:
         images=images,
     )
     report["judge"] = judge.describe()
-    report["provenance"] = run_record.provenance(source=source)
+    report["provenance"] = run_record.provenance(source=run_record.source_at_write(source))
     _finish_recording(rec, args, report)
     if args.out:
         _write_json(report, args.out)

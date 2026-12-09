@@ -9,8 +9,10 @@ name: Eval guard
 # commit the report names when it is clean and the clone has it, an ancestor of the head or not,
 # otherwise the last commit that changes it; judged by content: the rule, the prompt text or the
 # model setting is the same in that commit as at the head; the order of the commits and a clean
-# merge of main do not matter; fetch-depth 0 brings every branch, so a commit made on another
-# branch is there, and one only a force-pushed branch had is not: that report falls back);
+# merge of main do not matter; fetch-depth 0 fetches the branches on GitHub, the tags and the
+# pull request ref, so a commit made on a pushed branch is there, and one only an unpushed, deleted
+# or force-pushed branch had is not: that report is not counted until the branch is pushed or the
+# report is made again);
 # a merge commit counts for what its own resolution changes (`git log --diff-merges=remerge`,
 # git 2.36 or newer: ubuntu-24.04 has 2.43 or newer). Logic and
 # the report mapping: scripts/eval_guard.py (tests: tests/test_eval_guard.py). Opt-out for a

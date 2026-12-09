@@ -211,8 +211,10 @@ def test_a_stamped_record_counts_from_the_commit_it_names_and_a_deleted_one_not_
 ) -> None:
     """The record says which commit made it (`provenance`): one made at the old rule and brought
     in after the rule (cherry-pick, copy) does not count, also when that commit is on another
-    branch and not an ancestor of the head; a deleted one does not count, and a stamp of a tree
-    with changes falls back to the commit that changed the record."""
+    branch and not an ancestor of the head; a clean stamp of a commit git does not have is not
+    counted either (the log and the failure say to push its branch or make it again); a deleted
+    one does not count, and a stamp of a tree with changes falls back to the commit that changed
+    the record."""
 
     def stamp(sha: str, clean: bool = True) -> str:
         return json.dumps({"provenance": {"commit": sha, "clean": clean}})
@@ -240,6 +242,12 @@ def test_a_stamped_record_counts_from_the_commit_it_names_and_a_deleted_one_not_
     _git(repo, "commit", "-qam", "a stamp of a tree with changes")
     assert guard.main(["--base", "main"]) == 0
     assert "counted from the last commit that changed it" in capsys.readouterr().out
+    (repo / RECORD).write_text(stamp("ab" * 20))  # clean, a commit this clone does not have
+    _git(repo, "commit", "-qam", "a record made on a branch this clone does not have")
+    assert guard.main(["--base", "main"]) == 1
+    said = capsys.readouterr().out
+    assert "is not in this repository: push the branch it was made on" in said
+    assert said.count("push the branch it was made on") == 2  # the log and the failure
 
     _git(repo, "rm", "-q", RECORD)
     _git(repo, "commit", "-qm", "drop the record")

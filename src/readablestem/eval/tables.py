@@ -1574,7 +1574,12 @@ def run_tables_eval(cfg: TablesConfig) -> pe.EvalRun:
         items.append(item)
     real = real_document_metrics(cfg.real_dir) if cfg.real_dir is not None else None
     report = build_report(
-        cfg, items, planned_ids=planned, stopped=stopped, real=real, source=source
+        cfg,
+        items,
+        planned_ids=planned,
+        stopped=stopped,
+        real=real,
+        source=run_record.source_at_write(source),
     )
     return pe.EvalRun(report=report, items=items)
 

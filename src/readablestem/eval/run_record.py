@@ -120,6 +120,25 @@ def source_state(repo: Path | None = None) -> tuple[str, bool]:
     return sha, bool(status)
 
 
+def source_at_write(
+    start: tuple[str, bool],
+    *,
+    taken: tuple[str, bool] | None = None,
+    repo: Path | None = None,
+) -> tuple[str, bool]:
+    """The state to stamp a report with when it is written: `start` (`source_state` before the
+    run) if the source still is what it was, else the start commit marked as having changes. The
+    run reads code and prompt text from disk while it goes (imports inside functions, cached
+    prompts), so a tree that changed meanwhile (a switched branch, an edit) made the numbers with
+    code that no commit names. `taken`: the state the tree was in once the run's own tracked
+    writes were done, when that is not `start` (a held-out run lists itself in a tracked file
+    before it reads a document)."""
+    now = source_state(repo)
+    if now == (taken or start):
+        return start
+    return start[0], True
+
+
 def provenance(
     repo: Path | None = None, *, source: tuple[str, bool] | None = None
 ) -> dict[str, Any]:

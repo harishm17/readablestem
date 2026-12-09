@@ -1281,9 +1281,9 @@ the commit the report says made it: `provenance.commit` of a report or record (t
 is an ancestor of the head: a commit of the pull request, one on main before the branch, one on
 another branch, or a main commit the branch has not merged; the change from it to the head is what
 counts. A report with no stamp (`latest-figures.json`), a stamp of a tree with changes, or a stamp
-of a commit the clone does not have falls back to the last commit of the pull request that
-changes it, which is the commit that brought it in; the guard prints which way it judged each
-report. A report that is missing at the head (deleted) keeps all its reasons. The guard works out
+that is no full sha falls back to the last commit of the pull request that changes it, which is the
+commit that brought it in; a report that names a clean commit the clone does not have is not
+counted at all. The guard prints which way it judged each report. A report that is missing at the head (deleted) keeps all its reasons. The guard works out
 the reasons for the reports again from R to the head, tree to tree (`git diff R head`, R itself
 the base, not the merge-base; the same code that finds them for the pull request), and the report
 counts as updated when none of its reasons is among them: the acceptance rule, the inline prompt text, the prompt `.md` and the
@@ -1295,16 +1295,23 @@ The commit that changes the rule and the report together counts; so does a later
 a later commit that only moves a comment or edits another rule of the same module, or a clean
 merge of main. The order of the commits is not read. What the stamp cannot settle: a record with
 no stamp that is brought in by cherry-pick, copy or revert counts from the commit that brought it
-in (re-make it); so does one whose stamp names a commit the clone does not have. The workflow
-fetches every branch (`fetch-depth: 0`), so a commit made on another branch is there; the old
-commit of a branch that was rebased and force-pushed is not, and its record falls back as above.
+in (re-make it). A record whose clean stamp names a commit the clone does not have is not counted,
+and the guard says "the commit it names, <sha12>, is not in this repository: push the branch it
+was made on, or make the report again". The workflow's `fetch-depth: 0` fetches the branches on
+GitHub, the tags and the pull request's ref; a commit only on a branch that was never pushed, or
+was deleted or force-pushed since (a rebase and force-push of a branch that holds a record), is not
+there. Main merges with merge commits, so that is rare, and it blocks instead of passing.
 A stamp is what the record says about itself, so the guard trusts the writers in
 `src/readablestem/eval/`, not a hand-edited file. Those writers take the state of the source
 before the run starts (`run_record.source_state`) and stamp the report with it, so a commit made
-while a long run was going does not become the report's commit. `eval ... --records` keeps that
-state in the kept-records file, and `--from` stamps its report with it; records kept before that
-have none and are stamped as made on a tree with changes (the guard then counts the report from
-the commit that brought it in). `latest-figures.json` was written before reports were stamped; its
+while a long run was going does not become the report's commit; and they check it again when they
+write (`run_record.source_at_write`): a tree that changed during the run (a switched branch, an
+edit) is stamped as having changes. `eval ... --records` (and `eval order --set --records`) keeps
+the state in the kept-records file, and `--from` stamps its report with it; records kept before
+that have none and are stamped as made on a tree with changes (the guard then counts the report
+from the commit that brought it in). `eval parsing-bench --run-dir` that uses pages an earlier run
+made is stamped as having changes unless the run folder (`source.json`) records the same clean
+state. `latest-figures.json` was written before reports were stamped; its
 writer (`eval pipeline --task figures`) stamps now, but the committed file has no stamp until it
 is re-made.
 

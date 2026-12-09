@@ -2597,7 +2597,13 @@ def run_pipeline_eval(cfg: EvalConfig) -> EvalRun:
     cfg.media.close()
     items, stopped = RUNNERS[cfg.task](cfg, units, inputs)
     return EvalRun(
-        report=build_report(cfg, items, planned_ids=planned, stopped=stopped, source=source),
+        report=build_report(
+            cfg,
+            items,
+            planned_ids=planned,
+            stopped=stopped,
+            source=run_record.source_at_write(source),
+        ),
         items=items,
     )
 
