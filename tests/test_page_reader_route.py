@@ -11,7 +11,7 @@ import pytest
 from image_page_support import block, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import Kind, ModelCall
+from readablestem.core.types import DocumentResult, Kind, ModelCall
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import page_reader_build, page_reader_pass, run
@@ -114,10 +114,19 @@ def convert(answer: str) -> Any:
 
 
 def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_page_way():
-    result, fake = convert(CLEAN)
+    told = CLEAN.replace(
+        '{"left_out": [], "unreadable": []}',
+        '{"left_out": [], "unreadable": [], "reviewer_notes": ["question 2 has a slip"]}',
+    )
+    result, fake = convert(told)
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader" and record.outcome == "converted"
     assert [r.step for r in fake.requests].count("page_reader") == 1
+    # What the reader told the reviewer is kept with the result, and survives its storage.
+    assert result.reader_notes == {0: ["question 2 has a slip"]}
+    assert DocumentResult.model_validate_json(result.model_dump_json()).reader_notes == {
+        0: ["question 2 has a slip"]
+    }
 
     result, fake = convert("this is not an answer")
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
