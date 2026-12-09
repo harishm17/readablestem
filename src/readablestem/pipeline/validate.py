@@ -828,8 +828,11 @@ def _unescape_text_specials(root: ET.Element) -> None:
             elem.text = _TEXT_ESCAPE.sub(r"\1", elem.text)
 
 
-def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
+def safe_latex_to_mathml(latex: str, display: str = "block", *, keep_upright: bool = False) -> str:
     """LaTeX -> MathML via latex2mathml, with the array/aligned workaround.
+    `keep_upright`: a chemical formula keeps its letters' upright style (`mathvariant="normal"`
+    from `\\mathrm`) beside its `intent`; the page's own MathML never does (a screen reader would
+    say "normal H", `chem_mathml.shape_chemistry`), so only the page checks ask for it.
 
     Returns MathML with a `<math>` root in the MathML namespace and `display` set,
     re-serialised from an allowlisted tree (see `serialize_mathml`), so the output is
@@ -885,7 +888,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)
-    shape_chemistry(root)
+    shape_chemistry(root, keep_upright=keep_upright)
     normal_form(root)
     mark_typed_empty_cells(root)
     try:

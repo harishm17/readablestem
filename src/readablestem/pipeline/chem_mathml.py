@@ -546,8 +546,11 @@ def _deeper_than(root: ET.Element, limit: int) -> bool:
     return False
 
 
-def shape_chemistry(root: ET.Element) -> bool:
+def shape_chemistry(root: ET.Element, *, keep_upright: bool = False) -> bool:
     """Reshape `root` (a converted `math` tree) in place; True when it holds chemistry.
+    `keep_upright`: the upright style of an element symbol stays written (`mathvariant="normal"`)
+    when `intent` says why it is upright, for the page checks that compare a letter's style with
+    the page's (`page_math_checks`); the page's own MathML never carries it (see below).
 
     Chemistry gets the shape above. When everything in the expression is chemistry, the `math`
     element also gets `intent`: `:chemical-equation` with an arrow in it, else
@@ -572,7 +575,7 @@ def shape_chemistry(root: ET.Element) -> bool:
             "intent", EQUATION_INTENT if any(_is_arrow(k) for k in top.iter()) else FORMULA_INTENT
         )
     for node in root.iter():
-        if node.attrib.pop(_MARK, None) is not None and whole:
+        if node.attrib.pop(_MARK, None) is not None and whole and not keep_upright:
             # `intent` already says these are symbols, so the explicit upright style goes:
             # Speech Rule Engine reads `mathvariant="normal"` aloud ("normal H").
             node.attrib.pop("mathvariant", None)

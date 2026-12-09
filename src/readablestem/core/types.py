@@ -1742,6 +1742,58 @@ class PageRoute(BaseModel):
     figures: int = 0
 
 
+# The flags the report-only page checks raise (`pipeline.page_align`, `pipeline.page_math_checks`):
+# a closed list, so a stored row is checked on load.
+PageCheckKind = Literal[
+    "omitted",
+    "unsupported",
+    "src-contradicted",
+    "script-mismatch",
+    "fraction-mismatch",
+    "style-mismatch",
+    "overline-mismatch",
+]
+
+
+class PageCheckFlag(BaseModel):
+    """One thing a page check found. Content-free: where it is, never what the words are.
+
+    - `line`: the layout line it points at ("L3", numbered as `page_math.PageRow` numbers rows:
+      one per text line, rotated and empty lines not counted), when it points at one;
+    - `span`: the maths span ("m2") it points at, when it is a maths flag;
+    - `element`: the answer block it belongs to ("b4", the block's place in the answer's order)
+      and `host`, the tag of that block ("p", "li", "td"); None for a line no block accounts for."""
+
+    kind: PageCheckKind
+    line: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    span: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    element: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    host: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class PageChecks(BaseModel):
+    """What the report-only checks found on one page the page reader read (S1e). They raise no
+    decision and change nothing a student sees; S3 measures them against the bar in the plan
+    (precision at least 0.5, at most 0.2 false flags a page) before any of them does.
+
+    - `lines`: layout lines on the page; `lines_accounted`: those a block of the answer accounts
+      for, or a declared record or furniture covers;
+    - `firm_tokens`: maths tokens tied to one glyph with certainty (the only ones the structure
+      checks use); `cannot_tell`: maths tokens left unjudged (no glyph, or more than one that
+      fits);
+    - `no_text_layer`: the page has no usable text layer, so nothing was checked;
+    - `failed`: the checks raised an error on this page (nothing else is recorded)."""
+
+    page: int = Field(ge=0)  # 0-based
+    lines: int = 0
+    lines_accounted: int = 0
+    firm_tokens: int = 0
+    cannot_tell: int = 0
+    no_text_layer: bool = Field(default=False, exclude_if=lambda v: not v)
+    failed: bool = Field(default=False, exclude_if=lambda v: not v)
+    flags: list[PageCheckFlag] = Field(default_factory=list, exclude_if=lambda v: not v)
+
+
 class SecondReaderSummary(BaseModel):
     """What the second reader of handwritten equations did in one job (`pipeline.image_page_
     reconcile`). Counts and seconds only, so the parent process can log it for an operator."""
@@ -1921,6 +1973,9 @@ class DocumentResult(BaseModel):
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # What the report-only checks found on each page the page reader read (`PageChecks`); left
+    # out of the JSON when none, which is every result with the page reader off.
+    page_checks: list[PageChecks] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX

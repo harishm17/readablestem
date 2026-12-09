@@ -149,11 +149,13 @@ from readablestem.pipeline.layout.page import (
     _loose_strokes,
 )
 from readablestem.pipeline.layout.rows import (
+    CheckPage,
     FormField,
     Glyph,
     Highlight,
     Strike,
     _page_rows,
+    check_page,
     line_glyphs,
     page_glyphs,
     page_paint,
@@ -230,7 +232,9 @@ __all__ = [
     "_trim_run",
     "_union",
     "_wraps_here",
+    "CheckPage",
     "analyze",
+    "check_page",
     "crop",
     "crop_line",
     "glyph_style",
