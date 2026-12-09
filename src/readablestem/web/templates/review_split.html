@@ -807,11 +807,13 @@
     {% if page.reader_notes or page.slips %}
     <section class="chips reader-notes page-reader-notes" aria-labelledby="page-reader-notes-title">
       <h3 id="page-reader-notes-title" class="part-label">The reader's notes for page {{ page.number }}</h3>
-      <p class="hint">The reader marked {{ "this" if page.reader_notes|length + page.slips|length == 1 else "these" }} while reading the picture of this page. {{ "It is" if page.reader_notes|length + page.slips|length == 1 else "They are" }} not in the student's page: look at the picture, and add the words yourself if students need them.</p>
+      <p class="hint">The reader wrote these while reading the picture of this page. Students do not see them. Check each one against the picture, and if students need what a note says, add it to the page.</p>
       {% if page.reader_notes %}
+      <p class="part-label">About the page</p>
       <ul class="reader-notes-page">{% for note in page.reader_notes %}<li>{{ note }}</li>{% endfor %}</ul>
       {% endif %}
       {% if page.slips %}
+      <p class="part-label">Possible slips by the writer, kept as written</p>
       <ul class="reader-notes-blocks">{% for s in page.slips %}
         <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
       </ul>
