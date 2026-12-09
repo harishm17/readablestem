@@ -151,6 +151,20 @@ class StagingClient:
         self._pool.add(Pending(key_of(parts), request, schema, self._builder, keep))
         return None, placeholder
 
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request is not collected: a batch carries schema requests only. The
+        answer is an `api_error` (the same placeholder, kept by nobody), so the page reader
+        gives the page to the image-page path, whose requests are collected."""
+        return None, ModelCall(
+            step=request.step,
+            model=request.model,
+            prompt_version=request.prompt_version,
+            is_fallback=is_fallback,
+            outcome="api_error",
+        )
+
 
 @dataclass
 class BatchResult:

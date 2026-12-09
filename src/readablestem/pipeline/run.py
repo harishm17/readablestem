@@ -103,7 +103,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cache, partial
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -563,6 +563,21 @@ class _RecordingClient:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        return self._recorded(
+            request, is_fallback, lambda: self._inner.run(request, schema, is_fallback=is_fallback)
+        )
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request (`VisionRequest.free_text`): recorded like any other."""
+        return self._recorded(
+            request, is_fallback, lambda: self._inner.run_text(request, is_fallback=is_fallback)
+        )
+
+    def _recorded(
+        self, request: VisionRequest, is_fallback: bool, send: Callable[[], tuple[Any, ModelCall]]
+    ) -> tuple[Any, ModelCall]:
         with _span(
             self._tracer,
             "model_call",
@@ -571,7 +586,7 @@ class _RecordingClient:
             prompt_version=request.prompt_version,
             is_fallback=is_fallback,
         ) as span:
-            parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+            parsed, call = send()
             self.calls.append(call)
             if self._observer is not None and not call.shared:  # a shared answer was not sent
                 self._observer(call)
@@ -600,7 +615,7 @@ class _Asked:
 
     def __init__(self) -> None:
         self.done = threading.Event()
-        self.answer: tuple[BaseModel, ModelCall] | None = None
+        self.answer: tuple[BaseModel | str, ModelCall] | None = None
 
 
 class _SharedAnswers:
@@ -627,6 +642,31 @@ class _SharedAnswers:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        return self._shared(
+            request,
+            schema,
+            is_fallback,
+            lambda: self._inner.run(request, schema, is_fallback=is_fallback),
+        )
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request is shared like any other (its key says it is free text)."""
+        return self._shared(
+            request,
+            None,
+            is_fallback,
+            lambda: self._inner.run_text(request, is_fallback=is_fallback),
+        )
+
+    def _shared(
+        self,
+        request: VisionRequest,
+        schema: type[BaseModel] | None,
+        is_fallback: bool,
+        send: Callable[[], tuple[Any, ModelCall]],
+    ) -> tuple[Any, ModelCall]:
         key = f"{question.question_key(self._settings, request, schema)}:{is_fallback}"
         with self._lock:
             entry = self._asked.get(key)
@@ -640,12 +680,12 @@ class _SharedAnswers:
                 handed = _shared(call)
                 with self._lock:
                     self._handed[key].append(handed)
-                return cast(T, parsed.model_copy(deep=True)), handed
-            return self._inner.run(request, schema, is_fallback=is_fallback)
+                return _copy_of(parsed), handed
+            return send()
         try:
-            parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+            parsed, call = send()
             if parsed is not None and call.outcome == "ok":
-                entry.answer = (parsed.model_copy(deep=True), call)
+                entry.answer = (_copy_of(parsed), call)
                 with self._lock:
                     self._handed[key] = [call]
             return parsed, call
@@ -672,6 +712,11 @@ class _SharedAnswers:
 
     def __getattr__(self, name: str) -> Any:  # anything else a step may read
         return getattr(self._inner, name)
+
+
+def _copy_of[V: (BaseModel, str)](answer: V) -> V:
+    """An answer given to a second caller: a model is copied, a free-text answer is a str."""
+    return answer if isinstance(answer, str) else answer.model_copy(deep=True)
 
 
 # What a request cost and whether it was sent: the fields a shared call has none of.
@@ -785,6 +830,26 @@ class _PageAnswers:
                 {"payload": parsed.model_dump(mode="json"), "call": call.model_dump(mode="json")},
             )
         return parsed, call
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text answer is kept as `{"text": ...}`: a finished one ("ok") and one that ran
+        into its output limit ("cut_off", which sends the page to its two halves; asking it again
+        would pay for the same cut). Nothing else is."""
+        key = question.question_key(self._settings, request, None)
+        kept = self._cache.answer(key)
+        if kept is not None:
+            try:
+                text, call = kept["payload"]["text"], ModelCall.model_validate(kept["call"])
+                if isinstance(text, str):
+                    return text, call
+            except (KeyError, TypeError, ValueError):
+                pass  # not readable by this release: ask
+        text, call = self._inner.run_text(request, is_fallback=is_fallback)
+        if text is not None and call.outcome in ("ok", "cut_off") and not call.is_fallback:
+            self._cache.keep(key, {"payload": {"text": text}, "call": call.model_dump(mode="json")})
+        return text, call
 
     def __getattr__(self, name: str) -> Any:  # anything else a pass may read
         return getattr(self._inner, name)
