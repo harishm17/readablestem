@@ -828,18 +828,20 @@
   branch or on a main commit not merged, and brought in by cherry-pick, copy or revert, no longer
   passes. Reports are stamped with the state of the source taken before the run
   (`pipeline_eval`, `tables`, the `eval` replays, `eval order --set`, page audit, probes and the
-  olmOCR bench), and checked again when they are written: a tree that changed during the run is
-  stamped as having changes. `eval ... --records` keeps it, so `--from` stamps a report with the
+  olmOCR bench), and checked again when they are written: a tree that differs then (another
+  commit, or changes it did not have at the start) is stamped as having changes; a branch switched
+  and switched back, or an edit undone, during the run is not seen. `eval ... --records` keeps it, so `--from` stamps a report with the
   state the records were measured on, or as made on a tree with changes when they carry none; an
   olmOCR run that reuses pages of an earlier run is stamped as having changes unless the run
   folder records the same clean state.
-- Review 132: a report whose clean stamp names a commit the clone does not have is not counted:
-  the guard says "push the branch it was made on, or make the report again" and keeps all its
-  reasons, instead of passing it from the commit that brought it in. `fetch-depth: 0` fetches the
-  branches on GitHub, the tags and the pull request ref, so a commit only on an unpushed, deleted
-  or force-pushed branch is not there; main merges with merge commits, so a rebase and force-push
-  of a branch that holds a record is rare. No stamp, a stamp of a tree with changes or a stamp
-  that is no full sha still falls back to the last commit that changed the report.
+- Reviews 132 and 133: a report whose clean stamp names a commit the clone does not have is
+  counted from the commit that brought it in, and the log says why ("amended, squashed, rebased,
+  or made on a branch that was never pushed"). `fetch-depth: 0` fetches the branches on GitHub,
+  the tags and the pull request ref, so such a commit is often an honest one rewritten before the
+  push; blocking it would make a report be made again for nothing. A record made at the old rule
+  on an unpushed branch and brought in by cherry-pick or copy also passes this way; the guard
+  cannot tell the two apart. An olmOCR run started in an empty run folder records its starting
+  state there, so resuming it at the same clean commit keeps a clean stamp.
 - A changed inline prompt makes triggers of the module that holds it and the modules whose text
   it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
   unrelated commit without a trailer no longer blocks the waiver.

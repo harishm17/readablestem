@@ -243,11 +243,9 @@ def test_a_stamped_record_counts_from_the_commit_it_names_and_a_deleted_one_not_
     assert guard.main(["--base", "main"]) == 0
     assert "counted from the last commit that changed it" in capsys.readouterr().out
     (repo / RECORD).write_text(stamp("ab" * 20))  # clean, a commit this clone does not have
-    _git(repo, "commit", "-qam", "a record made on a branch this clone does not have")
-    assert guard.main(["--base", "main"]) == 1
-    said = capsys.readouterr().out
-    assert "is not in this repository: push the branch it was made on" in said
-    assert said.count("push the branch it was made on") == 2  # the log and the failure
+    _git(repo, "commit", "-qam", "a record whose commit was amended away")
+    assert guard.main(["--base", "main"]) == 0  # counted from the commit that brought it in
+    assert "is not in this repository: amended, squashed, rebased" in capsys.readouterr().out
 
     _git(repo, "rm", "-q", RECORD)
     _git(repo, "commit", "-qm", "drop the record")

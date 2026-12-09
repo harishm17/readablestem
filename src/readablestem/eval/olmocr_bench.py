@@ -890,6 +890,11 @@ def run(
     categories = [c for c in CATEGORIES if not c.skipped and (not only or c.name in only)]
     if not categories:
         raise ValueError("no category to run")
+    if not any((run_dir / "pages").rglob("*.json")):
+        # A fresh folder says what state its pages come from before any is made, so a run
+        # stopped partway and resumed at the same clean commit keeps a clean stamp.
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / SOURCE_FILE).write_text(json.dumps([source[0], source[1]]), encoding="utf-8")
     converted = convert_all(
         folder, run_dir, categories, at_once=at_once, limit=limit, said=said, answers=answers
     )
