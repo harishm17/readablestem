@@ -41,7 +41,7 @@ from functools import lru_cache
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, PageCheckKind
 from readablestem.pipeline import validate
 from readablestem.pipeline.drawn_marks import _FOLD
 from readablestem.pipeline.equation_step import read_latex
@@ -478,6 +478,10 @@ class _Reader:
 
     def text(self, data: str) -> None:
         for prose, tex, display in _pieces(data):
+            for w in prose.split():
+                norm = symbol_seq(w)
+                if norm:
+                    self.items.append(Word(w, norm))
             if tex is not None:
                 if display:
                     self.flush("p")
@@ -485,10 +489,6 @@ class _Reader:
                 self.maths += 1
                 if display:
                     self.flush("p")
-            for w in prose.split():
-                norm = symbol_seq(w)
-                if norm:
-                    self.items.append(Word(w, norm))
 
     def node(self, node: Node | str, host: str, in_list: bool) -> None:
         if isinstance(node, str):
@@ -597,7 +597,7 @@ class Flag:
     """One thing the alignment found. `detail` holds words and characters of the page and of
     the answer: it stays in memory for a measurement script and is never recorded."""
 
-    kind: str  # "omitted" | "unsupported" | "src-contradicted" | a maths kind (`page_checks`)
+    kind: PageCheckKind
     part: str  # "words" | "maths" | "scripts" | "fractions" | "style" | "overline" | "src"
     block: Block | None = None
     span: Span | None = None
@@ -674,12 +674,13 @@ class Alignment:
                 for i in range(len(W2) - n + 1):
                     self.acount[tuple(W2[i : i + n])] += 1
         self.no_text_layer = len(self.U) < 20
+        self.accounted = 0
         self.run()
 
     # ---------------------------------------------------------------- the pieces of the run
     def flag(
         self,
-        kind: str,
+        kind: PageCheckKind,
         part: str,
         b: Block | None,
         span: Span | None = None,
