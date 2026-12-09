@@ -14,7 +14,7 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import DocumentResult, Kind, ModelCall
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import page_reader_build, page_reader_pass, run
+from readablestem.pipeline import figure_details, page_reader_build, page_reader_pass, run
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 
 LINK = '<p><a href="https://example.test/x">kept words</a></p>'
@@ -54,6 +54,43 @@ def test_an_answer_becomes_one_page_of_elements_and_decisions_with_the_vocabular
 
     with pytest.raises(AnswerRefused):  # an element outside the vocabulary fails the page
         parse_answer(PAGE_HTML.replace("<h1>Motion</h1>", "<script>x</script>"))
+
+
+def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():
+    answer = parse_answer(
+        "<page_html>"
+        '<figure data-role="plot" data-enough="no" data-needs="read the slope off the line">'
+        '<p class="summary">A straight line rising.</p>'
+        '<div class="long">It starts at \\(0\\) and rises.<ul><li>first \\(x^2\\)</li>'
+        "<li>second</li></ul></div>"
+        '<ul class="facts"><li data-kind="label" data-basis="printed">axis t</li>'
+        '<li data-kind="value" data-basis="estimated">about 3 at the end</li></ul>'
+        "</figure></page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    fix = next(f for f in built.fixes.values() if f.figure is not None)
+    figure = fix.figure
+    assert figure is not None
+    assert (figure.role, figure.figure_type, figure.enough) == ("plot", "chart", False)
+    assert figure.needs == "read the slope off the line"
+    assert [(f.kind, f.basis) for f in figure.facts] == [
+        ("label", "printed"),
+        ("value", "estimated"),
+    ]
+    assert figure.long_description is not None
+    assert figure.long_description.splitlines()[1:] == ["\u2022 first \\(x^2\\)", "\u2022 second"]
+    assert "\\(0\\)" in figure.long_description  # maths stays maths, not its speech
+    assert built.record.reader.get("unconverted", 0) == 0 and fix.review == "required"
+    # Only the printed fact reaches the student; the estimated one waits for a reviewer.
+    shown = figure_details.facts_shown(figure)
+    assert [f.text for f in shown] == ["axis t"]
 
 
 def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():

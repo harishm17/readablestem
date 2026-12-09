@@ -13,6 +13,7 @@ import pytest
 
 from readablestem.core.types import (
     Element,
+    Fact,
     FigureFix,
     Fix,
     Kind,
@@ -123,6 +124,25 @@ def test_values_read_from_the_image_are_captioned_as_approximate():
 def test_model_text_in_the_description_is_escaped():
     html = render(figure_fix(long_description="A <b>bold</b> claim & more text here, enough."))
     assert "<p>A &lt;b&gt;bold&lt;/b&gt; claim &amp; more text here, enough.</p>" in html
+
+
+def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_wait():
+    # Long (no cut), with a list, maths as MathML and facts; a fact whose value was only read
+    # from the picture is not written until a reviewer adds it.
+    long = "Read left to right, with \\(x = 2\\).\n" + "\n".join(
+        f"\u2022 Step {n} of the walk." for n in range(1, 16)
+    )
+    facts = [
+        Fact(text="axis t", basis="printed"),
+        Fact(text="about 3 at the end", basis="estimated"),
+    ]
+    html = render(figure_fix(long_description=long, facts=facts))
+    block = details(html)
+    assert block.count("<li>") == 15 + 1 and "<math" in block and "\\(" not in block
+    assert '<ul class="figure-facts"><li>axis t</li></ul>' in block and "about 3" not in block
+    assert all(c.passed for c in static_checks(html))
+    added = [f.model_copy(update={"basis": "reviewed"}) for f in facts]
+    assert "about 3 at the end" in details(render(figure_fix(long_description=long, facts=added)))
 
 
 # ---------------------------------------------------------------------- MF23 images
