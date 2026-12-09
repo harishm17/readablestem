@@ -85,6 +85,13 @@ def _page(
         out.stopped = exc
         out.reason = "budget"
         return out
+    except (ConfigError, UnknownModelError):
+        raise
+    except Exception as exc:  # one page never sinks the pass: it goes the image-page way, and
+        # every call it made before the error stays on its outcome (they were paid for)
+        log.warning("page reader failed on a page: %s", type(exc).__name__)
+        out.built, out.reason = None, "error"
+        return out
 
 
 def _read(
@@ -119,23 +126,29 @@ def _read(
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
-    looks: list[page_reader_figures.Look] = []
-    for piece in pieces:  # each figure read once more from a close-up of its box
-        looks += page_reader_figures.refine(
-            client, pdf_bytes, number, piece, model=model, exam=exam
+    try:
+        for piece in pieces:  # each figure read once more from a close-up of its box
+            page_reader_figures.refine(client, pdf_bytes, number, piece, model=model, exam=exam)
+        out.built = page_reader_build.build_page(
+            number,
+            pieces,
+            box=box,
+            png=out.png,
+            model=model,
+            route="page_reader_halves" if out.halves else "page_reader",
         )
-    out.built = page_reader_build.build_page(
-        number,
-        pieces,
-        box=box,
-        png=out.png,
-        model=model,
-        route="page_reader_halves" if out.halves else "page_reader",
-    )
+    except BaseException:  # the close-up calls made so far are kept, whatever stops the page
+        out.calls += _close_up_calls(pieces)
+        raise
     if out.built is None:  # nothing to carry the close-up calls: they were made and are kept
         out.reason = "empty"
-        out.calls += [call for look in looks for call in look.calls]
+        out.calls += _close_up_calls(pieces)
     return out
+
+
+def _close_up_calls(pieces: Sequence[page_reader_build.Piece]) -> list[ModelCall]:
+    """Every close-up call the pieces' figures made (each `Look` once)."""
+    return [call for piece in pieces for look in piece.looks.values() for call in look.calls]
 
 
 def _halves(
@@ -187,7 +200,7 @@ def read_pages(
             )
         except (ConfigError, UnknownModelError):
             raise
-        except Exception as exc:  # one page never sinks the pass: it goes the image-page way
+        except Exception as exc:  # (what `_page` could not hold: the outcome itself failed)
             log.warning("page reader failed on a page: %s", type(exc).__name__)
             return ReaderOutcome(number, reason="error", model="")
 

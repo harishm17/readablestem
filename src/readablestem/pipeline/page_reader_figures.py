@@ -26,6 +26,7 @@ Nothing here holds or logs the text of a page: outcomes are codes, sizes are num
 from __future__ import annotations
 
 import io
+import logging
 import math
 import re
 from dataclasses import dataclass, field
@@ -33,9 +34,11 @@ from typing import TYPE_CHECKING, Any, Final, get_args
 
 from PIL import Image
 
+from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import CropOutcome, ModelCall
 from readablestem.models.base import TextClient, VisionRequest
+from readablestem.models.pricing import UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded, calls_made
 from readablestem.pipeline import page_reader
@@ -46,6 +49,8 @@ from readablestem.pipeline.page_reader_answer import (
     page_html_of,
     parse_answer,
 )
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from readablestem.pipeline.page_reader_build import Piece
@@ -229,10 +234,23 @@ def replacement(text: str | None, original: Node) -> Node | None:
         for c in node.children
     ):
         return None
+    return _with_status(node, original)
+
+
+def _with_status(node: Node, original: Node) -> Node:
+    """What the reader's figure says about itself that the close-up's does not replace. The
+    reader's `data-src` (where the figure is on the page) always; its `data-role`, `data-needs`
+    and `data-medium` when the close-up gives none; `data-enough` is "no" when either reading
+    says so (one reading that a description cannot do the figure's job is not undone by
+    another that did not look for it). The figure's notes and doubts are kept by the build
+    (`page_reader_build._Walker.figure`), which reads the reader's figure again for them."""
     if "data-src" in original.attrs:
         node.attrs["data-src"] = original.attrs["data-src"]
-    if "data-role" not in node.attrs and "data-role" in original.attrs:
-        node.attrs["data-role"] = original.attrs["data-role"]
+    for name in ("data-role", "data-needs", "data-medium"):
+        if not node.attrs.get(name) and original.attrs.get(name):
+            node.attrs[name] = original.attrs[name]
+    if "no" in {node.attrs.get("data-enough"), original.attrs.get("data-enough")}:
+        node.attrs["data-enough"] = "no"
     return node
 
 
@@ -244,13 +262,16 @@ def _send(
     box: tuple[float, float, float, float],
     close: CloseUp,
     draft: str,
+    calls: list[ModelCall],
     *,
     model: str,
     exam: bool,
-) -> tuple[str | None, list[ModelCall], CloseUp]:
-    """One call, and one more at the size the provider named if it refused the picture's."""
+) -> tuple[str | None, CloseUp]:
+    """One call, and one more at the size the provider named if it refused the picture's.
+    Each call goes onto `calls` as it returns, so whatever happens after it (an error, the
+    spend limit) the caller still holds what was paid for."""
     text, call = client.run_text(figure_request(close, draft, model=model, exam=exam))
-    calls = [call]
+    calls.append(call)
     if call.outcome == "oversized_image":
         named = call.picture_limit
         fit = (named[0], named[1]) if named and len(named) == 2 else close.size
@@ -263,10 +284,10 @@ def _send(
                     figure_request(smaller, draft, model=model, exam=exam)
                 )
             except BudgetExceeded as exc:
-                raise FallbackBudgetExceeded(exc, calls) from exc
+                raise FallbackBudgetExceeded(exc, list(calls)) from exc
             calls.append(again.model_copy(update={"picture_retries": 1}))
             close = smaller
-    return text, calls, close
+    return text, close
 
 
 def _outcome(text: str | None, call: ModelCall, original: Node) -> tuple[CropOutcome, Node | None]:
@@ -332,6 +353,8 @@ def _read_one(
 ) -> Look:
     if node.attrs.get("data-role") == "decoration":
         return Look("decoration")
+    if stopped:  # (before the picture is drawn: nothing is sent)
+        return Look("budget")
     box = _box_of(node, piece.request.offset_y)
     if box is None:
         return Look("no_box")
@@ -339,13 +362,17 @@ def _read_one(
     close = close_up(pdf_bytes, number, whole, box)
     if close is None:
         return Look("no_box")
-    if stopped:
-        return Look("budget")
+    calls: list[ModelCall] = []
     try:
-        text, calls, close = _send(
-            client, pdf_bytes, number, whole, box, close, draft, model=model, exam=exam
+        text, close = _send(
+            client, pdf_bytes, number, whole, box, close, draft, calls, model=model, exam=exam
         )
     except BudgetExceeded as exc:
         return Look("budget", calls_made(exc))
+    except (ConfigError, UnknownModelError):
+        raise
+    except Exception as exc:  # the reader's figure stands, and what was paid for is kept
+        log.warning("figure close-up failed: %s", type(exc).__name__)
+        return Look("failed", calls)
     outcome, fresh = _outcome(text, calls[-1], node)
     return Look(outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1])

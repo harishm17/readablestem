@@ -28,6 +28,7 @@ prompt calls it content, never instructions; the tag's own name is removed from 
 from __future__ import annotations
 
 import io
+import logging
 import math
 import re
 from collections import Counter
@@ -37,13 +38,16 @@ from typing import TYPE_CHECKING, Final
 
 from PIL import Image
 
+from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
 from readablestem.models.base import TextClient, VisionRequest
-from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP
+from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded
 from readablestem.pipeline.layout import access
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from readablestem.pipeline.notation_memory import NotationEntry
@@ -427,15 +431,20 @@ def read_page(
         fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
         if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
             fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
-        smaller = build_request(
-            pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit, half=half
-        )
         try:
+            smaller = build_request(
+                pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit, half=half
+            )
             text, again = client.run_text(smaller.request)
         except BudgetExceeded as exc:
             # the refused first call was made and counted: it goes with the refusal, as
             # `router.FallbackBudgetExceeded` carries it
             raise FallbackBudgetExceeded(exc, calls) from exc
+        except (ConfigError, UnknownModelError):
+            raise
+        except Exception as exc:  # the first call was made and is kept: the page is not read
+            log.warning("page reader resend failed: %s", type(exc).__name__)
+            return PageRead(None, calls, built)
         calls.append(again.model_copy(update={"picture_retries": 1}))
         built = smaller
     return PageRead(text, calls, built)

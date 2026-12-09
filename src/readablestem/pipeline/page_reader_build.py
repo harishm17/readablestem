@@ -1272,17 +1272,9 @@ class _Walker:
             content = self._figure_content(node, held)
         look = self.piece.looks.get(id(node))
         first = look.first if look is not None else None
-        attrs = dict(node.attrs)
-        if (
-            first is not None
-        ):  # what the close-up gives wins; what it gives none of stays the reader's
+        attrs = node.attrs
+        if first is not None:  # (its status is already in the figure: `page_reader_figures`)
             self._first_marks(first, held, doubts)
-            attrs = {
-                **{k: v for k, v in first.attrs.items() if v},
-                **{k: v for k, v in attrs.items() if v},
-            }
-            if "no" in {first.attrs.get("data-enough"), node.attrs.get("data-enough")}:
-                attrs["data-enough"] = "no"
         caption = content.caption
         figure = self._figure_fields(attrs, content)
         alt = figure.alt

@@ -217,10 +217,17 @@ def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined()
 
 
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
+    # alpha's reader says a description is not enough, and doubts a word, and notes a slip
+    more = (
+        ' data-enough="no"' if name == "alpha" else "",
+        ' <mark class="unsure">maybe</mark><span class="tn">a slip</span>'
+        if name == "alpha"
+        else "",
+    )
     return (
-        f'<figure data-role="{role}" data-src="{box}" data-needs="find the angle">'
+        f'<figure data-role="{role}" data-src="{box}" data-needs="find the angle"{more[0]}>'
         f'<p class="summary">{name} as first read.</p>'
-        f'<div class="long">The reader saw {name}.</div></figure>'
+        f'<div class="long">The reader saw {name}.{more[1]}</div></figure>'
     )
 
 
@@ -277,6 +284,13 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     assert shipped.figure.first_reading is not None  # kept beside it, for whoever compares them
     assert shipped.figure.first_reading.alt == "alpha as first read."
     assert [f.kind for f in shipped.figure.facts] == ["relation"]
+    # What the reader's figure said about itself is not lost to the close-up: its need, its
+    # "not enough" (the close-up said "yes"), its note and its doubt.
+    assert shipped.figure.needs == "find the angle" and shipped.figure.enough is False
+    held = next(e for e in result.elements if e.id == shipped.element_id)
+    assert [n.text for n in held.notes] == ["a slip"] and [d.reading for d in held.doubts] == [
+        "maybe"
+    ]
     stands = figures["beta as first read."]
     assert stands.figure is not None and stands.figure.crop is not None
     assert stands.figure.crop.outcome == "unparsed" and stands.figure.first_reading is None
@@ -352,3 +366,24 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
     table = next(f.table for f in built.fixes.values() if f.table is not None)
     first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
     assert {r.kind for r in first.runs} == {"deleted", "blank"}
+
+
+def test_a_page_that_fails_after_calls_were_made_keeps_those_calls_and_goes_the_image_page_way(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("the build failed")
+
+    monkeypatch.setattr(page_reader_build, "build_page", broken)
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    client = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: CLEAN})
+    outcomes = page_reader_pass.read_pages(
+        client,
+        settings(feature_page_reader=True),
+        scan_pdf(),
+        [0],
+        {},
+        box_default=(0, 0, 612, 792),
+    )
+    assert outcomes[0].reason == "error" and outcomes[0].built is None
+    assert [c.step for c in outcomes[0].calls] == ["page_reader"]  # paid for, so on the record
