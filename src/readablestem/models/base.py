@@ -85,6 +85,13 @@ class VisionClient(Protocol):
         """
         ...
 
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """The free-text counterpart (`TextClient`): every client carries it, so a wrapper
+        passes it on; one that cannot answer in free text returns outcome "skipped"."""
+        ...
+
 
 class TextClient(Protocol):
     """A client that can also answer a request in free text (`VisionRequest.free_text`)."""

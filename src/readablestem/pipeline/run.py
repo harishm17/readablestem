@@ -163,6 +163,8 @@ from readablestem.pipeline import (
     page_math,
     page_math_reconcile,
     page_order,
+    page_reader_build,
+    page_reader_pass,
     page_type,
     page_witness,
     say_once,
@@ -714,7 +716,7 @@ class _SharedAnswers:
         return getattr(self._inner, name)
 
 
-def _copy_of[V: (BaseModel, str)](answer: V) -> V:
+def _copy_of(answer: Any) -> Any:
     """An answer given to a second caller: a model is copied, a free-text answer is a str."""
     return answer if isinstance(answer, str) else answer.model_copy(deep=True)
 
@@ -2435,6 +2437,7 @@ def _image_pages_pass(
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
     scanned: frozenset[int] = frozenset(),
+    exam: bool = False,
 ) -> tuple[dict[int, image_page.Built], ImagePagesSummary | None]:
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007).
 
@@ -2449,17 +2452,43 @@ def _image_pages_pass(
     # is not a request, so it gets no span and the observer does not hear of it.)
     sending = _RecordingClient(client, tracer, observer)
     recording: Any = sending if step_cache is None else _PageAnswers(sending, step_cache, settings)
-    renders = {
-        number: partial(
-            layout.render_page,
-            pdf_bytes,
-            number,
-            dpi=settings.image_pages_dpi,
-            max_side_px=image_page.MAX_SIDE_PX,
-        )
-        for number in pages
-    }
     with _span(tracer, "image_pages", pages=len(pages)) as span:
+        # With the page reader on, it reads the pages first; a page whose answer could not be
+        # used is read the image-page way below, with the reader's calls kept on its record.
+        reader_outcomes: dict[int, page_reader_pass.ReaderOutcome] = {}
+        if settings.feature_page_reader:
+            reader_outcomes = page_reader_pass.read_pages(
+                recording,
+                settings,
+                pdf_bytes,
+                pages,
+                boxes,
+                box_default=LETTER_BOX,
+                exam=exam,
+                concurrency=concurrency,
+                on_page=(
+                    None
+                    if stage_progress is None
+                    else lambda done, total: _send(stage_progress, "pages", done, total)
+                ),
+            )
+        by_image_page = [
+            n
+            for n in pages
+            if n not in reader_outcomes
+            or (reader_outcomes[n].built is None and reader_outcomes[n].stopped is None)
+        ]
+        renders = {
+            number: partial(
+                layout.render_page,
+                pdf_bytes,
+                number,
+                dpi=settings.image_pages_dpi,
+                max_side_px=image_page.MAX_SIDE_PX,
+            )
+            for number in by_image_page
+        }
+        already = len(pages) - len(by_image_page)
         result = image_page.run(
             recording,
             settings,
@@ -2469,10 +2498,23 @@ def _image_pages_pass(
             # now, and the bar must not step back to this pass's first page
             on_page=(
                 None
-                if stage_progress is None
-                else lambda done, total: _send(stage_progress, "pages", done, total)
+                if stage_progress is None or not renders
+                else lambda done, total: _send(stage_progress, "pages", already + done, len(pages))
             ),
         )
+        for number, outcome in reader_outcomes.items():
+            if number in result.reads:  # the page goes the image-page way: the reader's calls stay
+                result.reads[number].calls = [*outcome.calls, *result.reads[number].calls]
+            elif outcome.stopped is not None or outcome.built is not None:
+                result.reads[number] = image_page.PageRead(
+                    number,
+                    None,
+                    outcome.calls,
+                    "budget_exceeded" if outcome.stopped is not None else "ok",
+                    outcome.png,
+                    model=outcome.model,
+                )
+                result.stopped = result.stopped or outcome.stopped
         for number, read in result.reads.items():
             read.vector = vector.get(number)  # (empty when both vector settings are off)
         if (
@@ -2484,8 +2526,11 @@ def _image_pages_pass(
         if settings.image_pages_second_reading and result.stopped is None:
             image_page.second_readings(recording, settings, result, concurrency=concurrency)
         built: dict[int, image_page.Built] = {}
+        for number, outcome in sorted(reader_outcomes.items()):
+            if outcome.built is not None:
+                built[number] = outcome.built
         for number, read in sorted(result.reads.items()):
-            if read.output is None:
+            if number in built or read.output is None:
                 continue
             try:
                 page_built = image_page.build(
@@ -2512,6 +2557,10 @@ def _image_pages_pass(
                         page_built.layer_missing = image_page.layer_missing(layer, read.output)
                     except Exception as exc:  # a check of the read never costs the page
                         log.warning("image page layer check failed: %s", type(exc).__name__)
+                if number in reader_outcomes:  # the reader's answer was not used: marked
+                    page_built.record = page_built.record.model_copy(
+                        update={"route": "page_reader_fallback"}
+                    )
                 built[number] = page_built
         summary = image_page.summarise(result.reads, built, settings, result.stopped)
         for number, read in result.reads.items():
@@ -2708,6 +2757,7 @@ def _convert(
                     measured=measured,
                     stage_progress=stage_progress,
                     scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
+                    exam=options.exam_mode,
                 )
                 watch.stage("layout")
                 for number in image_built:
@@ -2817,6 +2867,8 @@ def _convert(
         finally:
             cached.release()  # also when analysis, a step or `progress` failed
 
+        if image_built:  # doubts the page reader marked on a heading or a display equation
+            page_reader_build.add_doubt_checks(elements, run.fixes)
         if settings.image_pages_vector_checks and vector_pages and image_built:
             image_page_vector.add_checks(elements, run.fixes, vector_pages)
         reading_cost = 0.0

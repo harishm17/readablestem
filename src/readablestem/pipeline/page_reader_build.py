@@ -1,0 +1,1153 @@
+"""The page reader's answer as one page of elements and fixes (`image_page.Built`).
+
+`page_reader_answer` gives the answer as nodes; this module lands them where an image page's
+blocks land today, through the same builder (`image_page._Builder`) and the same checks, so
+everything after it (the equation step reading each display equation's crop, the heading
+step, the review) is unchanged:
+
+- headings, paragraphs and list items become elements with the image-page tier
+  (`image_page._prose_fix`); a list item's printed marker (`data-label`) is its `list_marker`,
+  any other block's `data-label` is put back at the start of its text; `pre` is a preformatted
+  paragraph; `aside` a paragraph with the role "aside"; a theorem, definition or proof block
+  is its own paragraphs (its label is in their text);
+- maths is converted by the existing path (`equation_step`): `\\( \\)` is an inline equation
+  element in the text, `\\[ \\]` on its own is a display equation element (read again from its
+  crop like every image-page equation), `\\cancel` and `\\boxed` stay in the LaTeX;
+- a table is a grid through `table_step.grid_from_output` and its structure checks
+  (`image_page._add_table`); a cell that is all maths or mixes words and maths keeps the maths
+  as maths (a mixed cell is one LaTeX line with `\\text{}` around its words);
+- a figure is today's `FigureFix`: the summary is the alt text, the long description and the
+  facts are its long description (a formula in them is read as its speech text), `table.data`
+  is its data table; `data-enough="no"` is a decision (`description_not_enough`);
+- text marks: `del` and `\\cancel` are the struck run, `strong`, `em`, `code`, `mark`, `br`,
+  `blank` and `checkbox` are runs of their kinds; `data-medium` is pushed down to the elements
+  of the block it is on (`Element.medium`); `data-src` is kept on the element as a hint, and
+  places it (a box in the page picture, or the boxes of the text-layer lines it names);
+- doubts: `\\unsure{best}{other}` in maths becomes the symbol's alternatives
+  (`reading_alternatives`, widened to the whole number or symbol) when it can be placed; a
+  `mark.unsure` in text is an "unsure" run with the other reading. A doubt with no other
+  reading (the reader said the writing is unclear), one that cannot be placed and one over
+  the cap is a required decision on its element (`reader_doubt`), never dropped; and a doubt
+  on an element whose fix is made later (a heading, a display equation) is carried as
+  `DOUBT_REASON` for `add_doubt_checks` to turn into that decision;
+- transcriber's notes (`span.tn`, `p.tn`) are kept on the page's `ReaderPage.notes` for the step
+  that writes them (not written, not dropped) and counted; `left_out` and the rest of the
+  report likewise; each `unreadable` entry is a figure element with the same required decision
+  as a region of ink nothing accounts for.
+
+All counts are numbers (`Built.record.reader`); no text of the page is in them.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from readablestem.core import triage
+from readablestem.core.types import (
+    BBox,
+    Check,
+    Element,
+    FigureFix,
+    Fix,
+    ImagePageRecord,
+    Kind,
+    ReadingAlternatives,
+    Run,
+    Status,
+    inline_marker,
+)
+from readablestem.pipeline import (
+    equation_step,
+    image_page,
+    layout,
+    reading_alternatives,
+    table_step,
+)
+from readablestem.pipeline.image_page import Block, Built, _Builder
+from readablestem.pipeline.page_reader import LayerLine, ReaderPage
+from readablestem.pipeline.page_reader_answer import Answer, Node, Report
+from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
+
+DOUBT_REASON = "page_reader_doubt"
+DOUBT_CHECK = "page_reader.doubt"
+DOUBT_CODE = "reader_doubt"
+NOT_ENOUGH_CHECK = "page_reader.not_enough"
+NOT_ENOUGH_CODE = "description_not_enough"
+MAX_TEXT_DOUBTS = 6  # doubts on one block's words that stay runs; the rest are a decision
+MAX_SOURCE_HINT = 120
+
+_HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+_INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
+_MATH = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
+_ROLE_TO_TYPE = {
+    "data-graph": "chart",
+    "plot": "chart",
+    "diagram": "diagram",
+    "photo": "photo",
+    "table-image": "table_image",
+    "text-image": "other",
+    "decoration": "other",
+}
+_STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "highlight"}
+
+
+# --------------------------------------------------------------------------- the pieces
+
+
+@dataclass
+class Piece:
+    """One answer and the request it answered (a page read whole is one piece; a page read in
+    two halves is two, top first)."""
+
+    answer: Answer
+    request: ReaderPage
+
+
+@dataclass
+class PageReport:
+    """What the reader said about the page besides its content, in memory (the texts are the
+    model's own words about the page; the record carries only their counts)."""
+
+    page_label: str | None = None
+    left_out: list[dict[str, str]] = field(default_factory=list)
+    unreadable: list[dict[str, str]] = field(default_factory=list)
+    too_dense: list[dict[str, str]] = field(default_factory=list)
+    logical_pages: list[dict[str, str]] = field(default_factory=list)
+    continues_from_previous: bool = False
+    continues_to_next: bool = False
+    reviewer_notes: list[str] = field(default_factory=list)
+    # Transcriber's notes in the order they stand on the page: (kind "slip" or "look", text).
+    notes: list[tuple[str, str]] = field(default_factory=list)
+
+
+def merged_report(pieces: Sequence[Piece]) -> PageReport:
+    """The reports of a page's pieces as one (a page's top half says whether it continues from
+    the previous page, its bottom half whether it continues to the next)."""
+    out = PageReport()
+    for index, piece in enumerate(pieces):
+        report: Report = piece.answer.report
+        out.page_label = out.page_label or report.page_label
+        out.left_out += report.left_out
+        out.unreadable += report.unreadable
+        out.too_dense += report.too_dense
+        out.logical_pages += report.logical_pages
+        out.reviewer_notes += report.reviewer_notes
+        if index == 0:
+            out.continues_from_previous = report.continues_from_previous
+        if index == len(pieces) - 1:
+            out.continues_to_next = report.continues_to_next
+    return out
+
+
+# ------------------------------------------------------------------------------ placing
+
+_BOX = re.compile(
+    r"box:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)"
+)
+_LINE = re.compile(r"L(\d+)(?:\s*-\s*L?(\d+))?")
+
+
+def _units_of_box(
+    box: tuple[float, float, float, float], piece: Piece
+) -> tuple[int, int, int, int] | None:
+    """A box in the picture the model saw, as thousandths of the whole page's picture."""
+    width, height = piece.request.whole_size
+    if width <= 0 or height <= 0:
+        return None
+    x0, y0, x1, y1 = box
+    y0, y1 = y0 + piece.request.offset_y, y1 + piece.request.offset_y
+    units = (
+        round(x0 / width * 1000),
+        round(y0 / height * 1000),
+        round(x1 / width * 1000),
+        round(y1 / height * 1000),
+    )
+    return units
+
+
+def _units_of_lines(
+    numbers: list[int], layer: Sequence[LayerLine], frame: BBox
+) -> tuple[int, int, int, int] | None:
+    by_number = {line.number: line for line in layer}
+    lines = [by_number[n] for n in numbers if n in by_number]
+    fx0, fy0, fx1, fy1 = frame
+    if not lines or fx1 <= fx0 or fy1 <= fy0:
+        return None
+    x0 = min(line.bbox[0] for line in lines)
+    y0 = min(line.bbox[1] for line in lines)
+    x1 = max(line.bbox[2] for line in lines)
+    y1 = max(line.bbox[3] for line in lines)
+    return (
+        round((x0 - fx0) / (fx1 - fx0) * 1000),
+        round((y0 - fy0) / (fy1 - fy0) * 1000),
+        round((x1 - fx0) / (fx1 - fx0) * 1000),
+        round((y1 - fy0) / (fy1 - fy0) * 1000),
+    )
+
+
+def place(src: str | None, piece: Piece, frame: BBox) -> tuple[int, int, int, int] | None:
+    """Where a block says it came from (`data-src`), as a box in thousandths of the page, or
+    None when it names nothing that can be found (the block then has the page's box)."""
+    if not src:
+        return None
+    box = _BOX.search(src)
+    if box is not None:
+        x0, y0, x1, y1 = (float(v) for v in box.groups())
+        return _units_of_box((x0, y0, x1, y1), piece)
+    numbers: list[int] = []
+    for part in src.split(","):
+        found = _LINE.fullmatch(part.strip())
+        if found is None:
+            continue
+        first = int(found.group(1))
+        last = int(found.group(2)) if found.group(2) else first
+        if 0 < first <= last <= first + 500:
+            numbers.extend(range(first, last + 1))
+    return _units_of_lines(numbers, piece.request.layer, frame) if numbers else None
+
+
+# ------------------------------------------------------------------------------- maths
+
+
+@dataclass
+class _Doubt:
+    symbol: str
+    alt: str
+    start: int  # where `symbol` starts in the clean LaTeX
+
+
+def _group(text: str, at: int) -> tuple[str, int] | None:
+    """The balanced `{...}` group that opens at `text[at]`: its inside and the index after it."""
+    if at >= len(text) or text[at] != "{":
+        return None
+    depth = 0
+    for index in range(at, len(text)):
+        char = text[index]
+        if char == "\\":
+            continue
+        if char == "{" and (index == 0 or text[index - 1] != "\\"):
+            depth += 1
+        elif char == "}" and text[index - 1] != "\\":
+            depth -= 1
+            if depth == 0:
+                return text[at + 1 : index], index + 1
+    return None
+
+
+def strip_unsure(latex: str) -> tuple[str, list[_Doubt]]:
+    r"""`latex` without its `\unsure{best}{other}` marks (the best reading stays) and the doubts
+    they were, with where each best reading starts in the clean string."""
+    out: list[str] = []
+    doubts: list[_Doubt] = []
+    at = 0
+    length = 0
+    while True:
+        found = latex.find("\\unsure", at)
+        if found < 0:
+            out.append(latex[at:])
+            break
+        out.append(latex[at:found])
+        length += found - at
+        first = _group(latex, found + len("\\unsure"))
+        second = _group(latex, first[1]) if first else None
+        if first is None or second is None:
+            out.append("\\unsure")  # not a mark: left as written (the converter refuses it)
+            length += len("\\unsure")
+            at = found + len("\\unsure")
+            continue
+        best, inner = strip_unsure(first[0])
+        for doubt in inner:
+            doubts.append(_Doubt(doubt.symbol, doubt.alt, doubt.start + length))
+        other, _ = strip_unsure(second[0])
+        doubts.append(_Doubt(best, other.strip(), length))
+        out.append(best)
+        length += len(best)
+        at = second[1]
+    return "".join(out), doubts
+
+
+def _widened(clean: str, doubt: _Doubt) -> _Doubt:
+    """A doubt about one digit of a number is about the whole number, one about a letter is
+    about the letter with its subscript or prime: the other reading is then the whole other
+    number or symbol."""
+    start, end = doubt.start, doubt.start + len(doubt.symbol)
+    if not doubt.alt or not doubt.symbol:
+        return doubt
+    if re.fullmatch(r"[0-9.]+", doubt.symbol):
+        left, right = start, end
+        while left > 0 and clean[left - 1] in "0123456789.":
+            left -= 1
+        while right < len(clean) and clean[right] in "0123456789.":
+            right += 1
+        if (left, right) != (start, end):
+            return _Doubt(clean[left:right], clean[left:start] + doubt.alt + clean[end:right], left)
+        return doubt
+    if re.fullmatch(r"[A-Za-z]|\\[A-Za-z]+", doubt.symbol):
+        tail = re.match(r"(?:_\{[^{}]*\}|_[A-Za-z0-9]|'+)+", clean[end:])
+        if tail:
+            return _Doubt(doubt.symbol + tail.group(), doubt.alt + tail.group(), start)
+    return doubt
+
+
+def _occurrence(clean: str, doubt: _Doubt) -> int:
+    found = 1
+    while (span := reading_alternatives.find_symbol(clean, doubt.symbol, found)) is not None:
+        if span[0] == doubt.start:
+            return found
+        found += 1
+    return 0
+
+
+def _alternatives(
+    stored: str, clean: str, doubts: list[_Doubt], display: Literal["inline", "block"]
+) -> tuple[ReadingAlternatives | None, int]:
+    """The alternatives of a reading made from `clean` and stored as `stored`, and how many
+    of the doubts they hold."""
+    named = [
+        reading_alternatives.Doubt(w.symbol, _occurrence(clean, w), [w.alt])
+        for w in (_widened(clean, d) for d in doubts if d.alt and d.symbol)
+    ]
+    named = [d for d in named if d.occurrence]
+    result = reading_alternatives.resolve_doubts(stored, named, display)
+    return result, (len(result.symbols) if result else 0)
+
+
+def _carrier(units: tuple[int, int, int, int] | None = None, **fields: object) -> Block:
+    """A `Block` used only to hand a box, a label and a grid to the image-page builder's own
+    functions (its schema is the model's output schema of the image-page path; nothing here
+    changes it)."""
+    x0, y0, x1, y1 = units or (0, 0, 0, 0)
+    base: dict[str, object] = {
+        "kind": "paragraph",
+        "x0": x0,
+        "y0": y0,
+        "x1": x1,
+        "y1": y1,
+        "confidence": "high",
+        "level": 0,
+        "marker": "",
+        "runs": [],
+        "latex": "",
+        "label": "",
+        "description": "",
+        "caption": "",
+        "rows": [],
+    }
+    base.update(fields)
+    return Block.model_validate(base)
+
+
+# ------------------------------------------------------------------------------ the text
+
+
+@dataclass
+class _Text:
+    """The words of a block: its text (inline equations as markers), the runs on it, the
+    inline equation elements and what became of its doubts."""
+
+    text: str = ""
+    runs: list[Run] = field(default_factory=list)
+    equations: list[Element] = field(default_factory=list)
+    invalid: int = 0
+    doubts: int = 0  # asked about in words or maths
+    landed: int = 0
+    decided: int = 0  # doubts that must be a decision on this block
+    medium: str | None = None
+    notes: list[tuple[str, str]] = field(default_factory=list)
+    unconverted: int = 0
+    raw: bool = False  # code: whitespace is kept as printed
+
+    def add(self, piece: str) -> None:
+        if not piece:
+            return
+        if not self.raw and piece[0].isspace() and (not self.text or self.text[-1].isspace()):
+            piece = piece.lstrip()
+        self.text += piece
+
+    def run(self, kind: str, start: int, alt: str = "") -> None:
+        end = len(self.text)
+        if end > start:
+            self.runs.append(Run(kind=kind, start=start, end=end, alt=alt))  # ty: ignore[invalid-argument-type]
+
+
+class _Walker:
+    def __init__(self, builder: _Builder, pieces: Sequence[Piece], counts: Counter[str]) -> None:
+        self.builder = builder
+        self.pieces = list(pieces)
+        self.counts = counts
+        self.notes: list[tuple[str, str]] = []
+        self.piece = self.pieces[0]
+
+    # -- inline -----------------------------------------------------------------------
+
+    def inline(self, children: Sequence[Node | str], parent_id: str, box: BBox, out: _Text) -> None:
+        for child in children:
+            if isinstance(child, str):
+                self._words(child, parent_id, box, out)
+            else:
+                self._inline_node(child, parent_id, box, out)
+
+    def _words(self, text: str, parent_id: str, box: BBox, out: _Text) -> None:
+        at = 0
+        for found in _MATH.finditer(text):
+            self._plain(text[at : found.start()], out)
+            self._math(
+                found.group(1) if found.group(1) is not None else found.group(2),
+                parent_id,
+                box,
+                out,
+            )
+            at = found.end()
+        self._plain(text[at:], out)
+
+    def _plain(self, text: str, out: _Text) -> None:
+        out.add(image_page.scrub(text) if out.raw else re.sub(r"\s+", " ", image_page.scrub(text)))
+
+    def _math(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
+        clean, doubts = strip_unsure(latex)
+        element = image_page._inline_equation(clean, parent_id, box, self.builder, _carrier())
+        out.doubts += len(doubts)
+        if element is None:
+            out.invalid += 1
+            out.unconverted += 1
+            out.decided += len(doubts)
+            literal = image_page._clean_literal(clean)
+            out.add(f"[{literal}]" if literal else "")
+            return
+        fix = self.builder.fixes[element.id]
+        assert fix.equation is not None
+        alternatives, placed = (
+            _alternatives(fix.equation.latex, clean, doubts, "inline") if doubts else (None, 0)
+        )
+        if alternatives is not None:
+            element = element.model_copy(update={"alternatives": alternatives})
+        out.landed += placed
+        if len(doubts) > placed:
+            fix.checks = [*fix.checks, _doubt_check()]
+            fix.status = Status.NEEDS_REVIEW
+            triage.ask_if_checked(fix)
+            out.decided += len(doubts) - placed
+        out.equations.append(element)
+        out.add(inline_marker(element.id))
+
+    def _inline_node(self, node: Node, parent_id: str, box: BBox, out: _Text) -> None:
+        tag = node.tag
+        if tag == "br":
+            start = len(out.text)
+            out.add(" ")
+            out.run("break", start)
+            return
+        if tag == "span" and "tn" in node.classes:
+            self._note(node)
+            return
+        if tag == "span" and "blank" in node.classes:
+            self._mark_gap(out, "blank", "____")
+            return
+        if tag == "span" and "checkbox" in node.classes:
+            self._mark_gap(out, "checkbox", "☐")
+            return
+        if node.attrs.get("data-medium") and out.medium is None:
+            out.medium = node.attrs["data-medium"]
+        start = len(out.text)
+        if tag == "mark" and "unsure" in node.classes:
+            self.inline(node.children, parent_id, box, out)
+            out.doubts += 1
+            alt = image_page._clean_literal(node.attrs.get("data-alt", ""))
+            out.run("unsure", start, alt)
+            if len(out.text) > start:
+                out.landed += 1
+            else:
+                out.decided += 1
+            return
+        self.inline(node.children, parent_id, box, out)
+        if tag == "del":
+            out.run("deleted", start)
+        elif tag in _STYLE_RUNS:
+            out.run(_STYLE_RUNS[tag], start)
+
+    def _mark_gap(self, out: _Text, kind: str, glyph: str) -> None:
+        if out.text and not out.text[-1].isspace():
+            out.add(" ")
+        start = len(out.text)
+        out.text += glyph
+        out.run(kind, start)
+
+    def _note(self, node: Node) -> None:
+        text = image_page._clean_literal("".join(self.plain(c) for c in node.children))
+        if text:
+            kind = "look" if node.attrs.get("data-kind") == "look" else "slip"
+            self.notes.append((kind, text))
+            self.counts["notes"] += 1
+
+    def plain(self, node: Node | str) -> str:
+        """The words under a node with maths as its speech (for text that has no place for a
+        formula: a note, a figure's description)."""
+        if isinstance(node, str):
+            return self._spoken(node)
+        if node.tag == "span" and "tn" in node.classes:
+            return ""
+        if node.tag == "br":
+            return " "
+        return "".join(self.plain(c) for c in node.children)
+
+    def _spoken(self, text: str) -> str:
+        pieces: list[str] = []
+        at = 0
+        for found in _MATH.finditer(text):
+            pieces.append(text[at : found.start()])
+            latex = found.group(1) if found.group(1) is not None else found.group(2)
+            clean, doubts = strip_unsure(latex)
+            cleaned = equation_step.read_latex(clean)
+            mathml, _ = equation_step._convert(cleaned, "inline")
+            speech = equation_step._speech(mathml)[0] if mathml is not None else ""
+            self.counts["description_maths"] += 1
+            self.counts["description_doubts"] += len(doubts)
+            pieces.append(f" {speech or image_page._clean_literal(clean)} ")
+            at = found.end()
+        pieces.append(text[at:])
+        return "".join(pieces)
+
+    # -- blocks -----------------------------------------------------------------------
+
+    def blocks(self, children: Sequence[Node | str], ctx: _Ctx) -> None:
+        pending: list[Node | str] = []
+        for child in children:
+            if isinstance(child, str) or child.tag in _INLINE:
+                pending.append(child)
+                continue
+            self._loose(pending, ctx)
+            pending = []
+            self.block(child, ctx)
+        self._loose(pending, ctx)
+
+    def _loose(self, pending: list[Node | str], ctx: _Ctx) -> None:
+        """Words that stand between blocks: a paragraph of their own."""
+        has_words = any(c.strip() if isinstance(c, str) else c.tag != "br" for c in pending)
+        if has_words:
+            self.text_block(Node("p", children=list(pending)), Kind.PARAGRAPH, ctx)
+
+    def block(self, node: Node, ctx: _Ctx) -> None:
+        medium = node.attrs.get("data-medium") or ctx.medium
+        inner = _Ctx(medium, ctx.level, ctx.role)
+        tag = node.tag
+        if tag in _HEADINGS:
+            self.text_block(node, Kind.HEADING, inner, level=int(tag[1]))
+        elif tag == "p":
+            if "tn" in node.classes:
+                self._note(node)
+            else:
+                self.paragraph(node, inner)
+        elif tag in {"ul", "ol"}:
+            self.list_block(node, inner, ordered=tag == "ol")
+        elif tag == "li":
+            self.list_item(node, inner, ordered=False, index=1)
+        elif tag == "table":
+            self.table(node, inner)
+        elif tag == "pre":
+            self.pre(node, inner)
+        elif tag == "aside":
+            self.blocks(node.children, _Ctx(medium, ctx.level, "aside"))
+        elif tag == "figure":
+            self.figure(node, inner)
+        elif tag == "dl":
+            self.definitions(node, inner)
+        elif tag in {"div", "details", "thead", "tbody", "tr", "td", "th", "dd", "dt", "summary"}:
+            children = self._labelled(node)
+            self.blocks(children, inner)
+        # (`caption` and `figcaption` outside what holds them, and every other tag, say nothing
+        # a block can hold)
+
+    def _labelled(self, node: Node) -> list[Node | str]:
+        """The children of a block whose printed label (`data-label`) is put back at the start
+        of its first text."""
+        label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        if not label:
+            return list(node.children)
+        children = list(node.children)
+        for child in children:
+            if isinstance(child, Node) and child.tag not in _INLINE:
+                child.children.insert(0, f"{label} ")
+                return children
+        return [f"{label} ", *children]
+
+    # -- text blocks ------------------------------------------------------------------
+
+    def _place(self, node: Node) -> tuple[BBox, bool, str | None]:
+        src = node.attrs.get("data-src")
+        units = place(src, self.piece, self.builder.box)
+        box, usable = self.builder.bbox_units(units)
+        hint = image_page._clean_literal(src)[:MAX_SOURCE_HINT] if src else None
+        return box, usable, hint or None
+
+    def text_block(
+        self,
+        node: Node,
+        kind: Kind,
+        ctx: _Ctx,
+        *,
+        level: int = 0,
+        extra: dict[str, object] | None = None,
+        children: Sequence[Node | str] | None = None,
+    ) -> Element | None:
+        box, _, hint = self._place(node)
+        element_id = self.builder.new_id()
+        out = _Text()
+        label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        if label and kind is not Kind.LIST_ITEM:
+            out.add(f"{label} ")
+        self.inline(node.children if children is None else children, element_id, box, out)
+        out.text = out.text.rstrip()
+        out.runs = [r for r in out.runs if r.end <= len(out.text)]
+        if not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
+            self.builder.next_index -= 1 + len(out.equations)
+            self.builder.fixes = {
+                k: v
+                for k, v in self.builder.fixes.items()
+                if k not in {e.id for e in out.equations}
+            }
+            return None
+        self._text_doubts(out)
+        medium = out.medium or ctx.medium
+        reasons = [image_page.IMAGE_PAGE_REASON]
+        if kind is Kind.HEADING:
+            reasons.append(f"{layout.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
+        if out.decided and kind is Kind.HEADING:
+            reasons.append(DOUBT_REASON)  # its fix is made by the heading step: see below
+        fields: dict[str, object] = dict(extra or {})
+        if kind is Kind.PARAGRAPH and ctx.role == "aside":
+            fields["role"] = "aside"
+        element = Element(
+            id=element_id,
+            kind=kind,
+            page=self.builder.page,
+            bbox=box,
+            order=0,
+            text=out.text,
+            reasons=reasons,
+            image_confidence="high",
+            runs=out.runs,
+            medium=medium,  # ty: ignore[invalid-argument-type]
+            source_hint=hint,
+            **fields,  # ty: ignore[invalid-argument-type]
+        )
+        self.builder.add(element)
+        for equation in out.equations:
+            self.builder.add(equation.model_copy(update={"medium": medium}))
+        illegible = image_page.count_illegible(out.text)
+        self.builder.illegible += illegible
+        if kind is not Kind.HEADING:
+            fix = image_page._prose_fix(element, _carrier(), illegible, out.invalid)
+            if out.decided:
+                fix.checks = [*fix.checks, _doubt_check()]
+                fix.status = Status.NEEDS_REVIEW
+                triage.ask_if_checked(fix)
+            self.builder.fixes[element_id] = fix
+        self._tally(out, medium)
+        return element
+
+    def _text_doubts(self, out: _Text) -> None:
+        """More "unsure" runs than a block's cap: the surplus is a decision (all stay runs)."""
+        unsure = sum(1 for r in out.runs if r.kind == "unsure")
+        if unsure > MAX_TEXT_DOUBTS:
+            out.landed -= unsure - MAX_TEXT_DOUBTS
+            out.decided += unsure - MAX_TEXT_DOUBTS
+
+    def _tally(self, out: _Text, medium: str | None) -> None:
+        self.counts["doubts"] += out.doubts
+        self.counts["doubts_landed"] += out.landed
+        self.counts["doubts_decided"] += out.decided
+        self.counts["unconverted"] += out.unconverted
+        self.counts["inline_maths"] += len(out.equations)
+        if medium:
+            self.counts["handwritten_blocks"] += 1
+
+    def paragraph(self, node: Node, ctx: _Ctx) -> None:
+        """A paragraph; one that holds maths on its own line is split around it."""
+        segments: list[tuple[str, list[Node | str] | str]] = []
+        words: list[Node | str] = []
+        for child in node.children:
+            if isinstance(child, str) and "\\[" in child:
+                at = 0
+                for found in re.finditer(r"\\\[(.+?)\\\]", child, re.DOTALL):
+                    words.append(child[at : found.start()])
+                    segments.append(("words", words))
+                    segments.append(("display", found.group(1)))
+                    words = []
+                    at = found.end()
+                words.append(child[at:])
+            else:
+                words.append(child)
+        segments.append(("words", words))
+        if not any(kind == "display" for kind, _ in segments):
+            self.text_block(node, Kind.PARAGRAPH, ctx)
+            return
+        label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        for kind, value in segments:
+            if kind == "display":
+                assert isinstance(value, str)
+                self.display(value, node, ctx, label)
+                label = ""
+            elif any(c.strip() if isinstance(c, str) else True for c in value):
+                assert not isinstance(value, str)
+                part = Node("p", {k: v for k, v in node.attrs.items() if k != "data-label"})
+                part.children = value
+                self.text_block(part, Kind.PARAGRAPH, ctx)
+
+    def display(self, latex: str, node: Node, ctx: _Ctx, label: str) -> None:
+        clean, doubts = strip_unsure(latex)
+        units = place(node.attrs.get("data-src"), self.piece, self.builder.box)
+        src = node.attrs.get("data-src")
+        hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
+        before = len(self.builder.elements)
+        image_page._add_equation(
+            _carrier(units, kind="equation", latex=clean, label=label), self.builder
+        )
+        self.counts["doubts"] += len(doubts)
+        if len(self.builder.elements) == before:  # nothing to write
+            self.counts["display_empty"] += 1
+            self.counts["doubts_decided"] += len(doubts)
+            return
+        element = self.builder.elements[-1]
+        self.counts["display_maths"] += 1
+        update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint}
+        placed = 0
+        if element.page_latex is None:
+            self.counts["unconverted"] += 1
+        elif doubts:
+            alternatives, placed = _alternatives(element.page_latex, clean, doubts, "block")
+            if alternatives is not None:
+                update["alternatives"] = alternatives
+        pending = len(doubts) - placed
+        if pending:
+            fix = self.builder.fixes.get(element.id)
+            if fix is not None:  # no box: the reading is the proposal, its fix is here
+                fix.checks = [*fix.checks, _doubt_check()]
+                fix.status = Status.NEEDS_REVIEW
+                triage.ask_if_checked(fix)
+            else:
+                update["reasons"] = [*element.reasons, DOUBT_REASON]
+        self.counts["doubts_landed"] += placed
+        self.counts["doubts_decided"] += pending
+        if ctx.medium:
+            self.counts["handwritten_blocks"] += 1
+        self.builder.elements[-1] = element.model_copy(update=update)
+
+    # -- lists ------------------------------------------------------------------------
+
+    def list_block(self, node: Node, ctx: _Ctx, *, ordered: bool) -> None:
+        deeper = _Ctx(ctx.medium, ctx.level + 1, ctx.role)
+        index = 0
+        for child in node.children:
+            if isinstance(child, Node) and child.tag == "li":
+                index += 1
+                self.list_item(child, deeper, ordered=ordered, index=index)
+            elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
+                self.list_block(child, deeper, ordered=child.tag == "ol")
+
+    def list_item(self, node: Node, ctx: _Ctx, *, ordered: bool, index: int) -> None:
+        medium = node.attrs.get("data-medium") or ctx.medium
+        ctx = _Ctx(medium, max(1, ctx.level), ctx.role)
+        words: list[Node | str] = []
+        nested: list[Node] = []
+        for child in node.children:
+            if isinstance(child, Node) and child.tag in {"ul", "ol"}:
+                nested.append(child)
+            elif isinstance(child, Node) and child.tag == "p":
+                words.extend([*child.children, " "])
+            else:
+                words.append(child)
+        label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        marker = label or (f"{index}." if ordered else "•")
+        extra: dict[str, object] = {
+            "list_marker": marker,
+            "list_ordered": ordered,
+            "list_level": min(4, max(1, ctx.level)),
+        }
+        self.text_block(node, Kind.LIST_ITEM, ctx, extra=extra, children=words)
+        for child in nested:
+            self.list_block(child, _Ctx(ctx.medium, ctx.level, ctx.role), ordered=child.tag == "ol")
+
+    def definitions(self, node: Node, ctx: _Ctx) -> None:
+        """A definition list: each term with its definition as one paragraph (a glossary
+        entry), a definition with no term alone."""
+        term: Node | None = None
+        for child in node.children:
+            if not isinstance(child, Node):
+                continue
+            if child.tag == "dt":
+                if term is not None:
+                    self.text_block(term, Kind.PARAGRAPH, ctx)
+                term = child
+            elif child.tag == "dd":
+                joined = Node(
+                    "p",
+                    dict(child.attrs),
+                    children=[*(term.children if term else []), " ", *child.children],
+                )
+                end = len(term.text()) if term is not None else None
+                element = self.text_block(joined, Kind.PARAGRAPH, ctx)
+                if element is not None and end:
+                    at = next(i for i, e in enumerate(self.builder.elements) if e.id == element.id)
+                    self.builder.elements[at] = element.model_copy(update={"term_end": end})
+                term = None
+        if term is not None:
+            self.text_block(term, Kind.PARAGRAPH, ctx)
+
+    # -- code -------------------------------------------------------------------------
+
+    def pre(self, node: Node, ctx: _Ctx) -> None:
+        box, _, hint = self._place(node)
+        element_id = self.builder.new_id()
+        out = _Text(raw=True)
+        self.inline(node.children, element_id, box, out)
+        out.text = out.text.strip("\n").rstrip()
+        if not out.text.strip():
+            self.builder.next_index -= 1 + len(out.equations)
+            return
+        medium = out.medium or ctx.medium
+        element = Element(
+            id=element_id,
+            kind=Kind.PARAGRAPH,
+            page=self.builder.page,
+            bbox=box,
+            order=0,
+            text=out.text,
+            preformatted=True,
+            reasons=[image_page.IMAGE_PAGE_REASON],
+            image_confidence="high",
+            medium=medium,  # ty: ignore[invalid-argument-type]
+            source_hint=hint,
+        )
+        self.builder.add(element)
+        for equation in out.equations:
+            self.builder.add(equation.model_copy(update={"medium": medium}))
+        fix = image_page._prose_fix(element, _carrier(), 0, out.invalid)
+        if out.decided:
+            fix.checks = [*fix.checks, _doubt_check()]
+            fix.status = Status.NEEDS_REVIEW
+            triage.ask_if_checked(fix)
+        self.builder.fixes[element_id] = fix
+        self.counts["code_blocks"] += 1
+        self._tally(out, medium)
+
+    # -- tables -----------------------------------------------------------------------
+
+    def _cell(self, cell: Node) -> tuple[str, str]:
+        """A cell's text and LaTeX: words alone are text, one formula alone is LaTeX, words and
+        maths together are one LaTeX line with the words in `\\text{}`."""
+        pieces: list[tuple[str, str]] = []
+
+        def walk(children: Sequence[Node | str]) -> None:
+            for child in children:
+                if isinstance(child, str):
+                    at = 0
+                    for found in _MATH.finditer(child):
+                        pieces.append(("text", child[at : found.start()]))
+                        latex = found.group(1) if found.group(1) is not None else found.group(2)
+                        clean, doubts = strip_unsure(latex)
+                        self.counts["doubt_pending"] += len(doubts)
+                        pieces.append(("math", clean))
+                        at = found.end()
+                    pieces.append(("text", child[at:]))
+                elif child.tag == "span" and "tn" in child.classes:
+                    self._note(child)
+                elif child.tag == "br":
+                    pieces.append(("text", " "))
+                else:
+                    if child.tag == "mark" and "unsure" in child.classes:
+                        self.counts["doubt_pending"] += 1
+                    walk(child.children)
+
+        walk(cell.children)
+        text = " ".join(image_page.scrub("".join(p for k, p in pieces if k == "text")).split())
+        maths = [p for k, p in pieces if k == "math" and p.strip()]
+        if not maths:
+            return text, ""
+        if len(maths) == 1 and not text:
+            return "", maths[0].strip()
+        parts: list[str] = []
+        for kind, value in pieces:
+            if kind == "math":
+                parts.append(value.strip())
+            elif value.strip():
+                escaped = re.sub(
+                    r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", " ".join(value.split()))
+                )
+                parts.append(f"\\text{{{escaped} }}")
+        return text, " ".join(parts)
+
+    def _rows(self, table: Node) -> tuple[list[image_page.Row], str | None]:
+        caption: str | None = None
+        rows: list[image_page.Row] = []
+        for first, child in enumerate(table.children):
+            del first
+            if not isinstance(child, Node):
+                continue
+            if child.tag == "caption":
+                caption = image_page._clean_literal(self.plain(child)) or None
+                continue
+            groups = [child] if child.tag in {"thead", "tbody"} else []
+            for group in groups or [Node("tbody", children=[child])]:
+                for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
+                    cells: list[image_page.Cell] = []
+                    for cell in (
+                        c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
+                    ):
+                        text, latex = self._cell(cell)
+                        header: Literal["col", "row", "none"] = "none"
+                        if cell.tag == "th":
+                            header = "col" if group.tag == "thead" or not rows else "row"
+                        cells.append(
+                            image_page.Cell(
+                                text=text, latex=latex, header=header, row_span=1, col_span=1
+                            )
+                        )
+                    if cells:
+                        rows.append(image_page.Row(cells=cells))
+        return rows, caption
+
+    def table(self, node: Node, ctx: _Ctx) -> None:
+        rows, caption = self._rows(node)
+        if not rows:
+            self.counts["table_empty"] += 1
+            return
+        src = node.attrs.get("data-src")
+        units = place(src, self.piece, self.builder.box)
+        hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
+        pending_before = self.counts["doubt_pending"]
+        before = len(self.builder.elements)
+        image_page._add_table(
+            _carrier(units, kind="table", caption=caption or "", rows=rows), self.builder
+        )
+        element = self.builder.elements[before]
+        self.builder.elements[before] = element.model_copy(
+            update={"medium": ctx.medium, "source_hint": hint}
+        )
+        doubts = self.counts["doubt_pending"] - pending_before
+        self.counts["doubts"] += doubts
+        self.counts["doubts_decided"] += doubts
+        fix = self.builder.fixes.get(element.id)
+        if doubts and fix is not None:
+            fix.checks = [*fix.checks, _doubt_check()]
+            fix.status = Status.NEEDS_REVIEW
+            triage.ask_if_checked(fix)
+        if fix is not None and fix.table is not None:
+            self.counts["unconverted"] += sum(
+                1 for c in fix.table.grid.cells if c.latex and c.mathml is None
+            )
+        self.counts["tables"] += 1
+        if ctx.medium:
+            self.counts["handwritten_blocks"] += 1
+
+    # -- figures ----------------------------------------------------------------------
+
+    def figure(self, node: Node, ctx: _Ctx) -> None:
+        box, _, hint = self._place(node)
+        pending_before = self.counts["doubt_pending"]
+        caption = None
+        summary = ""
+        long_parts: list[str] = []
+        facts: list[str] = []
+        data_table = None
+        for child in node.children:
+            if not isinstance(child, Node):
+                continue
+            if child.tag == "figcaption":
+                caption = image_page._clean_literal(self.plain(child)) or None
+            elif child.tag == "p" and "summary" in child.classes:
+                summary = image_page._clean_literal(self.plain(child))
+            elif child.tag == "div" and "long" in child.classes:
+                long_parts.append(self._lines(child))
+            elif child.tag == "ul" and "facts" in child.classes:
+                facts.extend(
+                    t for li in child.find("li") if (t := image_page._clean_literal(self.plain(li)))
+                )
+            elif child.tag == "table":
+                rows, _ = self._rows(child)
+                if rows:
+                    output = table_step.TableOutput(
+                        is_data_table=True, caption="", rows=image_page._grid_rows(rows)
+                    )
+                    data_table = table_step.grid_from_output(output, caption=None)
+            elif child.tag == "p":
+                long_parts.append(image_page._clean_literal(self.plain(child)))
+        alt = clean_alt(summary)
+        illegible = image_page.count_illegible(alt)
+        self.builder.illegible += illegible
+        role = node.attrs.get("data-role", "")
+        enough = node.attrs.get("data-enough", "yes") != "no"
+        doubts = self.counts["doubt_pending"] - pending_before
+        self.counts["doubts"] += doubts
+        self.counts["doubts_decided"] += doubts
+        long_text = "\n".join(p for p in [*long_parts, *facts] if p).strip() or None
+        element_id = self.builder.new_id()
+        element = Element(
+            id=element_id,
+            kind=Kind.FIGURE,
+            page=self.builder.page,
+            bbox=box,
+            order=0,
+            caption=caption,
+            reasons=[image_page.IMAGE_PAGE_REASON],
+            image_confidence="high",
+            medium=node.attrs.get("data-medium") or ctx.medium,  # ty: ignore[invalid-argument-type]
+            source_hint=hint,
+        )
+        self.builder.add(element)
+        checks = check_alt(alt, decorative=False, caption=caption)
+        tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
+        extra: list[Check] = []
+        if doubts:
+            extra.append(_doubt_check())
+        if not enough:
+            extra.append(
+                Check(name=NOT_ENOUGH_CHECK, passed=False, severity="warning", code=NOT_ENOUGH_CODE)
+            )
+        fix = Fix(
+            element_id=element_id,
+            kind=Kind.FIGURE,
+            status=Status.ACCEPTED,
+            confidence=image_page.CONFIDENCE_VALUE["high"],
+            figure=FigureFix(
+                figure_type=_ROLE_TO_TYPE.get(role, "other"),  # ty: ignore[invalid-argument-type]
+                alt=alt,
+                long_description=long_text,
+                data_table=data_table,
+                data_values_from_text=False if data_table is not None else None,
+            ),
+            checks=[*checks, *tier, *extra],
+            review="optional",
+        )
+        if has_errors(checks) or not alt or required:
+            fix.status = Status.NEEDS_REVIEW
+            fix.review = "required"
+        triage.ask_if_checked(fix)
+        if fix.review != "required" and fix.status is Status.ACCEPTED:
+            fix.review = "optional"
+        self.builder.fixes[element_id] = fix
+        self.counts["figures"] += 1
+        if not enough:
+            self.counts["figures_not_enough"] += 1
+        if node.attrs.get("data-needs"):
+            self.counts["figures_with_needs"] += 1
+        if role == "decoration":
+            self.counts["figures_decoration"] += 1
+        if element.medium:
+            self.counts["handwritten_blocks"] += 1
+
+    def _lines(self, node: Node) -> str:
+        """A description's words, a list item to a line."""
+        lines: list[str] = []
+        loose: list[str] = []
+        for child in node.children:
+            if isinstance(child, Node) and child.tag in {"ul", "ol"}:
+                lines.extend(
+                    t for li in child.find("li") if (t := image_page._clean_literal(self.plain(li)))
+                )
+            else:
+                loose.append(self.plain(child))
+        head = image_page._clean_literal("".join(loose))
+        return "\n".join(p for p in [head, *lines] if p)
+
+
+@dataclass
+class _Ctx:
+    medium: str | None = None
+    level: int = 0
+    role: str | None = None
+
+
+def _doubt_check() -> Check:
+    return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=DOUBT_CODE)
+
+
+# ------------------------------------------------------------------------------- the page
+
+
+def build_page(
+    page: int,
+    pieces: Sequence[Piece],
+    *,
+    box: BBox,
+    png: bytes | None,
+    model: str | None,
+    route: str = "page_reader",
+) -> Built | None:
+    """The page the answer (or the two halves' answers) makes, or None when nothing on it was
+    usable. `png` is the whole page's picture the first request sent (it trims the boxes to
+    the ink as the image-page path does)."""
+    try:
+        ink = image_page.Ink(png) if png else None
+    except Exception:  # an unreadable picture only costs the trimming
+        ink = None
+    builder = _Builder(page, box, ink, model=model)
+    builder.elements.append(image_page._original_figure(builder).model_copy(update={"order": 0}))
+    counts: Counter[str] = Counter()
+    walker = _Walker(builder, pieces, counts)
+    for piece in pieces:
+        walker.piece = piece
+        walker.blocks(piece.answer.nodes, _Ctx())
+        counts["attrs_dropped"] += sum(piece.answer.dropped.values())
+        counts["tags_unwrapped"] += sum(piece.answer.unwrapped.values())
+        counts["left_out"] += len(piece.answer.report.left_out)
+        counts["too_dense"] += len(piece.answer.report.too_dense)
+        counts["reviewer_notes"] += len(piece.answer.report.reviewer_notes)
+        for entry in piece.answer.report.unreadable:
+            counts["unreadable"] += 1
+            units = place(entry.get("where"), piece, box)
+            bbox, _ = builder.bbox_units(units)
+            image_page.add_omitted_region(builder, bbox)
+    builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
+    by_kind: Counter[str] = Counter()
+    for element in builder.elements:
+        if (
+            image_page.is_original(element)
+            or image_page.IMAGE_PAGE_OMISSION_REASON in element.reasons
+            or element.display == "inline"
+        ):
+            continue
+        by_kind[element.kind.value] += 1
+    blocks = sum(by_kind.values())
+    if blocks == 0:
+        return None
+    required = sum(1 for f in builder.fixes.values() if f.review == "required")
+    optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
+    record = ImagePageRecord(
+        page=page,
+        outcome="converted",
+        blocks=blocks,
+        by_kind=dict(sorted(by_kind.items())),
+        illegible=builder.illegible,
+        omitted=builder.omitted,
+        required=required,
+        optional=optional,
+        route=route,
+        reader={k: v for k, v in sorted(counts.items()) if k != "doubt_pending"},
+    )
+    report = merged_report(pieces)
+    report.notes = walker.notes
+    built = Built(page, builder.elements, builder.fixes, record)
+    built.reader_report = report
+    return built
+
+
+def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
+    """After the steps have made their fixes: the doubts the reader marked on an element whose
+    fix did not exist at build (a heading, a display equation) become the decision they are
+    (`reader_doubt`). Returns how many fixes were made to ask."""
+    asked = 0
+    for element in elements:
+        fix = fixes.get(element.id)
+        if DOUBT_REASON not in element.reasons or fix is None:
+            continue
+        if fix.status is Status.FAILED or any(c.name == DOUBT_CHECK for c in fix.checks):
+            continue
+        fix.checks = [*fix.checks, _doubt_check()]
+        if fix.status is Status.ACCEPTED:
+            fix.status = Status.NEEDS_REVIEW
+        asked += triage.ask_if_checked(fix)
+    return asked
