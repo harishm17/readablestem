@@ -742,6 +742,10 @@ class Built:
     record: ImagePageRecord
     # Words of the page's own text layer that the read has no word like (`layer_missing`).
     layer_missing: int = 0
+    # A page read by the page reader (`page_reader_build`): what it said about the page besides
+    # its content (the transcriber's notes, what it left out, its page label), in memory for
+    # the step after this one; the record holds only counts. None for every other page.
+    reader_report: object | None = None
 
 
 @dataclass
@@ -772,7 +776,12 @@ class _Builder:
     def bbox(self, block: Block, *, skip_marker: bool = False) -> tuple[BBox, bool]:
         """The block's box in points, and whether it came from a usable box (an unusable one
         is the whole page). `skip_marker` leaves a list marker at the left edge out."""
-        units = _units(block)
+        return self.bbox_units(_units(block), skip_marker=skip_marker)
+
+    def bbox_units(
+        self, units: tuple[int, int, int, int] | None, *, skip_marker: bool = False
+    ) -> tuple[BBox, bool]:
+        """`bbox` for a box already in thousandths of the page (None: no usable box)."""
         if units is None:
             return self.box, False
         x0, y0, x1, y1 = self.box
@@ -1258,39 +1267,45 @@ def _add_omissions(
             round(x0 + region.x1 / 1000 * width, 2),
             round(y0 + region.y1 / 1000 * height, 2),
         )
-        element_id = builder.new_id()
-        element = Element(
-            id=element_id,
-            kind=Kind.FIGURE,
-            page=builder.page,
-            bbox=bbox,
-            order=0,
-            reasons=[IMAGE_PAGE_OMISSION_REASON],
-        )
-        above = [
-            i
-            for i, e in enumerate(builder.elements)
-            if i > 0 and e.bbox is not None and e.bbox[1] <= bbox[1]
-        ]
-        builder.elements.insert((above[-1] if above else 0) + 1, element)
-        builder.fixes[element_id] = Fix(
-            element_id=element_id,
-            kind=Kind.FIGURE,
-            status=Status.NEEDS_REVIEW,
-            confidence=0.3,
-            figure=FigureFix(figure_type="other", alt=""),
-            checks=[
-                Check(
-                    name="image_page.omitted_region",
-                    passed=False,
-                    severity="warning",
-                    code="omitted_region",
-                )
-            ],
-            review=triage.required("omitted_region", Kind.FIGURE, element_id=element_id),
-        )
-        builder.omitted += 1
+        add_omitted_region(builder, bbox)
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
+
+
+def add_omitted_region(builder: _Builder, bbox: BBox) -> None:
+    """A figure element with a required decision for a stretch of the page nothing accounts
+    for, placed after the last element above it. The caller renumbers `order` afterwards."""
+    element_id = builder.new_id()
+    element = Element(
+        id=element_id,
+        kind=Kind.FIGURE,
+        page=builder.page,
+        bbox=bbox,
+        order=0,
+        reasons=[IMAGE_PAGE_OMISSION_REASON],
+    )
+    above = [
+        i
+        for i, e in enumerate(builder.elements)
+        if i > 0 and e.bbox is not None and e.bbox[1] <= bbox[1]
+    ]
+    builder.elements.insert((above[-1] if above else 0) + 1, element)
+    builder.fixes[element_id] = Fix(
+        element_id=element_id,
+        kind=Kind.FIGURE,
+        status=Status.NEEDS_REVIEW,
+        confidence=0.3,
+        figure=FigureFix(figure_type="other", alt=""),
+        checks=[
+            Check(
+                name="image_page.omitted_region",
+                passed=False,
+                severity="warning",
+                code="omitted_region",
+            )
+        ],
+        review=triage.required("omitted_region", Kind.FIGURE, element_id=element_id),
+    )
+    builder.omitted += 1
 
 
 def _kept_typed(typed: Sequence[Element], blocks: Sequence[Block]) -> list[Element]:

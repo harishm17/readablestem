@@ -278,6 +278,8 @@ class ReaderPage:
     # The row of the whole page's picture this picture starts at (0 unless it is a half): the
     # parser adds it to the rows of the boxes the model wrote.
     offset_y: int = 0
+    # The whole page's picture size (this picture's own unless it is a half).
+    whole_size: tuple[int, int] = (0, 0)
 
 
 # A half is cut at the emptiest band within this share of the page's height around its middle
@@ -295,13 +297,13 @@ def cut_row(picture: Image.Image) -> int:
         Image.Resampling.BOX,
     )
     width, height = small.size
-    pixels = small.load()
-    assert pixels is not None
+    data = small.tobytes()  # one byte per pixel, row after row
     middle = height // 2
     window = max(1, int(height * HALF_WINDOW))
-    best_row, best = middle, None
+    best_row = middle
+    best: tuple[int, int] | None = None
     for row in range(max(1, middle - window), min(height - 1, middle + window) + 1):
-        dark = sum(1 for x in range(width) if pixels[x, row] < 160)
+        dark = sum(1 for value in data[row * width : (row + 1) * width] if value < 160)
         key = (dark, abs(row - middle))
         if best is None or key < best:
             best, best_row = key, row
@@ -373,7 +375,7 @@ def build_request(
         lead_in=LEAD_IN if half is None else f"The {half} half of the page:",
         strict_picture_size=True,
     )
-    return ReaderPage(request, picture.size, len(lines), tuple(lines), offset)
+    return ReaderPage(request, picture.size, len(lines), tuple(lines), offset, whole)
 
 
 # ------------------------------------------------------------------------------ one read
