@@ -645,10 +645,12 @@ class _Walker:
             return ""
         if node.tag == "br":
             return " "
+        # (flat words have no runs: a blank and a box are said as the page says them,
+        # `inline_text.BLANK_WORDS` and `CHECKBOX_WORDS`, as struck words are below)
         if node.tag == "span" and "blank" in node.classes:
-            return " ____ "
+            return f" {inline_text.BLANK_WORDS} "
         if node.tag == "span" and "checkbox" in node.classes:
-            return " ☐ "
+            return f" {inline_text.CHECKBOX_WORDS['not checked']}"
         words = "".join(self.plain(c, sink, maths=maths) for c in node.children)
         if node.tag == "del" and words.strip():  # flat words have no runs: said as struck text is
             return f" {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
