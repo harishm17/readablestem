@@ -1,0 +1,130 @@
+"""The page reader's route (`feature_page_reader`): the answer it gives becomes a page's
+elements and decisions, a page it cannot use goes the image-page way, and an answer that ran
+into its output limit is read again as two halves."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from image_page_support import block, scan_pdf, text
+from readablestem.config import Settings
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
+from readablestem.core.types import Kind, ModelCall
+from readablestem.models.base import VisionRequest
+from readablestem.models.fake import FakeVisionClient
+from readablestem.pipeline import page_reader_build, page_reader_pass, run
+from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
+
+LINK = '<p><a href="https://example.test/x">kept words</a></p>'
+PAGE_HTML = (
+    "<page_html>"
+    "<h1>Motion</h1>"
+    '<p>The speed \\(v\\) is <mark class="unsure" data-alt="3|8">\\unsure{5}</mark> m/s.</p>'
+    '<ol><li data-label="(a)">First part</li><li>Second <u>part</u></li></ol>'
+    '<table class="data"><thead><tr><th>t</th><th>d</th></tr></thead>'
+    '<tbody><tr><td>1</td><td colspan="2">5</td></tr></tbody></table>'
+    f"{LINK}"
+    "</page_html>"
+    '<page_report>{"left_out": [], "unreadable": []}</page_report>'
+)
+
+CLEAN = PAGE_HTML.replace(LINK, "")
+
+
+def test_an_answer_becomes_one_page_of_elements_and_decisions_with_the_vocabulary_enforced():
+    answer = parse_answer("<page_report> a stray opening before the answer\n" + CLEAN)
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    kinds = [e.kind for e in built.elements]
+    assert Kind.HEADING in kinds and Kind.TABLE in kinds and kinds.count(Kind.LIST_ITEM) == 2
+    markers = [e.list_marker for e in built.elements if e.kind is Kind.LIST_ITEM]
+    assert markers == ["(a)", "2."]  # a printed label is kept, the other is counted
+    assert built.record.route == "page_reader"
+    assert built.record.reader["doubts"] == 1  # the reader's own mark is the only doubt source
+    assert built.record.reader["attrs_dropped"] >= 1  # colspan is not in the vocabulary
+    assert built.record.reader["tags_unwrapped"] == 1  # <u>: the words stay
+
+    with pytest.raises(AnswerRefused):  # an element outside the vocabulary fails the page
+        parse_answer(PAGE_HTML.replace("<h1>Motion</h1>", "<script>x</script>"))
+
+
+def settings(**kw: Any) -> Settings:
+    return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
+
+
+def convert(answer: str) -> Any:
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(
+        budget=budget,
+        text_responders={"page_reader": lambda request: answer},
+        responders={
+            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]}
+        },
+    )
+    out = run.convert_pdf(scan_pdf(), settings=settings(feature_page_reader=True), client=fake)
+    return out.result, fake
+
+
+def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_goes_the_image_page_way():
+    result, fake = convert(CLEAN)
+    record = result.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert record.route == "page_reader" and record.outcome == "converted"
+    assert [r.step for r in fake.requests].count("page_reader") == 1
+
+    result, fake = convert("this is not an answer")
+    record = result.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert record.route == "page_reader_fallback" and record.outcome == "converted"
+    assert any(r.step == "image_page" for r in fake.requests)  # today's path read it
+
+
+class OverrunThenHalves:
+    """A client whose whole-page answer runs into its limit and whose halves finish."""
+
+    def __init__(self) -> None:
+        self.requests: list[VisionRequest] = []
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        self.requests.append(request)
+        half = (
+            "top"
+            if "top half" in (request.lead_in or request.context_text or "")
+            else (
+                "bottom" if "bottom half" in (request.lead_in or request.context_text or "") else ""
+            )
+        )
+        call = ModelCall(
+            step=request.step, model=request.model, prompt_version=request.prompt_version
+        )
+        if not half:
+            call.outcome = "cut_off"
+            return "<page_html><p>cut", call
+        body = "<h1>Top</h1>" if half == "top" else "<p>Bottom words</p>"
+        return f"<page_html>{body}</page_html><page_report>{{}}</page_report>", call
+
+
+def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined():
+    client = OverrunThenHalves()
+    out = page_reader_pass.read_pages(
+        client,  # type: ignore[arg-type]
+        settings(feature_page_reader=True),
+        scan_pdf(),
+        [0],
+        {},
+        box_default=(0.0, 0.0, 612.0, 792.0),
+        concurrency=1,
+    )[0]
+    assert len(client.requests) == 3  # the whole page, then its top and bottom halves
+    assert out.halves and out.built is not None
+    assert out.built.record.route == "page_reader_halves"
+    kinds = [e.kind for e in out.built.elements if e.kind is not Kind.FIGURE]
+    assert kinds == [Kind.HEADING, Kind.PARAGRAPH]  # the top half's block first
