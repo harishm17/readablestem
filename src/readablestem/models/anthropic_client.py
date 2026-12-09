@@ -414,10 +414,10 @@ class AnthropicVisionClient:
             own_s=request.timeout_s,
             fixed=self._fixed_timeout,
         )
+        if schema is None:  # a free-text request sets its own timeout (`_exchange_text`)
+            return self._exchange_text(sdk, request, params)
         if timeout_s > self._settings.model_timeout_s:
             sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
-        if schema is None:
-            return self._exchange_text(sdk, request, params)
         try:
             if self._uses_fallback(request.model):
                 raw = sdk.beta.messages.with_raw_response.create(
@@ -465,10 +465,25 @@ class AnthropicVisionClient:
             own_s=request.timeout_s,
             fixed=self._fixed_timeout,
         )
+        # The SDK's timeout is per read: a stream that keeps sending events (pings too) never
+        # trips it. So the same number is also the whole answer's limit (`deadline`), checked
+        # as each event arrives; a stream that goes quiet is stopped by the per-read limit.
         sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
+        deadline = time.monotonic() + timeout_s
+        manager = sdk.messages.stream(**params)  # builds the request only: a bad keyword raises
         try:
-            with sdk.messages.stream(**params) as stream:
-                message = stream.get_final_message()
+            with manager as stream:
+                for _event in stream:
+                    if time.monotonic() > deadline:
+                        # Closing the stream stops the answer; what was written so far is
+                        # billed and not seen. A resend would take as long again.
+                        return _Reply(
+                            "timeout", error="StreamDeadline", retryable=False, billed_unseen=True
+                        )
+                try:
+                    message = stream.get_final_message()
+                except (ValueError, AttributeError, TypeError) as exc:
+                    return _Reply("api_error", error=type(exc).__name__)
         except anthropic.AnthropicError as exc:
             picture = _oversized_reply(exc, request)
             if picture is not None:
@@ -479,8 +494,6 @@ class AnthropicVisionClient:
             ):
                 reply = replace(reply, retryable=False)
             return reply
-        except (ValueError, AttributeError, TypeError) as exc:
-            return _Reply("api_error", error=type(exc).__name__)
         return self._read_message(request, None, message)
 
     def _params(
@@ -806,31 +819,37 @@ def _error_reply(exc: anthropic.AnthropicError) -> _Reply:
     )
 
 
-_SIZE_PAIR = re.compile(r"(\d{2,5})\s*(?:x|×|by)\s*(\d{2,5})", re.IGNORECASE)
-_OVERSIZE_WORDS = ("exceed", "too large", "too big", "maximum", "oversized", "largest", "dimension")
+# The provider's refusal of a picture it would shrink (`oversized_image: "error"`) names the
+# largest size that fits: "... scale the image to at most 1688x2184 ..." (measured with the free
+# token counter, 2026-12-09, four sizes). Only a 400 that says so is that refusal; any other
+# 400 is an ordinary error (a picture over the byte limit says so in other words, and
+# shrinking it by a tenth would not cure it).
+_AT_MOST_SIZE = re.compile(r"at most\s+(\d{2,5})\s*(?:x|×|by)\s*(\d{2,5})", re.IGNORECASE)
 
 
 def named_picture_size(message: str) -> list[int] | None:
-    """The size an "oversized image" refusal names as the largest that fits (its last
-    "<width> x <height>" pair), or None when the message names none."""
-    pairs = _SIZE_PAIR.findall(message)
+    """The size an "oversized image" refusal names as the largest that fits ("at most
+    <width> x <height>"; the last such pair), or None when the message names none."""
+    pairs = _AT_MOST_SIZE.findall(message)
     return [int(pairs[-1][0]), int(pairs[-1][1])] if pairs else None
 
 
 def _oversized_reply(exc: anthropic.AnthropicError, request: VisionRequest) -> _Reply | None:
     """The "oversized_image" reply when `exc` is the provider's refusal of a picture it
-    would have shrunk (a 400 on a request that asked for that), else None. The message is
-    read here and never kept or logged: only the size it names is."""
+    would have shrunk (a 400 on a request that asked for that, whose message names "at most
+    W x H"), else None. The message is read here and never kept or logged: only the size it
+    names is."""
     if not request.strict_picture_size or not isinstance(exc, anthropic.BadRequestError):
         return None
     message = str(getattr(exc, "message", "") or "").lower()
-    if "image" not in message or not any(word in message for word in _OVERSIZE_WORDS):
+    named = named_picture_size(message)
+    if named is None:
         return None
     return _Reply(
         "oversized_image",
         error=type(exc).__name__,
         status=getattr(exc, "status_code", None),
-        picture_limit=named_picture_size(message),
+        picture_limit=named,
     )
 
 

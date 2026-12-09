@@ -275,10 +275,15 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
             pymupdf.TOOLS.reset_mupdf_warnings()
 
 
+# The most pixels `render_page_at` draws: a poster-sized page at 200 dpi is tens of megapixels
+# held under the lock, and PIL refuses a picture over about 179 million.
+MAX_RENDER_PIXELS = 100_000_000
+
+
 def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
-    """PNG of the whole page at exactly `dpi` on white, with no cap on its size (the caller
-    sizes it: `page_reader.fit_picture`). Same document cache, turn and lock as
-    `render_page`."""
+    """PNG of the whole page on white at `dpi`, lowered only when the page would be more than
+    `MAX_RENDER_PIXELS` pixels at it (the caller sizes the picture it sends:
+    `page_reader.fit_picture`). Same document cache, turn and lock as `render_page`."""
     if dpi <= 0:
         raise ValueError("render_page_at needs dpi > 0")
     with _LOCK:
@@ -290,6 +295,9 @@ def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
             _ensure_probed(pdf_bytes, key, [page])
             sheet = _CACHE.page(key, page)
             zoom = dpi / 72.0
+            area = sheet.rect.width * sheet.rect.height * zoom * zoom
+            if area > MAX_RENDER_PIXELS:
+                zoom *= (MAX_RENDER_PIXELS / area) ** 0.5
             pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
             return pixmap.tobytes("png")
         finally:

@@ -158,12 +158,16 @@ class CachedClient:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        if request.free_text:  # as the real clients: a free-text request goes through run_text
+            raise ValueError("a free-text request is sent with run_text")
         return self._answer(request, schema, is_fallback)
 
     def run_text(
         self, request: VisionRequest, *, is_fallback: bool = False
     ) -> tuple[str | None, ModelCall]:
         """The free-text counterpart of `run` (`models.base.TextClient`)."""
+        if not request.free_text:
+            raise ValueError("run_text needs a request with free_text set")
         return self._answer(request, None, is_fallback)
 
     def _answer(

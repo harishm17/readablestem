@@ -60,6 +60,8 @@ class FakeVisionClient:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        if request.free_text:  # as the real clients: a free-text request goes through run_text
+            raise ValueError("a free-text request is sent with run_text")
         reservation = None
         if self.budget is not None:
             estimate = estimate_max_cost_usd(
@@ -109,6 +111,8 @@ class FakeVisionClient:
         self, request: VisionRequest, *, is_fallback: bool = False
     ) -> tuple[str | None, ModelCall]:
         """The free-text counterpart of `run`: the text answer, or None for no answer."""
+        if not request.free_text:
+            raise ValueError("run_text needs a request with free_text set")
         reservation = None
         if self.budget is not None:
             estimate = estimate_max_cost_usd(
