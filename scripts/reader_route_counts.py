@@ -433,13 +433,12 @@ def quote(summary: dict[str, Any]) -> dict[str, Any]:
         r1 = s["routed_by_route"].get("r1", 0)
         r2 = s["routed_by_route"].get("r2", 0)
         scan = s["scan_like_pages_no_recording"]
-        figures = s["layout_figures_on_other_routed_pages"] + round(scan * per_page)
-        figures_low = s["layout_figures_on_other_routed_pages"] + round(
-            scan * low * per_figure_page
-        )
-        figures_high = s["layout_figures_on_other_routed_pages"] + round(
-            scan * high * per_figure_page
-        )
+        # (a page with recorded answers holds the figures the answers hold: the rate's own pages)
+        known = s["scan_like_pages_recorded"]
+        base = s["layout_figures_on_other_routed_pages"] + round(known * per_page)
+        figures = base + round(scan * per_page)
+        figures_low = base + round(scan * low * per_figure_page)
+        figures_high = base + round(scan * high * per_figure_page)
         pages = r1 + r2
         out[name] = {
             "r1_pages": r1,
