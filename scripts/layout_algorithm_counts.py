@@ -70,6 +70,11 @@ def _settings() -> Any:
     return profile.load().apply(base)
 
 
+def _sha(text: str) -> str:
+    """A hash of text that may hold a lone surrogate (a PDF's text layer can)."""
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def _timeout(_signal: int, _frame: Any) -> None:
     raise TimeoutError
 
@@ -103,9 +108,7 @@ def one(job: tuple[str, str, bytes | None]) -> dict[str, Any]:
     digest = hashlib.sha256()
     for e in lay.elements:
         text = getattr(e, "text", "") or ""
-        digest.update(
-            f"{e.page}|{e.kind.value}|{hashlib.sha256(text.encode()).hexdigest()}\n".encode()
-        )
+        digest.update(f"{e.page}|{e.kind.value}|{_sha(text)}\n".encode())
         if getattr(e, "code_kind", None) == "algorithm":
             lines = [x for x in text.split("\n") if x.strip()]
             blocks.append({"page": e.page, "lines": len(lines)})
