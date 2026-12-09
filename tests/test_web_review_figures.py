@@ -192,6 +192,7 @@ def test_a_structured_description_and_facts_are_saved_and_a_bad_formula_is_not(c
     fix = stored(card).fix_for("p1-e6")
     assert fix is not None and fix.figure is not None
     assert [f.text for f in fix.figure.facts] == ["Start at 0", "End at 3 km"]
+    assert [f.basis for f in fix.figure.facts] == ["reviewed", "reviewed"]  # the reviewer's own
     html = download(card)
     assert "&lt;b&gt;speed&lt;/b&gt;" in html and "<b>" not in html
     assert "<math" in html and "<ul>" in html and '<ul class="figure-facts">' in html

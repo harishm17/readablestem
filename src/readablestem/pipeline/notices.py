@@ -286,7 +286,28 @@ def current(result: DocumentResult) -> list[Notice]:
         *from_reasons(result.elements, result.fixes),
     ]
     kept = [n for n in result.notices if n.code not in DERIVED_CODES]
-    return ordered(merge(derived, kept), result.elements)
+    return ordered(one_line_per_code(merge(derived, kept)), result.elements)
+
+
+# The notices of a medium that two sources write: a page kept as a picture (a figure's fix, one
+# line each, by element) and the converted pages read from it (`from_medium`, by page).
+MEDIUM_CODES = (HANDWRITTEN_PAGE, HANDWRITING_ON_PAGE)
+
+
+def one_line_per_code(notices: list[Notice]) -> list[Notice]:
+    """A page-level notice of a medium code (`from_medium`) when a notice with the same code
+    stands on an element (a kept page's own): the element's line stays and counts both, so a
+    document never lists "handwritten page" twice."""
+    out = list(notices)
+    for code in MEDIUM_CODES:
+        pages = [n for n in out if n.code == code and n.element_id is None]
+        owners = [n for n in out if n.code == code and n.element_id is not None]
+        if not pages or not owners:
+            continue
+        first = min(owners, key=lambda n: -1 if n.page is None else n.page)
+        first.count += sum(n.count for n in pages)
+        out = [n for n in out if n not in pages]
+    return out
 
 
 def from_runs(elements: Iterable[Element]) -> list[Notice]:

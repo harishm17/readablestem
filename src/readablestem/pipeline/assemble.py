@@ -2341,8 +2341,15 @@ def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
         if element.id in kept:
             fix = fixes[element.id]
             fixes[element.id] = fix.model_copy(update={"reason": "image_page_text"})
+            # (the words are gone, so are their spans; a transcriber's note is the figure's now)
             element = element.model_copy(
-                update={"kind": Kind.FIGURE, "text": None, "list_marker": None, **inline.cleared()}
+                update={
+                    "kind": Kind.FIGURE,
+                    "text": None,
+                    "list_marker": None,
+                    **inline.cleared(),
+                    "notes": [n.model_copy(update={"at": 0}) for n in element.notes],
+                }
             )
         elif element.parent_id in kept:
             continue

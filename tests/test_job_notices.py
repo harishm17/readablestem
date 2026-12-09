@@ -29,6 +29,20 @@ def test_merge_keeps_one_notice_per_code_and_element_and_adds_page_counts():
     ]
 
 
+def test_a_document_lists_each_handwriting_line_once_across_a_kept_page_and_the_converted_ones():
+    lines = notices.one_line_per_code(
+        [
+            Notice(code="handwritten_page", page=3, element_id="p4-e1", review="required"),
+            Notice(code="handwritten_page", page=0, count=2),  # converted pages, by page
+            Notice(code="handwriting_on_page", page=1, count=4),  # (no kept page has this one)
+        ]
+    )
+    assert [(n.code, n.page, n.element_id, n.count) for n in lines] == [
+        ("handwritten_page", 3, "p4-e1", 3),
+        ("handwriting_on_page", 1, None, 4),
+    ]
+
+
 # --------------------------------------------------------------------------- layout facts
 
 

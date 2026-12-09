@@ -208,6 +208,12 @@ def is_tiny(element: Element) -> bool:
     return max(x1 - x0, y1 - y0) <= TINY_FIGURE_MAX_SIDE_PT
 
 
+# The figure's printed labels sent as context: tick labels, axis titles, category names and
+# values. Generous (a chart's own text is a few hundred characters), but a figure that holds a
+# page of text does not send all of it.
+MAX_LABEL_CHARS = 4000
+
+
 def figure_context(
     element: Element, context_text: str | None, *, labels: bool = False
 ) -> str | None:
@@ -226,7 +232,7 @@ def figure_context(
     if nearby and nearby != caption:
         parts.append(f"Nearby text: {nearby}")
     if printed:
-        parts.append(f"Labels in the figure: {printed}")
+        parts.append(f"Labels in the figure: {printed[:MAX_LABEL_CHARS]}")
     return "\n\n".join(parts) or None
 
 

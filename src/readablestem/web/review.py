@@ -72,7 +72,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from readablestem.core import triage
+from readablestem.core import inline, triage
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     PENDING_STATUSES,
@@ -85,6 +85,7 @@ from readablestem.core.types import (
     Fix,
     HeadingFix,
     Kind,
+    Note,
     Status,
     TableCell,
     TableFix,
@@ -1025,25 +1026,48 @@ def facts_text(figure: FigureFix) -> str:
     return "\n".join(f.text for f in figure.facts)
 
 
+def _notes_after(notes: Sequence[Note], old: str, new: str) -> list[Note]:
+    """A cell's transcriber's notes after its words were retyped: a note keeps its place by
+    the words that stay (the start and the end of the cell as before), and one inside what was
+    changed goes to the end of the new words (`inline.point_moved`)."""
+    head = 0
+    while head < min(len(old), len(new)) and old[head] == new[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
+        tail += 1
+    shift = len(new) - len(old)
+
+    def move(a: int, b: int) -> tuple[int, int] | None:
+        if b <= head:
+            return a, b
+        if a >= len(old) - tail:
+            return a + shift, b + shift
+        return None
+
+    moved = (inline.point_moved(move, n.at, len(new)) for n in notes)
+    return [
+        n.model_copy(update={"at": at})
+        for n, at in zip(notes, moved, strict=True)
+        if at is not None
+    ]
+
+
 def _typed_facts(old: FigureFix, typed: str) -> list[Fact]:
     """The facts a reviewer's lines make: a line that is a fact's own words keeps its kind and
-    basis; a line that replaces an estimated fact is the reviewer's reading of it ("reviewed");
-    any other is a fact with no claim about where it comes from."""
+    basis (the same words twice keep the facts in order, one each); any other line is the
+    reviewer's own reading, a fact they wrote ("reviewed"). A line is matched by its words
+    only: deleting or adding a line never moves another fact's basis onto the wrong fact."""
     from readablestem.pipeline import figure_details
 
     lines = [line for line in figure_details.clean_long_description(typed).split("\n") if line]
-    kept: dict[str, Fact] = {}
+    waiting: dict[str, list[Fact]] = {}
     for fact in old.facts:
-        kept.setdefault(fact.text, fact)
-    facts = []
-    for index, line in enumerate(lines):
-        if line in kept:
-            facts.append(kept[line])
-            continue
-        before = old.facts[index] if index < len(old.facts) else None
-        basis = "reviewed" if before is not None and before.basis == "estimated" else None
-        facts.append(Fact(text=line, kind=before.kind if before else None, basis=basis))
-    return facts
+        waiting.setdefault(fact.text, []).append(fact)
+    return [
+        waiting[line].pop(0) if waiting.get(line) else Fact(text=line, kind=None, basis="reviewed")
+        for line in lines
+    ]
 
 
 def _details_changed(fix: Fix, form: Mapping[str, str]) -> bool:
@@ -1818,9 +1842,10 @@ def _edit_cell(
             raise ReviewInvalid([FieldError(fid, message)], values)
         if text == cell.text:
             raise ReviewInvalid([FieldError(fid, "This is the text the cell has already.")], values)
-        edited.text = text
         edited.runs = []  # the source's bold, italic and links belonged to the old words
         edited.links = []
+        edited.notes = _notes_after(cell.notes, cell.text, text)
+        edited.text = text
     # Text typed into an empty cell of the header rows or column is a header too.
     if edited.header is None and not edited.is_empty:
         if edited.row < grid.header_rows:

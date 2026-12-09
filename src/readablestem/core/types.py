@@ -24,7 +24,14 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -621,6 +628,18 @@ class FigureFix(BaseModel):
         added = data.pop("data_table_added", False)
         if "data_basis" not in data and data.get("data_table") is not None:
             data["data_basis"] = "printed" if old is True else "reviewed" if added else "estimated"
+        return data
+
+    # TEMPORARY (2026-12-09; remove with the release after this one, about 2026-12-23): a
+    # stored figure with a data table also carries the two fields it had before `data_basis`,
+    # so a job saved now can still be read by the release before this one if this one is
+    # rolled back. Nothing reads them back here (`_contract` takes `data_basis` first).
+    @model_serializer(mode="wrap")
+    def _with_old_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if self.data_table is not None:
+            data["data_values_from_text"] = self.data_basis == "printed"
+            data["data_table_added"] = self.data_basis == "reviewed"
         return data
 
 
