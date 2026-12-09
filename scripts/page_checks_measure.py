@@ -626,7 +626,9 @@ def cmd_planted(args: argparse.Namespace) -> None:
 
 
 def _lines_of(al: Alignment, block_ids: set[str]) -> set[int]:
-    return {al.U[i].g.line for i, c in enumerate(al.pg.claimed) if c in block_ids and al.U[i].p}
+    """The layout lines the blocks' letters stand on, leaving out letters the checks exempt
+    (furniture, figure text, declared records): a deletion there is not meant to be caught."""
+    return {al.U[i].g.line for i, c in enumerate(al.pg.claimed) if c in block_ids and al._named(i)}
 
 
 def cmd_deletions(args: argparse.Namespace) -> None:
@@ -640,7 +642,7 @@ def cmd_deletions(args: argparse.Namespace) -> None:
         for b in al.blocks:
             if b.row:
                 by_row[f"{b.row}"].append(b)
-            claimed = [i for i, c in enumerate(al.pg.claimed) if c == b.id and al.U[i].p]
+            claimed = [i for i, c in enumerate(al.pg.claimed) if c == b.id and al._named(i)]
             if len(claimed) < 4 or b.id not in clean or b.box is not None:
                 continue
             lines = _lines_of(al, {b.id})
@@ -660,8 +662,8 @@ def cmd_deletions(args: argparse.Namespace) -> None:
                     if len({al.U[u].g.line for u in us}) == 1:
                         by_line[al.U[us[0]].g.line].append(k)
                 for line, ks in by_line.items():
-                    ids = [i for i in range(len(al.U)) if al.U[i].g.line == line and al.U[i].p]
-                    if len(ks) >= 4 and all(al.pg.claimed[i] == b.id for i in ids):
+                    ids = [i for i in range(len(al.U)) if al.U[i].g.line == line and al._named(i)]
+                    if len(ks) >= 4 and ids and all(al.pg.claimed[i] == b.id for i in ids):
                         pool["prose line"].append((pi, (b.id, frozenset(ks), line)))
         for row, bs in by_row.items():
             ids = {b.id for b in bs}
@@ -672,7 +674,7 @@ def cmd_deletions(args: argparse.Namespace) -> None:
                 and lines
                 and not lines & flagged_lines
                 and all(
-                    len([i for i, c in enumerate(al.pg.claimed) if c == b.id and al.U[i].p]) >= 1
+                    len([i for i, c in enumerate(al.pg.claimed) if c == b.id and al._named(i)]) >= 1
                     for b in bs
                 )
             ):

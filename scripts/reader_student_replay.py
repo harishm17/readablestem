@@ -131,6 +131,7 @@ def main() -> int:
     reader: Counter[str] = Counter()
     figures: Counter[str] = Counter()
     costs: list[float] = []
+    page_checks: Counter[str] = Counter()
     reader_misses = 0
     unconverted = 0
     failed = 0
@@ -218,6 +219,12 @@ def main() -> int:
             del label
         for notice in notice_rules.current(result):
             notices[notice.code] += 1
+        for entry in result.page_checks:  # the report-only page checks: counts, never text
+            page_checks["pages"] += 1
+            page_checks["no text layer"] += entry.no_text_layer
+            page_checks["failed"] += entry.failed
+            for flag in entry.flags:
+                page_checks[flag.kind] += 1
         print(
             f"{rec['key']}: notes={dict(page_notes)} labels={len(result.page_labels)} "
             f"checks_errors={sum(1 for c in result.html_checks if not c.passed and c.severity == 'error')}"
@@ -236,6 +243,7 @@ def main() -> int:
     print(f"page labels taken: {dict(labels_by)}")
     print(f"code: {dict(code)}")
     print(f"notices: {dict(sorted(notices.items()))}")
+    print(f"page checks: {dict(sorted(page_checks.items()))}")
     print(f"replay: hits {hits} misses {misses}; reader and close-up misses: {reader_misses}")
     unconverted += figures["unconverted formulas"]
     return 0 if failed == 0 and unconverted == 0 and reader_misses == 0 else 1

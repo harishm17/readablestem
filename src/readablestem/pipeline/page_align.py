@@ -102,10 +102,6 @@ def fold(ch: str) -> str:
     return "".join(_PIECES.get(x, x) for x in ch.translate(_LETTERS))
 
 
-def char_class(ch: str) -> str:
-    return "d" if ch.isdigit() else "a" if ch.isalpha() else "o"
-
-
 # ----------------------------------------------------------------------------------- the page
 
 
