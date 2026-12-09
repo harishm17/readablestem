@@ -342,6 +342,11 @@ def render_box_at(
             pixels = area.width * area.height * zoom * zoom
             if pixels > MAX_RENDER_PIXELS:
                 zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
+            # What MuPDF drew earlier (the whole page at 200 dpi, another box) stays in its caches
+            # and leaves a few edge pixels one level different: emptied first, the same box
+            # always gives the same bytes, so the same question gets the same recorded answer.
+            pymupdf.TOOLS.store_shrink(100)
+            pymupdf.TOOLS.glyph_cache_empty()
             pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=area, alpha=False)
             return pixmap.tobytes("png"), float(area.width)
         finally:
