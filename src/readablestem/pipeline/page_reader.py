@@ -69,14 +69,18 @@ EFFORT: Final = "high"  # the effort P4-P6 measured and S4 keeps
 LEAD_IN: Final = "The whole page:"
 NO_TEXT_LAYER: Final = "(none: this page has no text layer)"
 
-# Output room and time for one page, from the 34 recorded answers (`scripts/reader_replay.py
-# --limits-records`; the S0 report has the arithmetic). `MAX_OUTPUT_TOKENS` is the whole
-# `max_tokens`, thinking included. The largest answer that finished was 6,027 tokens, and 7,000
-# is the room the recordings were made with: 16% over that. The one page that ran into it
-# (1 of 34) goes to the two-half retry, not to a higher limit. The longest call took 50.6 s
-# (that page, 7,000 tokens at 138 a second; the slowest rate seen was 121, so 7,000 tokens
-# take at most 58 s); 150 s is three times the longest.
-MAX_OUTPUT_TOKENS: Final = 7000
+# Output room and time for one page. `MAX_OUTPUT_TOKENS` is the whole `max_tokens`, thinking
+# included. It was 7,000, the room the 34 recorded answers were made with (the largest that
+# finished was 6,027 tokens), and a page that ran into it went to the two-half retry. M2 found
+# the cost of that room: thinking takes 38 to 60% of the output on scans, and 85% of the one
+# answer that hit the cap, so a dense page was cut off in its thinking and read as two halves
+# for what a larger limit would have finished. 16,000 gives it room (a cap is only a limit, not
+# a spend: the call stops when the answer does). `models.base.send_timeout_s` gives a send
+# 30 s plus its output room at the 60 tokens a second floor: 30 + 16,000 / 60 = 296.7 s, above
+# `TIMEOUT_S`, so the limit grows by itself and `TIMEOUT_S` stays the page's own floor. The worst
+# page is one reader call that fills the cap and then its two halves, which can fill it each:
+# up to 48,000 output tokens and 3 x 296.7 s, about 15 minutes.
+MAX_OUTPUT_TOKENS: Final = 16000
 TIMEOUT_S: Final = 150.0
 
 
