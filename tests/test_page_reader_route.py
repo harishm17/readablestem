@@ -453,6 +453,105 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert failed.html == off.html
 
 
+def paragraphs_across_pages_pdf() -> bytes:
+    """Three typed pages. A paragraph runs from page 1 onto page 2 (the maths page), and another
+    runs from page 2 onto page 3; every line carries a word of its own."""
+    doc = pymupdf.open()
+
+    def lines(page: pymupdf.Page, top: float, words: list[str], end: str) -> None:
+        for i, word in enumerate(words):
+            tail = end if i == len(words) - 1 else " carts roll along"
+            page.insert_text((72, top + 14 * i), f"{word} line of the page{tail}", fontsize=11)
+
+    one = doc.new_page(width=612, height=792)
+    lines(one, 100, [f"Zebra{i}" for i in range(8)], " and the")
+    two = doc.new_page(width=612, height=792)
+    lines(two, 100, [f"Lemur{i}" for i in range(3)], " on the ramp.")
+    lines(two, 170, [f"Mango{i}" for i in range(3)], " in the end.")
+    two.insert_text((72, 260), "v = d / t", fontsize=14)
+    lines(two, 300, [f"Quince{i}" for i in range(6)], " and then the")
+    three = doc.new_page(width=612, height=792)
+    lines(three, 100, [f"wombat{i}" if i == 0 else f"Walrus{i}" for i in range(6)], " at last.")
+    return doc.tobytes()
+
+
+def a_page_of_several_paragraphs() -> str:
+    """An answer of the size and shape the reader gives a maths page."""
+    words = "the cart crosses the ramp at a steady speed while the timer runs".split()
+    paras = "".join(
+        f"<p>Reader{n} " + " ".join(words[(n + i) % len(words)] for i in range(40)) + ".</p>"
+        for n in range(6)
+    )
+    return (
+        "<page_html><h1>Reader title</h1>"
+        + paras
+        + "<p>\\[v = \\frac{d}{t}\\]</p><p>Reader end of the page.</p></page_html>"
+        + "<page_report>{}</page_report>"
+    )
+
+
+def test_a_page_the_reader_takes_joins_with_nothing_so_its_neighbours_keep_every_line():
+    def convert_three(**kw: Any) -> DocumentResult:
+        budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+        fake = FakeVisionClient(
+            budget=budget,
+            text_responders={"page_reader": lambda request: a_page_of_several_paragraphs()},
+        )
+        out = run.convert_pdf(
+            paragraphs_across_pages_pdf(), settings=settings(**kw), client=fake, options=None
+        )
+        return out.result
+
+    def said(result: DocumentResult, word: str) -> int:
+        return " ".join(e.text or "" for e in result.elements).count(word)
+
+    off = convert_three()
+    assert [(r.page, r.route) for r in off.page_routes] == [(1, "r2")]
+    assert all(said(off, f"Zebra{i}") == 1 for i in range(8))  # (joined, as layout always did)
+    on = convert_three(feature_page_reader=True)
+    assert on.page_routes == off.page_routes
+    # Pages 1 and 3 keep every line, once; page 2 is the reader's and nothing of layout's.
+    assert all(said(on, f"Zebra{i}") == 1 for i in range(8))
+    assert all(said(on, f"wombat{i}") + said(on, f"Walrus{i}") == 1 for i in range(6))
+    assert not any(said(on, f"{w}{i}") for w in ("Lemur", "Mango", "Quince") for i in range(6))
+    assert said(on, "Reader0") == 1 and said(on, "Reader end of the page") == 1
+    assert {e.page for e in on.elements if "Reader" in (e.text or "")} == {1}
+    # The cut at the break is what an image page has: the paragraph is cut where the page ends.
+    assert not any(e.last_page is not None for e in on.elements)
+
+
+def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
+    doc = pymupdf.open()  # a slide: 960 x 540, not US letter
+    page = doc.new_page(width=960, height=540)
+    for i in range(4):
+        page.insert_text((60, 100 + 22 * i), f"Slide cart {i} runs along the track.", fontsize=14)
+    page.insert_text((60, 260), "v = d / t", fontsize=18)
+    page.draw_rect(pymupdf.Rect(500, 20, 940, 520), color=(0, 0, 0), fill=(0.2, 0.4, 0.8))
+
+    def answer(request: VisionRequest) -> str:
+        # the figure fills the right half of the picture the reader was shown (its pixels)
+        width, height = Image.open(io.BytesIO(request.images[0])).size
+        right = figure_html("alpha", f"box:{width // 2},0,{width},{height}")
+        return f"<page_html><p>Reader words only.</p>{right}</page_html><page_report>{{}}</page_report>"
+
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(
+        budget=budget,
+        text_responders={"page_reader": answer, "page_reader_figure": lambda r: ""},
+    )
+    out = run.convert_pdf(
+        doc.tobytes(), settings=settings(feature_page_reader=True), client=fake, options=None
+    )
+    assert [(r.page, r.route) for r in out.result.page_routes] == [(0, "r2")]
+    (figure,) = (
+        e for e in out.result.elements if e.kind is Kind.FIGURE and "image page" in e.reasons
+    )
+    x0, y0, x1, y1 = figure.bbox
+    # (trimmed to the ink drawn in it: inside the right half of the slide, not in a letter frame)
+    assert 480.0 <= x0 and x1 <= 960.0 and 0.0 <= y0 and y1 <= 540.0
+    assert (x1 - x0, y1 - y0) == pytest.approx((440.0, 500.0), abs=40.0)
+
+
 def test_a_scanned_page_is_routed_to_the_reader_and_a_typed_page_beside_it_is_not():
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(

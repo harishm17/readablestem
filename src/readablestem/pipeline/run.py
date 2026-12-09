@@ -2199,6 +2199,10 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
         # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
         # whose pass will run keeps a paragraph from going on to a page the pass reads.
         switches["image_pages"] = True
+    if settings.feature_page_reader:
+        # The page reader's pages are decided inside layout, before it joins paragraphs over page
+        # breaks (`reader_route`): a page the reader takes joins with nothing on either side.
+        switches["reader_takes"] = reader_route.Takes(image_pages=run_options.current().image_pages)
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2561,6 +2565,8 @@ def _image_pages_pass(
                     model=outcome.model,
                 )
                 result.stopped = result.stopped or outcome.stopped
+                if number in reader_only and outcome.built is None:
+                    left_typed.add(number)  # the budget stopped it: it stays as layout read it
         for number, read in result.reads.items():
             read.vector = vector.get(number)  # (empty when both vector settings are off)
         if (
@@ -2768,7 +2774,6 @@ def _convert(
                 elements = table_math.without_cell_equations(elements)
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
             sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
-            boxes = _page_boxes(pdf_bytes, kept, sizes)
             image_built: dict[int, image_page.Built] = {}
             image_summary: ImagePagesSummary | None = None
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
@@ -2776,18 +2781,22 @@ def _convert(
             # layout found, whatever the setting says; the setting and the job's image-pages
             # option decide whether it is asked.
             page_types = getattr(doc, "page_types", None) or {}
-            routes = reader_route.reader_routes(page_types, kept, elements)
+            # (with the setting on, layout decided before it joined paragraphs over page breaks;
+            # with it off nothing is joined differently and the decision is read from the result)
+            routes = getattr(doc, "reader_routes", None)
+            if routes is None:
+                routes = reader_route.reader_routes(page_types, kept, elements)
             to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
             # (the image-page path's own pages are never also reader-only pages)
+            takes = reader_route.Takes(image_pages=options.image_pages)
             reader_only = (
-                [
-                    r.page
-                    for r in routes
-                    if r.page not in to_read and (r.route == reader_route.R2 or options.image_pages)
-                ]
+                [r.page for r in routes if r.page not in to_read and takes.takes(r)]
                 if settings.feature_page_reader
                 else []
             )
+            # Every page that is read or kept as a picture gets its own box, whatever its route
+            # (the reader builds the page, and draws its figures, in that frame).
+            boxes = _page_boxes(pdf_bytes, {*kept, *(r.page for r in routes)}, sizes)
             if options.image_pages or reader_only:
                 watch.stage("image_pages")
                 # Every kept page whose content is a picture or ink (`page_type.image_kind`:

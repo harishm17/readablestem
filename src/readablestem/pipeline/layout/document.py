@@ -9,7 +9,8 @@ import contextlib
 import hashlib
 import math
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from functools import partial
 from itertools import pairwise
 from typing import Any
@@ -17,7 +18,7 @@ from typing import Any
 import pymupdf
 
 from readablestem.core import content_budget
-from readablestem.core.types import BBox, Element, Kind
+from readablestem.core.types import BBox, Element, Kind, PageRoute
 from readablestem.pipeline import (
     glyph_strokes,
     hyphens,
@@ -26,6 +27,7 @@ from readablestem.pipeline import (
     page_labels,
     page_links,
     page_type,
+    reader_route,
     say_once,
     slides,
     tables,
@@ -102,7 +104,7 @@ from readablestem.pipeline.layout.rows import (
     raw_glyphs,
     take_form_fields,
 )
-from readablestem.pipeline.layout.shared import _Display, _PageBlocks, _Path, _Row
+from readablestem.pipeline.layout.shared import _Context, _Display, _PageBlocks, _Path, _Row
 from readablestem.pipeline.layout.tables import _claim_tables, _table_regions
 from readablestem.pipeline.step_facts import PageTrace
 
@@ -143,6 +145,7 @@ def analyze(
     figure_art: bool = False,
     matching_under: bool = False,
     image_pages: bool = False,
+    reader_takes: reader_route.Takes | None = None,
     table_search_limited: bool = True,
     on_page: Callable[[int, int], None] | None = None,
 ) -> Layout:
@@ -205,6 +208,14 @@ def analyze(
     A page the pass is asked to read and then leaves unread (its budget stopped it) keeps the
     paragraph cut at the break: whether the pass read a page is known only after layout.
 
+    `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
+    `reader_route` decides on, and what it builds replaces what layout read there, so a paragraph
+    does not go on over a page break from or onto one of them, as for an image page. Which pages
+    those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
+    page's own blocks, and the decision reads the elements the blocks make (which a paragraph's
+    join does not change) and the safety net's reading of them. Off (None), nothing is decided
+    here and the output is what it was before the rule existed.
+
     `table_search_limited` False (`TABLE_SEARCH_UNLIMITED`, evals and replays): the table
     search has no time limit (`tables.DetectorBudget`), and neither have the children that
     try the detector's reading (`access.hunt_failures`), so what it finds never depends on
@@ -244,6 +255,7 @@ def analyze(
                         figure_art=figure_art,
                         matching_under=matching_under,
                         image_pages=image_pages,
+                        reader_takes=reader_takes,
                         detector=tables.DetectorBudget(None if table_search_limited else math.inf),
                         detector_sources=unhunted,
                         trace=PageTrace(),
@@ -701,11 +713,18 @@ def _analyze_document(
     _settle_bold_letters(pages)
     _promote_numbered_lines(pages, ctx)
     _mark_run_in_labels(pages, ctx)
-    _join_page_splits(
-        pages,
-        ctx,
-        {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])},
-    )
+    # Pages whose content something else reads in place of what layout read there: a paragraph
+    # takes no part from them and gives none. The image page pass's (a page kept with its typed
+    # text), and the page reader's, decided here, now, from the elements the pages would make
+    # (the join does not change which equations, figures and handwriting a page has).
+    apart = {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])}
+    reader_routes: list[PageRoute] | None = None
+    if document.reader_takes is not None:
+        reader_routes = _reader_routes(
+            doc, pages, ctx, document, kept, types, paths, margins, guard, set(selected)
+        )
+        apart |= {r.page for r in reader_routes if document.reader_takes.takes(r)}
+    _join_page_splits(pages, ctx, apart)
     block_ids: dict[int, str] = {}
     elements = outline.apply(
         _to_elements(pages, ctx, block_ids, guard, document=document), outline.read(doc), selected
@@ -721,26 +740,7 @@ def _analyze_document(
     # The safety net (independent of the page types; docs/layout.md "The safety net"): a
     # page keeps its page image, with a decision, when something painted on it was read
     # into nothing. The elements read from it stay.
-    boxes: dict[int, list[BBox]] = {}
-    for e in elements:
-        boxes.setdefault(e.page, []).append(e.bbox)
-    for page in pages:  # the later part of a paragraph joined over a page break is read
-        boxes.setdefault(page.number, []).extend(b.bbox for b in page.blocks if b.joined)
-    for page in pages:
-        n = page.number
-        if n in kept:
-            continue
-        with guard(n):
-            if n not in boxes:
-                unread = _painted(doc[n], paths[n], margins=margins)
-            else:
-                left_out = bool(page.left_out) and types[n].kind != "mixed_ink"
-                unread = left_out or page.unread or _unread_ink(types[n], boxes[n], page.size)
-            # A picture covering the page under its typed text (a scan with a stamp, a slide
-            # on a full-bleed photo, ink drawn on a transparent overlay): never a figure, and
-            # not to be dropped as a background unless it is one.
-            if unread or _page_picture(doc[n], margins):
-                kept[n] = page_type.UNREAD_PAGE
+    _safety_net(doc, pages, elements, kept, types, paths, margins, guard)
     keep_failed()  # these keep the elements read from them, with the picture beside them
     guard.settle()
     if deck is not None:
@@ -784,6 +784,7 @@ def _analyze_document(
         ),
         page_types=types,
         kept_pages=dict(sorted(kept.items())),
+        reader_routes=reader_routes,
         tables_not_searched=not_searched,
         sources=sources,
         table_refusals={n: r for n, r in sorted(refused.items()) if r},
@@ -797,6 +798,76 @@ def _analyze_document(
             for n, led in sorted(document.glyphs.items())
             if n in selected or (deck is not None and n in deck.dropped)
         },
+    )
+
+
+def _safety_net(
+    doc: pymupdf.Document,
+    pages: Sequence[_PageBlocks],
+    elements: Sequence[Element],
+    kept: dict[int, str],
+    types: dict[int, page_type.PageTypeResult],
+    paths: dict[int, list[_Path]],
+    margins: Any,
+    guard: _PageGuard,
+) -> None:
+    """The safety net (docs/layout.md "The safety net"): a page not kept keeps its page image,
+    with the reason `UNREAD_PAGE` added to `kept`, when something painted on it was read into
+    nothing. `elements` are what the pages' blocks made (a later part of a paragraph joined over
+    a page break counts at its own page, `_Block.joined`)."""
+    boxes: dict[int, list[BBox]] = {}
+    for e in elements:
+        boxes.setdefault(e.page, []).append(e.bbox)
+    for page in pages:  # the later part of a paragraph joined over a page break is read
+        boxes.setdefault(page.number, []).extend(b.bbox for b in page.blocks if b.joined)
+    for page in pages:
+        n = page.number
+        if n in kept:
+            continue
+        with guard(n):
+            if n not in boxes:
+                unread = _painted(doc[n], paths[n], margins=margins)
+            else:
+                left_out = bool(page.left_out) and types[n].kind != "mixed_ink"
+                unread = left_out or page.unread or _unread_ink(types[n], boxes[n], page.size)
+            # A picture covering the page under its typed text (a scan with a stamp, a slide
+            # on a full-bleed photo, ink drawn on a transparent overlay): never a figure, and
+            # not to be dropped as a background unless it is one.
+            if unread or _page_picture(doc[n], margins):
+                kept[n] = page_type.UNREAD_PAGE
+
+
+def _reader_routes(
+    doc: pymupdf.Document,
+    pages: Sequence[_PageBlocks],
+    ctx: _Context,
+    document: _Document,
+    kept: Mapping[int, str],
+    types: dict[int, page_type.PageTypeResult],
+    paths: dict[int, list[_Path]],
+    margins: Any,
+    guard: _PageGuard,
+    selected: set[int],
+) -> list[PageRoute]:
+    """The pages the page reader takes (`reader_route.reader_routes`), decided before the
+    paragraphs are joined over page breaks.
+
+    The decision reads the page types, the reasons pages are kept for (the safety net's and a
+    failed page's included) and the equations, figures and handwriting regions the page's
+    elements show. Those do not depend on the join (an inline equation of a later part keeps its
+    own page, `_whole_pieces`; the net counts a joined part's box), so they are read from the
+    elements the blocks make with nothing joined yet, written once to be looked at and let go.
+    A page whose elements cannot be written is a failed page, as in the real pass."""
+    scratch = replace(document, trace=PageTrace(enabled=False))
+    elements = _to_elements(list(pages), ctx, {}, guard, document=scratch)
+    decided: dict[int, str] = dict(kept)
+    for number in guard.failed:  # (`keep_failed`, which runs once the real elements are made)
+        if number in selected:
+            decided.setdefault(number, page_type.PAGE_READ_FAILED)
+    live = [p if guard.ok(p.number) else _kept_page(doc, p.number, {}) for p in pages]
+    _safety_net(doc, live, elements, decided, types, paths, margins, guard)
+    return reader_route.reader_routes(
+        {n: t for n, t in types.items() if n in selected}, decided, elements
     )
 
 

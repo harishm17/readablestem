@@ -1701,20 +1701,44 @@ class ImagePageRecord(BaseModel):
     reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
-class PageRoute(BaseModel):
-    """Which pages the page reader takes, and why (`pipeline.page_type.reader_routes`): one row
-    per page it takes, nothing for a page that stays on today's path. Content-free: codes and
-    counts. Decided from what layout found, whatever the setting says; the setting and the
-    job's image-pages option say whether the reader is asked.
+# The routes and the reasons the page reader takes a page for (`pipeline.reader_route`): a closed
+# list, so a stored row is checked on load.
+ReaderRoute = Literal["r1", "r2"]
+ReaderReason = Literal[
+    "handwritten_page",
+    "scanned_page",
+    "scan_with_typed_line",
+    "vector_ink_page",
+    "over_cap_page",
+    "page_read_failed",
+    "mixed_handwriting",
+    "mixed_unexplained",
+    "outlined_text",
+    "text_layer_untrusted",
+    "typed_maths_symbols",
+    "typed_maths_expression",
+]
 
-    - `route`: "r1" (visible content with no trustworthy reading) or "r2" (typed maths);
-    - `reason`: one code of `page_type.READER_REASONS`;
+
+class PageRoute(BaseModel):
+    """Which pages the page reader takes, and why (`pipeline.reader_route.reader_routes`): one
+    row per page it takes, nothing for a page that stays on today's path. Content-free: codes and
+    counts. Decided once, before layout joins paragraphs over page breaks, from what layout found,
+    whatever the setting says; the setting and the job's image-pages option say whether the reader
+    is asked.
+
+    - `route`: "r1" (visible content with no trustworthy reading) or "r2" (typed maths the
+      equation step would read);
+    - `reason`: the first reason that holds, one code of `reader_route.READER_REASONS`;
+    - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
+      here: it is the reader's as R2 even when the job's image-pages option is off;
     - `figures`: figure elements layout found on the page, an estimate of the figures the
       reader will draw (a handwriting region and a page image are not counted)."""
 
     page: int = Field(ge=0)  # 0-based
-    route: str
-    reason: str
+    route: ReaderRoute
+    reason: ReaderReason
+    also: list[ReaderReason] = Field(default_factory=list, exclude_if=lambda v: not v)
     figures: int = 0
 
 

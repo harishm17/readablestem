@@ -47,6 +47,7 @@ from readablestem.pipeline.layout.shared import (
     _Row,
     _RowIndex,
 )
+from readablestem.pipeline.notation_memory import EVIDENCE_MATHS_CHARACTER
 from readablestem.pipeline.parse import (
     EQUATION_THRESHOLD,
     RELATIONS,
@@ -1599,7 +1600,7 @@ def _inline_evidence(
     if any(chars[i].stacked for i in idx):
         return ["stacked fraction"]
     if any(info.classes[i] == "M" for i in idx):
-        return ["math font or symbol"]
+        return [EVIDENCE_MATHS_CHARACTER]
     if _broken_brackets("".join(chars[i].c for i in range(start, end))):
         return []
     first = next((i for i in idx if not chars[i].blank), None)
