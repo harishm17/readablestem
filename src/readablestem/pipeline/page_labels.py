@@ -27,7 +27,7 @@ from collections.abc import Iterable
 
 import pymupdf
 
-from readablestem.pipeline import page_type
+from readablestem.pipeline import glyph_boxes, page_type
 
 MAX_LABEL = 16
 # A label from the PDF: letters, digits, and the few joiners real labels use ("A-3", "2.1").
@@ -96,13 +96,16 @@ def _margin_number(page: pymupdf.Page) -> tuple[str, int] | None:
     """("arabic" | "roman", value) of the number printed alone in the top or bottom margin."""
     height = page.rect.height
     found: list[tuple[str, int]] = []
-    for _x0, y0, _x1, y1, text, *_ in page.get_text(
-        "blocks", flags=pymupdf.TEXTFLAGS_BLOCKS | page_type.actualtext_flag(page)
-    ):
+    flags = pymupdf.TEXTFLAGS_BLOCKS | page_type.actualtext_flag(page)
+    # the margin is chosen by where a block is, so its box is the fitted one (`glyph_boxes`)
+    for block in glyph_boxes.dict_blocks(page, flags=flags):
+        if block.get("type", 0) != 0:
+            continue
+        _x0, y0, _x1, y1 = block["bbox"]
         if not (y1 <= BAND * height or y0 >= (1 - BAND) * height):
             continue
-        for line in str(text).splitlines():
-            match = _NUMBER_LINE.match(line.strip())
+        for line in block.get("lines", ()):
+            match = _NUMBER_LINE.match("".join(span["text"] for span in line["spans"]).strip())
             if match is None:
                 continue
             digits = match["n"]

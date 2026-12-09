@@ -54,6 +54,7 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from typing import Literal
 
 import defusedxml
@@ -62,11 +63,26 @@ from latex2mathml.converter import convert as _latex2mathml_convert
 from latex2mathml.tokenizer import PATTERN as _LATEX2MATHML_TOKEN
 
 from readablestem.core.latex_groups import group_delimited_scripts
-from readablestem.core.mathml_intent import intent_allowed
+from readablestem.core.mathml_intent import ALIGNMENT_MARK, CASES_MARK, SPAN_MARK, intent_allowed
+from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import Check
 from readablestem.pipeline.chem import arrows_as_operators, group_element_symbols
 from readablestem.pipeline.chem_mathml import shape_chemistry
-from readablestem.pipeline.mathml_shape import normal_form, shape_general
+from readablestem.pipeline.mathml_shape import (
+    mark_typed_empty_cells,
+    normal_form,
+    record_tables,
+    shape_general,
+)
+from readablestem.pipeline.operator_names import (
+    NamesLostError,
+    flatten_nested_text,
+    font_group_spans,
+    mark_names,
+    restore_names,
+    sub_outside_text,
+    text_spans,
+)
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -156,13 +172,11 @@ _SYMBOLS = """
 """
 _LARGE_OPERATORS = """
     sum prod coprod int iint iiint oint bigcup bigcap bigoplus bigotimes bigodot bigvee
-    bigwedge bigsqcup lim liminf limsup sup inf max min argmax argmin det gcd Pr
-    limits nolimits
+    bigwedge bigsqcup argmax argmin limits nolimits
 """
-_FUNCTIONS = """
-    sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh coth log ln lg exp deg
-    dim ker hom mod bmod pmod arg
-"""
+# The function commands are `core.tex_functions.FUNCTION_NAMES`; these are the other names
+# that read as functions (`\bmod` and `\pmod` are the commands for the `mod` it holds).
+_FUNCTIONS = "bmod pmod"
 _SPACING = """
     quad qquad enspace thinspace negthinspace medspace negmedspace thickspace
     negthickspace hspace
@@ -180,22 +194,35 @@ ONE_ARG_COMMANDS = _words(
     underbrace sqrt boxed cancel xrightarrow xleftarrow
     mathbf mathrm mathit mathcal mathbb mathsf mathtt mathfrak mathscr mathnormal
     boldsymbol bm text textrm textbf textit textsf texttt textnormal textup mbox
-    operatorname substack
+    operatorname operatorname* substack
     """
 )
 TWO_ARG_COMMANDS = _words("frac dfrac tfrac cfrac binom dbinom tbinom overset underset stackrel")
+# `\multicolumn{n}{spec}{cell}`: the converter writes it as one cell with `columnspan` n
+# (`rewrite_multicolumn`), so latex2mathml never sees the command.
+THREE_ARG_COMMANDS = _words("multicolumn")
 ENVIRONMENT_COMMANDS = frozenset({"begin", "end"})
-SYMBOL_COMMANDS = _words(
-    _GREEK,
-    _BINARY_OPERATORS,
-    _RELATIONS,
-    _NEGATED_RELATIONS,
-    _ARROWS,
-    _SYMBOLS,
-    _LARGE_OPERATORS,
-    _FUNCTIONS,
-) | _words(_SPACING, _SIZING, "not")
-ALLOWED_COMMANDS = SYMBOL_COMMANDS | ONE_ARG_COMMANDS | TWO_ARG_COMMANDS | ENVIRONMENT_COMMANDS
+SYMBOL_COMMANDS = (
+    _words(
+        _GREEK,
+        _BINARY_OPERATORS,
+        _RELATIONS,
+        _NEGATED_RELATIONS,
+        _ARROWS,
+        _SYMBOLS,
+        _LARGE_OPERATORS,
+        _FUNCTIONS,
+    )
+    | _words(_SPACING, _SIZING, "not")
+    | FUNCTION_NAMES
+)
+ALLOWED_COMMANDS = (
+    SYMBOL_COMMANDS
+    | ONE_ARG_COMMANDS
+    | TWO_ARG_COMMANDS
+    | THREE_ARG_COMMANDS
+    | ENVIRONMENT_COMMANDS
+)
 
 # Control symbols: backslash + one non-letter (spacing, escaped specials, line break).
 ALLOWED_CONTROL_SYMBOLS = _words(r", ; : ! > \ { } | % & # _ $") | {" "}
@@ -410,26 +437,270 @@ def _max_columns(body: str) -> int:
     return widest
 
 
+_HLINE = re.compile(r"\\hline(?![A-Za-z])")
+
+
+@dataclass
+class _Frame:
+    """An open group in `_row_groups`: `kind` is `rows` (an environment or `\\substack` with
+    rows and cells), `other` (any other environment), `brace` or `spec` (an `array`'s columns)."""
+
+    kind: str
+    body: int = 0  # where the body starts
+    breaks: list[tuple[int, int]] = field(default_factory=list)  # the `\\` of the body
+    amps: list[int] = field(default_factory=list)
+    index: int = -1  # the place of a `rows` group among the groups, by where it opens
+    environment: bool = False  # closed by `\end`, not by `}`
+
+
+def _row_groups(latex: str) -> tuple[list[int], list[int]]:
+    r"""The constructs of `latex` with rows and cells (an environment of `ALLOWED_ENVIRONMENTS`,
+    `\substack`): the number of rows of each, in the order they open, and where a `{}` goes to
+    give an empty last cell something to hold.
+
+    latex2mathml drops a row whose last cell is empty (`3&` before `\end{pmatrix}`, a `\\`, or
+    `\end{cases}`) and says nothing; a `{}` after the `&` that ends a row keeps it. A row is what
+    stands between two `\\`, as TeX reads it; what follows the last `\\` counts only when it is
+    not empty (or `\hline`). Braces and nested constructs keep their own rows and cells."""
+    rows: list[int] = []
+    frames: list[_Frame] = []
+    inserts: list[int] = []
+    skip = comment = -1
+    columns = substack = False
+
+    def finish(frame: _Frame, body_end: int) -> None:
+        starts = [frame.body, *(end for _, end in frame.breaks)]
+        stops = [*(begin for begin, _ in frame.breaks), body_end]
+        count = 0
+        for start, stop in zip(starts, stops, strict=True):
+            amps = [p for p in frame.amps if start <= p < stop]
+            blank = not amps and not _HLINE.sub("", latex[start:stop]).strip()
+            count += 0 if blank and stop == body_end else 1
+            if amps and not latex[amps[-1] + 1 : stop].strip():
+                inserts.append(amps[-1] + 1)
+        rows[frame.index] = count
+
+    for kind, value, end in _tokens(latex):
+        if end <= max(skip, comment):
+            continue
+        top = frames[-1] if frames else None
+        if kind == "percent":
+            comment = latex.find("\n", end)
+            if comment < 0:
+                break
+        elif kind == "word" and value in ENVIRONMENT_COMMANDS:
+            match = _ENV_NAME.match(latex, end)
+            skip = match.end() if match else end
+            if value == "begin":
+                name = match.group(1) if match else ""
+                frame = _Frame("other", body=skip, environment=True)
+                if name in ALLOWED_ENVIRONMENTS:
+                    frame.kind, frame.index = "rows", len(rows)
+                    rows.append(0)
+                    columns = name == "array"
+                frames.append(frame)
+            else:
+                while frames and not frames[-1].environment:
+                    frames.pop()
+                if frames:
+                    done = frames.pop()
+                    if done.kind == "rows":
+                        finish(done, end - len("\\end"))
+        elif kind == "word" and value == "substack":
+            substack = True
+        elif kind == "open":
+            if columns:  # the column spec of an `array` is not a cell
+                frames.append(_Frame("spec"))
+                columns = False
+            elif substack:
+                frames.append(_Frame("rows", body=end, index=len(rows)))
+                rows.append(0)
+                substack = False
+            else:
+                frames.append(_Frame("brace"))
+        elif kind == "close" and top is not None and not top.environment:
+            frames.pop()
+            if top.kind == "spec" and frames:
+                frames[-1].body = end
+            elif top.kind == "rows":
+                finish(top, end - 1)
+        elif kind == "amp" and top is not None and top.kind == "rows":
+            top.amps.append(end - 1)
+        elif kind == "symbol" and value == "\\" and top is not None and top.kind == "rows":
+            top.breaks.append((end - 2, end))
+    return rows, sorted(inserts)
+
+
+def fill_empty_last_cells(latex: str) -> str:
+    r"""`latex` with `{}` after an `&` that ends a row (`\begin{pmatrix}1&2\\3&\end{pmatrix}`), in
+    every environment and `\substack`, so the converter keeps the row."""
+    for index in reversed(_row_groups(latex)[1]):
+        latex = latex[:index] + "{}" + latex[index:]
+    return latex
+
+
+def mathml_row_counts(root: ET.Element) -> list[int]:
+    """The number of rows of each `mtable`, in document order."""
+    return [
+        sum(_local_name(row.tag) in {"mtr", "mlabeledtr"} for row in table)
+        for table in root.iter()
+        if _local_name(table.tag) == "mtable"
+    ]
+
+
 _ALIGN_BEGIN = re.compile(r"\\begin\s*\{\s*(aligned|align\*?|split|gathered)\s*\}(\s*\[[tcb]\])?")
 
 
 # Standard operator names that latex2mathml does not know and would copy through as `\\name`.
-_OPERATOR_NAMES = re.compile(r"\\(arg)(?![A-Za-z])")
+_OPERATOR_NAMES = re.compile(r"(?<!\\)((?:\\\\)*)\\(arg)(?![A-Za-z])")
 
 
 def _rewrite_operator_names(latex: str) -> str:
-    r"""`\arg` -> `\operatorname{arg}` (the converter has no `\arg`)."""
-    return _OPERATOR_NAMES.sub(r"\\operatorname{\1}", latex)
+    r"""`\arg` -> `\operatorname{arg}` (the converter has no `\arg`), outside text."""
+    return sub_outside_text(_OPERATOR_NAMES, r"\1\\operatorname{\2}", latex)
 
 
 # `\textbf{F}` in maths is set as text, which drops the bold that marks a vector. One letter is
 # the vector (`m\textbf{a}`), so it is `\mathbf`; a word stays text.
-_BOLD_LETTER = re.compile(r"\\textbf\s*\{\s*([A-Za-z])\s*\}")
+_BOLD_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\textbf\s*\{\s*([A-Za-z])\s*\}")
 
 
 def _rewrite_bold_letters(latex: str) -> str:
-    r"""`\textbf{F}` -> `\mathbf{F}` for one letter."""
-    return _BOLD_LETTER.sub(r"\\mathbf{\1}", latex)
+    r"""`\textbf{F}` -> `\mathbf{F}` for one letter, outside text (`\text{\textbf{F}}` stays)."""
+    return sub_outside_text(_BOLD_LETTER, r"\1\\mathbf{\2}", latex)
+
+
+# latex2mathml writes `\mathrm{h}` (one letter in braces) as a plain `<mi>h</mi>`: the upright
+# style is lost, and an upright `h` (hours), `s`, `m` or `d` is then an italic variable. Without
+# the braces it keeps `mathvariant="normal"`, so the letter gets a group of its own
+# (`\mathrm{h}e` is not `\mathrm he`).
+_UPRIGHT_LETTER = re.compile(r"(?<!\\)((?:\\\\)*)\\mathrm\s*\{\s*([A-Za-z])\s*\}")
+
+
+def _rewrite_upright_letters(latex: str) -> str:
+    r"""`\mathrm{h}` -> `{\mathrm h}` for one letter, outside text, so it stays upright."""
+    return sub_outside_text(_UPRIGHT_LETTER, r"\1{\\mathrm \2}", latex)
+
+
+# `\\[2pt]`, `\\[0.5ex]`, `\\[\baselineskip]`: the optional space after a row break. TeX draws
+# it as space between the rows and says nothing; latex2mathml would write it as the text
+# "[2pt]" after the break.
+_ROW_SPACE = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\\\\s*\[\s*-?[\d.]*\s*(?:pt|bp|mm|cm|in|em|ex|mu|pc|dd|cc|sp|\\[A-Za-z]+)\s*\]"
+)
+
+
+def strip_row_spacing(latex: str) -> str:
+    r"""`a\\[2pt] b` -> `a\\ b`: the space after a row break is layout, not content."""
+    return sub_outside_text(_ROW_SPACE, r"\1\\\\", latex)
+
+
+def _brace_group(latex: str, start: int) -> tuple[str, int] | None:
+    """The `{...}` group that starts at `start` (spaces skipped): its body and where it ends."""
+    i = start
+    while i < len(latex) and latex[i].isspace():
+        i += 1
+    if i >= len(latex) or latex[i] != "{":
+        return None
+    depth, begin = 0, i + 1
+    while i < len(latex):
+        ch = latex[i]
+        if ch == "\\":
+            i += 2
+            continue
+        depth += (ch == "{") - (ch == "}")
+        i += 1
+        if depth == 0:
+            return latex[begin : i - 1], i
+    return None
+
+
+_MULTICOLUMN = re.compile(r"(?<!\\)((?:\\\\)*)\\multicolumn(?![A-Za-z])")
+
+
+def rewrite_multicolumn(latex: str) -> str:
+    r"""`\multicolumn{2}{c}{x}` -> `\text{<mark 2c>}{x}`: one cell that spans two columns, centered.
+    The mark is taken out of the MathML and becomes `columnspan` and `columnalign`
+    (`mathml_shape.record_tables`). A `\multicolumn` that is not three groups is left alone."""
+    out: list[str] = []
+    pos = 0
+    while (match := _MULTICOLUMN.search(latex, pos)) is not None:
+        groups: list[str] = []
+        end = match.end()
+        for _ in range(3):
+            found = _brace_group(latex, end)
+            if found is None:
+                break
+            groups.append(found[0])
+            end = found[1]
+        if len(groups) != 3 or not groups[0].strip().isdigit():
+            out.append(latex[pos : match.end()])
+            pos = match.end()
+            continue
+        letter = next((c for c in groups[1] if c in "clr"), "c")
+        out += [latex[pos : match.end() - len("\\multicolumn")]]
+        out.append(f"\\text{{{SPAN_MARK}{int(groups[0])}{letter}}}{{{groups[2]}}}")
+        pos = end
+    out.append(latex[pos:])
+    return "".join(out)
+
+
+_TEXT_FONT_SWITCH = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\(?:textrm|textnormal|textup|text|mbox)\s*\{\s*\\(bf|it|rm|sf|tt)"
+    r"(?![A-Za-z])\s*([^{}]*)\}"
+)
+_TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
+_UNDERLINED_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\underline\s*\{\s*(?:~|\\ )\s*\}")
+
+
+def _font_group(match: re.Match[str]) -> str:
+    r"""`\textrm{\bf div}` as `\textbf{div}`; a switch with nothing after it is dropped."""
+    body = match.group(3)
+    if not body.strip():
+        return match.group(1)
+    return f"{match.group(1)}\\{_TEXT_FONT[match.group(2)]}{{{body}}}"
+
+
+def rewrite_author_fonts(latex: str) -> str:
+    r"""Author spellings latex2mathml sets wrongly, written the way it sets right:
+    `\textrm{\bf div}` -> `\textbf{div}` and `\mbox{\it ab}` -> `\textit{ab}` (a font switch
+    opening a text command came out as the literal text `\bf div`); and `\underline{~}`, the
+    printed underscore of `fdm\underline{~}2d`, -> `\_` where it is text or in a font group
+    (`\texttt{fdm\underline{~}2d}` broke the text around it; `\mathrm{max\underline{~}iter}` is
+    the name as printed). In maths it is left to the converter, which draws an underlined space:
+    the speech says "blank" for it (`speech._blank_at`) unless it is glued to a letter or digit on
+    both sides. Like the other rewrites, a command inside another's text stays as written
+    (`sub_outside_text`) and an escaped backslash (`a \\underline{~}`) is not a command. A
+    one-letter `\mathrm` is `_rewrite_upright_letters`'."""
+    printed = text_spans(latex) + font_group_spans(latex)
+
+    def underscore(match: re.Match[str]) -> str:
+        if any(start <= match.start() < end for start, end in printed):
+            return f"{match.group(1)}\\_"
+        return match.group(0)
+
+    s = _UNDERLINED_SPACE.sub(underscore, latex)
+    return sub_outside_text(_TEXT_FONT_SWITCH, _font_group, s)
+
+
+_SCRIPT_ARITY = {"msub": 2, "msup": 2, "msubsup": 3, "munder": 2, "mover": 2, "munderover": 3}
+
+
+def _group_script_bases(root: ET.Element) -> None:
+    r"""A script element holding more children than base and scripts gets its base back as one
+    `mrow`: latex2mathml writes `\begin{pmatrix}…\end{pmatrix}^{-1}` as an `msup` of `(`, the
+    table, `)` and the script, which browsers draw as a broken fragment."""
+    for node in list(root.iter()):
+        arity = _SCRIPT_ARITY.get(_local_name(node.tag))
+        if arity is None or len(node) <= arity:
+            continue
+        kids = list(node)
+        cut = len(kids) - arity + 1
+        base = ET.Element(f"{{{MATHML_NS}}}mrow")
+        base.extend(kids[:cut])
+        for kid in kids[:cut]:
+            node.remove(kid)
+        node.insert(0, base)
 
 
 def rewrite_alignment_environments(latex: str) -> str:
@@ -437,7 +708,9 @@ def rewrite_alignment_environments(latex: str) -> str:
 
     Columns alternate right/left (the amsmath alignment convention), as many as the
     widest row has cells; `gathered` rows are centred. Unclosed environments are left
-    alone for `check_latex` and the converter to reject.
+    alone for `check_latex` and the converter to reject. The first cell carries
+    `ALIGNMENT_MARK`, the record that these are the rows of one equation and not an entry table
+    (`mathml_shape.record_tables`): the decision is made here, where the environment is known.
     """
     parts: list[str] = []
     pos = 0
@@ -451,10 +724,24 @@ def rewrite_alignment_environments(latex: str) -> str:
             spec = "c" * columns
         else:
             spec = "".join("r" if i % 2 == 0 else "l" for i in range(columns))
-        parts += [latex[pos : match.start()], f"\\begin{{array}}{{{spec}}}{body}\\end{{array}}"]
+        mark = f"\\text{{{ALIGNMENT_MARK}}}"
+        parts += [
+            latex[pos : match.start()],
+            f"\\begin{{array}}{{{spec}}}{mark}{body}\\end{{array}}",
+        ]
         pos = closing[1]
     parts.append(latex[pos:])
     return "".join(parts)
+
+
+_CASES_BEGIN = re.compile(r"\\begin\{(d?cases|rcases)\*?\}")
+
+
+def mark_cases_environments(latex: str) -> str:
+    r"""`\begin{cases}` with `CASES_MARK` in its first cell: the record that the writer made a
+    definition by cases (`mathml_shape.record_tables`), made here, where the environment is
+    known, so the speech never decides it from the cells."""
+    return _CASES_BEGIN.sub(lambda m: f"{m.group(0)}\\text{{{CASES_MARK}}}", latex)
 
 
 _SERIALIZE_MAX_DEPTH = 200
@@ -556,10 +843,23 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     if len(latex) > MAX_LATEX_CHARS:  # same limit as check_latex; bounds the work below
         raise LatexConversionError("input too long")
     try:
+        marked, names = mark_names(_rewrite_operator_names(latex))
         source = _escape_raw_text(
             group_delimited_scripts(
                 rewrite_alignment_environments(
-                    _rewrite_bold_letters(_rewrite_operator_names(latex))
+                    mark_cases_environments(
+                        fill_empty_last_cells(
+                            rewrite_multicolumn(
+                                strip_row_spacing(
+                                    _rewrite_upright_letters(
+                                        _rewrite_bold_letters(
+                                            rewrite_author_fonts(flatten_nested_text(marked))
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
                 )
             )
         )
@@ -576,11 +876,18 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
         root = wrapper
     root.set("display", display)
     _unescape_text_specials(root)
+    try:
+        restore_names(root, names)
+    except NamesLostError:  # a name did not come back once, or a placeholder is left
+        raise LatexConversionError("a marked name was not written back") from None
+    record_tables(root)
+    _group_script_bases(root)
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)
     shape_chemistry(root)
     normal_form(root)
+    mark_typed_empty_cells(root)
     try:
         return serialize_mathml(root)
     except UnsafeMathMLError as exc:
@@ -616,7 +923,7 @@ ALLOWED_ATTRIBUTES = _words(
     minsize maxsize linethickness numalign denomalign bevelled width height depth voffset
     linebreak notation columnalign rowalign columnspacing rowspacing columnlines rowlines
     columnwidth frame framespacing equalrows equalcolumns rowspan columnspan open close
-    encoding fontstyle fontweight data-aligned-rows
+    encoding fontstyle fontweight data-aligned-rows data-cases data-typed-empty
     """
 )
 # Allowed on the root <math> only (OpenStax sets alttext there; it is the fallback text
@@ -718,6 +1025,7 @@ def _blank(elem: ET.Element) -> bool:
 
 
 _SCRIPT_ELEMENTS = frozenset({"msub", "msup", "msubsup"})
+_MATHML_SPACE = " \t\n\r"  # the whitespace MathML collapses; a no-break space is not among it
 _OVER_UNDER_ELEMENTS = frozenset({"munder", "mover", "munderover"})
 
 
@@ -745,6 +1053,22 @@ def _is_arrow(elem: ET.Element) -> bool:
     return len(text) == 1 and (0x2190 <= ord(text) <= 0x21FF or 0x27F0 <= ord(text) <= 0x27FF)
 
 
+def _is_empty_token(elem: ET.Element, name: str, script_base: bool) -> bool:
+    """An identifier, number or operator that holds nothing: what a command the converter did
+    not take leaves behind (`\\operatorname` with an argument it could not read was an empty
+    `mo` and the argument as letters). Empty on purpose, so not flagged: a fence or stretchy
+    `mo` (the null delimiter of `\\left.` and `\\right.`, as in `\\left\\{ ... \\right.`, which
+    draws nothing); the empty `mi` base of a script (`'`, `^2` and `_a` leave `<mi></mi>` where
+    the base would be, as `_has_empty_argument` also allows; an empty `mo` or `mn` base is not
+    that: `\\operatorname*{}_x f` leaves one); a token of no-break spaces (MathML collapses only
+    the ASCII whitespace). `mtext` may hold a space, so it is not checked."""
+    if name not in {"mi", "mn", "mo"} or len(elem) or (elem.text or "").strip(_MATHML_SPACE):
+        return False
+    if script_base and name == "mi":
+        return False
+    return not (name == "mo" and "true" in (elem.get("fence"), elem.get("stretchy")))
+
+
 def _is_leftover(elem: ET.Element, name: str) -> bool:
     """Unconverted LaTeX: `\\cmd` text in a token, an merror, or a stray `&` cell mark."""
     if name == "merror":
@@ -755,9 +1079,12 @@ def _is_leftover(elem: ET.Element, name: str) -> bool:
     return bool(_LATEX_LEFTOVER.search(text)) or (name == "mi" and text.strip() == "&")
 
 
-def check_mathml(mathml: str) -> list[Check]:
+def check_mathml(mathml: str, latex: str | None = None) -> list[Check]:
     """Well-formed (defusedxml), <math> root in the MathML namespace, known elements and
-    attributes only, text-only tokens, sane structure, no LaTeX leftovers."""
+    attributes only, text-only tokens, sane structure, no LaTeX leftovers. With the `latex`
+    the MathML was made from: every table has as many rows as the LaTeX wrote (`lost_row`;
+    latex2mathml loses a row without a word, `fill_empty_last_cells` is the fix for the one
+    case known, this the net for any other)."""
     if len(mathml) > MAX_MATHML_CHARS:
         return [_check("mathml.size", "too_large")]
     try:
@@ -770,14 +1097,19 @@ def check_mathml(mathml: str) -> list[Check]:
     elements = list(root.iter())
     tree = _tree_codes(root)
     arity_code = leftover_code = None
+    bases = {id(e[0]) for e in elements if _local_name(e.tag) in _SCRIPT_ELEMENTS and len(e)}
     for elem in elements:
         name = _local_name(elem.tag)
         if name in FIXED_ARITY and len(elem) != FIXED_ARITY[name]:
             arity_code = "bad_arity"
+        elif _is_empty_token(elem, name, id(elem) in bases):
+            arity_code = arity_code or "empty_token"
         elif len(elem) and _has_empty_argument(elem, name):
             arity_code = arity_code or "empty_argument"
         if _is_leftover(elem, name):
             leftover_code = "unconverted_command"
+    if latex is not None and _row_groups(latex)[0] != mathml_row_counts(root):
+        arity_code = arity_code or "lost_row"
     too_large = len(elements) > MAX_MATHML_ELEMENTS
     return [
         _check("mathml.size", "too_large" if too_large else None),

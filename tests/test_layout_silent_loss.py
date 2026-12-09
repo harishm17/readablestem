@@ -19,6 +19,7 @@ from fixtures.handwriting.make_fixtures import (
 )
 from readablestem.core.types import Kind
 from readablestem.pipeline import layout, page_type
+from readablestem.web import pdf_probe
 
 LETTER = (612.0, 792.0)
 A4 = (595.28, 841.89)
@@ -288,6 +289,89 @@ def test_a_page_set_in_bitmap_tex_fonts_is_read_and_not_blank():
     assert out.page_types[0].kind == "born_digital"
     read = "".join(element.text or "" for element in out.elements)
     assert read.count("abcab") == 80
+
+
+def _overbar_page(top: int = 540, hidden: bool = False) -> bytes:
+    """A page of six lines (the first at height `top` above the foot of the page) whose last has
+    an overbar after "mean speed", set the way Chromium prints a macron: a one-glyph Type 3 font
+    whose matrix flips y and whose /FontBBox lists top below bottom, so MuPDF reports the glyph's
+    box 20 em above its line. With `hidden` the last line is drawn inside a clip path that
+    leaves it out of the picture."""
+    doc = pymupdf.open()
+    page = _page(doc, LETTER)
+    bar = doc.get_new_xref()
+    doc.update_object(bar, "<<>>")
+    doc.update_stream(
+        bar, b"500 0 70 -620 431 -589 d1 431 -589 m 431 -620 l 70 -620 l 70 -589 l h f"
+    )
+    bar_font = doc.get_new_xref()
+    doc.update_object(
+        bar_font,
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [.001 0 0 -.001 0 0]"
+        " /FontBBox [70 -589 431 -620] /FirstChar 126 /LastChar 126 /Widths [500]"
+        " /Encoding << /Type /Encoding /Differences [126 /macron] >>"
+        f" /CharProcs << /macron {bar} 0 R >> >>",
+    )
+    plain = doc.get_new_xref()
+    doc.update_object(plain, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    doc.xref_set_key(
+        page.xref, "Resources", f"<< /Font << /F1 {plain} 0 R /F2 {bar_font} 0 R >> >>"
+    )
+    lines = [
+        "A wheel turns through an angle while a point on its rim moves along the path.",
+        "The two are tied together by the radius of the circle on which the point moves.",
+        "A larger radius gives a larger linear speed for the same turning rate of the wheel.",
+        "The same holds for the distance travelled and for the change of speed along the path.",
+        "These links let a student move between the turning of a wheel and the motion of a car.",
+        "In these steps the mean speed over the interval is the mean of the first and last.",
+    ]
+    ops = [
+        f"BT /F1 11 Tf 1 0 0 1 72 {top - 15 * n} Tm ({text}) Tj ET"
+        for n, text in enumerate(lines[:-1])
+    ]
+    head, tail = lines[-1].split("mean speed")
+    last = top - 15 * (len(lines) - 1)
+    line = (
+        f"BT /F1 11 Tf 1 0 0 1 72 {last} Tm ({head}mean speed) Tj"
+        f" /F2 11 Tf (~) Tj /F1 11 Tf ({tail}) Tj ET"
+    )
+    ops.append(f"q 1 1 20 20 re W n {line} Q" if hidden else line)
+    content = doc.get_new_xref()
+    doc.update_object(content, "<<>>")
+    doc.update_stream(content, "\n".join(ops).encode())
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize("top", [540, 740], ids=["mid-page", "top-of-page"])
+def test_an_overbar_glyph_whose_font_box_is_upside_down_stays_on_its_line(top):
+    # MuPDF's box for the overbar swelled the line to the top of the page and split the
+    # paragraph in two. On a line in the top part of the page that box lies off the page, and
+    # MuPDF left the overbar out before it could be put back: "mean speed" without its bar.
+    out = layout.analyze(_overbar_page(top))
+    (paragraph,) = [e for e in out.elements if e.kind == Kind.PARAGRAPH]
+    assert paragraph.bbox[1] > 792 - top - 12  # the first line's top: not the glyph's box
+    assert (paragraph.text or "").count("In these steps the mean speed\u00af") == 1
+
+
+def test_an_overbar_glyph_inside_a_clip_path_that_hides_it_stays_out():
+    # The second read that gives a flipped glyph back keeps the caller's flags, so a glyph a
+    # clip path hides is out of it as it is out of the first read: no stray bar is spoken.
+    out = layout.analyze(_overbar_page(540, hidden=True))
+    read = "".join(element.text or "" for element in out.elements)
+    assert "\u00af" not in read
+    assert "mean speed" not in read
+
+
+def test_a_compare_crop_covers_a_cut_word_with_an_overbar_on_its_line_only():
+    # A crop whose right edge cuts "speed" and its overbar has the word painted over; the
+    # overbar's own box, 20 em tall, made that cover a band of the page's lines.
+    page = pymupdf.open(stream=_overbar_page())[0]
+    (word,) = [w for w in page.get_text("words") if w[4] == "speed\u00af"]
+    edge = (word[0] + word[2]) / 2
+    covers = pdf_probe.cut_words(page, pymupdf.Rect(0, 0, edge, page.rect.height))
+    assert covers
+    assert max(cover.height for cover in covers) < 3 * 11
 
 
 # --------------------------------------------------------------------------- say once

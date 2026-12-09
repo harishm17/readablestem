@@ -772,18 +772,22 @@ def _printed_rate(key: str, items: Sequence[dict]) -> dict:
     return {key: rate(scored)} if scored else {}
 
 
-def _printed_pair_metrics(pairs: Sequence[dict], gold: int) -> dict:
+def _printed_pair_metrics(pairs: Sequence[dict], gold_latex: int) -> dict:
     """The canonical-form score of the matched pairs, and the pairing misses counted apart.
 
-    A pairing miss (the answer is what the file's own characters say; the gold is another
-    region's) is wrong in `matched_exact_printed` and is also counted in `pairing_misses`, so a
-    reader can take it out of both sides. Nothing when no pair has the field (an older record)."""
+    `end_to_end_exact_printed` is over the gold that has LaTeX (`gold_latex`): only that gold can
+    be scored by what it prints, so a gold equation with MathML alone is neither a hit nor a miss
+    (over all gold it cut the rate by the share of gold with no LaTeX). A pairing miss (the answer
+    is what the file's own characters say; the gold is another region's) is wrong in
+    `matched_exact_printed` and is also counted in `pairing_misses`, so a reader can take it out
+    of both sides. Nothing when no pair has the field and no gold has LaTeX (an older record)."""
     scored = [p for p in pairs if "exact_printed" in p]
-    if not scored:
+    if not scored and not gold_latex:
         return {}
     return {
         "matched_exact_printed": rate(p["exact_printed"] for p in scored),
-        "end_to_end_exact_printed": _safe_div(sum(p["exact_printed"] for p in scored), gold),
+        "gold_equations_with_latex": gold_latex,
+        "end_to_end_exact_printed": _safe_div(sum(p["exact_printed"] for p in scored), gold_latex),
         "pairing_misses": sum(bool(p.get("pairing_miss")) for p in scored),
         "matched_exact_printed_without_pairing_misses": rate(
             p["exact_printed"] for p in scored if not p.get("pairing_miss")
@@ -1465,9 +1469,21 @@ def document_page_item(
             if read is not None
             else chem_score.missing_chem(gold[gi]["mathml"])
         )
-        printed = exact_printed(
-            proposal.latex if proposal is not None else None, gold[gi].get("latex")
-        )
+        # Only for gold that has LaTeX (the real-world sets do; the OpenStax sample is MathML only),
+        # as in the equations task: with no LaTeX key there is nothing to print and compare.
+        printed_fields = {}
+        if gold[gi].get("latex"):
+            printed = exact_printed(
+                proposal.latex if proposal is not None else None, gold[gi]["latex"]
+            )
+            printed_fields = {
+                "exact_printed": printed,
+                "pairing_miss": not printed
+                and (
+                    is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
+                    or _longer_span(gold_sigs[gi], read, (element.text or "")[:300])
+                ),
+            }
         matched.append(
             {
                 "gold_id": gold[gi]["id"],
@@ -1480,12 +1496,7 @@ def document_page_item(
                 # Beside it for one release (eval.equations_printed): the canonical-form score,
                 # and whether the pair is a pairing miss (the answer is what the file's own
                 # characters say and the gold is another region's), which is never right.
-                "exact_printed": printed,
-                "pairing_miss": not printed
-                and (
-                    is_pairing_miss((element.text or "")[:300], read, gold[gi]["mathml"])
-                    or _longer_span(gold_sigs[gi], read, (element.text or "")[:300])
-                ),
+                **printed_fields,
                 "teds": result.teds,
                 "exact_stream_v2": stream.exact,
                 "stream_similarity": stream.similarity,
@@ -1550,6 +1561,7 @@ def document_page_item(
         "id": page_id,
         "n_gold": len(gold),
         "n_gold_by_display": dict(Counter(str(g.get("display")) for g in gold)),
+        "n_gold_latex": sum(bool(g.get("latex")) for g in gold),
         "n_pred": len(predicted),
         "matched": len(pairs),
         "pairs": matched,
@@ -1792,7 +1804,7 @@ def _page_pass_fields(element: Element, fix: Fix | None) -> dict[str, Any]:
     for check in fix.checks if fix is not None else []:
         if check.name == equation_step.PAGE_READING:
             reading = "agree" if check.passed else "mismatch"
-        elif check.name == equation_step.PAGE_READING_OVERRULED:
+        elif check.name == "equation.page_reading_overruled":  # results of an older step
             reading = "overruled"
     return {
         "page_status": element.page_status,
@@ -1993,7 +2005,7 @@ def document_metrics(items: Sequence[dict]) -> dict:
         "matched_exact_lenient": rate(p["exact_lenient"] for p in pairs),
         "matched_mean_teds": mean(p["teds"] for p in pairs),
         "end_to_end_exact_lenient": _safe_div(sum(p["exact_lenient"] for p in pairs), gold),
-        **_printed_pair_metrics(pairs, gold),
+        **_printed_pair_metrics(pairs, sum(i.get("n_gold_latex", 0) for i in items)),
         # Why the unmatched predictions did not match, and the precision without the
         # inline formulas the gold has no MathML for (maths written as text). A
         # prediction is prose_math only with evidence that it is a formula
@@ -2515,8 +2527,15 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
 
 
 def build_report(
-    cfg: EvalConfig, items: list[dict], *, planned_ids: list[str], stopped: str | None
+    cfg: EvalConfig,
+    items: list[dict],
+    *,
+    planned_ids: list[str],
+    stopped: str | None,
+    source: tuple[str, bool] | None = None,
 ) -> dict:
+    """The report of a run. `source`: the state of the source when the run began
+    (`run_record.source_state`), which the stamp names; None takes it now."""
     task = cfg.task
     latencies = [float(i.get("latency_ms", 0)) for i in items]
     models = {"main": cfg.settings.main_model, "cheap": cfg.settings.cheap_model}
@@ -2533,7 +2552,7 @@ def build_report(
         # The values of the switches that decide what is asked and accepted (`eval.gate`).
         "flags": gate.guarded_flags(cfg.settings),
         # What made the report: the commit, the versions of the code and of the programs.
-        "provenance": run_record.provenance(),
+        "provenance": run_record.provenance(source=source),
         "prompt_versions": _prompt_versions(task, items),
         "models": models,
         "models_used": used,
@@ -2569,6 +2588,7 @@ def run_pipeline_eval(cfg: EvalConfig) -> EvalRun:
     """
     if cfg.task not in RUNNERS:
         raise ValueError(f"unknown task {cfg.task!r}; expected one of {', '.join(TASKS)}")
+    source = run_record.source_state()  # before the run: the stamp names the code that made it
     units = select_units(cfg.task, load_gold(cfg.gold_dir), cfg.limit, cfg.every, cfg.sections)
     planned = unit_ids(cfg.task, units)
     # All inputs before the first model call (see the module docstring): a RenderError
@@ -2577,7 +2597,14 @@ def run_pipeline_eval(cfg: EvalConfig) -> EvalRun:
     cfg.media.close()
     items, stopped = RUNNERS[cfg.task](cfg, units, inputs)
     return EvalRun(
-        report=build_report(cfg, items, planned_ids=planned, stopped=stopped), items=items
+        report=build_report(
+            cfg,
+            items,
+            planned_ids=planned,
+            stopped=stopped,
+            source=run_record.source_at_write(source),
+        ),
+        items=items,
     )
 
 
@@ -2626,7 +2653,8 @@ HEADLINE = {
                 "judge_factual_error_rate", "judge_errors"],
     "document": ["detection_precision", "detection_recall", "matched_exact_lenient",
                  "end_to_end_exact_lenient", "matched_exact_printed",
-                 "end_to_end_exact_printed", "pairing_misses", "unmatched_predicted",
+                 "gold_equations_with_latex", "end_to_end_exact_printed", "pairing_misses",
+                 "unmatched_predicted",
                  "detection_precision_excluding_prose_math", "split_gold_equations",
                  "static_violations", "axe_violations", "axe_checked_pages",
                  "axe_skipped_pages", "axe_error_pages", "page_errors"],

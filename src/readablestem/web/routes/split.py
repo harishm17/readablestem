@@ -81,7 +81,7 @@ from readablestem.web.compare import (
     region_pixels,
     suggest_fix,
 )
-from readablestem.web.db import Blob, session_scope
+from readablestem.web.db import Blob, session_scope, upload_of
 from readablestem.web.deps import (
     ELEMENT_ID,
     CsrfFailed,
@@ -510,9 +510,7 @@ def _upload(request: Request, job_id: str, user: CurrentUser) -> bytes:
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, REVIEW)
         require_done(job)
-        pdf = session.scalar(
-            select(Blob.content).where(Blob.job_id == job.id, Blob.kind == "upload")
-        )
+        pdf = upload_of(session, job.id)
     if pdf is None:
         raise PageError(404, *NOT_FOUND)
     return pdf
@@ -1872,6 +1870,8 @@ def live_status(check: EditCheck) -> str:
     if check.notes:
         notes = "1 small note" if len(check.notes) == 1 else f"{len(check.notes)} small notes"
         return f"Your LaTeX can be saved, with {notes} below."
+    if check.decoded:
+        return "Your LaTeX can be saved: it matches the characters the PDF draws."
     if check.has_text_layer:
         return "Your LaTeX can be saved: it matches the PDF's own text."
     return "Your LaTeX can be saved. The PDF has no text here to compare it with."

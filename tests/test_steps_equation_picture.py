@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import MAIN_MODEL
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_images
@@ -30,15 +30,13 @@ def picture(**kw):
     return element.model_copy(update={"reasons": [equation_images.REASON]})
 
 
-def test_a_confident_reading_of_a_picture_is_still_a_required_decision():
+def test_a_reading_of_a_picture_has_no_text_layer_to_check_and_that_is_a_note():
     fake = client({"is_equation": True, "latex": r"\frac{T}{18}", "confidence": 0.98})
     fix = transcribe(picture(), PNG, client=fake, settings=SETTINGS)
-    assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
+    assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert [c.code for c in fix.failed_checks] == [NO_TEXT_LAYER_CODE]
     assert fix.equation is not None and fix.equation.latex == r"\frac{T}{18}"
-    # The check is no reason to read it again: one call, on the cheap model.
-    assert [r.model for r in fake.requests] == [CHEAP_MODEL]
-    assert MAIN_MODEL not in [r.model for r in fake.requests]
+    assert [r.model for r in fake.requests] == [MAIN_MODEL]  # the main model reads it first
 
 
 def test_a_picture_that_is_not_an_equation_is_abstained_not_checked():

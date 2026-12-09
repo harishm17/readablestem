@@ -398,7 +398,7 @@ formulas wrong where the line read alone agreed with the page and was sure: two 
 matrix, one a hat read as a tilde.) The display equations'
 existing crop-against-page comparison says the same (fresh: the two readings agree on 37, 7 of them wrong;
 they differ on 17, 12 wrong). So agreed readings cannot be accepted without silent errors, and acceptance
-(`IMAGE_PAGES_ACCEPT_AGREED`) is off: on the fresh set it lifts one block of 139 out of the decisions
+(the setting `IMAGE_PAGES_ACCEPT_AGREED`, removed 2026-12-05) was off: on the fresh set it lifts one block of 139 out of the decisions
 (5.79 to 5.75 a page) and removes no silent wrong equation.
 
 A second reading does not improve accuracy either: on the development part the line readings were
@@ -458,7 +458,10 @@ or `low` 0.85 and 0.85, decisions 5.71 and 5.79, display set as display 30% and 
 wrong equations does not (0 and 2). The fixed pipeline's 2 silent equations are 1.0 per 100 gold
 equations.
 
-### Math always required (2026-10-22, decided by the owner; ADR 0007, point 12)
+### Math always required (2026-10-22, decided by the owner; ADR 0007, point 12; withdrawn 2026-12-05)
+
+*The rule below was withdrawn on 2026-12-05 (0 of 28 of its requests had a fault behind them, ADR 0007
+point 12). What follows is the record of the measurement; the setting and the check it names are gone.*
 
 The confidence labels cannot be trusted to leave a block with math unasked (above), and the option's
 promise is "you check every item", so on a page read from an image **every block that holds math is a
@@ -612,9 +615,8 @@ per arm, the scanned PDF and the vector-ink PDF, with the pipeline of that date)
   replayed, 0 missing), gave the same counts. So the "zero silent" property held on this set; it was
   not a regression. The set is small and the writers are MathWriting's, so it is a check of the rule
   and not a new rate. What the rule does not do: it asks about every item, so a person still has
-  to find the wrong ones (about a third of the readings here were wrong). `image_page.enforce_maths_required`
-  now enforces the rule after every step, and a test checks that no equation or table read from an
-  image is governed by a decision that is not required, on every path.
+  to find the wrong ones (about a third of the readings here were wrong). (`image_page.enforce_maths_required`
+  enforced the rule after every step until it was withdrawn on 2026-12-05.)
 - **Text layers.** Of five real photographed notebook pages (from a public dataset whose labels are not
   used; checked by eye, no answer key, not published), three carried a watermark text layer, were
   called typed, never reached the image page pass and came out "Not converted"; with the text layer

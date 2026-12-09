@@ -28,9 +28,12 @@ def measured(*more: dict, missed: int = 0) -> list[Converted]:
     ]
 
 
-def records(tmp_path, name: str, run: list[Converted]):
+def records(tmp_path, name: str, run: list[Converted], source: list | None = None):
+    """Kept records as `--records` writes them; `source` is the state of the source they were
+    measured on (a file kept before it was written has none)."""
     path = tmp_path / f"{name}.json"
-    path.write_text(json.dumps({"runs": [[done.as_dict() for done in run]]}))
+    kept = {"runs": [[done.as_dict() for done in run]]}
+    path.write_text(json.dumps(kept | ({"source": source} if source else {})))
     return path
 
 
@@ -59,6 +62,23 @@ def test_a_conversion_that_asks_for_more_fails_the_bar(tmp_path, capsys):
     # The scan did not change, and the same record against itself meets the bar.
     assert "scan: 1.000" not in said
     assert burden("--from", more, "--against", after) == 0
+
+
+def test_a_report_made_from_kept_records_is_stamped_with_the_state_they_were_measured_on(
+    tmp_path,
+):
+    """`--from` measures nothing, so the commit of the day is not the code that made the
+    decisions: the report takes the state the records carry (the eval guard counts it from that
+    commit), and records that carry none are stamped as made on a tree with changes."""
+    sha = "ab" * 20
+    kept, bare = tmp_path / "kept.json", tmp_path / "bare.json"
+    assert burden("--from", records(tmp_path, "k", measured(), [sha, False]), "--out", kept) == 0
+    stamped = json.loads(kept.read_text())
+    assert (stamped["provenance"]["commit"], stamped["provenance"]["clean"]) == (sha, True)
+    assert stamped["commit"] == sha
+    assert burden("--from", records(tmp_path, "n", measured()), "--out", bare) == 0
+    unstamped = json.loads(bare.read_text())
+    assert unstamped["provenance"]["clean"] is False and unstamped["commit"].endswith("+changes")
 
 
 def test_a_decision_of_a_high_band_that_became_optional_fails_the_bar(tmp_path, capsys):

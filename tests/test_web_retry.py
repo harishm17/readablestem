@@ -27,12 +27,14 @@ from fixtures.web.support import (
 )
 from readablestem.config import ConfigError
 from readablestem.core.types import (
+    Check,
     ConversionOptions,
     DocumentResult,
     Element,
     Fix,
     Kind,
     ModelCall,
+    Status,
 )
 from readablestem.models import make_vision_client
 from readablestem.models.fake import image_key
@@ -328,6 +330,26 @@ def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the
     assert again.model_calls > 0
     # A finished job that nothing can improve keeps no records.
     assert site.records(job_id) == 0
+
+
+def test_a_reading_only_the_fallback_model_made_is_not_kept_for_a_resumed_job():
+    # The main model was out when it was asked; a resumed job asks it again, and the cheap
+    # model's reading, which nobody read a second time, is not what it finds in the cache.
+    own = Fix(element_id="p1-e0", kind=Kind.EQUATION, status=Status.ACCEPTED)
+    unread = own.model_copy(
+        update={
+            "checks": [
+                Check(name="equation.fallback_reading", passed=False, code="fallback_not_reread")
+            ]
+        }
+    )
+    noted = own.model_copy(
+        update={
+            "checks": [Check(name="equation.fallback_reading", passed=True, code="fallback_answer")]
+        }
+    )
+    assert pipeline_run.reusable(own) and pipeline_run.reusable(noted)
+    assert not pipeline_run.reusable(unread)
 
 
 def test_the_steps_kept_are_deleted_with_the_job(site):

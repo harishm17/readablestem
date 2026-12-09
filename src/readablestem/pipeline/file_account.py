@@ -102,7 +102,7 @@ def account(context: GlyphContext | None, *, beside: bool = False) -> str | None
 
     `beside`: also the maths glyphs on the same row to the left and right of the box, for a
     check that asks whether the box holds the whole formula."""
-    if context is None:
+    if context is None or context.drawn:  # a decoded outline: drawn marks, not stored glyphs
         return None
     count, gaps = _gaps(context)
     if not count or count > MAX_GLYPHS or gaps / count > MAX_GAP_SHARE:

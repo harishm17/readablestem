@@ -96,7 +96,7 @@ def test_a_block_with_an_illegible_marker_is_never_accepted():
     output = ImagePageOutput.model_validate(
         {"blocks": [sentence(runs=[text("Since [illegible] "), math("x^2 = 4")])]}
     )
-    page = image_page.build(0, output, box=BOX, png=None, verdicts={0: AGREED}, accept_agreed=True)
+    page = image_page.build(0, output, box=BOX, png=None, verdicts={0: AGREED})
     assert page is not None
     [paragraph] = [e for e in page.elements if e.kind is Kind.PARAGRAPH]
     assert page.fixes[paragraph.id].review == "required"

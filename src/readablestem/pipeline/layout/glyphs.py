@@ -9,10 +9,14 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
 from readablestem.core.types import BBox
 from readablestem.pipeline.parse import GREEK, MATH_FONT, is_math_alphanumeric
+
+if TYPE_CHECKING:
+    from readablestem.pipeline.layout.shared import _Figure
 
 # Glyphs that start list items. Word draws bullets in the Symbol font (as U+2022; its
 # private-use U+F0B7 and the Wingdings bullets are mapped to these by `font_codes`), and Symbol
@@ -202,6 +206,11 @@ class _Char:
     font: str
     flags: int
     colour: int = 0  # the span's sRGB colour (0xRRGGBB)
+    # The glyph's id on its page (`rows.number_glyphs`): its place among the page's inked
+    # characters as layout first reads them, or -1 for a character layout made (a blank it
+    # inserted, the placeholder of a picture, a blank of a form field). Not part of what a
+    # character is: it takes no part in equality or hashing, and a copy keeps it.
+    gid: int = field(default=-1, compare=False, repr=False)
     # A glyph of an inline stacked fraction (numerator or denominator on a thin bar inside
     # a line of text): evidence that its run is maths (`_lift_stacked_fractions`).
     stacked: bool = False
@@ -217,6 +226,9 @@ class _Char:
     # row that holds the sign has this size (`_Row.size`), so it is kept when the row is cut
     # (an equation number or a list marker taken off it) or joined.
     line_size: float = 0.0
+    # On the character that stands for a picture of a formula (`PICTURE_CHAR`): the picture
+    # (`inline_runs._picture_row`), whose own drawings the outline decode takes by identity.
+    picture: _Figure | None = field(default=None, compare=False, repr=False)
     # Whitespace. Read about 80 times for each char made (11.6 million reads for 146,000
     # chars on the slowest development file), so it is worked out once, here.
     blank: bool = field(init=False, repr=False, compare=False)

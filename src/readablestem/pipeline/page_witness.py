@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ModelCall
+from readablestem.core.types import ModelCall, answered_by
 from readablestem.models import router
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
@@ -95,10 +95,13 @@ class PageWitnessOutput(BaseModel):
 @dataclass(frozen=True)
 class Formula:
     """A verified formula: the text-layer segments it covers, its display, where it sits and
-    its LaTeX (as the other readings are stored)."""
+    its LaTeX (as the other readings are stored). `model` is the model that answered the
+    request this formula came from: a page is asked in several windows, each with its own
+    fallback, so no one model answered for the page. None: unknown."""
 
     span: Span
     where: Where
+    model: str | None = None
 
     @property
     def latex(self) -> str:
@@ -209,12 +212,12 @@ def windows(
 
 
 def verify_formulas(
-    output: PageWitnessOutput | None, rows: Sequence[PageRow]
+    output: PageWitnessOutput | None, rows: Sequence[PageRow], model: str | None = None
 ) -> tuple[list[Formula], WitnessStats]:
     """The formulas of `output` whose anchors all hold in `rows`, in reading order of their
     first row, and what was dropped. `page_math.verify` decides whether an anchor holds (one
     formula at a time, so each keeps the `where` it was given); a formula overlapping one kept
-    before it is dropped."""
+    before it is dropped. `model` answered `output`; each formula carries it."""
     stats = WitnessStats()
     if output is None:
         return [], stats
@@ -233,7 +236,7 @@ def verify_formulas(
         if any(_overlaps(span, other.span) for other in kept):
             stats.overlapped += 1
             continue
-        kept.append(Formula(span, formula.where))
+        kept.append(Formula(span, formula.where, model))
     kept.sort(
         key=lambda f: (page_math._row_number(f.span.segments[0].row), f.span.segments[0].start)
     )
@@ -293,7 +296,7 @@ def _ask(
     call = calls[-1]
     result.calls.extend(calls)
     if parsed is not None:
-        formulas, stats = verify_formulas(parsed, window)
+        formulas, stats = verify_formulas(parsed, window, answered_by(calls))
         result.formulas.extend(formulas)
         result.stats.add(stats)
         return True

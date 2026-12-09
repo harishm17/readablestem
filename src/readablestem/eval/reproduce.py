@@ -115,6 +115,14 @@ def check_reports_use_this_gold(root: Path) -> Check:
             continue  # tolerances.json and the like
         checked += 1
         gold_name = dataset.get("gold_dir", GOLD_DIR.as_posix())
+        if not (root / gold_name).is_dir():
+            # A label (a sealed or held-out part, a sample) names gold that is not in this
+            # repository: nothing here can be hashed against it, and an empty folder's hash
+            # would only look like a mismatch.
+            problems.append(
+                f"{path.name}: gold_dir {gold_name!r} is not a folder of this repository"
+            )
+            continue
         current = pe.manifest_sha256(root / gold_name)
         seen[gold_name] = current
         if dataset["manifest_sha256"] != current:

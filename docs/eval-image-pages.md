@@ -32,7 +32,7 @@ reasons and the open risks are at the end.
 | Output: notice, "Show the original page", about note, rejected text as a picture | `pipeline/assemble.py` |
 | Review of the text of an image page; upload of scans; job outcome | `web/review.py`, `web/routes/review.py`, `web/routes/split.py`, templates, `web/pdf_probe.py`, `web/uploads.py`, `web/worker.py` |
 | The upload option (per document): the checkbox, the probe's count of scanned and handwritten pages, `Job.image_pages` (migration `c4e7a2b9d150`), the job's spend allowance, large files in parts | `web/templates/app.html`, `web/routes/jobs.py`, `web/routes/parts.py`, `web/pdf_probe.py`, `web/uploads.py`, `pipeline/page_type.py` (`count_image_pages`), `web/intake.py`, `web/pending.py`, `web/worker.py` (`job_caps`), `web/notation.py` (`conversion_options`), `ops/limits.py` |
-| Settings | `FEATURE_IMAGE_PAGES` (the offer), `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE`, `IMAGE_PAGES_MAX_USD_PER_JOB`, `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CROPS`, `IMAGE_PAGES_VECTOR_CHECKS`, `IMAGE_PAGES_SECOND_READING`, `IMAGE_PAGES_ACCEPT_AGREED`; `VisionRequest.timeout_s` |
+| Settings | `FEATURE_IMAGE_PAGES` (the offer), `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE`, `IMAGE_PAGES_MAX_USD_PER_JOB`, `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CROPS`, `IMAGE_PAGES_VECTOR_CHECKS`, `IMAGE_PAGES_SECOND_READING`; `VisionRequest.timeout_s` |
 | Eval: scans, prose word error rate, image page numbers | `eval/scan.py`, `eval/scan_media.py`, `eval/prose_wer.py`, `eval/image_pages.py`; `eval pipeline --scanned [--scan-seed]` |
 | Held-out check | `data/image-pages/PREREGISTRATION-HELDOUT-SCANS.md` (+ `.sha256`), `scripts/realworld_scanned.py` |
 | Dev scripts | `scripts/image_pages_probe.py` (read pages live, or a picture), `scripts/image_pages_table.py` (reports side by side) |
@@ -129,7 +129,9 @@ did not run ($0.24 of the $0.77).
   7, breaks 15). The reader's two common faults are not size faults: it numbers "Answer:" one level
   deeper than "Check your learning" although both are set in the same size, and it numbers the equal
   "Part A" to "Part D" headings 1 or 2 inconsistently.
-- **Review load.** 3.5 to 3.8 required decisions per page: 116 display equations, 9 tables and 2 to 4
+- **Review load** (as measured in 2026-10; since 2026-12-05 a display equation and a table are required
+  only where a check on the list asks, ADR 0012, and these counts no longer describe the product).
+  3.5 to 3.8 required decisions per page: 116 display equations, 9 tables and 2 to 4
   figures, nothing else, in every arm (prose and headings were optional notes unless a model said
   `medium`: 3 to 5 blocks of 600). It is the design, not a finding: all of them are the tier "required for
   equations and tables". A 30-page scanned document comes with about 105 decisions.
@@ -397,7 +399,7 @@ not make.
 a paragraph or list item that holds one formula and no words is a display equation (marker as its
 number), the stretches of ink the first reading left out are read from a picture of just that part
 (`IMAGE_PAGES_RECOVER_OMISSIONS`), a second reading of `medium` lines with a formula exists but is
-off (`IMAGE_PAGES_SECOND_READING`, `IMAGE_PAGES_ACCEPT_AGREED`), and the prompt (`image_page-7a9e3a80`)
+off (`IMAGE_PAGES_SECOND_READING`; the acceptance setting `IMAGE_PAGES_ACCEPT_AGREED` was removed 2026-12-05), and the prompt (`image_page-7a9e3a80`)
 says display lines are equations, plain letters stay plain, every drawn mark is copied and a bar
 over symbols is `\overline`. This checks that it did not lose anything on the typed scans: the six
 development documents above (36 pages), the same synthetic scans, `claude-opus-5-5` at effort low
@@ -441,7 +443,7 @@ The handwriting measurement found the reader's `high` untrustworthy (the fresh s
 equations were `high` blocks) and the owner decided ([ADR 0007](decisions/0007-image-pages.md), point 12;
 [eval-handwriting.md](eval-handwriting.md), "Math always required"): on a page read from an image, every
 block that holds math is a required decision whatever the model's confidence
-(`IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on). Typed born-digital pages and the typed equation step are not
+(`IMAGE_PAGES_MATHS_ALWAYS_REQUIRED`, on; withdrawn 2026-12-05, ADR 0007 point 12). Typed born-digital pages and the typed equation step are not
 touched, and plain prose blocks keep their tiers. This is where the cost lands. Replayed at $0 from the
 recorded answers (`--answers-offline`, nothing sent), off and on:
 
@@ -461,4 +463,31 @@ page. That is what "you check every item" costs on printed pages the reader read
 the earlier load back switches the setting off, and then the silent wrong equations above are back. The
 papers' recording is the first run's (image page prompt `image_page-632b4d29`, the equation step's recorded
 answers for an older prompt, recovery not asked): its primary is not comparable with the tables above,
-only between its two arms, which are equal (`scripts/image_page_maths_replay.py`).
+only between its two arms, which are equal (the replay script was deleted with the rule).
+
+## Made again at 0.5.28 (2026-12-08): the first committed report
+
+`data/eval/latest-image-pages.json` is this run: the same 36 typed-scan pages of the six development
+documents, `scripts/typed_scans_check.py run` (page reader `claude-opus-5-5`, effort low, 200 dpi,
+second check off), pipeline 0.5.28 on a clean tree, $2.99 in all. One run, so a few points between this
+and the tables above are inside the noise this document describes. It is the first report of the pass
+in `data/eval/`; no gate reads it.
+
+| | Update of 2026-10-22, after the fixes | 0.5.28 |
+|---|---|---|
+| **equations right end to end, primary `exact_lenient`** | 0.597 | **0.628** (159 of 253, exact 95% Clopper-Pearson interval 0.566 to 0.688) |
+| symbols (credit) | 0.834 | 0.830 |
+| detection recall / precision | 0.901 / 0.644 | 0.905 (229 of 253, CI 0.862 to 0.938) / 0.500 (229 of 458, CI 0.453 to 0.547) |
+| heading F1 / relative level right | 0.961 / 0.716 | 0.961 / 0.649 |
+| prose WER, all words / 3+ letters | 0.058 / 0.038 | 0.086 / 0.040 |
+| required decisions per page | 3.58 | 0.11 (math is no longer always required, withdrawn 2026-12-05) |
+| silent wrong equations, symbols / strict | 15 / 30 | 16 / 67 (the same withdrawal: inline formulas are no longer all asked about) |
+| page read: $ per page / whole pipeline | 0.093 / 0.107 | 0.072 / 0.083 |
+| seconds per page | 20.5 | 19.4 |
+
+Detection precision and prose WER moved most on one chapter (`chemistry-atoms-first/1-4-measurements`):
+the reader sets its SI-prefix statements ("1 femtosecond (fs) = 1 × 10⁻¹⁵ s") as maths where the gold
+has text and marks only each `×` as maths, so 15 of that chapter's 20 gold equations (the lone `×`
+signs) pair with nothing and its 84 unmatched predictions count against precision. The live 0.5.27 code
+on that chapter alone (same settings, $0.71) predicts more, 102 equations with 97 unmatched against 89
+and 84 here, with the same prose, so the move is not this release's.

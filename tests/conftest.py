@@ -4,10 +4,12 @@ model rate gates, and what the worker has seen of the model provider)."""
 from __future__ import annotations
 
 import json
+import logging
 from collections import defaultdict
 from pathlib import Path
 
 import pytest
+import structlog
 
 import _routes
 import _sharding
@@ -24,6 +26,27 @@ def _no_rate_pause_between_tests():
     yield
     base._GATES.clear()
     provider_health.HEALTH.reset()
+
+
+@pytest.fixture
+def rendered_logs(capsys):
+    """The lines the app's logging writes, as the log reader gets them (through structlog's
+    processors: context variables such as `job_id` are on them, which a stdlib record
+    captured by `caplog` does not show). Call it for the lines written since the last call."""
+    from readablestem.observability.logging import configure_logging
+
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    configure_logging()
+
+    def lines() -> list[dict]:
+        out = capsys.readouterr().out
+        return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+    yield lines
+    root.handlers[:] = handlers
+    root.setLevel(level)
+    structlog.reset_defaults()
 
 
 # ---- CI sharding (tests/_sharding.py) -----------------------------------------------------

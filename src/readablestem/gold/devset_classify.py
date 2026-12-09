@@ -17,6 +17,8 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
+from readablestem.core.tex_functions import FUNCTION_NAMES
+
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
 
@@ -140,29 +142,9 @@ _BARS = {"|", "‖", "∣"}
 _BRACKETS = {"[", "(", "⎡", "⎛", "⎜", "⎢"}
 _RELATIONS = {"=", "<", ">", "≤", "≥", "≠", "≈", "≡", "→"}
 _WORD = re.compile(r"[A-Za-z]{2,}")
-_FUNCTION_NAMES = {
-    "sin",
-    "cos",
-    "tan",
-    "cot",
-    "sec",
-    "csc",
-    "log",
-    "ln",
-    "lim",
-    "det",
-    "max",
-    "min",
-    "exp",
-    "arg",
-    "mod",
-    "sup",
-    "inf",
-    "gcd",
-    "dim",
-    "ker",
-    "rank",
-}
+# The function names a table cell may hold as a word of its own: the lower-case ones of
+# `core.tex_functions` (a capital `Pr` is a chemical symbol here) and `rank`.
+_FUNCTION_NAMES = {name for name in FUNCTION_NAMES if name.islower()} | {"rank"}
 _CONDITION_WORDS = {"if", "for", "when", "otherwise", "where", "and", "or", "else"}
 _ARROWS = {"→", "⇌", "⟶", "⇄", "⇒", "⟷", "←", "⇋"}
 _ELEMENT = re.compile(

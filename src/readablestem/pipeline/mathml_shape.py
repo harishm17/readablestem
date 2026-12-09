@@ -26,6 +26,9 @@ thing (docs/mathml-alttext.md, "Shape for screen readers"). Chemistry has its ow
   speech here nor either engine reads them differently; the percent sign is `<mi>` too and
   is drawn and read the same as `<mo>`, so it stays as it is. The prime is an operator
   (`normal_form`, rule 4).
+- **A sized null delimiter.** `\\left.` and `\\right.` are converted to an empty fence, which
+  draws and says nothing. `\\Big.`, `\\bigl.`, `\\Bigr.` and `\\middle.` are converted to an `mo`
+  that holds a period, drawn and read as one ("period"). It is the same empty fence.
 
 **The normal form** (`normal_form`) is the one list of rules every `<math>` of a student page
 follows, whoever wrote it (the LaTeX converter, LaTeXML, the Word reader). It runs where MathML
@@ -34,17 +37,35 @@ MathML), so the speech is made from it, and again where it is written into a pag
 (`safe_html.sanitize_mathml`), so MathML stored before a rule existed is written the same
 way. It is idempotent and changes no stored record.
 
-1. A function name is one identifier. A run of single letters that spells a name the speech
-   knows (`sin`, `log`, `lim`, `max`) is the same token `\\sin` or `\\max` writes: `<mi>` for
-   a function, `<mo>` for a name that takes limits. An upright run (`\\mathrm{sin}`) always;
+1. A function name is one identifier. A run of single letters that spells a name of TeX's list
+   (`core.tex_functions`, the one list every module reads: `sin`, `log`, `lim`, `max`) is the
+   same token `\\sin` or `\\max` writes, always an
+   `<mi>`; a name of two letters or more written as an `<mo>` (`\\operatorname`, `\\det`)
+   becomes `<mi>` too (one letter, and the words that join two things, `mod`, `and`, `iff`,
+   stay operators: `core.mathchars.WORD_OPERATORS`). An upright run (`\\mathrm{sin}`) always;
    an italic run (`sin x` typed in maths) only for a lower-case name of three letters or
    more, since `Pr` may be the Prandtl number and an italic `ln` a length times a count.
+   `Pr` is a name like the others: `\\Pr`, `\\operatorname{Pr}` and `\\mathrm{Pr}` are one
+   `<mi>Pr</mi>`; the speech reads it as the function when it is applied or written as an
+   operator, and spells it ("P r") when nothing says function or element. A name applied to
+   an argument gets the function application U+2061 after it (`mark_function_names`, decided by
+   `applies_to_argument`, which the speech asks again of the MathML it is given): one the
+   markup made an operator (`\\min`) before any argument, one written as letters
+   (`\\mathrm{min}`, `\\mathit{min}`) only when a group opens after it (a bracket, a `\\left(`
+   group, a bar: `2\\mathrm{min}(a,b)`), so `5\\,\\mathrm{min}` stays minutes. A chemical formula
+   (`intent`) has none.
 2. A number is never styled: no bold (or other variant) on digits, written as plain digits,
    and no `mathvariant` on an `mn`. The double-struck one (the indicator) is a symbol and stays.
 3. A `mathvariant` on an operator says nothing and goes.
 4. A prime in a superscript is an `<mo>`.
-5. An `mtable` that is the whole of the equation and has its columns aligned right and left
-   (`aligned`, `align`, `split`) or centered (`gathered`) carries `data-aligned-rows="true"`.
+5. Every `mtable` the LaTeX converter makes says what it is, `data-aligned-rows`: "true" for
+   the rows of one equation (`aligned`, `align`, `split`, `gathered`, the environments it
+   rewrites to an `array`), "false" for an entry table (a matrix, an `array`, `cases`). The
+   speech and the typed empty cells read the record, so there is one decision, made where the
+   environment is known. MathML with no record (a book's, one stored before the record) gets
+   a guess, `_guess_aligned`: columns aligned right and left or centered in a table that is the
+   whole equation, or a cell that starts with a relation. A cell the writer typed empty in an
+   entry table is `data-typed-empty` (`mark_typed_empty_cells`).
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -54,11 +75,33 @@ over-scripts (`tests/test_screenreader_shape.py` pins these readings when the en
 
 from __future__ import annotations
 
+import copy
+import re
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from readablestem.core.mathchars import base_char, char_variant, styled_char
-from readablestem.pipeline.speech import FUNCTIONS, LIMIT_OPERATORS
+from readablestem.core.mathchars import (
+    FUNCTION_APPLICATION,
+    RELATIONS,
+    base_char,
+    char_variant,
+    is_name_text,
+    is_positive_width,
+    styled_char,
+)
+from readablestem.core.mathml_intent import (
+    ALIGNED_ROWS,
+    ALIGNMENT_MARK,
+    ALLOWED_INTENTS,
+    CASES,
+    CASES_MARK,
+    SPAN_MARK,
+    TYPED_EMPTY_CELL,
+)
+from readablestem.core.tex_functions import FUNCTION_NAMES
+from readablestem.eval.equations import normalize
+from readablestem.pipeline import speech_chem
+from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
 
 RING = "∘"
 DEGREE = "°"
@@ -125,10 +168,29 @@ def _join_struck_relations(parent: ET.Element) -> None:
         index += 1
 
 
+def _is_sized_null_delimiter(node: ET.Element) -> bool:
+    """The `mo` the converter writes for `\\Big.`, `\\bigl.`, `\\middle.` and the like: a period
+    with a size (`minsize`, `maxsize`) or the fence of a `\\middle`. A period the reader wrote
+    (`x.`, `\\ldotp`) carries none of these."""
+    return (
+        _local(node) == "mo"
+        and (node.text or "").strip() == "."
+        and (
+            "minsize" in node.attrib
+            or "maxsize" in node.attrib
+            or (node.get("fence") == "true" and node.get("stretchy") == "true")
+        )
+    )
+
+
 def shape_general(root: ET.Element) -> None:
     """Apply the fixes above to a converted `math` tree, in place."""
     for node in list(root.iter()):
         _join_struck_relations(node)
+        if _is_sized_null_delimiter(node):
+            node.text = ""
+            node.set("stretchy", "true")
+            node.set("fence", "true")
         if _local(node) == "mi" and (node.text or "") in _OPERATORS_AS_IDENTIFIERS:
             node.tag = _as_operator(node)
     for node in root.iter():
@@ -161,9 +223,7 @@ _BOLD_VARIANTS = frozenset({"bold", "bold-italic"})
 _TOKENS = frozenset({"mi", "mn", "mo"})
 INVISIBLE_TIMES = "⁢"
 PRIMES = frozenset("′″‴⁗")
-ALIGNED_ROWS = "data-aligned-rows"
 _SCRIPTS = frozenset({"msub", "msup", "msubsup"})
-_FUNCTION_NAMES = frozenset(FUNCTIONS) | frozenset(LIMIT_OPERATORS)
 
 
 def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
@@ -172,11 +232,17 @@ def _bake_bold(node: ET.Element, inherited: str | None = None) -> None:
     (`<mstyle mathvariant="bold">` over `<mi>`s): read from the containers, applied to the
     tokens below, and a container's own bold attribute is removed. A token with its own
     attribute and no bold code point to show it (an operator, a letter Unicode has no bold
-    form of) keeps the attribute until the rules below. Other variants are left alone."""
+    form of) keeps the attribute until the rules below. Other variants are left alone. Text
+    (`mtext`: `\\textbf{Step 1:}`) is never baked: a word keeps its own letters, which every
+    reader says and every search finds, and the element keeps the bold as its attribute."""
     own = node.attrib.get("mathvariant")
     variant = own if own in _BOLD_VARIANTS else inherited
     if own is not None and own not in _BOLD_VARIANTS and own != inherited:
         variant = None  # another variant overrides what was inherited
+    if _local(node) == "mtext":  # text stays text: bold text keeps its letters
+        if variant and own is None:
+            node.set("mathvariant", variant)
+        return
     if _local(node) in _TOKENS:
         if variant and node.text:
             baked = "".join(ch if ch.isdigit() else styled_char(ch, variant) for ch in node.text)
@@ -245,7 +311,53 @@ def _function_run(kids: list[ET.Element], start: int) -> tuple[int, str, bool]:
     return end, "".join(letters), upright == {True}
 
 
-def _join_function_names(parent: ET.Element) -> None:
+def _is_formula(word: str) -> bool:
+    """Is `word` two or more element symbols (`CO`, `NaCl`)? Written upright that is a
+    chemical formula, which the chemistry shape keeps one `mi` per symbol."""
+    return len(element_symbols(word) or []) >= 2
+
+
+def _join_italic_words(parent: ET.Element) -> None:
+    """`\\mathit{diff}` arrives as one italic `mi` per letter, which would be spelled out ("d i f
+    f"). Two or more of them in a row are the word, one italic `mi` (a plain `diff` has no style
+    on its letters and is still the product d, i, f, f). A name of TeX's list (`\\mathit{min}`)
+    is then marked as any other (`mark_function_names`)."""
+
+    def italic(node: ET.Element) -> bool:
+        text = node.text or ""
+        return (
+            _local(node) == "mi"
+            and node.get("mathvariant") == "italic"
+            and not len(node)
+            and len(text) == 1
+            and text.isalpha()
+        )
+
+    kids = list(parent)
+    out: list[ET.Element] = []
+    i = 0
+    while i < len(kids):
+        end = i
+        while end < len(kids) and italic(kids[end]):
+            end += 1
+        if end - i >= 2:
+            word = ET.Element(kids[i].tag, {"mathvariant": "italic"})
+            word.text = "".join(k.text or "" for k in kids[i:end])
+            out.append(word)
+            i = end
+        else:
+            out.append(kids[i])
+            i += 1
+    if len(out) != len(kids):
+        parent[:] = out
+
+
+def _join_names(parent: ET.Element, *, words: bool) -> None:
+    """Join the runs of single letters in `parent`'s row into one `mi` each: a function name
+    (`\\sin`, `\\mathrm{min}`) and, with `words`, any upright word of two letters or more
+    (`\\mathrm{mol}`, `\\mathrm{Fe}`) except a chemical formula. Upright is how a word is written
+    in one `\\mathrm{...}` (the converter's `mrow` per group keeps neighbouring groups apart), and
+    MathML's own convention is that a multi-letter `mi` is upright, so the token needs no style."""
     kids = list(parent)
     out: list[ET.Element] = []
     i = 0
@@ -256,10 +368,10 @@ def _join_function_names(parent: ET.Element) -> None:
             out.append(kids[i])
             i += 1
             continue
-        if word in _FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3)):
+        joined = word in FUNCTION_NAMES and (upright or (word.islower() and len(word) >= 3))
+        if joined or (words and upright and len(word) >= 2 and not _is_formula(word)):
             first = kids[i]
-            kind = "mo" if word in LIMIT_OPERATORS else "mi"
-            name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + kind)
+            name = ET.Element(first.tag[: len(first.tag) - len(_local(first))] + "mi")
             name.text = word
             last = kids[end - 1]
             if _local(last) in _SCRIPTS:  # `sin^2`: the name takes the script's base place
@@ -275,6 +387,203 @@ def _join_function_names(parent: ET.Element) -> None:
         parent[:] = out
 
 
+def _is_name(node: ET.Element) -> bool:
+    """An `mo` that holds a name (`core.mathchars.is_name_text`)."""
+    return not len(node) and is_name_text(node.text or "")
+
+
+# What opens a group an argument stands in: a bracket, or a bar (an absolute value, a norm). Any
+# other `mo` after a name (a relation, a comma, a closing fence, a sign) does not.
+_GROUP_OPENERS = frozenset("([{⟨⌊⌈")
+_GROUP_BARS = frozenset("|\u2016\u2223\u2225")  # the bar, the double bar, divides, parallel to
+_NAME_SCRIPTS = _SCRIPTS | _OVER_UNDER
+# The elements whose children are a row (`eval.equations.INFERRED_MROW_TAGS` and the wrappers it
+# folds into one): a function application can stand between two of their children.
+_ROW_PARENTS = frozenset({"math", "mrow", "msqrt", "mtd", "menclose", "mstyle", "mpadded"})
+_WRAPPERS = frozenset({"mrow", "mstyle", "mpadded"})
+
+
+def _name_base(node: ET.Element) -> ET.Element:
+    """The token a name sits on: `node`, or the base of a script or limit on it (`\\max_x`)."""
+    if _local(node) in _NAME_SCRIPTS and len(node):
+        node = node[0]
+    while _local(node) == "mrow" and len(node) == 1:
+        node = node[0]
+    return node
+
+
+def _written_as_operator(node: ET.Element) -> bool:
+    """Is `node` a name written as an operator (`\\min`, `\\operatorname{rank}`, a source's
+    `<mo>min</mo>`), or a script or limit on one? The markup says it is a function name."""
+    base = _name_base(node)
+    return _local(base) == "mo" and _is_name(base)
+
+
+def _spelled_name(node: ET.Element) -> ET.Element | None:
+    """The token of a function name written as letters (`\\mathrm{min}`, joined to one `mi` by
+    `_join_names`), alone or with scripts (`\\mathrm{max}_x`). Only the names of
+    `core.tex_functions` are: any other upright word may be a unit."""
+    base = _name_base(node)
+    spelled = _local(base) == "mi" and not len(base) and (base.text or "") in FUNCTION_NAMES
+    return base if spelled else None
+
+
+def _opens_group(node: ET.Element) -> bool:
+    """Does `node` open a group, whichever way the markup writes it: a bracket or a bar as an
+    operator (`(`, `\\{`, `|`), a row that starts with one (what `\\left(`, `\\left\\{` and
+    `\\left|` write), a fenced element, or a script on such a group (`\\left(a\\right)^2`)?"""
+    tag = _local(node)
+    if tag in {"mo", "mi"} and not len(node):
+        text = (node.text or "").strip()
+        return text in _GROUP_BARS or (tag == "mo" and text in _GROUP_OPENERS)
+    if tag == "mfenced":
+        return True
+    if tag in _WRAPPERS:
+        first = next((kid for kid in node if _local(kid) != "mspace"), None)
+        return first is not None and _opens_group(first)
+    if tag in _SCRIPTS | _OVER_UNDER and len(node):
+        return _opens_group(node[0])
+    return False
+
+
+def _is_space(node: ET.Element) -> bool:
+    """An `mspace` of positive width: a space the writer typed (`\\,`, `\\quad`)."""
+    return _local(node) == "mspace" and is_positive_width(node.get("width"))
+
+
+def _is_number(node: ET.Element) -> bool:
+    """A number, or a script on one (the `10^8` of `3\\times 10^8`)."""
+    while _local(node) in _SCRIPTS and len(node):
+        node = node[0]
+    return _local(node) == "mn"
+
+
+def _in_measurement(before: list[ET.Element]) -> bool:
+    """Does a number and a space stand right before (`5\\,\\mathrm{min}`)? A token written
+    so is the unit."""
+    return len(before) >= 2 and _is_space(before[-1]) and _is_number(before[-2])
+
+
+def _is_element_name(node: ET.Element) -> bool:
+    """Is `node` a name that is also an element symbol (`Re`, `Pr`, `Si`), alone or as the base
+    of a script or limit (`\\Pr_x`)?"""
+    return (_name_base(node).text or "") in ELEMENTS
+
+
+def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
+    """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
+    The one rule: it is only where the row is chemistry on evidence other than element names
+    (`speech_chem.is_chem_row`, which asks `speech_chem.is_species`): a second species, a
+    charge, an arrow beside a species, a formula with a count
+    (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`). The name is not evidence for itself, and neither is
+    another occurrence of it (`\\Pr(A)+\\Pr(B)`) or any other name the markup writes as an
+    operator (`\\operatorname{Re}(s)+\\operatorname{Si}(z)`): such a name is a function and says
+    so, and a state symbol after it (`(s)`) is the argument of one.
+
+    Speech reads the answer from the page's marker (`mark_function_names`), so there is no
+    second decision to keep in step with this one."""
+    if not _is_element_name(name):
+        return False
+    text = _name_base(name).text
+    math = ET.Element("math")
+    for node in row:
+        node = copy.deepcopy(node)
+        base = _name_base(node)
+        if (base.text or "") == text or (_local(base) == "mo" and _is_element_name(base)):
+            node = ET.Element(_as_identifier(node))  # no symbol: it is not evidence
+            node.text = "\u2205"
+        math.append(node)
+    return speech_chem.is_chem_row(list(normalize(math)))
+
+
+def applies_to_argument(
+    name: ET.Element, before: list[ET.Element], following: list[ET.Element]
+) -> bool:
+    """The one decision of function, unit or element: is `name` (a token, or a script on one) a
+    function name applied to what `following` holds, given what stands `before` it in its row?
+
+    - A name the markup writes as an operator (`\\min`, `\\operatorname{rank}`) is a function when
+      anything it can be applied to follows, a group or an operand (`2\\min x`). Spacing is
+      skipped.
+    - A name written as letters (`\\mathrm{min}`, an upright `<mi>`) is a function when a group
+      follows it closely (`2\\mathrm{min}(a,b)`, `2\\mathrm{min}|x|`). A space before the group
+      (`5\\,\\mathrm{min}\\,(\\text{approx})`), or a number and a space before the name
+      (`5\\,\\mathrm{min}(x)`), says it is what its letters say: the unit.
+    - A name that is also an element (`Pr`, `Re`) is the element only where the chemistry
+      reader reads its row as chemistry on evidence other than the name and its own brackets
+      (`\\mathrm{Pr}(\\mathrm{NO}_3)_3`), and the function elsewhere (`\\mathrm{Pr}(s)`,
+      `\\Pr(A)+\\Pr(B)`). The same rule for a name written as an operator or as letters.
+
+    The normal form writes the answer into the MathML (the function application, in
+    `mark_function_names`), and the speech runs the normal form on the MathML it is given
+    (`speech._parse`), so a reading made from stored MathML, a table's, Listen's or a book's
+    says what the page says."""
+    nodes = [node for node in following if _local(node) != "mspace"]
+    if not nodes or _is_application(nodes[0]):
+        return False
+    first = nodes[0]
+    if _written_as_operator(name):
+        applied = _opens_group(first) if _local(first) == "mo" else _local(first) != "mtext"
+    else:
+        applied = (
+            _spelled_name(name) is not None
+            and _opens_group(first)
+            and not any(_is_space(node) for node in following[: following.index(first)])
+            and not _in_measurement(before)
+        )
+    return applied and not _reads_as_element(name, [*before, name, *following])
+
+
+def _mark_function_names(parent: ET.Element) -> None:
+    """A function name applied to an argument (`applies_to_argument`) gets the function
+    application MathML puts after it (`<mo>&#x2061;</mo>`), unless the markup has one already.
+    A name that is an element in a row of chemistry loses one the markup had."""
+    if _local(parent) not in _ROW_PARENTS:  # a slot of a fixed number of children has no row
+        return
+    kids = list(parent)
+    out: list[ET.Element] = []
+    for index, kid in enumerate(kids):
+        before, after = kids[:index], kids[index + 1 :]
+        if _is_application(kid) and before and _reads_as_element(before[-1], kids):
+            continue
+        out.append(kid)
+        if applies_to_argument(kid, before, after):
+            out.append(_application_like(kid))
+    if len(out) != len(kids):
+        parent[:] = out
+
+
+def _drop_applications(root: ET.Element) -> None:
+    """A chemical formula or equation has no function names: its names are element symbols."""
+    for node in root.iter():
+        if any(_is_application(kid) for kid in node):
+            node[:] = [kid for kid in node if not _is_application(kid)]
+
+
+def mark_function_names(root: ET.Element) -> None:
+    """Write the function application after every name applied to an argument, in place. A
+    chemical formula or equation (`intent`) has none."""
+    if root.get("intent") in ALLOWED_INTENTS:
+        _drop_applications(root)
+        return
+    for node in list(root.iter()):
+        _mark_function_names(node)
+
+
+def _is_application(node: ET.Element) -> bool:
+    return _local(node) == "mo" and (node.text or "").strip() == FUNCTION_APPLICATION
+
+
+def _application_like(node: ET.Element) -> ET.Element:
+    mark = ET.Element(_as_operator(node))
+    mark.text = FUNCTION_APPLICATION
+    return mark
+
+
+def _as_identifier(node: ET.Element) -> str:
+    return node.tag[: len(node.tag) - len(_local(node))] + "mi"
+
+
 def _plain_digits(text: str) -> str:
     return "".join(
         base_char(ch)
@@ -284,31 +593,164 @@ def _plain_digits(text: str) -> str:
     )
 
 
-def _aligned_rows(root: ET.Element) -> ET.Element | None:
-    """The `mtable` that is the whole equation and aligned right and left (or centered)."""
+def _whole_equation_table(root: ET.Element) -> ET.Element | None:
+    """The `mtable` that is the whole equation (an `mrow` or a `semantics` around it, which
+    the page does not keep), or None."""
     body = root
-    while len(body) == 1 and _local(body[0]) == "mrow":
-        body = body[0]
-    if len(body) != 1 or _local(body[0]) != "mtable":
+    while True:
+        shown = [c for c in body if _local(c) not in {"annotation", "annotation-xml"}]
+        if len(shown) == 1 and _local(shown[0]) in {"mrow", "semantics"}:
+            body = shown[0]
+        else:
+            break
+    if len(shown) != 1 or _local(shown[0]) != "mtable":
         return None
-    table = body[0]
+    return shown[0]
+
+
+def _columns_aligned(table: ET.Element) -> bool:
+    """Cells set right, left, right, left (`aligned`, `align`, `split`) or all centered."""
     rows = [[c.get("columnalign") for c in row] for row in table if _local(row) == "mtr"]
     cells = [a for row in rows for a in row]
     if not rows or len(rows) != len(table) or not cells or None in cells:
-        return None
+        return False
     if all(a == "center" for a in cells):
-        return table
-    alternating = all(
-        a == ("right" if j % 2 == 0 else "left") for row in rows for j, a in enumerate(row)
+        return True
+    return all(a == ("right" if j % 2 == 0 else "left") for row in rows for j, a in enumerate(row))
+
+
+def _starts_with_relation(table: ET.Element) -> bool:
+    for row in table:
+        for cell in row:
+            first = cell
+            while _local(first) in {"mtd", "mrow"} and len(first):
+                first = first[0]  # book MathML wraps every cell in a row
+            if _local(first) in {"mo", "mtext"} and (first.text or "").strip() in RELATIONS:
+                return True
+    return False
+
+
+def _guess_aligned(table: ET.Element, whole: ET.Element | None) -> bool:
+    """For a table with no record (book MathML, MathML stored before the record): is it the rows
+    of one equation? It is when it is the whole equation with its columns aligned, or a cell
+    starts with a relation. The converter never asks: it knows the environment."""
+    return (table is whole and _columns_aligned(table)) or _starts_with_relation(table)
+
+
+_SPAN_CELL = re.compile(re.escape(SPAN_MARK) + r"(\d+)([clr])")
+_ALIGNS = {"c": "center", "l": "left", "r": "right"}
+
+
+def _first_token(cell: ET.Element) -> ET.Element | None:
+    """The first `mtext` of a cell, looking into the rows around it."""
+    node = cell
+    while len(node):
+        node = node[0]
+        if _local(node) == "mtext":
+            return node
+        if _local(node) != "mrow":
+            return None
+    return None
+
+
+def _drop_child(root: ET.Element, child: ET.Element) -> None:
+    for parent in root.iter():
+        if child in list(parent):
+            parent.remove(child)
+            return
+
+
+def record_tables(root: ET.Element) -> None:
+    """Read what the LaTeX converter put in the MathML and take it out, in place: the mark in the
+    first cell of an environment it rewrote to an `array` (`ALIGNMENT_MARK`: the rows of one
+    equation), the first cell of a `cases` environment (`CASES_MARK`: `data-cases`) and the width
+    of a `\\multicolumn` cell (`SPAN_MARK`: its `columnspan`). Every `mtable` gets
+    `data-aligned-rows`, "true" or "false"."""
+    for table in root.iter():
+        if _local(table) != "mtable":
+            continue
+        aligned = False
+        for row in table:
+            for cell in row:
+                while (token := _first_token(cell)) is not None:
+                    text = token.text or ""
+                    if text == ALIGNMENT_MARK:
+                        aligned = True
+                    elif text == CASES_MARK:
+                        table.set(CASES, "true")
+                    elif found := _SPAN_CELL.fullmatch(text):
+                        cell.set("columnspan", found.group(1))
+                        cell.set("columnalign", _ALIGNS[found.group(2)])
+                    else:
+                        break
+                    _drop_child(cell, token)
+        # An `array` the writer set up to align an equation (`a & = & b`) is its rows too: the
+        # one place the converter reads the content, once, for the one environment that has
+        # no name for it. A matrix (no `columnalign` on its cells) is never one.
+        if not aligned and _starts_with_relation(table):
+            aligned = any(cell.get("columnalign") for row in table for cell in row)
+        table.set(ALIGNED_ROWS, "true" if aligned else "false")
+    for parent in list(root.iter()):  # a `\\multicolumn` outside a table is just its content
+        for kid in list(parent):
+            if _local(kid) == "mtext" and _SPAN_CELL.fullmatch(kid.text or ""):
+                parent.remove(kid)
+
+
+def _has_nothing(cell: ET.Element) -> bool:
+    return all(
+        _local(node) in {"mrow", "mspace"} and not (node.text or "").strip()
+        for node in cell.iter()
+        if node is not cell
     )
-    return table if alternating else None
+
+
+_OPENERS = frozenset("([{|\u2016\u2223\u27e8")
+
+
+def _is_entry_table(table: ET.Element, before: ET.Element | None) -> bool:
+    """A table whose cells are entries, one by one: a matrix, an `array` of two columns or more,
+    a one-column `array` inside fences (a vector) and `cases`. An empty line in `gathered`, an
+    unfenced one-column `array` or an aligned environment is spacing."""
+    if table.get(ALIGNED_ROWS) == "true":
+        return False
+    if max((len(row) for row in table), default=0) >= 2:
+        return True
+    fenced = (
+        before is not None and _local(before) == "mo" and (before.text or "").strip() in _OPENERS
+    )
+    return fenced or not any(cell.get("columnalign") for row in table for cell in row)
+
+
+def mark_typed_empty_cells(root: ET.Element) -> None:
+    """Mark every empty cell the writer typed in an entry table (`1&&3`, a row `x&`) as an entry
+    (`TYPED_EMPTY_CELL`), in place. Only the LaTeX converter calls this: it knows the cell was
+    in the source and what environment it is in (`record_tables`). MathML from elsewhere has
+    the marker only if it was written there, so a book's spacing cells stay spacing."""
+    for parent in root.iter():
+        kids = list(parent)
+        for index, table in enumerate(kids):
+            if _local(table) != "mtable" or not _is_entry_table(
+                table, kids[index - 1] if index else None
+            ):
+                continue
+            for row in table:
+                for cell in row:
+                    if (
+                        _local(cell) == "mtd"
+                        and not (cell.text or "").strip()
+                        and _has_nothing(cell)
+                    ):
+                        cell.set(TYPED_EMPTY_CELL, "true")
 
 
 def normal_form(root: ET.Element) -> None:
     """Write a `math` tree in the normal form (module docstring), in place."""
     _bake_bold(root)
+    words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):
-        _join_function_names(node)
+        _join_italic_words(node)
+        _join_names(node, words=words)
+    mark_function_names(root)
     for node in root.iter():
         tag = _local(node)
         if tag == "mn":
@@ -318,10 +760,18 @@ def normal_form(root: ET.Element) -> None:
                 del node.attrib["mathvariant"]
         elif tag == "mo":
             node.attrib.pop("mathvariant", None)
+            if _is_name(node):
+                node.tag = _as_identifier(node)
+                node.attrib.clear()
         elif tag in {"msup", "msubsup"} and len(node):
             for token in node[-1].iter():
                 if _local(token) == "mi" and token.text and set(token.text) <= PRIMES:
                     token.tag = _as_operator(token)
-    table = _aligned_rows(root)
-    if table is not None:
-        table.set(ALIGNED_ROWS, "true")
+    whole = _whole_equation_table(root)
+    for table in root.iter():
+        if (
+            _local(table) == "mtable"
+            and ALIGNED_ROWS not in table.attrib
+            and _guess_aligned(table, whole)
+        ):
+            table.set(ALIGNED_ROWS, "true")

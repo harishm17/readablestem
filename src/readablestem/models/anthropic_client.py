@@ -59,7 +59,7 @@ import logging
 import threading
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final, cast
 
 import anthropic
@@ -74,6 +74,8 @@ from readablestem.models.base import (
     T,
     VisionRequest,
     rate_gate,
+    resend_after_timeout,
+    send_timeout_s,
     sent_context,
     sent_system,
 )
@@ -150,7 +152,9 @@ class AnthropicVisionClient:
     the workspace header when `settings.anthropic_workspace_id` is set. `http_client` is
     passed to that SDK client (tests give it a scripted transport). `verifier` is the job's
     second automated check, if any (`models.claude_verifier`, T2-20); `count_calls=False`
-    makes the client reserve dollars only, which is how the check's own client is built.
+    makes the client reserve dollars only, which is how the check's own client is built, and
+    `fixed_timeout=True` keeps `settings.model_timeout_s` as the send's whole limit instead of
+    letting the output room lengthen it (`models.base.send_timeout_s`).
     """
 
     def __init__(
@@ -162,8 +166,12 @@ class AnthropicVisionClient:
         http_client: httpx2.Client | None = None,
         verifier: Any = None,
         count_calls: bool = True,
+        fixed_timeout: bool = False,
     ) -> None:
         self.verifier = verifier
+        # True: a send's limit is exactly `settings.model_timeout_s`, however long an answer
+        # the request allows (the second check's client: it is optional and fails open).
+        self._fixed_timeout = fixed_timeout
         # False: every send holds dollars only, not one of the job's model calls (the
         # second check's client, `models.claude_verifier`).
         self._count_calls = count_calls
@@ -244,6 +252,7 @@ class AnthropicVisionClient:
             is_fallback=is_fallback,
             outcome=last.outcome,
             billed_unseen_usd=unseen,
+            served_by=last.served_by,
         )
         _log_call(call, last, sends=len(replies))
         return cast("T | None", last.parsed), call
@@ -303,6 +312,7 @@ class AnthropicVisionClient:
             reasoning_tokens=reply.usage.reasoning_tokens,
             cost_usd=_charge(request.model, reply, 0.0),
             outcome=reply.outcome,
+            served_by=reply.served_by,
         )
         return cast("T | None", reply.parsed), call
 
@@ -361,8 +371,16 @@ class AnthropicVisionClient:
     ) -> _Reply:
         """Send the request and classify what came back. Never raises for provider errors."""
         params = self._params(request, schema, content)
-        if request.timeout_s is not None:  # this step needs longer than the client's default
-            sdk = sdk.with_options(timeout=request.timeout_s, max_retries=0)
+        # A send waits for the answer it may write (`send_timeout_s`); thinking is inside the
+        # `max_tokens` sent, so the allowance is counted there.
+        timeout_s = send_timeout_s(
+            self._settings.model_timeout_s,
+            params["max_tokens"],
+            own_s=request.timeout_s,
+            fixed=self._fixed_timeout,
+        )
+        if timeout_s > self._settings.model_timeout_s:
+            sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
         try:
             if self._uses_fallback(request.model):
                 raw = sdk.beta.messages.with_raw_response.create(
@@ -371,7 +389,12 @@ class AnthropicVisionClient:
             else:
                 raw = sdk.messages.with_raw_response.create(**params)
         except anthropic.AnthropicError as exc:
-            return _error_reply(exc)
+            reply = _error_reply(exc)
+            if reply.outcome == "timeout" and not resend_after_timeout(
+                timeout_s, self._settings.model_timeout_s
+            ):
+                reply = replace(reply, retryable=False)
+            return reply
 
         http_response = _read(raw, "http_response")
         status = _read(http_response, "status_code")
@@ -436,6 +459,13 @@ class AnthropicVisionClient:
     def _read_message(self, request: VisionRequest, schema: type[T], message: Any) -> _Reply:
         usage, charge = _usage_and_cost(message, request.model)
         served = _read(message, "model")
+        # The model that answered is compared with the one asked for as plain strings. The result
+        # differs only when a server-side refusal fallback ran, on the assumption that a request
+        # answered by its own model gets back the id it sent (every `FALLBACK_MODELS` id is a
+        # full id, not an alias). It would break if the API returned a resolved or dated id for a
+        # plain request: every call would then read as served by another model and no reading
+        # would be taken as made by the model asked. The live check is `served_by` on the
+        # recorded calls of a conversion, which must be None on a request with no fallback.
         served_by = served if isinstance(served, str) and served != request.model else None
         stop = _read(message, "stop_reason")
         if stop == "refusal":

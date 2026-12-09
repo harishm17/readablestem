@@ -612,7 +612,7 @@ def apply_review(
     if action == "edit" and fix.kind is Kind.TABLE:
         warnings, note = edit_table(fix, element, form, anyway=anyway)
         overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
-        if table_still_open(warnings):
+        if table_still_open(warnings, element_id):
             # A table is changed one cell or setting at a time: while a required check
             # still fails (a header problem, a cell unlike the PDF, flattened maths), the
             # change is saved and the decision stays open, so one edit cannot settle a
@@ -1622,12 +1622,11 @@ def cell_region(
     return grid, cell, box
 
 
-def table_still_open(failed: list[Check]) -> bool:
+def table_still_open(failed: list[Check], element_id: str) -> bool:
     """After a table edit: does a required-tier check still fail (anything but the table
-    step's notes)? Then the decision stays open (`apply_review`)."""
-    from readablestem.pipeline import table_step
-
-    return any(c.code not in table_step.NOTE_CODES for c in failed)
+    step's notes)? Then the decision stays open (`apply_review`). `element_id` is the table, for
+    the log line of a check the closed list does not hold."""
+    return any(triage.asks_check(Kind.TABLE, c, element_id=element_id) for c in failed)
 
 
 def table_checks(grid: TableGrid, element: Element | None, fix: Fix | None = None) -> list[Check]:

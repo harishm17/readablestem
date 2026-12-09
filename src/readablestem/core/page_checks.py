@@ -176,6 +176,12 @@ ROWS: tuple[CheckLine, ...] = (
     # --- the file as opened, and the reviewer's edits
     _page("file_cut_off", "required", "the last pages of a repaired PDF are empty"),
     _document("file_repaired", "optional", "a PDF that had to be repaired when opened"),
+    _document(
+        "structure_ignored",
+        "optional",
+        "a tagged PDF whose structure tree was set aside when it was uploaded",
+        not_checked=True,
+    ),
     _page("page_omitted", "none", "a page the reviewer left out of the student file"),
     _page("block_omitted", "none", "paragraphs the reviewer left out of the student file"),
     # --- a Word or PowerPoint upload (the census) and a Word file read from the file itself

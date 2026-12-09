@@ -6,10 +6,10 @@
   "set_sha256": "e7e1ed5c7c1079813743b13a15dab8b558564f0ce24f8e6e6f73f5268af4ad31",
   "documents": 60
  },
- "client": "page-order-replay",
+ "client": "page-order-live",
  "profile": {
   "name": "production",
-  "sha256": "4e6db211ccc1c3326f5a00ecdd25283f9c15cf9ea0948b970bff2b5729308de4",
+  "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
   "confirmed": false,
   "differs": [],
   "counted_off": [
@@ -17,12 +17,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.27",
- "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
+ "pipeline_version": "0.5.28",
+ "commit": "1f3f5c60e4216ab60cda109b0a4b841f886bedd5",
  "provenance": {
-  "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
+  "commit": "1f3f5c60e4216ab60cda109b0a4b841f886bedd5",
   "clean": true,
-  "pipeline_version": "0.5.27",
+  "pipeline_version": "0.5.28",
   "render_version": 11,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -61,14 +61,14 @@
      "split": 529,
      "pairs": 4100,
      "pairs_ok": 3956,
-     "stitched": 180,
+     "stitched": 179,
      "dropped": 0,
      "leaked": 0,
      "blocks": 4460,
-     "elements": 5313,
-     "stray": 763,
-     "cut": 31,
-     "merged": 64,
+     "elements": 5301,
+     "stray": 759,
+     "cut": 30,
+     "merged": 63,
      "heading_merged": 15,
      "caption_judged": 5,
      "caption_wrong": 0,
@@ -76,7 +76,7 @@
      "tau_tot": 108254,
      "tau_ok": 103392,
      "flow_tot": 92961,
-     "flow_ok": 89754,
+     "flow_ok": 89758,
      "broken": 16,
      "opairs": 3995,
      "opairs_ok": 3957,
@@ -94,19 +94,19 @@
      "levels": 338,
      "levels_ok": 258,
      "masked": 7163,
-     "out_hole": 86,
+     "out_hole": 85,
      "formulas": 512,
      "fblocks": 240,
-     "maths_found": 480,
-     "fblocks_all": 225,
-     "fblocks_some": 6,
+     "maths_found": 483,
+     "fblocks_all": 227,
+     "fblocks_some": 4,
      "fblocks_none": 9,
      "pages": 267,
      "pages_with": {
       "furniture": 17,
       "stray": 174,
-      "cut": 24,
-      "merged": 32,
+      "cut": 23,
+      "merged": 31,
       "heading_merged": 12,
       "caption_wrong": 0
      },
@@ -225,14 +225,14 @@
       "split": 345,
       "pairs": 2328,
       "pairs_ok": 2253,
-      "stitched": 101,
+      "stitched": 100,
       "dropped": 0,
       "leaked": 0,
       "blocks": 2463,
-      "elements": 2920,
-      "stray": 351,
-      "cut": 13,
-      "merged": 6,
+      "elements": 2908,
+      "stray": 347,
+      "cut": 12,
+      "merged": 5,
       "heading_merged": 1,
       "caption_judged": 0,
       "caption_wrong": 0,
@@ -240,7 +240,7 @@
       "tau_tot": 79615,
       "tau_ok": 79283,
       "flow_tot": 32528,
-      "flow_ok": 31757,
+      "flow_ok": 31761,
       "broken": 13,
       "opairs": 2324,
       "opairs_ok": 2298,
@@ -258,19 +258,19 @@
       "levels": 176,
       "levels_ok": 120,
       "masked": 1758,
-      "out_hole": 77,
+      "out_hole": 76,
       "formulas": 512,
       "fblocks": 240,
-      "maths_found": 480,
-      "fblocks_all": 225,
-      "fblocks_some": 6,
+      "maths_found": 483,
+      "fblocks_all": 227,
+      "fblocks_some": 4,
       "fblocks_none": 9,
       "pages": 108,
       "pages_with": {
        "furniture": 9,
        "stray": 76,
-       "cut": 13,
-       "merged": 6,
+       "cut": 12,
+       "merged": 5,
        "heading_merged": 1,
        "caption_wrong": 0
       },
@@ -310,17 +310,17 @@
      "found": 4378,
      "lost": 28,
      "moved": 54,
-     "split": 540,
+     "split": 539,
      "pairs": 4111,
      "pairs_ok": 3963,
-     "stitched": 184,
+     "stitched": 183,
      "dropped": 0,
      "leaked": 0,
      "blocks": 4460,
-     "elements": 5209,
-     "stray": 549,
-     "cut": 30,
-     "merged": 68,
+     "elements": 5220,
+     "stray": 545,
+     "cut": 29,
+     "merged": 67,
      "heading_merged": 16,
      "caption_judged": 5,
      "caption_wrong": 0,
@@ -328,7 +328,7 @@
      "tau_tot": 108423,
      "tau_ok": 103571,
      "flow_tot": 92961,
-     "flow_ok": 89880,
+     "flow_ok": 89884,
      "broken": 13,
      "opairs": 4007,
      "opairs_ok": 3969,
@@ -347,8 +347,8 @@
      "pages_with": {
       "furniture": 12,
       "stray": 155,
-      "cut": 23,
-      "merged": 33,
+      "cut": 22,
+      "merged": 32,
       "heading_merged": 13,
       "caption_wrong": 0
      },
@@ -458,17 +458,17 @@
       "found": 2444,
       "lost": 0,
       "moved": 19,
-      "split": 354,
+      "split": 353,
       "pairs": 2336,
       "pairs_ok": 2259,
-      "stitched": 104,
+      "stitched": 103,
       "dropped": 0,
       "leaked": 0,
       "blocks": 2463,
-      "elements": 2979,
-      "stray": 336,
-      "cut": 12,
-      "merged": 11,
+      "elements": 2990,
+      "stray": 332,
+      "cut": 11,
+      "merged": 10,
       "heading_merged": 2,
       "caption_judged": 0,
       "caption_wrong": 0,
@@ -476,7 +476,7 @@
       "tau_tot": 79758,
       "tau_ok": 79441,
       "flow_tot": 32528,
-      "flow_ok": 31871,
+      "flow_ok": 31875,
       "broken": 9,
       "opairs": 2333,
       "opairs_ok": 2308,
@@ -495,8 +495,8 @@
       "pages_with": {
        "furniture": 9,
        "stray": 73,
-       "cut": 12,
-       "merged": 8,
+       "cut": 11,
+       "merged": 7,
        "heading_merged": 2,
        "caption_wrong": 0
       },
@@ -536,16 +536,16 @@
    "all": {
     "formulas": 512,
     "fblocks": 240,
-    "fblocks_all": 225,
-    "fblocks_some": 6,
+    "fblocks_all": 227,
+    "fblocks_some": 4,
     "fblocks_none": 9,
     "fblocks_unplaced": 0,
-    "maths_found": 480,
+    "maths_found": 483,
     "masked": 7163,
-    "out_hole": 86,
+    "out_hole": 85,
     "pages": 267,
     "pages_with": 53,
-    "pages_missing": 10
+    "pages_missing": 8
    },
    "groups": {
     "paper": {
@@ -579,16 +579,16 @@
     "textbook": {
      "formulas": 512,
      "fblocks": 240,
-     "fblocks_all": 225,
-     "fblocks_some": 6,
+     "fblocks_all": 227,
+     "fblocks_some": 4,
      "fblocks_none": 9,
      "fblocks_unplaced": 0,
-     "maths_found": 480,
+     "maths_found": 483,
      "masked": 1758,
-     "out_hole": 77,
+     "out_hole": 76,
      "pages": 108,
      "pages_with": 53,
-     "pages_missing": 10
+     "pages_missing": 8
     }
    }
   },
@@ -6389,25 +6389,25 @@
        11,
        0,
        4,
-       38
+       37
       ],
       [
        13,
        20,
        6,
-       31
+       30
       ],
       [
        14,
        0,
        1,
-       12
+       14
       ],
       [
        15,
        0,
        1,
-       12
+       14
       ],
       [
        16,
@@ -6425,37 +6425,37 @@
        23,
        0,
        2,
-       30
+       29
       ],
       [
        24,
        1,
        2,
-       35
+       34
       ],
       [
        26,
        0,
        3,
-       26
+       25
       ],
       [
        28,
        0,
        4,
-       37
+       36
       ],
       [
        29,
        0,
        3,
-       27
+       26
       ],
       [
        31,
        0,
        2,
-       31
+       30
       ]
      ],
      "pairs": 31,
@@ -6849,49 +6849,49 @@
        0,
        0,
        1,
-       11
+       12
       ],
       [
        1,
        0,
        1,
-       9
+       10
       ],
       [
        2,
        5,
        1,
+       12
+      ],
+      [
+       3,
+       0,
+       4,
        11
       ],
       [
-       3,
-       0,
        4,
+       0,
+       3,
        10
-      ],
-      [
-       4,
-       0,
-       3,
-       9
       ],
       [
        5,
        6,
        1,
-       10
+       11
       ],
       [
        6,
        0,
        1,
-       9
+       10
       ],
       [
        7,
        0,
        1,
-       11
+       12
       ]
      ],
      "pairs": 10,
@@ -6932,7 +6932,7 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 7,
+     "stray": 6,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -6955,25 +6955,25 @@
        1,
        0,
        1,
-       4
+       7
       ],
       [
        2,
        0,
        1,
-       4
+       7
       ],
       [
        3,
        0,
        1,
-       5
+       10
       ],
       [
        9,
        0,
        1,
-       5
+       10
       ]
      ],
      "pairs": 10,
@@ -6986,7 +6986,7 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 7,
+     "stray": 6,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -7540,9 +7540,8 @@
      "levels_ok": 0,
      "formulas": 12,
      "fblocks": 4,
-     "fblocks_all": 3,
-     "fblocks_some": 1,
-     "maths_found": 11,
+     "fblocks_all": 4,
+     "maths_found": 12,
      "masked": 6,
      "out_hole": 0,
      "formula_blocks": [
@@ -7556,19 +7555,19 @@
        4,
        5,
        2,
-       4
+       8
       ],
       [
        5,
        0,
        4,
-       4
+       8
       ],
       [
        7,
        0,
        5,
-       4
+       8
       ]
      ],
      "pairs": 7,
@@ -7788,13 +7787,13 @@
      "fblocks_all": 22,
      "maths_found": 54,
      "masked": 22,
-     "out_hole": 1,
+     "out_hole": 0,
      "formula_blocks": [
       [
        1,
        0,
        5,
-       19
+       22
       ],
       [
        2,
@@ -7806,25 +7805,25 @@
        3,
        0,
        4,
-       13
+       14
       ],
       [
        4,
        0,
        1,
-       34
+       38
       ],
       [
        5,
        0,
        2,
-       34
+       38
       ],
       [
        6,
        0,
        3,
-       24
+       28
       ],
       [
        7,
@@ -7836,25 +7835,25 @@
        10,
        0,
        1,
-       25
+       28
       ],
       [
        11,
        0,
        3,
-       37
+       41
       ],
       [
        12,
        0,
        1,
-       33
+       37
       ],
       [
        14,
        0,
        4,
-       12
+       15
       ],
       [
        15,
@@ -7866,25 +7865,25 @@
        16,
        1,
        4,
-       13
+       16
       ],
       [
        17,
        0,
        3,
-       32
+       36
       ],
       [
        18,
        0,
        3,
-       17
+       18
       ],
       [
        19,
        0,
        2,
-       22
+       25
       ],
       [
        20,
@@ -7902,7 +7901,7 @@
        26,
        0,
        2,
-       29
+       33
       ],
       [
        27,
@@ -7914,13 +7913,13 @@
        28,
        0,
        1,
-       16
+       17
       ],
       [
        29,
        0,
        3,
-       17
+       21
       ]
      ],
      "pairs": 29,
@@ -7959,7 +7958,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 11,
+     "stray": 10,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -7973,9 +7972,8 @@
      "levels_ok": 2,
      "formulas": 9,
      "fblocks": 6,
-     "fblocks_all": 5,
-     "fblocks_some": 1,
-     "maths_found": 7,
+     "fblocks_all": 6,
+     "maths_found": 9,
      "masked": 0,
      "out_hole": 0,
      "formula_blocks": [
@@ -7983,13 +7981,13 @@
        0,
        0,
        1,
-       1
+       4
       ],
       [
        1,
        0,
        3,
-       1
+       4
       ],
       [
        2,
@@ -8007,7 +8005,7 @@
        4,
        0,
        1,
-       1
+       4
       ],
       [
        5,
@@ -8023,7 +8021,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 11,
+     "stray": 10,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -8046,7 +8044,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 1,
+     "stray": 2,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -8075,13 +8073,13 @@
        14,
        0,
        2,
-       6
+       8
       ],
       [
        22,
        0,
        2,
-       6
+       8
       ],
       [
        23,
@@ -8093,7 +8091,7 @@
        24,
        0,
        2,
-       6
+       8
       ]
      ],
      "pairs": 23,
@@ -8126,7 +8124,7 @@
      "right": 1,
      "faultless": 1,
      "furniture": 0,
-     "stray": 17,
+     "stray": 16,
      "cut": 0,
      "merged": 0,
      "heading_merged": 0,
@@ -8143,7 +8141,7 @@
      "fblocks_all": 1,
      "maths_found": 1,
      "masked": 0,
-     "out_hole": 14,
+     "out_hole": 13,
      "formula_blocks": [
       [
        3,
@@ -9222,7 +9220,7 @@
      "fblocks_all": 3,
      "maths_found": 3,
      "masked": 3,
-     "out_hole": 11,
+     "out_hole": 13,
      "formula_blocks": [
       [
        1,
@@ -10289,31 +10287,31 @@
        2,
        0,
        2,
-       24
+       26
       ],
       [
        3,
        0,
        4,
-       24
+       26
       ],
       [
        5,
        0,
        1,
-       26
+       28
       ],
       [
        6,
        4,
        7,
-       24
+       26
       ],
       [
        13,
        0,
        5,
-       26
+       28
       ]
      ],
      "pairs": 13,
@@ -10521,7 +10519,7 @@
      "levels": 0,
      "levels_ok": 0,
      "masked": 0,
-     "out_hole": 0,
+     "out_hole": 1,
      "formula_blocks": [],
      "pairs": 17,
      "pairs_ok": 17
@@ -11779,8 +11777,8 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 3,
-     "cut": 1,
+     "stray": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -11796,7 +11794,7 @@
      "fblocks_all": 13,
      "maths_found": 19,
      "masked": 0,
-     "out_hole": 4,
+     "out_hole": 2,
      "formula_blocks": [
       [
        1,
@@ -11814,7 +11812,7 @@
        4,
        0,
        1,
-       11
+       13
       ],
       [
        5,
@@ -11838,7 +11836,7 @@
        12,
        0,
        1,
-       9
+       11
       ],
       [
        13,
@@ -11868,7 +11866,7 @@
        17,
        0,
        1,
-       13
+       14
       ],
       [
        18,
@@ -11889,8 +11887,8 @@
      "right": 0,
      "faultless": 0,
      "furniture": 0,
-     "stray": 3,
-     "cut": 1,
+     "stray": 1,
+     "cut": 0,
      "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
@@ -12179,7 +12177,7 @@
      "furniture": 1,
      "stray": 9,
      "cut": 0,
-     "merged": 1,
+     "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
      "found": 24,
@@ -12206,13 +12204,13 @@
        20,
        0,
        1,
-       4
+       3
       ],
       [
        22,
        0,
        1,
-       4
+       3
       ]
      ],
      "pairs": 23,
@@ -12224,7 +12222,7 @@
      "furniture": 1,
      "stray": 9,
      "cut": 0,
-     "merged": 1,
+     "merged": 0,
      "heading_merged": 0,
      "caption_wrong": 0,
      "found": 24,
@@ -14521,14 +14519,14 @@
       "split": 529,
       "pairs": 4092,
       "pairs_ok": 3948,
-      "stitched": 178,
+      "stitched": 177,
       "dropped": 0,
       "leaked": 0,
       "blocks": 4460,
-      "elements": 5385,
-      "stray": 767,
-      "cut": 100,
-      "merged": 64,
+      "elements": 5373,
+      "stray": 763,
+      "cut": 99,
+      "merged": 63,
       "heading_merged": 15,
       "caption_judged": 5,
       "caption_wrong": 0,
@@ -14536,7 +14534,7 @@
       "tau_tot": 107877,
       "tau_ok": 103015,
       "flow_tot": 92961,
-      "flow_ok": 89647,
+      "flow_ok": 89651,
       "broken": 20,
       "opairs": 3984,
       "opairs_ok": 3946,
@@ -14557,8 +14555,8 @@
       "pages_with": {
        "furniture": 17,
        "stray": 174,
-       "cut": 29,
-       "merged": 32,
+       "cut": 28,
+       "merged": 31,
        "heading_merged": 12,
        "caption_wrong": 0
       },
@@ -14673,14 +14671,14 @@
        "split": 345,
        "pairs": 2320,
        "pairs_ok": 2245,
-       "stitched": 99,
+       "stitched": 98,
        "dropped": 0,
        "leaked": 0,
        "blocks": 2463,
-       "elements": 2991,
-       "stray": 355,
-       "cut": 81,
-       "merged": 6,
+       "elements": 2979,
+       "stray": 351,
+       "cut": 80,
+       "merged": 5,
        "heading_merged": 1,
        "caption_judged": 0,
        "caption_wrong": 0,
@@ -14688,7 +14686,7 @@
        "tau_tot": 79238,
        "tau_ok": 78906,
        "flow_tot": 32528,
-       "flow_ok": 31681,
+       "flow_ok": 31685,
        "broken": 16,
        "opairs": 2313,
        "opairs_ok": 2287,
@@ -14709,8 +14707,8 @@
        "pages_with": {
         "furniture": 9,
         "stray": 76,
-        "cut": 18,
-        "merged": 6,
+        "cut": 17,
+        "merged": 5,
         "heading_merged": 1,
         "caption_wrong": 0
        },
@@ -14750,17 +14748,17 @@
       "found": 4378,
       "lost": 28,
       "moved": 54,
-      "split": 540,
+      "split": 539,
       "pairs": 4111,
       "pairs_ok": 3963,
-      "stitched": 184,
+      "stitched": 183,
       "dropped": 0,
       "leaked": 0,
       "blocks": 4460,
-      "elements": 5209,
-      "stray": 549,
-      "cut": 30,
-      "merged": 68,
+      "elements": 5220,
+      "stray": 545,
+      "cut": 29,
+      "merged": 67,
       "heading_merged": 16,
       "caption_judged": 5,
       "caption_wrong": 0,
@@ -14768,7 +14766,7 @@
       "tau_tot": 108423,
       "tau_ok": 103571,
       "flow_tot": 92961,
-      "flow_ok": 89880,
+      "flow_ok": 89884,
       "broken": 13,
       "opairs": 4007,
       "opairs_ok": 3969,
@@ -14787,8 +14785,8 @@
       "pages_with": {
        "furniture": 12,
        "stray": 155,
-       "cut": 23,
-       "merged": 33,
+       "cut": 22,
+       "merged": 32,
        "heading_merged": 13,
        "caption_wrong": 0
       },
@@ -14898,17 +14896,17 @@
        "found": 2444,
        "lost": 0,
        "moved": 19,
-       "split": 354,
+       "split": 353,
        "pairs": 2336,
        "pairs_ok": 2259,
-       "stitched": 104,
+       "stitched": 103,
        "dropped": 0,
        "leaked": 0,
        "blocks": 2463,
-       "elements": 2979,
-       "stray": 336,
-       "cut": 12,
-       "merged": 11,
+       "elements": 2990,
+       "stray": 332,
+       "cut": 11,
+       "merged": 10,
        "heading_merged": 2,
        "caption_judged": 0,
        "caption_wrong": 0,
@@ -14916,7 +14914,7 @@
        "tau_tot": 79758,
        "tau_ok": 79441,
        "flow_tot": 32528,
-       "flow_ok": 31871,
+       "flow_ok": 31875,
        "broken": 9,
        "opairs": 2333,
        "opairs_ok": 2308,
@@ -14935,8 +14933,8 @@
        "pages_with": {
         "furniture": 9,
         "stray": 73,
-        "cut": 12,
-        "merged": 8,
+        "cut": 11,
+        "merged": 7,
         "heading_merged": 2,
         "caption_wrong": 0
        },
@@ -20558,7 +20556,7 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 7,
+      "stray": 6,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -20580,7 +20578,7 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 7,
+      "stray": 6,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -21258,7 +21256,7 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 11,
+      "stray": 10,
       "cut": 4,
       "merged": 0,
       "heading_merged": 0,
@@ -21280,7 +21278,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 11,
+      "stray": 10,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -21303,7 +21301,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 1,
+      "stray": 2,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -21345,7 +21343,7 @@
       "right": 1,
       "faultless": 1,
       "furniture": 0,
-      "stray": 17,
+      "stray": 16,
       "cut": 0,
       "merged": 0,
       "heading_merged": 0,
@@ -24255,8 +24253,8 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 3,
-      "cut": 1,
+      "stray": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -24279,8 +24277,8 @@
       "right": 0,
       "faultless": 0,
       "furniture": 0,
-      "stray": 3,
-      "cut": 1,
+      "stray": 1,
+      "cut": 0,
       "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
@@ -24488,7 +24486,7 @@
       "furniture": 1,
       "stray": 9,
       "cut": 0,
-      "merged": 1,
+      "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 24,
@@ -24507,7 +24505,7 @@
       "furniture": 1,
       "stray": 9,
       "cut": 0,
-      "merged": 1,
+      "merged": 0,
       "heading_merged": 0,
       "caption_wrong": 0,
       "found": 24,
@@ -26464,26 +26462,26 @@
    ]
   },
   "model_order": {
-   "pages": 940,
+   "pages": 941,
    "failed": 11,
-   "calls": 940,
-   "cost_usd": 0.9238820399999998,
+   "calls": 941,
+   "cost_usd": 0.92656352,
    "unknown_number": 0,
    "repeated_number": 11,
    "no_numbers": 0,
    "too_much_furniture": 0,
    "unoffered_items": 0,
-   "applied_pages": 929,
+   "applied_pages": 930,
    "stale_pages": 0,
-   "runs": 15440,
-   "furniture": 387,
+   "runs": 15456,
+   "furniture": 388,
    "left_out": 6,
-   "bad_join": 73,
+   "bad_join": 81,
    "documents": 60,
    "other_steps_refused": {
-    "equation": 24106,
+    "equation": 24232,
     "table": 224,
-    "figure": 1136
+    "figure": 1128
    }
   },
   "uploads": {

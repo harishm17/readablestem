@@ -40,11 +40,12 @@ from collections import Counter
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.eval import equations as eq
 from readablestem.eval import equations_symbols as sym
 from readablestem.pipeline import page_math
 from readablestem.pipeline.speech import mathml_to_speech
-from readablestem.pipeline.validate import safe_latex_to_mathml
+from readablestem.pipeline.validate import rewrite_author_fonts, safe_latex_to_mathml
 
 
 class Kind(StrEnum):
@@ -244,13 +245,14 @@ _UPRIGHT_SPEAK = re.compile(
     r"|\{\\rm\s+((?:[^{}\\$_^]|\\[,;: ])*)\}"
 )
 _TEXT_SPACE = re.compile(r"\\[,;: ]|~|\s+")
-_OPERATOR_NAMES = (
-    *("arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "dim"),
-    *("exp", "hom", "ker", "lg", "ln", "log", "sec", "sin", "sinh", "tan", "tanh"),
-    *("min", "max", "sup", "inf", "lim", "liminf", "limsup", "det", "gcd", "Pr"),
+# Limits go under these in display style, so `\max_x` is not `\text{max}_x`. The names are the
+# TeX function commands, `core.tex_functions.TEX_FUNCTIONS` (the longest first, so `\sinh` is
+# not `\sin` and a letter).
+_NAMED_OPERATOR = re.compile(
+    r"\\("
+    + "|".join(sorted(TEX_FUNCTIONS, key=lambda n: (-len(n), n)))
+    + r")(?![A-Za-z])(?!\s*[_^])"
 )
-# Limits go under these in display style, so `\max_x` is not `\text{max}_x`.
-_NAMED_OPERATOR = re.compile(r"\\(" + "|".join(_OPERATOR_NAMES) + r")(?![A-Za-z])(?!\s*[_^])")
 _BOLD_TEXT = re.compile(r"\\textbf\s*\{([^{}]*)\}|\{\\bf\s+([^{}]*)\}")
 _ELLIPSIS = re.compile(r"(?<![.\\])\.\.\.(?!\.)")
 _SIZE_COMMAND = re.compile(r"\\[bB]ig{1,2}[lrm]?(?![A-Za-z])\s*")
@@ -295,9 +297,11 @@ def _dollar_text(m: re.Match[str]) -> str:
 def repair_converter_gaps(latex: str) -> str:
     r"""The two spellings the converter reads wrongly, not differently: `\textbf{R}` and
     `{\bf R}` in maths lose their bold (written `\mathbf{R}`), and a sized delimiter (`\bigl(`,
-    `\Bigr\rangle`) is not converted (the size is dropped; a size is not spoken). Nothing else
-    changes."""
-    s = _SIZE_COMMAND.sub("", latex)
+    `\Bigr\rangle`) is not converted (the size is dropped; a size is not spoken). The author
+    font spellings the converter itself repairs (`validate.rewrite_author_fonts`) go first, so
+    the `{\bf div}` of `\textrm{\bf div}` is the text's own switch, not a bold group. Nothing
+    else changes."""
+    s = _SIZE_COMMAND.sub("", rewrite_author_fonts(latex))
     return _BOLD_TEXT.sub(lambda m: "\\mathbf{" + (m.group(1) or m.group(2) or "") + "}", s)
 
 

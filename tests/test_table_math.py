@@ -12,6 +12,9 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
+from glyph_support import assert_every_glyph_accounted_for
+from readablestem.config import Settings
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     Element,
     EquationFix,
@@ -22,7 +25,8 @@ from readablestem.core.types import (
     TableFix,
     TableGrid,
 )
-from readablestem.pipeline import equation_step, figure_step, layout, table_math, table_step
+from readablestem.models.fake import FakeVisionClient
+from readablestem.pipeline import equation_step, figure_step, layout, run, table_math, table_step
 from readablestem.pipeline.layout import (
     Layout,
     analyze,
@@ -73,6 +77,9 @@ def test_a_table_cell_that_is_a_formula_is_an_equation_of_the_table():
         child = by_id[equation_id]
         assert child.kind == Kind.EQUATION and child.display == "inline"
         assert child.parent_id == table.id
+        assert child.owned_glyphs  # the formula's glyphs are the equation's...
+        held = {(p, g) for p, a, z in child.owned_glyphs for g in range(a, z)}
+        assert not held & {(p, g) for p, a, z in table.owned_glyphs for g in range(a, z)}  # ...only
 
 
 def symbol_page(producer: str, marks: list[tuple[str, str]]) -> bytes:
@@ -138,6 +145,7 @@ def cell_equation(eid: str = "p1-e2") -> Element:
         text="m",
         display="inline",
         parent_id="p1-e1",
+        owned_glyphs=[(0, 4, 6)],
     )
 
 
@@ -220,6 +228,27 @@ def steps(monkeypatch) -> list[str]:
     monkeypatch.setattr(figure_step, "describe", lambda *a, **k: None)
     monkeypatch.setattr(table_step, "rebuild", rebuild)
     return asked
+
+
+def convert(pdf: bytes = b"%PDF-", **flags):
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
+    return run.convert_pdf(
+        pdf,
+        settings=Settings(_env_file=None, **flags),  # type: ignore[call-arg]
+        client=FakeVisionClient(budget=budget),
+    )
+
+
+def test_a_table_kept_as_its_picture_holds_the_glyphs_of_its_cell_formulas():
+    """With the tables feature off a table is its picture and nothing writes its cell equations:
+    they are dropped, and the table holds their glyphs, so no glyph is on no record."""
+    pdf = cell_page("pdfTeX-1.40.25")
+    assert any(e.parent_id for e in analyze(pdf).elements)  # (layout makes the cell equations)
+    result = convert(pdf, feature_tables=False).result
+    assert not any(e.parent_id for e in result.elements)
+    assert_every_glyph_accounted_for(result.elements, result.page_glyphs)
+    [table] = [e for e in result.elements if e.kind == Kind.TABLE]
+    assert sum(stop - first for _, first, stop in table.owned_glyphs) == 31
 
 
 # ------------------------------------------------------------------ settle

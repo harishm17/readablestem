@@ -35,11 +35,12 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import lxml.html
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
 from fixtures.web.support import fetch, job_id_from, login, make_settings, token, upload
@@ -88,7 +89,9 @@ UPLOADS = corpus.UPLOADS
 
 def owed_answers() -> dict[str, int]:
     """Files whose conversion asks for answers that are not recorded yet, with how many: the
-    next refresh owes them (docs/eval.md, "Recording and replay"). Read from the replay
+    next refresh owes them (docs/eval.md, "Recording and replay"). A file whose answers are
+    kept out of the repository is never sent to a model, so what it owes stays owed: a test
+    of such a file reads only what holds with no model answer. Read from the replay
     record (`data/eval/burden-corpus.json`, made by `eval burden`), which CI holds equal to a
     replay of the corpus (`eval burden --same`), so the list is not kept by hand. A file
     uploaded in two ways (`w_exam_5111+exam`) asks the same questions in both: the larger
@@ -235,6 +238,20 @@ class _Lines(logging.Handler):
         self.lines.append((record.getMessage(), fields))
 
 
+REPLAY_SECRET = "replay-sends-nothing"
+# The environment names of the model keys, which the queue runner never gets: it replays.
+MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+
+
+def _secret_fields() -> list[str]:
+    """The names of the `Settings` fields that hold a `SecretStr`, found by their type."""
+    return [
+        name
+        for name, field in Settings.model_fields.items()
+        if field.annotation is SecretStr or SecretStr in get_args(field.annotation)
+    ]
+
+
 class ReplaySite:
     """One app and database, signed in as the owner, converting from the recording."""
 
@@ -284,9 +301,23 @@ class ReplaySite:
 
     def work(self, *, limit_s: float, env: dict[str, str] | None = None) -> Ran:
         """Runs the queued jobs to the end in a process of its own (`queue_runner.py`),
-        stopped with everything it started after `limit_s` seconds."""
+        stopped with everything it started after `limit_s` seconds. It only replays: it never
+        asks a model, even in a live refresh (a hostile file states the parts it leaves
+        unanswered), and the key is not written to its settings file."""
+        # Every secret the site holds (a key of a provider, the tracing key, the session and sign-in
+        # secrets, found by their type, so one added later is covered too) is replaced in the copy
+        # the process reads; the model keys are also taken out of its environment.
+        replay = {
+            name: SecretStr(REPLAY_SECRET)
+            for name in _secret_fields()
+            if getattr(self.settings, name) is not None
+        } | {
+            "model_answers_offline": True,
+            "model_answers_live_usd": None,
+            "anthropic_api_key": SecretStr("sk-ant-replay-sends-nothing"),
+        }
         settings = self._folder / "settings.pickle"
-        settings.write_bytes(pickle.dumps(self.settings))
+        settings.write_bytes(pickle.dumps(Settings(**(self.settings.model_dump() | replay))))
         out = self._folder / "ran.json"
         out.unlink(missing_ok=True)
         log = self._folder / "ran.log"
@@ -295,7 +326,7 @@ class ReplaySite:
                 [sys.executable, str(Path(__file__).with_name("queue_runner.py")), settings, out],
                 stdout=lines,
                 stderr=subprocess.STDOUT,
-                env=os.environ | (env or {}),
+                env={k: v for k, v in os.environ.items() if k not in MODEL_KEYS} | (env or {}),
                 start_new_session=True,
             )
             try:
@@ -333,8 +364,12 @@ class ReplaySite:
         the test when the upload is refused, or when the conversion needed an answer the
         recording does not hold, unless the file is listed in `OWED` with that many. A file
         this machine cannot replay is skipped only after its upload was taken, so every
-        corpus file present is shown to pass the upload's checks."""
+        corpus file present is shown to pass the upload's checks. A live refresh never
+        converts a file whose answers are kept out of the repository: it is not sent to a
+        model."""
         entry = corpus.load_manifest()[entry_id]
+        if MODE == "live" and not entry.may_commit:
+            pytest.skip(f"{entry_id} is {entry.license}: never sent to a model")
         before = len(self._clients)
         sent = upload(
             self.browser,

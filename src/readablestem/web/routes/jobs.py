@@ -132,8 +132,7 @@ from readablestem.web.uploads import (
     UploadRejected,
     check_word_isolated,
     convert_office_isolated,
-    inspect_pdf_detail,
-    inspect_pdf_isolated,
+    inspect_upload,
     is_office_upload,
     max_upload_bytes,
     one_file,
@@ -307,6 +306,9 @@ def upload_error_message(
         "content_too_large": f"{name} is too large to read: a page of it, or the file as a "
         "whole, holds far more drawing instructions than a course document does. Save it as a "
         "PDF again (Print to PDF makes a simpler file), or split it into parts, and upload that.",
+        "too_many_links": f"{name} has far more link annotations than a course document "
+        "does, too many to read safely. Save it as a PDF again (Print to PDF makes a simpler "
+        "file), or split it into parts, and upload that.",
         # Every page handwritten or scanned (pipeline.page_type.refusal_code). Never "run
         # OCR first": that makes exactly the files refused here. One sentence for what
         # happened (the error summary's link), then why and what to do (the field's
@@ -1119,7 +1121,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     language = chosen_language(form.fields) or None
     # "Convert scanned or handwritten pages" (ADR 0007): offered by FEATURE_IMAGE_PAGES, used
     # only for a file whose probe finds such pages.
-    image_pages = form.fields.get("image_pages") == "on" and s.feature_image_pages
+    image_pages = s.image_pages_for(form.fields.get("image_pages") == "on")
     main_file = (form.fields.get("main_file") or "").strip()[:200] or None
     placed = await run_in_threadpool(
         _place_files,
@@ -1234,23 +1236,25 @@ def _place_files(
             if remaining < 1.0:
                 raise UploadRejected("unreadable")
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
-            # With the offer on, the same probe counts the scanned and handwritten pages
-            # (`page_type.ImagePageCount`): they are read when asked, and said when not.
-            if s.feature_image_pages:
-                pages, found = inspect_pdf_detail(
-                    data,
-                    max_pages=s.source_page_limit,
-                    timeout_s=limit_s,
-                    allow_image_pages=image_pages,
-                    count_image_pages=True,
-                )
-                may_have = image_pages and found.possible
-            else:
-                pages = inspect_pdf_isolated(data, max_pages=s.source_page_limit, timeout_s=limit_s)
-                found, may_have = ImagePageCount(), False
-            convert_images = image_pages and may_have
-            if len(data) > s.upload_limit_bytes:  # the PDF made from a Word file can be big
+            # what was sent: the size the person's limit is judged by (the moved bytes that are
+            # stored are about as large, and at most `structure_move.moved_cap`)
+            uploaded_size = len(data)
+            if uploaded_size > s.upload_limit_bytes:  # the PDF made from a Word file can be big
                 raise UploadRejected("too_large")
+            # The PDF is moved first (`core.structure_move`: its structure tree to a private key,
+            # so MuPDF never runs a page of it with a tree to walk) and the moved bytes are what
+            # is stored. With the offer on, the probe counts the scanned and handwritten pages
+            # (`page_type.ImagePageCount`): they are read when asked, and said when not.
+            pages, found, data = inspect_upload(
+                data,
+                max_pages=s.source_page_limit,
+                timeout_s=limit_s,
+                allow_image_pages=bool(s.feature_image_pages and image_pages),
+                count_image_pages=s.feature_image_pages,
+                max_bytes=s.upload_limit_bytes,
+            )
+            may_have = bool(s.feature_image_pages and image_pages and found.possible)
+            convert_images = image_pages and may_have
         except UploadRejected as exc:
             placed.append(
                 Placed(
@@ -1265,7 +1269,7 @@ def _place_files(
                 )
             )
             continue
-        too_big = len(data) > max_upload_bytes(s.max_upload_mb)
+        too_big = uploaded_size > max_upload_bytes(s.max_upload_mb)
         # Scanned and handwritten pages the box was not checked for (`scans_note` says them).
         scans = asdict(found) if found.possible and not convert_images else None
         if pages > s.max_pages_per_job or too_big:
@@ -1325,6 +1329,7 @@ def _place_files(
                 revises=revises,
                 now=utcnow(),
                 office=census.to_json() if census else None,
+                moved=True,  # `data` is what `inspect_upload` gave: the move's bytes
             )
         except TooManyJobs as exc:
             placed.append(

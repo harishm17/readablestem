@@ -39,7 +39,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from readablestem.core.types import DocumentResult, DocumentStats
 from readablestem.web import carry, carry_edits
 from readablestem.web.database import as_utc
-from readablestem.web.db import Blob, Job, JobStatus, ReviewEdit, session_scope, utcnow
+from readablestem.web.db import (
+    Blob,
+    Job,
+    JobStatus,
+    ReviewEdit,
+    session_scope,
+    upload_of,
+    utcnow,
+)
 from readablestem.web.logsafe import log_exception
 
 logger = logging.getLogger(__name__)
@@ -152,13 +160,11 @@ def take(
             earlier = read(session, source, own=False)
             if earlier is None:
                 return None
-            old_pdf = session.scalar(
-                select(Blob.content).where(Blob.job_id == source.id, Blob.kind == "upload")
-            )
-            earlier.same_file = old_pdf is not None and bytes(old_pdf) == new_pdf
+            old_pdf = upload_of(session, source.id)
+            earlier.same_file = old_pdf is not None and old_pdf == new_pdf
             earlier.looks = {}
             if old_pdf is not None and not earlier.same_file:
-                earlier.looks = _looks(earlier, bytes(old_pdf))
+                earlier.looks = _looks(earlier, old_pdf)
             return _dump(earlier)
     except Exception as exc:  # unreadable: the upload goes through without a snapshot
         log_exception(logger, "carry_snapshot_failed", exc, job_id=revises)

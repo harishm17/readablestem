@@ -134,6 +134,7 @@ from readablestem.core.types import (
     SourceFacts,
     Stage,
     Status,
+    TagFacts,
     inline_marker,
 )
 from readablestem.models import question
@@ -156,6 +157,7 @@ from readablestem.pipeline import (
     image_page_reconcile,
     image_page_vector,
     layout,
+    not_equation,
     output_audit,
     page_labels,
     page_math,
@@ -429,8 +431,7 @@ log = logging.getLogger(__name__)
 # drawing a reader sees: no paint a clip hides, a row the figure's edge cuts is its label) and
 # LAYOUT_MATCHING_UNDER (what stands under a matching exercise is read after it); a figure's box
 # and the text beside it can move, and 2 recorded requests of the corpus moved and are recorded
-# again. FLAG_POLICY goes off in the profile: an accepted equation is no longer asked about for
-# looking like an old misread. What a PDF's result holds also moves in two places of the
+# again. What a PDF's result holds also moves in two places of the
 # equation step, with no request changed: a reading that leaves out what the box took in at one
 # end keeps its confidence (reason `box_ends`), and one formula that layout cut into two to
 # four boxes on one line is written once (`equation_twice`): the copy that stays takes the whole
@@ -448,11 +449,10 @@ log = logging.getLogger(__name__)
 # opens a 0.5.23 result, and results from 0.5.10 to 0.5.22 load unchanged
 # (`assemble.RENDER_VERSION` stays 11). The switch goes back alone with its profile row and the
 # Railway variable of the same name. The roll-back limit stays at 0.5.12.
-# 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). FLAG_POLICY goes
-# back on in the production profile (docs/eval-flag-policy.md, held-out equations), so an
-# accepted equation that looks like an old misread is asked about again. A page that carries the
-# model's page order answer can read differently: a block of a question and its options is cut
-# at each printed item, and a note the model names, small and low on the page, is read last. A
+# 0.5.24 (2026-11-27): one raise for wave 10 (CHANGELOG.md has each change). A page that
+# carries the model's page order answer can read differently: a block of a question and its
+# options is cut at each printed item, and a note the model names, small and low on the page,
+# is read last. A
 # main-model request that the fallback model answered carries a note or a decision. No request
 # changes; the result's schema is the same, so 0.5.23 opens a 0.5.24 result, results from 0.5.10
 # to 0.5.23 load unchanged (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays
@@ -479,7 +479,14 @@ log = logging.getLogger(__name__)
 # 0.5.27 result, results from 0.5.10 to 0.5.26 load unchanged (`assemble.RENDER_VERSION` stays
 # 11). The migration adds one nullable column (`spend_holds.attempt`) that 0.5.26 never reads,
 # so the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.27"
+# 0.5.28 (2026-12-08): one raise for wave 15 (CHANGELOG.md has each change). A table a tagged
+# file states is read from the file and holds exactly the characters its cells say; every glyph
+# of a page is held by one element or on the page's record (`Element.owned_glyphs`,
+# `DocumentResult.page_glyphs`); a name is one `<mi>`; bold text and a fill-in blank in an
+# equation are read as the words they are. The result gains optional fields only, so 0.5.27
+# opens a 0.5.28 result, results from 0.5.10 to 0.5.27 load unchanged
+# (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.28"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -770,7 +777,9 @@ class _PageAnswers:
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
-        if parsed is not None and call.outcome == "ok":
+        if parsed is not None and call.outcome == "ok" and not call.is_fallback:
+            # (an answer the fallback model gave to a request for another model is not kept:
+            # the next run asks the model it meant to ask, which may be back)
             self._cache.keep(
                 key,
                 {"payload": parsed.model_dump(mode="json"), "call": call.model_dump(mode="json")},
@@ -788,8 +797,16 @@ _TRANSIENT_REASONS = frozenset({"internal_error", "crop_error"})
 _TRANSIENT_PREFIXES = ("model_", "budget_")
 
 
+# The check code of a reading only the fallback model made, which nobody read again.
+FALLBACK_NOT_REREAD = "fallback_not_reread"
+
+
 def reusable(fix: Fix) -> bool:
-    """Whether a later run may use this fix as it is instead of asking again."""
+    """Whether a later run may use this fix as it is instead of asking again. Not a reading the
+    fallback model alone made (`fallback_not_reread`): the main model was out when it was asked,
+    and a resumed job asks it again."""
+    if any(c.code == FALLBACK_NOT_REREAD for c in fix.checks if not c.passed):
+        return False
     if fix.status is not Status.FAILED:
         return True
     reason = fix.reason or ""
@@ -809,26 +826,44 @@ _KEY_SETTINGS = (
 )
 # The packages whose code and prompts make a fix out of a model's answer.
 _CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
+# The `eval/` modules those packages import (`pipeline/speech` reads every MathML through
+# `eval.equations.normalize`; `math_canonical` and `page_math` use `equations_symbols`, which
+# uses `equations_v2`; `equations` uses `ted`). The scorers beside them (`pipeline_eval`,
+# `equations_printed`, `equations_chem`, ...) make no fix, so a change to them keeps every
+# stored fix. Add a module here when a conversion package starts to import it.
+_CONVERSION_MODULES = (
+    "eval/__init__.py",
+    "eval/equations.py",
+    "eval/equations_symbols.py",
+    "eval/equations_v2.py",
+    "eval/ted.py",
+)
 
 
 @cache
 def code_identity() -> str:
     """A digest of the conversion code this process runs: every file of the packages that
-    turn a model's answer into a fix, prompts and data files included. A stored fix is the
-    model's answer after this code has checked and shaped it, so it is good for this code
-    and no other; hashing the files asks nobody to remember a version bump. Where the
-    files cannot be read it is the pipeline version."""
+    turn a model's answer into a fix, prompts and data files included, and the `eval/`
+    modules those packages import (`_CONVERSION_MODULES`). A stored fix is the model's
+    answer after this code has checked and shaped it, so it is good for this code and no
+    other; hashing the files asks nobody to remember a version bump. Where the files cannot
+    be read it is the pipeline version."""
     root = Path(__file__).resolve().parent.parent
     digest = hashlib.sha256()
     count = 0
     try:
-        for package in _CONVERSION_PACKAGES:
-            for path in sorted((root / package).rglob("*")):
-                if path.is_file() and "__pycache__" not in path.parts:
-                    digest.update(path.relative_to(root).as_posix().encode())
-                    digest.update(b"\x00")
-                    digest.update(path.read_bytes())
-                    count += 1
+        paths = [
+            path
+            for package in _CONVERSION_PACKAGES
+            for path in sorted((root / package).rglob("*"))
+            if path.is_file() and "__pycache__" not in path.parts
+        ]
+        paths += [root / module for module in _CONVERSION_MODULES]
+        for path in paths:
+            digest.update(path.relative_to(root).as_posix().encode())
+            digest.update(b"\x00")
+            digest.update(path.read_bytes())
+            count += 1
     except OSError:
         count = 0
     return digest.hexdigest() if count else PIPELINE_VERSION
@@ -1063,6 +1098,8 @@ class _Task:
     # A table's words with their places in its crop (`layout.table_words`, `TABLE_FILE_FACTS`);
     # empty when the setting is off or the PDF prints none in the box.
     words: tuple[tables.PrintedWord, ...] = ()
+    # The equation is a table's cell (`table_math.tied_ids`): it is never made a picture.
+    tied: bool = False
 
 
 @dataclass(frozen=True)
@@ -1133,6 +1170,24 @@ def _run_step(
                 context_text=task.context_text,
                 **extra,
             )
+            if (
+                element.kind is Kind.EQUATION
+                and isinstance(fix, Fix)
+                and not_equation.to_figure(fix, element, tied=task.tied)
+            ):
+                # The main model says there is no equation and what the PDF has there is not
+                # prose (no characters, or a drawing's labels): it is a picture, and the figure
+                # step describes it as any other, with its characters in reach.
+                labels = bool(not_equation.typed_words(element))
+                element = not_equation.as_figure(element)
+                fix = figure_step.describe(
+                    element,
+                    task.png,
+                    client=recorder,
+                    settings=settings,
+                    context_text=task.context_text,
+                    labels=labels,
+                )
         except BudgetExceeded as exc:
             stop.trip(exc.scope)
             fix = _failed(element, f"budget_{exc.scope}", recorder.calls)
@@ -1203,9 +1258,7 @@ def _heading_fixes(elements: list[Element], tracer: Tracer, settings: Settings) 
     with _span(tracer, "headings", count=len(headings)) as span:
         try:
             fixes = list(heading_step.heading_fixes(elements))
-            image_page.tier_headings(
-                fixes, elements, maths_required=settings.image_pages_maths_always_required
-            )
+            image_page.tier_headings(fixes, elements)
         except Exception as exc:
             log.warning("heading step failed: %s", type(exc).__name__)
             fixes = [_failed(e, "internal_error") for e in headings]
@@ -1365,6 +1418,10 @@ class _Run:
     vector: dict[int, image_page_vector.VectorPage] = field(default_factory=dict)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
+    # The equations that are a table's cells, and the boxes the main model said are no equation
+    # that became a figure (`not_equation.to_figure`), by id.
+    tied: frozenset[str] = frozenset()
+    became: dict[str, Element] = field(default_factory=dict)
     # The time of each page's crops (`PageTrace`).
     trace: step_facts.PageTrace = field(default_factory=lambda: step_facts.PageTrace(enabled=False))
 
@@ -1373,6 +1430,7 @@ class _Run:
         scanned page) as done."""
         self.eq_scale = equation_scale.scaler(elements)
         self.parents = {e.id: e for e in elements if e.kind is not Kind.EQUATION}
+        self.tied = table_math.tied_ids(elements)
         for kind, stage in _STAGE_OF.items():
             # (a converted page's own picture is cropped, not sent anywhere)
             members = [e.id for e in elements if e.kind is kind and not image_page.is_original(e)]
@@ -1470,7 +1528,10 @@ class _Run:
         The neighbours are only read for an inline equation read with its line."""
         if not (self.settings.equation_glyph_checks and element.kind is Kind.EQUATION):
             return
-        if element.glyphs is not None or not element.text:
+        # (a picture equation whose outline decode is complete has no text and still has the
+        # characters its marks are)
+        decoded = element.outline is not None and element.outline.complete
+        if element.glyphs is not None or not (element.text or decoded):
             return
         reach = self.settings.equation_line_context and element.display == "inline"
         parent = self.parents.get(element.parent_id or "")
@@ -1526,14 +1587,30 @@ class _Run:
                 self.settings,
                 words,
             )
-            if (kept := self.cache.lookup(element, key)) is not None:
+            kept = self.cache.lookup(element, key)
+            if kept is None and element.kind is Kind.EQUATION:
+                # a box the main model said is no equation that became a figure is kept as one
+                figure = not_equation.as_figure(element)
+                kept = self.cache.lookup(figure, key)
+                if kept is not None:
+                    self.became[element.id] = figure
+            if kept is not None and not not_equation.to_figure(
+                kept, element, tied=element.id in self.tied
+            ):
                 self.fixes[element.id] = kept  # finished in an earlier run: no model call
                 self.step_done(element)
                 return
             self.keys[element.id] = key
         work = partial(
             _run_step,
-            _Task(element, png, self.contexts.get(element.id), line_png, words),
+            _Task(
+                element,
+                png,
+                self.contexts.get(element.id),
+                line_png,
+                words,
+                tied=element.id in self.tied,
+            ),
             client=self.client,
             settings=self.settings,
             stop=self.stop,
@@ -1602,7 +1679,7 @@ class _Run:
             done = future.result()
             key = self.keys.get(element.id)
             if key and reusable(done.fix):
-                self.cache.store(element, key, done.fix)
+                self.cache.store(done.element, key, done.fix)
             self.futures.pop(future, None)
 
     def record(self, future: Future[_Done], element: Element) -> None:
@@ -1612,8 +1689,12 @@ class _Run:
             done = future.result()  # re-raises a FATAL_ERRORS from the worker
             self.fixes[element.id] = done.fix
             self.page_ms[element.page] += done.elapsed_ms
+            if done.element.kind is not element.kind:
+                self.became[element.id] = done.element  # a box that was not an equation
             if self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix):
-                self.cache.store(element, key, done.fix)
+                # (a figure that was a box the main model called no equation is kept as the
+                # figure it is: the next run finds it under the same key, `crop_and_submit`)
+                self.cache.store(done.element, key, done.fix)
         self.pages.finished(element.page)
         self.step_done(element)
 
@@ -1787,12 +1868,25 @@ def _grouped(fixes: list[Fix]) -> list[Fix]:
 
 
 def _source_facts(
-    pdf_bytes: bytes, pages: list[int], elements: list[Element], fixes: list[Fix]
+    pdf_bytes: bytes,
+    pages: list[int],
+    elements: list[Element],
+    fixes: list[Fix],
+    *,
+    figures_with_alt: int | None,
 ) -> SourceFacts | None:
     """`source_facts.measure`, which never raises; None if it did anyway (a bug there
-    must not cost the user a finished conversion)."""
+    must not cost the user a finished conversion). `figures_with_alt` is what `tagged.read` found
+    on the same pages (the structure tree is read once for a job, not once for each use), or None
+    where it did not finish reading them."""
     try:
-        return pdf_facts.measure(pdf_bytes, pages=pages, elements=elements, fixes=fixes)
+        return pdf_facts.measure(
+            pdf_bytes,
+            pages=pages,
+            elements=elements,
+            fixes=fixes,
+            figures_with_alt=figures_with_alt,
+        )
     except Exception as exc:
         log.warning("source facts failed: %s", type(exc).__name__)
         return None
@@ -1881,6 +1975,7 @@ def convert_pdf(
     stage_progress: StageProgressFn | None = None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
@@ -1908,6 +2003,9 @@ def convert_pdf(
     `step_cache` keeps the answers of finished model steps and gives them back to a later
     run of the same document (module docstring); without one every step is asked.
     `call_observer` is told each model request's `ModelCall` when it ends (any thread).
+    `tag_observer` is told what reading the file's tags left unsaid, once, as soon as the tags
+    are read (and not at all where nothing was left unsaid): a conversion that ends in an error
+    or is stopped later has said it already.
 
     `readers` are the second readers of handwriting (`models.math_readers.build_readers`) for
     `Settings.image_pages_second_reader`; without them the local reader is built when it is
@@ -1949,6 +2047,7 @@ def convert_pdf(
             stage_progress=stage_progress,
             step_cache=step_cache,
             call_observer=call_observer,
+            tag_observer=tag_observer,
             readers=readers,
             time_limit_s=time_limit_s,
         )
@@ -1979,10 +2078,12 @@ def _second_readings(
         return None
 
 
-def _layout_switches(settings: Settings) -> dict[str, Any]:
-    """The layout switches of `settings` as `layout.analyze` takes them: every layout run of a
+def layout_switches(settings: Settings) -> dict[str, Any]:
+    """The layout switches of `settings`, and of the job's own options in force
+    (`pipeline.options.current()`), as `layout.analyze` takes them: every layout run of a
     conversion (the first, and the later ones that lay a model's answer over the rules) is made
-    with the same ones."""
+    with the same ones. The one list of them: a tool that reads a document as a job does calls
+    this under `run_options.using(...)` and does not keep a list of its own."""
     switches: dict[str, Any] = {}
     if settings.layout_display_grouping:
         switches["display_grouping"] = True
@@ -1996,6 +2097,10 @@ def _layout_switches(settings: Settings) -> dict[str, Any]:
         switches["figure_art"] = True
     if settings.layout_matching_under:
         switches["matching_under"] = True
+    if run_options.current().image_pages:
+        # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
+        # whose pass will run keeps a paragraph from going on to a page the pass reads.
+        switches["image_pages"] = True
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2036,7 +2141,7 @@ def _page_math_pass(
         applied = page_math_reconcile.PageMathHook(plan)
         answered = [n for n, p in plan.pages.items() if p.failed is None]
         if answered:
-            grouping = _layout_switches(settings)
+            grouping = layout_switches(settings)
             first_items = None
             if order_collector is not None:
                 grouping["page_order"] = order_collector
@@ -2132,7 +2237,7 @@ def _page_order_pass(
                     pages=pages,
                     max_pages=settings.max_pages_per_job,
                     page_order=applied,
-                    **_layout_switches(settings),
+                    **layout_switches(settings),
                     **more,
                 )
             except Exception as exc:  # the earlier run's pages stand
@@ -2325,10 +2430,11 @@ def _image_pages_pass(
                     png=read.png,
                     check_omission=settings.image_pages_omission_check,
                     verdicts=read.verdicts,
-                    accept_agreed=settings.image_pages_accept_agreed,
-                    maths_required=settings.image_pages_maths_always_required,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
+                    fallback=image_page.read_by_fallback(read, settings),
+                    model=read.model,
+                    readers=image_page.block_readers(read, settings),
                 )
             except Exception as exc:  # the page stays an image: a bad answer is not worth more
                 log.warning("image page build failed: %s", type(exc).__name__)
@@ -2370,10 +2476,15 @@ def _convert(
     stage_progress: StageProgressFn | None,
     step_cache: StepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
+    tag_observer: Callable[[TagFacts], None] | None = None,
     readers: Mapping[str, MathReader] | None = None,
     time_limit_s: float | None = None,
 ) -> ConversionOutput:
-    """`convert_pdf`'s body, with its options already in force."""
+    """`convert_pdf`'s body, with its options already in force. `pdf_bytes` is first made into
+    bytes MuPDF may run (`core.structure_move`: bytes are moved here unless `move` made them in
+    this process, a stored file or a file from outside whatever it carries), so no pass below,
+    and no child it starts, runs a page of a file that has a structure tree."""
+    pdf_bytes = layout.access.runnable(pdf_bytes)
     tracer = tracer or NoopTracer()
     started = time.perf_counter()
     font_codes.configure(settings.font_code_tables)
@@ -2417,7 +2528,7 @@ def _convert(
             )
             if order_collector is not None:
                 extra["page_order"] = order_collector
-            extra.update(_layout_switches(settings))
+            extra.update(layout_switches(settings))
             if stage_progress is not None:
                 # the table search is most of the layout's time: its pages are the count
                 extra["on_page"] = lambda done, total: _send(stage_progress, "layout", done, total)
@@ -2488,6 +2599,9 @@ def _convert(
             elements = sorted(
                 doc.elements if witnessed is None else witnessed, key=lambda e: e.order
             )
+            elements = page_math_reconcile.with_models(
+                elements, math_hook.plan if math_hook is not None else None
+            )
             if not options.tables:  # a table kept as its picture has no cell to write maths in
                 elements = table_math.without_cell_equations(elements)
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
@@ -2537,6 +2651,8 @@ def _convert(
                 # number over a photographed page) is the pass's to read again: the page
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
+                ledgers = getattr(doc, "glyphs", None) or {}
+                replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
                         *(e for e in elements if e.page not in image_built),
@@ -2548,6 +2664,22 @@ def _convert(
                     ],
                     key=lambda e: (e.page, e.order),
                 )
+                # What layout read on a page the pass read is the pass's: let go of, but only
+                # the glyphs of those pages (layout does not join a paragraph onto them) and
+                # not what the pass kept of it (`image_page._kept_typed`: a title it passed over).
+                still = {
+                    (page, g)
+                    for e in elements
+                    for page, first, stop in e.owned_glyphs
+                    for g in range(first, stop)
+                }
+                for e in replaced:
+                    for page, first, stop in e.owned_glyphs:
+                        if page in image_built and page in ledgers:
+                            ledgers[page].drop(
+                                "image_page",
+                                (g for g in range(first, stop) if (page, g) not in still),
+                            )
             page_list = list(dict.fromkeys([*doc.pages, *(e.page for e in elements)]))
             # A page the probe could not draw is never opened in this process again: nothing
             # reads its tags, links or images (it has only its note).
@@ -2556,7 +2688,16 @@ def _convert(
             # Tagged-PDF structure (headings, lists, tables the author marked up) is applied
             # before the steps start: they read the elements it settles. The text pass and
             # the heading decisions run later, beside the steps.
-            elements = tagged.apply(elements, tagged.read(pdf_bytes, readable))
+            read_tags = tagged.read(pdf_bytes, readable)
+            elements = tagged.apply(elements, read_tags)
+            unsaid = TagFacts(
+                pages_not_read=len(read_tags.unread),
+                headings_nothing_to_say=read_tags.headings_empty,
+                headings_could_not_give=read_tags.headings_left_out,
+            )
+            if tag_observer is not None and unsaid:
+                with contextlib.suppress(Exception):  # told, never a reason to stop
+                    tag_observer(unsaid)
             read = len(page_list)
             _send(stage_progress, "layout", read, read, _kind_counts(elements))
             fixes = {f.element_id: f for f in scan_fixes}
@@ -2651,12 +2792,15 @@ def _convert(
                         cost_usd=reconciled.cost_usd,
                     )
         watch.stage("assemble")
-        if settings.image_pages_maths_always_required and image_built:
-            image_page.enforce_maths_required(elements, run.fixes)
         elements, run.fixes = table_math.settle(elements, run.fixes)
+        # A box the main model says is no equation goes back to what the PDF has there: words
+        # (typed characters) or a figure (a picture, described in its step); nobody decides it.
+        elements = [run.became.get(e.id, e) for e in elements]
+        elements, run.fixes, said = not_equation.settle(elements, run.fixes)
         # One formula that layout cut into two boxes, read twice, is written once.
         # The copy that stays holds the whole formula's box: its picture is cut again.
         elements, run.fixes, repeated, whole = equation_twice.settle(elements, run.fixes)
+        repeated = [*said, *repeated]  # (both took a fix out that was paid for)
         for _, fix in repeated:
             run.crops.pop(fix.element_id, None)
         for element in whole:
@@ -2678,11 +2822,18 @@ def _convert(
             measured.extend(step_facts.of_fix(fix, page))
         labels = _page_labels(pdf_bytes, page_list, [p for p in page_list if p not in readable])
         footnotes = [n.element_id for n in doc.notices if n.code == "footnote" and n.element_id]
-        source_facts = _source_facts(pdf_bytes, readable, elements, ordered)
+        source_facts = _source_facts(
+            pdf_bytes,
+            readable,
+            elements,
+            ordered,
+            figures_with_alt=read_tags.alt_count,
+        )
         # A PDF repaired when it was opened whose last pages are empty looks cut off: the
         # student note says so, and so does the job page until the owner answers.
         repaired = pdf_facts.repair_notices(pdf_bytes, getattr(doc, "page_types", None) or {})
         cut_off = notice_rules.cut_off_pages(repaired)
+        repaired += pdf_facts.structure_notices(pdf_bytes)
         with _span(tracer, "assemble", elements=len(elements), fixes=len(ordered)):
             _send(stage_progress, "assemble")
 
@@ -2756,7 +2907,7 @@ def _convert(
         )
         wall_ms = round((time.perf_counter() - started) * 1000)
         stats = _stats(page_list, elements, ordered, run.page_ms, wall_ms)
-        if repeated:  # the formulas written once were read twice: that was spent
+        if repeated:  # a fix taken out (a formula read twice, a verdict) was paid for
             spent: dict[int, float] = {}
             for page, fix in repeated:
                 spent[page] = spent.get(page, 0.0) + fix.cost_usd
@@ -2872,6 +3023,10 @@ def _convert(
         page_types=[
             kind.to_record(page)
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
+        ],
+        page_glyphs=[
+            ledger.record(page)
+            for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())
         ],
         page_math=page_math_summary,
         page_order=order_summary,

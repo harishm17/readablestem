@@ -1,14 +1,15 @@
 """Open an uploaded PDF and count its pages, in a child process.
 
 `python -m readablestem.web.pdf_probe MAX_PAGES` reads the PDF from stdin and prints one
-JSON line: {"ok": true, "pages": N} or {"ok": false, "code": CATEGORY}.
+JSON line: {"ok": true, "pages": N} or {"ok": false, "code": CATEGORY}. It runs on bytes MuPDF
+may run (`core.structure_move`): the upload's first child, `move`, makes them.
 
 Why a separate process: MuPDF is C code parsing bytes from the internet. If a malformed
 file crashes or hangs it, only this child dies (the caller kills it after a timeout and
 treats the file as unreadable). It also keeps PyMuPDF, which is not thread-safe, off the
 web server's request threads. Kept free of web-framework imports so it starts fast. The
 child caps its own address space (`MEMORY_LIMIT_BYTES`), so a file that makes MuPDF
-allocate without bound fails here as "unreadable" instead of exhausting the instance.
+allocate without bound fails here as "too_large" instead of exhausting the instance.
 
 Besides counting pages it refuses, before any quota is spent:
 
@@ -20,6 +21,10 @@ Besides counting pages it refuses, before any quota is spent:
   them again, and a 260 KB file can inflate to 256 MB. They are counted before anything
   parses a page, through decoders that stop at the budget; the object streams are counted
   the same way before the page count is read, since reading it loads them.
+- pages that list more annotations than a course file does ("too_many_links",
+  `core.structure_bound`): MuPDF reads a page's `/Annots` when it loads the page, and an array
+  shared by many pages is read for each of them. They are counted from the page objects, before
+  any page is loaded: 5,000 on a page, 50,000 over the 100 largest pages.
 - PDFs with nothing to convert (`pipeline.page_type.probe_pages`): every page
   handwritten ("handwritten", or "handwritten_no_text" without a hidden recognition
   layer), a scanned image ("scanned", or "scanned_ocr" with a hidden OCR layer), or
@@ -52,8 +57,17 @@ The review screen uses the same child, with the same memory cap, for two more th
   are saved at `SHRINK_TO_DPI` first (`Document.rewrite_images`), which is what makes a part
   of a heavy file small enough to convert. A page's own label ("iv", "12") is kept on its
   page of the part, so the output's page markers can say it. Unused objects of the pages
-  left out are dropped, so the part is smaller than the file in proportion. On any failure
-  it writes nothing and exits with status 2.
+  left out are dropped, so the part is smaller than the file in proportion. A tagged file's
+  structure tree is cut to the part's pages (`tagged_cut`); a part whose tree cannot be cut
+  right has none and does not say it is tagged. The bookmarks and named destinations that
+  land on the part's pages are kept, and the links to pages it does not hold are removed. On
+  any failure it writes nothing and exits with status 2.
+- `python -m readablestem.web.pdf_probe move MAX_PAGES` reads an upload from stdin and prints
+  one JSON line, then, where it is {"ok": true, "pages": N}, a newline and the bytes MuPDF may
+  run (`structure_move.move`: the catalog's structure tree moved to a private key). It does the
+  checks that load no page first (the file opens, no password, `content_budget.check_objects`,
+  the page count and limit, the annotations per page), since moving writes every object. Its
+  address-space cap grows with the file (`move_limit`). The probe above then runs on its output.
 - `python -m readablestem.web.pdf_probe outline` prints {"ok": true, "starts": [P, ...]}: the
   0-based pages where the PDF's top-level bookmarks point (chapter starts), for suggesting
   where to cut a large file in parts.
@@ -69,13 +83,18 @@ exits after one answer.
 
 from __future__ import annotations
 
+import heapq
 import json
+import logging
 import sys
 import unicodedata
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from readablestem.core import content_budget
+from readablestem.core import content_budget, structure_bound, structure_move
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
+from readablestem.web import tagged_cut
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     import pymupdf
@@ -129,19 +148,62 @@ def inspect(
     drawings were not analysed). It is counted with `allow_image_pages` (the person asked for
     them to be converted: a document of such pages is not refused, and one with none is not
     refused either, the request just does not apply) and with `count` (the deployment offers
-    to read them: the person is told how many there are); none otherwise."""
+    to read them: the person is told how many there are); none otherwise. The checks that load
+    no page run on `data` as it is; the pages are loaded from `structure_move.for_pages(data)`."""
     if not data:
         raise ProbeRejected("empty")
     if not looks_like_pdf(data):
         raise ProbeRejected("not_pdf")
+    pages = check_file(data, max_pages=max_pages)
+    try:
+        movable = structure_move.for_pages(data)
+    except structure_move.NotMoved as exc:
+        raise _refusal(exc) from None
+    import pymupdf
+
+    try:
+        doc = pymupdf.open(stream=movable, filetype="pdf")
+    except Exception as exc:
+        raise _unreadable(exc) from None
+    try:
+        image_pages = _check_pages(
+            doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
+        )
+    finally:
+        doc.close()
+    return pages, image_pages
+
+
+def _refusal(exc: structure_move.NotMoved) -> ProbeRejected:
+    """What a file `structure_move` gives no bytes for is refused as."""
+    if isinstance(exc, structure_move.Encrypted):
+        return ProbeRejected("encrypted")
+    if isinstance(exc, structure_move.NoPages):
+        return ProbeRejected("damaged" if exc.repaired else "no_pages")
+    if isinstance(exc, structure_move.MovedTooLarge | structure_move.OutOfMemory):
+        return ProbeRejected("too_large")
+    return ProbeRejected("damaged" if exc.repaired else "unreadable")
+
+
+def _unreadable(exc: BaseException) -> ProbeRejected:
+    """What a failure of MuPDF on the file is refused as: too large where the address space the
+    child has ran out (the file needs more than a child may use), else unreadable."""
+    return ProbeRejected("too_large" if structure_move.out_of_memory(exc) else "unreadable")
+
+
+def check_file(data: bytes, *, max_pages: int) -> int:
+    """The page count of `data`, or raise ProbeRejected, from the checks that load no page of it
+    (nothing here runs a content stream or the structure tree): it opens, needs no password, its
+    objects inflate within the content budget, it has pages and not more than `max_pages`, and
+    no page lists more annotations than a course file does."""
     import pymupdf
 
     pymupdf.TOOLS.mupdf_display_errors(False)
     pymupdf.TOOLS.mupdf_display_warnings(False)
     try:
         doc = pymupdf.open(stream=data, filetype="pdf")
-    except Exception:  # PyMuPDF raises several types for damaged files
-        raise ProbeRejected("unreadable") from None
+    except Exception as exc:  # PyMuPDF raises several types for damaged files
+        raise _unreadable(exc) from None
     try:
         # needs_pass: a user password is required to read it. Files with only an owner
         # password (permissions) open fine and are accepted.
@@ -151,8 +213,8 @@ def inspect(
             content_budget.check_objects(doc)
         except content_budget.ContentTooLarge:
             raise ProbeRejected("content_too_large") from None
-        except Exception:  # a cross-reference table MuPDF cannot read
-            raise ProbeRejected("unreadable") from None
+        except Exception as exc:  # a cross-reference table MuPDF cannot read
+            raise _unreadable(exc) from None
         pages = doc.page_count
         if pages == 0:
             # A file cut short (a download that did not finish) opens only after MuPDF
@@ -160,12 +222,34 @@ def inspect(
             raise ProbeRejected("damaged" if doc.is_repaired else "no_pages")
         if pages > max_pages:
             raise ProbeRejected("too_many_pages", pages=pages)
-        image_pages = _check_pages(
-            doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
-        )
+        _check_links(doc)  # before any page is loaded: loading one reads its /Annots
     finally:
         doc.close()
-    return pages, image_pages
+    return pages
+
+
+def _check_links(doc: pymupdf.Document) -> None:
+    """Refuse a file whose pages list more annotations than a course file does
+    (`structure_bound`), counted from the page objects without loading a page. An `/Annots` that
+    is an object of its own and shared by many pages is counted for each page that names it:
+    MuPDF reads it again with each page it loads."""
+    import pymupdf
+
+    m = pymupdf.mupdf
+    try:
+        pdf = pymupdf._as_pdf_document(doc)
+        counts: list[int] = []
+        for number in range(doc.page_count):
+            annots = m.pdf_dict_get(m.pdf_lookup_page_obj(pdf, number), m.PDF_ENUM_NAME_Annots)
+            counts.append(int(m.pdf_array_len(annots)) if m.pdf_is_array(annots) else 0)
+    except Exception:  # a page tree MuPDF cannot read fails the checks after this one
+        return
+    if (
+        max(counts, default=0) > structure_bound.MAX_ANNOTS_PAGE
+        or sum(heapq.nlargest(structure_bound.WINDOW_PAGES, counts))
+        > structure_bound.MAX_ANNOTS_JOB
+    ):
+        raise ProbeRejected("too_many_links")
 
 
 def _largest_image_pixels(doc: pymupdf.Document, number: int) -> int:
@@ -207,11 +291,21 @@ def _check_pages(
             reason = probe_pages(doc)[0]
     except ProbeRejected:
         raise
-    except Exception:  # a page MuPDF cannot read would fail the conversion as well
-        raise ProbeRejected("unreadable") from None
+    except Exception as exc:  # a page MuPDF cannot read would fail the conversion as well
+        raise _unreadable(exc) from None
     if reason is not None and not (allow_image_pages and reason in IMAGE_PAGE_REFUSALS):
         raise ProbeRejected(reason)
     return found
+
+
+MOVE_MEMORY_PER_BYTE = 8  # moving writes the file three times and holds it as objects
+
+
+def move_limit(size: int) -> int:
+    """The address-space cap of the `move` child for an upload of `size` bytes: the probe's, and
+    what holding the file as objects and as the written copies takes (the moved bytes are at
+    most `structure_move.moved_cap` of the upload)."""
+    return MEMORY_LIMIT_BYTES + MOVE_MEMORY_PER_BYTE * size
 
 
 def limit_memory(max_bytes: int = MEMORY_LIMIT_BYTES) -> None:
@@ -239,6 +333,9 @@ MARK_WIDTH_PX = 2.5  # outline width in the rendered image, whatever the zoom
 MARK_GAP_PT = 0.8  # space between a glyph and its outline
 MARK_SLACK_PT = 2.0  # glyphs this far outside the marked region still count (scripts)
 RENDER_FAILED = 2  # exit status when nothing was rendered
+# exit status of a child whose allocation failed where no handler of its own was: the parent
+# says "too_large", as for an answer that says so (`web.uploads`)
+EXIT_OUT_OF_MEMORY = 71
 
 
 def _fold(ch: str) -> str:
@@ -261,9 +358,11 @@ def _open(data: bytes) -> pymupdf.Document:
     if not looks_like_pdf(data):
         raise ProbeRejected("not_pdf")
     try:
-        doc = pymupdf.open(stream=data, filetype="pdf")
-    except Exception:
-        raise ProbeRejected("unreadable") from None
+        doc = pymupdf.open(stream=structure_move.for_pages(data), filetype="pdf")
+    except structure_move.NotMoved as exc:
+        raise _refusal(exc) from None
+    except Exception as exc:  # a file PyMuPDF cannot open (or has no room to)
+        raise _unreadable(exc) from None
     if doc.needs_pass:
         doc.close()
         raise ProbeRejected("encrypted")
@@ -304,13 +403,14 @@ def _outline_glyphs(
     the document only: it is never saved)."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
     from readablestem.pipeline.page_type import actualtext_flag
 
     flags = pymupdf.TEXT_ACCURATE_BBOXES | pymupdf.TEXT_MEDIABOX_CLIP | actualtext_flag(page)
     slack = MARK_SLACK_PT
     area = pymupdf.Rect(region.x0 - slack, region.y0 - slack, region.x1 + slack, region.y1 + slack)
     found = []
-    for block in page.get_text("rawdict", clip=area, flags=flags).get("blocks", []):
+    for block in glyph_boxes.raw_blocks(page, clip=area, flags=flags):
         for line in block.get("lines", []):
             for span in line.get("spans", []):
                 for char in span.get("chars", []):
@@ -336,10 +436,11 @@ def _ink_lines(page: pymupdf.Page) -> list[pymupdf.Rect]:
     other overlap there, and no edge between them would cut neither."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
     from readablestem.pipeline.page_type import drawn_size
 
     out = []
-    for block in page.get_text("dict", flags=pymupdf.TEXT_MEDIABOX_CLIP).get("blocks", []):
+    for block in glyph_boxes.dict_blocks(page, flags=pymupdf.TEXT_MEDIABOX_CLIP):
         for line in block.get("lines", []):
             spans = [s for s in line.get("spans", []) if s.get("text", "").strip()]
             if not spans:
@@ -363,6 +464,8 @@ def snap_band(
     that edge out to take it in. Only lines that share some width with the area count,
     so the next column is not pulled in. No edge moves more than `SNAP_MAX_GROW_PT`."""
     import pymupdf
+
+    from readablestem.pipeline import glyph_boxes
 
     pad = SNAP_PAD_PT
     top, bottom, left, right = area.y0, area.y1, area.x0, area.x1
@@ -388,7 +491,7 @@ def snap_band(
         bottom = min(cut.y1 + pad, area.y1 + SNAP_MAX_GROW_PT) if first else cut.y0 - pad
     words = [
         pymupdf.Rect(w[:4])
-        for w in page.get_text("words", flags=pymupdf.TEXT_MEDIABOX_CLIP)
+        for w in glyph_boxes.words(page, flags=pymupdf.TEXT_MEDIABOX_CLIP)
         if w[3] > top + 0.5 and w[1] < bottom - 0.5
     ]
     across_left = [w.x0 for w in words if w.x0 < left < w.x1]
@@ -412,8 +515,10 @@ def cut_words(page: pymupdf.Page, area: pymupdf.Rect) -> list[pymupdf.Rect]:
     it keeps its scale)."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
+
     out = []
-    for w in page.get_text("words", flags=pymupdf.TEXT_MEDIABOX_CLIP):
+    for w in glyph_boxes.words(page, flags=pymupdf.TEXT_MEDIABOX_CLIP):
         word = pymupdf.Rect(w[:4])
         if word.y1 <= area.y0 or word.y0 >= area.y1:
             continue
@@ -487,8 +592,188 @@ SHRINK_TO_DPI = 150
 SHRINK_QUALITY = 80
 
 
+def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
+    """The catalog keys of the source that the part keeps (`Document.select` drops them):
+    `/Lang`, a fact about the document that the conversion reads (the language of the text, of
+    a short text it cannot detect, and what the job page tells an instructor), `/MarkInfo`
+    (without its `/Marked true` the part's structure tree is not read, `pipeline.tagged.read`),
+    the key that says the file's tree was dropped for its cost (`structure_bound.IGNORED_KEY`, of
+    a file stored before the tree was moved) and the key that says MuPDF repaired the file it was
+    cut from (`core.structure_move`). The private key holding the tree is put back by
+    `tagged_cut` (`TreeCut.attach`).
+    The rest of what `select` drops is read from no part: `/ViewerPreferences`, `/Metadata`,
+    `/OutputIntents`, `/PageMode`, `/OpenAction` and `/AcroForm` (a form's fields are the
+    widgets on the page, which `select` leaves). `/Outlines` and the named destinations are cut
+    to the part's pages and written back (`_kept_outline`, `_kept_names`), `/PageLabels` are set
+    again (`extract`); `/OCProperties` and the document information (the title) `select` keeps."""
+    import pymupdf
+
+    catalog = doc.pdf_catalog()
+    keys: dict[str, str] = {}
+    try:
+        kind, value = doc.xref_get_key(catalog, "MarkInfo/Marked")
+        if kind == "bool" and value.strip() == "true":
+            keys["MarkInfo"] = "<< /Marked true >>"
+        kind, value = doc.xref_get_key(catalog, structure_bound.IGNORED_KEY)
+        if kind == "name" and value.lstrip("/") in structure_bound.REASONS:  # its tree was dropped
+            keys[structure_bound.IGNORED_KEY] = "/" + value.lstrip("/")
+        kind, value = doc.xref_get_key(catalog, structure_move.REPAIRED_KEY)
+        if kind == "bool" and value.strip() == "true":
+            keys[structure_move.REPAIRED_KEY] = "true"
+        kind, value = doc.xref_get_key(catalog, "Lang")
+        if kind == "string":
+            keys["Lang"] = pymupdf.get_pdf_str(value)
+        elif kind == "name":
+            keys["Lang"] = value
+    except Exception:  # a malformed catalog is one without these keys
+        return {}
+    return keys
+
+
+def _restore_catalog_keys(doc: pymupdf.Document, keys: dict[str, str], *, tagged: bool) -> None:
+    """Put the kept keys back. `/MarkInfo` says the part is tagged, so it goes back only when the
+    part's own structure tree resolves (`tagged`); `/Lang` is the document's whatever the tags."""
+    catalog = doc.pdf_catalog()
+    for key, value in keys.items():
+        if tagged or key != "MarkInfo":
+            doc.xref_set_key(catalog, key, value)
+
+
+MAX_KEPT_NAMES = 100_000  # named destinations written to a part
+
+
+def _kept_outline(doc: pymupdf.Document, pages: list[int]) -> list[list[Any]]:
+    """The outline entries that land on `pages`, with their pages as numbers in the part (1-based)
+    and their levels made valid again where an entry above them was dropped. The conversion reads
+    them as heading evidence (`pipeline.outline`)."""
+    index = {p: i for i, p in enumerate(pages)}
+    kept: list[list[Any]] = []
+    previous = 0
+    try:
+        for entry in doc.get_toc(simple=True):
+            level, title, target = int(entry[0]), str(entry[1]), int(entry[2]) - 1
+            if target in index:
+                level = max(1, min(level, previous + 1))
+                kept.append([level, title, index[target] + 1])
+                previous = level
+    except Exception as exc:  # a broken outline is one the part does not have
+        log.warning("pdf_probe: the outline could not be read: %s", type(exc).__name__)
+        return []
+    return kept
+
+
+def _kept_names(doc: pymupdf.Document, pages: list[int]) -> list[tuple[str, int, float, float]]:
+    """The named destinations (name, page of the part, x, y) that land on `pages`: the footnote
+    anchors `pipeline.named_links` reads. Only plain ASCII names are kept (a name tree is sorted
+    by the bytes of its keys)."""
+    index = {p: i for i, p in enumerate(pages)}
+    found: list[tuple[str, int, float, float]] = []
+    try:
+        for name, dest in doc.resolve_names().items():
+            page, to = dest.get("page"), dest.get("to")
+            if page in index and to is not None and name.isascii():
+                found.append((name, index[page], float(to[0]), float(to[1])))
+    except Exception as exc:  # a broken name tree: no names
+        log.warning("pdf_probe: the named destinations could not be read: %s", type(exc).__name__)
+        return []
+    return sorted(found)[:MAX_KEPT_NAMES]
+
+
+def _write_names(doc: pymupdf.Document, names: list[tuple[str, int, float, float]]) -> None:
+    import pymupdf
+
+    if not names:
+        return
+    entries = " ".join(
+        f"{pymupdf.get_pdf_str(name)} [{doc.page_xref(page)} 0 R /XYZ {x:.3f} {y:.3f} 0]"
+        for name, page, x, y in names
+    )
+    doc.xref_set_key(doc.pdf_catalog(), "Names", f"<< /Dests << /Names [{entries}] >> >>")
+
+
+def _drop_outside_links(doc: pymupdf.Document, pages: list[int]) -> None:
+    """Delete, on the pages kept, the links whose destination page the part does not hold: they
+    would keep that page, and what it holds, in the part. The links of a page are read from its
+    `/Annots` and taken out of it in one pass: `Page.get_links` finds each link's object number
+    by listing the page's annotations again, and `Page.delete_link` moves the rest of the array
+    and reads the links again, so a page of 2,000 links took 5 s and one of 8,000 would take
+    the whole time an upload's cut may have. An `/Annots` that is an object of its own may be
+    the array of many pages: it is read and rewritten once, in place (`tagged_cut.put_array`),
+    and each annotation's destination is looked at once however many times it is listed, so
+    the work is that of the distinct entries (about 3 us each), not of the pages times the
+    entries (50 pages of one array of 100,000 entries took 44 s)."""
+    import pymupdf
+
+    m = pymupdf.mupdf
+    pdf = pymupdf._as_pdf_document(doc)
+    keep = {doc.page_xref(n) for n in pages}
+    index = {doc.page_xref(n): n for n in range(doc.page_count)}
+    names: dict[str, dict] | None = None  # the named destinations, read where a link names one
+    done: set[int] = set()  # the `/Annots` objects already cut
+    outside: dict[int, bool] = {}  # annotation number -> its destination is a page not kept
+    for number in pages:
+        page = m.pdf_lookup_page_obj(pdf, number)
+        annots = m.pdf_dict_get(page, m.PDF_ENUM_NAME_Annots)
+        if not m.pdf_is_array(annots):
+            continue
+        shared = int(m.pdf_to_num(annots))  # 0 where the array is written into the page
+        if shared in done:
+            continue
+        if shared:
+            done.add(shared)
+        entries = [m.pdf_array_get(annots, i) for i in range(m.pdf_array_len(annots))]
+        gone: set[int] = set()
+        for annot in entries:
+            if not m.pdf_is_dict(annot) or int(m.pdf_to_num(annot)) == 0:
+                continue
+            numbered = int(m.pdf_to_num(annot))
+            if numbered not in outside:
+                dest = _goto_dest(m, annot)
+                target = -1
+                if m.pdf_is_array(dest):
+                    target = int(m.pdf_to_num(m.pdf_array_get(dest, 0)))
+                elif m.pdf_is_name(dest) or m.pdf_is_string(dest):
+                    if names is None:
+                        names = _named_destinations(doc)
+                    found = names.get(m.pdf_to_text_string(dest))
+                    target = doc.page_xref(found["page"]) if found and found["page"] >= 0 else -1
+                outside[numbered] = target in index and target not in keep
+            if outside[numbered]:
+                gone.add(numbered)
+        if gone:
+            kept = [a for a in entries if int(m.pdf_to_num(a)) not in gone]
+            tagged_cut.put_array(m, pdf, page, m.PDF_ENUM_NAME_Annots, kept)
+            for xref in gone:
+                m.pdf_delete_object(pdf, xref)
+
+
+def _goto_dest(m: Any, annot: Any) -> Any:
+    """The destination of a link annotation that goes to a place in the file: its `/Dest`, or the
+    `/D` of a `GoTo` action; null for any other annotation."""
+    if m.pdf_to_name(m.pdf_dict_get(annot, m.PDF_ENUM_NAME_Subtype)) != "Link":
+        return m.PdfObj()
+    dest = m.pdf_dict_get(annot, m.PDF_ENUM_NAME_Dest)
+    if dest.m_internal:
+        return dest
+    action = m.pdf_dict_get(annot, m.PDF_ENUM_NAME_A)
+    if m.pdf_is_dict(action) and m.pdf_to_name(m.pdf_dict_get(action, m.PDF_ENUM_NAME_S)) == "GoTo":
+        return m.pdf_dict_get(action, m.PDF_ENUM_NAME_D)
+    return m.PdfObj()
+
+
+def _named_destinations(doc: pymupdf.Document) -> dict[str, dict]:
+    try:
+        return dict(doc.resolve_names())
+    except Exception as exc:  # a broken name tree: no names
+        log.warning("pdf_probe: the named destinations could not be read: %s", type(exc).__name__)
+        return {}
+
+
 def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
-    """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected."""
+    """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected.
+    The part is a small PDF of its pages: its structure tree is cut to them (`tagged_cut`) or,
+    when that cannot be done right, left out and the part not marked as tagged; its outline and
+    named destinations are the source's that land on them; the links to other pages are gone."""
     doc = _open(data)
     try:
         if not pages or len(set(pages)) != len(pages):
@@ -496,7 +781,16 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
         if any(p < 0 or p >= doc.page_count for p in pages):
             raise ProbeRejected("no_such_page")
         labels = [doc[p].get_label() for p in pages]  # `select` drops them
+        kept = _catalog_keys(doc)  # so does it drop the catalog keys the conversion reads
+        outline = _kept_outline(doc, pages)
+        names = _kept_names(doc, pages)
+        _drop_outside_links(doc, pages)
+        cut = tagged_cut.prune(doc, pages)  # before `select`: it would work on the whole tree
         doc.select(pages)
+        _restore_catalog_keys(doc, kept, tagged=cut is not None and cut.attach(doc))
+        if outline and doc.get_toc(simple=True) != outline:  # only where `select` dropped it
+            doc.set_toc(outline)
+        _write_names(doc, names)
         if any(labels):  # keep the printed page numbers: the part is read as pages of the file
             doc.set_page_labels(
                 [
@@ -508,7 +802,10 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
             doc.rewrite_images(
                 dpi_threshold=SHRINK_ABOVE_DPI, dpi_target=SHRINK_TO_DPI, quality=SHRINK_QUALITY
             )
-        return doc.tobytes(garbage=3, deflate=True)
+        # garbage=2 drops the objects nothing reaches; 3 also merges equal objects, which
+        # took 3 s for 8,000 links on a page and 24 s for 20,000, to save 0.02% of a part's
+        # size (the median of 100 course parts)
+        return doc.tobytes(garbage=2, deflate=True)
     finally:
         doc.close()
 
@@ -522,6 +819,7 @@ def region_text(data: bytes, *, page: int, clip: tuple[float, float, float, floa
     Raises ProbeRejected."""
     import pymupdf
 
+    from readablestem.pipeline import glyph_boxes
     from readablestem.pipeline.page_type import actualtext_flag
 
     doc = _open(data)
@@ -534,8 +832,10 @@ def region_text(data: bytes, *, page: int, clip: tuple[float, float, float, floa
             raise ProbeRejected("page_too_large")
         area = pymupdf.Rect(clip) & current.rect
         found = []
-        for x0, y0, x1, y1, word, block, line, number in current.get_text(
-            "words", flags=pymupdf.TEXT_MEDIABOX_CLIP | actualtext_flag(current)
+        # the words' boxes as layout has them (`glyph_boxes`): a raw box of a word set in a flipped
+        # font reaches 20 em from its line, and its middle then falls outside the box drawn round it
+        for x0, y0, x1, y1, word, block, line, number in glyph_boxes.words(
+            current, flags=pymupdf.TEXT_MEDIABOX_CLIP | actualtext_flag(current)
         ):
             if area.x0 <= (x0 + x1) / 2 <= area.x1 and area.y0 <= (y0 + y1) / 2 <= area.y1:
                 found.append((block, line, number, word))
@@ -548,6 +848,35 @@ def region_text(data: bytes, *, page: int, clip: tuple[float, float, float, floa
 def _rect(value: str) -> tuple[float, float, float, float]:
     x0, y0, x1, y1 = (float(v) for v in value.split(","))
     return x0, y0, x1, y1
+
+
+def _move_main(args: list[str]) -> int:
+    """The `move` mode: the checks that load no page, then the moved bytes (module text). The
+    arguments are the page limit and, after it, the most bytes a stored file may be (the
+    upload limit): moved bytes over `structure_move.moved_cap` are "too_large"."""
+    data = sys.stdin.buffer.read()
+    limit_memory(move_limit(len(data)))
+    try:
+        if not data:
+            raise ProbeRejected("empty")
+        if not looks_like_pdf(data):
+            raise ProbeRejected("not_pdf")
+        pages = check_file(data, max_pages=int(args[0]))
+        moved = structure_move.move(data, limit=int(args[1]) if len(args) > 1 else None)
+        answer: dict[str, object] = {"ok": True, "pages": pages}
+    except (ProbeRejected, structure_move.NotMoved) as exc:
+        refused = exc if isinstance(exc, ProbeRejected) else _refusal(exc)
+        answer = {"ok": False, "code": refused.code}
+        moved = b""
+        if refused.pages is not None:
+            answer["pages"] = refused.pages
+    except Exception as exc:  # anything MuPDF raises; one that ran out of memory: too much
+        answer = {"ok": False, "code": _unreadable(exc).code}
+        moved = b""
+    # the answer line and the bytes are written one after the other: no copy of the whole output
+    sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n")
+    sys.stdout.buffer.write(moved)
+    return 0
 
 
 def _render_main(args: list[str], data: bytes) -> int:
@@ -570,18 +899,34 @@ def _render_main(args: list[str], data: bytes) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def _read_pdf(cap: bool) -> bytes:
+    """The PDF on stdin. Where the parent says the server vouches it is moved, `for_pages` takes
+    it as it is; every other bytes are moved by this child, so with `cap` (this process is the
+    child) it has the move child's address space (`move_limit`), the probe's where it does not
+    move."""
+    data = sys.stdin.buffer.read()
+    told = structure_move.told_moved()
+    if told:
+        structure_move.trust(data)
+    if cap:
+        limit_memory(MEMORY_LIMIT_BYTES if told else move_limit(len(data)))
+    return data
+
+
+def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args and args[0] == "extract":
-        data = sys.stdin.buffer.read()
+        data = _read_pdf(cap)
         try:
             part = extract(data, [int(p) for p in args[1].split(",")], shrink=args[2] == "1")
         except Exception:  # ProbeRejected, bad arguments, anything MuPDF raises
             return RENDER_FAILED
         sys.stdout.buffer.write(part)
         return 0
+    if args and args[0] == "move":
+        return _move_main(args[1:])
     if args and args[0] in {"render", "sizes", "text", "outline"}:
-        data = sys.stdin.buffer.read()
+        data = _read_pdf(cap)
         try:
             if args[0] == "render":
                 return _render_main(args[1:], data)
@@ -600,7 +945,7 @@ def main(argv: list[str] | None = None) -> int:
     max_pages = int(args[0]) if args else 1
     images = "image_pages" in args[1:]  # accept them; and count them
     counted = images or "count" in args[1:]  # count them only
-    data = sys.stdin.buffer.read()
+    data = _read_pdf(cap)
     try:
         pages, image_pages = inspect(
             data, max_pages=max_pages, allow_image_pages=images, count=counted
@@ -617,12 +962,18 @@ def main(argv: list[str] | None = None) -> int:
         answer = {"ok": False, "code": exc.code}
         if exc.pages is not None:
             answer["pages"] = exc.pages
-    except Exception:
-        answer = {"ok": False, "code": "unreadable"}
+    except Exception as exc:
+        answer = {"ok": False, "code": _unreadable(exc).code}
     sys.stdout.write(json.dumps(answer) + "\n")
     return 0
 
 
 if __name__ == "__main__":
-    limit_memory()  # here, not in main(): never cap a process that imports this module
-    raise SystemExit(main())
+    # here, not in main(): never cap a process that imports this module. The `move` child caps
+    # itself once it knows how large the file is (`move_limit`), and so does every child that has
+    # to move what it is given (`_read_pdf`)
+    try:
+        status = main(cap=True)
+    except MemoryError:  # the address-space cap ended an allocation outside any handler of main's
+        status = EXIT_OUT_OF_MEMORY
+    raise SystemExit(status)

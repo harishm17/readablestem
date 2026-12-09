@@ -12,9 +12,11 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from typing import TYPE_CHECKING
 
 import pymupdf
 
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
 from readablestem.pipeline.layout.context import _PLAIN, PageStatus, _Document
@@ -26,6 +28,9 @@ from readablestem.pipeline.layout.glyphs import (
     _font_family,
     _union,
 )
+
+if TYPE_CHECKING:
+    from readablestem.pipeline.layout.outlines import Mark
 
 SCRIPT_RATIO = 0.85  # characters smaller than this x the row size are sub/superscripts
 
@@ -52,14 +57,16 @@ _DOT_BULLETS = frozenset("\u00b7\u2219\u22c5")  # bullets at the start of a line
 _ROW_RELATIONS = frozenset("=<>\u2264\u2265\u2260\u2248\u2261\u221d")
 
 # Upright words that still belong to maths (functions, units) and English two-letter words.
+# The TeX function names (`core.tex_functions`) less `Pr`, which the layout cannot hold (it
+# compares the lower-cased word, and `pr` is not a name: `glyph_math.OPERATOR_NAMES` takes `Pr` by
+# its spelling), plus the names a paper sets with `\operatorname` and the units that are words
+# of the formula (`mol`, `rad`).
 _MATH_WORDS = frozenset(
     (
-        *("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh"),
-        *("arcsin", "arccos", "arctan", "log", "ln", "lg", "exp", "lim", "max", "min"),
-        *("sup", "inf", "det", "dim", "ker", "arg", "deg", "gcd", "lcm", "mod", "var"),
-        *("argmin", "argmax"),
+        *(name for name in TEX_FUNCTIONS if name.islower()),
+        *("lcm", "mod", "var", "argmin", "argmax"),
         *("cov", "const", "sgn", "tr", "mol", "rad", "proj", "rank", "diag", "grad", "curl"),
-        *("erf", "coth", "sech", "csch", "arsinh", "arcosh", "artanh"),
+        *("erf", "sech", "csch", "arsinh", "arcosh", "artanh"),
     )
 )
 
@@ -705,6 +712,30 @@ class _Inline:
     # The page it is on, only when that is not its paragraph's page (the paragraph goes on
     # over a page break, `_join_page_splits`).
     page: int | None = None
+    # The pictures of formulas it holds (`_Char.picture`): the drawings the outline decode
+    # reads for the element made from it.
+    pictures: tuple[_Figure, ...] = ()
+    # The typed characters of its span (the placeholder of a picture left out), blanks too, in the
+    # order of the row: `text` is made from them, and `outlines.edge_marks` takes a bracket that
+    # is the sentence's off an edge of them as it does off a picture's.
+    typed: tuple[_Char, ...] = ()
+    # Drawing ink lies in or against its box (`page._mark_ink`): `Element.ink_near`.
+    inked: bool = False
+    # The typed characters of the halves of a formula that wrapped from one row to the next
+    # (`blocks._wrapped_inline`), or of a formula that is a table cell (`tables._cell_maths`): the
+    # element holds them (`Element.owned_glyphs`) but the outline decode does not read them, so a
+    # joined formula decodes as it always did.
+    wrapped: tuple[_Char, ...] = ()
+    # The inked characters of its row before it, when it is the first formula of the row, and
+    # after it, when it is the last (`blocks._paragraph_pieces`): the characters a formula that
+    # wrapped holds between its halves are the page's own (`blocks._connector_chars`).
+    before: tuple[_Char, ...] = ()
+    after: tuple[_Char, ...] = ()
+
+    @property
+    def own(self) -> tuple[_Char, ...]:
+        """The characters of the element made from this formula (`Element.owned_glyphs`)."""
+        return self.typed + self.wrapped
 
 
 CHEM_WORD_GAP = 0.25  # x glyph size: a wider gap between two glyphs of a row ends a word
@@ -799,6 +830,9 @@ class _Path:
     # with the rest of their group.
     pen: bool = False
     lines: tuple[tuple[float, float, float, float], ...] = ()
+    # What the outline decode read in the drawing (`outlines.read_marks`): its table matches,
+    # thin rules and contours that match nothing. Only an outlined mark has any.
+    marks: tuple[Mark, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -869,10 +903,14 @@ class _Figure:
     # or a raised run.
     caption_pieces: list[str | _Inline] | None = None
     caption_size: float | None = None
+    caption_chars: tuple[_Char, ...] = ()  # the characters of the caption block it took
     xref: int = 0  # the image of a figure that is one raster image (0: inline, or several)
     flat_scripts: bool = False  # its caption has raised or lowered text, written flat
     equation: bool = False  # a picture of an equation (`_equation_pictures`)
     number: str | None = None  # ... and the equation number printed beside it
+    number_chars: tuple[
+        _Char, ...
+    ] = ()  # ... the characters of that number (the equation holds them)
     fragments: bool = False  # a region of text fragments and short strokes (`_fragment_figures`)
     formula: bool = False  # a formula drawn as outlines in a box of text (`_formulas_in_a_box`)
     members: list[_Path] = field(default_factory=list)  # the vector paths it is drawn with
@@ -881,6 +919,9 @@ class _Figure:
     # picture to a line.
     small: bool = False
     cut: bool = False
+    # The outlined marks inside the box of the picture equation this is part of that no picture
+    # equation of the page has among its members (`outlines.resolve`): its decode is incomplete.
+    stray: int = 0
     # The filled panel a figure of pictures alone sits on, with its header labels (`_panels`).
     panel: BBox | None = None
     # The box of what is drawn (the box before any label is added to it).
@@ -1000,6 +1041,16 @@ class _Block:
     # stays in its page's blocks for the notices and the safety net, and makes no element.
     parts: list[tuple[int, _Block]] = field(default_factory=list)
     joined: bool = False
+    # Display equations drawn as pictures: the pictures the element is made from.
+    pictures: tuple[_Figure, ...] = ()
+    # Equations: drawing ink lies in or against the box (`page._mark_ink`): `Element.ink_near`.
+    inked: bool = False
+    # The characters this block holds that are in none of its rows (`ownership`): a display
+    # equation's number, the lines a table claimed, the labels and the caption of a figure.
+    taken: tuple[_Char, ...] = ()
+    # The same, on later pages (a table whose end the next page's table went on from, taken in
+    # by `tables.join_split_row`): (page, characters).
+    taken_later: tuple[tuple[int, tuple[_Char, ...]], ...] = ()
 
 
 def _lead_end(row: _Row) -> tuple[int, Callable[[_Char], bool]] | None:

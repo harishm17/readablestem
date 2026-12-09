@@ -84,6 +84,11 @@ Each block has these fields. Fields that do not apply to a block's kind are left
 3. Bold symbols (vectors) use `\mathbf{...}`; an arrow over a symbol uses `\vec{...}`. Words,
    labels and units use `\text{...}`: `v_\text{avg}`, `5.2\ \text{m/s}`, with `\ ` between a
    number and its unit. A percent sign is `\%`.
+   A name of several letters set upright, bold or sans-serif that is not one of TeX's own
+   function commands (`\sin`, `\det`, `\max`, ...) is written `\operatorname{...}`,
+   as in `\operatorname{rank}(A)`, so that a screen reader says it as one word. Letters set
+   in italic are separate letters unless the page plainly writes a word, and so are a
+   differential `dx`, an index pair and a chemical formula, which is written `\ce{...}`.
 4. Aligned rows: `\begin{array}{rcl} ... \end{array}`, one row per line, rows separated by
    `\\`, the relation in the middle column. A braced system:
    `\left\{ \begin{array}{l} ... \end{array} \right.`. Do not use `aligned`, `align`, `split`
@@ -99,9 +104,10 @@ Each block has these fields. Fields that do not apply to a block's kind are left
    ambiguous, write your best reading and call the block `medium` or `low`.
 8. Write the letters as drawn. A letter drawn as a plain letter stays plain: `R`, not
    `\mathbb{R}`, unless the strokes are double-struck; `\mathrm`, `\mathcal` and `\mathbb`
-   are for letters that are drawn upright, in script or double-struck. Take the case of a
-   letter from its height against its neighbours and from the formula around it; one variable
-   keeps one case through a formula.
+   are for single letters that are drawn upright, in script or double-struck (an upright name
+   of several letters is `\operatorname{...}`, rule 3). Take the case of a letter from its
+   height against its neighbours and from the formula around it; one variable keeps one case
+   through a formula.
 9. Copy every mark that is drawn: superscripts and subscripts (and a script on a script),
    accents (`\hat`, `\tilde`, `\vec`), primes, brackets, bars and dots. A bar over one or
    more symbols is `\overline{...}`.

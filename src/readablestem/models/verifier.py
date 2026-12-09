@@ -93,7 +93,13 @@ FIGURE_FACTUAL_ERROR = (
 EQUATION_INSTRUCTIONS = (
     "The image is an equation from a PDF; the LaTeX after it is a proposed transcription. "
     "Compare the mathematics they express, ignoring font, spacing and size, spacing "
-    "commands, brace style, and \\text versus \\mathrm."
+    "commands, brace style, and \\text versus \\mathrm on a plain word (if, for, otherwise). "
+    "The weight or font of a real name written \\operatorname is not a difference. A name of "
+    "several letters (Cov, rank) is written \\operatorname{Cov} or \\text{Cov}; the same name "
+    "written as plain letters (Cov) or as \\mathrm{Cov} is a name written as separate letters "
+    "(but \\mathrm{max} and \\mathrm{sin} are the function names \\max and \\sin, not separate "
+    "letters). "
+    "That, and separate symbols written as one name, is a change of meaning."
 )
 EQUATION_CHOICES = (
     (MATCH, "Same mathematics; any differences are only font, spacing, size or LaTeX style."),

@@ -12,7 +12,7 @@ import statistics
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from readablestem.core.mathchars import base_char, char_variant, styled_char
@@ -22,8 +22,9 @@ from readablestem.pipeline import equation_images, hyphens, say_once, script_mar
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.layout.access import CROP_PAD
+from readablestem.pipeline.layout.apart import MATHS_DASHES, NUMBER_GAP, set_apart
 from readablestem.pipeline.layout.context import _PLAIN, _Document
-from readablestem.pipeline.layout.drawings import _OPENING_BRACES
+from readablestem.pipeline.layout.drawings import _OPENING_BRACES, FORMULA_GAP
 from readablestem.pipeline.layout.figures import (
     CAPTION,
     CODE_MIN_GLYPHS,
@@ -41,6 +42,7 @@ from readablestem.pipeline.layout.inline_runs import (
     _loose_scripts,
     _script_glyphs,
     _script_kinds,
+    _too_little_for_equation,
 )
 from readablestem.pipeline.layout.lists import (
     _ROMAN,
@@ -2852,6 +2854,7 @@ def _equation_block(
         regular=_regular_letters(ink),
         page_latex=region.latex if region is not None else None,
         page_status=region.page_pass if region is not None else None,
+        taken=tuple(c for r in labels for c in r.chars),
     )
 
 
@@ -2899,9 +2902,7 @@ def _classify_run(run: _Run, ctx: _Context, *, document: _Document) -> _Block:
             bold=rows[0].bold,
             reasons=[REASON_LETTER, *(["bold"] if rows[0].bold else [])],
         )
-    # A lone ">4" or "+8" (a table cell, a stray sign) is too little to call an equation.
-    trivial = len(rows) == 1 and len(ink) <= 2 and not any(c.math for c in ink)
-    if run.kind == "math" and not trivial:
+    if run.kind == "math" and not _too_little_for_equation(rows, ink):
         return _equation_block(rows, box, size, ink)
     text = _join_text(rows, document=document)
     letters = sum(c.isalpha() for c in text)
@@ -3298,73 +3299,6 @@ def _gap_after(chars: list[_Char], start: int, end: int) -> bool:
     return nxt.c not in _NO_SPACE_BEFORE and nxt.x0 - right >= SPACE_AFTER_SCRIPT * nxt.size
 
 
-def _prose_letters(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
-    """The characters of `row[start:end]` that are letters of a word of the page's text: a run
-    of two letters or more that is not set in a maths font (all italic) or in a script, and is
-    not a function name written as one (lower case, `sin`, `lim`). "Max's weight" is a word:
-    the function is `max`."""
-    found: set[int] = set()
-    i = start
-    while i < end:
-        if info.classes[i] != "L" or info.script[i]:
-            i += 1
-            continue
-        j = i
-        while j < end and info.classes[j] == "L" and not info.script[j]:
-            j += 1
-        letters = row.chars[i:j]
-        word = "".join(c.c for c in letters)
-        named = info.maths_words[i] and word == word.lower()
-        if len(letters) >= 2 and not all(c.italic for c in letters) and not named:
-            found.update(range(i, j))
-        i = j
-    return found
-
-
-NUMBER_GAP = 0.3  # a typed number this far (x its size) after an operand is a word of its own
-_MATHS_DASHES = frozenset("\N{EN DASH}\N{MINUS SIGN}-")
-
-
-def _row_colour(row: _Row) -> int:
-    """The colour most of a row's typed characters are set in: the colour of the page's text
-    (black on all but a handful of pages), lowest when two colours tie."""
-    counts = Counter(c.colour for c in row.chars if not c.blank and c.font != "image")
-    top = max(counts.values(), default=0)
-    return min((colour for colour, n in counts.items() if n == top), default=0)
-
-
-def _set_apart(row: _Row, info: _CharInfo, start: int, end: int) -> set[int]:
-    """The characters of `row[start:end]` that are no part of a formula in the row's pictures:
-    the letters of a word of the page's text (`_prose_letters`); a word of one colour that is not
-    the colour of the row's text, which is a link or a reference ("151" in blue); and a number
-    standing a word space after an operand ("a 151": the page's own reference), where a number in
-    a formula follows an operator or touches what it multiplies."""
-    found = _prose_letters(row, info, start, end)
-    text = _row_colour(row)
-    i = start
-    while i < end:
-        if row.chars[i].blank or row.chars[i].c == PICTURE_CHAR:
-            i += 1
-            continue
-        j = i  # a word: up to a blank or a picture
-        while j < end and not row.chars[j].blank and row.chars[j].c != PICTURE_CHAR:
-            j += 1
-        word = row.chars[i:j]
-        if all(c.colour != text for c in word):
-            found.update(range(i, j))
-        before = next((k for k in range(i - 1, -1, -1) if not row.chars[k].blank), None)
-        number = all(info.classes[k] == "D" and not info.script[k] for k in range(i, j))
-        if (
-            number
-            and before is not None
-            and (info.classes[before] in "LDM" or row.chars[before].c in ")]}")
-            and row.chars[i].x0 - row.chars[before].x1 >= NUMBER_GAP * row.chars[i].size
-        ):
-            found.update(range(i, j))
-        i = j
-    return found
-
-
 def _reach(
     row: _Row, info: _CharInfo, taken: Set[int], start: int, end: int, floor: int
 ) -> tuple[int, int]:
@@ -3379,7 +3313,7 @@ def _reach(
     added = {-1: start, 1: end}
     for step in (-1, 1):
         last = start if step < 0 else end - 1  # the nearest character taken
-        after_operator = info.classes[last] == "O" or chars[last].c in _MATHS_DASHES
+        after_operator = info.classes[last] == "O" or chars[last].c in MATHS_DASHES
         k = last + step
         while floor <= k < len(chars):
             skipped = False
@@ -3396,7 +3330,7 @@ def _reach(
             beyond_mathy = (
                 floor <= beyond < len(chars) and beyond not in taken and info.mathy(beyond)
             )
-            if c.c in _MATHS_DASHES:
+            if c.c in MATHS_DASHES:
                 ok = beyond_mathy
                 operator = True
             elif kind == "O":
@@ -3439,7 +3373,7 @@ def _with_stretches(
 ) -> list[tuple[int, int, list[str]]]:
     """The maths runs of a row with its pictures in them: a stretch of a line made of pictures
     (outlines or images) and the row's own maths characters is one inline equation, whose
-    reason is the picture's. A stretch stops at what is no part of a formula (`_set_apart`: a
+    reason is the picture's. A stretch stops at what is no part of a formula (`apart.set_apart`: a
     word of the page's text, a link, a reference number): a run that took one in ("= Max" before
     "'s weight") is cut there, and what it held that is no picture stays a run of its own. It
     takes the typed maths characters on both sides of its pictures (`_reach`), so no part of
@@ -3450,11 +3384,20 @@ def _with_stretches(
         return sorted(runs)
     holding = [run for run in runs if any(run[0] <= i < run[1] for i in pictured)]
     taken = {i for a, b, _ in holding for i in range(a, b)}
-    apart = _set_apart(row, info, 0, len(row.chars))
+    apart = set_apart(row, info, 0, len(row.chars))
+    # Two pictures a gap of FORMULA_GAP or more apart, with nothing typed between, are two
+    # formulas: the drawings are clustered at that distance (`figures._inline_formulas`).
+    cuts = apart | {
+        k
+        for p, q in pairwise(pictured)
+        if all(row.chars[m].blank for m in range(p + 1, q))
+        and row.chars[q].x0 - row.chars[p].x1 >= FORMULA_GAP
+        for k in range(p + 1, q)
+    }
     cut: list[tuple[int, int, list[str]]] = []
     for a, b, reasons in holding:
         start = a
-        for end in [*sorted(i for i in apart if a <= i < b), b]:
+        for end in [*sorted(i for i in cuts if a <= i < b), b]:
             span = row.chars[start:end]
             while span and span[0].blank:
                 start, span = start + 1, span[1:]
@@ -3555,12 +3498,23 @@ def _paragraph_pieces(block: _Block, *, document: _Document) -> list[str | _Inli
                     _regular_letters(ink),
                     page_latex.get((start, end)),
                     status,
+                    pictures=tuple(c.picture for c in chars if c.picture is not None),
+                    typed=tuple(c for c in chars if c.c != PICTURE_CHAR),
+                    before=tuple(c for c in row.chars[cursor:start] if not c.blank)
+                    if not any(isinstance(p, _Inline) for p in row_pieces)
+                    else (),
                 )
             )
             cursor = end
             if _gap_after(row.chars, start, end):
                 row_pieces.append(" ")
         row_pieces.append(_marked(row.chars, kinds, cursor, len(row.chars)))
+        for k in range(len(row_pieces) - 1, -1, -1):  # the row's last formula
+            if isinstance(piece := row_pieces[k], _Inline):
+                row_pieces[k] = replace(
+                    piece, after=tuple(c for c in row.chars[cursor:] if not c.blank)
+                )
+                break
         if block.algo:
             steps.append(_tidy(row_pieces))
             continue
@@ -3602,18 +3556,29 @@ def _strip_teacher_tags(pieces: list[str | _Inline]) -> list[str | _Inline]:
     return [stripped, *rest] if stripped else rest
 
 
-def _leave_out_teacher_tags(source: say_once.PageSource, block: _Block) -> None:
-    """Tell the say-once measure which words `_strip_teacher_tags` took off the start of
-    `block`: the tags are no words of the lesson, so no element says them."""
+def _teacher_tag_chars(block: _Block) -> list[_Char]:
+    """The characters `_strip_teacher_tags` took off the start of `block` (none when it took
+    none): the tags are no words of the lesson, so no element says them."""
     if not block.rows or not isinstance(block.pieces[0] if block.pieces else None, str):
-        return
+        return []
     chars = block.rows[0].chars[(block.marker.end if block.marker is not None else 0) :]
     found = _TEACHER_TAGS.match("".join(c.c for c in chars))
     if found and not _TEACHER_TAGS.match(str(block.pieces[0])):
-        source.leave_out_at(
-            "teacher_tag",
-            [(c.x0, c.y0, c.x1, c.y1) for c in chars[: found.end()] if not c.blank],
-        )
+        return [c for c in chars[: found.end()] if not c.blank]
+    return []
+
+
+def _leave_out_teacher_tags(source: say_once.PageSource, block: _Block) -> None:
+    """Tell the say-once measure which words `_strip_teacher_tags` took off the start of
+    `block`."""
+    chars = _teacher_tag_chars(block)
+    if chars:
+        source.leave_out_at("teacher_tag", [(c.x0, c.y0, c.x1, c.y1) for c in chars])
+
+
+def _teacher_tag_gids(block: _Block) -> list[int]:
+    """The glyph ids of the characters `_strip_teacher_tags` took off `block`."""
+    return [c.gid for c in _teacher_tag_chars(block)]
 
 
 def _clear_of_punctuation(box: BBox, row: _Row, end: int) -> BBox:
@@ -3666,6 +3631,18 @@ def _wraps_here(first: str, second: str, connector: str) -> bool:
     )
 
 
+def _connector_chars(first: _Inline, second: _Inline, connector: str) -> tuple[_Char, ...]:
+    """The operator characters between the two halves of a formula that wrapped, as characters
+    of the formula (`_Inline.wrapped`): the page's own glyphs, those of the first half's row after
+    it and of the second's before it. The text of the formula says the connector, so the formula
+    holds them (`Element.owned_glyphs`), but only when their characters are the connector's:
+    glyphs of another character are left to whoever else holds them."""
+    chars = (*first.after, *second.before)
+    if connector and "".join(c.c for c in chars) == connector:
+        return chars
+    return ()
+
+
 def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]) -> bool:
     """Is the inline equation that starts the next row the rest of the one that ends this
     row? Then they are one equation (in place) and the next row's pieces go on after it.
@@ -3713,6 +3690,8 @@ def _wrapped_inline(pieces: list[str | _Inline], row_pieces: list[str | _Inline]
             None,
             None,
             first.page,
+            first.pictures + second.pictures,
+            wrapped=first.own + _connector_chars(first, second, connector) + second.own,
         )
     ]
     pieces.extend(row_pieces[start + 1 :])
@@ -3736,7 +3715,19 @@ def _append_row(
         return
     last, first = pieces[-1], row_pieces[0] if row_pieces else ""
     end = script_marks.LINE_END if keep_line else ""
-    if isinstance(last, str) and isinstance(first, str):
+    if (
+        isinstance(last, str)
+        and isinstance(first, str)
+        and last.strip() in tuple(hyphens.HYPHENS)
+        and len(pieces) > 1
+        and isinstance(pieces[-2], _Inline)
+        and hyphens.compound_after_formula(first)
+    ):
+        # "n-" at a line end after a formula, "sheeted" on the next line: the formula is the piece
+        # before the hyphen, so the compound keeps it and no blank follows (the line break alone)
+        pieces[-1] = last.rstrip()
+        row_pieces[0] = first.lstrip()
+    elif isinstance(last, str) and isinstance(first, str):
         tail, separator = _line_break(last.rstrip(), first.lstrip(), document=document)
         pieces[-1] = tail + (end if separator else "") + separator
         if not separator:
@@ -3794,6 +3785,7 @@ def _attach_captions(blocks: list[_Block], figures: list[_Figure], *, document: 
         if c_index in used_captions or figures[f_index].caption is not None:
             continue
         figures[f_index].caption = blocks[c_index].text
+        figures[f_index].caption_chars = tuple(c for r in blocks[c_index].rows for c in r.chars)
         # A raised run is written in superscript characters (`Element.caption_marked`, as a
         # table caption's is); `caption` stays the flat text the figure step is sent. A lowered
         # run has no such form: it stays flat, and the notice says so.

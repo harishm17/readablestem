@@ -1,8 +1,10 @@
 """WF4. A chemistry exam uploaded with the exam box ticked.
 
 The file is the third exam of MIT 5.111 (12 pages): questions with blanks, tables of
-constants, structural formulas drawn on the page, and a periodic table. It converts with 67
-decisions to make, and none is made here.
+constants, structural formulas drawn on the page, and a periodic table. No decision is made
+here. Its recorded answers no longer match what the conversion asks (0.5.28), and a file kept
+out of the repository is never sent to record them again (harness.OWED): it converts as
+when no model answers, and these tests read only what holds then.
 """
 
 from __future__ import annotations

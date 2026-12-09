@@ -27,28 +27,20 @@ strong evidence and none of the first three penalties (confidence >= 0.85, the d
 `Settings.auto_accept_confidence`). Check codes are content-free categories
 ("heading.level_repaired", "heading.weak_evidence").
 
-Review tiers ("meaning-level only" policy, 2026-10-08; sentence rule 2026-10-14, T2-7).
-Every heading is written as a heading either way; the tier only says whether a person
-must decide:
+Review tiers ("meaning-level only" policy, 2026-10-08; every heading doubt became a note on
+2026-12-05). Every heading is written as a heading either way, and no heading asks a person to
+decide because of what the heading step knows about it: a heading has no reading to check against
+anything, only evidence, and weak evidence is not a checked reason (`core.triage.REASONS`). The
+tier only says whether there is a note:
 
 - certain: ACCEPTED, review "none" ("optional" when the outline repair moved it);
-- uncertain and on its own: ACCEPTED, review "optional" (its checks are the notes): a
-  single heading with weak evidence, or a level, is cheap to fix later;
-- a sentence: weak evidence (bold at body size) and the line reads as a sentence or a
-  lead-in (ends in a full stop, a question mark or a colon, three words or more):
-  NEEDS_REVIEW, review "required", check "heading.sentence_like". Whether "Given a
-  binomial, write it in expanded form." is a heading or a bold instruction is a meaning
-  question, and every wrong guess the dev-v2 headings run made sat in the optional bucket
-  (backlog A5);
-- uncertain and repeated: when the same label (normalised text) with the same style
-  (font size, weight, evidence, level) is uncertain two or more times ("Teacher Support"
-  as a small bold line in every box), the copies make one group: NEEDS_REVIEW, review
-  "required", sharing `group_key` ("hg-" + the first one's element id) and `group_size`.
-  The review screen asks once: keep them all as headings at that level, choose another
-  level, or make them all plain bold text. One wrong guess repeated eleven times is worth
-  a decision; a label used once is not. (T2-7 tried making groups optional notes; the
-  development sets disagreed and one decision per group was kept: docs/layout.md "Review
-  tiers" has the measurements.)
+- uncertain (weak evidence, all capitals, very short, list-like, a sentence or a lead-in, a
+  numbered line only its neighbours' numbers made a heading): ACCEPTED, review "optional", its
+  checks are the notes. It is cheap to fix later, and a copy of the same label is not a decision
+  of its own: the groups of repeated uncertain labels that made one required decision, and the
+  sentence-like and numbered-unconfirmed headings that were required, are withdrawn
+  (docs/layout.md "Review tiers" has the counts on the real files of step 0). A stored result
+  keeps its groups and its words.
 
 Bold run-in labels ("Solution", "Discussion", "Procedure" in an OpenStax worked example)
 are not headings in OpenStax's gold outline. No geometric rule separated them from real
@@ -65,6 +57,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
+from readablestem.core import triage
 from readablestem.core.types import (
     HEADING_REPEATS_ABOVE,
     Check,
@@ -87,8 +80,6 @@ from readablestem.pipeline.layout import (
 
 ACCEPT_AT = 0.85  # matches the default Settings.auto_accept_confidence
 MIN_LETTERS = 4  # fewer letters than this ("Ex.", "A") is too little to trust
-MIN_GROUP = 2  # uncertain copies of one label that make a group decision
-GROUP_PREFIX = "hg-"
 MIN_SENTENCE_WORDS = 3  # a shorter line ("Answer:", "Definition.") is a label, not a sentence
 SENTENCE_ENDS = ".?:"
 _CLOSERS = "\"'\u2019\u201d)]"  # closing quotes and brackets after the final mark
@@ -114,7 +105,6 @@ def heading_fixes(elements: list[Element]) -> list[Fix]:
     raw = heading_levels(headings)
     levels = repair_outline([raw[h.id] for h in headings])
     fixes = [_fix(h, raw[h.id], level) for h, level in zip(headings, levels, strict=True)]
-    group_repeated(headings, fixes)
     bold = [_bold_text_fix(e) for e in elements if e.id in repeats]
     order = {e.id: e.order for e in elements}
     return sorted([*fixes, *bold], key=lambda fix: order[fix.element_id])
@@ -189,52 +179,12 @@ def label_key(text: str) -> str:
     return " ".join("".join(ch if ch.isalnum() else " " for ch in folded).split())
 
 
-def style_key(element: Element, level: int) -> tuple[float | None, bool, bool, int]:
-    """What makes two copies of a label look the same: font size to the half point,
-    weight, whether the font is larger than body text, and the proposed level."""
-    size = round(element.font_size * 2) / 2 if element.font_size else None
-    return (size, element.bold, REASON_LARGER_FONT in element.reasons, level)
-
-
-def group_repeated(headings: Sequence[Element], fixes: Sequence[Fix]) -> None:
-    """Turn repeated uncertain labels into one required decision per label (in place).
-
-    Uncertain = the optional single headings `_fix` made with a failed evidence or
-    shape check (not the certain ones whose only note is the outline repair, and not the
-    sentence-like ones, which are required decisions on their own).
-    """
-    groups: dict[tuple, list[Fix]] = {}
-    for element, fix in zip(headings, fixes, strict=True):
-        if fix.heading is None or fix.review != "optional" or not _uncertain(fix):
-            continue
-        key = (label_key(fix.heading.text), style_key(element, fix.heading.level))
-        groups.setdefault(key, []).append(fix)
-    for members in groups.values():
-        if len(members) < MIN_GROUP:
-            continue
-        group_key = GROUP_PREFIX + members[0].element_id
-        for fix in members:
-            fix.status = Status.NEEDS_REVIEW
-            fix.review = "required"
-            fix.group_key = group_key
-            fix.group_size = len(members)
-
-
 def sentence_like(text: str) -> bool:
     """Does a line read as a sentence or a lead-in rather than a title: it ends in a full
     stop, a question mark or a colon (closing quotes and brackets aside) and has at least
     `MIN_SENTENCE_WORDS` words?"""
     stripped = text.rstrip().rstrip(_CLOSERS).rstrip()
     return stripped[-1:] in SENTENCE_ENDS and len(text.split()) >= MIN_SENTENCE_WORDS
-
-
-UNCERTAIN_CODES = frozenset(
-    {"heading.weak_evidence", "heading.all_caps", "heading.very_short", "heading.list_like"}
-)
-
-
-def _uncertain(fix: Fix) -> bool:
-    return any(c.code in UNCERTAIN_CODES for c in fix.failed_checks)
 
 
 @dataclass(frozen=True)
@@ -295,7 +245,7 @@ def _fix(element: Element, raw_level: int, level: int) -> Fix:
             status=Status.ABSTAINED,
             reason="heading.empty_text",
             checks=[Check(name="heading.text", passed=False, code="heading.empty_text")],
-            review="required",
+            review=triage.required("heading.empty_text", Kind.HEADING, element_id=element.id),
         )
     evidence = _evidence(element, text)
     repaired = level != raw_level
@@ -311,20 +261,13 @@ def _fix(element: Element, raw_level: int, level: int) -> Fix:
     unconfirmed = REASON_NUMBERED_UNCONFIRMED in element.reasons and not evidence.strong
     if unconfirmed:  # only when it fails: every stored heading fix keeps exactly its checks
         checks.append(_check("heading.numbered", False, "heading.numbered_unconfirmed"))
-    sentence = sentence or unconfirmed
-    # Accepted either way, except a sentence-like line with weak evidence or a numbered line
-    # that only its neighbours' numbers made a heading (a decision);
-    # any other failed check is an optional note.
+    # Accepted, every failed check an optional note: none of them is on the list of what asks.
     return Fix(
         element_id=element.id,
         kind=Kind.HEADING,
-        status=Status.NEEDS_REVIEW if sentence else Status.ACCEPTED,
+        status=Status.ACCEPTED,
         confidence=evidence.confidence(repaired),
         heading=HeadingFix(level=level, text=text),
         checks=checks,
-        review="required"
-        if sentence
-        else "optional"
-        if any(not c.passed for c in checks)
-        else "none",
+        review="optional" if any(not c.passed for c in checks) else "none",
     )

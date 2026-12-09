@@ -39,6 +39,24 @@ PARTICLES = {"n": "neutron", "p": "proton", "α": "alpha particle", "β": "beta 
              "γ": "gamma ray"}  # fmt: skip
 
 
+def element_symbols(text: str) -> list[str] | None:
+    """`text` as element symbols ("NaCl" -> ["Na", "Cl"]), or None when it is not made of
+    them. Case matters: a symbol is a capital, then perhaps a lower-case letter."""
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        two = text[i : i + 2]
+        if len(two) == 2 and two[1].islower() and two in ELEMENTS:
+            out.append(two)
+            i += 2
+        elif text[i] in ELEMENTS:
+            out.append(text[i])
+            i += 1
+        else:
+            return None
+    return out or None
+
+
 def nuclide_words(
     symbol: str, mass: str | None, number: str | None, *, excited: bool = False
 ) -> str | None:

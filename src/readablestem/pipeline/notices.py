@@ -140,6 +140,9 @@ LANGUAGE_CODES = NOT_HANDLED_CODES
 # (`checked.cut_off_of`). `file_repaired`: damaged and repaired, content on every page.
 CUT_OFF = "file_cut_off"
 REPAIRED = "file_repaired"
+# A tagged PDF read as an untagged one: its tree was dropped when it was uploaded, before the
+# tree was moved off the catalog instead (`core.structure_move`); only files stored then carry it.
+STRUCTURE_IGNORED = "structure_ignored"
 
 
 def cut_off_pages(notices: Iterable[Notice], *, open_only: bool = False) -> list[int]:
@@ -328,7 +331,7 @@ def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> lis
                     element_id=element.id,
                     kind=element.kind,
                     status=Status.NEEDS_REVIEW,
-                    review="required",
+                    review=triage.required(TEXT_REASONS[code], element.kind, element_id=element.id),
                     sources=["text"],
                     reason=TEXT_REASONS[code],
                 )
@@ -361,14 +364,15 @@ def not_on_page_decisions(
                     element_id=element.id,
                     kind=element.kind,
                     status=Status.NEEDS_REVIEW,
-                    review="required",
+                    review=triage.required(NOT_ON_PAGE_REASON, element.kind, element_id=element.id),
                     sources=["text"],
                     reason=NOT_ON_PAGE_REASON,
                 )
             )
         elif own.status is Status.ACCEPTED:
             decision = own.model_copy(update={"reason": NOT_ON_PAGE_REASON})
-            triage.add_source(decision, "text")  # (before the status: it opens the decision)
+            # (before the status: it opens the decision)
+            triage.add_source(decision, "text", NOT_ON_PAGE_REASON)
             decision.status = Status.NEEDS_REVIEW
             asked.append(decision)
     return asked

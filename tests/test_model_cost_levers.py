@@ -1,4 +1,4 @@
-"""The model-cost settings (T3-22 to T3-24, T3-29, T2-19): each is off by default, changes
+"""The model-cost settings (T3-22, T3-24, T2-19): each is off by default, changes
 only what it names, and leaves the full-size picture to review and the second check."""
 
 from __future__ import annotations
@@ -10,11 +10,8 @@ import pytest
 from PIL import Image
 
 from readablestem.models.base import VisionRequest
-from readablestem.models.fake import FakeVisionClient
 from readablestem.models.openai_client import PNG_SIGNATURE
-from readablestem.pipeline.equation_step import transcribe
 from test_steps_support import (
-    equation_element,
     make_settings,
     use_fallback_router,
 )
@@ -63,47 +60,4 @@ def request(**kw: Any) -> VisionRequest:
     return VisionRequest(**fields)
 
 
-# ------------------------------------------------------------- T3-23 notice, context
-
-
-def test_context_goes_only_with_the_escalation_when_asked():
-    cheap = {OPUS: eq("x", 0.99), HAIKU: eq("x", 0.5)}
-    client = FakeVisionClient(responders={"equation": lambda req: cheap[req.model]})
-    settings = claude(equation_context_on_escalation=True)
-    transcribe(
-        equation_element(display="inline", text="x"),
-        PNG,
-        client=client,
-        settings=settings,
-        context_text="the sentence around it",
-    )
-    assert [(r.model, r.context_text) for r in client.requests] == [
-        (HAIKU, None),
-        (OPUS, "the sentence around it"),
-    ]
-    # off by default: the cheap model's first reading has it too
-    plain = FakeVisionClient(responders={"equation": lambda req: cheap[req.model]})
-    transcribe(
-        equation_element(display="inline", text="x"),
-        PNG,
-        client=plain,
-        settings=claude(),
-        context_text="the sentence around it",
-    )
-    assert [r.context_text for r in plain.requests] == ["the sentence around it"] * 2
-
-
-# -------------------------------------------------------- T3-29 display equations
-
-
-def test_an_unsure_cheap_answer_to_a_display_equation_goes_to_the_main_model():
-    answers = {OPUS: eq("x^2", 0.99), HAIKU: eq("x", 0.5)}
-    client = FakeVisionClient(responders={"equation": lambda req: answers[req.model]})
-    fix = transcribe(
-        equation_element(display="block", text="x2"),
-        PNG,
-        client=client,
-        settings=claude(equation_display_first_cheap=True),
-    )
-    assert [r.model for r in client.requests] == [HAIKU, OPUS]
-    assert fix.equation is not None and fix.equation.latex == "x^2"
+# ------------------------------------------------------------ T2-19 accept per model

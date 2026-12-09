@@ -66,6 +66,11 @@ Each cell has:
    `\vec{...}`.
 4. Words, labels and units use `\text{...}`: `5.2\ \text{m/s}`. Inside `\text{...}`
    write only words, numbers and units; keep `<`, `>` and `&` outside it, as maths.
+   A name of several letters set upright, bold or sans-serif that is not one of TeX's own
+   function commands (`\sin`, `\det`, `\max`, ...) is written `\operatorname{...}`,
+   as in `\operatorname{rank}(A)`, so that a screen reader says it as one word. Letters set
+   in italic are separate letters unless the page plainly writes a word, and so are a
+   differential `dx`, an index pair and a chemical formula, which is written `\ce{...}`.
 5. Write a percent sign as `\%`. A bare `%` starts a comment and hides the rest.
 6. Use braces for any subscript or superscript longer than one character: `x_{10}`,
    `10^{-11}`. Fractions are `\frac{...}{...}`, roots `\sqrt{...}`.

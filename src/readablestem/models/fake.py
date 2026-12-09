@@ -35,6 +35,9 @@ class FakeVisionClient:
     defaults: dict[str, dict | None] = field(default_factory=dict)
     # Force an outcome for a model (e.g. {"gpt-6.1-sol": "api_error"}) to test fallback.
     fail_models: dict[str, Outcome] = field(default_factory=dict)
+    # Answers a request for a model with another one, as Anthropic does when its safeguards
+    # refuse the first: {"main": "other"} records `served_by="other"` on that model's calls.
+    serve_as: dict[str, str] = field(default_factory=dict)
     budget: JobBudget | None = None
     input_tokens: int = 800
     output_tokens: int = 60
@@ -64,6 +67,7 @@ class FakeVisionClient:
             cost_usd=cost_usd(request.model, self.input_tokens, 0, self.output_tokens),
             latency_ms=1,
             is_fallback=is_fallback,
+            served_by=self.serve_as.get(request.model),
         )
         if self.budget is not None and reservation is not None:
             self.budget.settle(reservation, call.cost_usd)

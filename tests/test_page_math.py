@@ -181,6 +181,12 @@ def test_an_inline_span_makes_a_lone_variable_an_inline_equation_with_its_readin
     paragraph = elements[0]
     assert paragraph.text is not None and paragraph.text.count("⟦") == 2
     assert hook.stats.inline == 2
+    # each reading carries the model that answered for its page, not the one that was asked
+    assert hook.plan is not None
+    hook.plan.pages[0].model = "served"
+    stamped = reconcile.with_models(elements, hook.plan)
+    assert {e.page_model for e in stamped if e.page_latex} == {"served"}
+    assert {e.page_model for e in stamped if not e.page_latex} == {None}
 
 
 def test_a_block_span_over_two_rows_with_its_number_is_one_equation_and_one_label():

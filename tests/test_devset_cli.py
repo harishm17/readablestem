@@ -103,3 +103,28 @@ def test_a_set_that_is_not_intact_is_not_run(tmp_path, media, capsys) -> None:
     assert run(root) == 2
     assert "does not match its manifest hash" in capsys.readouterr().err
     assert Media.built == []
+
+
+def test_a_dev_part_report_names_the_repository_folder_reproduce_hashes(
+    tmp_path, media, monkeypatch
+) -> None:
+    """The committed dev part is recorded as its folder, so `make reproduce` checks the report
+    against that folder's manifest; a label would read as a folder that does not exist."""
+    from readablestem.eval import reproduce
+
+    out = tmp_path / "report.json"
+    monkeypatch.setattr(eval_cli, "_default", lambda p: REPO / p)
+    assert run(REPO / "data" / "dev-v2", "--limit", "1", "--out", str(out)) == 0
+    dataset = json.loads(out.read_text(encoding="utf-8"))["dataset"]
+    assert dataset["gold_dir"] == "data/dev-v2/dev"
+    eval_dir = tmp_path / "data" / "eval"
+    eval_dir.mkdir(parents=True)
+    (eval_dir / "latest-image-pages.json").write_bytes(out.read_bytes())
+    dev = tmp_path / "data" / "dev-v2" / "dev"
+    dev.mkdir(parents=True)
+    (dev / "manifest.json").write_bytes(
+        (REPO / "data" / "dev-v2" / "dev" / "manifest.json").read_bytes()
+    )
+    assert reproduce.check_reports_use_this_gold(tmp_path).ok
+    (dev / "manifest.json").write_text("{}", encoding="utf-8")  # a different gold
+    assert not reproduce.check_reports_use_this_gold(tmp_path).ok

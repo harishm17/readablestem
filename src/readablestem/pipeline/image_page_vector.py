@@ -22,10 +22,11 @@ picture for the person comparing. Four uses, on pages `page_type` calls handwrit
   writing the reader left out, and becomes the same figure with a required decision that
   `image_page_omission` makes on a raster page. It works from the strokes, so pale ink counts.
 
-Every check only adds a reason or a note. Handwritten maths stays a required decision whatever
-these find, and a check that cannot judge (a fraction, a root, a sum, glyphs that touch so the
-strokes cannot be told apart, nothing to measure against) says nothing. No model, no network;
-numpy, Pillow and the standard library on top of `ink_strokes`.
+A check asks a person when it is on the closed list of what asks (`core.triage.REASONS`: the
+strokes are a second witness, so these checks ask). A handwritten equation is not a decision
+because it is handwritten. A check that cannot judge (a fraction, a root, a sum, glyphs that
+touch so the strokes cannot be told apart, nothing to measure against) says nothing. No model,
+no network; numpy, Pillow and the standard library on top of `ink_strokes`.
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from readablestem.core import triage
+from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import (
     IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_REASON,
@@ -469,37 +472,9 @@ _STYLES = frozenset(
         "mbox",
     ]
 )
-_NAMES = frozenset(
-    [
-        "sin",
-        "cos",
-        "tan",
-        "cot",
-        "sec",
-        "csc",
-        "sinh",
-        "cosh",
-        "tanh",
-        "arcsin",
-        "arccos",
-        "arctan",
-        "log",
-        "ln",
-        "exp",
-        "det",
-        "dim",
-        "ker",
-        "arg",
-        "max",
-        "min",
-        "sup",
-        "inf",
-        "gcd",
-        "deg",
-        "lg",
-        "mod",
-    ]
-)
+# Commands that print as the letters of a name (`\sin`): the function names of
+# `core.tex_functions` (`lim` and its two kin are structure above, and never reach this).
+_NAMES = FUNCTION_NAMES
 _QUIET = frozenset(
     {"left", "right", "big", "Big", "bigg", "Bigg", "displaystyle", "textstyle", "limits"}
     | {"nolimits", ",", ";", ":", "!", " ", "quad", "qquad"}
@@ -1133,8 +1108,9 @@ def add_checks(
 ) -> int:
     """Add the case and script checks to the fixes of the display equations read from
     handwriting on the pages of `vectors` (in place; the fix keeps its status and its
-    "required" review, so a check only says what to look at). Returns how many checks were
-    added. Fail-safe: an equation the strokes cannot be lined up with gets none."""
+    "required" review when it has one; a check that asks makes the fix a decision,
+    `triage.ask_if_checked`). Returns how many checks were added. Fail-safe: an equation the
+    strokes cannot be lined up with gets none."""
     added = 0
     for items in _equations(elements, fixes, vectors).values():
         page = _page_heights(items)
@@ -1153,5 +1129,6 @@ def add_checks(
             fresh = [_FAILED[k].model_copy() for k in wanted if k not in have]
             if fresh:
                 item.fix.checks = [*item.fix.checks, *fresh]
+                triage.ask_if_checked(item.fix)
                 added += len(fresh)
     return added

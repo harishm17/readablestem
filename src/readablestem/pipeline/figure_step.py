@@ -25,22 +25,21 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   (`figure_details.data_table_shown`). An additive extra never adds a required decision;
 - `colour_only`: the figure tells things apart by colour alone. It changes no status or
   tier (the job page lists it as the notice `colour_only`).
-The alt text, the status rules and the escalation below are the same either way.
+The alt text and the status rules below are the same either way.
 
 Exam mode (`ConversionOptions.exam_mode`; a per-job choice, off by default). The step sends
 `figure_exam.md` with the schema `FigureOutput`: the alt text describes what the figure
 shows and never the result (no trend, extreme, total, net quantity or value read off a
 graph that is not printed in it). Long descriptions and data tables are not asked for in
 an exam even when they are on, because a description of a trend or a table of values is a
-result. Everything else, the status rules and the escalation included, is as above.
+result. Everything else, the status rules included, is as above.
 
-Routing: figures go to the main model. Tiny figures (no side longer than one inch on the
-page: icons, bullets, small logos) start on the cheap model with a low-detail image and
-escalate to the main model when the result would not be accepted (confidence below the
-accept bar, an error-level alt-text check, or a self-contradicting decorative answer).
-The first attempt goes through `models.router.call_with_fallback`; the escalation is one
-main-model call with no fallback (the fallback would resend the cheap request that has
-already been answered), and if it fails the cheap answer stands.
+Routing: figures go to the main model, tiny ones (no side longer than one inch on the page:
+icons, bullets, small logos) with a low-detail image. Nothing on the closed list can hold a
+description against the file, so a description is delivered unmarked only when the main model
+wrote it. The request goes through `models.router.call_with_fallback`; when the main model
+could not answer and the cheap model's answer stands, the fix has the check
+`fallback_not_reread`, which asks.
 
 The model sees the caption and nearby text only as `context_text`, which the client
 fences as untrusted data; the instructions are the constant prompt.
@@ -51,7 +50,7 @@ Status rules, in order:
    asks the model to abstain this way when it cannot read the figure);
 3. non-decorative alt text failing an error-level check -> FAILED "invalid_alt";
 4. ACCEPTED when confidence clears the bar and no check failed other than a note
-   (`NOTE_CODES`: alt text a little long, a redundant "image of"); the bar is
+   (`core.triage.REASONS`: alt text a little long, a redundant "image of"); the bar is
    settings.auto_accept_confidence, raised to DECORATIVE_ACCEPT_CONFIDENCE for
    decorative figures, because marking a figure decorative hides it from screen-reader
    users entirely. Review "optional" with notes, else "none";
@@ -92,6 +91,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import Settings
+from readablestem.core import triage
 from readablestem.core.types import (
     Check,
     Element,
@@ -143,23 +143,12 @@ MAX_LABEL_CHARS = 600
 INFORMATIVE_FIGURE_TYPES = frozenset({"chart", "diagram", "table_image"})
 # Figure types that need a long description (the notice `long_description_missing`).
 COMPLEX_FIGURE_TYPES = frozenset({"chart", "diagram"})
-# Failed warning checks that do not change what the description says: the fix is still
-# ACCEPTED (review "optional"). A caption copy is not one: it describes nothing. The
-# second automated check's flag is one by policy: an optional tier only, never required
-# in this version (its thresholds are not calibrated on human labels yet). A long
-# description the model was unsure of is one, and so is a data table with values read
-# from the image (`values_from_image`): it is not in the student file until a reviewer
-# adds it, so it changes nothing a student reads.
-NOTE_CODES = frozenset(
-    {
-        "too_long",
-        "redundant_prefix",
-        "second_check_mismatch",
-        "long_description_unsure",
-        "values_from_image",
-        "fallback_answer",
-    }
-)
+# Which failed warning checks do not change what the description says (the fix is still
+# ACCEPTED, review "optional") is the closed list `core.triage.REASONS`: a long alt text, a
+# redundant "image of", the second automated check's flag (an optional tier only, its thresholds
+# are not calibrated on human labels yet), a long description the model was unsure of, and a data
+# table with values read from the image (it is not in the student file until a reviewer adds it).
+# A caption copy is not a note: it describes nothing.
 
 
 class FigureOutput(BaseModel):
@@ -212,15 +201,6 @@ def _call(
     """One routed call (model, then its fallback). Looked up on the module at call time
     so tests can substitute the router."""
     return router.call_with_fallback(client, request, schema, settings=settings)
-
-
-def _call_once(
-    client: VisionClient, request: VisionRequest, schema: type[T]
-) -> tuple[T | None, list[ModelCall]]:
-    """One call to request.model with no fallback (the escalation). The client still
-    reserves spend first and raises BudgetExceeded when refused."""
-    parsed, call = client.run(request, schema)
-    return parsed, [call]
 
 
 def is_tiny(element: Element) -> bool:
@@ -342,37 +322,14 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
     return details, checks
 
 
-def _conflicted(candidate: _Candidate) -> bool:
-    return any(c.code == "decorative_conflict" for c in candidate.checks)
-
-
 def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
     """The accept bar for this answer: the bar of the model that wrote it
     (`Settings.accept_confidence_by_model`), raised for a decorative answer."""
-    model = candidate.calls[-1].model if candidate.calls else None
+    model = candidate.calls[-1].served_model if candidate.calls else None
     bar = settings.accept_confidence_for(model)
     if candidate.output is not None and candidate.output.decorative:
         return max(bar, DECORATIVE_ACCEPT_CONFIDENCE)
     return bar
-
-
-def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
-    output = candidate.output
-    if output is None:
-        return False  # the router already tried the other model as the fallback
-    if candidate.calls and candidate.calls[-1].model == settings.main_model:
-        return False
-    return (
-        output.confidence < _accept_bar(candidate, settings)
-        or not candidate.usable
-        or _conflicted(candidate)
-    )
-
-
-def _prefer(main: _Candidate, cheap: _Candidate) -> _Candidate:
-    if main.output is None or (not main.usable and cheap.usable):
-        return cheap
-    return main
 
 
 def _tagged_proposal(
@@ -445,7 +402,7 @@ def _fix(
             Status.FAILED, "invalid_alt"
         )
     failed = [c for c in candidate.checks if not c.passed]
-    notes_only = all(c.severity == "warning" and c.code in NOTE_CODES for c in failed)
+    notes_only = not any(triage.asks_check(Kind.FIGURE, c, element_id=element.id) for c in failed)
     if output.confidence >= _accept_bar(candidate, settings) and notes_only:
         return make(Status.ACCEPTED, proposal=True, review="optional" if failed else "none")
     return make(Status.NEEDS_REVIEW, proposal=True)
@@ -502,16 +459,19 @@ def describe(
     client: VisionClient,
     settings: Settings,
     context_text: str | None = None,
+    labels: bool = False,
 ) -> Fix:
     """Alt text for one figure crop (and, with long descriptions on, the long
     description, data table and colour flag). Never raises for model or validation
     problems (they become FAILED/ABSTAINED fixes); raises BudgetExceeded when spend is
-    refused."""
+    refused. `labels`: the characters the PDF has under the box go with the request as the
+    labels printed in the figure, whatever the settings say (a box the main model called no
+    equation that is not prose, `pipeline.not_equation`)."""
     options = run_options.current()
     exam = options.exam_mode
     long = options.long_descriptions and not exam  # values and trends are results
     name = EXAM_PROMPT_NAME if exam else LONG_PROMPT_NAME if long else PROMPT_NAME
-    always = settings.figure_labels_always
+    always = settings.figure_labels_always or labels
     prompt = load_prompt(FACTS_PROMPT_NAMES[name] if always else name)
     schema: type[FigureOutput] = FigureLongOutput if long else FigureOutput
     tiny = is_tiny(element)
@@ -520,7 +480,7 @@ def describe(
     # what the second check and everything a person sees keep using.
     sent = shrink_png(png, settings.figure_model_max_edge_px)
 
-    def attempt(model: str, *, escalation: bool = False) -> _Candidate:
+    def attempt(model: str) -> _Candidate:
         request = VisionRequest(
             step="figure",
             model=model,
@@ -532,34 +492,25 @@ def describe(
             image_detail="low" if tiny else "high",
             effort=settings.anthropic_effort_figure,
         )
-        if escalation:
-            output, calls = _call_once(client, request, schema)
-        else:
-            output, calls = _call(client, request, schema, settings)
+        output, calls = _call(client, request, schema, settings)
         return _evaluate(output, calls, element)
 
-    first_model = settings.cheap_model if tiny else settings.main_model
-    candidate = attempt(first_model)
+    candidate = attempt(settings.main_model)
     calls = list(candidate.calls)
-    if first_model != settings.main_model and _needs_escalation(candidate, settings):
-        escalated = attempt(settings.main_model, escalation=True)
-        calls += escalated.calls
-        candidate = _prefer(escalated, candidate)
-    elif (
-        first_model == settings.main_model
-        and candidate.output is not None
+    if (
+        candidate.output is not None
         and candidate.calls
-        and candidate.calls[-1].model != settings.main_model
+        and candidate.calls[-1].served_model != settings.main_model
     ):
-        # The main model was asked and the router's fallback answered: held to the cheap
-        # model's bar and checks (`_accept_bar`, which a cheap answer that failed them
-        # already does not pass), and the fix says so.
+        # The main model was asked and the router's fallback answered. Nothing on the list can
+        # hold a description against the file, so it is delivered only on the main model's
+        # word: a decision.
         candidate.checks.append(
             Check(
                 name="figure.fallback_reading",
                 passed=False,
                 severity="warning",
-                code="fallback_answer",
+                code="fallback_not_reread",
             )
         )
     fix = _fix(element, candidate, calls, settings)

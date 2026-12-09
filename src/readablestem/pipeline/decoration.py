@@ -113,10 +113,9 @@ def settle(
     *,
     kept: Iterable[str] = (),
 ) -> int:
-    """The rule on every figure's fix, in place, after every step (as
-    `image_page.enforce_maths_required` is). `kept`: fix reasons of pictures kept as what
-    they are (a scanned page, handwriting), which have their own words and are left alone.
-    A person's decision is never changed. Returns how many fixes changed."""
+    """The rule on every figure's fix, in place, after every step. `kept`: fix reasons of
+    pictures kept as what they are (a scanned page, handwriting), which have their own words and
+    are left alone. A person's decision is never changed. Returns how many fixes changed."""
     elements = list(elements)
     repeated = repeated_ids(elements, crops)
     kept = set(kept)
@@ -135,7 +134,8 @@ def settle(
                     fix.figure = figure.model_copy(update={"decoration": found})
                     changed += 1
                 continue
-            triage.add_source(fix, DECORATION_SOURCE)  # before the status: it asks if not asked
+            # before the status: it asks if not asked
+            triage.add_source(fix, DECORATION_SOURCE, UNPROVEN)
             if fix.status is Status.ACCEPTED:
                 fix.status = Status.NEEDS_REVIEW
             if not any(c.code == UNPROVEN for c in fix.checks):

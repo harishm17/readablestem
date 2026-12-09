@@ -147,12 +147,12 @@ def test_equations_are_shadow_even_when_enforcing():
 
 
 def test_equations_waiting_for_review_are_checked_only_when_the_scope_is_all():
-    unsure = {"is_equation": True, "latex": "F = m a", "confidence": 0.7}  # needs review
+    unsure = {"is_equation": True, "latex": "F = m a", "confidence": 0.95}
     for scope, asked in (("accepted", 0), ("all", 1)):
         check = fake_check()
         client = FakeVisionClient(responders={"equation": lambda r: unsure}, verifier=check)
         fix = transcribe(
-            equation_element(),
+            equation_element(text="F = m b"),  # the PDF's own text disagrees: needs review
             PNG,
             client=client,
             settings=make_settings(claude_check_scope=scope),

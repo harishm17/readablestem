@@ -24,12 +24,22 @@ _FIXED = {
     "OMP_NUM_THREADS": "1",
     "MKL_NUM_THREADS": "1",
     "MALLOC_ARENA_MAX": "2",
+    # ONNX Runtime's usage telemetry to Microsoft, on by default (readablestem/__init__.py).
+    "ORT_DISABLE_TELEMETRY": "1",
 }
 
 
-def child_env() -> dict[str, str]:
+# What a parent sets for a child whose PDF the server vouches was moved
+# (`core.structure_move.Moved`): the child does not move the bytes again.
+MOVED_ENV = "RS_BYTES_MOVED"
+
+
+def child_env(*, moved: bool = False) -> dict[str, str]:
     """A copy of the allowed variables of this process's environment, plus fixed thread and
-    arena limits that keep a capped child inside its address-space limit on any host."""
+    arena limits that keep a capped child inside its address-space limit on any host. With
+    `moved` the child is told the PDF it reads is `structure_move.Moved`."""
     env = {name: os.environ[name] for name in _ALLOWED if name in os.environ}
     env.update(_FIXED)
+    if moved:
+        env[MOVED_ENV] = "1"
     return env

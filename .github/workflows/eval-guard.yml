@@ -4,11 +4,22 @@ name: Eval guard
 # src/readablestem/models/prompts/, or a rule that decides acceptance (a constant or accept
 # function in a pipeline step, found by scripts/eval_guard.py) must also change the matching
 # data/eval report: the latest-*.json of the model's task, or the replay record
-# data/eval/burden-corpus.json for an acceptance rule, so the change was measured. Logic and
+# data/eval/burden-corpus.json for an acceptance rule, so the change was measured. The report
+# counts when the change it is needed for is no longer there after the commit that made it (the
+# commit the report names when it is clean and the clone has it, an ancestor of the head or not,
+# otherwise the last commit that changes it; judged by content: the rule, the prompt text or the
+# model setting is the same in that commit as at the head; the order of the commits and a clean
+# merge of main do not matter; fetch-depth 0 fetches the branches on GitHub, the tags and the
+# pull request ref, so a commit made on a pushed branch is there, and one amended, squashed or
+# rebased away, or only on an unpushed, deleted or force-pushed branch, is not: that report is
+# counted from the commit that brought it in);
+# a merge commit counts for what its own resolution changes (`git log --diff-merges=remerge`,
+# git 2.36 or newer: ubuntu-24.04 has 2.43 or newer). Logic and
 # the report mapping: scripts/eval_guard.py (tests: tests/test_eval_guard.py). Opt-out for a
 # change that does not alter what a model is asked, which model answers or what is accepted:
-# the label `eval-unchanged`, or a commit trailer `Eval-Unchanged: <reason>` (docs/eval.md,
-# "Eval guard"). Spends nothing.
+# the label `eval-unchanged` (the whole pull request), or a commit trailer
+# `Eval-Unchanged: <reason>` on every commit that changes a file that needs a report; a trailer
+# waives only the commit it sits on (docs/eval.md, "Eval guard"). Spends nothing.
 
 on:
   pull_request:

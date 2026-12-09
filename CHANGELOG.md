@@ -1,5 +1,867 @@
 # Changelog
 
+## Pipeline 0.5.28, render 11 (2026-12-08)
+
+- `PIPELINE_VERSION` is 0.5.28 and `RENDER_VERSION` stays 11. In this release (the entries
+  below): MuPDF never runs a page of a file that has a structure tree, which is moved off the
+  catalog at upload (migration `moved_upload_digest`); a table a tagged file states is read
+  from the file and checked against the page, and holds exactly the characters its cells say;
+  every printed character of a page is held by one element or on the page's record; a PDF that
+  needs more memory than a conversion may use is refused as too large, not as unreadable; what
+  asks a person to decide is a closed list, and the main model reads every equation, figure,
+  table and image page first; the reading marks a name (one token for `\operatorname{rank}`)
+  and the converter no longer guesses one; bold text and a fill-in blank in an equation are
+  read as the words they are.
+  The eval reports were re-made at this version (docs/eval.md, "Versions of the committed
+  reports"): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), document recall 1.000
+  and matched `exact_lenient` 0.767, headings found the same (F1 0.850) but the 8 asked about
+  at 0.5.27, 6 of them wrong, now accepted with an optional note (accepted precision 0.969 to
+  0.914), tables local TEDS 0.9161, and the first
+  committed image-pages report, 36 typed scans, `exact_lenient` 0.628 (159 of 253) at $0.083 a
+  page (docs/eval-image-pages.md). The document task no longer scores the printed form against
+  a key that has no LaTeX.
+  The six equation cases of the Decisions canary (`src/readablestem/ops/canary_expected.json`)
+  are stale until they are re-recorded with an OpenAI key
+  (`readablestem ops decisions-canary --record --max-usd 0.02`); it matters only under
+  `MODEL_PROVIDER=openai`, and the cron tests no longer depend on that recording.
+
+### A model send waits for the answer it may write
+
+- A send's time limit was `MODEL_TIMEOUT_S` (60 s) unless the request set its own, and only the
+  image page and page witness steps did. Since the main model reads every equation, figure,
+  table and image page first, that cut off the tables: Opus writes 70 to 150 tokens a second
+  (recorded calls over 200 tokens, p10 to p90), a table may ask for 16,384 tokens, and an answer
+  over about 6,000 tokens cannot end in 60 s. It timed out, was retried, and then fell back to
+  Haiku after the student had waited; `s06_landscape_table` shows it (Opus ended without an
+  answer, Haiku wrote 11,290 tokens in 50 s), and a timed-out call is never recorded, so its
+  replay could not match. Now every send in `models/anthropic_client.py`, `openai_client.py` and
+  the math readers waits at least 30 s plus its output limit (thinking included) at 60 tokens a
+  second (`models.base.send_timeout_s`): about 5.6 minutes for a table, 98 s for an equation,
+  and the request's own `timeout_s` and `MODEL_TIMEOUT_S` stay as lower bounds. The second
+  check (`CLAUDE_CHECK_TIMEOUT_S`) and the Decisions check stay short. The limit is not part of
+  the recorded request key. A send that had that longer limit and still timed out is not sent
+  again to the same model (`models.base.resend_after_timeout`): the step's fallback is asked at
+  once, so a table that hangs holds the job for one limit, not three.
+
+### The corpus recording, its refresh, and the decisions record
+
+- A refresh (`scripts/corpus_refresh.py`) converts every corpus file again. The test cut of
+  0.5.28 had removed the workflow test that converted them all, so a refresh read only what the
+  remaining workflow tests convert and would have dropped about 700 recorded answers as unread.
+  `tests/workflows/test_replay_complete.py` now converts every upload of every corpus file
+  from the recording when a refresh runs it (CI's decisions replay checks the same uploads), and
+  a refresh drops an unread answer only when every test passed and every corpus file was
+  converted. A live refresh skips the files whose answers are kept out of the repository, so it
+  never sends them, and keeps their answers; the hostile-input file it used to leave out is
+  converted like the rest.
+- The recording was made again for this release in three capped live refreshes ($1.04, $0.92
+  and $0.24): 250 answers that reading with the main model first and the changed equation and
+  table prompts ask for. The repository's recording holds 977 answers (727 at 0.5.27), none
+  dropped. The 25 kept-out files were not sent; their 26 uploads owe answers and are set apart.
+- The decisions record (`data/eval/burden-corpus.json`) was made again at 0.5.28 by a no-key
+  replay: 47 uploads, 114 pages, 69 required decisions, 0.605 a page, 74% of pages asking
+  nothing. The same 47 uploads asked 1.226 a page at 0.5.27; nearly all of the drop is the
+  OpenStax physics chapter (71 decisions to 10), whose outlined formulas were each a decision
+  for want of a text layer and are now checked against the characters their outlines draw (a
+  formula that differs is still asked), and the chemistry chapter (9 to 2). Two uploads ask one more each
+  (`s03`, `r19`). Two image-page uploads of kept-out files (`w_handwritten_6006`,
+  `w_scan_slides`) are set apart now because their prompt changed, so the record measures 47
+  uploads where the 0.5.27 one measured 49. `eval burden --same` passes against it.
+
+### The structure tree is moved before MuPDF runs a page; allocation failures; the headings count
+
+- MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`. It does structure
+  work for every page it runs (a render, the text layer, each form and pattern cell) that no
+  budget of ours can stop, and four reviews each found another 1 to 40 KB file that made it
+  cost 8 to 34 s a page. `core/structure_move.py` moves the catalog's tree to the private key
+  `RSStructTreeRoot` before any MuPDF page run, and the reader of the tree (`stated.py`) reads
+  it from there with object reads only, every loop over what the file controls counted against
+  a page's and a document's work limit. The hand-written cost model and the table hunt's copy
+  fallback are gone. Measured on a page that alternates two elements 4,000 times: a render took
+  3.9 s and the structure text 4.4 s with the tree under `/StructTreeRoot`, and 0.01 s each
+  once it is moved.
+- A download cut off in the middle of an object (the first half of a six-page file) is moved
+  and kept, as it was before the move: an object MuPDF cannot parse is blanked to null, which
+  is how MuPDF reads it when a page uses it, the pages the file lists whose objects it lacks stay
+  as empty pages, and the person gets the pages the file has instead of "unreadable". A
+  repaired file that still cannot be written is refused as `damaged`, not `unreadable`.
+- The move runs at upload, in a child (`pdf_probe move`: 30 s together with the page checks, 768
+  MiB of address space and, for the move, the file plus 8 times its size), and the server stores
+  the moved bytes: the stored file, a part cut from it, a review image, a conversion child and an
+  evaluation all run moved bytes. The file is written with object streams and deflate under an
+  `/ID` taken from the upload, so the same file gives the same bytes, and at most 4 times the
+  upload's size (1 MB at least); a move that would grow past that, or past the upload limit, is
+  refused as too large. A file MuPDF cannot write with object streams is moved without them
+  rather than turned away; one whose pages MuPDF finds only after it loads every object is moved,
+  not handed back as it came; a file with a password or no page is refused, never passed on. The
+  moved bytes are reopened and checked (no `/StructTreeRoot`, not repaired by MuPDF, every page
+  and its contents entry there); where the check fails the file is read as untagged.
+- A stored upload is moved once. The migration `20261207_c8a4e1f7b293_moved_upload_digest`
+  (applied by `readablestem db upgrade`, the deploy's pre-deploy step) adds the nullable
+  `blobs.moved_sha256`, the digest of the moved bytes; its downgrade drops the column. A child
+  that opens the stored bytes is told they are moved (an environment variable the parent sets)
+  only where they still have that digest, and skips a second move. Uploads stored before the
+  migration have no digest: each child moves them itself at the start of its work, as it does a
+  file from the command line, a LaTeX project's PDF figure or a cut part.
+- A file's own words that it was moved are not believed. Bytes pass through only where the move
+  made them in this process or the server vouches for them, so a file that carries the private
+  key, or that MuPDF repairs lazily and so reads its tree back from a later copy of the
+  catalog, is moved like any other.
+- A page that lists more than 5,000 annotations, or the 100 largest pages together more than
+  50,000 (a shared array counted for each page that names it), is refused at upload as
+  `too_many_links` (422), before a page is loaded: MuPDF reads a page's `/Annots` when it loads
+  the page. A real course file had at most 165 on a page and 22,844 in a document (321 of the
+  400 census files). A page of thousands of links now costs milliseconds in the text pass, the
+  footnote links and the cuts, and a cut that takes links out of an `/Annots` several pages share
+  rewrites it once, so no kept page is left with a null in it.
+- An allocation failure is not called unreadable. The conversion's own move and open end as
+  `conversion_oom`, the word a conversion child's out-of-memory answer already had, and
+  `readablestem convert` ends in one line for it, not a traceback. The upload probe's open and its
+  catch-all, and a move or probe child that dies of the address-space cap or of a SIGKILL this
+  process did not send, are `too_large`; a move that runs out of memory is refused as too large
+  and not tried again without object streams. A child killed for another reason, or that times
+  out, stays unreadable.
+- The headings a tagged file states and the page does not give are counted: pages not read (too
+  much work, or an error), headings whose characters spell nothing, and headings it could not
+  give. The count is logged once for the attempt (`job_tags`, with the attempt number) whatever
+  the attempt ends as, so a job that fails later, is cancelled or times out has said it. It was
+  not read anywhere before.
+- A figure's alternate text is read to at most 10,000 characters where it is decoded, and its
+  length is charged to the page's work budget first: a Figure that names a 5 MB alternate text
+  (an 8 KB file) read as 100 million characters over 20 pages. The longest in 60 tagged files
+  and 5 textbook parts is 1,275, so a real file reads as before; the figure records that it was
+  cut (`alt_cut`), and a text that long is no usable alternate text either way.
+- A picture count the reader did not finish is not shown as a fact. Where it gave up on a page
+  of a tagged file (too much work, or MuPDF could not run it) the job page said "0 of 1 picture
+  has alt text" for a picture that has it, and a tagged file whose count was missing said "none
+  with a description"; it now says the pictures were not checked.
+
+### Tables the file states: the characters each one holds
+
+- A table a tagged file states holds exactly the glyphs its cells say: its text is not said
+  a second time by the page, and a line that runs past the table's edge gives the rest back to
+  the page as text of its own. A stated table is also checked to share no glyph with another
+  element of the page.
+- A stated table whose edge column has no text keeps its rules and its cells. When the file
+  states more columns than the characters span and the next column's text sits against the rule
+  between them, that rule was taken for the table's border and the empty column's boxes came out
+  as a figure beside the table. Now a side with stated columns or rows beyond the characters is
+  not closed on a rule beside the text, and its outer edge is moved to the border the page draws
+  (in or out), or the box takes in its cells where the page draws none.
+- The walk over a page's resources counts each resource dictionary once. Forms that share one no
+  longer make the walk quadratic, and no longer make a page with no tiling pattern read as one
+  that has it (which sent it to the slow full run and turned off the table gate).
+- A table the file states with a column of display equations (a "name | formula" list: a
+  function's name, then its formula; every body cell that has characters in one column is a
+  formula, a note in a row of one filled cell not counted) is left to the page's own path, as
+  one that holds a paragraph or a list already is: each name is a paragraph and each formula an
+  equation with its MathML, as before stated tables, and not a table read as data with a
+  formula that comes out as text or a block kept as an image. A cell is a formula where the page's own path ends with a display equation there:
+  its line is a "math" line (`inline_runs._classify_row`, after the page's lines are merged into
+  rows) that the block step keeps (a lone `-2` or a grade `B+` becomes a paragraph there, and a
+  list label such as "a)" is no formula). One formula among other cells, or a column of signed
+  numbers, grades or ranges, stays a table of data.
+- A table hunt child that the kernel kills, or that runs out of its own memory cap, leaves that
+  page unread by the table detector, as a MuPDF fault does, and the rest of the pages go to a
+  new child. Before, the worker read the remaining pages itself and made the allocation that had
+  just been refused.
+- A PDF whose render probe child is killed by a SIGKILL this process did not send (the
+  kernel's memory killer) is refused as too complex, the memory word the probe already uses; a
+  crash of MuPDF is still the unreadable file.
+- The glyph check (`scripts/glyph_ownership.py`) gives a U+FFFD beside an `l` its stroke
+  allowance only where the file names that glyph suppress, and reads a font's own code table as
+  layout does, so it no longer passes or fails a page on a reading layout does not use.
+
+### The converter: author fonts, scripts on matrices, text in an equation
+
+- Author spellings that latex2mathml set wrongly are written the way it sets right:
+  `\textrm{\bf div}` and `\mbox{\it ab}` (a font switch that opens a text command came out as the
+  literal text `\bf div`) and `\underline{~}` (it broke the text around it). A script on a bracketed
+  matrix (`\begin{pmatrix}...\end{pmatrix}^{-1}`) gets its base as one `mrow`, where browsers drew
+  a broken fragment; a sign that is itself a script
+  (`\sigma_+^2`) no longer splits its base's scripts. The arXiv gold refuses a leftover
+  `\name` even when it is styled or written as bold letters.
+- Bold text in an equation keeps its plain letters. A word or label in bold (`\textbf{Total}`,
+  `\textbf{Step 1:}`, `\text{\bf Solution:}`, `<mtext mathvariant="bold">`) was written as
+  maths-bold code points (U+1D400 block), so the product's speech and a screen reader said
+  "𝐒𝐭𝐞𝐩 1:" and copy and search broke. The element keeps the bold as its `mathvariant`
+  attribute and the words are the plain letters; a one-letter bold identifier is still written
+  as the bold letter.
+- A fill-in blank is said "blank" whatever drew it, decided once, in the speech: an underlined
+  space (`\underline{~}`, `\underline{\ }`, `\underline{\hspace{2cm}}`, or a book's
+  `munder` of an empty row over an underline) or a run of underscores that stands alone.
+  `2 + \underline{~} = 5` is "2 plus blank equals 5" (it was "2 plus _ equals 5", or "2 plus the
+  quantity end quantity underlined equals 5" for a wider space), and `2 + \_\_\_ = 5` the same.
+  An underscore between a letter or digit and another (`x\_1`, `fdm\underline{~}2d`), in a font
+  group (`\mathrm{max\underline{~}iter}`) or in typewriter text (`\texttt{x \_ y}`) is the
+  printed underscore and is said "_". The author font rewrite changes `\underline{~}` only inside
+  text and font groups, where the converter broke it; in maths the converter's own underlined
+  space stands.
+- The author font rewrite follows the other rewrites' guards: it leaves a text command inside
+  another's text alone, skips an escaped backslash (`a \\underline{~}` converts again; it had
+  failed), and drops a font switch with nothing after it (`\mbox{\bf }` is no empty bold text).
+  A text command nested in text is written as plain text, so `\text{see \mbox{\bf x} here}`
+  reads "see x here", not "see \textbf{x h e r e }".
+- The scorer's ceiling on known-correct LaTeX is 25 of 30 sample equations (0.83), not 24
+  (0.80): the converter now writes `\mathbf{v}_\textbf{avg}` as the answer key does, so that row
+  has no known gap left (`docs/eval.md`).
+- Two checks the test prune had dropped are back: the job page's figure row never says "none
+  with a description" of a tagged PDF whose pictures were not all read, and the PDF probe child
+  gets none of the server's keys from its environment.
+
+
+### What asks a person to decide, and which model reads first
+
+- Review 103 fixes. A box's reach to a drawing is one text height of its characters (their font
+  size, 30 pt at most): a one-line label reaches a picture 10 pt off, and a merged box no longer
+  reaches 26 pt. A line is the box's own only when it lies over the box or is its own long edge;
+  a short stroke beside it is a drawing. A fill that holds the box with room on every side is a
+  background whatever its size (`INK_BACKGROUND_AREA` is deleted). The conversion child sends
+  the pairs the closed list does not hold to its parent, which logs them under the job; the
+  review and re-read paths bind the job id too.
+- Review 101 fixes. A reading's model is the one that answered its own request: an image page
+  read by the cheap model stays so after a main-model recovery, a recovered block carries its
+  own reader, and a witness formula carries the model of its window (the model of a mixed list
+  of calls is no one's). A box is a drawing's label when it lies within one text height of a
+  drawing; fills that hold it, frames and long rules are not drawings, and the rule that a box
+  of single characters is no prose is back (`INK_REACH` is deleted). The log of checks that ask
+  carries the job id and is written once per job, kind and code. The messages for a fallback
+  reading no longer call the other model "the smaller model": the fallback can be another large
+  model.
+- A mark asks a person to decide only for a reason that was checked. The reasons are one closed
+  list in `core/triage.py`; a code not on it asks until it is classified. The model's own
+  confidence no longer makes an equation, table or image-page reading a decision (it stays a
+  reason for pictures). A block of an image page is no longer a decision because it holds maths,
+  and the calibrated flag policy is deleted (ADR 0011). Glyph-style, no-text-layer and the
+  headings' weak-evidence checks are notes. Stored results load unchanged and show their words.
+- A box that the main model says is not an equation is no longer a decision: with typed
+  characters it becomes text, without them it goes to the figure step. The reviewer's
+  "not an equation" action runs the same function. A verdict the main model could not confirm
+  still asks. ADR 0012.
+- A reading that nothing on the list could hold against the file is no longer accepted on a cheap
+  model's word: an equation whose only reading is the cheap model's (no page-pass or witness reading
+  agrees with it, the text layer compared or not) is read by the main model before it is accepted; when the main
+  model cannot be asked it asks a person (`fallback_not_reread`, equations and pictures). Pictures
+  always go to the main model first (tiny ones at low image detail). A "not an equation" box
+  becomes words only when what is under it is prose; a display box with no characters or only a
+  drawing's labels goes to the figure step.
+- A "not an equation" box is text or a drawing's label by the page, not by letter shape: layout
+  records drawing ink in or against each equation box (`Element.ink_near`); a box with ink goes
+  to the figure step, one without it that is not mostly symbols is words (`I am a TA` and
+  `AB AC BC` are told apart by the drawing, not by their letters). The per-token and
+  single-letter rules are deleted. ADR 0012.
+- The main model reads every equation, figure, table and image page first; the cheap start,
+  the escalation from it and the skipped second reading are gone (their settings too). The cheap
+  model is the router's fallback and a second reader; a reading only the fallback model made asks
+  (`fallback_not_reread`, a cheap "not a data table" verdict included) and is not kept in the
+  step cache, so a resumed job asks the main model again. When the budget refuses the main call
+  the element is not read at all: a failed decision (`budget_*`), not a cheap stand-in. The eval
+  guard counts a module that decides what is accepted whole (private helpers and constants too),
+  and `pipeline/not_equation.py` always. `triage.required` no longer raises on a pair the list
+  does not hold: it asks and logs, which the runtime test of an unlisted pair checks.
+- A difference between the PDF's letter style and a reading is a note for tables as it is for
+  equations; one against what the instructor stated about a letter (course notation) is its own
+  decision (`course_notation_mismatch`). A reading that differs from the table's own reading asks
+  (`differs_from_table_reading`). Every place the pipeline asks for a decision goes through
+  `triage.required(code, kind)`, and every code the pipeline can emit is checked to be on the closed
+  list of reasons (a test). The eval guard asks for the burden record when `core/triage.py` or a
+  module that asks it for a tier changes.
+### The reading marks a name; the converter no longer guesses one
+
+- Review 105: three readings said an interpreting word on evidence that is not unambiguous by
+  itself, each from its own rule. They now ask one test each. Chemistry: `speech_chem.is_species`
+  is the only evidence (a counted formula, two or more element symbols spelling elements, a
+  nuclide, a charge, anything after `(aq)`), and the state symbols, the reaction arrow, "the
+  concentration of" and the chemistry-row test all ask it, so `\mathrm{Y}(s)=\mathrm{H}(s)`,
+  `T:\mathrm{V}\rightarrow\mathrm{W}` and `[\mathrm{M}]\ddot x` are spelled. Deleted:
+  `_tight_coefficient`, `_ends_nuclide`, the lone-capital state and arrow evidence and the
+  per-rule `SPACED` test. Units: `speech_units.is_unit_symbol` is the only unit-symbol test
+  (`\Delta\,\mathrm{pH}`, `q\,\mathrm{MC}` are spelled), and a unit run stops
+  before a bare element symbol after a space (`12.01\,\mathrm{g\,C}` is "12.01 grams C").
+  Cases: the converter records a `cases` environment (`data-cases`, from `CASES_MARK`), the
+  speech reads it, and `_CONDITION_SIGNS` and the text-only test are deleted; a brace drawn round
+  another table is a system, a matrix of plain values, or read as written ("brace, row 1: ...").
+  `SPEECH_VERSION` stays 5.
+
+- Review 107, units and indices: a unit after a number never ends inside upright letters typed
+  together (`_unit_run`, `speech_chem.run_bounds`): `2\,\mathrm{CO}`, `3\,\mathrm{HI}` and
+  `2\,\mathrm{HI}\rightleftharpoons\mathrm{H}_2+\mathrm{I}_2` read as before ("2, H I is in
+  equilibrium with ..."), `2\,\mathrm{C}` and `500\,\mathrm{MW}` keep their units. A letter below
+  a run of capitals is an index, a formula's only in a row that is chemistry
+  (`\mathrm{SS}_{\mathrm{B}}`), and a run of capitals with a subscript no formula writes (0, 1, a
+  letter) is indexed wherever it is scripted in the expression (`speech_chem.mark_indices`:
+  `\mathrm{CF}_0+\mathrm{CF}_1+\mathrm{CF}_2`, `\mathrm{CS}_1\rightarrow\mathrm{CS}_2`).
+
+- Review 107, units: after a number a capital prefix and a one-letter unit is a unit only in one
+  list, `speech_units._COURSE_UNITS` (`MW`, `GW`, `TW`, `MJ`, `GJ`, `MV`, `MN`, `M\Omega`,
+  `G\Omega`); `MC`, `TC`, `MS`, `TA`, `ML`, `MT` and the like are acronyms and stay spelled
+  (`\text{MR}=2\text{MC}`). The plural of a unit whose name ends in hertz, siemens, lux or kelvin
+  is the name ("2 megahertz", "3 millisiemens").
+
+- Review 107, chemistry in OpenStax's shapes: a two-letter element symbol with a count of two or
+  more is a formula unless it names a dimensionless group (`\mathrm{Cl}_2(g)`,
+  `\mathrm{PCl}_5\rightleftharpoons\mathrm{PCl}_3+\mathrm{Cl}_2` read as chemistry; `\mathrm{Re}_2`,
+  `\mathrm{Fr}_2` keep "sub"). Two or more brackets that each hold only an upright formula (a run
+  of capitals, a letter with a count) are concentrations (`k[\mathrm{NO}]^2[\mathrm{O}_2]`,
+  `K_c=[\mathrm{HI}]^2/([\mathrm{H}_2][\mathrm{I}_2])`), as is a bracket of two or more counted
+  letters (`[\mathrm{N}_2\mathrm{O}_5]`) or a bracket of a formula after a delta
+  (`\Delta[\mathrm{NO}]/\Delta t`); `[\mathrm{F}]=[\mathrm{M}][\mathrm{L}]` stays brackets.
+  `[ x ]^m` with the power on `]` is regrouped (`_nest_bracket_powers`). An `mtext` of capitals
+  that spell element symbols (`NO`, `CO`) is said as letters. A group that mixes one-letter and
+  two-letter symbols takes its count as a number too (`\mathrm{PCl}_5`, `\mathrm{CaCl}_2(aq)`,
+  `\mathrm{KMnO}_4`: were "sub 5", "sub 2 end sub open parenthesis a q ...").
+
+- Review 106, chemistry: `is_species` is strict in that one place. `\implies` and
+  `\Longrightarrow` are never a reaction arrow, a subscript of 1 is never a count, and a run of
+  single capitals (`NP`, `PV`, `ON`, `CPU`) is a species only with a coefficient, a count or a
+  state of its own, or beside a species that needs nothing beside it (`CO + NO_2`). A
+  two-letter symbol with a subscript (`\mathrm{Fr}_1`) keeps "sub" outside a chemistry row; the
+  counted-pair rule respects an author's space; a state word belongs to the species it
+  follows; `mark_concentrations` asks only `is_species`. Deleted: `_charged_capital`, the lone
+  charged capital as separate bracket evidence, `_letter_run`, `_spells_elements`. A bare
+  `[NO]` or `[CO]` with nothing else in the expression is now a bracket, and `[NO]` in a rate
+  law reads as a concentration only beside a species that is one by itself.
+  A run of upright capitals that is no species (`\mathrm{AB}=\mathrm{BC}`) reads as the letters
+  of one word ("A B"), a counted pair is a formula with its own `(g)` or `(l)` state or typed in
+  one `\mathrm{}` group (`speech_chem.FORMULA`, from the root's `:chemical-formula`), and a
+  bracket of several tokens beside a species is a concentration (`K_c=[NO_2]^2/[N_2O_4]`).
+
+- Review 106, units: a capital prefix and a one-letter unit (`MW`, `GW`, `MJ`, `MV`, `MN`,
+  `M\Omega`, `MJ/kg`) is a unit after a number (`500\,\mathrm{MW}` "500 megawatts") and an
+  acronym after a variable (`q\,\mathrm{MC}` is spelled); `pH`, `pK` and `pV` are never units.
+  `speech_units.is_unit_symbol` and `unit_words` take the context (a number's text, or an empty
+  one for a variable). Mega and kilo before ohm read "megohm" and "kilohm".
+
+- Review 106, cases: a value cell of a braced table with no `cases` record is anything with no
+  operator of the relation class and no condition word (`core.mathchars.is_relation`, from
+  Unicode's math class, not a list of signs): `|x|`, `\sum`, `e^{-|x|}` and a text ("no
+  service") are values, and a relation inside a script or a limit (`\sum_{k=1}^n`) is its base's.
+  A word after a variable (`n\ \mathrm{even}`) still states a condition. "If" goes only before a
+  cell that states one, and a cell that starts with a relation (`\in A`) goes on with the value.
+  Gold eq-059 and eq-063 read "cases" again. A braced table of two text cells (`x & \text{apples}`)
+  with no `cases` record is read as written. `_plain_values` is no longer the test of a value cell
+  (it stays for the matrix).
+
+- The earlier converter change (a name set upright by `\mathrm`, `\mathsf`, `\mathtt` or
+  `\mathbf` joined into one `mi` by letter count, case and a list of element symbols) is
+  reverted: it could not tell a name from a product (`\mathbf{LUx}` became "bold LUx",
+  `\mathbf{uvw}^T` lost its transpose, `\delta_{\mathrm{ij}}` and `\mathrm{dx}` became words). In
+  TeX `\mathrm` is a font, and only the page says whether an upright run is one name or
+  several symbols. The converter again writes one `mi` per letter for these commands.
+- The prompts that ask a model for LaTeX now say what the sentence means: a name set upright, bold
+  or sans-serif that is not one of TeX's own function commands is `\operatorname{...}`; italic
+  letters stay separate symbols unless the page plainly writes a word; a chemical formula is not a
+  name; a word, label or unit is `\text{...}`. Files: `equation.md` and `equation_notation.md`
+  (rule 4), `image_page.md` (rules 3 and 8), `image_page_crops.md`, `table.md`, `table_facts.md`,
+  `page_math.md`, `page_witness.md`, `math_reader.md` and `math_reader_claude.md`. The equation
+  checks (`check_equation.md` and the second check's text in `models/verifier.py`) ignore only the
+  weight or font of a real name; separate symbols written as one name, or a name split into
+  letters, change the meaning. Prompt versions are the file hash, so the cache keys of these
+  requests change. `math_readers.prompt.PROMPT_VERSION` is deleted (nothing read it).
+- A name is one `<mi>` whichever way it is written: `\operatorname{...}`, `\operatorname*{...}`
+  and TeX's own `\det`, `\Pr`, `\max` (before, `<mo>`), and a name inside or around a weight
+  command (`\operatorname{\mathbf{rref}}`, `\mathbf{\operatorname{rref}}`). Spacing commands and
+  inner fonts in the argument are dropped; hyphens and digits stay (`SHA-256`, `NFA-to-GNFA`).
+  latex2mathml's tokenizer takes letters only, so it wrote an empty `<mo>` and the argument as
+  letters (`\operatorname*{arg\,max}` was spoken "times a r g maximum"); `pipeline/operator_names`
+  now marks each name before the conversion and puts it back after it, outside the library.
+  `check_mathml` fails an empty token (`empty_token`), and `check_latex` accepts
+  `\operatorname*`. The normal form turns a name of two letters or more found as `<mo>` into
+  `<mi>`, and `eval/equations.normalize` does the same (`core.mathchars.is_name_text`), so a
+  one-token name scores equal against gold whether the gold has `<mi>Cov</mi>` or
+  `<mo>Cov</mo>`. A single letter (`<mo>T</mo>` in `A^T`) and the words that join two things
+  (`mod`, `and`, `or`, `xor`, `not`, `if`, `iff`, `in`, `choose`, `otherwise`: one list,
+  `core.mathchars.WORD_OPERATORS`) stay operators. The speech of the stored and gold
+  MathML and LaTeX is the speech of 21f6067d except where a unit symbol written as an operator
+  follows a number (`5 <mo>eV</mo>` is now "5 electron volts"), so `SPEECH_VERSION` is 5 (the
+  entry on function names below).
+- `Pr` is one name like the others: `\Pr`, `\operatorname{Pr}` and `\mathrm{Pr}` are
+  `<mi>Pr</mi>`, read "probability"; an italic `Pr` stays two letters (the Prandtl number). The
+  special cases for `Pr` (`PLAIN_NAMES`, the `Pr` exception in `_join_function_names`) are
+  deleted, and the prompts no longer list `\Pr` among TeX's function commands.
+- `check_mathml`: an empty `<mo>`, `<mi>` or `<mn>` is `empty_token`, but not a null delimiter
+  (`\left.`, `\right.`: an `mo` with `fence` or `stretchy`), the empty base of a script
+  (`{}^{14}C`, `x'`) or a token of no-break spaces (MathML collapses only ASCII whitespace).
+  Before this, the null delimiter failed the check: 31 of the stored and gold LaTeX converted
+  to one; after it, none (the 13 empty `<mi>` cells that remain in the stored MathML of the
+  authored matrices and Word-equation gold are `mtd` cells that never reach `check_mathml`).
+- The name pass (`pipeline/operator_names`) reads a command only where latex2mathml does:
+  `\operatorname` after an even run of backslashes, not inside `\text`-like arguments, `\verb` or
+  a comment; the name goes back only into the token the library wrote for `\operatorname`; and a
+  name that does not come back exactly once, or a placeholder left in the output, raises
+  `LatexConversionError`. The same even-run rule is applied to the `\mathbf` letter and
+  `\operatorname` function-name rewrites in `validate`.
+- The identity of a stored fix (`pipeline.run.code_identity`) covers the `eval/` modules that
+  conversion and speech import (`_CONVERSION_MODULES`: `equations`, `equations_symbols`,
+  `equations_v2`, `ted`); the other scorers are not in it.
+- The scorers convert LaTeX as the product does: `eval.equations.latex_to_mathml` now calls
+  `validate.safe_latex_to_mathml` (before, the name pass and the library only, which differed
+  from the product's on 297 of 2,111 stored and gold LaTeX, 96 of 108 chemistry items).
+  `operator_names.restore_names_in_text` and its pattern are deleted. The gold of an authored
+  equation is read from its LaTeX at load time (`gold_scoring.as_scored`), so no gold file, manifest
+  hash or seal changes; OpenStax and arXiv gold are read as stored. Scores of an authored equation
+  set move where the two converters differed (120 of 354 development equations).
+- `eval/equations_printed.exact_printed` reads a name the answer marks as the product does
+  (`operator_names.name_of`): `\operatorname*{arg\,max}` against `\mathrm{argmax}`,
+  `SHA-256`, a font inside the mark. The equation checks name the case: a name of several
+  letters is `\operatorname{Cov}` or `\text{Cov}`; plain `Cov` or `\mathrm{Cov}` is a name
+  written as separate letters; `\text` against `\mathrm` on a plain word is ignored.
+- The glyph style check (`compare_letter_styles`, on in production) accepts a name the reading
+  marks (`\operatorname`, `\sin`) over upright or bold glyphs; an italic run read as a name still
+  fails it. `eval/equations_printed.exact_printed` does the same, and the compare page words it
+  "upright (a name)".
+- `SPEECH_VERSION` is 5 (the entry on function names below). `PIPELINE_VERSION` is raised with the release (0.5.28):
+  what a conversion stores changes (one `<mi>` for a name). No reading was re-recorded and no eval report re-made: both are owed
+  (`scripts/eval_guard.py` asks for the `latest-*` reports of these prompts).
+- `scripts/eval_guard.py` now also watches `pipeline/validate.py` and
+  `pipeline/text_layer_compare.py` (every function and constant is an acceptance rule), any
+  pipeline module that makes a `Check`, and prompt text held in a `models/*.py` string constant
+  (`verifier.EQUATION_INSTRUCTIONS`), by its text; `docs/eval.md`, "Eval guard".
+- A name applied to an argument is decided once, by `mathml_shape.applies_to_argument`, on the
+  MathML as it is given, and marked with the function application U+2061
+  (`<mo>&#x2061;</mo>`) right after it. `normal_form` runs it on every converter output, and the
+  speech runs it again on any MathML it reads (stored readings, tables, the listen view, the
+  edit check, a book's MathML), so no shape is decided in one place and missed in the other.
+  A name written as an operator (`\min`, `\det`, `\operatorname{rank}`, a source's
+  `<mo>min</mo>`) is applied when an operand or a group follows (`2\min x`, `2\sec\theta`); a
+  name written as letters (`\mathrm{min}`, `\mathit{min}`, `<mi>min</mi>`) is applied only when
+  a group follows it: a bracket, `\left(`, `|x|`, `\|x\|`, a bracketed row, an `mfenced`, or a
+  script on a group. A space before the group, or a number and a space before the name, says
+  what the letters say: `5\,\mathrm{min}\,(\text{approx})` reads "5 minutes (approx)" and
+  `2\mathrm{min}(a,b)` "2 minimum open parenthesis ...". Inside a chemical formula or equation no
+  name is applied, and a name that is also an element (`Pr`, `Re`) keeps its function marker and
+  its word unless the row has chemistry evidence other than the name and its own brackets
+  (`\ce{Pr(s)}`: "P r solid"; `\mathrm{Pr}(\mathrm{NO}_3)_3`, which carries no function
+  application on the page); `\mathrm{Pr}(s)`, `\Pr(A)+\Pr(B)`, `\mathrm{Pr}[A]` and
+  `2\Pr_x f` are "probability", with no comma after the 2. The speech never reads a marked name as a unit, and it runs the page's normal
+  form on any MathML it is given, so a stored reading, a table's, Listen's and a book's read as
+  the page does. The scorers drop the marker with the other
+  invisible operators and `normalize(..., for_speech=True)` keeps it for the speech only, so a
+  canonical form, a symbol stream and a tree distance are the same with or without it. Speech
+  Rule Engine reads the operator as a function application: its ClearSpeak says "of" between
+  the name and the group (`2\min(a,b)` is "2 min of open paren a comma b close paren"), its
+  MathSpeak says nothing for it.
+- A script on a name that takes limits is said, not dropped: `\max^2 f` is "the maximum squared
+  of f", `\sup^{*} f` "the supremum star of f", `\max_x^2 f` "the maximum squared over x of f".
+- An upright word is one token (`\mathrm{Hz}`, `\text{min}`, a stored `<mi>` per letter), on the
+  page and in the speech, and a unit written upright after a quantity is a unit, whole: the
+  converter keeps the style of a single upright letter (`\mathrm{h}`, `\mathrm{s}`, `\mathrm{m}`
+  were plain `<mi>`, which reads as a variable), a thin space between two units is a product
+  (`2\,\mathrm{kg\,m/s^2}` is "2 kilogram meters per second squared"), and a quantity is a
+  number, a number times a constant (`2\pi\,\mathrm{rad}`: "2 pi radians") or a variable after a
+  space when the token is a unit word of two letters or more (`n\,\mathrm{mol}`: "n moles";
+  `n\,\mathrm{F}\,E` is "n cap F cap E"); a measurement over a unit is one measurement
+  (`\frac{2\,\mathrm{m}}{\mathrm{s}}`: "2 meters per second"). A token that is an element
+  symbol too (`C`, `H`, `K`, `S`, `Pa`, `Cd`) is the unit when a space follows the number
+  (`2\,\mathrm{C}` is "2 coulombs") and the element when it is tight (`2\mathrm{C}`: "2, C";
+  `2K + 2H_2O` keeps its coefficients); a pure element (`Fe`, `Na`, `Mg`) is never a unit
+  (`3\mathrm{Fe}`: "3, F e"). A change to the stored MathML: 40 of the 1,757 step 0 equations
+  and 35 of the 354 gold LaTeX convert to different MathML than before, from the style of an
+  upright letter and the cell and bar marks below.
+- A row is chemistry only with evidence (`speech_chem.is_chem_row`): two or more species, a
+  reaction arrow between species (a nuclide's symbol included, `{}^{3}_{1}H -> ...`), a state
+  symbol, a charge, `\ce` or the chemistry intent. One scripted upright capital or one upright
+  `e` with a power is not chemistry: `\mathrm{C}_1 e^x + \mathrm{C}_2` is "cap C sub 1 ...",
+  `3\mathrm{e}^{i\pi}` one term, `\mathrm{H}_0 = 70` "cap H sub 0". "The concentration of" is
+  decided once for an expression: when any bracket holds a species every bracketed upright
+  letter or formula is a concentration (`K = [C]^c[D]^d/[A]^a[B]^b`: all four), else none is.
+- TeX's function names are one list, `core/tex_functions.py` (the 32 names the LaTeX kernel
+  defines, the ten that take limits, and `mod` as the one name added). The copies are gone from
+  `math_canonical`, `text_layer_compare`, `eval/equations_printed`, `speech` (the words table
+  `_FUNCTION_WORDS` covers every name; `FUNCTIONS`, `LIMIT_OPERATORS` and `_INVERTIBLE` derive
+  from the list), `mathml_shape`, `image_page_vector`, `pipeline/slides`, `flag_policy`,
+  `glyph_math`, `gold/devset_classify`, `layout/shared` (its maths words are the list in lower
+  case plus the names TeX does not define, `lcm`, `var`, `argmin`, ...) and `validate` (the
+  allowed commands). Each narrower list says what it adds or drops (`slides` leaves `dim`,
+  `deg`, `ker`, `hom` and `Pr`, which are also words; `glyph_math` keeps the capitalised names).
+  Names that join the lists they were missing from: `coth` and `hom` in the speech, `limsup`,
+  `liminf` and `hom` in the layout's maths words and the flag policy's large operators,
+  `arcsin`, `arccos`, `arctan`, `liminf`, `limsup` and `lg` in the slide text rule, `Pr`,
+  `coth` and `hom` in the image-page atoms. Upright `\mathrm{arg}`, `\mathrm{coth}` and
+  `\mathrm{hom}` now join into one `<mi>`: 30 canonical forms of the synthetic set differ,
+  none of any real set.
+- A table says what it is once, where the converter knows. A cell the writer left empty in the
+  LaTeX is an entry in a table of entries, and the converter writes `data-typed-empty="true"` on
+  its `mtd` only there: the matrix family, an `array` of two or more columns, a one-column
+  `array` inside fences (a vector), `cases` (`mathml_shape.mark_typed_empty_cells`, called by
+  `safe_latex_to_mathml` and by nothing that reads other people's MathML). An empty line of
+  `gathered`, of a one-column `array` that is not fenced and of `aligned` is spacing, and the
+  space after a row break (`\\[2pt]`) is not read. Every converter `mtable` carries
+  `data-aligned-rows` ("true" for the rows of one equation, from the environment the converter
+  rewrote, `aligned`, `align`, `split`, `gathered`, an `array` set up as `a & = & b`; "false"
+  otherwise), so the three guesses the speech made (a cell that begins with a relation, a
+  table with no fence, columns set right and left) are one decision; only MathML with no record
+  (a book's, stored before it) is guessed, once, in the normal form. `serialize_mathml`, the
+  page sanitiser and `web.mathml` keep both attributes, and `normalize(for_speech=True)` carries
+  them. A `data-*` attribute is a global attribute of MathML Core, so no browser or screen
+  reader reads it; Speech Rule Engine ignores it and says "blank" for an empty cell itself. The
+  speech says "blank" for every marked cell and counts it. An unmarked empty cell (a book's
+  MathML puts one after every entry) is said as "blank" only inside a column that has an
+  entry; a row or a column of them is spacing. A typed cell is never guessed away (a trailing
+  `&` is read as the blank it typed), and bars round a table that is not square make a matrix
+  (`\begin{vmatrix}1&2&3\\4&5&6\end{vmatrix}`: "the 2 by 3 matrix"). A
+  `\multicolumn{n}{spec}{x}` is one cell with `columnspan` n. An augmented matrix is "the 2 by
+  3 augmented matrix" and says its bar where the column changes ("row 1: 1, 0, vertical line,
+  5"), from `columnlines`; the bar of a ruled or value table is not said. A case with no
+  condition does not say "if". No development gold reading says "blank" and no gold matrix reads
+  a spacing column.
+- `SPEECH_VERSION` stays 5. Speech before this branch (660ee85e) and after, over the gold
+  MathML of the development sets (1,839 equations, 365 table cells), the gold LaTeX (354) and the
+  1,757 stored step 0 equations converted again, the test fixtures, the readers' and words'
+  sets and two synthetic sets (4,370 MathML and 3,218 LaTeX, 7,588 readings): 291 differ. By
+  kind: 68 an upright word is one token, so letters read as spelled-out letters now read as the
+  word (`pH`, `sgn`, `Cov`, `Re`, `aq`; 8 gold, 16 step 0, 44 synthetic); 49 a number tight
+  against an element symbol is a coefficient (`5\mathrm{K}`: "5, K"; all synthetic); 41 a scripted
+  upright capital is a constant, not an element (`\mathrm{C}_1`, `\mathrm{O}_2`: "cap C sub 1";
+  1 gold, 7 step 0, 1 readers' set, 32 synthetic); 38 an empty layout row or column no longer
+  said (36 gold MathML, 1 table-gold, 1 synthetic); 18 the bar of an augmented matrix said (9
+  gold MathML, 9 gold LaTeX); 17 a unit or a word read whole where it read as letters (`n\,\mathrm{mol}`,
+  `\mathrm{hom}(x)`; 16 synthetic, 1 readers' set); 17 a number no longer a coefficient
+  (`2\,\mathrm{C}`, `3\mathrm{e}^{i\pi}`; all synthetic); 16 an arrow read as a reaction or as
+  an arrow (14 gold nuclide reactions now read as reactions; 2 step 0, one of them not
+  chemistry); 9 a comma added after a number (all synthetic); 7 a function word or a name
+  read as a function (all synthetic); 4 a typed empty cell said as "blank" (all synthetic); 2 a
+  determinant that is not square read as a matrix (synthetic); 5 other (synthetic). Of the
+  stored shape of the 3,218 LaTeX equations (the MathML the 21f6067d converter made, spoken
+  here), 161 differ. None in the fixtures and the readers' sets other than the 1 above, and in
+  step 0 the 16 + 7 + 2 above. The scorers' canonical form (`equations_printed.canon`) is the
+  same on the gold LaTeX and the step 0 readings. Nothing here reaches a stored equation
+  reading of step 0 except those and the MathML changes above, which the next re-record makes.
+  The page and the alt text agree over all 7,588 (a name applied on the page is never read
+  as a unit or an element; the page is its own normal form; the alt text of the page equals the
+  alt text of the raw MathML); 8 synthetic readings of a spelled name that no group follows
+  (`2\mathrm{Pr}x`, `2\mathrm{min}_x f`, `2\mathrm{Pr}\,(x)`) are read as the word, with no
+  function application on the page, except a name that is also an element (`2\mathrm{Pr}x` is
+  "2, P r x": spelled, since nothing in the expression says probability).
+- `scripts/eval_guard.py` follows a constant or helper a request takes from another module of
+  the product one step (`from m import NAME`, `m.name()`), as `m.NAME`, and reads a module that
+  imports a changed one.
+- The scorers' converter is the page-agreement path of the product: `page_math.latex_stream` ->
+  `equations_symbols.symbols_of_latex` -> `eval.equations.latex_to_mathml` makes the page
+  stream that `equation_step._agrees` compares with the reading's, and `_lift` raises the
+  confidence on. Before this branch that stream came from the library alone and the reading's
+  from the product's converter; now both do. Of the 1,757 stored step 0 equations and 354
+  development gold equations read as both page stream and reading, 6 (all step 0) stopped
+  disagreeing (an `\overline` that the library wrote as a minus and the product as a macron);
+  none began to. Page streams are not stored, so a real page reading is not counted.
+- A table row is no longer lost silently: latex2mathml drops the last row when its final cell
+  is empty, so the writer puts `{}` in such a cell, and `check_mathml(mathml, latex)` fails a
+  table with fewer rows than the LaTeX (`lost_row`; callers with the LaTeX pass it).
+- The name pass and the `validate` rewrites share one text rule (`operator_names.text_spans`),
+  so `\text{\arg}` and `\text{\textbf{F}}` stay as written; an empty `\operatorname{}` is left
+  empty and fails `empty_token`, and the empty-token exemption for a script's base is `mi` only.
+  `plain_names` returns a source that holds the placeholder as it is. The equation check
+  prompt says `\mathrm{max}` and `\mathrm{sin}` are function names, not separate letters.
+- `\Big.`, `\bigl.`, `\Bigr.` and `\middle.` are the empty fence `\left.` is: they drew and
+  read a period.
+- `scripts/eval_guard.py` now watches the conversion identity (`run._CONVERSION_MODULES`,
+  read from `run.py`), the speech modules, the helpers the deciding modules import (one step)
+  and every text a request is built from, found by what reaches a `VisionRequest`,
+  `DecisionRequest`, `TextPart`, `Question` or `Choice` (nested tuples, f-strings, text built in
+  functions, and the limits that cut it), not by length; `docs/eval.md`, "Eval guard". It
+  is merged with `w15/earned-marks`'s guard into one: a deciding module (status, `Check`,
+  a tier asked of `triage`, a "not an equation" route) counts whole, and `WATCHED_MODULES`
+  names the modules that count whole without deciding, now including the orchestrator
+  `pipeline/run.py` (review 100 N3: reverting an image page's fallback flag, or a rule of
+  which answers are reused, asked for nothing).
+- Two assertions that compared the product's converter with itself are deleted
+  (`tests/test_devset_authored.py`).
+
+### Layout says which element holds each printed character
+
+- `Element.owned_glyphs` (page and id ranges, left out of the dump when empty) and
+  `DocumentResult.page_glyphs` (per page: the glyph count and the ranges no element holds, by
+  reason) are new. Each glyph of a page's text layer is in one element's ranges or on the page's
+  record with one reason (docs/layout.md "Glyph ownership"; `scripts/glyph_ownership.py` checks
+  it). Nothing else changes: the elements, notices, page records and HTML are the same, and a
+  stored result without the fields loads as before.
+- Review 97 closed: a split table row's glyphs move with its text whatever `join_split_row`
+  returns; a continued table's repeated header has its own reason (`repeated_header`); a table
+  cell that is one formula holds its glyphs; for a job that asked for the image page pass
+  (the box, `ConversionOptions.image_pages`, not the deployment's `FEATURE_IMAGE_PAGES`), layout does
+  not join a paragraph onto a page the pass reads (a page the pass leaves unread when its budget
+  stops it keeps the paragraph cut), and the pass lets go only of glyphs no kept element holds
+  (`image_page`); `scripts/glyph_ownership.py` compares each element's held characters with its
+  text and counts the page's glyphs itself. The elements the pass output has are unchanged except
+  that, in a job that asked for the pass, a paragraph no longer goes on over a break onto a page
+  the pass reads; a job that did not ask has its paragraphs joined as before.
+- A table's cell text and the glyphs it claims are one selection. A line that runs on
+  past a table's box is no longer claimed whole (its glyphs outside the box were held by the
+  table and said by nobody), and a paragraph line that only overlaps the box is no longer
+  said by the cells as well as by the paragraph; what a table does not take stays in the
+  page's text. `join_split_row` decides which glyphs move, are printed again or stay, in one
+  place. A table at the edge of its box can read differently from before. A line that crosses
+  a box is cut at a word gap: a word goes whole to the side that holds most of its width, and
+  what is left of the line on each side is a row of its own there, so no word is said half by
+  the table and half by the page, and the two ends are not read as one line across the table. A
+  line that runs past both sides of a box (a title with the table in its middle) is not the
+  table's at all, and a table's outermost column rules (its border, wherever its box edge
+  falls) cut no word of a cell.
+- The glyph check found three more places where a glyph was on no record or on the wrong
+  element: an earlier step of a slide frame (new reason `deck_step`), the number beside a picture
+  of an equation (the equation holds it), and the operator between the halves of a formula that
+  wrapped across lines (the formula holds it). No element, text or notice changes.
+
+### The tables a tagged file states
+
+- A page of a tagged file whose structure tree states a `Table` has that table read from the
+  file (`layout/stated_tables.py`, `layout/stated_claim.py`): its rows and columns from the
+  `TR`/`TH`/`TD` elements, checked against the painted page (every cell's characters in one
+  band, no cell outside its slot, no foreign character inside, no span; a `Span` a row lists
+  beside its cells, which holds the row's rules and shading and no character, is left out of
+  the grid, and one that holds a character or a figure refuses the table), grown to the rules the
+  page draws, built by `tables.fill`, with a stated `THead` or all-`TH` row as the header.
+  A table the page does not bear out goes to the detector alone, on its own region; a table that
+  reads as layout (a cell of 250 characters or a fifth of the page, a list or table in a cell,
+  one row or column) is left to the detector as before. Untagged files and pages never enter
+  the path (layout output of the 14 untagged census files, 144 pages: identical to before).
+  This restores what the private `RSStructTreeRoot` hid from MuPDF's table hunt: f0045 p0
+  (two tables merged) and f0233 p11 (a table cut short, 5 cell drawings lost).
+  Census, 55 tagged files pages 0–14 plus 3 files to page 39, 42 pages carrying a stated table,
+  against the release before the tree moved: 0 pages worse (exact 95% interval 0 to 8.4%), 12
+  better (15.7 to 44.6%: two tables no longer merged, a merged row split, a table found, an
+  11 by 11 table that was drawn as figures, or a wrong span gone), 25 identical (43.3 to 74.4%),
+  5 changed in box or header only. Time on
+  f0067 and f0065 pages 0–39 is that of the release (15.1 and 7.0 s against 15.1 and 7.0 s;
+  the repeats ran up to 1.1 s slower, as did the release's); the file that lists one table over
+  and over costs 4.0 s against 2.3 s and is bounded by the page budget.
+
+### The fixes of review 77 on the outlined-formula layout and the mark check
+
+- One definition of a glyph set on the maths axis (a flag of the outline table; `EM_UNITS` is gone),
+  of the typed characters of a row that are no part of a formula (`layout/apart.py`) and of an
+  item tag (`apart.is_text_tag`); a formula's span and picture box hold only the formula's own
+  characters, a fraction's bar keeps its numerator with its line only when ink stands on both
+  sides of it (a root's bar is none), and a mark the formula still draws at its end stays in the
+  inline reading (`equation_step.strip_trailing_punctuation`, mirrored in `web/edit_check.py`).
+  A moved mark's blank follows its side, and a left-edge hyphen with a digit after it in the
+  formula is a sign.
+- Against 974228fd (the five cut label PDFs, then `layout-dev-1`): elements 7762 → 7788 and 27011 →
+  27033. Axis flag: 0 of 2283 and 0 of 759 decodes changed. Fraction bars: +2 and −1 elements.
+  Item tags and equation numbers: 11 and 10 equation boxes changed, 4 and 16 added, 1 and 3
+  removed. Typed prose taken out of a formula's span: 17 and 11 boxes changed, 50 and 24 formulas
+  added, 9 and 5 removed. A blank before an opening bracket after a moved mark: 16 and 3
+  paragraphs. A hyphen: 0 and 0. Typed-only formulas changed: 0 and 3 (item tags). Inline readings
+  whose evidence still ends in a sentence mark: 10 → 2 on the cut PDFs, 4 → 0 on `layout-dev-1`;
+  an unpartnered edge bracket 0 → 0 and 1 → 0 (the
+  review counted 14 and 3 on its own state). Layout time on the seven excerpts +0.6 % against
+  492eb27b. 0a-2 replay (five documents, $0): `mark_mismatch` 8 → 2, both real (a dropped pair of
+  brackets, a stray bracket); 180 requests unanswered where the crop or the text beside it
+  changed (75 before).
+
+### An outlined formula never takes in another line's formula
+
+- Formulas an OpenStax PDF draws as outlines were grouped by distance alone, so the ink of two
+  lines of text (6 pt apart, grouped at 12 pt) came out as one picture: 7 of 148 paired labels.
+  `formula_lines.lines_of` now reads a group's lines from the ink (exact scale and baseline of
+  the outlined glyphs) and every grouping site uses it; lines that are the same text stay
+  together unless words or a list marker are beside them. Layout-dev-1: 17 regions differ
+  (12 splits, 3 newly read, 2 same count, 0 merges); the five cut PDFs: 121 regions (88 splits,
+  7 read, 6 same, 4 absorbed fragments, 16 text-only); layout time +0.7 %. Each boundary
+  between two lines is decided on its own: words beside either line, or a list marker at the
+  lower one, cut it; display lines with neither stay one display (19 groups of 51 display
+  blocks on the cut PDFs that a cut of the whole group had split, none on layout-dev-1).
+### The marks an outlined formula draws are checked, and sentence marks stay in the sentence
+
+- `equation.drawn_marks` (code `mark_mismatch`, a meaning-level failure like the sign check, so a
+  decision and a second reading): on a complete outline decode, every character that is no letter,
+  digit, space or invisible operator is compared with the reading as a multiset, after the
+  equivalences in `pipeline/drawn_marks.py` (dashes, product dots, primes, bars, a root's radical
+  sign, a bevelled fraction's slash, arrows with their shafts). It is mirrored in the review screen's
+  edit check, the compare page and the messages. On the B-g recording it fails both of that
+  recording's real errors (a product dot read as a comma, a dropped opening bracket) and, besides a
+  dropped typed bracket, 15 of the 89 accepted-right readings: each differs only by a sentence mark
+  drawn at the formula's edge, which the second change takes out of the picture.
+- An inline picture equation with a complete decode no longer holds the comma, full stop, `;`, `:`,
+  `?`, unpartnered bracket or hyphen that MathJax draws at its edge in its own ink: layout moves them
+  into the paragraph's text beside the marker (`outlines.edge_marks`), drops them from
+  `outline.marks` and shrinks the element's box. Before, those marks were in the picture and in no
+  text the paragraph said (on the five cut label PDFs, 467 marks in 460 elements; on `layout-dev-1`,
+  130 in 128). The equation step no longer drops an edge hyphen from its evidence.
+- Follow-ups, each for every case of its kind:
+  - A formula that mixes typed characters with drawn ones is tested for its edge with the typed
+    glyphs' boxes too (`_Inline.typed`), and a typed bracket with no partner (the `(` of `R_2(`) moves
+    like a drawn one. With the decode change below, 28 more marks moved on the cut PDFs (16 typed
+    trailing brackets, 12 drawn) and 7 on `layout-dev-1` (3 and 4). Left as they were: a drawn mark with a typed glyph beyond it (an item
+    label `(a)` after a sentence mark, an interior comma), a typed comma, full stop or hyphen, and a
+    pair of brackets round the whole formula.
+  - A hyphen moved to the right of the marker, and a hyphen after a typed formula at a line end, join
+    their word with no blank (`x-intercept`, `n-sheeted`) unless a conjunction follows (`x- and
+    y-intercepts`; `hyphens.compound_after_formula`). On `layout-dev-1` 11 blanks went from moved
+    drawn hyphens and 5 from typed formulas at a line end; on the cut PDFs none occurs.
+  - The decode of a mark beside a stretched bracket or a large operator is placed by the baseline of
+    the nearest anchor of its own size that is not one of those (MathJax sets them on the axis). A
+    full stop after `P(x>32)` was read as a middle dot. Complete decodes: cut 2062 → 2088 of 2152,
+    `layout-dev-1` 704 → 710 of 727; no middle dot is decoded where the baseline says a full stop (3
+    on the cut PDFs, 0 now).
+
+### The outline glyph table and its licence; the security page's date
+
+- The package ships a table of the glyph outlines of the 55 MathJax-packaged STIX faces,
+  grouped into classes of outlines that match, with a canonical character for each class (the
+  layout reads a formula drawn as outlines with it). It is under the SIL OFL 1.1 with its
+  notices (`THIRD_PARTY_NOTICES.md`, `pipeline/data/outline-glyphs/`), so the package's licence
+  is now `MIT AND OFL-1.1`. fontTools is a development dependency used only by
+  `scripts/build_outline_table.py`.
+- `/security` is dated 2026-12-08, the day `docs/security.md` last changed
+  (`web/page_dates.json`).
+
+### A glyph's box stays at its glyph
+
+- A font whose box numbers are wrong no longer swells the line, the paragraph or the table
+  round its glyph. Chromium prints the overbar of a mean (a macron in MathML) as a one-glyph
+  Type 3 font with a flipped matrix and a `/FontBBox` that lists its top below its bottom, and
+  MuPDF reported that glyph 20 em above the line it stands in (219 pt on an OpenStax physics
+  page). Every box built from it grew with it: on that page two lines of a paragraph were
+  swallowed by the table below them at 0.5.27 and their words were said by nothing, and at
+  0.5.28 the table's cell `x = v̄t` lost its words to an equation. A glyph box more than three
+  times the glyph's size from the glyph's origin is now put back across its line (along the
+  line it keeps MuPDF's extent), and the span's, line's and block's boxes are made again from
+  the boxes under them. `pipeline/glyph_boxes.py` is the one reader of the page's characters,
+  spans, lines and text trace for layout, the page type, the source facts and the web probe.
+  Over 1,023,122 glyphs of the tables set's 45 documents, 78 glyphs were that far from their
+  origin and none are now; the same count on the headings gold's 3 documents, the dev-v2 dev
+  set's 12 and the census's 69 files (1,942,559 glyphs: 6 such glyphs, none now) finds no other.
+  On the census's 674 pages that layout read the elements, grids and boxes of every page are
+  unchanged, and every printed character is still held by exactly one element or on the page's
+  record. The macron is also read: the table's cell says `𝛚¯𝑡`, where 0.5.27 lost the overbar.
+  The tables-local report is made again (TEDS 0.9153 to 0.9161, 0.9155 at 0.5.27).
+- The word boxes of the web probe are kept to the glyph too. The compare crop of an equation and
+  the band of a heading are cut at whole words (a word the edge cuts is painted over, a word
+  across the left edge widens the crop), and PyMuPDF's word box is the union of its glyphs'
+  boxes taken before they can be put back, so an overbar swelled the cover over the lines
+  between. `glyph_boxes.words` builds the words from the fitted glyphs, split as PyMuPDF splits
+  them. Over the tables set (179,662 words) the boxes are PyMuPDF's except for the 72 words
+  that hold a displaced glyph, and over the census's tagged files (165,165 words) except for 23
+  whose PyMuPDF box takes in a combining mark or the previous line's last space.
+
+### No telemetry from the layout and table models
+
+- ONNX Runtime 1.31, which runs PyMuPDF's layout and table models, sends usage telemetry to
+  Microsoft by default: every process that created a session (each conversion child) opened a
+  TLS connection to a Microsoft address about 15 s later (what it sends was not inspected); no
+  process may talk to a service the deployment does not name. `ORT_DISABLE_TELEMETRY=1` is now
+  set when the package is imported and in every PDF child's environment
+  (`core/childenv.py`); with it the same session opens no connection. SECURITY.md says so.
+
+### A formula the PDF draws as outlines is checked against the characters it draws
+
+- A formula with a complete outline decode (`Element.outline`) now has a text layer: the
+  characters the PDF draws. `line_glyphs` builds the span from the typed characters and the
+  decoded marks in content-stream order (a thin rule is no character), and `GlyphContext.drawn`
+  says for each which is which (`-` typed, otherwise the table's class). `reading_layer` is the
+  one source of the PDF's characters for the step, the second-reading, reconcile and flag-policy
+  paths, `web.edit_check`, `web.compare` and `web.notation`; headings, carry, page edits, notices
+  and records keep `Element.text`. The text-layer, sign, number and case checks treat a decoded
+  character as equal to any member of its class, except the Latin and Greek or Cyrillic
+  look-alikes (rule 2 classes), where only the Latin member is equal; typed characters are never
+  folded. A `⎯` that is not an arrow's shaft compares as `−` (`x → ⎯∞` is an arrow and a minus), and `⎯→` reads as one arrow; a hyphen drawn at an edge of an inline formula (the `x-` of "x-axis") is prose, and layout moves it to the paragraph's text (see the entry on edge marks above). Messages say "the characters
+  drawn in the PDF" for such a formula, and a matching edit says "Your LaTeX can be saved: it
+  matches the characters the PDF draws." [docs/layout.md](docs/layout.md), [docs/steps.md](docs/steps.md).
+- A decode is not complete when a mark inside the formula's box belongs to no picture equation
+  (cause `stray`): the crop shows it, the decode never saw it. On the seven excerpts two
+  elements were called complete with marks missing (two digits of a display, a small mark of an
+  inline formula); they are now incomplete and keep their decision.
+- Replay of the 0a-2 recording of the seven excerpts (answers only, figures off, $0): equation
+  decisions 1121 to 477, on outlined elements 727 to 84 (`no_text_layer` 746 to 45, 23 of them
+  outlined; sign mismatches 5); first equation requests with no recorded answer 0; 28 second
+  readings have none (listed, none made), and where one is missing the first reading's failed
+  checks stand. Of 100 readings marked by eye (seed 1303), the one wrong reading is caught; 10
+  of the 99 right readings need review (95% interval 6% to 18%: 5 incomplete decodes, a typed label the box took in, a bold italic
+  letter the reading sets bold, 3 with no recorded second reading). Typed-only elements' glyphs
+  and keys are unchanged on all of `layout-dev-1` (11,427 elements). Mutations of accepted
+  readings (7,178): changed digit or letter 100%, Latin to Greek or look-alike letter 100% (no
+  look-alike swap passes), flipped sign 98.8%, dropped sign 99.2%, dropped superscript 93.8%.
+
+### The fixes of review 127
+
+- The structure move writes a file that MuPDF repairs while writing through the same
+  blank-and-write-again step on every path. A file with a stale table entry and an object MuPDF
+  cannot parse kept none of its pages (it was refused as unreadable); it keeps them now. A file it
+  still cannot write is called damaged by what MuPDF says after the write was tried
+  (`doc.is_repaired`), not by what it said on opening. Blanking reads only the table entries in
+  use: a file whose table claims 8,000,000 entries took 22.8 s to blank and takes 13.9 s.
+  [docs/security.md](docs/security.md).
+- A glyph is fitted before it is dropped. MuPDF drops a glyph whose raw font box misses the page
+  before the box fit sees it, so the overbar of a mean (a Type 3 glyph with an upside-down box)
+  at the top or bottom of a page lost its character: the text read said "mean speed" with no bar.
+  The text read now takes a second read with a `clip=` wider than any page, fits it, and gives
+  back only the glyphs the fit moved onto the page; a page with no such glyph is read as before
+  (122 fixture files, no difference). The region text of a witness or an image crop reads through
+  `glyph_boxes`, as the layout does. An ordinary page costs about twice as much to read (3 ms to
+  6 ms a page; the second read is made, and fitted, on every page); a page with an overbar costs
+  about four times the single read (600,000 glyphs: 1.15 s to 4.7 s), and a page that draws a
+  million glyphs off the page through one form (2.7 KB) 115 ms to 2.1 s, because MuPDF no longer
+  drops them before Python sees them; the timers still bound it (see review 128 below).
+- The eval guard's `Eval-Unchanged` trailer waives only the change it sits on: the waiver holds
+  when every commit that changes a file that makes a report necessary carries it, and the PR
+  label still waives the whole PR. A trailer on one commit used to waive every other change in
+  the PR ([docs/eval.md](docs/eval.md), "Eval guard").
+- `end_to_end_exact_printed` divides by the gold that has LaTeX (`gold_equations_with_latex`),
+  not by all gold. The committed image-pages report is re-scored without a model call: 0.5217
+  (132 of 253) to 0.8980 (132 of 147).
+- `PAGE_WITNESS_TIMEOUT_S` and `IMAGE_PAGES_TIMEOUT_S` are described as the least a send may take.
+
+### The fixes of review 128
+
+- The eval guard counts a report as updated only when it was made with the change that needs
+  it. It used to count any commit of the pull request that touched the report, so a record made
+  before a rule moved passed (`burden-corpus.json` at `7e62942a` against `_margin_number`, which
+  changed after it). Each reason for a report is tied to the file it comes from (the prompt,
+  `config.py`, the module whose rule or inline prompt moved). [docs/eval.md](docs/eval.md),
+  "Eval guard".
+- A merge commit's own changes are seen by the guard (`--diff-merges=remerge`): a prompt
+  rewritten while resolving a merge was waived by the trailer of an earlier commit. A clean merge
+  lists nothing, also when main and the pull request edited the same file in different places.
+- Review 129: the guard judges a report by content, not by the order of the commits. R is the commit
+  the report names (review 130, below), or the last commit that changes it; it counts when no reason for it is left between R and the head
+  (rule, prompt, model setting the same). A clean merge of main, or a comment-only commit after
+  the record, no longer blocks a correct pull request, and a record made on a sibling branch that
+  never had the rule no longer passes. Merges are read with `remerge` (git 2.36 or newer), not
+  `dense-combined`, which listed a file merged cleanly from both sides as a change of the merge.
+- Review 130: R is the commit the report says made it (`provenance.commit`, clean, an ancestor of the
+  head), so a record made at the old rule and brought in by cherry-pick, copy or revert no longer
+  passes; an unstamped, dirty or unreachable stamp falls back to the last commit that changed the
+  report (the log says which), and a deleted report keeps all its reasons.
+- Review 131: R is the commit the report names whenever git has it, an ancestor of the head or not
+  (the reasons are read tree to tree from R, not from the merge-base), so a record made on another
+  branch or on a main commit not merged, and brought in by cherry-pick, copy or revert, no longer
+  passes. Reports are stamped with the state of the source taken before the run
+  (`pipeline_eval`, `tables`, the `eval` replays, `eval order --set`, page audit, probes and the
+  olmOCR bench), and checked again when they are written: a tree that differs then (another
+  commit, or changes it did not have at the start) is stamped as having changes; a branch switched
+  and switched back, or an edit undone, during the run is not seen. `eval ... --records` keeps it, so `--from` stamps a report with the
+  state the records were measured on, or as made on a tree with changes when they carry none; an
+  olmOCR run that reuses pages of an earlier run is stamped as having changes unless the run
+  folder records the same clean state.
+- Reviews 132 and 133: a report whose clean stamp names a commit the clone does not have is
+  counted from the commit that brought it in, and the log says why ("amended, squashed, rebased,
+  or made on a branch that was never pushed"). `fetch-depth: 0` fetches the branches on GitHub,
+  the tags and the pull request ref, so such a commit is often an honest one rewritten before the
+  push; blocking it would make a report be made again for nothing. A record made at the old rule
+  on an unpushed branch and brought in by cherry-pick or copy also passes this way; the guard
+  cannot tell the two apart. An olmOCR run started in an empty run folder records its starting
+  state there, so resuming it at the same clean commit keeps a clean stamp.
+- A changed inline prompt makes triggers of the module that holds it and the modules whose text
+  it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
+  unrelated commit without a trailer no longer blocks the waiver.
+- The second glyph read keeps the caller's flags (`TEXT_MEDIABOX_CLIP`), so a flipped glyph
+  inside a clip path that hides it stays out, as in the first read: the wide `clip=` alone lifts
+  the page-edge cull. Over the review's 3,588 cases (rotations, a CropBox, a MediaBox not at
+  0,0, clip paths, `clip=` areas, three flag sets) the differences from a control glyph with a
+  right box go from 332 to 62; the 288 clip-path ones are gone. The 54 left sit at the top edge
+  of the page or the CropBox, where the macron's ink (6.5 pt above its origin) lies outside it
+  and the control's box does not, so dropping it is right; 8 more are `clip=` areas whose edge
+  cuts the macron's box but not its outline (below).
+  A glyph given back must overlap the caller's `clip=` area as MuPDF's own read has it (touching
+  does not count); with `TEXT_MEDIABOX_CLIP` MuPDF judges the glyph's outline, which no box
+  tells, so the fitted box stands in for it.
+- `core/structure_move.py` no longer says "no page changes": a file whose write makes MuPDF
+  repair it can lose the content stream of a page (the moved file carries `RSRepaired`, so the
+  repair notice fires). The cost of the second read is given for a page with an overbar and a
+  hostile page above.
+
+
 ## Pipeline 0.5.27, render 11 (2026-12-03)
 
 - `PIPELINE_VERSION` is 0.5.27 and `RENDER_VERSION` stays 11; the production profile is

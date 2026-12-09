@@ -114,6 +114,21 @@ def _ordered_marker(text: str) -> tuple[str, str] | None:
     return "{}" + match["sep"], match["plain"]
 
 
+_TECHNOLOGY_TAG = re.compile(r"\[[A-Z]{1,3}\]$")  # "1.[T]": OpenStax's mark of an exercise set
+
+
+def is_item_tag(text: str) -> bool:
+    """Is `text`, a word of a line, the tag of a list item or an exercise: a bullet glyph, or an
+    ordered marker ("1.", "2)", "(3)", "b.", "(c)", "iv)", "(ii)"), with the technology mark
+    after it ("1.[T]") left off? It is the one recogniser of an item tag: `_marker_candidate`
+    reads the same forms, and the code that decides what is a formula (`formula_lines`, the
+    typed characters a picture of a formula takes in) asks it, so a tag is the text's wherever
+    it stands. It does not say whether the tag opens an item: that takes the row and its
+    siblings (`_list_markers`)."""
+    text = _TECHNOLOGY_TAG.sub("", text)
+    return text in _BULLET_GLYPHS or _ordered_marker(text) is not None
+
+
 def _bullet_apart(row: _Row, tokens: list[tuple[int, int]]) -> tuple[list[tuple[int, int]], bool]:
     """`tokens` with a bullet glyph at the start of the row cut from the text it touches, and
     whether it was set so close that only a sibling can tell it from a word that starts with

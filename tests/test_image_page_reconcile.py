@@ -104,7 +104,7 @@ def convert(readers=None, **config: Any):
     return run.convert_pdf(scan_pdf(), settings=s, client=fake, readers=readers), budget
 
 
-def test_a_run_with_a_fake_reader_adds_notes_and_choices_and_asks_about_every_equation():
+def test_a_run_with_a_fake_reader_adds_notes_and_choices_and_asks_where_readers_differ():
     reader = FakeReader(r"u = \frac{d}{t}", r"v = \frac{d}{t}")
     result, _ = convert(
         {"local": reader}, math_reader_local_enabled=True, image_pages_second_reader="local"
@@ -117,7 +117,8 @@ def test_a_run_with_a_fake_reader_adds_notes_and_choices_and_asks_about_every_eq
     with_choices = [e for e in equations if e.alternatives is not None]
     assert len(with_choices) == 1
     assert with_choices[0].alternatives.symbols[0].options == ["u"]  # type: ignore[union-attr]
-    for e in equations:  # handwritten maths is always asked, agreed or not
+    # the first differs from its second reader, the other from the crop reader: both are asked
+    for e in equations:
         fix = result.fix_for(e.id)
         assert fix is not None and fix.review == "required" and fix.pending
     summary = result.image_pages.second_reader  # type: ignore[union-attr]
@@ -161,7 +162,8 @@ def test_the_readers_own_sub_cap_stop_is_a_notice_and_never_stops_the_job():
         assert fix is not None
         assert fix.status is not Status.FAILED and run._budget_scope(fix) is None
         assert note(fix) is None
-        assert fix.review == "required" and fix.pending
+        # it stands, as the readers left it: not a stop, not a failed fix
+        assert fix.equation is not None
     # one notice for the document says how many equations have only the first reading
     [notice] = [n for n in result.notices if n.code == rec.BUDGET]
     assert (notice.count, notice.page, notice.element_id) == (2, None, None)

@@ -1,0 +1,1679 @@
+Class audit of the outline glyph table: 55 faces, 7758 glyphs with an outline, 7051 classes, 465 with more than one member.
+A class is outlines within TOL=0.002 (symmetric mean nearest-point distance, in glyph heights) at the same height and bottom (+-1 font unit).
+Canonical character, by rule, in this order: 1 a mathematical alphanumeric folds to its base; 2 a Latin letter wins over Greek and Cyrillic look-alikes; 3 the lowest code point.
+In the rule column '-' is a class with one base character. Style 'unknown': the members' faces or code points disagree.
+
+class 11: canonical 'Ï' (U+00CF), rule 2, style bold, 3 members, height 915, bottom 0
+    Latin-Bold U+00CF LATIN CAPITAL LETTER I WITH DIAERESIS
+    Alphabets-Bold U+03AA GREEK CAPITAL LETTER IOTA WITH DIALYTIKA
+    Alphabets-Bold U+0407 CYRILLIC CAPITAL LETTER YI
+class 23: canonical 'Ë' (U+00CB), rule 2, style bold, 2 members, height 916, bottom 0
+    Latin-Bold U+00CB LATIN CAPITAL LETTER E WITH DIAERESIS
+    Alphabets-Bold U+0401 CYRILLIC CAPITAL LETTER IO
+class 27: canonical 'S' (U+0053), rule 2, style bold, 3 members, height 711, bottom 19
+    Main-Bold U+0053 LATIN CAPITAL LETTER S
+    Alphabets-Bold U+0405 CYRILLIC CAPITAL LETTER DZE
+    Normal-Bold U+1D412 MATHEMATICAL BOLD CAPITAL S
+class 28: canonical 'I' (U+0049), rule 2, style bold, 5 members, height 676, bottom 0
+    Main-Bold U+0049 LATIN CAPITAL LETTER I
+    Main-Bold U+0399 GREEK CAPITAL LETTER IOTA
+    Alphabets-Bold U+0406 CYRILLIC CAPITAL LETTER BYELORUSSIAN-UKRAINIAN I
+    Normal-Bold U+1D408 MATHEMATICAL BOLD CAPITAL I
+    Normal-Bold U+1D6B0 MATHEMATICAL BOLD CAPITAL IOTA
+class 29: canonical 'J' (U+004A), rule 2, style bold, 3 members, height 772, bottom 96
+    Main-Bold U+004A LATIN CAPITAL LETTER J
+    Alphabets-Bold U+0408 CYRILLIC CAPITAL LETTER JE
+    Normal-Bold U+1D409 MATHEMATICAL BOLD CAPITAL J
+class 36: canonical 'A' (U+0041), rule 2, style bold, 5 members, height 690, bottom 0
+    Main-Bold U+0041 LATIN CAPITAL LETTER A
+    Main-Bold U+0391 GREEK CAPITAL LETTER ALPHA
+    Alphabets-Bold U+0410 CYRILLIC CAPITAL LETTER A
+    Normal-Bold U+1D400 MATHEMATICAL BOLD CAPITAL A
+    Normal-Bold U+1D6A8 MATHEMATICAL BOLD CAPITAL ALPHA
+class 41: canonical 'E' (U+0045), rule 2, style bold, 5 members, height 676, bottom 0
+    Main-Bold U+0045 LATIN CAPITAL LETTER E
+    Main-Bold U+0395 GREEK CAPITAL LETTER EPSILON
+    Alphabets-Bold U+0415 CYRILLIC CAPITAL LETTER IE
+    Normal-Bold U+1D404 MATHEMATICAL BOLD CAPITAL E
+    Normal-Bold U+1D6AC MATHEMATICAL BOLD CAPITAL EPSILON
+class 48: canonical 'M' (U+004D), rule 2, style bold, 5 members, height 676, bottom 0
+    Main-Bold U+004D LATIN CAPITAL LETTER M
+    Main-Bold U+039C GREEK CAPITAL LETTER MU
+    Alphabets-Bold U+041C CYRILLIC CAPITAL LETTER EM
+    Normal-Bold U+1D40C MATHEMATICAL BOLD CAPITAL M
+    Normal-Bold U+1D6B3 MATHEMATICAL BOLD CAPITAL MU
+class 49: canonical 'H' (U+0048), rule 2, style bold, 5 members, height 676, bottom 0
+    Main-Bold U+0048 LATIN CAPITAL LETTER H
+    Main-Bold U+0397 GREEK CAPITAL LETTER ETA
+    Alphabets-Bold U+041D CYRILLIC CAPITAL LETTER EN
+    Normal-Bold U+1D407 MATHEMATICAL BOLD CAPITAL H
+    Normal-Bold U+1D6AE MATHEMATICAL BOLD CAPITAL ETA
+class 50: canonical 'O' (U+004F), rule 2, style bold, 5 members, height 710, bottom 19
+    Main-Bold U+004F LATIN CAPITAL LETTER O
+    Main-Bold U+039F GREEK CAPITAL LETTER OMICRON
+    Alphabets-Bold U+041E CYRILLIC CAPITAL LETTER O
+    Normal-Bold U+1D40E MATHEMATICAL BOLD CAPITAL O
+    Normal-Bold U+1D6B6 MATHEMATICAL BOLD CAPITAL OMICRON
+class 52: canonical 'P' (U+0050), rule 2, style bold, 5 members, height 676, bottom 0
+    Main-Bold U+0050 LATIN CAPITAL LETTER P
+    Main-Bold U+03A1 GREEK CAPITAL LETTER RHO
+    Alphabets-Bold U+0420 CYRILLIC CAPITAL LETTER ER
+    Normal-Bold U+1D40F MATHEMATICAL BOLD CAPITAL P
+    Normal-Bold U+1D6B8 MATHEMATICAL BOLD CAPITAL RHO
+class 53: canonical 'C' (U+0043), rule 2, style bold, 3 members, height 710, bottom 19
+    Main-Bold U+0043 LATIN CAPITAL LETTER C
+    Alphabets-Bold U+0421 CYRILLIC CAPITAL LETTER ES
+    Normal-Bold U+1D402 MATHEMATICAL BOLD CAPITAL C
+class 57: canonical 'X' (U+0058), rule 2, style bold, 5 members, height 676, bottom 0
+    Main-Bold U+0058 LATIN CAPITAL LETTER X
+    Main-Bold U+03A7 GREEK CAPITAL LETTER CHI
+    Alphabets-Bold U+0425 CYRILLIC CAPITAL LETTER HA
+    Normal-Bold U+1D417 MATHEMATICAL BOLD CAPITAL X
+    Normal-Bold U+1D6BE MATHEMATICAL BOLD CAPITAL CHI
+class 68: canonical 'a' (U+0061), rule 2, style bold, 3 members, height 487, bottom 14
+    Main-Bold U+0061 LATIN SMALL LETTER A
+    Alphabets-Bold U+0430 CYRILLIC SMALL LETTER A
+    Normal-Bold U+1D41A MATHEMATICAL BOLD SMALL A
+class 73: canonical 'e' (U+0065), rule 2, style bold, 3 members, height 487, bottom 14
+    Main-Bold U+0065 LATIN SMALL LETTER E
+    Alphabets-Bold U+0435 CYRILLIC SMALL LETTER IE
+    Normal-Bold U+1D41E MATHEMATICAL BOLD SMALL E
+class 82: canonical 'o' (U+006F), rule 2, style bold, 5 members, height 487, bottom 14
+    Main-Bold U+006F LATIN SMALL LETTER O
+    Main-Bold U+03BF GREEK SMALL LETTER OMICRON
+    Alphabets-Bold U+043E CYRILLIC SMALL LETTER O
+    Normal-Bold U+1D428 MATHEMATICAL BOLD SMALL O
+    Normal-Bold U+1D6D0 MATHEMATICAL BOLD SMALL OMICRON
+class 84: canonical 'p' (U+0070), rule 2, style bold, 3 members, height 678, bottom 205
+    Main-Bold U+0070 LATIN SMALL LETTER P
+    Alphabets-Bold U+0440 CYRILLIC SMALL LETTER ER
+    Normal-Bold U+1D429 MATHEMATICAL BOLD SMALL P
+class 85: canonical 'c' (U+0063), rule 2, style bold, 3 members, height 487, bottom 14
+    Main-Bold U+0063 LATIN SMALL LETTER C
+    Alphabets-Bold U+0441 CYRILLIC SMALL LETTER ES
+    Normal-Bold U+1D41C MATHEMATICAL BOLD SMALL C
+class 100: canonical 'ë' (U+00EB), rule 2, style bold, 2 members, height 680, bottom 14
+    Latin-Bold U+00EB LATIN SMALL LETTER E WITH DIAERESIS
+    Alphabets-Bold U+0451 CYRILLIC SMALL LETTER IO
+class 104: canonical 's' (U+0073), rule 2, style bold, 3 members, height 487, bottom 14
+    Main-Bold U+0073 LATIN SMALL LETTER S
+    Alphabets-Bold U+0455 CYRILLIC SMALL LETTER DZE
+    Normal-Bold U+1D42C MATHEMATICAL BOLD SMALL S
+class 105: canonical 'i' (U+0069), rule 2, style bold, 3 members, height 691, bottom 0
+    Main-Bold U+0069 LATIN SMALL LETTER I
+    Alphabets-Bold U+0456 CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I
+    Normal-Bold U+1D422 MATHEMATICAL BOLD SMALL I
+class 107: canonical 'j' (U+006A), rule 2, style bold, 3 members, height 894, bottom 203
+    Main-Bold U+006A LATIN SMALL LETTER J
+    Alphabets-Bold U+0458 CYRILLIC SMALL LETTER JE
+    Normal-Bold U+1D423 MATHEMATICAL BOLD SMALL J
+class 131: canonical 'Ω' (U+03A9), rule 3, style bold, 2 members, height 692, bottom 0
+    Alphabets-Bold U+2126 OHM SIGN
+    Normal-Bold U+1D6C0 MATHEMATICAL BOLD CAPITAL OMEGA
+class 135: canonical '\ue0b3' (U+E0B3), rule 3, style bold, 2 members, height 894, bottom 203
+    Alphabets-Bold U+E0B3 ?
+    Alphabets-Bold U+E400 ?
+class 146: canonical '\ue305' (U+E305), rule 3, style bold, 2 members, height 1010, bottom 235
+    Alphabets-Bold U+E305 ?
+    Alphabets-Bold U+E37C ?
+class 170: canonical '\ueffd' (U+EFFD), rule -, style unknown, 14 members, height 100, bottom 0
+    Alphabets-Bold U+EFFD ?
+    Arrows-Bold U+EFFD ?
+    DoubleStruck-Bold U+EFFD ?
+    Fraktur-Bold U+EFFD ?
+    Latin-Bold U+EFFD ?
+    Main-Bold U+EFFD ?
+    Marks-Bold U+EFFD ?
+    Misc-Bold U+EFFD ?
+    Normal-Bold U+EFFD ?
+    Operators-Bold U+EFFD ?
+    SansSerif-Bold U+EFFD ?
+    Shapes-Bold U+EFFD ?
+    Symbols-Bold U+EFFD ?
+    Variants-Bold U+EFFD ?
+class 171: canonical '\ueffd' (U+EFFD), rule 3, style unknown, 75 members, height 100, bottom 0
+    Alphabets-Regular U+EFFD ?
+    Arrows-Regular U+EFFD ?
+    DoubleStruck-Regular U+EFFD ?
+    Fraktur-Regular U+EFFD ?
+    Latin-Regular U+EFFD ?
+    Main-Regular U+EFFD ?
+    Marks-Regular U+EFFD ?
+    Misc-Regular U+EFFD ?
+    Monospace-Regular U+EFFD ?
+    Operators-Regular U+EFFD ?
+    SansSerif-Regular U+EFFD ?
+    Script-Regular U+EFFD ?
+    Shapes-Regular U+EFFD ?
+    Size1-Regular U+EFFD ?
+    Size2-Regular U+EFFD ?
+    Size3-Regular U+EFFD ?
+    Size4-Regular U+EFFD ?
+    Size5-Regular U+EFFD ?
+    Symbols-Regular U+EFFD ?
+    Variants-Regular U+EFFD ?
+    Alphabets-Bold U+EFFE ?
+    Alphabets-BoldItalic U+EFFE ?
+    Alphabets-Italic U+EFFE ?
+    Alphabets-Regular U+EFFE ?
+    Arrows-Bold U+EFFE ?
+    Arrows-Regular U+EFFE ?
+    DoubleStruck-Bold U+EFFE ?
+    DoubleStruck-BoldItalic U+EFFE ?
+    DoubleStruck-Italic U+EFFE ?
+    DoubleStruck-Regular U+EFFE ?
+    Fraktur-Bold U+EFFE ?
+    Fraktur-Regular U+EFFE ?
+    Latin-Bold U+EFFE ?
+    Latin-BoldItalic U+EFFE ?
+    Latin-Italic U+EFFE ?
+    Latin-Regular U+EFFE ?
+    Main-Bold U+EFFE ?
+    Main-BoldItalic U+EFFE ?
+    Main-Italic U+EFFE ?
+    Main-Regular U+EFFE ?
+    Marks-Bold U+EFFE ?
+    Marks-BoldItalic U+EFFE ?
+    Marks-Italic U+EFFE ?
+    Marks-Regular U+EFFE ?
+    Misc-Bold U+EFFE ?
+    Misc-BoldItalic U+EFFE ?
+    Misc-Italic U+EFFE ?
+    Misc-Regular U+EFFE ?
+    Monospace-Regular U+EFFE ?
+    Normal-Bold U+EFFE ?
+    Normal-BoldItalic U+EFFE ?
+    Normal-Italic U+EFFE ?
+    Operators-Bold U+EFFE ?
+    Operators-Regular U+EFFE ?
+    SansSerif-Bold U+EFFE ?
+    SansSerif-BoldItalic U+EFFE ?
+    SansSerif-Italic U+EFFE ?
+    SansSerif-Regular U+EFFE ?
+    Script-BoldItalic U+EFFE ?
+    Script-Italic U+EFFE ?
+    Script-Regular U+EFFE ?
+    Shapes-Bold U+EFFE ?
+    Shapes-BoldItalic U+EFFE ?
+    Shapes-Regular U+EFFE ?
+    Size1-Regular U+EFFE ?
+    Size2-Regular U+EFFE ?
+    Size3-Regular U+EFFE ?
+    Size4-Regular U+EFFE ?
+    Size5-Regular U+EFFE ?
+    Symbols-Bold U+EFFE ?
+    Symbols-Regular U+EFFE ?
+    Variants-Bold U+EFFE ?
+    Variants-BoldItalic U+EFFE ?
+    Variants-Italic U+EFFE ?
+    Variants-Regular U+EFFE ?
+class 172: canonical '\uefff' (U+EFFF), rule -, style unknown, 55 members, height 100, bottom 0
+    Alphabets-Bold U+EFFF ?
+    Alphabets-BoldItalic U+EFFF ?
+    Alphabets-Italic U+EFFF ?
+    Alphabets-Regular U+EFFF ?
+    Arrows-Bold U+EFFF ?
+    Arrows-Regular U+EFFF ?
+    DoubleStruck-Bold U+EFFF ?
+    DoubleStruck-BoldItalic U+EFFF ?
+    DoubleStruck-Italic U+EFFF ?
+    DoubleStruck-Regular U+EFFF ?
+    Fraktur-Bold U+EFFF ?
+    Fraktur-Regular U+EFFF ?
+    Latin-Bold U+EFFF ?
+    Latin-BoldItalic U+EFFF ?
+    Latin-Italic U+EFFF ?
+    Latin-Regular U+EFFF ?
+    Main-Bold U+EFFF ?
+    Main-BoldItalic U+EFFF ?
+    Main-Italic U+EFFF ?
+    Main-Regular U+EFFF ?
+    Marks-Bold U+EFFF ?
+    Marks-BoldItalic U+EFFF ?
+    Marks-Italic U+EFFF ?
+    Marks-Regular U+EFFF ?
+    Misc-Bold U+EFFF ?
+    Misc-BoldItalic U+EFFF ?
+    Misc-Italic U+EFFF ?
+    Misc-Regular U+EFFF ?
+    Monospace-Regular U+EFFF ?
+    Normal-Bold U+EFFF ?
+    Normal-BoldItalic U+EFFF ?
+    Normal-Italic U+EFFF ?
+    Operators-Bold U+EFFF ?
+    Operators-Regular U+EFFF ?
+    SansSerif-Bold U+EFFF ?
+    SansSerif-BoldItalic U+EFFF ?
+    SansSerif-Italic U+EFFF ?
+    SansSerif-Regular U+EFFF ?
+    Script-BoldItalic U+EFFF ?
+    Script-Italic U+EFFF ?
+    Script-Regular U+EFFF ?
+    Shapes-Bold U+EFFF ?
+    Shapes-BoldItalic U+EFFF ?
+    Shapes-Regular U+EFFF ?
+    Size1-Regular U+EFFF ?
+    Size2-Regular U+EFFF ?
+    Size3-Regular U+EFFF ?
+    Size4-Regular U+EFFF ?
+    Size5-Regular U+EFFF ?
+    Symbols-Bold U+EFFF ?
+    Symbols-Regular U+EFFF ?
+    Variants-Bold U+EFFF ?
+    Variants-BoldItalic U+EFFF ?
+    Variants-Italic U+EFFF ?
+    Variants-Regular U+EFFF ?
+class 196: canonical 'Ë' (U+00CB), rule 2, style bold-italic, 2 members, height 905, bottom 0
+    Latin-BoldItalic U+00CB LATIN CAPITAL LETTER E WITH DIAERESIS
+    Alphabets-BoldItalic U+0401 CYRILLIC CAPITAL LETTER IO
+class 200: canonical 'S' (U+0053), rule 2, style bold-italic, 2 members, height 703, bottom 18
+    Main-BoldItalic U+0053 LATIN CAPITAL LETTER S
+    Alphabets-BoldItalic U+0405 CYRILLIC CAPITAL LETTER DZE
+class 201: canonical 'I' (U+0049), rule 2, style bold-italic, 3 members, height 669, bottom 0
+    Main-BoldItalic U+0049 LATIN CAPITAL LETTER I
+    Main-BoldItalic U+0399 GREEK CAPITAL LETTER IOTA
+    Alphabets-BoldItalic U+0406 CYRILLIC CAPITAL LETTER BYELORUSSIAN-UKRAINIAN I
+class 202: canonical 'Ï' (U+00CF), rule 2, style bold-italic, 2 members, height 905, bottom 0
+    Latin-BoldItalic U+00CF LATIN CAPITAL LETTER I WITH DIAERESIS
+    Alphabets-BoldItalic U+0407 CYRILLIC CAPITAL LETTER YI
+class 203: canonical 'J' (U+004A), rule 2, style bold-italic, 2 members, height 768, bottom 99
+    Main-BoldItalic U+004A LATIN CAPITAL LETTER J
+    Alphabets-BoldItalic U+0408 CYRILLIC CAPITAL LETTER JE
+class 210: canonical 'A' (U+0041), rule 2, style bold-italic, 3 members, height 683, bottom 0
+    Main-BoldItalic U+0041 LATIN CAPITAL LETTER A
+    Main-BoldItalic U+0391 GREEK CAPITAL LETTER ALPHA
+    Alphabets-BoldItalic U+0410 CYRILLIC CAPITAL LETTER A
+class 215: canonical 'E' (U+0045), rule 2, style bold-italic, 3 members, height 669, bottom 0
+    Main-BoldItalic U+0045 LATIN CAPITAL LETTER E
+    Main-BoldItalic U+0395 GREEK CAPITAL LETTER EPSILON
+    Alphabets-BoldItalic U+0415 CYRILLIC CAPITAL LETTER IE
+class 222: canonical 'M' (U+004D), rule 2, style bold-italic, 3 members, height 681, bottom 12
+    Main-BoldItalic U+004D LATIN CAPITAL LETTER M
+    Main-BoldItalic U+039C GREEK CAPITAL LETTER MU
+    Alphabets-BoldItalic U+041C CYRILLIC CAPITAL LETTER EM
+class 223: canonical 'H' (U+0048), rule 2, style bold-italic, 3 members, height 669, bottom 0
+    Main-BoldItalic U+0048 LATIN CAPITAL LETTER H
+    Main-BoldItalic U+0397 GREEK CAPITAL LETTER ETA
+    Alphabets-BoldItalic U+041D CYRILLIC CAPITAL LETTER EN
+class 224: canonical 'O' (U+004F), rule 2, style bold-italic, 3 members, height 703, bottom 18
+    Main-BoldItalic U+004F LATIN CAPITAL LETTER O
+    Main-BoldItalic U+039F GREEK CAPITAL LETTER OMICRON
+    Alphabets-BoldItalic U+041E CYRILLIC CAPITAL LETTER O
+class 226: canonical 'P' (U+0050), rule 2, style bold-italic, 3 members, height 669, bottom 0
+    Main-BoldItalic U+0050 LATIN CAPITAL LETTER P
+    Main-BoldItalic U+03A1 GREEK CAPITAL LETTER RHO
+    Alphabets-BoldItalic U+0420 CYRILLIC CAPITAL LETTER ER
+class 227: canonical 'C' (U+0043), rule 2, style bold-italic, 2 members, height 703, bottom 18
+    Main-BoldItalic U+0043 LATIN CAPITAL LETTER C
+    Alphabets-BoldItalic U+0421 CYRILLIC CAPITAL LETTER ES
+class 231: canonical 'X' (U+0058), rule 2, style bold-italic, 3 members, height 669, bottom 0
+    Main-BoldItalic U+0058 LATIN CAPITAL LETTER X
+    Main-BoldItalic U+03A7 GREEK CAPITAL LETTER CHI
+    Alphabets-BoldItalic U+0425 CYRILLIC CAPITAL LETTER HA
+class 242: canonical 'a' (U+0061), rule 2, style bold-italic, 2 members, height 476, bottom 14
+    Main-BoldItalic U+0061 LATIN SMALL LETTER A
+    Alphabets-BoldItalic U+0430 CYRILLIC SMALL LETTER A
+class 247: canonical 'e' (U+0065), rule 2, style bold-italic, 2 members, height 475, bottom 13
+    Main-BoldItalic U+0065 LATIN SMALL LETTER E
+    Alphabets-BoldItalic U+0435 CYRILLIC SMALL LETTER IE
+class 250: canonical 'u' (U+0075), rule 2, style bold-italic, 2 members, height 471, bottom 9
+    Main-BoldItalic U+0075 LATIN SMALL LETTER U
+    Alphabets-BoldItalic U+0438 CYRILLIC SMALL LETTER I
+class 256: canonical 'o' (U+006F), rule 2, style bold-italic, 3 members, height 475, bottom 13
+    Main-BoldItalic U+006F LATIN SMALL LETTER O
+    Main-BoldItalic U+03BF GREEK SMALL LETTER OMICRON
+    Alphabets-BoldItalic U+043E CYRILLIC SMALL LETTER O
+class 257: canonical 'n' (U+006E), rule 2, style bold-italic, 2 members, height 471, bottom 9
+    Main-BoldItalic U+006E LATIN SMALL LETTER N
+    Alphabets-BoldItalic U+043F CYRILLIC SMALL LETTER PE
+class 258: canonical 'p' (U+0070), rule 2, style bold-italic, 2 members, height 667, bottom 205
+    Main-BoldItalic U+0070 LATIN SMALL LETTER P
+    Alphabets-BoldItalic U+0440 CYRILLIC SMALL LETTER ER
+class 260: canonical 'm' (U+006D), rule 2, style bold-italic, 2 members, height 471, bottom 9
+    Main-BoldItalic U+006D LATIN SMALL LETTER M
+    Alphabets-BoldItalic U+0442 CYRILLIC SMALL LETTER TE
+class 274: canonical 'ë' (U+00EB), rule 2, style bold-italic, 2 members, height 668, bottom 13
+    Latin-BoldItalic U+00EB LATIN SMALL LETTER E WITH DIAERESIS
+    Alphabets-BoldItalic U+0451 CYRILLIC SMALL LETTER IO
+class 278: canonical 's' (U+0073), rule 2, style bold-italic, 2 members, height 475, bottom 13
+    Main-BoldItalic U+0073 LATIN SMALL LETTER S
+    Alphabets-BoldItalic U+0455 CYRILLIC SMALL LETTER DZE
+class 279: canonical 'i' (U+0069), rule 2, style bold-italic, 2 members, height 693, bottom 9
+    Main-BoldItalic U+0069 LATIN SMALL LETTER I
+    Alphabets-BoldItalic U+0456 CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I
+class 280: canonical 'ï' (U+00EF), rule 2, style bold-italic, 2 members, height 664, bottom 9
+    Latin-BoldItalic U+00EF LATIN SMALL LETTER I WITH DIAERESIS
+    Alphabets-BoldItalic U+0457 CYRILLIC SMALL LETTER YI
+class 281: canonical 'j' (U+006A), rule 2, style bold-italic, 2 members, height 892, bottom 207
+    Main-BoldItalic U+006A LATIN SMALL LETTER J
+    Alphabets-BoldItalic U+0458 CYRILLIC SMALL LETTER JE
+class 303: canonical '\ue0b3' (U+E0B3), rule 3, style bold-italic, 2 members, height 908, bottom 205
+    Alphabets-BoldItalic U+E0B3 ?
+    Alphabets-BoldItalic U+E400 ?
+class 347: canonical 'ȷ' (U+0237), rule -, style bold-italic, 2 members, height 669, bottom 207
+    Main-BoldItalic U+0237 LATIN SMALL LETTER DOTLESS J
+    Alphabets-BoldItalic U+E3C5 ?
+class 348: canonical 'ι' (U+03B9), rule 1, style bold-italic, 2 members, height 471, bottom 9
+    Alphabets-BoldItalic U+E3C6 ?
+    Normal-BoldItalic U+1D73E MATHEMATICAL BOLD ITALIC SMALL IOTA
+class 349: canonical '\ueffd' (U+EFFD), rule -, style unknown, 11 members, height 100, bottom 0
+    Alphabets-BoldItalic U+EFFD ?
+    DoubleStruck-BoldItalic U+EFFD ?
+    Latin-BoldItalic U+EFFD ?
+    Main-BoldItalic U+EFFD ?
+    Marks-BoldItalic U+EFFD ?
+    Misc-BoldItalic U+EFFD ?
+    Normal-BoldItalic U+EFFD ?
+    SansSerif-BoldItalic U+EFFD ?
+    Script-BoldItalic U+EFFD ?
+    Shapes-BoldItalic U+EFFD ?
+    Variants-BoldItalic U+EFFD ?
+class 361: canonical 'Ï' (U+00CF), rule 2, style italic, 3 members, height 856, bottom 0
+    Latin-Italic U+00CF LATIN CAPITAL LETTER I WITH DIAERESIS
+    Alphabets-Italic U+03AA GREEK CAPITAL LETTER IOTA WITH DIALYTIKA
+    Alphabets-Italic U+0407 CYRILLIC CAPITAL LETTER YI
+class 377: canonical 'S' (U+0053), rule 2, style italic, 2 members, height 685, bottom 18
+    Main-Italic U+0053 LATIN CAPITAL LETTER S
+    Alphabets-Italic U+0405 CYRILLIC CAPITAL LETTER DZE
+class 379: canonical 'J' (U+004A), rule 2, style italic, 2 members, height 671, bottom 18
+    Main-Italic U+004A LATIN CAPITAL LETTER J
+    Alphabets-Italic U+0408 CYRILLIC CAPITAL LETTER JE
+class 386: canonical 'A' (U+0041), rule 2, style italic, 3 members, height 668, bottom 0
+    Main-Italic U+0041 LATIN CAPITAL LETTER A
+    Main-Italic U+0391 GREEK CAPITAL LETTER ALPHA
+    Alphabets-Italic U+0410 CYRILLIC CAPITAL LETTER A
+class 398: canonical 'M' (U+004D), rule 2, style italic, 3 members, height 653, bottom 0
+    Main-Italic U+004D LATIN CAPITAL LETTER M
+    Main-Italic U+039C GREEK CAPITAL LETTER MU
+    Alphabets-Italic U+041C CYRILLIC CAPITAL LETTER EM
+class 400: canonical 'O' (U+004F), rule 2, style italic, 3 members, height 685, bottom 18
+    Main-Italic U+004F LATIN CAPITAL LETTER O
+    Main-Italic U+039F GREEK CAPITAL LETTER OMICRON
+    Alphabets-Italic U+041E CYRILLIC CAPITAL LETTER O
+class 403: canonical 'C' (U+0043), rule 2, style italic, 2 members, height 684, bottom 18
+    Main-Italic U+0043 LATIN CAPITAL LETTER C
+    Alphabets-Italic U+0421 CYRILLIC CAPITAL LETTER ES
+class 407: canonical 'X' (U+0058), rule 2, style italic, 3 members, height 653, bottom 0
+    Main-Italic U+0058 LATIN CAPITAL LETTER X
+    Main-Italic U+03A7 GREEK CAPITAL LETTER CHI
+    Alphabets-Italic U+0425 CYRILLIC CAPITAL LETTER HA
+class 432: canonical 'o' (U+006F), rule 2, style italic, 3 members, height 452, bottom 11
+    Main-Italic U+006F LATIN SMALL LETTER O
+    Main-Italic U+03BF GREEK SMALL LETTER OMICRON
+    Alphabets-Italic U+043E CYRILLIC SMALL LETTER O
+class 433: canonical 'n' (U+006E), rule 2, style italic, 2 members, height 450, bottom 9
+    Main-Italic U+006E LATIN SMALL LETTER N
+    Alphabets-Italic U+043F CYRILLIC SMALL LETTER PE
+class 434: canonical 'p' (U+0070), rule 2, style italic, 2 members, height 646, bottom 205
+    Main-Italic U+0070 LATIN SMALL LETTER P
+    Alphabets-Italic U+0440 CYRILLIC SMALL LETTER ER
+class 435: canonical 'c' (U+0063), rule 2, style italic, 2 members, height 452, bottom 11
+    Main-Italic U+0063 LATIN SMALL LETTER C
+    Alphabets-Italic U+0441 CYRILLIC SMALL LETTER ES
+class 439: canonical 'x' (U+0078), rule 2, style italic, 2 members, height 452, bottom 11
+    Main-Italic U+0078 LATIN SMALL LETTER X
+    Alphabets-Italic U+0445 CYRILLIC SMALL LETTER HA
+class 454: canonical 's' (U+0073), rule 2, style italic, 2 members, height 455, bottom 13
+    Main-Italic U+0073 LATIN SMALL LETTER S
+    Alphabets-Italic U+0455 CYRILLIC SMALL LETTER DZE
+class 455: canonical 'i' (U+0069), rule 2, style italic, 2 members, height 665, bottom 11
+    Main-Italic U+0069 LATIN SMALL LETTER I
+    Alphabets-Italic U+0456 CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I
+class 456: canonical 'ï' (U+00EF), rule 2, style italic, 2 members, height 617, bottom 11
+    Latin-Italic U+00EF LATIN SMALL LETTER I WITH DIAERESIS
+    Alphabets-Italic U+0457 CYRILLIC SMALL LETTER YI
+class 457: canonical 'j' (U+006A), rule 2, style italic, 2 members, height 859, bottom 207
+    Main-Italic U+006A LATIN SMALL LETTER J
+    Alphabets-Italic U+0458 CYRILLIC SMALL LETTER JE
+class 479: canonical '\ue0b3' (U+E0B3), rule 3, style italic, 2 members, height 888, bottom 207
+    Alphabets-Italic U+E0B3 ?
+    Alphabets-Italic U+E400 ?
+class 523: canonical '\ueffd' (U+EFFD), rule -, style unknown, 10 members, height 100, bottom 0
+    Alphabets-Italic U+EFFD ?
+    DoubleStruck-Italic U+EFFD ?
+    Latin-Italic U+EFFD ?
+    Main-Italic U+EFFD ?
+    Marks-Italic U+EFFD ?
+    Misc-Italic U+EFFD ?
+    Normal-Italic U+EFFD ?
+    SansSerif-Italic U+EFFD ?
+    Script-Italic U+EFFD ?
+    Variants-Italic U+EFFD ?
+class 535: canonical 'Ï' (U+00CF), rule 2, style upright, 3 members, height 873, bottom 0
+    Latin-Regular U+00CF LATIN CAPITAL LETTER I WITH DIAERESIS
+    Alphabets-Regular U+03AA GREEK CAPITAL LETTER IOTA WITH DIALYTIKA
+    Alphabets-Regular U+0407 CYRILLIC CAPITAL LETTER YI
+class 547: canonical 'Ë' (U+00CB), rule 2, style upright, 2 members, height 872, bottom 0
+    Latin-Regular U+00CB LATIN CAPITAL LETTER E WITH DIAERESIS
+    Alphabets-Regular U+0401 CYRILLIC CAPITAL LETTER IO
+class 551: canonical 'S' (U+0053), rule 2, style upright, 2 members, height 690, bottom 14
+    Main-Regular U+0053 LATIN CAPITAL LETTER S
+    Alphabets-Regular U+0405 CYRILLIC CAPITAL LETTER DZE
+class 552: canonical 'I' (U+0049), rule 2, style upright, 3 members, height 662, bottom 0
+    Main-Regular U+0049 LATIN CAPITAL LETTER I
+    Main-Regular U+0399 GREEK CAPITAL LETTER IOTA
+    Alphabets-Regular U+0406 CYRILLIC CAPITAL LETTER BYELORUSSIAN-UKRAINIAN I
+class 553: canonical 'J' (U+004A), rule 2, style upright, 2 members, height 676, bottom 14
+    Main-Regular U+004A LATIN CAPITAL LETTER J
+    Alphabets-Regular U+0408 CYRILLIC CAPITAL LETTER JE
+class 560: canonical 'A' (U+0041), rule 2, style upright, 3 members, height 674, bottom 0
+    Main-Regular U+0041 LATIN CAPITAL LETTER A
+    Main-Regular U+0391 GREEK CAPITAL LETTER ALPHA
+    Alphabets-Regular U+0410 CYRILLIC CAPITAL LETTER A
+class 565: canonical 'E' (U+0045), rule 2, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+0045 LATIN CAPITAL LETTER E
+    Alphabets-Regular U+0415 CYRILLIC CAPITAL LETTER IE
+class 572: canonical 'M' (U+004D), rule 2, style upright, 3 members, height 662, bottom 0
+    Main-Regular U+004D LATIN CAPITAL LETTER M
+    Main-Regular U+039C GREEK CAPITAL LETTER MU
+    Alphabets-Regular U+041C CYRILLIC CAPITAL LETTER EM
+class 573: canonical 'H' (U+0048), rule 2, style upright, 3 members, height 662, bottom 0
+    Main-Regular U+0048 LATIN CAPITAL LETTER H
+    Main-Regular U+0397 GREEK CAPITAL LETTER ETA
+    Alphabets-Regular U+041D CYRILLIC CAPITAL LETTER EN
+class 574: canonical 'O' (U+004F), rule 2, style upright, 3 members, height 690, bottom 14
+    Main-Regular U+004F LATIN CAPITAL LETTER O
+    Main-Regular U+039F GREEK CAPITAL LETTER OMICRON
+    Alphabets-Regular U+041E CYRILLIC CAPITAL LETTER O
+class 575: canonical 'Π' (U+03A0), rule 3, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+03A0 GREEK CAPITAL LETTER PI
+    Alphabets-Regular U+041F CYRILLIC CAPITAL LETTER PE
+class 577: canonical 'C' (U+0043), rule 2, style upright, 2 members, height 690, bottom 14
+    Main-Regular U+0043 LATIN CAPITAL LETTER C
+    Alphabets-Regular U+0421 CYRILLIC CAPITAL LETTER ES
+class 580: canonical 'Φ' (U+03A6), rule 3, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+03A6 GREEK CAPITAL LETTER PHI
+    Alphabets-Regular U+0424 CYRILLIC CAPITAL LETTER EF
+class 581: canonical 'X' (U+0058), rule 2, style upright, 3 members, height 662, bottom 0
+    Main-Regular U+0058 LATIN CAPITAL LETTER X
+    Main-Regular U+03A7 GREEK CAPITAL LETTER CHI
+    Alphabets-Regular U+0425 CYRILLIC CAPITAL LETTER HA
+class 606: canonical 'o' (U+006F), rule 2, style upright, 2 members, height 470, bottom 10
+    Main-Regular U+006F LATIN SMALL LETTER O
+    Alphabets-Regular U+043E CYRILLIC SMALL LETTER O
+class 608: canonical 'p' (U+0070), rule 2, style upright, 2 members, height 677, bottom 217
+    Main-Regular U+0070 LATIN SMALL LETTER P
+    Alphabets-Regular U+0440 CYRILLIC SMALL LETTER ER
+class 609: canonical 'c' (U+0063), rule 2, style upright, 2 members, height 470, bottom 10
+    Main-Regular U+0063 LATIN SMALL LETTER C
+    Alphabets-Regular U+0441 CYRILLIC SMALL LETTER ES
+class 628: canonical 's' (U+0073), rule 2, style upright, 2 members, height 469, bottom 10
+    Main-Regular U+0073 LATIN SMALL LETTER S
+    Alphabets-Regular U+0455 CYRILLIC SMALL LETTER DZE
+class 629: canonical 'i' (U+0069), rule 2, style upright, 2 members, height 683, bottom 0
+    Main-Regular U+0069 LATIN SMALL LETTER I
+    Alphabets-Regular U+0456 CYRILLIC SMALL LETTER BYELORUSSIAN-UKRAINIAN I
+class 631: canonical 'j' (U+006A), rule 2, style upright, 2 members, height 901, bottom 218
+    Main-Regular U+006A LATIN SMALL LETTER J
+    Alphabets-Regular U+0458 CYRILLIC SMALL LETTER JE
+class 673: canonical '\ue0b3' (U+E0B3), rule 3, style upright, 2 members, height 901, bottom 218
+    Alphabets-Regular U+E0B3 ?
+    Alphabets-Regular U+E400 ?
+class 954: canonical '\ue021' (U+E021), rule 3, style upright, 2 members, height 466, bottom -20
+    Size5-Regular U+E021 ?
+    Arrows-Regular U+E134 ?
+class 955: canonical '\ue038' (U+E038), rule 3, style upright, 2 members, height 304, bottom -101
+    Size5-Regular U+E038 ?
+    Arrows-Regular U+E135 ?
+class 956: canonical '\ue039' (U+E039), rule 3, style upright, 2 members, height 576, bottom 35
+    Size5-Regular U+E039 ?
+    Arrows-Regular U+E136 ?
+class 957: canonical '\ue037' (U+E037), rule 3, style upright, 2 members, height 304, bottom -101
+    Size5-Regular U+E037 ?
+    Arrows-Regular U+E137 ?
+class 1110: canonical 'H' (U+0048), rule 1, style unknown, 2 members, height 906, bottom 205
+    Fraktur-Bold U+210C BLACK-LETTER CAPITAL H
+    Fraktur-Bold U+1D573 MATHEMATICAL BOLD FRAKTUR CAPITAL H
+class 1111: canonical 'Z' (U+005A), rule 1, style unknown, 2 members, height 896, bottom 195
+    Fraktur-Bold U+2128 BLACK-LETTER CAPITAL Z
+    Fraktur-Bold U+1D585 MATHEMATICAL BOLD FRAKTUR CAPITAL Z
+class 1112: canonical 'C' (U+0043), rule 1, style unknown, 2 members, height 720, bottom 19
+    Fraktur-Bold U+212D BLACK-LETTER CAPITAL C
+    Fraktur-Bold U+1D56E MATHEMATICAL BOLD FRAKTUR CAPITAL C
+class 1119: canonical 'I' (U+0049), rule 1, style unknown, 2 members, height 726, bottom 25
+    Main-Bold U+2111 BLACK-LETTER CAPITAL I
+    Fraktur-Bold U+1D574 MATHEMATICAL BOLD FRAKTUR CAPITAL I
+class 1128: canonical 'R' (U+0052), rule 1, style unknown, 2 members, height 726, bottom 25
+    Main-Bold U+211C BLACK-LETTER CAPITAL R
+    Fraktur-Bold U+1D57D MATHEMATICAL BOLD FRAKTUR CAPITAL R
+class 1214: canonical '¤' (U+00A4), rule -, style unknown, 2 members, height 552, bottom 10
+    Latin-Bold U+00A4 CURRENCY SIGN
+    Latin-BoldItalic U+00A4 CURRENCY SIGN
+class 1219: canonical '-' (U+002D), rule 3, style bold, 4 members, height 116, bottom -171
+    Main-Bold U+002D HYPHEN-MINUS
+    Latin-Bold U+00AD SOFT HYPHEN
+    Marks-Bold U+2010 HYPHEN
+    Marks-Bold U+2011 NON-BREAKING HYPHEN
+class 1223: canonical '¸' (U+00B8), rule 3, style bold, 2 members, height 218, bottom 218
+    Latin-Bold U+00B8 CEDILLA
+    Marks-Bold U+0327 COMBINING CEDILLA
+class 1245: canonical 'Ð' (U+00D0), rule 3, style bold, 2 members, height 676, bottom 0
+    Latin-Bold U+00D0 LATIN CAPITAL LETTER ETH
+    Latin-Bold U+0110 LATIN CAPITAL LETTER D WITH STROKE
+class 1465: canonical '-' (U+002D), rule 3, style bold-italic, 2 members, height 116, bottom -166
+    Main-BoldItalic U+002D HYPHEN-MINUS
+    Latin-BoldItalic U+00AD SOFT HYPHEN
+class 1491: canonical 'Ð' (U+00D0), rule 3, style bold-italic, 2 members, height 669, bottom 0
+    Latin-BoldItalic U+00D0 LATIN CAPITAL LETTER ETH
+    Latin-BoldItalic U+0110 LATIN CAPITAL LETTER D WITH STROKE
+class 1705: canonical '¤' (U+00A4), rule -, style unknown, 2 members, height 544, bottom 10
+    Latin-Italic U+00A4 CURRENCY SIGN
+    Latin-Regular U+00A4 CURRENCY SIGN
+class 1710: canonical '-' (U+002D), rule 3, style italic, 2 members, height 63, bottom -192
+    Main-Italic U+002D HYPHEN-MINUS
+    Latin-Italic U+00AD SOFT HYPHEN
+class 1737: canonical 'Ð' (U+00D0), rule 3, style italic, 2 members, height 653, bottom 0
+    Latin-Italic U+00D0 LATIN CAPITAL LETTER ETH
+    Latin-Italic U+0110 LATIN CAPITAL LETTER D WITH STROKE
+class 1929: canonical '!' (U+0021), rule 3, style italic, 2 members, height 678, bottom 11
+    Main-Italic U+0021 EXCLAMATION MARK
+    Latin-Italic U+01C3 LATIN LETTER RETROFLEX CLICK
+class 1956: canonical '-' (U+002D), rule 3, style upright, 3 members, height 63, bottom -194
+    Main-Regular U+002D HYPHEN-MINUS
+    Latin-Regular U+00AD SOFT HYPHEN
+    Marks-Regular U+2011 NON-BREAKING HYPHEN
+class 1960: canonical '¸' (U+00B8), rule 3, style upright, 2 members, height 215, bottom 215
+    Latin-Regular U+00B8 CEDILLA
+    Marks-Regular U+0327 COMBINING CEDILLA
+class 1982: canonical 'Ð' (U+00D0), rule 3, style upright, 2 members, height 662, bottom 0
+    Latin-Regular U+00D0 LATIN CAPITAL LETTER ETH
+    Latin-Regular U+0110 LATIN CAPITAL LETTER D WITH STROKE
+class 2207: canonical '%' (U+0025), rule -, style unknown, 2 members, height 735, bottom 29
+    Main-Bold U+0025 PERCENT SIGN
+    Main-BoldItalic U+0025 PERCENT SIGN
+class 2214: canonical ',' (U+002C), rule 3, style bold, 2 members, height 335, bottom 180
+    Main-Bold U+002C COMMA
+    Marks-Bold U+201A SINGLE LOW-9 QUOTATION MARK
+class 2217: canonical '0' (U+0030), rule 1, style bold, 2 members, height 701, bottom 13
+    Main-Bold U+0030 DIGIT ZERO
+    Normal-Bold U+1D7CE MATHEMATICAL BOLD DIGIT ZERO
+class 2218: canonical '1' (U+0031), rule 1, style bold, 2 members, height 688, bottom 0
+    Main-Bold U+0031 DIGIT ONE
+    Normal-Bold U+1D7CF MATHEMATICAL BOLD DIGIT ONE
+class 2219: canonical '2' (U+0032), rule 1, style bold, 2 members, height 688, bottom 0
+    Main-Bold U+0032 DIGIT TWO
+    Normal-Bold U+1D7D0 MATHEMATICAL BOLD DIGIT TWO
+class 2220: canonical '3' (U+0033), rule 1, style bold, 2 members, height 702, bottom 14
+    Main-Bold U+0033 DIGIT THREE
+    Normal-Bold U+1D7D1 MATHEMATICAL BOLD DIGIT THREE
+class 2221: canonical '4' (U+0034), rule 1, style bold, 2 members, height 688, bottom 0
+    Main-Bold U+0034 DIGIT FOUR
+    Normal-Bold U+1D7D2 MATHEMATICAL BOLD DIGIT FOUR
+class 2222: canonical '5' (U+0035), rule 1, style bold, 2 members, height 684, bottom 8
+    Main-Bold U+0035 DIGIT FIVE
+    Normal-Bold U+1D7D3 MATHEMATICAL BOLD DIGIT FIVE
+class 2223: canonical '6' (U+0036), rule 1, style bold, 2 members, height 701, bottom 13
+    Main-Bold U+0036 DIGIT SIX
+    Normal-Bold U+1D7D4 MATHEMATICAL BOLD DIGIT SIX
+class 2224: canonical '7' (U+0037), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+0037 DIGIT SEVEN
+    Normal-Bold U+1D7D5 MATHEMATICAL BOLD DIGIT SEVEN
+class 2225: canonical '8' (U+0038), rule 1, style bold, 2 members, height 701, bottom 13
+    Main-Bold U+0038 DIGIT EIGHT
+    Normal-Bold U+1D7D6 MATHEMATICAL BOLD DIGIT EIGHT
+class 2226: canonical '9' (U+0039), rule 1, style bold, 2 members, height 701, bottom 13
+    Main-Bold U+0039 DIGIT NINE
+    Normal-Bold U+1D7D7 MATHEMATICAL BOLD DIGIT NINE
+class 2234: canonical 'B' (U+0042), rule 2, style bold, 4 members, height 676, bottom 0
+    Main-Bold U+0042 LATIN CAPITAL LETTER B
+    Main-Bold U+0392 GREEK CAPITAL LETTER BETA
+    Normal-Bold U+1D401 MATHEMATICAL BOLD CAPITAL B
+    Normal-Bold U+1D6A9 MATHEMATICAL BOLD CAPITAL BETA
+class 2235: canonical 'D' (U+0044), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+0044 LATIN CAPITAL LETTER D
+    Normal-Bold U+1D403 MATHEMATICAL BOLD CAPITAL D
+class 2236: canonical 'F' (U+0046), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+0046 LATIN CAPITAL LETTER F
+    Normal-Bold U+1D405 MATHEMATICAL BOLD CAPITAL F
+class 2237: canonical 'G' (U+0047), rule 1, style bold, 2 members, height 710, bottom 19
+    Main-Bold U+0047 LATIN CAPITAL LETTER G
+    Normal-Bold U+1D406 MATHEMATICAL BOLD CAPITAL G
+class 2238: canonical 'K' (U+004B), rule 2, style bold, 4 members, height 676, bottom 0
+    Main-Bold U+004B LATIN CAPITAL LETTER K
+    Main-Bold U+039A GREEK CAPITAL LETTER KAPPA
+    Normal-Bold U+1D40A MATHEMATICAL BOLD CAPITAL K
+    Normal-Bold U+1D6B1 MATHEMATICAL BOLD CAPITAL KAPPA
+class 2239: canonical 'L' (U+004C), rule 1, style bold, 2 members, height 677, bottom 0
+    Main-Bold U+004C LATIN CAPITAL LETTER L
+    Normal-Bold U+1D40B MATHEMATICAL BOLD CAPITAL L
+class 2240: canonical 'N' (U+004E), rule 2, style bold, 4 members, height 694, bottom 18
+    Main-Bold U+004E LATIN CAPITAL LETTER N
+    Main-Bold U+039D GREEK CAPITAL LETTER NU
+    Normal-Bold U+1D40D MATHEMATICAL BOLD CAPITAL N
+    Normal-Bold U+1D6B4 MATHEMATICAL BOLD CAPITAL NU
+class 2241: canonical 'Q' (U+0051), rule 1, style bold, 2 members, height 867, bottom 176
+    Main-Bold U+0051 LATIN CAPITAL LETTER Q
+    Normal-Bold U+1D410 MATHEMATICAL BOLD CAPITAL Q
+class 2242: canonical 'R' (U+0052), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+0052 LATIN CAPITAL LETTER R
+    Normal-Bold U+1D411 MATHEMATICAL BOLD CAPITAL R
+class 2243: canonical 'T' (U+0054), rule 2, style bold, 4 members, height 676, bottom 0
+    Main-Bold U+0054 LATIN CAPITAL LETTER T
+    Main-Bold U+03A4 GREEK CAPITAL LETTER TAU
+    Normal-Bold U+1D413 MATHEMATICAL BOLD CAPITAL T
+    Normal-Bold U+1D6BB MATHEMATICAL BOLD CAPITAL TAU
+class 2244: canonical 'U' (U+0055), rule 1, style bold, 2 members, height 695, bottom 19
+    Main-Bold U+0055 LATIN CAPITAL LETTER U
+    Normal-Bold U+1D414 MATHEMATICAL BOLD CAPITAL U
+class 2245: canonical 'V' (U+0056), rule 1, style bold, 2 members, height 694, bottom 18
+    Main-Bold U+0056 LATIN CAPITAL LETTER V
+    Normal-Bold U+1D415 MATHEMATICAL BOLD CAPITAL V
+class 2246: canonical 'W' (U+0057), rule 1, style bold, 2 members, height 691, bottom 15
+    Main-Bold U+0057 LATIN CAPITAL LETTER W
+    Normal-Bold U+1D416 MATHEMATICAL BOLD CAPITAL W
+class 2247: canonical 'Y' (U+0059), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+0059 LATIN CAPITAL LETTER Y
+    Normal-Bold U+1D418 MATHEMATICAL BOLD CAPITAL Y
+class 2248: canonical 'Z' (U+005A), rule 2, style bold, 4 members, height 676, bottom 0
+    Main-Bold U+005A LATIN CAPITAL LETTER Z
+    Main-Bold U+0396 GREEK CAPITAL LETTER ZETA
+    Normal-Bold U+1D419 MATHEMATICAL BOLD CAPITAL Z
+    Normal-Bold U+1D6AD MATHEMATICAL BOLD CAPITAL ZETA
+class 2253: canonical '_' (U+005F), rule -, style unknown, 4 members, height 50, bottom 125
+    Main-Bold U+005F LOW LINE
+    Main-BoldItalic U+005F LOW LINE
+    Main-Italic U+005F LOW LINE
+    Main-Regular U+005F LOW LINE
+class 2254: canonical '`' (U+0060), rule 3, style bold, 3 members, height 185, bottom -528
+    Main-Bold U+0060 GRAVE ACCENT
+    Main-Bold U+02CB MODIFIER LETTER GRAVE ACCENT
+    Main-Bold U+0300 COMBINING GRAVE ACCENT
+class 2255: canonical 'b' (U+0062), rule 1, style bold, 2 members, height 690, bottom 14
+    Main-Bold U+0062 LATIN SMALL LETTER B
+    Normal-Bold U+1D41B MATHEMATICAL BOLD SMALL B
+class 2256: canonical 'd' (U+0064), rule 1, style bold, 2 members, height 690, bottom 14
+    Main-Bold U+0064 LATIN SMALL LETTER D
+    Normal-Bold U+1D41D MATHEMATICAL BOLD SMALL D
+class 2257: canonical 'f' (U+0066), rule 1, style bold, 2 members, height 691, bottom 0
+    Main-Bold U+0066 LATIN SMALL LETTER F
+    Normal-Bold U+1D41F MATHEMATICAL BOLD SMALL F
+class 2258: canonical 'g' (U+0067), rule 1, style bold, 2 members, height 679, bottom 206
+    Main-Bold U+0067 LATIN SMALL LETTER G
+    Normal-Bold U+1D420 MATHEMATICAL BOLD SMALL G
+class 2259: canonical 'h' (U+0068), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+0068 LATIN SMALL LETTER H
+    Normal-Bold U+1D421 MATHEMATICAL BOLD SMALL H
+class 2260: canonical 'k' (U+006B), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+006B LATIN SMALL LETTER K
+    Normal-Bold U+1D424 MATHEMATICAL BOLD SMALL K
+class 2261: canonical 'l' (U+006C), rule 1, style bold, 2 members, height 676, bottom 0
+    Main-Bold U+006C LATIN SMALL LETTER L
+    Normal-Bold U+1D425 MATHEMATICAL BOLD SMALL L
+class 2262: canonical 'm' (U+006D), rule 1, style bold, 2 members, height 473, bottom 0
+    Main-Bold U+006D LATIN SMALL LETTER M
+    Normal-Bold U+1D426 MATHEMATICAL BOLD SMALL M
+class 2263: canonical 'n' (U+006E), rule 1, style bold, 2 members, height 473, bottom 0
+    Main-Bold U+006E LATIN SMALL LETTER N
+    Normal-Bold U+1D427 MATHEMATICAL BOLD SMALL N
+class 2264: canonical 'q' (U+0071), rule 1, style bold, 2 members, height 678, bottom 205
+    Main-Bold U+0071 LATIN SMALL LETTER Q
+    Normal-Bold U+1D42A MATHEMATICAL BOLD SMALL Q
+class 2265: canonical 'r' (U+0072), rule 1, style bold, 2 members, height 473, bottom 0
+    Main-Bold U+0072 LATIN SMALL LETTER R
+    Normal-Bold U+1D42B MATHEMATICAL BOLD SMALL R
+class 2266: canonical 't' (U+0074), rule 1, style bold, 2 members, height 642, bottom 12
+    Main-Bold U+0074 LATIN SMALL LETTER T
+    Normal-Bold U+1D42D MATHEMATICAL BOLD SMALL T
+class 2267: canonical 'u' (U+0075), rule 1, style bold, 2 members, height 475, bottom 14
+    Main-Bold U+0075 LATIN SMALL LETTER U
+    Normal-Bold U+1D42E MATHEMATICAL BOLD SMALL U
+class 2268: canonical 'v' (U+0076), rule 1, style bold, 2 members, height 475, bottom 14
+    Main-Bold U+0076 LATIN SMALL LETTER V
+    Normal-Bold U+1D42F MATHEMATICAL BOLD SMALL V
+class 2269: canonical 'w' (U+0077), rule 1, style bold, 2 members, height 475, bottom 14
+    Main-Bold U+0077 LATIN SMALL LETTER W
+    Normal-Bold U+1D430 MATHEMATICAL BOLD SMALL W
+class 2270: canonical 'x' (U+0078), rule 1, style bold, 2 members, height 461, bottom 0
+    Main-Bold U+0078 LATIN SMALL LETTER X
+    Normal-Bold U+1D431 MATHEMATICAL BOLD SMALL X
+class 2271: canonical 'y' (U+0079), rule 1, style bold, 2 members, height 666, bottom 205
+    Main-Bold U+0079 LATIN SMALL LETTER Y
+    Normal-Bold U+1D432 MATHEMATICAL BOLD SMALL Y
+class 2272: canonical 'z' (U+007A), rule 1, style bold, 2 members, height 461, bottom 0
+    Main-Bold U+007A LATIN SMALL LETTER Z
+    Normal-Bold U+1D433 MATHEMATICAL BOLD SMALL Z
+class 2280: canonical '¨' (U+00A8), rule 3, style bold, 2 members, height 129, bottom -537
+    Main-Bold U+00A8 DIAERESIS
+    Main-Bold U+0308 COMBINING DIAERESIS
+class 2283: canonical '¯' (U+00AF), rule 3, style bold, 3 members, height 72, bottom -565
+    Main-Bold U+00AF MACRON
+    Main-Bold U+02C9 MODIFIER LETTER MACRON
+    Main-Bold U+0304 COMBINING MACRON
+class 2284: canonical '°' (U+00B0), rule -, style unknown, 2 members, height 286, bottom -402
+    Main-Bold U+00B0 DEGREE SIGN
+    Main-BoldItalic U+00B0 DEGREE SIGN
+class 2286: canonical '´' (U+00B4), rule 3, style bold, 2 members, height 185, bottom -528
+    Main-Bold U+00B4 ACUTE ACCENT
+    Main-Bold U+02CA MODIFIER LETTER ACUTE ACCENT
+class 2295: canonical 'ˆ' (U+02C6), rule 3, style bold, 2 members, height 176, bottom -528
+    Main-Bold U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Main-Bold U+0302 COMBINING CIRCUMFLEX ACCENT
+class 2296: canonical 'ˇ' (U+02C7), rule 3, style bold, 2 members, height 176, bottom -528
+    Main-Bold U+02C7 CARON
+    Main-Bold U+030C COMBINING CARON
+class 2297: canonical '˘' (U+02D8), rule 3, style bold, 2 members, height 163, bottom -528
+    Main-Bold U+02D8 BREVE
+    Main-Bold U+0306 COMBINING BREVE
+class 2298: canonical '˙' (U+02D9), rule 3, style bold, 2 members, height 129, bottom -537
+    Main-Bold U+02D9 DOT ABOVE
+    Main-Bold U+0307 COMBINING DOT ABOVE
+class 2299: canonical '˚' (U+02DA), rule 3, style bold, 2 members, height 213, bottom -537
+    Main-Bold U+02DA RING ABOVE
+    Main-Bold U+030A COMBINING RING ABOVE
+class 2306: canonical 'Δ' (U+0394), rule 1, style bold, 2 members, height 690, bottom 0
+    Main-Bold U+0394 GREEK CAPITAL LETTER DELTA
+    Normal-Bold U+1D6AB MATHEMATICAL BOLD CAPITAL DELTA
+class 2373: canonical '‾' (U+203E), rule -, style unknown, 2 members, height 72, bottom -766
+    Main-Bold U+203E OVERLINE
+    Main-BoldItalic U+203E OVERLINE
+class 2374: canonical '⁄' (U+2044), rule -, style unknown, 2 members, height 700, bottom 12
+    Main-Bold U+2044 FRACTION SLASH
+    Main-BoldItalic U+2044 FRACTION SLASH
+class 2378: canonical 'l' (U+006C), rule 1, style unknown, 3 members, height 713, bottom 14
+    Main-Bold U+2113 SCRIPT SMALL L
+    Main-BoldItalic U+2113 SCRIPT SMALL L
+    Script-BoldItalic U+1D4F5 MATHEMATICAL BOLD SCRIPT SMALL L
+class 2443: canonical '∂' (U+2202), rule 1, style unknown, 3 members, height 696, bottom 10
+    Main-Bold U+2202 PARTIAL DIFFERENTIAL
+    Main-BoldItalic U+2202 PARTIAL DIFFERENTIAL
+    Normal-BoldItalic U+1D74F MATHEMATICAL BOLD ITALIC PARTIAL DIFFERENTIAL
+class 2466: canonical '|' (U+007C), rule 3, style bold, 2 members, height 879, bottom 189
+    Variants-Bold U+007C VERTICAL LINE
+    Main-Bold U+2223 DIVIDES
+class 2618: canonical '〈' (U+2329), rule 3, style bold, 2 members, height 925, bottom 193
+    Symbols-Bold U+2329 LEFT-POINTING ANGLE BRACKET
+    Main-Bold U+27E8 MATHEMATICAL LEFT ANGLE BRACKET
+class 2619: canonical '〉' (U+232A), rule 3, style bold, 2 members, height 925, bottom 193
+    Symbols-Bold U+232A RIGHT-POINTING ANGLE BRACKET
+    Main-Bold U+27E9 MATHEMATICAL RIGHT ANGLE BRACKET
+class 2620: canonical '∐' (U+2210), rule 3, style bold, 2 members, height 676, bottom 0
+    Variants-Bold U+2210 N-ARY COPRODUCT
+    Main-Bold U+2A3F AMALGAMATION OR COPRODUCT
+class 2644: canonical ',' (U+002C), rule 3, style bold-italic, 2 members, height 316, bottom 182
+    Main-BoldItalic U+002C COMMA
+    Marks-BoldItalic U+201A SINGLE LOW-9 QUOTATION MARK
+class 2664: canonical 'B' (U+0042), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Main-BoldItalic U+0042 LATIN CAPITAL LETTER B
+    Main-BoldItalic U+0392 GREEK CAPITAL LETTER BETA
+class 2668: canonical 'K' (U+004B), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Main-BoldItalic U+004B LATIN CAPITAL LETTER K
+    Main-BoldItalic U+039A GREEK CAPITAL LETTER KAPPA
+class 2670: canonical 'N' (U+004E), rule 2, style bold-italic, 2 members, height 684, bottom 15
+    Main-BoldItalic U+004E LATIN CAPITAL LETTER N
+    Main-BoldItalic U+039D GREEK CAPITAL LETTER NU
+class 2673: canonical 'T' (U+0054), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Main-BoldItalic U+0054 LATIN CAPITAL LETTER T
+    Main-BoldItalic U+03A4 GREEK CAPITAL LETTER TAU
+class 2678: canonical 'Z' (U+005A), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Main-BoldItalic U+005A LATIN CAPITAL LETTER Z
+    Main-BoldItalic U+0396 GREEK CAPITAL LETTER ZETA
+class 2714: canonical 'ı' (U+0131), rule 2, style bold-italic, 2 members, height 471, bottom 9
+    Main-BoldItalic U+0131 LATIN SMALL LETTER DOTLESS I
+    Main-BoldItalic U+03B9 GREEK SMALL LETTER IOTA
+class 2777: canonical 'ʻ' (U+02BB), rule 3, style bold-italic, 2 members, height 316, bottom -369
+    Marks-BoldItalic U+02BB MODIFIER LETTER TURNED COMMA
+    Main-BoldItalic U+2018 LEFT SINGLE QUOTATION MARK
+class 2787: canonical '%' (U+0025), rule -, style unknown, 2 members, height 725, bottom 19
+    Main-Italic U+0025 PERCENT SIGN
+    Main-Regular U+0025 PERCENT SIGN
+class 2814: canonical 'B' (U+0042), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+0042 LATIN CAPITAL LETTER B
+    Main-Italic U+0392 GREEK CAPITAL LETTER BETA
+class 2816: canonical 'E' (U+0045), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+0045 LATIN CAPITAL LETTER E
+    Main-Italic U+0395 GREEK CAPITAL LETTER EPSILON
+class 2819: canonical 'H' (U+0048), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+0048 LATIN CAPITAL LETTER H
+    Main-Italic U+0397 GREEK CAPITAL LETTER ETA
+class 2820: canonical 'I' (U+0049), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+0049 LATIN CAPITAL LETTER I
+    Main-Italic U+0399 GREEK CAPITAL LETTER IOTA
+class 2821: canonical 'K' (U+004B), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+004B LATIN CAPITAL LETTER K
+    Main-Italic U+039A GREEK CAPITAL LETTER KAPPA
+class 2823: canonical 'N' (U+004E), rule 2, style italic, 2 members, height 668, bottom 15
+    Main-Italic U+004E LATIN CAPITAL LETTER N
+    Main-Italic U+039D GREEK CAPITAL LETTER NU
+class 2824: canonical 'P' (U+0050), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+0050 LATIN CAPITAL LETTER P
+    Main-Italic U+03A1 GREEK CAPITAL LETTER RHO
+class 2827: canonical 'T' (U+0054), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+0054 LATIN CAPITAL LETTER T
+    Main-Italic U+03A4 GREEK CAPITAL LETTER TAU
+class 2832: canonical 'Z' (U+005A), rule 2, style italic, 2 members, height 653, bottom 0
+    Main-Italic U+005A LATIN CAPITAL LETTER Z
+    Main-Italic U+0396 GREEK CAPITAL LETTER ZETA
+class 2871: canonical 'ı' (U+0131), rule 1, style italic, 2 members, height 452, bottom 11
+    Main-Italic U+0131 LATIN SMALL LETTER DOTLESS I
+    Normal-Italic U+1D6A4 MATHEMATICAL ITALIC SMALL DOTLESS I
+class 2872: canonical 'ȷ' (U+0237), rule 1, style italic, 2 members, height 648, bottom 207
+    Main-Italic U+0237 LATIN SMALL LETTER DOTLESS J
+    Normal-Italic U+1D6A5 MATHEMATICAL ITALIC SMALL DOTLESS J
+class 2942: canonical '̅' (U+0305), rule 3, style unknown, 3 members, height 50, bottom -770
+    Marks-Regular U+0305 COMBINING OVERLINE
+    Main-Italic U+203E OVERLINE
+    Main-Regular U+203E OVERLINE
+class 2944: canonical '⃗' (U+20D7), rule -, style unknown, 2 members, height 212, bottom -548
+    Main-Italic U+20D7 COMBINING RIGHT ARROW ABOVE
+    Main-Regular U+20D7 COMBINING RIGHT ARROW ABOVE
+class 2945: canonical 'l' (U+006C), rule 1, style script, 4 members, height 698, bottom 11
+    Main-Italic U+2113 SCRIPT SMALL L
+    Main-Regular U+2113 SCRIPT SMALL L
+    Script-Italic U+1D4C1 MATHEMATICAL SCRIPT SMALL L
+    Script-Regular U+1D4C1 MATHEMATICAL SCRIPT SMALL L
+class 2946: canonical '∂' (U+2202), rule 1, style unknown, 3 members, height 679, bottom 11
+    Main-Italic U+2202 PARTIAL DIFFERENTIAL
+    Main-Regular U+2202 PARTIAL DIFFERENTIAL
+    Normal-Italic U+1D715 MATHEMATICAL ITALIC PARTIAL DIFFERENTIAL
+class 2982: canonical 'K' (U+004B), rule 2, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+004B LATIN CAPITAL LETTER K
+    Main-Regular U+039A GREEK CAPITAL LETTER KAPPA
+class 2984: canonical 'N' (U+004E), rule 2, style upright, 2 members, height 673, bottom 11
+    Main-Regular U+004E LATIN CAPITAL LETTER N
+    Main-Regular U+039D GREEK CAPITAL LETTER NU
+class 2985: canonical 'P' (U+0050), rule 2, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+0050 LATIN CAPITAL LETTER P
+    Main-Regular U+03A1 GREEK CAPITAL LETTER RHO
+class 2988: canonical 'T' (U+0054), rule 2, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+0054 LATIN CAPITAL LETTER T
+    Main-Regular U+03A4 GREEK CAPITAL LETTER TAU
+class 2993: canonical 'Z' (U+005A), rule 2, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+005A LATIN CAPITAL LETTER Z
+    Main-Regular U+0396 GREEK CAPITAL LETTER ZETA
+class 2998: canonical '`' (U+0060), rule 3, style upright, 2 members, height 171, bottom -507
+    Main-Regular U+0060 GRAVE ACCENT
+    Main-Regular U+0300 COMBINING GRAVE ACCENT
+class 3020: canonical '|' (U+007C), rule 3, style upright, 2 members, height 690, bottom 14
+    Main-Regular U+007C VERTICAL LINE
+    Size1-Regular U+23D0 VERTICAL LINE EXTENSION
+class 3026: canonical '¨' (U+00A8), rule 3, style upright, 2 members, height 99, bottom -523
+    Main-Regular U+00A8 DIAERESIS
+    Main-Regular U+0308 COMBINING DIAERESIS
+class 3029: canonical '¯' (U+00AF), rule 3, style upright, 3 members, height 54, bottom -547
+    Main-Regular U+00AF MACRON
+    Main-Regular U+02C9 MODIFIER LETTER MACRON
+    Main-Regular U+0304 COMBINING MACRON
+class 3041: canonical 'ˆ' (U+02C6), rule 3, style upright, 2 members, height 167, bottom -507
+    Main-Regular U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Main-Regular U+0302 COMBINING CIRCUMFLEX ACCENT
+class 3042: canonical 'ˇ' (U+02C7), rule 3, style upright, 2 members, height 167, bottom -507
+    Main-Regular U+02C7 CARON
+    Main-Regular U+030C COMBINING CARON
+class 3045: canonical '˘' (U+02D8), rule 3, style upright, 2 members, height 157, bottom -507
+    Main-Regular U+02D8 BREVE
+    Main-Regular U+0306 COMBINING BREVE
+class 3046: canonical '˙' (U+02D9), rule 3, style upright, 2 members, height 99, bottom -523
+    Main-Regular U+02D9 DOT ABOVE
+    Main-Regular U+0307 COMBINING DOT ABOVE
+class 3047: canonical '˚' (U+02DA), rule 3, style upright, 2 members, height 199, bottom -512
+    Main-Regular U+02DA RING ABOVE
+    Main-Regular U+030A COMBINING RING ABOVE
+class 3051: canonical '˝' (U+02DD), rule 3, style upright, 2 members, height 171, bottom -507
+    Marks-Regular U+02DD DOUBLE ACUTE ACCENT
+    Main-Regular U+030B COMBINING DOUBLE ACUTE ACCENT
+class 3052: canonical '̸' (U+0338), rule -, style upright, 2 members, height 818, bottom 156
+    Main-Regular U+0338 COMBINING LONG SOLIDUS OVERLAY
+    Size3-Regular U+0338 COMBINING LONG SOLIDUS OVERLAY
+class 3111: canonical '‖' (U+2016), rule 3, style upright, 2 members, height 879, bottom 189
+    Main-Regular U+2016 DOUBLE VERTICAL LINE
+    Main-Regular U+2225 PARALLEL TO
+class 3219: canonical '|' (U+007C), rule 3, style upright, 3 members, height 879, bottom 189
+    Variants-Regular U+007C VERTICAL LINE
+    Main-Regular U+2223 DIVIDES
+    Size2-Regular U+23D0 VERTICAL LINE EXTENSION
+class 3229: canonical '∼' (U+223C), rule -, style upright, 2 members, height 214, bottom -148
+    Main-Regular U+223C TILDE OPERATOR
+    Variants-Regular U+223C TILDE OPERATOR
+class 3237: canonical '≈' (U+2248), rule -, style upright, 2 members, height 450, bottom -25
+    Main-Regular U+2248 ALMOST EQUAL TO
+    Variants-Regular U+2248 ALMOST EQUAL TO
+class 3306: canonical '⊥' (U+22A5), rule 3, style upright, 2 members, height 662, bottom 0
+    Main-Regular U+22A5 UP TACK
+    Symbols-Regular U+27C2 PERPENDICULAR
+class 3404: canonical '〈' (U+2329), rule 3, style upright, 2 members, height 926, bottom 213
+    Symbols-Regular U+2329 LEFT-POINTING ANGLE BRACKET
+    Main-Regular U+27E8 MATHEMATICAL LEFT ANGLE BRACKET
+class 3405: canonical '〉' (U+232A), rule 3, style upright, 2 members, height 926, bottom 213
+    Symbols-Regular U+232A RIGHT-POINTING ANGLE BRACKET
+    Main-Regular U+27E9 MATHEMATICAL RIGHT ANGLE BRACKET
+class 3418: canonical '∖' (U+2216), rule 3, style upright, 2 members, height 932, bottom 222
+    Variants-Regular U+2216 SET MINUS
+    Main-Regular U+29F5 REVERSE SOLIDUS OPERATOR
+class 3421: canonical '∐' (U+2210), rule 3, style upright, 2 members, height 662, bottom 0
+    Variants-Regular U+2210 N-ARY COPRODUCT
+    Main-Regular U+2A3F AMALGAMATION OR COPRODUCT
+class 3483: canonical '˛' (U+02DB), rule 3, style bold, 2 members, height 217, bottom 173
+    Marks-Bold U+02DB OGONEK
+    Marks-Bold U+0328 COMBINING OGONEK
+class 3497: canonical 'ˬ' (U+02EC), rule -, style unknown, 2 members, height 237, bottom 167
+    Marks-Bold U+02EC MODIFIER LETTER VOICING
+    Marks-BoldItalic U+02EC MODIFIER LETTER VOICING
+class 3498: canonical '˭' (U+02ED), rule -, style unknown, 2 members, height 192, bottom -528
+    Marks-Bold U+02ED MODIFIER LETTER UNASPIRATED
+    Marks-BoldItalic U+02ED MODIFIER LETTER UNASPIRATED
+class 3499: canonical '˷' (U+02F7), rule 3, style bold, 2 members, height 127, bottom 235
+    Marks-Bold U+02F7 MODIFIER LETTER LOW TILDE
+    Marks-Bold U+0330 COMBINING TILDE BELOW
+class 3508: canonical '̓' (U+0313), rule 3, style bold, 2 members, height 335, bottom -532
+    Marks-Bold U+0313 COMBINING COMMA ABOVE
+    Marks-Bold U+0315 COMBINING COMMA ABOVE RIGHT
+class 3536: canonical '̳' (U+0333), rule 3, style bold, 2 members, height 150, bottom 287
+    Marks-Bold U+0333 COMBINING DOUBLE LOW LINE
+    Marks-Bold U+2017 DOUBLE LOW LINE
+class 3561: canonical '•' (U+2022), rule -, style unknown, 2 members, height 420, bottom -42
+    Marks-Bold U+2022 BULLET
+    Marks-BoldItalic U+2022 BULLET
+class 3563: canonical '‰' (U+2030), rule -, style unknown, 2 members, height 735, bottom 29
+    Marks-Bold U+2030 PER MILLE SIGN
+    Marks-BoldItalic U+2030 PER MILLE SIGN
+class 3564: canonical '‱' (U+2031), rule -, style unknown, 2 members, height 735, bottom 29
+    Marks-Bold U+2031 PER TEN THOUSAND SIGN
+    Marks-BoldItalic U+2031 PER TEN THOUSAND SIGN
+class 3582: canonical '⃝' (U+20DD), rule -, style unknown, 2 members, height 1014, bottom 254
+    Marks-Bold U+20DD COMBINING ENCLOSING CIRCLE
+    Marks-BoldItalic U+20DD COMBINING ENCLOSING CIRCLE
+class 3627: canonical '‐' (U+2010), rule 3, style bold-italic, 2 members, height 116, bottom -166
+    Marks-BoldItalic U+2010 HYPHEN
+    Marks-BoldItalic U+2011 NON-BREAKING HYPHEN
+class 3653: canonical 'ˬ' (U+02EC), rule -, style unknown, 2 members, height 217, bottom 147
+    Marks-Italic U+02EC MODIFIER LETTER VOICING
+    Marks-Regular U+02EC MODIFIER LETTER VOICING
+class 3654: canonical '˭' (U+02ED), rule -, style unknown, 2 members, height 158, bottom -507
+    Marks-Italic U+02ED MODIFIER LETTER UNASPIRATED
+    Marks-Regular U+02ED MODIFIER LETTER UNASPIRATED
+class 3656: canonical '‐' (U+2010), rule 3, style italic, 2 members, height 66, bottom -191
+    Marks-Italic U+2010 HYPHEN
+    Marks-Italic U+2011 NON-BREAKING HYPHEN
+class 3662: canonical '•' (U+2022), rule -, style unknown, 2 members, height 385, bottom -59
+    Marks-Italic U+2022 BULLET
+    Marks-Regular U+2022 BULLET
+class 3663: canonical '‰' (U+2030), rule -, style unknown, 2 members, height 725, bottom 19
+    Marks-Italic U+2030 PER MILLE SIGN
+    Marks-Regular U+2030 PER MILLE SIGN
+class 3664: canonical '‱' (U+2031), rule -, style unknown, 2 members, height 725, bottom 19
+    Marks-Italic U+2031 PER TEN THOUSAND SIGN
+    Marks-Regular U+2031 PER TEN THOUSAND SIGN
+class 3667: canonical '⃐' (U+20D0), rule -, style unknown, 2 members, height 133, bottom -627
+    Marks-Italic U+20D0 COMBINING LEFT HARPOON ABOVE
+    Marks-Regular U+20D0 COMBINING LEFT HARPOON ABOVE
+class 3668: canonical '⃑' (U+20D1), rule -, style unknown, 2 members, height 133, bottom -627
+    Marks-Italic U+20D1 COMBINING RIGHT HARPOON ABOVE
+    Marks-Regular U+20D1 COMBINING RIGHT HARPOON ABOVE
+class 3670: canonical '⃖' (U+20D6), rule -, style unknown, 2 members, height 212, bottom -548
+    Marks-Italic U+20D6 COMBINING LEFT ARROW ABOVE
+    Marks-Regular U+20D6 COMBINING LEFT ARROW ABOVE
+class 3671: canonical '⃛' (U+20DB), rule -, style unknown, 2 members, height 99, bottom -523
+    Marks-Italic U+20DB COMBINING THREE DOTS ABOVE
+    Marks-Regular U+20DB COMBINING THREE DOTS ABOVE
+class 3672: canonical '⃜' (U+20DC), rule -, style unknown, 2 members, height 99, bottom -523
+    Marks-Italic U+20DC COMBINING FOUR DOTS ABOVE
+    Marks-Regular U+20DC COMBINING FOUR DOTS ABOVE
+class 3673: canonical '⃝' (U+20DD), rule -, style unknown, 2 members, height 946, bottom 221
+    Marks-Italic U+20DD COMBINING ENCLOSING CIRCLE
+    Marks-Regular U+20DD COMBINING ENCLOSING CIRCLE
+class 3674: canonical '⃡' (U+20E1), rule -, style unknown, 2 members, height 212, bottom -548
+    Marks-Italic U+20E1 COMBINING LEFT RIGHT ARROW ABOVE
+    Marks-Regular U+20E1 COMBINING LEFT RIGHT ARROW ABOVE
+class 3675: canonical '⃤' (U+20E4), rule -, style unknown, 2 members, height 1178, bottom 155
+    Marks-Italic U+20E4 COMBINING ENCLOSING UPWARD POINTING TRIANGLE
+    Marks-Regular U+20E4 COMBINING ENCLOSING UPWARD POINTING TRIANGLE
+class 3678: canonical '⃧' (U+20E7), rule -, style unknown, 2 members, height 903, bottom 178
+    Marks-Italic U+20E7 COMBINING ANNUITY SYMBOL
+    Marks-Regular U+20E7 COMBINING ANNUITY SYMBOL
+class 3679: canonical '⃨' (U+20E8), rule -, style unknown, 2 members, height 99, bottom 218
+    Marks-Italic U+20E8 COMBINING TRIPLE UNDERDOT
+    Marks-Regular U+20E8 COMBINING TRIPLE UNDERDOT
+class 3680: canonical '⃩' (U+20E9), rule -, style unknown, 2 members, height 143, bottom -538
+    Marks-Italic U+20E9 COMBINING WIDE BRIDGE ABOVE
+    Marks-Regular U+20E9 COMBINING WIDE BRIDGE ABOVE
+class 3682: canonical '⃬' (U+20EC), rule -, style unknown, 2 members, height 133, bottom 252
+    Marks-Italic U+20EC COMBINING RIGHTWARDS HARPOON WITH BARB DOWNWARDS
+    Marks-Regular U+20EC COMBINING RIGHTWARDS HARPOON WITH BARB DOWNWARDS
+class 3683: canonical '⃭' (U+20ED), rule -, style unknown, 2 members, height 133, bottom 252
+    Marks-Italic U+20ED COMBINING LEFTWARDS HARPOON WITH BARB DOWNWARDS
+    Marks-Regular U+20ED COMBINING LEFTWARDS HARPOON WITH BARB DOWNWARDS
+class 3684: canonical '⃮' (U+20EE), rule -, style unknown, 2 members, height 212, bottom 252
+    Marks-Italic U+20EE COMBINING LEFT ARROW BELOW
+    Marks-Regular U+20EE COMBINING LEFT ARROW BELOW
+class 3685: canonical '⃯' (U+20EF), rule -, style unknown, 2 members, height 212, bottom 252
+    Marks-Italic U+20EF COMBINING RIGHT ARROW BELOW
+    Marks-Regular U+20EF COMBINING RIGHT ARROW BELOW
+class 3721: canonical '˛' (U+02DB), rule 3, style upright, 2 members, height 165, bottom 165
+    Marks-Regular U+02DB OGONEK
+    Marks-Regular U+0328 COMBINING OGONEK
+class 3734: canonical '˷' (U+02F7), rule 3, style upright, 2 members, height 106, bottom 219
+    Marks-Regular U+02F7 MODIFIER LETTER LOW TILDE
+    Marks-Regular U+0330 COMBINING TILDE BELOW
+class 3742: canonical '̓' (U+0313), rule 3, style upright, 2 members, height 243, bottom -502
+    Marks-Regular U+0313 COMBINING COMMA ABOVE
+    Marks-Regular U+0315 COMBINING COMMA ABOVE RIGHT
+class 3770: canonical '̳' (U+0333), rule 3, style upright, 2 members, height 159, bottom 300
+    Marks-Regular U+0333 COMBINING DOUBLE LOW LINE
+    Marks-Regular U+2017 DOUBLE LOW LINE
+class 3814: canonical '⃞' (U+20DE), rule 3, style upright, 2 members, height 960, bottom 180
+    Marks-Regular U+20DE COMBINING ENCLOSING SQUARE
+    Shapes-Regular U+2B1C WHITE LARGE SQUARE
+class 4538: canonical '\ue0f8' (U+E0F8), rule 3, style upright, 2 members, height 563, bottom 89
+    Misc-Regular U+E0F8 ?
+    Misc-Regular U+E0FA ?
+class 4553: canonical '\ue016' (U+E016), rule 3, style upright, 2 members, height 50, bottom -584
+    Size5-Regular U+E016 ?
+    Misc-Regular U+E138 ?
+class 4554: canonical '\ue01a' (U+E01A), rule 3, style upright, 2 members, height 50, bottom 177
+    Size5-Regular U+E01A ?
+    Misc-Regular U+E139 ?
+class 4618: canonical 'h' (U+0068), rule 1, style unknown, 2 members, height 695, bottom 10
+    Normal-Bold U+210E PLANCK CONSTANT
+    Normal-BoldItalic U+1D489 MATHEMATICAL BOLD ITALIC SMALL H
+class 4661: canonical 'A' (U+0041), rule 2, style bold-italic, 2 members, height 685, bottom 0
+    Normal-BoldItalic U+1D468 MATHEMATICAL BOLD ITALIC CAPITAL A
+    Normal-BoldItalic U+1D71C MATHEMATICAL BOLD ITALIC CAPITAL ALPHA
+class 4662: canonical 'B' (U+0042), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D469 MATHEMATICAL BOLD ITALIC CAPITAL B
+    Normal-BoldItalic U+1D71D MATHEMATICAL BOLD ITALIC CAPITAL BETA
+class 4665: canonical 'E' (U+0045), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D46C MATHEMATICAL BOLD ITALIC CAPITAL E
+    Normal-BoldItalic U+1D720 MATHEMATICAL BOLD ITALIC CAPITAL EPSILON
+class 4668: canonical 'H' (U+0048), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D46F MATHEMATICAL BOLD ITALIC CAPITAL H
+    Normal-BoldItalic U+1D722 MATHEMATICAL BOLD ITALIC CAPITAL ETA
+class 4669: canonical 'I' (U+0049), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D470 MATHEMATICAL BOLD ITALIC CAPITAL I
+    Normal-BoldItalic U+1D724 MATHEMATICAL BOLD ITALIC CAPITAL IOTA
+class 4671: canonical 'K' (U+004B), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D472 MATHEMATICAL BOLD ITALIC CAPITAL K
+    Normal-BoldItalic U+1D725 MATHEMATICAL BOLD ITALIC CAPITAL KAPPA
+class 4673: canonical 'M' (U+004D), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D474 MATHEMATICAL BOLD ITALIC CAPITAL M
+    Normal-BoldItalic U+1D727 MATHEMATICAL BOLD ITALIC CAPITAL MU
+class 4674: canonical 'N' (U+004E), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D475 MATHEMATICAL BOLD ITALIC CAPITAL N
+    Normal-BoldItalic U+1D728 MATHEMATICAL BOLD ITALIC CAPITAL NU
+class 4675: canonical 'O' (U+004F), rule 2, style bold-italic, 2 members, height 701, bottom 16
+    Normal-BoldItalic U+1D476 MATHEMATICAL BOLD ITALIC CAPITAL O
+    Normal-BoldItalic U+1D72A MATHEMATICAL BOLD ITALIC CAPITAL OMICRON
+class 4676: canonical 'P' (U+0050), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D477 MATHEMATICAL BOLD ITALIC CAPITAL P
+    Normal-BoldItalic U+1D72C MATHEMATICAL BOLD ITALIC CAPITAL RHO
+class 4680: canonical 'T' (U+0054), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D47B MATHEMATICAL BOLD ITALIC CAPITAL T
+    Normal-BoldItalic U+1D72F MATHEMATICAL BOLD ITALIC CAPITAL TAU
+class 4684: canonical 'X' (U+0058), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D47F MATHEMATICAL BOLD ITALIC CAPITAL X
+    Normal-BoldItalic U+1D732 MATHEMATICAL BOLD ITALIC CAPITAL CHI
+class 4686: canonical 'Z' (U+005A), rule 2, style bold-italic, 2 members, height 669, bottom 0
+    Normal-BoldItalic U+1D481 MATHEMATICAL BOLD ITALIC CAPITAL Z
+    Normal-BoldItalic U+1D721 MATHEMATICAL BOLD ITALIC CAPITAL ZETA
+class 4700: canonical 'o' (U+006F), rule 2, style bold-italic, 2 members, height 472, bottom 10
+    Normal-BoldItalic U+1D490 MATHEMATICAL BOLD ITALIC SMALL O
+    Normal-BoldItalic U+1D744 MATHEMATICAL BOLD ITALIC SMALL OMICRON
+class 4755: canonical 'A' (U+0041), rule 2, style italic, 2 members, height 667, bottom 0
+    Normal-Italic U+1D434 MATHEMATICAL ITALIC CAPITAL A
+    Normal-Italic U+1D6E2 MATHEMATICAL ITALIC CAPITAL ALPHA
+class 4756: canonical 'B' (U+0042), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D435 MATHEMATICAL ITALIC CAPITAL B
+    Normal-Italic U+1D6E3 MATHEMATICAL ITALIC CAPITAL BETA
+class 4759: canonical 'E' (U+0045), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D438 MATHEMATICAL ITALIC CAPITAL E
+    Normal-Italic U+1D6E6 MATHEMATICAL ITALIC CAPITAL EPSILON
+class 4762: canonical 'H' (U+0048), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D43B MATHEMATICAL ITALIC CAPITAL H
+    Normal-Italic U+1D6E8 MATHEMATICAL ITALIC CAPITAL ETA
+class 4763: canonical 'I' (U+0049), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D43C MATHEMATICAL ITALIC CAPITAL I
+    Normal-Italic U+1D6EA MATHEMATICAL ITALIC CAPITAL IOTA
+class 4765: canonical 'K' (U+004B), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D43E MATHEMATICAL ITALIC CAPITAL K
+    Normal-Italic U+1D6EB MATHEMATICAL ITALIC CAPITAL KAPPA
+class 4767: canonical 'M' (U+004D), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D440 MATHEMATICAL ITALIC CAPITAL M
+    Normal-Italic U+1D6ED MATHEMATICAL ITALIC CAPITAL MU
+class 4768: canonical 'N' (U+004E), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D441 MATHEMATICAL ITALIC CAPITAL N
+    Normal-Italic U+1D6EE MATHEMATICAL ITALIC CAPITAL NU
+class 4769: canonical 'O' (U+004F), rule 2, style italic, 2 members, height 680, bottom 11
+    Normal-Italic U+1D442 MATHEMATICAL ITALIC CAPITAL O
+    Normal-Italic U+1D6F0 MATHEMATICAL ITALIC CAPITAL OMICRON
+class 4770: canonical 'P' (U+0050), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D443 MATHEMATICAL ITALIC CAPITAL P
+    Normal-Italic U+1D6F2 MATHEMATICAL ITALIC CAPITAL RHO
+class 4774: canonical 'T' (U+0054), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D447 MATHEMATICAL ITALIC CAPITAL T
+    Normal-Italic U+1D6F5 MATHEMATICAL ITALIC CAPITAL TAU
+class 4778: canonical 'X' (U+0058), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D44B MATHEMATICAL ITALIC CAPITAL X
+    Normal-Italic U+1D6F8 MATHEMATICAL ITALIC CAPITAL CHI
+class 4780: canonical 'Z' (U+005A), rule 2, style italic, 2 members, height 653, bottom 0
+    Normal-Italic U+1D44D MATHEMATICAL ITALIC CAPITAL Z
+    Normal-Italic U+1D6E7 MATHEMATICAL ITALIC CAPITAL ZETA
+class 4794: canonical 'o' (U+006F), rule 2, style italic, 2 members, height 452, bottom 11
+    Normal-Italic U+1D45C MATHEMATICAL ITALIC SMALL O
+    Normal-Italic U+1D70A MATHEMATICAL ITALIC SMALL OMICRON
+class 5057: canonical '⊿' (U+22BF), rule 3, style upright, 2 members, height 820, bottom 158
+    Operators-Regular U+22BF RIGHT TRIANGLE
+    Shapes-Regular U+25FF LOWER RIGHT TRIANGLE
+class 5146: canonical '⌙' (U+2319), rule 3, style upright, 2 members, height 278, bottom -115
+    Symbols-Regular U+2319 TURNED NOT SIGN
+    Operators-Regular U+2A3D RIGHTHAND INTERIOR PRODUCT
+class 5303: canonical '⦀' (U+2980), rule 3, style upright, 2 members, height 884, bottom 189
+    Symbols-Regular U+2980 TRIPLE VERTICAL BAR DELIMITER
+    Operators-Regular U+2AF4 TRIPLE VERTICAL BAR BINARY RELATION
+class 5403: canonical 'A' (U+0041), rule 2, style sans-serif-bold, 2 members, height 690, bottom 0
+    SansSerif-Bold U+1D5D4 MATHEMATICAL SANS-SERIF BOLD CAPITAL A
+    SansSerif-Bold U+1D756 MATHEMATICAL SANS-SERIF BOLD CAPITAL ALPHA
+class 5404: canonical 'B' (U+0042), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5D5 MATHEMATICAL SANS-SERIF BOLD CAPITAL B
+    SansSerif-Bold U+1D757 MATHEMATICAL SANS-SERIF BOLD CAPITAL BETA
+class 5407: canonical 'E' (U+0045), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5D8 MATHEMATICAL SANS-SERIF BOLD CAPITAL E
+    SansSerif-Bold U+1D75A MATHEMATICAL SANS-SERIF BOLD CAPITAL EPSILON
+class 5410: canonical 'H' (U+0048), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5DB MATHEMATICAL SANS-SERIF BOLD CAPITAL H
+    SansSerif-Bold U+1D75C MATHEMATICAL SANS-SERIF BOLD CAPITAL ETA
+class 5411: canonical 'I' (U+0049), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5DC MATHEMATICAL SANS-SERIF BOLD CAPITAL I
+    SansSerif-Bold U+1D75E MATHEMATICAL SANS-SERIF BOLD CAPITAL IOTA
+class 5413: canonical 'K' (U+004B), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5DE MATHEMATICAL SANS-SERIF BOLD CAPITAL K
+    SansSerif-Bold U+1D75F MATHEMATICAL SANS-SERIF BOLD CAPITAL KAPPA
+class 5415: canonical 'M' (U+004D), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5E0 MATHEMATICAL SANS-SERIF BOLD CAPITAL M
+    SansSerif-Bold U+1D761 MATHEMATICAL SANS-SERIF BOLD CAPITAL MU
+class 5416: canonical 'N' (U+004E), rule 2, style sans-serif-bold, 2 members, height 694, bottom 18
+    SansSerif-Bold U+1D5E1 MATHEMATICAL SANS-SERIF BOLD CAPITAL N
+    SansSerif-Bold U+1D762 MATHEMATICAL SANS-SERIF BOLD CAPITAL NU
+class 5417: canonical 'O' (U+004F), rule 2, style sans-serif-bold, 2 members, height 710, bottom 18
+    SansSerif-Bold U+1D5E2 MATHEMATICAL SANS-SERIF BOLD CAPITAL O
+    SansSerif-Bold U+1D764 MATHEMATICAL SANS-SERIF BOLD CAPITAL OMICRON
+class 5418: canonical 'P' (U+0050), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5E3 MATHEMATICAL SANS-SERIF BOLD CAPITAL P
+    SansSerif-Bold U+1D766 MATHEMATICAL SANS-SERIF BOLD CAPITAL RHO
+class 5422: canonical 'T' (U+0054), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5E7 MATHEMATICAL SANS-SERIF BOLD CAPITAL T
+    SansSerif-Bold U+1D769 MATHEMATICAL SANS-SERIF BOLD CAPITAL TAU
+class 5426: canonical 'X' (U+0058), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5EB MATHEMATICAL SANS-SERIF BOLD CAPITAL X
+    SansSerif-Bold U+1D76C MATHEMATICAL SANS-SERIF BOLD CAPITAL CHI
+class 5428: canonical 'Z' (U+005A), rule 2, style sans-serif-bold, 2 members, height 676, bottom 0
+    SansSerif-Bold U+1D5ED MATHEMATICAL SANS-SERIF BOLD CAPITAL Z
+    SansSerif-Bold U+1D75B MATHEMATICAL SANS-SERIF BOLD CAPITAL ZETA
+class 5443: canonical 'o' (U+006F), rule 2, style sans-serif-bold, 2 members, height 487, bottom 14
+    SansSerif-Bold U+1D5FC MATHEMATICAL SANS-SERIF BOLD SMALL O
+    SansSerif-Bold U+1D77E MATHEMATICAL SANS-SERIF BOLD SMALL OMICRON
+class 5519: canonical 'A' (U+0041), rule 2, style sans-serif-bold-italic, 2 members, height 690, bottom 0
+    SansSerif-BoldItalic U+1D63C MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL A
+    SansSerif-BoldItalic U+1D790 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL ALPHA
+class 5520: canonical 'B' (U+0042), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D63D MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL B
+    SansSerif-BoldItalic U+1D791 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL BETA
+class 5523: canonical 'E' (U+0045), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D640 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL E
+    SansSerif-BoldItalic U+1D794 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL EPSILON
+class 5526: canonical 'H' (U+0048), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D643 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL H
+    SansSerif-BoldItalic U+1D796 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL ETA
+class 5527: canonical 'I' (U+0049), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D644 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL I
+    SansSerif-BoldItalic U+1D798 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL IOTA
+class 5529: canonical 'K' (U+004B), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D646 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL K
+    SansSerif-BoldItalic U+1D799 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL KAPPA
+class 5531: canonical 'M' (U+004D), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D648 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL M
+    SansSerif-BoldItalic U+1D79B MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL MU
+class 5532: canonical 'N' (U+004E), rule 2, style sans-serif-bold-italic, 2 members, height 694, bottom 18
+    SansSerif-BoldItalic U+1D649 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL N
+    SansSerif-BoldItalic U+1D79C MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL NU
+class 5533: canonical 'O' (U+004F), rule 2, style sans-serif-bold-italic, 2 members, height 710, bottom 18
+    SansSerif-BoldItalic U+1D64A MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL O
+    SansSerif-BoldItalic U+1D79E MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL OMICRON
+class 5534: canonical 'P' (U+0050), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D64B MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL P
+    SansSerif-BoldItalic U+1D7A0 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL RHO
+class 5538: canonical 'T' (U+0054), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D64F MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL T
+    SansSerif-BoldItalic U+1D7A3 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL TAU
+class 5542: canonical 'X' (U+0058), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D653 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL X
+    SansSerif-BoldItalic U+1D7A6 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL CHI
+class 5544: canonical 'Z' (U+005A), rule 2, style sans-serif-bold-italic, 2 members, height 676, bottom 0
+    SansSerif-BoldItalic U+1D655 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL Z
+    SansSerif-BoldItalic U+1D795 MATHEMATICAL SANS-SERIF BOLD ITALIC CAPITAL ZETA
+class 5559: canonical 'o' (U+006F), rule 2, style sans-serif-bold-italic, 2 members, height 487, bottom 14
+    SansSerif-BoldItalic U+1D664 MATHEMATICAL SANS-SERIF BOLD ITALIC SMALL O
+    SansSerif-BoldItalic U+1D7B8 MATHEMATICAL SANS-SERIF BOLD ITALIC SMALL OMICRON
+class 5626: canonical 'A' (U+0041), rule 1, style sans-serif-italic, 2 members, height 674, bottom 0
+    SansSerif-Italic U+E1BF ?
+    SansSerif-Italic U+1D608 MATHEMATICAL SANS-SERIF ITALIC CAPITAL A
+class 5627: canonical 'B' (U+0042), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1C0 ?
+    SansSerif-Italic U+1D609 MATHEMATICAL SANS-SERIF ITALIC CAPITAL B
+class 5630: canonical 'E' (U+0045), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1C3 ?
+    SansSerif-Italic U+1D60C MATHEMATICAL SANS-SERIF ITALIC CAPITAL E
+class 5631: canonical 'Z' (U+005A), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1C4 ?
+    SansSerif-Italic U+1D621 MATHEMATICAL SANS-SERIF ITALIC CAPITAL Z
+class 5632: canonical 'H' (U+0048), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1C5 ?
+    SansSerif-Italic U+1D60F MATHEMATICAL SANS-SERIF ITALIC CAPITAL H
+class 5634: canonical 'I' (U+0049), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1C7 ?
+    SansSerif-Italic U+1D610 MATHEMATICAL SANS-SERIF ITALIC CAPITAL I
+class 5635: canonical 'K' (U+004B), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1C8 ?
+    SansSerif-Italic U+1D612 MATHEMATICAL SANS-SERIF ITALIC CAPITAL K
+class 5637: canonical 'M' (U+004D), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1CA ?
+    SansSerif-Italic U+1D614 MATHEMATICAL SANS-SERIF ITALIC CAPITAL M
+class 5638: canonical 'N' (U+004E), rule 1, style sans-serif-italic, 2 members, height 676, bottom 14
+    SansSerif-Italic U+E1CB ?
+    SansSerif-Italic U+1D615 MATHEMATICAL SANS-SERIF ITALIC CAPITAL N
+class 5640: canonical 'O' (U+004F), rule 1, style sans-serif-italic, 2 members, height 690, bottom 14
+    SansSerif-Italic U+E1CD ?
+    SansSerif-Italic U+1D616 MATHEMATICAL SANS-SERIF ITALIC CAPITAL O
+class 5642: canonical 'P' (U+0050), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1CF ?
+    SansSerif-Italic U+1D617 MATHEMATICAL SANS-SERIF ITALIC CAPITAL P
+class 5645: canonical 'T' (U+0054), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1D2 ?
+    SansSerif-Italic U+1D61B MATHEMATICAL SANS-SERIF ITALIC CAPITAL T
+class 5648: canonical 'X' (U+0058), rule 1, style sans-serif-italic, 2 members, height 662, bottom 0
+    SansSerif-Italic U+E1D5 ?
+    SansSerif-Italic U+1D61F MATHEMATICAL SANS-SERIF ITALIC CAPITAL X
+class 5665: canonical 'o' (U+006F), rule 1, style sans-serif-italic, 2 members, height 473, bottom 10
+    SansSerif-Italic U+E1E6 ?
+    SansSerif-Italic U+1D630 MATHEMATICAL SANS-SERIF ITALIC SMALL O
+class 5720: canonical 'A' (U+0041), rule 1, style sans-serif, 2 members, height 674, bottom 0
+    SansSerif-Regular U+E17D ?
+    SansSerif-Regular U+1D5A0 MATHEMATICAL SANS-SERIF CAPITAL A
+class 5721: canonical 'B' (U+0042), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E17E ?
+    SansSerif-Regular U+1D5A1 MATHEMATICAL SANS-SERIF CAPITAL B
+class 5724: canonical 'E' (U+0045), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E181 ?
+    SansSerif-Regular U+1D5A4 MATHEMATICAL SANS-SERIF CAPITAL E
+class 5725: canonical 'Z' (U+005A), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E182 ?
+    SansSerif-Regular U+1D5B9 MATHEMATICAL SANS-SERIF CAPITAL Z
+class 5726: canonical 'H' (U+0048), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E183 ?
+    SansSerif-Regular U+1D5A7 MATHEMATICAL SANS-SERIF CAPITAL H
+class 5728: canonical 'I' (U+0049), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E185 ?
+    SansSerif-Regular U+1D5A8 MATHEMATICAL SANS-SERIF CAPITAL I
+class 5729: canonical 'K' (U+004B), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E186 ?
+    SansSerif-Regular U+1D5AA MATHEMATICAL SANS-SERIF CAPITAL K
+class 5731: canonical 'M' (U+004D), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E188 ?
+    SansSerif-Regular U+1D5AC MATHEMATICAL SANS-SERIF CAPITAL M
+class 5732: canonical 'N' (U+004E), rule 1, style sans-serif, 2 members, height 676, bottom 14
+    SansSerif-Regular U+E189 ?
+    SansSerif-Regular U+1D5AD MATHEMATICAL SANS-SERIF CAPITAL N
+class 5734: canonical 'O' (U+004F), rule 1, style sans-serif, 2 members, height 690, bottom 14
+    SansSerif-Regular U+E18B ?
+    SansSerif-Regular U+1D5AE MATHEMATICAL SANS-SERIF CAPITAL O
+class 5736: canonical 'P' (U+0050), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E18D ?
+    SansSerif-Regular U+1D5AF MATHEMATICAL SANS-SERIF CAPITAL P
+class 5739: canonical 'T' (U+0054), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E190 ?
+    SansSerif-Regular U+1D5B3 MATHEMATICAL SANS-SERIF CAPITAL T
+class 5742: canonical 'X' (U+0058), rule 1, style sans-serif, 2 members, height 662, bottom 0
+    SansSerif-Regular U+E193 ?
+    SansSerif-Regular U+1D5B7 MATHEMATICAL SANS-SERIF CAPITAL X
+class 5759: canonical 'o' (U+006F), rule 1, style sans-serif, 2 members, height 473, bottom 10
+    SansSerif-Regular U+E1A4 ?
+    SansSerif-Regular U+1D5C8 MATHEMATICAL SANS-SERIF SMALL O
+class 5823: canonical 'g' (U+0067), rule 1, style unknown, 2 members, height 686, bottom 224
+    Script-BoldItalic U+210A SCRIPT SMALL G
+    Script-BoldItalic U+1D4F0 MATHEMATICAL BOLD SCRIPT SMALL G
+class 5824: canonical 'H' (U+0048), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+210B SCRIPT CAPITAL H
+    Script-BoldItalic U+1D4D7 MATHEMATICAL BOLD SCRIPT CAPITAL H
+class 5825: canonical 'I' (U+0049), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+2110 SCRIPT CAPITAL I
+    Script-BoldItalic U+1D4D8 MATHEMATICAL BOLD SCRIPT CAPITAL I
+class 5826: canonical 'L' (U+004C), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+2112 SCRIPT CAPITAL L
+    Script-BoldItalic U+1D4DB MATHEMATICAL BOLD SCRIPT CAPITAL L
+class 5827: canonical 'R' (U+0052), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+211B SCRIPT CAPITAL R
+    Script-BoldItalic U+1D4E1 MATHEMATICAL BOLD SCRIPT CAPITAL R
+class 5828: canonical 'B' (U+0042), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+212C SCRIPT CAPITAL B
+    Script-BoldItalic U+1D4D1 MATHEMATICAL BOLD SCRIPT CAPITAL B
+class 5829: canonical 'e' (U+0065), rule 1, style unknown, 2 members, height 476, bottom 14
+    Script-BoldItalic U+212F SCRIPT SMALL E
+    Script-BoldItalic U+1D4EE MATHEMATICAL BOLD SCRIPT SMALL E
+class 5830: canonical 'E' (U+0045), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+2130 SCRIPT CAPITAL E
+    Script-BoldItalic U+1D4D4 MATHEMATICAL BOLD SCRIPT CAPITAL E
+class 5831: canonical 'F' (U+0046), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+2131 SCRIPT CAPITAL F
+    Script-BoldItalic U+1D4D5 MATHEMATICAL BOLD SCRIPT CAPITAL F
+class 5832: canonical 'M' (U+004D), rule 1, style unknown, 2 members, height 720, bottom 21
+    Script-BoldItalic U+2133 SCRIPT CAPITAL M
+    Script-BoldItalic U+1D4DC MATHEMATICAL BOLD SCRIPT CAPITAL M
+class 5833: canonical 'o' (U+006F), rule 1, style unknown, 2 members, height 476, bottom 14
+    Script-BoldItalic U+2134 SCRIPT SMALL O
+    Script-BoldItalic U+1D4F8 MATHEMATICAL BOLD SCRIPT SMALL O
+class 5874: canonical 'g' (U+0067), rule 1, style script, 2 members, height 660, bottom 219
+    Script-Italic U+210A SCRIPT SMALL G
+    Script-Regular U+210A SCRIPT SMALL G
+class 5875: canonical 'H' (U+0048), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+210B SCRIPT CAPITAL H
+    Script-Regular U+210B SCRIPT CAPITAL H
+class 5876: canonical 'I' (U+0049), rule 1, style script, 2 members, height 690, bottom 15
+    Script-Italic U+2110 SCRIPT CAPITAL I
+    Script-Regular U+2110 SCRIPT CAPITAL I
+class 5877: canonical 'L' (U+004C), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+2112 SCRIPT CAPITAL L
+    Script-Regular U+2112 SCRIPT CAPITAL L
+class 5878: canonical 'R' (U+0052), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+211B SCRIPT CAPITAL R
+    Script-Regular U+211B SCRIPT CAPITAL R
+class 5879: canonical 'B' (U+0042), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+212C SCRIPT CAPITAL B
+    Script-Regular U+212C SCRIPT CAPITAL B
+class 5880: canonical 'e' (U+0065), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+212F SCRIPT SMALL E
+    Script-Regular U+212F SCRIPT SMALL E
+class 5881: canonical 'E' (U+0045), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+2130 SCRIPT CAPITAL E
+    Script-Regular U+2130 SCRIPT CAPITAL E
+class 5882: canonical 'F' (U+0046), rule 1, style script, 2 members, height 680, bottom 0
+    Script-Italic U+2131 SCRIPT CAPITAL F
+    Script-Regular U+2131 SCRIPT CAPITAL F
+class 5883: canonical 'M' (U+004D), rule 1, style script, 2 members, height 689, bottom 15
+    Script-Italic U+2133 SCRIPT CAPITAL M
+    Script-Regular U+2133 SCRIPT CAPITAL M
+class 5884: canonical 'o' (U+006F), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+2134 SCRIPT SMALL O
+    Script-Regular U+2134 SCRIPT SMALL O
+class 5885: canonical 'A' (U+0041), rule 1, style script, 2 members, height 689, bottom 15
+    Script-Italic U+1D49C MATHEMATICAL SCRIPT CAPITAL A
+    Script-Regular U+1D49C MATHEMATICAL SCRIPT CAPITAL A
+class 5886: canonical 'C' (U+0043), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D49E MATHEMATICAL SCRIPT CAPITAL C
+    Script-Regular U+1D49E MATHEMATICAL SCRIPT CAPITAL C
+class 5887: canonical 'D' (U+0044), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D49F MATHEMATICAL SCRIPT CAPITAL D
+    Script-Regular U+1D49F MATHEMATICAL SCRIPT CAPITAL D
+class 5888: canonical 'G' (U+0047), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4A2 MATHEMATICAL SCRIPT CAPITAL G
+    Script-Regular U+1D4A2 MATHEMATICAL SCRIPT CAPITAL G
+class 5889: canonical 'J' (U+004A), rule 1, style script, 2 members, height 851, bottom 177
+    Script-Italic U+1D4A5 MATHEMATICAL SCRIPT CAPITAL J
+    Script-Regular U+1D4A5 MATHEMATICAL SCRIPT CAPITAL J
+class 5890: canonical 'K' (U+004B), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4A6 MATHEMATICAL SCRIPT CAPITAL K
+    Script-Regular U+1D4A6 MATHEMATICAL SCRIPT CAPITAL K
+class 5891: canonical 'N' (U+004E), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4A9 MATHEMATICAL SCRIPT CAPITAL N
+    Script-Regular U+1D4A9 MATHEMATICAL SCRIPT CAPITAL N
+class 5892: canonical 'O' (U+004F), rule 1, style script, 2 members, height 695, bottom 15
+    Script-Italic U+1D4AA MATHEMATICAL SCRIPT CAPITAL O
+    Script-Regular U+1D4AA MATHEMATICAL SCRIPT CAPITAL O
+class 5893: canonical 'P' (U+0050), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4AB MATHEMATICAL SCRIPT CAPITAL P
+    Script-Regular U+1D4AB MATHEMATICAL SCRIPT CAPITAL P
+class 5894: canonical 'Q' (U+0051), rule 1, style script, 2 members, height 718, bottom 38
+    Script-Italic U+1D4AC MATHEMATICAL SCRIPT CAPITAL Q
+    Script-Regular U+1D4AC MATHEMATICAL SCRIPT CAPITAL Q
+class 5895: canonical 'S' (U+0053), rule 1, style script, 2 members, height 695, bottom 15
+    Script-Italic U+1D4AE MATHEMATICAL SCRIPT CAPITAL S
+    Script-Regular U+1D4AE MATHEMATICAL SCRIPT CAPITAL S
+class 5896: canonical 'T' (U+0054), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4AF MATHEMATICAL SCRIPT CAPITAL T
+    Script-Regular U+1D4AF MATHEMATICAL SCRIPT CAPITAL T
+class 5897: canonical 'U' (U+0055), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4B0 MATHEMATICAL SCRIPT CAPITAL U
+    Script-Regular U+1D4B0 MATHEMATICAL SCRIPT CAPITAL U
+class 5898: canonical 'V' (U+0056), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4B1 MATHEMATICAL SCRIPT CAPITAL V
+    Script-Regular U+1D4B1 MATHEMATICAL SCRIPT CAPITAL V
+class 5899: canonical 'W' (U+0057), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4B2 MATHEMATICAL SCRIPT CAPITAL W
+    Script-Regular U+1D4B2 MATHEMATICAL SCRIPT CAPITAL W
+class 5900: canonical 'X' (U+0058), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4B3 MATHEMATICAL SCRIPT CAPITAL X
+    Script-Regular U+1D4B3 MATHEMATICAL SCRIPT CAPITAL X
+class 5901: canonical 'Y' (U+0059), rule 1, style script, 2 members, height 913, bottom 226
+    Script-Italic U+1D4B4 MATHEMATICAL SCRIPT CAPITAL Y
+    Script-Regular U+1D4B4 MATHEMATICAL SCRIPT CAPITAL Y
+class 5902: canonical 'Z' (U+005A), rule 1, style script, 2 members, height 702, bottom 15
+    Script-Italic U+1D4B5 MATHEMATICAL SCRIPT CAPITAL Z
+    Script-Regular U+1D4B5 MATHEMATICAL SCRIPT CAPITAL Z
+class 5903: canonical 'a' (U+0061), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4B6 MATHEMATICAL SCRIPT SMALL A
+    Script-Regular U+1D4B6 MATHEMATICAL SCRIPT SMALL A
+class 5904: canonical 'b' (U+0062), rule 1, style script, 2 members, height 699, bottom 12
+    Script-Italic U+1D4B7 MATHEMATICAL SCRIPT SMALL B
+    Script-Regular U+1D4B7 MATHEMATICAL SCRIPT SMALL B
+class 5905: canonical 'c' (U+0063), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4B8 MATHEMATICAL SCRIPT SMALL C
+    Script-Regular U+1D4B8 MATHEMATICAL SCRIPT SMALL C
+class 5906: canonical 'd' (U+0064), rule 1, style script, 2 members, height 698, bottom 11
+    Script-Italic U+1D4B9 MATHEMATICAL SCRIPT SMALL D
+    Script-Regular U+1D4B9 MATHEMATICAL SCRIPT SMALL D
+class 5907: canonical 'f' (U+0066), rule 1, style script, 2 members, height 896, bottom 209
+    Script-Italic U+1D4BB MATHEMATICAL SCRIPT SMALL F
+    Script-Regular U+1D4BB MATHEMATICAL SCRIPT SMALL F
+class 5908: canonical 'h' (U+0068), rule 1, style script, 2 members, height 698, bottom 11
+    Script-Italic U+1D4BD MATHEMATICAL SCRIPT SMALL H
+    Script-Regular U+1D4BD MATHEMATICAL SCRIPT SMALL H
+class 5909: canonical 'i' (U+0069), rule 1, style script, 2 members, height 664, bottom 11
+    Script-Italic U+1D4BE MATHEMATICAL SCRIPT SMALL I
+    Script-Regular U+1D4BE MATHEMATICAL SCRIPT SMALL I
+class 5910: canonical 'j' (U+006A), rule 1, style script, 2 members, height 872, bottom 219
+    Script-Italic U+1D4BF MATHEMATICAL SCRIPT SMALL J
+    Script-Regular U+1D4BF MATHEMATICAL SCRIPT SMALL J
+class 5911: canonical 'k' (U+006B), rule 1, style script, 2 members, height 698, bottom 11
+    Script-Italic U+1D4C0 MATHEMATICAL SCRIPT SMALL K
+    Script-Regular U+1D4C0 MATHEMATICAL SCRIPT SMALL K
+class 5912: canonical 'm' (U+006D), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4C2 MATHEMATICAL SCRIPT SMALL M
+    Script-Regular U+1D4C2 MATHEMATICAL SCRIPT SMALL M
+class 5913: canonical 'n' (U+006E), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4C3 MATHEMATICAL SCRIPT SMALL N
+    Script-Regular U+1D4C3 MATHEMATICAL SCRIPT SMALL N
+class 5914: canonical 'p' (U+0070), rule 1, style script, 2 members, height 650, bottom 209
+    Script-Italic U+1D4C5 MATHEMATICAL SCRIPT SMALL P
+    Script-Regular U+1D4C5 MATHEMATICAL SCRIPT SMALL P
+class 5915: canonical 'q' (U+0071), rule 1, style script, 2 members, height 650, bottom 209
+    Script-Italic U+1D4C6 MATHEMATICAL SCRIPT SMALL Q
+    Script-Regular U+1D4C6 MATHEMATICAL SCRIPT SMALL Q
+class 5916: canonical 'r' (U+0072), rule 1, style script, 2 members, height 444, bottom 0
+    Script-Italic U+1D4C7 MATHEMATICAL SCRIPT SMALL R
+    Script-Regular U+1D4C7 MATHEMATICAL SCRIPT SMALL R
+class 5917: canonical 's' (U+0073), rule 1, style script, 2 members, height 542, bottom 11
+    Script-Italic U+1D4C8 MATHEMATICAL SCRIPT SMALL S
+    Script-Regular U+1D4C8 MATHEMATICAL SCRIPT SMALL S
+class 5918: canonical 't' (U+0074), rule 1, style script, 2 members, height 669, bottom 11
+    Script-Italic U+1D4C9 MATHEMATICAL SCRIPT SMALL T
+    Script-Regular U+1D4C9 MATHEMATICAL SCRIPT SMALL T
+class 5919: canonical 'u' (U+0075), rule 1, style script, 2 members, height 435, bottom 11
+    Script-Italic U+1D4CA MATHEMATICAL SCRIPT SMALL U
+    Script-Regular U+1D4CA MATHEMATICAL SCRIPT SMALL U
+class 5920: canonical 'v' (U+0076), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4CB MATHEMATICAL SCRIPT SMALL V
+    Script-Regular U+1D4CB MATHEMATICAL SCRIPT SMALL V
+class 5921: canonical 'w' (U+0077), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4CC MATHEMATICAL SCRIPT SMALL W
+    Script-Regular U+1D4CC MATHEMATICAL SCRIPT SMALL W
+class 5922: canonical 'x' (U+0078), rule 1, style script, 2 members, height 452, bottom 11
+    Script-Italic U+1D4CD MATHEMATICAL SCRIPT SMALL X
+    Script-Regular U+1D4CD MATHEMATICAL SCRIPT SMALL X
+class 5923: canonical 'y' (U+0079), rule 1, style script, 2 members, height 643, bottom 219
+    Script-Italic U+1D4CE MATHEMATICAL SCRIPT SMALL Y
+    Script-Regular U+1D4CE MATHEMATICAL SCRIPT SMALL Y
+class 5924: canonical 'z' (U+007A), rule 1, style script, 2 members, height 489, bottom 11
+    Script-Italic U+1D4CF MATHEMATICAL SCRIPT SMALL Z
+    Script-Regular U+1D4CF MATHEMATICAL SCRIPT SMALL Z
+class 5925: canonical '␣' (U+2423), rule -, style unknown, 2 members, height 151, bottom 120
+    Shapes-Bold U+2423 OPEN BOX
+    Shapes-BoldItalic U+2423 OPEN BOX
+class 5981: canonical '▌' (U+258C), rule 3, style upright, 2 members, height 1213, bottom 303
+    Shapes-Regular U+258C LEFT HALF BLOCK
+    Shapes-Regular U+2590 RIGHT HALF BLOCK
+class 6209: canonical '\ue020' (U+E020), rule 3, style upright, 2 members, height 304, bottom -101
+    Size5-Regular U+E020 ?
+    Shapes-Regular U+E10E ?
+class 6210: canonical '\ue01f' (U+E01F), rule 3, style upright, 2 members, height 266, bottom -120
+    Size5-Regular U+E01F ?
+    Shapes-Regular U+E10F ?
+class 6230: canonical 'ˆ' (U+02C6), rule 3, style upright, 2 members, height 213, bottom -554
+    Size1-Regular U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Size1-Regular U+0302 COMBINING CIRCUMFLEX ACCENT
+class 6231: canonical 'ˇ' (U+02C7), rule 3, style upright, 2 members, height 213, bottom -554
+    Size1-Regular U+02C7 CARON
+    Size1-Regular U+030C COMBINING CARON
+class 6232: canonical '˜' (U+02DC), rule 3, style upright, 2 members, height 152, bottom -598
+    Size1-Regular U+02DC SMALL TILDE
+    Size1-Regular U+0303 COMBINING TILDE
+class 6233: canonical '˷' (U+02F7), rule 3, style upright, 2 members, height 152, bottom 269
+    Size1-Regular U+02F7 MODIFIER LETTER LOW TILDE
+    Size1-Regular U+0330 COMBINING TILDE BELOW
+class 6234: canonical '̅' (U+0305), rule 3, style upright, 3 members, height 50, bottom -770
+    Size1-Regular U+0305 COMBINING OVERLINE
+    Size1-Regular U+203E OVERLINE
+    Size5-Regular U+E013 ?
+class 6235: canonical '̲' (U+0332), rule -, style upright, 2 members, height 50, bottom 177
+    Size1-Regular U+0332 COMBINING LOW LINE
+    Size5-Regular U+E014 ?
+class 6237: canonical '⃐' (U+20D0), rule -, style upright, 2 members, height 165, bottom -584
+    Size1-Regular U+20D0 COMBINING LEFT HARPOON ABOVE
+    Size5-Regular U+E015 ?
+class 6238: canonical '⃑' (U+20D1), rule -, style upright, 2 members, height 165, bottom -584
+    Size1-Regular U+20D1 COMBINING RIGHT HARPOON ABOVE
+    Size5-Regular U+E017 ?
+class 6239: canonical '⃖' (U+20D6), rule -, style upright, 2 members, height 253, bottom -482
+    Size1-Regular U+20D6 COMBINING LEFT ARROW ABOVE
+    Size5-Regular U+E018 ?
+class 6240: canonical '⃗' (U+20D7), rule -, style upright, 2 members, height 254, bottom -482
+    Size1-Regular U+20D7 COMBINING RIGHT ARROW ABOVE
+    Size5-Regular U+E019 ?
+class 6241: canonical '⃬' (U+20EC), rule -, style upright, 2 members, height 165, bottom 288
+    Size1-Regular U+20EC COMBINING RIGHTWARDS HARPOON WITH BARB DOWNWARDS
+    Size5-Regular U+E01B ?
+class 6242: canonical '⃭' (U+20ED), rule -, style upright, 2 members, height 165, bottom 288
+    Size1-Regular U+20ED COMBINING LEFTWARDS HARPOON WITH BARB DOWNWARDS
+    Size5-Regular U+E01C ?
+class 6243: canonical '⃮' (U+20EE), rule -, style upright, 2 members, height 253, bottom 279
+    Size1-Regular U+20EE COMBINING LEFT ARROW BELOW
+    Size5-Regular U+E01D ?
+class 6244: canonical '⃯' (U+20EF), rule -, style upright, 2 members, height 254, bottom 279
+    Size1-Regular U+20EF COMBINING RIGHT ARROW BELOW
+    Size5-Regular U+E01E ?
+class 6289: canonical '/' (U+002F), rule 3, style upright, 2 members, height 1845, bottom 279
+    Size2-Regular U+002F SOLIDUS
+    Size1-Regular U+29F8 BIG SOLIDUS
+class 6290: canonical '\\' (U+005C), rule 3, style upright, 2 members, height 1845, bottom 279
+    Size2-Regular U+005C REVERSE SOLIDUS
+    Size1-Regular U+29F9 BIG REVERSE SOLIDUS
+class 6328: canonical 'ˆ' (U+02C6), rule 3, style upright, 2 members, height 213, bottom -564
+    Size2-Regular U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Size2-Regular U+0302 COMBINING CIRCUMFLEX ACCENT
+class 6329: canonical 'ˇ' (U+02C7), rule 3, style upright, 2 members, height 213, bottom -564
+    Size2-Regular U+02C7 CARON
+    Size2-Regular U+030C COMBINING CARON
+class 6330: canonical '˜' (U+02DC), rule 3, style upright, 2 members, height 152, bottom -608
+    Size2-Regular U+02DC SMALL TILDE
+    Size2-Regular U+0303 COMBINING TILDE
+class 6331: canonical '˷' (U+02F7), rule 3, style upright, 2 members, height 152, bottom 269
+    Size2-Regular U+02F7 MODIFIER LETTER LOW TILDE
+    Size2-Regular U+0330 COMBINING TILDE BELOW
+class 6332: canonical '̅' (U+0305), rule 3, style upright, 2 members, height 50, bottom -770
+    Size2-Regular U+0305 COMBINING OVERLINE
+    Size2-Regular U+203E OVERLINE
+class 6380: canonical 'ˆ' (U+02C6), rule 3, style upright, 2 members, height 213, bottom -564
+    Size3-Regular U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Size3-Regular U+0302 COMBINING CIRCUMFLEX ACCENT
+class 6381: canonical 'ˇ' (U+02C7), rule 3, style upright, 2 members, height 213, bottom -564
+    Size3-Regular U+02C7 CARON
+    Size3-Regular U+030C COMBINING CARON
+class 6382: canonical '˜' (U+02DC), rule 3, style upright, 2 members, height 166, bottom -608
+    Size3-Regular U+02DC SMALL TILDE
+    Size3-Regular U+0303 COMBINING TILDE
+class 6383: canonical '˷' (U+02F7), rule 3, style upright, 2 members, height 166, bottom 283
+    Size3-Regular U+02F7 MODIFIER LETTER LOW TILDE
+    Size3-Regular U+0330 COMBINING TILDE BELOW
+class 6384: canonical '̅' (U+0305), rule 3, style upright, 2 members, height 50, bottom -770
+    Size3-Regular U+0305 COMBINING OVERLINE
+    Size3-Regular U+203E OVERLINE
+class 6429: canonical 'ˆ' (U+02C6), rule 3, style upright, 2 members, height 223, bottom -573
+    Size4-Regular U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Size4-Regular U+0302 COMBINING CIRCUMFLEX ACCENT
+class 6430: canonical 'ˇ' (U+02C7), rule 3, style upright, 2 members, height 223, bottom -573
+    Size4-Regular U+02C7 CARON
+    Size4-Regular U+030C COMBINING CARON
+class 6431: canonical '˜' (U+02DC), rule 3, style upright, 2 members, height 163, bottom -608
+    Size4-Regular U+02DC SMALL TILDE
+    Size4-Regular U+0303 COMBINING TILDE
+class 6432: canonical '˷' (U+02F7), rule 3, style upright, 2 members, height 163, bottom 280
+    Size4-Regular U+02F7 MODIFIER LETTER LOW TILDE
+    Size4-Regular U+0330 COMBINING TILDE BELOW
+class 6433: canonical '̅' (U+0305), rule 3, style upright, 2 members, height 50, bottom -770
+    Size4-Regular U+0305 COMBINING OVERLINE
+    Size4-Regular U+203E OVERLINE
+class 6468: canonical 'ˆ' (U+02C6), rule 3, style upright, 2 members, height 244, bottom -572
+    Size5-Regular U+02C6 MODIFIER LETTER CIRCUMFLEX ACCENT
+    Size5-Regular U+0302 COMBINING CIRCUMFLEX ACCENT
+class 6469: canonical 'ˇ' (U+02C7), rule 3, style upright, 2 members, height 244, bottom -572
+    Size5-Regular U+02C7 CARON
+    Size5-Regular U+030C COMBINING CARON
+class 6470: canonical '˜' (U+02DC), rule 3, style upright, 2 members, height 163, bottom -617
+    Size5-Regular U+02DC SMALL TILDE
+    Size5-Regular U+0303 COMBINING TILDE
+class 6471: canonical '˷' (U+02F7), rule 3, style upright, 2 members, height 163, bottom 280
+    Size5-Regular U+02F7 MODIFIER LETTER LOW TILDE
+    Size5-Regular U+0330 COMBINING TILDE BELOW
+class 6472: canonical '̅' (U+0305), rule 3, style upright, 2 members, height 50, bottom -770
+    Size5-Regular U+0305 COMBINING OVERLINE
+    Size5-Regular U+203E OVERLINE
+class 6492: canonical '\ue001' (U+E001), rule 3, style upright, 3 members, height 1010, bottom 305
+    Size5-Regular U+E001 ?
+    Size5-Regular U+E004 ?
+    Size5-Regular U+E00D ?
+class 6497: canonical '\ue007' (U+E007), rule 3, style upright, 2 members, height 1010, bottom 323
+    Size5-Regular U+E007 ?
+    Size5-Regular U+E00A ?
+
+SUMMARY
+classes with more than one member: 465
+by the rule that chose the canonical character: {'-': 53, '1': 142, '2': 163, '3': 107}
+classes with style unknown: 62
+classes of private-use code points only: 712
+classes set on the maths axis, not the baseline: 473
+
+ROUND GLYPHS (one closed curved contour, aspect 0.9 to 1.1, every point within 0.2 of the mean radius): 28 classes
+    '·' U+0387 GREEK ANO TELEIA
+    '·' U+0387 GREEK ANO TELEIA
+    '·' U+0387 GREEK ANO TELEIA
+    '·' U+0387 GREEK ANO TELEIA
+    '.' U+002E FULL STOP
+    '·' U+00B7 MIDDLE DOT
+    '˙' U+02D9 DOT ABOVE
+    '∙' U+2219 BULLET OPERATOR
+    '.' U+002E FULL STOP
+    '·' U+00B7 MIDDLE DOT
+    '˙' U+02D9 DOT ABOVE
+    '.' U+002E FULL STOP
+    '·' U+00B7 MIDDLE DOT
+    '˙' U+02D9 DOT ABOVE
+    '.' U+002E FULL STOP
+    '·' U+00B7 MIDDLE DOT
+    '˙' U+02D9 DOT ABOVE
+    '∙' U+2219 BULLET OPERATOR
+    '⋅' U+22C5 DOT OPERATOR
+    '̣' U+0323 COMBINING DOT BELOW
+    '•' U+2022 BULLET
+    '•' U+2022 BULLET
+    '̣' U+0323 COMBINING DOT BELOW
+    '\ue0b7' U+E0B7 ?
+    '●' U+25CF BLACK CIRCLE
+    '⚫' U+26AB MEDIUM BLACK CIRCLE
+    '⬤' U+2B24 BLACK LARGE CIRCLE
+    '⦁' U+2981 Z NOTATION SPOT

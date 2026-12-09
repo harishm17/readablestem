@@ -57,6 +57,12 @@ PAGE = (
     '<hr role="doc-pagebreak" aria-label="Page iii">'
     '<p><math id="eq1" display="block" alttext="v equals d over t"><mi>v</mi><mo>=</mo>'
     '<mfrac><mi>d</mi><mi>t</mi></mfrac><mspace width="1em"></mspace></math></p>'
+    # a matrix with a cell the writer left empty: `data-typed-empty` is a global attribute, and
+    # EPUBCheck (CI) says whether it is valid in a package
+    '<p><math display="block" alttext="the 2 by 2 matrix; row 1: 1, 2; row 2: 3, blank">'
+    '<mrow><mo>(</mo><mtable data-aligned-rows="false"><mtr><mtd><mn>1</mn></mtd>'
+    '<mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd data-typed-empty="true">'
+    "<mrow></mrow></mtd></mtr></mtable><mo>)</mo></mrow></math></p>"
     f'<figure><img src="{DATA_URI}" alt="A dot" width="1" height="1">'
     "<figcaption>Figure 1</figcaption></figure>"
     '<details class="figure-description"><summary>Description</summary><p>A dot.</p></details>'
@@ -187,9 +193,11 @@ def test_metadata_makes_no_conformance_claim(made):
 def test_math_stays_native_with_namespace_and_property():
     export, parts = make(PAGE)
     content = xml(parts, ee.CONTENT)
-    (math,) = content.iter(f"{MATHML}math")
+    math, matrix = content.iter(f"{MATHML}math")
     assert math.get("alttext") == "v equals d over t"
     assert [c.tag for c in math] == [f"{MATHML}{t}" for t in ("mi", "mo", "mfrac", "mspace")]
+    cells = [c.get("data-typed-empty") for c in matrix.iter(f"{MATHML}mtd")]
+    assert cells == [None, None, None, "true"]  # the writer's empty cell survives the export
     assert b"<mspace" in parts[ee.CONTENT] and b"</mspace>" not in parts[ee.CONTENT]
     assert 'properties="mathml"' in export.package
 

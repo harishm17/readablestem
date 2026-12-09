@@ -25,7 +25,8 @@ from typing import Literal
 
 import pymupdf
 
-from readablestem.pipeline import font_codes
+from readablestem.core import structure_move
+from readablestem.pipeline import font_codes, glyph_boxes
 
 ElementKind = Literal["text", "image", "equation_candidate"]
 
@@ -111,7 +112,7 @@ def equation_score(text: str, fonts: list[str], has_superscript: bool) -> tuple[
 def parse_pdf(path: str | Path, pages: list[int] | None = None) -> list[Element]:
     """Return elements for the given 0-based pages (all pages by default)."""
     elements: list[Element] = []
-    with pymupdf.open(path) as doc:
+    with structure_move.open_for_pages(Path(path).read_bytes()) as doc:
         page_numbers = pages if pages is not None else range(doc.page_count)
         for number in page_numbers:
             elements.extend(parse_page(doc[number], number))
@@ -156,11 +157,11 @@ def parse_page(page: pymupdf.Page, number: int) -> list[Element]:
     and the order prose -> equation -> prose is kept.
     """
     out: list[Element] = []
-    data = page.get_text("rawdict")
+    blocks = glyph_boxes.raw_blocks(page)
     # The characters as layout reads them (`font_codes`): a Symbol theta is a theta here too,
     # not the plain letter its code is.
-    font_codes.remap(data.get("blocks", []))
-    for block in data.get("blocks", []):
+    font_codes.remap(blocks)
+    for block in blocks:
         bbox = tuple(round(v, 2) for v in block["bbox"])
         if block.get("type") == 1:
             out.append(
@@ -215,6 +216,6 @@ def render_region(
     path: str | Path, page: int, bbox: tuple[float, float, float, float], dpi: int = 200
 ) -> bytes:
     """PNG bytes of a page region; the input the vision step will receive."""
-    with pymupdf.open(path) as doc:
+    with structure_move.open_for_pages(Path(path).read_bytes()) as doc:
         pixmap = doc[page].get_pixmap(clip=pymupdf.Rect(bbox), dpi=dpi)
         return pixmap.tobytes("png")

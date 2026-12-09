@@ -17,6 +17,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import BBox, Element, Notice, PageStageFact
 from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import page_type, say_once, tables
+from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.step_facts import PageTrace
 
 log = logging.getLogger("readablestem.pipeline.layout")
@@ -55,6 +56,9 @@ class _Document:
     (`page._pen_figures`).
     `matching_under`: `analyze(matching_under=...)`: the columns of a matching exercise end where
     their labels stop counting (`regions._Build._grid`).
+    `image_pages`: `analyze(image_pages=...)`, the job's choice of the image page pass: a
+    paragraph does not go on over a page break from or onto a page the pass reads
+    (`joins._join_page_splits`).
     `trace`: the page trace (`step_facts.PageTrace`): the time of each step on each page.
     `ink`, `detector`: what the ink analysis (`page_type.InkBudget`) and the table detector
     (`tables.DetectorBudget`) may still spend on this document. Only `_read_page` and
@@ -72,13 +76,23 @@ class _Document:
     panels: bool = False
     figure_art: bool = False
     matching_under: bool = False
+    image_pages: bool = False
     # Where each page's time goes. `analyze` makes one that times; the default times nothing.
     trace: PageTrace = field(default_factory=lambda: PageTrace(enabled=False))
     ink: page_type.InkBudget = field(default_factory=page_type.InkBudget)
     detector: tables.DetectorBudget = field(default_factory=tables.DetectorBudget)
     # Pages the table detector cannot read where they are (`access.hunt_failures`), each
-    # with what it may read instead (`tables.DetectorSource`: "copy" or "none").
+    # with what it may read instead (`tables.DetectorSource`: "none").
     detector_sources: Mapping[int, tables.DetectorSource] = field(default_factory=dict)
+    # What layout let go of on each page, written where it does (`ownership.PageLedger`).
+    glyphs: dict[int, PageLedger] = field(default_factory=dict)
+
+    def ledger(self, page: int) -> PageLedger:
+        """The page's ledger of dropped glyphs. `_PLAIN` keeps none: a step run on it (a caller
+        outside `analyze`) gets a ledger nobody reads."""
+        if self is _PLAIN:
+            return PageLedger()
+        return self.glyphs.setdefault(page, PageLedger())
 
 
 _PLAIN = _Document()  # never changed: the document of a caller that has none
@@ -153,6 +167,20 @@ class _PageGuard:
 
 
 @dataclass
+class OutlineCounts:
+    """What the outline decode did in one document (`outlines.count`), counted from the
+    elements: the picture equations that carry a decode (`outlined`), how many are `complete`,
+    how many are not for each cause (an element with two causes is in both), the characters
+    decoded (`marks`) and the marks refused (`refused`)."""
+
+    outlined: int = 0
+    complete: int = 0
+    incomplete: dict[str, int] = field(default_factory=dict)
+    marks: int = 0
+    refused: int = 0
+
+
+@dataclass
 class Layout:
     elements: list[Element]
     page_count: int  # pages in the file
@@ -192,6 +220,12 @@ class Layout:
     # several decks or a deck with a title, a page kept whole as its image included: the
     # headings read from such a page later (`pipeline.image_page`) are put in that deck.
     deck_pages: dict[int, int] = field(default_factory=dict)
+    # The trace of the outline decode: how many picture equations were decoded, completely or
+    # not, and the marks it named and refused (`outlines.count`).
+    outlines: OutlineCounts = field(default_factory=OutlineCounts)
+    # Per analysed page whose text was read, the glyphs of its text layer and what layout let go of
+    # (`ownership.PageLedger`): `Element.owned_glyphs` holds the rest.
+    glyphs: dict[int, PageLedger] = field(default_factory=dict)
 
 
 def _log_page_failure(number: int, exc: Exception) -> None:

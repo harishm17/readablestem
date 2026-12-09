@@ -47,6 +47,7 @@ from dataclasses import dataclass
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
+from readablestem.core.tex_functions import TEX_FUNCTIONS
 
 # A number: a run of digits with its decimal points inside it. A point in front of the
 # digits (".5") is not part of the number: in a text layer it is more often a stray full
@@ -246,6 +247,28 @@ def symbol_bag(text: str) -> Counter[str]:
     return Counter(symbol_seq(text))
 
 
+def fold_reading(mathml: str, fold: Sequence[tuple[str, str]]) -> str:
+    """`mathml` with each character of `fold` (a member of a decoded mark's class, and the class's
+    canonical character the decode wrote in the PDF's evidence) turned into the canonical one,
+    so the checks that compare characters see a drawn vertical bar and a reading's divides
+    sign as one. Only the reading is changed, so a typed character of the evidence is never
+    folded (the caller leaves out a class that has a typed member). Unchanged when `fold` is
+    empty or the MathML does not parse (the checks say so themselves)."""
+    if not fold:
+        return mathml
+    table = {ord(member): canon for member, canon in fold}
+    try:
+        root = DET.fromstring(mathml, forbid_dtd=True)
+    except DET.ParseError:
+        return mathml
+    for node in root.iter():
+        if node.text:
+            node.text = node.text.translate(table)
+        if node.tail:
+            node.tail = node.tail.translate(table)
+    return DET.tostring(root, encoding="unicode")
+
+
 def mathml_seq(mathml: str) -> str:
     """`symbol_seq` of a MathML's text, in document order."""
     root = DET.fromstring(mathml, forbid_dtd=True)
@@ -329,88 +352,20 @@ def extend_text_layer(
     )
 
 
-@dataclass(frozen=True)
-class Trim:
-    """The box's text and glyphs with the run a reading leaves out at one end taken off."""
-
-    text: str
-    glyphs: tuple[Glyph, ...]
-
-
-# A reading may leave out this many letters and digits at one end of the box whatever it keeps
-# (`∥·∥a` read without the `a`); more only when it keeps at least as many (`trim_text_layer`).
-TRIM_ANY = 2
-
-
-def _symbol_units(chars: Sequence[str]) -> list[tuple[int, Counter[str]]]:
-    return [(i, bag) for i, ch in enumerate(chars) if (bag := symbol_bag(ch))]
-
-
-def _cut(units: list[tuple[int, Counter[str]]], side: str, k: int) -> int:
-    """The index in the characters where the run of the last (`end`) or first (`start`) `k`
-    symbol units is cut off, with the operators between it and the rest: the text after the cut
-    at the start, before it at the end. With nothing kept, the cut is at the run's edge."""
-    if side == "end":
-        kept = len(units) - k
-        return units[kept - 1][0] + 1 if kept else units[0][0]
-    return units[k][0] if k < len(units) else units[-1][0] + 1
-
-
-def trim_text_layer(span_text: str | None, mathml: str, span: Sequence[Glyph]) -> Trim | None:
-    """The box's text without the run a reading leaves out at one end, or None.
-
-    The box of an inline equation can take in more than the formula (`T = 2\\pi (see`), and the
-    line prompt tells the model to leave out what the box took in by mistake. When the reading's
-    letters and digits are exactly the box's less a run at its start or at its end, the rest
-    matching symbol for symbol, the box's text without that run (and the operators and brackets
-    that stand between it and the rest) is what the reading is compared with. None when the
-    reading has anything the box lacks, drops from both ends or from either with equal right,
-    leaves the box with no characters at all, or leaves out more letters and digits than it keeps
-    and more than `TRIM_ANY` (a box that took in a word beside the formula loses a few; a reading
-    of one letter of a long box is another thing, and stays a mismatch). The file does not say
-    where the formula ends: this is no evidence, and a caller that trusts it says so
-    (`equation_step.BOX_ENDS_CODE`)."""
-    if not span_text:
-        return None
-    have, want = symbol_bag(span_text), mathml_bag(mathml)
-    if not (have - want) or (want - have):
-        return None
-    kept = sum(want.values())
-    if sum(have.values()) - kept > max(kept, TRIM_ANY):
-        return None
-    chars = list(span_text)
-    units = _symbol_units(chars)
-    found: list[tuple[str, int, str]] = []
-    for side in ("start", "end"):
-        for k in range(1, len(units) + 1):
-            rest = units[k:] if side == "start" else units[: len(units) - k]
-            if sum((bag for _, bag in rest), Counter()) != want:
-                continue
-            cut = _cut(units, side, k)
-            text = (span_text[cut:] if side == "start" else span_text[:cut]).strip()
-            if text:
-                found.append((side, k, text))
-            break
-    if len(found) != 1:
-        return None
-    side, k, text = found[0]
-    glyph_chars = [c for c, _ in span]
-    glyph_units = _symbol_units(glyph_chars)
-    glyphs: tuple[Glyph, ...] = ()
-    if [sum(b.values()) for _, b in glyph_units] == [sum(b.values()) for _, b in units]:
-        cut = _cut(glyph_units, side, k)
-        glyphs = tuple(span[cut:] if side == "start" else span[:cut])
-    return Trim(text, glyphs)
-
-
 # ------------------------------------------------------------------------- styles
 
 ITALIC, UPRIGHT, BOLD, BOLD_ITALIC = "italic", "upright", "bold", "bold-italic"
+# The letters of a name the reading marks (`\operatorname{rref}`, `\sin`): the reading says
+# they are one name, not what weight it is set in, so glyphs upright or bold agree with them. A
+# name on the page is never italic: an italic run read as a name is a product read as a name.
+NAME = "name"
+_NAME_GLYPH_STYLES = (UPRIGHT, BOLD)
 # LaTeX commands that set the style of the letters they apply to: the group that follows them
 # (`\mathrm{d}`), or the single letter (`\mathbf v`). A style the glyph side cannot tell from
 # a font name (sans-serif, monospace) is None: those letters are left out of the comparison.
 _STYLE_COMMANDS: dict[str, str | None] = {
-    **dict.fromkeys(("mathrm", "textrm", "text", "mbox", "textup", "operatorname"), UPRIGHT),
+    **dict.fromkeys(("mathrm", "textrm", "text", "mbox", "textup"), UPRIGHT),
+    "operatorname": NAME,
     **dict.fromkeys(("mathbf", "textbf"), BOLD),
     **dict.fromkeys(("boldsymbol", "bm", "pmb"), BOLD_ITALIC),
     **dict.fromkeys(("mathit", "textit", "mathnormal"), ITALIC),
@@ -433,14 +388,6 @@ _NO_LETTERS = frozenset(
     (
         *("begin", "end", "label", "tag", "ref", "eqref", "cite", "color", "textcolor"),
         *("hspace", "vspace", "phantom", "hphantom", "vphantom", "href", "url"),
-    )
-)
-# Functions TeX sets upright: their letters are upright whatever precedes them.
-_FUNCTIONS = frozenset(
-    (
-        *("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth"),
-        *("arcsin", "arccos", "arctan", "log", "ln", "lg", "exp", "lim", "limsup", "liminf"),
-        *("max", "min", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "hom", "Pr"),
     )
 )
 _COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
@@ -485,7 +432,7 @@ def latex_letter_styles(latex: str) -> Counter[tuple[str, str]]:
                     continue
                 name, i = found.group(1), found.end()
                 if name in _STYLE_SWITCHES:
-                    style = _STYLE_SWITCHES[name]
+                    style = style if style == NAME else _STYLE_SWITCHES[name]
                 elif name in _STYLE_COMMANDS or name in _NO_LETTERS:
                     while i < len(text) and text[i] == " ":
                         i += 1
@@ -494,17 +441,20 @@ def latex_letter_styles(latex: str) -> Counter[tuple[str, str]]:
                     if i < len(text) and text[i] == "{":
                         end = _group_end(text, i)
                         if name in _STYLE_COMMANDS:
-                            walk(text[i + 1 : end], _STYLE_COMMANDS[name])
+                            # inside a name no font command changes what the letters are
+                            inner = style if style == NAME else _STYLE_COMMANDS[name]
+                            walk(text[i + 1 : end], inner)
                         arg_is_name = name == "begin" and text[i + 1 : end].startswith("array")
                         i = end + 1
                         if arg_is_name and text[i : i + 1] == "{":
                             i = _group_end(text, i) + 1  # the column specification
                     elif i < len(text) and name in _STYLE_COMMANDS and text[i].isalpha():
-                        if text[i].isascii() and (named := _STYLE_COMMANDS[name]):
+                        named = style if style == NAME else _STYLE_COMMANDS[name]
+                        if text[i].isascii() and named:
                             out[(text[i], named)] += 1
                         i += 1
-                elif name in _FUNCTIONS:
-                    out.update((letter, UPRIGHT) for letter in name)
+                elif name in TEX_FUNCTIONS:  # TeX sets these upright whatever precedes them
+                    out.update((letter, NAME) for letter in name)
             elif char == "{":
                 end = _group_end(text, i)
                 walk(text[i + 1 : end], style)
@@ -551,8 +501,15 @@ def compare_letter_styles(glyphs: Sequence[Glyph], latex: str) -> tuple[StyleRow
     rows = []
     for letter in sorted(known.keys() & reading.keys()):
         pdf, got = known[letter], reading[letter]
-        leftover_pdf = sum((pdf - got).values())
-        leftover_reading = sum((got - pdf).values())
+        names = got[NAME]
+        spare_pdf, spare_reading = pdf - got, got - pdf
+        spare_reading.pop(NAME, None)
+        for style in _NAME_GLYPH_STYLES:  # a name takes the upright or bold glyphs left over
+            taken = min(names, spare_pdf[style])
+            spare_pdf[style] -= taken
+            names -= taken
+        leftover_pdf = sum(spare_pdf.values())
+        leftover_reading = sum(spare_reading.values()) + names
         # A glyph of unknown style may be the reading's spare letter; the rest must pair up.
         if min(leftover_pdf, max(0, leftover_reading - unknown[letter])) > 0:
             rows.append(StyleRow(letter, tuple(sorted(pdf.items())), tuple(sorted(got.items()))))

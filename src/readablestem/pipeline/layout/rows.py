@@ -17,16 +17,26 @@ import pymupdf
 
 from readablestem.core.images import png_size
 from readablestem.core.mathchars import base_char
-from readablestem.core.types import BBox, Element, GlyphContext
+from readablestem.core.types import (
+    DRAWN_TYPED,
+    GLYPH_STYLE_CODES,
+    BBox,
+    Element,
+    GlyphContext,
+    OutlineMark,
+    drawn_code,
+)
 from readablestem.pipeline import (
     chem,
     font_codes,
+    glyph_boxes,
     glyph_names,
     glyph_reconcile,
     glyph_strokes,
     page_type,
     tables,
 )
+from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.layout.access import (
     _CACHE,
     _LOCK,
@@ -47,6 +57,7 @@ from readablestem.pipeline.layout.glyphs import (
     glyph_style,
     mark_greek_words,
 )
+from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.layout.shared import (
     _CHEM_DASHES,
     _MATH_WORDS,
@@ -78,6 +89,55 @@ _HOW_CODES = {None: "-", "name": "n", "font": "f", "gap": "g"}
 _MATHS_CLASSES = "MDOB"
 LIFT_RAISED = 0.2  # a script glyph this far (x the text size) above the box's baseline is raised
 LIFT_LOWERED = 0.08  # ... and this far below it, lowered
+NO_SEQ = 1 << 30  # the place in the content stream of a drawing or glyph that has none: last
+_STYLE_OF_CODE = {code: style for style, code in GLYPH_STYLE_CODES.items()}
+
+
+def _text_seqnos(page: pymupdf.Page) -> dict[tuple[float, float], int]:
+    """The place in the page's content stream of each typed glyph, by its origin rounded to a
+    tenth of a point (`get_texttrace`): the number a drawing of `get_cdrawings` shares
+    (`OutlineMark.seq`), so typed and decoded characters can be put in one order."""
+    out: dict[tuple[float, float], int] = {}
+    for run in glyph_boxes.trace(page):
+        for ch in run["chars"]:
+            ox, oy = ch[2]
+            out[(round(ox, 1), round(oy, 1))] = run["seqno"]
+    return out
+
+
+def _mark_item(mark: OutlineMark) -> glyph_reconcile.Item:
+    """A decoded mark as the place of a glyph (`edge_labels`): the size it is drawn at is its
+    height over its class's height, in the em of the fonts' 1000 units."""
+    x0, y0, x1, y1 = mark.box
+    height = outline_table.classes()[mark.cls].h
+    size = (y1 - y0) / height * 1000 if height > 0 else y1 - y0
+    return glyph_reconcile.Item(mark.char, x0, x1, (y0 + y1) / 2, size)
+
+
+def _decoded_span(
+    typed: Sequence[tuple[int, tuple[str, str | None]]],
+    marks: Sequence[OutlineMark],
+    items: list[glyph_reconcile.Item],
+) -> tuple[list[tuple[str, str | None]], str, list[glyph_reconcile.Item]]:
+    """The span of a complete decode: the typed glyphs of the box (each with its place in the
+    content stream) and the decoded marks, in that order, a typed glyph first where both have
+    the same place; `GlyphContext.drawn` for each pair; and the places of both for
+    `edge_labels`."""
+    merged: list[tuple[int, int, int, OutlineMark | None, tuple[str, str | None] | None]] = [
+        (place, 0, n, None, glyph) for n, (place, glyph) in enumerate(typed)
+    ]
+    merged += [(NO_SEQ if m.seq < 0 else m.seq, 1, n, m, None) for n, m in enumerate(marks)]
+    merged.sort(key=lambda m: m[:3])
+    span: list[tuple[str, str | None]] = []
+    drawn: list[str] = []
+    for _, _, _, mark, glyph in merged:
+        if mark is not None:
+            span.append((mark.char[:1], _STYLE_OF_CODE.get(mark.style)))
+            drawn.append(drawn_code(mark.cls))
+        elif glyph is not None:
+            span.append(glyph)
+            drawn.append(DRAWN_TYPED)
+    return span, "".join(drawn), [*items, *(_mark_item(m) for m in marks)]
 
 
 def _lifts(chars: Sequence[_Char]) -> str:
@@ -118,7 +178,17 @@ def line_glyphs(
     own glyphs only. `facts` (`EQUATION_FILE_FACTS`): also how each glyph of the span was
     recovered, whether it sits raised or lowered, and the maths glyphs beside it
     (`GlyphContext.how`, `lift`, `math_before`, `math_after`); without it they stay empty.
-    None when the page is turned, or no glyph lies under the span (a picture)."""
+    None when the page is turned, or no glyph lies under the span (a picture).
+
+    An element whose outline decode is complete (`Element.outline`, a picture equation drawn as
+    filled outlines) has the characters its marks are in its span as well: the typed glyphs of
+    the box and the decoded marks, both in the order of the page's content stream (a typed
+    glyph's place is its `get_texttrace` number, a mark's its drawing's); a thin rule is no
+    character and a typed space is left out. `GlyphContext.drawn` says which pair is which and
+    the class of each mark. `tex` is False and `scr` holds no mark, because a rewrite of a
+    reading toward the PDF's characters needs the PDF to name them exactly, and a decoded mark
+    is named by its class. The neighbours, and every other element's span, are read as ever."""
+    decoded = element.outline is not None and element.outline.complete
     with _LOCK:
         _quiet_mupdf()
         try:
@@ -143,6 +213,8 @@ def line_glyphs(
             items: list[glyph_reconcile.Item] = []
             fonts_exact = page_type.producer_hint(doc) == "tex"
             scripts: set[str] = set()
+            seqnos = _text_seqnos(page) if decoded else {}
+            typed: list[tuple[int, tuple[str, str | None]]] = []  # a decoded span: place, glyph
             left: list[tuple[float, tuple[str, str | None]]] = []
             right: list[tuple[float, tuple[str, str | None]]] = []
             for block in _text_blocks(page, clip=clip):
@@ -166,8 +238,13 @@ def line_glyphs(
                             )
                             entry = (" " if glyph.blank else glyph.styled, glyph_style(glyph))
                             if x0 - 0.5 <= cx <= x1 + 0.5 and y0 - 0.5 <= cy <= y1 + 0.5:
-                                span.append(entry)
-                                if facts and entry[0]:  # one of each for each pair of `span`
+                                if not decoded:
+                                    span.append(entry)
+                                elif entry[0].strip():
+                                    ox, oy = ch["origin"]
+                                    place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
+                                    typed.append((place, entry))
+                                if facts and entry[0] and not decoded:  # one for each span pair
                                     span_chars.append(glyph)
                                     how.append(
                                         _HOW_CODES.get(ch.get("how"), "?" if "how" in ch else "-")
@@ -182,6 +259,10 @@ def line_glyphs(
                                 (left if cx < x0 else right).append(nearest)
                                 if facts and _char_class(glyph) in _MATHS_CLASSES:
                                     (math_left if cx < x0 else math_right).append(nearest)
+            drawn = ""
+            if decoded and element.outline is not None:
+                span, drawn, items = _decoded_span(typed, element.outline.marks, items)
+                fonts_exact = False
             if not any(c.strip() for c, _ in span):
                 return None
             left.sort(key=lambda pair: pair[0])
@@ -193,6 +274,7 @@ def line_glyphs(
                 before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
                 after=GlyphContext.encode(g for _, g in right[:LINE_GLYPH_REACH]),
                 tex=fonts_exact,
+                drawn=drawn,
                 labels=" ".join(glyph_reconcile.edge_labels(items)),
                 scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
                 how="".join(how),
@@ -282,10 +364,47 @@ def table_words(pdf_bytes: bytes, element: Element, png: bytes) -> list[tables.P
     ]
 
 
+def number_glyphs(blocks: list[dict]) -> int:
+    """Give each glyph of a page's raw text dictionary its id (`ch["gid"]`) and return how many
+    there are. This is the one place that defines the numbering.
+
+    A glyph is one character of the dictionary `_text_blocks` returns for the page, whole page and
+    no clip, that is not whitespace (`str.isspace`, as `_Char.blank`): every character of every
+    line of every text block, in the dictionary's order, counted from 0. So it covers a hidden
+    span's characters and a covered character's (layout drops them later, and says so), the
+    characters of a ligature (one each: MuPDF gives a ligature several characters), a character
+    whose cleaned text is empty (a soft hyphen, a zero-width space), and a character of a
+    picture-only or off-page span. It leaves out blanks (no ink: layout makes and removes them
+    from the gaps between glyphs), the glyphs of drawing fonts that `glyph_strokes.take` took out
+    as strokes (they are drawn marks, read as figures), and what MuPDF clips at the CropBox, the
+    page rect (`TEXT_FLAGS`): a glyph outside the page rect is outside the enumeration, never
+    reaches the dictionary, and so is on no record."""
+    n = 0
+    for block in blocks:
+        if block.get("type") != 0:
+            continue
+        for line in block["lines"]:
+            for span in line["spans"]:
+                for ch in span["chars"]:
+                    if ch["c"].isspace():
+                        ch["gid"] = -1
+                    else:
+                        ch["gid"] = n
+                        n += 1
+    return n
+
+
+def raw_glyphs(page: pymupdf.Page) -> tuple[list[dict], int]:
+    """The page's raw text dictionary with its glyphs numbered, and how many there are
+    (`number_glyphs`): the one text extraction layout makes per page, shared by the rows and
+    the page type (`pipeline.page_type`)."""
+    blocks = _text_blocks(page)
+    return blocks, number_glyphs(blocks)
+
+
 def _raw_blocks(page: pymupdf.Page) -> list[dict]:
-    """The page's raw text dictionary: the one text extraction layout makes per page,
-    shared by the rows and the page type (`pipeline.page_type`)."""
-    return _text_blocks(page)
+    """The page's raw text dictionary with its glyphs numbered (`raw_glyphs`)."""
+    return raw_glyphs(page)[0]
 
 
 def _text_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict]:
@@ -297,7 +416,12 @@ def _text_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict]:
     characters from the PDF goes through here (rows, line glyphs, the text pass's glyphs), so
     no path sees the zero-width boxes ligatures come out with, or a line set as glyphs."""
     flags = TEXT_FLAGS | page_type.actualtext_flag(page)  # the page's one choice (page_type)
-    blocks = page.get_text("rawdict", flags=flags, **kwargs)["blocks"]
+    return _refine_blocks(page, glyph_boxes.raw_blocks(page, flags=flags, **kwargs))
+
+
+def _refine_blocks(page: pymupdf.Page, blocks: list[dict]) -> list[dict]:
+    """The refinements of `_text_blocks` made, in place, on a raw text dictionary's blocks that
+    were extracted with `TEXT_FLAGS` and the page's ActualText choice."""
     for block in blocks:  # before anything measures by a span's size
         for line in block.get("lines", ()):
             for span in line["spans"]:
@@ -473,13 +597,15 @@ def _page_rows(
     page: pymupdf.Page,
     raw: list[dict] | None = None,
     covered: set[tuple[int, int]] | frozenset[tuple[int, int]] = frozenset(),
+    ledger: PageLedger | None = None,
 ) -> list[_Row]:
     """One row per PyMuPDF line (not yet merged), in display coordinates.
 
     Only text a reader can see: a span in render mode 3 or at 5 % opacity or less
     (`page_type.span_hidden`, what iPad notes apps and OCR programs write), and a
     character painted over afterwards by an image or a filled shape (`covered`, origins
-    from `page_type.text_stats`), are never content."""
+    from `page_type.text_stats`), are never content. `ledger` is told the glyphs so left out,
+    with the reason."""
     display = _Display.of(page)
     rows: list[_Row] = []
     for block in raw if raw is not None else _raw_blocks(page):
@@ -490,11 +616,15 @@ def _page_rows(
             chars: list[_Char] = []
             for span in line["spans"]:
                 if page_type.span_hidden(span):
+                    if ledger is not None:
+                        ledger.drop("hidden", (ch.get("gid", -1) for ch in span["chars"]))
                     continue
                 size, font, flags = float(span["size"]), span["font"], int(span["flags"])
                 colour = int(span.get("color") or 0)
                 for ch in span["chars"]:
                     if covered and page_type.origin_key(ch["origin"]) in covered:
+                        if ledger is not None:
+                            ledger.drop("covered", (ch.get("gid", -1),))
                         continue
                     box = display.box(ch["bbox"])
                     origin = display.point(*ch["origin"])
@@ -507,6 +637,7 @@ def _page_rows(
                             font=font,
                             flags=flags,
                             colour=colour,
+                            gid=ch.get("gid", -1),
                         )
                     )
             if any(not c.blank for c in chars):

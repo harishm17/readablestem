@@ -11,8 +11,6 @@ from readablestem.core.latex_groups import group_delimited_scripts
 from readablestem.pipeline.chem import CeError, ce_to_latex, convert_ce_commands
 from readablestem.pipeline.validate import check_latex, has_errors, safe_latex_to_mathml
 
-NS = "{http://www.w3.org/1998/Math/MathML}"
-
 
 @pytest.mark.parametrize(
     ("ce", "latex"),

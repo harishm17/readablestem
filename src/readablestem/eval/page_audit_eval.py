@@ -259,9 +259,11 @@ def report(
     client_label: str,
     with_output_picture: bool,
     gold_pages: bool = False,
+    source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """What the run found. Content-free. `gold_pages`: the run audited a set's gold pages
-    only, and the report sets the verdicts against the reading-order scorer's."""
+    only, and the report sets the verdicts against the reading-order scorer's. `source`: the
+    state of the source when the run began (`run_record.source_state`)."""
     from readablestem.models.prompts import load_prompt
 
     verdicts = [(doc.name, v) for doc in run.documents for v in doc.verdicts]
@@ -269,7 +271,7 @@ def report(
     cost = round(sum(v.cost_usd for v in asked), 6)
     found = {
         "task": "page_audit",
-        "provenance": run_record.provenance(),
+        "provenance": run_record.provenance(source=source),
         "date": date,
         "set": set_name,
         "client": client_label,

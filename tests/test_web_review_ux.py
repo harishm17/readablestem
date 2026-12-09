@@ -183,12 +183,104 @@ def test_use_my_edit_anyway_saves_it_and_records_the_choice(ux):
     assert "Your edit was saved as you wrote it, although it differs from the PDF." in page
 
 
+def test_an_edit_that_changes_a_mark_the_pdf_draws_is_a_meaning_level_difference():
+    """A formula drawn as outlines (`x|y`, every mark named by the decode) is exact: a reviewer's
+    edit that drops the bar or puts a comma for it fails `equation.drawn_marks` as the step's own
+    reading does, and needs "Use my edit anyway"."""
+    from readablestem.core.types import (
+        Element,
+        EquationFix,
+        Fix,
+        GlyphContext,
+        Kind,
+        OutlineDecode,
+        OutlineMark,
+        Status,
+        drawn_code,
+    )
+    from readablestem.pipeline import equation_step
+    from readablestem.pipeline.layout import outline_table
+    from readablestem.pipeline.validate import safe_latex_to_mathml
+    from readablestem.web.edit_check import check_equation_edit
+
+    table = outline_table.classes()
+    drawn = [
+        next(c for c in table if c.canon == char and c.style == style)
+        for char, style in (("x", "italic"), ("|", "upright"), ("y", "italic"))
+    ]
+    glyphs = GlyphContext(
+        span=GlyphContext.encode([("x", "italic"), ("|", "upright"), ("y", "italic")]),
+        drawn="".join(drawn_code(c.id) for c in drawn),
+    )
+    outline = OutlineDecode(
+        marks=[
+            OutlineMark(char=c.canon, cls=c.id, style="-", seq=i, box=(i * 5.0, 0, i * 5.0 + 4, 8))
+            for i, c in enumerate(drawn)
+        ],
+        complete=True,
+    )
+    element = Element(
+        id="p1-e1", kind=Kind.EQUATION, page=0, bbox=(0, 0, 15, 8), order=0, text="x|y",
+        display="inline", glyphs=glyphs, outline=outline,
+    )  # fmt: skip
+    assert equation_step.is_decoded(element)
+    stored = r"x\mid y"
+    fix = Fix(
+        element_id="p1-e1",
+        kind=Kind.EQUATION,
+        status=Status.NEEDS_REVIEW,
+        equation=EquationFix(
+            latex=stored, mathml=safe_latex_to_mathml(stored, "inline"), speech="", display="inline"
+        ),
+    )
+    assert not check_equation_edit(element, fix, r"x \vert y").failed
+    for edited in ("xy", "x,y"):
+        found = check_equation_edit(element, fix, edited)
+        assert {c.code for c in found.failed} == {"mark_mismatch"}, edited
+        assert len(found.meaning) == 1, edited
+
+
 # --------------------------------------------------------------------------- live check
 
 
 def live(env, latex: str, target: str = "p1-e2"):
     data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "latex": latex}
     return env.browser.post(f"/jobs/{env.job_id}/review/{target}/check", data=data)
+
+
+def test_the_live_check_of_a_formula_the_pdf_draws_compares_with_the_characters_drawn(ux):
+    """An equation drawn as outlines has no text to compare with, but its decoded characters
+    (`Element.outline`, `Element.glyphs.drawn`) stand in for it: a Cyrillic Ф for the drawn
+    upright Φ is the same character to the check, and the messages say the PDF draws it."""
+    from readablestem.core.types import drawn_code
+
+    phi = 580  # the glyph table's upright Φ, whose class also holds the Cyrillic Ф
+    mark = {"char": "Φ", "cls": phi, "style": "u", "seq": 0, "box": [0, 0, 1, 1]}
+    with session_scope(ux.ctx.factory) as session:
+        job = session.get(Job, ux.job_id)
+        assert job is not None and job.result_json is not None
+        data = dict(job.result_json)
+        data["elements"] = [
+            element
+            | {
+                "text": None,
+                "glyphs": {"span": "Φu", "drawn": drawn_code(phi)},
+                "outline": {"marks": [mark], "complete": True},
+            }
+            if element["id"] == "p1-e2"
+            else element
+            for element in data["elements"]
+        ]
+        job.result_json = data
+    for latex in (r"\Phi", "Ф"):
+        good = live(ux, latex).text
+        assert "Your LaTeX can be saved: it matches the characters the PDF draws." in good, latex
+        assert "no text here" not in good and "own text" not in good, latex
+    wrong = live(ux, r"\Psi").text  # a drawn Φ read as a Ψ is still caught
+    assert "The PDF has φ where your edit has ψ." in wrong
+    assert "Your LaTeX differs from the PDF where it changes the meaning." in wrong
+    assert "no text here" not in wrong
+    assert edits(ux) == []
 
 
 def test_the_live_check_needs_the_owner_a_token_and_an_equation(ux):

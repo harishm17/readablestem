@@ -61,7 +61,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from readablestem.core import inline
+from readablestem.core import inline, triage
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
     INLINE_MARKER_RE,
@@ -836,7 +836,7 @@ class _Reader:
                 kind=Kind.FIGURE,
                 status=Status.FAILED,
                 reason=UNKNOWN_FIGURE_REASON,
-                review="required",
+                review=triage.required(UNKNOWN_FIGURE_REASON, Kind.FIGURE, element_id=element.id),
                 sources=["source_read"],
             )
         else:

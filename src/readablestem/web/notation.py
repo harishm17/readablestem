@@ -45,6 +45,7 @@ from readablestem.core.types import (
     NotationEntry,
     Status,
 )
+from readablestem.observability.logging import job_log_context
 from readablestem.pipeline import notation_memory, notation_suggest
 from readablestem.web.db import (
     Course,
@@ -543,7 +544,7 @@ def conversion_options(
             return None
         exam = bool(job.exam_mode)
         chosen = job.language or None
-        image_pages = bool(job.image_pages) and settings.feature_image_pages
+        image_pages = settings.image_pages_for(job.image_pages)
         found: list[NotationEntry] = []
         if enabled(settings) and job.course_id is not None:
             course = owned_course(session, job.course_id, job.user_id)
@@ -594,15 +595,21 @@ def applied_phrases(record: list[AppliedSymbol] | None) -> list[str] | None:
 def in_force(factory: sessionmaker[Session], settings: Settings, job_id: str) -> Generator[None]:
     """The job's course notation in force (`pipeline.options`) for checks run outside a
     conversion: a reviewer's equation edit is checked with the same course evidence as
-    the model's proposal was (`web.edit_check`). Nothing changes without one."""
-    found = conversion_options(factory, settings, job_id)
-    if found is None:
-        yield
-        return
-    from readablestem.pipeline import options
+    the model's proposal was (`web.edit_check`). Nothing changes without one.
 
-    with options.using(found):
-        yield
+    It is also where the web process says which job it is running pipeline code for: every
+    site that runs a step or a check on a job's elements outside the worker (a re-read, a
+    decision's checks, a page view's rendering) is inside it, so the job's id is on every line
+    that code logs, `core.triage`'s report of a pair the closed list does not hold among them."""
+    with job_log_context(job_id):
+        found = conversion_options(factory, settings, job_id)
+        if found is None:
+            yield
+            return
+        from readablestem.pipeline import options
+
+        with options.using(found):
+            yield
 
 
 def job_course(session: Session, job: Job) -> Course | None:
@@ -670,10 +677,17 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
 
     An edit: the bold or double-struck letters of the new LaTeX that the proposal before
     it did not have (the review screen's "Use bold ω" is such an edit). An accept: the
-    bold or double-struck letters of a proposal the style check asked about
-    (`style_mismatch`) that the PDF's text layer does not show in that style."""
+    bold or double-struck letters of a proposal that carries the failed style check
+    (`style_mismatch`) that the PDF's text layer does not show in that style. A style
+    difference is a note since 2026-12-05 (`core.triage.REASONS`), so a proposal reaches an
+    accept only when a person opens its note and accepts it, not because it asked; the one style
+    difference that asks is `course_notation_mismatch`, on a letter the course's notation has
+    settled already, and accepting it learns nothing new. The loop learns from edits and from
+    those accepts."""
     if fix.kind is not Kind.EQUATION or fix.equation is None or edit is None:
         return []
+    from readablestem.pipeline.equation_step import evidence
+
     after = _bold_and_styled(fix.equation.mathml)
     if edit.action == "edit" and fix.status is Status.EDITED:
         before_eq = (edit.before or {}).get("equation") or {}
@@ -683,7 +697,7 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
         asked = any(not c.passed and c.code == "style_mismatch" for c in fix.checks)
         if not asked:
             return []
-        layer = element.text if element is not None else ""
+        layer = evidence(element).text if element is not None else ""
         shown = {
             canonical_from_parts(base_char(ch), char_variant(ch))
             for ch in layer or ""
@@ -736,9 +750,10 @@ def card_notation(
         _course_bold_unseen,
         _layer_letters,
         _mathml_letters,
+        evidence,
     )
 
-    text = (element.text if element is not None else None) or ""
+    text = (evidence(element).text if element is not None else None) or ""
     try:
         proposal = _mathml_letters(fix.equation.mathml) if fix.equation else {}
     except Exception:  # a stored proposal that no longer parses

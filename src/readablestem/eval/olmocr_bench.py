@@ -778,9 +778,11 @@ def make_record(
     categories: list[Category],
     rows: list[dict[str, Any]],
     answers: Any = None,
+    source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """The run record: what ran, on which revision and code, the scores with n, what was
-    left out. Counts only; no PDF name, no text of any page."""
+    left out. Counts only; no PDF name, no text of any page. `source`: the state of the
+    source when the run began (`run_record.source_state`)."""
     from readablestem.eval import measure, split
     from readablestem.eval.order_report import set_settings
 
@@ -797,7 +799,10 @@ def make_record(
     if answers is not None:
         of_set["client"] = "page-order-live" if answers.live else "page-order-replay"
     metrics = score(rows, pages, categories)
-    return measure.stamps([], set_settings(model_order=answers is not None), of_set=of_set) | {
+    stamped = measure.stamps(
+        [], set_settings(model_order=answers is not None), of_set=of_set, source=source
+    )
+    return stamped | {
         "benchmark": {
             "dataset": DATASET,
             "revision": REVISION,
@@ -876,13 +881,24 @@ def run(
     answers: Any = None,
 ) -> dict[str, Any]:
     """Convert (resuming), score with the benchmark's checker, and return the run record.
-    `answers`: the model's page order is on, replayed from that recording (`convert_page`)."""
+    `answers`: the model's page order is on, replayed from that recording (`convert_page`). A
+    run that uses pages an earlier run made (`--run-dir`) is stamped as made on a tree with
+    changes unless the folder records the same clean state (`_source_of_run`)."""
+    from readablestem.eval import run_record
+
+    source = run_record.source_state()  # before the run: the stamp names its code
     categories = [c for c in CATEGORIES if not c.skipped and (not only or c.name in only)]
     if not categories:
         raise ValueError("no category to run")
-    convert_all(
+    if not any((run_dir / "pages").rglob("*.json")):
+        # A fresh folder says what state its pages come from before any is made, so a run
+        # stopped partway and resumed at the same clean commit keeps a clean stamp.
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / SOURCE_FILE).write_text(json.dumps([source[0], source[1]]), encoding="utf-8")
+    converted = convert_all(
         folder, run_dir, categories, at_once=at_once, limit=limit, said=said, answers=answers
     )
+    source = _source_of_run(run_dir, run_record.source_at_write(source), converted)
     write_markdown(run_dir)
     rows = run_checker(folder, run_dir, categories)
     if limit is not None:
@@ -890,7 +906,28 @@ def run(
         # counted as dropped.
         converted = set(page_files(run_dir))
         rows = [row for row in rows if row["pdf"] in converted]
-    return make_record(folder, run_dir, categories, rows, answers)
+    return make_record(folder, run_dir, categories, rows, answers, source)
+
+
+SOURCE_FILE = "source.json"
+
+
+def _source_of_run(run_dir: Path, source: tuple[str, bool], converted: int) -> tuple[str, bool]:
+    """The state to stamp the record of a run with, and keep in the run folder (`source.json`).
+    Pages made by an earlier run and used again (`converted` is fewer than the page files) were
+    made by the code of that run: the record is stamped as made on a tree with changes unless
+    the folder says the same clean state made them (a folder from before this was kept says
+    nothing). A run that converted every page it reports on is stamped with `source`."""
+    pages = sum(1 for _ in (run_dir / "pages").rglob("*.json"))
+    if pages > converted:
+        try:
+            said = json.loads((run_dir / SOURCE_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            said = None
+        if said != [source[0], False] or source[1]:
+            source = (source[0], True)
+    (run_dir / SOURCE_FILE).write_text(json.dumps([source[0], source[1]]), encoding="utf-8")
+    return source
 
 
 def new_run_dir(folder: Path) -> Path:

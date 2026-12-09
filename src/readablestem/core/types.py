@@ -18,7 +18,7 @@ links, language, colour, notation memory) are described in docs/web.md and docs/
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -115,6 +115,10 @@ IMAGE_PAGE_REASON = "image page"
 IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
+# Every element read from an image page whose last reader was not the configured page model
+# (the router's fallback answered): nothing else read the page, so what was made of it asks
+# (`fallback_not_reread`).
+IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
 # A figure element standing for a stretch of the page's ink that no block of the reading
 # accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
 # decision that says the reading left something out.
@@ -138,6 +142,9 @@ class Check(BaseModel):
     # the rule exists. None for a check stored before rules carried a date, and for rules
     # without one. A date, never content.
     added_on: date | None = None
+    # The check compared the reading with characters the PDF draws as outlines (decoded by
+    # the layout), not with text the PDF stores: only the sentence that explains it differs.
+    drawn: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 Step = Literal[
@@ -185,19 +192,39 @@ class ModelCall(BaseModel):
     # nothing was sent, so its cost, tokens and latency are 0 and it is not in the job's call
     # count. Left out of the JSON when false, so a record of a request that was sent is unchanged.
     shared: bool = Field(default=False, exclude_if=lambda v: not v)
+    # The model that answered, when it is not the one `model` names: Anthropic re-runs a
+    # request its safeguards refused on another model and says so in the reply. `model` stays
+    # the model that was asked (prices, caps and the record of the request follow it); who
+    # read the document is `served_model`. None: the model asked answered (and every record
+    # made before this field), left out of the JSON then.
+    served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @property
+    def served_model(self) -> str:
+        """The model whose reading this call returned: what a test of "did the main model read
+        it" compares, never `model` (which a server-side fallback leaves as asked)."""
+        return self.served_by or self.model
+
+
+def answered_by(calls: Sequence[ModelCall]) -> str | None:
+    """The model that gave the answer of a request made with fallback: the last call that
+    answered, else the last call; None without calls."""
+    answered = [c for c in calls if c.outcome == "ok"]
+    last = answered[-1] if answered else (calls[-1] if calls else None)
+    return None if last is None else last.served_model
 
 
 class Verification(BaseModel):
     """One answer of the second automated check (`models.verifier`). Content-free.
 
     Kept apart from `Fix.calls`: those are the attempts that produced the proposal, and
-    routing, escalation and the eval's route counts read them. This records a probability
+    routing and the eval's route counts read them. This records a probability
     question asked about the proposal afterwards (OpenAI Decisions API).
 
     - `check`: what was asked, "figure_alt" (does the alt text match the image) or
       "equation_match" (does the LaTeX match the equation image);
     - `stage`: "final" (the proposal on the fix) or "cheap" (an equation's cheap-model
-      answer, before it was escalated);
+      answer before it was escalated; results stored before 2026-12-05 only);
     - `mode`: "note" (may add an optional note to an accepted fix) or "shadow" (recorded
       only; changes nothing);
     - `outcome`: "ok" when every question was answered, else why not (`Outcome` codes:
@@ -667,6 +694,20 @@ GLYPH_STYLE_CODES = {
 _GLYPH_STYLES = {code: style for style, code in GLYPH_STYLE_CODES.items()}
 
 
+# `GlyphContext.drawn`: "-" for a typed character, else the class id of the decoded mark as one
+# character (the table has about 7,000 classes, so the code points start at the CJK block).
+DRAWN_TYPED = "-"
+DRAWN_BASE = 0x4E00
+
+
+def drawn_code(cls: int) -> str:
+    return chr(DRAWN_BASE + cls)
+
+
+def drawn_class(code: str) -> int:
+    return ord(code) - DRAWN_BASE
+
+
 class GlyphContext(BaseModel):
     """What the PDF's glyphs say about an equation, kept with it so every check of a reading
     (the equation step's, and the review screen's of an edit) compares with the same evidence.
@@ -700,6 +741,12 @@ class GlyphContext(BaseModel):
     lift: str = Field(default="", exclude_if=lambda v: not v)
     math_before: str = Field(default="", exclude_if=lambda v: not v)
     math_after: str = Field(default="", exclude_if=lambda v: not v)
+    # Picture equations drawn as outlines whose decode is complete (`Element.outline`): one
+    # character for each pair of `span`, "-" for a character the PDF types and for a mark the
+    # outline decode named the code of its class (`drawn_code`). Empty on every other span, so
+    # a typed-only element is stored and hashed as before. The checks fold a decoded character
+    # to its class (`DRAWN_BASE`, `text_layer_compare.fold_reading`).
+    drawn: str = Field(default="", exclude_if=lambda v: not v)
 
     @staticmethod
     def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:
@@ -716,12 +763,94 @@ class GlyphContext(BaseModel):
         return self.decode(self.span)
 
     @property
+    def drawn_classes(self) -> tuple[int, ...]:
+        """The glyph-table class of each decoded pair of `span` (`drawn`), in order; typed pairs
+        are not in it."""
+        return tuple(drawn_class(code) for code in self.drawn if code != DRAWN_TYPED)
+
+    @property
     def before_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.before)
 
     @property
     def after_glyphs(self) -> tuple[tuple[str, str | None], ...]:
         return self.decode(self.after)
+
+
+class OutlineMark(BaseModel):
+    """One mark of a picture equation that layout's outline decode (`pipeline.layout.outlines`)
+    named: the character its outline is, the class of the glyph table the outline belongs to
+    (`pipeline/data/outline-glyphs/`: outlines that are one glyph), the letter style that class
+    shares (`GLYPH_STYLE_CODES`, "-" when its members disagree), the drawing's place in the
+    page's content stream (`seqno`, -1 when the drawing has none) and the mark's box in page
+    points. The marks of one element are in content-stream order."""
+
+    char: str
+    cls: int = Field(ge=0)
+    style: str = "-"
+    seq: int = -1
+    box: BBox
+
+
+OutlineCause = Literal["refused", "raster", "stroke", "unmatched", "stray"]
+
+
+class OutlineDecode(BaseModel):
+    """What the outline decode found in the paint of a picture equation drawn as outlines.
+
+    `marks`: the characters it decoded, in content-stream order. `rules`: the thin horizontal
+    rules that match no glyph (a fraction bar, the bar of a root): no character. `refused`: the
+    marks that match glyphs of the table but whose character no rule could decide.
+    `complete`: at least one decoded character, and every paint item is a decoded character or
+    a thin rule. `causes`, when it is not: "refused" (a refused mark, or a private-use code
+    point), "raster" (a picture of pixels in it), "stroke" (a stroked path that is not a rule),
+    "unmatched" (a filled contour that matches no glyph and is no thin rule), "stray" (a mark
+    inside the picture's box that layout gave to no picture: its ink is in the crop, not in the
+    decode). Written only on
+    an element whose paint holds a mark that matched the table, and read by nobody yet."""
+
+    marks: list[OutlineMark]
+    rules: int = 0
+    refused: int = 0
+    complete: bool
+    causes: list[OutlineCause] = Field(default_factory=list)
+
+
+# A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
+# `stop` (docs/layout.md "Glyph ownership"). A glyph is one inked character of the page's text
+# layer, numbered per page as layout first reads it (`layout.rows.number_glyphs`).
+GlyphRange = tuple[int, int, int]
+
+# Why layout let go of glyphs on purpose (`PageGlyphs.left_out`). Closed: each is recorded at the
+# place that drops, and a glyph that is neither held by an element nor on the page's record with
+# one of these is a fault (scripts/glyph_ownership.py lists them).
+GLYPH_REASONS = (
+    "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt
+    # painted over afterwards by an image or a filled shape; also white-on-white ("flat") text and
+    # clip text nothing was painted through (`page_type.TextStats.covered`)
+    "covered",
+    "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
+    "teacher_tag",  # a tag at the start of a paragraph that no reader says (`_strip_teacher_tags`)
+    "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
+    "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
+    "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it
+    "image_page",  # read by the image page pass in place of what layout read (`pipeline.run`)
+    "page_kept",  # the page is kept whole as its picture: nothing on it is read
+    "page_failed",  # the page could not be read (a step raised on it)
+    "furniture",  # a running head or foot, a page number, a watermark (`furniture._MarginFilter`)
+    "repeated_header",  # a continued table's header rows (and caption) printed again, unsaid
+)
+
+
+class PageGlyphs(BaseModel):
+    """The glyphs of one analysed page and what layout let go of: how many glyphs the page has
+    and, for each reason in `GLYPH_REASONS`, the id ranges ([first, stop) pairs) dropped for it.
+    Every other glyph is held by an element (`Element.owned_glyphs`). Content-free: ids and
+    counts, never text."""
+
+    page: int = Field(ge=0)  # 0-based
+    glyphs: int = Field(ge=0)
+    left_out: dict[str, list[tuple[int, int]]] = Field(default_factory=dict)
 
 
 class Element(BaseModel):
@@ -766,6 +895,16 @@ class Element(BaseModel):
     # Equations: the glyphs under the box and beside it, with each letter's style, for the
     # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
     glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Picture equations drawn as outlines: what the outline decode made of their paint
+    # (`OutlineDecode`). Set by layout only where a mark of the element matched the glyph
+    # table; None on every other element, and left out of the JSON then, so an element without
+    # it is stored, hashed and written as before the decode existed.
+    outline: OutlineDecode | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
+    # diagram, or a figure's box), recorded by layout for the decision on a box the model says
+    # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
+    # running text. False: none (and every element made before this field).
+    ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only with the page math pass (ADR 0006): its LaTeX reading of this span
     # (a second reading, never output text), and whether the pass placed the span ("span")
     # or only layout found it on a page the pass read ("layout"). None: no pass.
@@ -781,6 +920,13 @@ class Element(BaseModel):
     witness_status: Literal["match", "extent", "added"] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+    # The model that made `page_latex` and `witness_latex`, taken from the call that answered
+    # (`ModelCall.served_model`), not from the settings: a main-model outage sends these
+    # requests to the fallback model too, and a reading the fallback model checked against its
+    # own is no check (`equation_step._owes_main_reading`). None: no such reading, or an element
+    # made before these fields.
+    page_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    witness_model: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # A paragraph that goes on over page breaks is one element with the page and box of its
     # first part (`page`, `bbox`); this is the 0-based page of its last part. None: it ends
     # on its own page. A writer that marks page breaks writes the markers of the pages in
@@ -825,6 +971,12 @@ class Element(BaseModel):
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None
+    # The glyphs of the page's text layer this element holds (docs/layout.md "Glyph ownership"):
+    # ranges with the page of each (a paragraph joined across a page break holds glyphs of two
+    # pages). An inline equation holds its own glyphs and the paragraph around it the rest. Set by
+    # layout; empty on an element that holds none (a picture) and on every element of a result
+    # stored before it existed, and left out of the JSON then.
+    owned_glyphs: list[GlyphRange] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("lang")
     @classmethod
@@ -860,12 +1012,12 @@ class Fix(BaseModel):
     # The second automated check's answers about this fix (see `Verification`). Empty
     # when it did not run, and in results stored before it existed.
     verifications: list[Verification] = Field(default_factory=list)
-    # Equations that started on the cheap model: what asking the main model again did.
-    # "same" or "changed" (its LaTeX against the cheap answer's, whitespace aside),
-    # "failed" (it gave no usable answer; the cheap one stands) or "skipped" (the cheap
-    # answer's only reason to be asked again was a confidence just below the accept bar,
-    # `equation_step.SKIP_ESCALATION_FROM`). None when no second reading was due. Left out
-    # of the JSON when None, so a record without it is unchanged.
+    # Results made before the main model read every equation first only: what asking the main
+    # model again did after a cheap first reading. "same" or "changed" (its LaTeX against the
+    # cheap answer's, whitespace aside), "failed" (it gave no usable answer; the cheap one
+    # stood) or "skipped" (the cheap answer's only reason to be asked again was a confidence
+    # just below the accept bar). Never set now. Left out of the JSON when None, so a record
+    # without it is unchanged.
     escalation: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # The reviewer's description in words of an item kept as an image (an equation, a
     # table, a page): written as the image's alt text instead of the PDF's own text or
@@ -1008,6 +1160,10 @@ NOTICE_CODES = frozenset(
         # copy), "file_repaired" when it has content on every page (optional).
         "file_cut_off",
         "file_repaired",
+        # A tagged PDF whose structure tree was set aside when it was uploaded (a file stored
+        # before the tree was moved off the catalog, `core.structure_move`): read as an untagged
+        # file.
+        "structure_ignored",
         # Review edits (T3-16): a page the reviewer left out of the student file.
         "page_omitted",
         # Review edits: paragraphs or list items of a page the reviewer left out (`count`).
@@ -1454,6 +1610,9 @@ class DocumentResult(BaseModel):
     # One record per analysed page (`PageType`), in page order. Empty in results stored
     # before page types existed.
     page_types: list[PageType] = Field(default_factory=list)
+    # One record per analysed page of what layout let go of (`PageGlyphs`), in page order. Left
+    # out of the JSON when empty: every result stored before it existed reads the same.
+    page_glyphs: list[PageGlyphs] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Pages the reviewer left out (`OmittedPage`); empty for every result before the
     # option existed, and left out of the JSON then.
     omitted: list[OmittedPage] = Field(default_factory=list, exclude_if=lambda v: not v)
@@ -1590,6 +1749,22 @@ class ShadowFact(BaseModel):
     # A step that measures a page (`Shadow.over_line`) says its figure: a share of the page's
     # words, 0 to 1. None for a step that only compares two answers.
     share: float | None = None
+
+
+class TagFacts(BaseModel):
+    """What reading the file's structure tree left unsaid (`pipeline.tagged.read`). Content-free:
+    three counts. The conversion runs in a child whose own log is not kept, so the counts are
+    told to the caller as soon as they are known (`convert_pdf(tag_observer=)`), and the worker
+    logs them once when the attempt ends, whatever it ends as (`web.worker`, `job_tags`)."""
+
+    pages_not_read: int = 0  # pages whose tags were not read (too much work, or an error)
+    headings_nothing_to_say: int = 0  # stated headings whose element holds no text: no loss
+    headings_could_not_give: int = 0  # stated headings with text the page could not give: a loss
+
+    def __bool__(self) -> bool:
+        return bool(
+            self.pages_not_read or self.headings_nothing_to_say or self.headings_could_not_give
+        )
 
 
 class StepFacts(BaseModel):

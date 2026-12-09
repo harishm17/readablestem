@@ -43,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.27 as of 2026-12-03; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.28 as of 2026-12-08; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -55,20 +55,46 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-03 | 0.5.27 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
-| `latest-figures.json` | 2026-10-14 | 0.5.0 | same. **Historical record**: not gated |
-| `latest-equations.json`, `latest-document.json` | 2026-10-21 | 0.5.0 | same (the equation prompt changed after the baseline: `equation-df0e12f1` to `equation-68ebbbf9`). **Historical record**: not gated |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-08 | 0.5.28 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-equations.json`, `latest-document.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), each made on a clean tree. Not gated |
+| `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
+| `latest-figures.json` | 2026-10-14 | 0.5.0 | same as the baselines. **Historical record**: not gated |
+
+Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
+replace, one run each): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), mean TEDS 0.871,
+$0.097; document recall 1.000, matched `exact_lenient` 0.767 (the same), precision 0.732 (0.750: one
+more predicted equation; of the 11 predictions the gold has no equation for, 10 are maths the gold
+wrote as text and one is another kind, all held by the text layer: 0.968 without the first 10,
+1.000 without all 11), 0 axe and 0
+static violations, $0.200. `eval gate --require-current` passes both against their baselines.
+
+Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
+same as at 0.5.27 (F1 0.850, 96 of 121); the review load is not. Weak evidence for a heading is
+an optional note now and no longer a decision (CHANGELOG 0.5.28, "What asks a person to decide"),
+so the 8 headings that were asked about at 0.5.27 (4 decisions, 6 of the 8 wrong) are accepted:
+required decisions 4 to 0, accepted headings 97 to 105 with precision 0.969 to 0.914 (3 wrong to
+9), flag recall 0.18 to 0, optional notes 20 to 28. Six wrong headings that a reviewer was asked
+about are now shown only as notes. Tables local: detection, structure and header scores are
+the same; TEDS is 0.9161 (0.9155 at 0.5.27), TEDS with headers 0.9006 (0.9000), and the same two
+with the tables the page found 0.9448 and 0.9289 (0.9442, 0.9283). The whole move is one table of
+one document, the grid style of `physics/6-3-rotational-motion` (`tab-002`). Its overbar glyph
+(a one-glyph Type 3 font Chromium prints a macron with) was given a box 219 pt tall by MuPDF, which
+took the table's `x = v̄t` cell away from it at 0.5.28 (at 0.5.27 the table took two lines of a paragraph
+that run past it and said none of their words);
+`pipeline/glyph_boxes.py` now keeps a glyph's box at its glyph, and that cell reads again with
+its overbar (the table still fails in local mode, `table_not_rebuilt`, either way). The false-table
+count stays 5.
 
 **What CI holds a pull request to.** The gate measures the code as it is: a `latest-*.json`
 report is held to its baseline only when this pipeline version made it (`eval gate
 --require-current` refuses `pipeline X (code: Y)`). Headings and tables-local cost nothing,
-so CI's `eval-gate` job gates those two, re-made at 0.5.27. Equations, figures and document
-need a paid run: their latest and baseline reports are historical records of the 0.5.0
-system and no PR gate reads them. A recording could not stand in for a paid run: a replay of
-the recorded answers held none of the requests those three tasks make (0 of 60, 26 and 114
-answered). `eval-live.yml` re-measures them weekly on the current code and compares them
-with the baselines; a paid recording of the three is owed before they can gate a pull
-request again. The same job replays the corpus against the committed record (`eval burden
+so CI's `eval-gate` job gates those two, re-made at 0.5.28. Equations, figures and document
+need a paid run, so no PR gate reads them: equations and document were re-made by hand at
+0.5.28 (table above), figures is a historical record of the 0.5.0 system. A recording could not
+stand in for a paid run: a replay of the recorded answers held none of the requests those three
+tasks make (0 of 60, 26 and 114 answered). `eval-live.yml` re-measures them weekly on the current
+code and compares them with the baselines; a paid recording of the three is owed before they can
+gate a pull request. The same job replays the corpus against the committed record (`eval burden
 --same`, "The replay record, and CI" under `eval burden`) when a change touches the package,
 which finds a change of behavior that a version number alone would not.
 
@@ -211,6 +237,16 @@ with `element.text` = the equation's text layer and `element.display` = the gold
 `display` (see "How inputs are rebuilt"), then score the proposed MathML with
 `eval.equations.score_mathml`.
 
+**One converter.** A prediction in LaTeX is converted by the product's converter
+(`validate.safe_latex_to_mathml`; `eval.equations.latex_to_mathml` calls it), so every equation
+score measures what a student receives. The gold of an authored equation (`source: authored`,
+the authored documents of dev-v2 and the same generators' check part) is its LaTeX: the loader
+(`gold_scoring.as_scored`, behind `iter_gold_records` and `pipeline_eval.load_gold`) makes its
+MathML again from the LaTeX by the same converter, and the MathML stored in the file (made by an
+older converter, pinned by the manifest and the seal) is not read. OpenStax gold is the book's
+own MathML and an arXiv or handwriting equation's gold was made by the product's converter, so
+neither is changed.
+
 | Metric | Definition |
 |---|---|
 | `exact_strict` | share whose normalised MathML equals the gold exactly (see the `eval/equations.py` docstring for the normalisation) |
@@ -221,7 +257,7 @@ with `element.text` = the equation's text layer and `element.display` = the gold
 | `proposal_rate` | share where the step proposed MathML at all |
 | `secondary_stream_v2` | the labeled secondary scorer (below): `exact` and `mean_similarity` of the symbol streams. Not a replacement: `exact_lenient` stays the primary number and `wrong` stays defined by it |
 | `by_status` | per `Fix.status` (accepted, needs_review, abstained, failed): `n`, `share`, `exact_lenient`, `mean_teds`. Shows whether "accepted" really is more accurate than "needs review" |
-| `by_route` | same, per route: `cheap` (cheap model only), `main` (main model only), `escalated` (cheap first, then main), `fallback` (any call made as a fallback), `none` (no call) |
+| `by_route` | same, per route: `cheap` (cheap model only), `main` (main model only), `escalated` (cheap first, then main: results stored before 2026-12-05), `fallback` (any call made as a fallback), `none` (no call) |
 | `by_display` | same, per gold `display` (block, inline) |
 | `selective` | for t = 0.50, 0.55, ..., 0.95: keep only proposals with confidence >= t. `coverage` = kept / n; `accuracy` = `exact_lenient` among kept (n/a when none kept); `kept`; `mean_teds` among kept. A useful confidence makes accuracy rise with t |
 
@@ -287,7 +323,7 @@ section, the reasons for each tier, `flags` and `flags_excluding_scorer_gaps`
 `wrong_not_required`, `scorer_gap`.
 
 Ceiling: scored with known-correct LaTeX for all 30 sample equations, the scorer gives
-exact_lenient 0.83, exact_strict 0.43, mean TEDS 0.87 (`make eval-latex-check`; 5 known
+exact_lenient 0.83 (25 of 30), exact_strict 0.43, mean TEDS 0.87, with the product's converter (`make eval-latex-check`; 5 known
 normalisation gaps). A perfect transcriber cannot score higher on this sample until
 those gaps are closed.
 
@@ -467,7 +503,7 @@ alone. The pairs of the first pass do not change; the second pass's are scored a
 | `detection_recall` | matched / gold equations |
 | `detection_recall_by_display` | recall for gold block and inline equations separately |
 | `matched_exact_lenient` | `exact_lenient` over matched pairs (no proposal = wrong) |
-| `matched_exact_printed`, `end_to_end_exact_printed` | the same two figures under `exact_printed` (above), for one release; a pairing miss is wrong in both. Absent from a report made before it existed |
+| `matched_exact_printed`, `end_to_end_exact_printed` | the same two figures under `exact_printed` (above), for one release; a pairing miss is wrong in both. `end_to_end_exact_printed` is over the gold that has LaTeX (`gold_equations_with_latex`), not over all gold: gold with MathML alone cannot be scored by what it prints (before 0.5.28 it was over all gold, so a set with gold lacking LaTeX read too low). Absent from a report made before it existed |
 | `pairing_misses`, `matched_exact_printed_without_pairing_misses` | the matched pairs whose answer is what the file says and whose gold is another region's, counted apart; and `matched_exact_printed` without them |
 | `matched_mean_teds` | mean TEDS over matched pairs |
 | `end_to_end_exact_lenient` | exactly right equations / gold equations: detection and transcription together |
@@ -696,9 +732,8 @@ In it: the behavior settings of the production profile (`ops/production.profile.
 those `UNGUARDED_SETTINGS` names with a reason (the model ids, which `models` records; the
 colors and the spoken reading in the output page; which file kinds the upload takes in; sharing
 and packaging), so a setting added to the profile is guarded from the start; and the module
-constants of `GUARDED_CONSTANTS`: the confidence bars and rules that accept, review or escalate
-an answer (`equation_step.SKIP_ESCALATION_FROM`, `ACCEPT_SINGLE_READING`, `figure_step`,
-`heading_step.ACCEPT_AT`, `flag_policy.THRESHOLD`), and what a request holds (output room,
+constants of `GUARDED_CONSTANTS`: the confidence bars and rules that accept or review
+an answer (`equation_step.PAGE_AGREE_CONFIDENCE`, `figure_step`, `heading_step.ACCEPT_AT`), and what a request holds (output room,
 effort, the crop's padding and resolution, the text sent with it). Not in it: where a line or a
 table sits on the page, language and outline rules, parser safety limits, spend, retries,
 timeouts, and a number written inside a function; those are what the pipeline version and the
@@ -807,7 +842,7 @@ the ones `eval gate` checks.
 | `schema_version`, `task`, `date` | `date` comes from `--date` (default: today, taken in the CLI) |
 | `pipeline_version`, `prompt_versions` | `run.PIPELINE_VERSION`; prompt versions as seen on the model calls, module constants when no call ran. 0.3.0 (2026-10-08) changed the review rules (a sign or relation that differs from the text layer is a required decision): reports before 0.3.0 used the old review policy, so compare review-load numbers (required decisions, flags) only between reports of the same pipeline version. 0.4.0 (2026-10-09) added the content features without changing equations, figures or headings while the flags are off, so 0.4.0 and 0.3.0 reports compare. Layout detects tables whatever the flags say, and each data table kept as an image is a required decision of its own; on the document gold it claims no data table (its two ruled key-term grids are claimed as grids of terms and written as lists, `tables.is_term_grid`, with no decision). Chart data tables read from the image are optional extras, never a decision (since 2026-10-09; "Content features after integration"). Which version made each committed `data/eval/latest-*.json`: "Results" |
 | `models`, `models_used`, `client` | configured main/cheap (and judge) ids, ids actually called, and the provider that answered: `openai`, `anthropic` or `fake` |
-| `dataset` | `gold_dir`, `manifest_sha256`, `limit`, `unit`, `selection_sha256` (hash of the planned item ids) |
+| `dataset` | `gold_dir`, `manifest_sha256`, `limit`, `unit`, `selection_sha256` (hash of the planned item ids). `gold_dir` is the repository folder whose `manifest.json` was hashed (`data/gold`, `data/dev-v2/dev`), which is how `make reproduce` checks a committed report against its own gold; a part kept outside the repository (the sealed dev-v2 check part, held-out) records a label instead, and such a report is not committed |
 | `n_planned`, `n`, `complete`, `stopped_reason` | `stopped_reason` is a budget category (e.g. `budget_job_usd`) when spend ran out |
 | `metrics` | per task, as above |
 | `cost`, `latency_ms` | as above |
@@ -1230,9 +1265,8 @@ the tasks that use it (`equation*.md`: equations and document; `figure*.md`: fig
 document; `judge_*`: figures; `check_equation` and `check_figure`: that task; `table.md`:
 tables local and document; `image_page*.md`, `IMAGE_PAGES_MODEL` and
 `ANTHROPIC_EFFORT_IMAGE_PAGES`: `latest-image-pages.json`, a run of the scanned and handwritten
-pages pass (the document task reads typed PDFs and never calls that pass; no such report is committed
-yet, the first prompt change adds it, and the practice-set run in docs/eval-handwriting.md, "Doubtful
-symbols: tried, not shipped", is the model for it); `page_audit.md`, `PAGE_AUDIT_MODEL` and
+pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
+36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md); `page_audit.md`, `PAGE_AUDIT_MODEL` and
 `ANTHROPIC_EFFORT_PAGE_AUDIT`: `latest-page-audit.json`, the audit's own run (`eval page-audit`,
 below: it runs in shadow and changes no output, so the document task does not measure it; no such
 report is committed yet); any other prompt: document); a change to the Claude model pair
@@ -1240,21 +1274,122 @@ needs all four Claude reports (equations, headings, figures, document); the Open
 needs the tables report, which records it; any other model setting needs the document
 report.
 
+**A report counts when it was made with the change that needs it, judged by content.** Let R be
+the commit the report says made it: `provenance.commit` of a report or record (the top-level
+`commit` of a measured record such as `burden-corpus.json` when it has no `provenance`), when
+`clean` is true and git has the commit (`git cat-file -e`). R is that commit whether or not it
+is an ancestor of the head: a commit of the pull request, one on main before the branch, one on
+another branch, or a main commit the branch has not merged; the change from it to the head is what
+counts. A report with no stamp (`latest-figures.json`), a stamp of a tree with changes, or a stamp
+that is no full sha falls back to the last commit of the pull request that changes it, which is the
+commit that brought it in; so does a report that names a clean commit the clone does not have.
+The guard prints which way it judged each report. A report that is missing at the head (deleted) keeps all its reasons. The guard works out
+the reasons for the reports again from R to the head, tree to tree (`git diff R head`, R itself
+the base, not the merge-base; the same code that finds them for the pull request), and the report
+counts as updated when none of its reasons is among them: the acceptance rule, the inline prompt text, the prompt `.md` and the
+model setting it is needed for are the same in R as at the head. A record committed before the
+rule it records was changed is not a measure of that rule, so the guard names it ("the report was
+made without the change that needs it") and asks for a re-make; so is a stamped record made
+without the change however it arrived (merge, cherry-pick, `git checkout other -- path`, revert).
+The commit that changes the rule and the report together counts; so does a later one, and so does
+a later commit that only moves a comment or edits another rule of the same module, or a clean
+merge of main. The order of the commits is not read. What the stamp cannot settle: a record with
+no stamp that is brought in by cherry-pick, copy or revert counts from the commit that brought it
+in (re-make it). Nor can it settle a clean stamp of a commit the clone does not have. The
+workflow's `fetch-depth: 0` fetches the branches on GitHub, the tags and the pull request's ref,
+so a commit amended, squashed or rebased away before the push, or one only on a branch that was
+never pushed or was deleted or force-pushed since, is not there; the guard says "the commit it
+names, <sha12>, is not in this repository: amended, squashed, rebased, or made on a branch that
+was never pushed" and counts the report from the commit that brought it in. An honest record whose
+commit was rewritten then passes, as it should; a record made at the old rule on an unpushed
+branch and brought in by cherry-pick or copy passes too (re-make it). The guard cannot tell the
+two apart from git history alone.
+A stamp is what the record says about itself, so the guard trusts the writers in
+`src/readablestem/eval/`, not a hand-edited file. Those writers take the state of the source
+before the run starts (`run_record.source_state`) and stamp the report with it, so a commit made
+while a long run was going does not become the report's commit; and they check it again when they
+write (`run_record.source_at_write`): a tree that differs at write time (another commit, or
+changes it did not have at the start) is stamped as having changes. A branch switched and switched
+back, or an edit made and undone, during the run is not seen (a held-out order run, which writes a
+tracked file of its own first, sees only a change of commit): don't change the checkout a run
+reads from while it goes. `eval ... --records` (and `eval order --set --records`) keeps
+the state in the kept-records file, and `--from` stamps its report with it; records kept before
+that have none and are stamped as made on a tree with changes (the guard then counts the report
+from the commit that brought it in). `eval parsing-bench --run-dir` that uses pages an earlier run
+made is stamped as having changes unless the run folder (`source.json`, written when a run starts
+in an empty folder and again when it ends) records the same clean state. `latest-figures.json` was written before reports were stamped; its
+writer (`eval pipeline --task figures`) stamps now, but the committed file has no stamp until it
+is re-made.
+
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay
 record"), re-made in the same pull request. The rule is small and has no line numbers. A
-module under `src/readablestem/pipeline/` with a function that sets `Status.ACCEPTED` or
-`Status.NEEDS_REVIEW` decides acceptance: its module-level `UPPER_CASE` constants and those
-deciding functions are the rules, and so is a `config.py` setting with `accept` in its name.
-They are compared by parsed value (`ast`; a function without its docstring), so a comment, a
-docstring or `0.80` written `0.8` is no change, and a constant in a module that decides
-nothing (`layout/`) is not a rule. A module is found by what it does, so a new step that
-sets a status is covered without a list to update.
+module under `src/readablestem/pipeline/` or `src/readablestem/source/` decides acceptance
+when one of its functions sets `Status.ACCEPTED` or `Status.NEEDS_REVIEW`, makes a `Check`
+(what is flagged), asks `core/triage.py` which tier a reading gets, or routes a "not an
+equation" box. Such a module counts whole: every module-level constant (`UPPER_CASE`, a
+leading underscore included) and every function and method, private helpers too, is a rule,
+because a helper that sets nothing (a fallback's `_owes_main_reading`) still moves what is
+accepted. So is a `config.py` setting with `accept` in its name. They are compared by parsed
+value (`ast`; a function without its docstring), so a comment, a docstring or `0.80` written
+`0.8` is no change, and a constant in a module that decides nothing (`layout/`) is not a rule.
+A module is found by what it does, so a new step that sets a status or makes a `Check` is
+covered without a list to update.
+
+Some modules decide without any of these and are named in the script (`WATCHED_MODULES`):
+`pipeline/run.py`, the orchestrator, which passes the arguments that move a tier (an image
+page's `fallback`) and decides which earlier answers are used again (`reusable`,
+`_PageAnswers`); `pipeline/not_equation.py`, which says which box becomes words or a figure;
+`pipeline/validate.py`, which checks a converted reading; and
+`pipeline/text_layer_compare.py`, which compares a reading with the page's text layer. The
+closed list itself, `core/triage.py`, counts as well (a row moved is a rule moved). In them
+every function and every constant, private ones included, is a rule. Most edits of `run.py`
+therefore ask for the replay record; it is a $0 re-make, or the `Eval-Unchanged` trailer when
+the edit moves nothing.
+
+Three more kinds of module are watched the same way (every function and constant is a rule,
+`watched_paths`): the `eval/` modules `pipeline/run.py` hashes into the identity of a stored fix
+(`_CONVERSION_MODULES`, read from that file: the converter's normal form, the scorers' symbols,
+the tree distance, which are also the page-agreement path); the speech modules
+(`pipeline/speech*.py`); and the helpers the deciding modules import, one step (a module of
+`core/` or `pipeline/` that a module with a rule, above, imports: `mathml_shape`,
+`operator_names`, `core/mathchars`). What a helper itself imports is not followed. The rest of
+the packages `code_identity` hashes (`core`, `models`, `pipeline`, `source`) is not watched
+as a rule: a module that is none of these and builds no request can change what a student is
+given without the guard asking.
+
+Text held in Python and sent to a model is found by what reaches a request, not by its length
+(`model_texts`). In the modules of `core/`, `models/`, `pipeline/` and `source/`, a function
+that makes a `VisionRequest`, `DecisionRequest`, `TextPart`, `Question` or `Choice` is a
+root: what it puts into the request and into the local names that go in is text, and so is
+every module-level constant and helper function that text names, all the way down, with
+the numbers that cut it (`LATEX_LIMIT`). Nested tuples and dicts (`verifier.EQUATION_CHOICES`),
+f-strings and text added together are all compared by their text (a re-wrapped line is no
+change). In a `models/` module every module-level string is also one, whatever its length
+(`EQUATION_INSTRUCTIONS`, `FIGURE_OK`, `MATCH`). A comment, a docstring, a `raise`, an `assert`
+and a log message are not text. A change needs the reports of its task: `EQUATION*` the
+equations report, `FIGURE*` the figures report, a module `equation*`, `figure*`, `table*`,
+`image_page*`, `page_audit*` or a `math_readers` module that task's reports, any other the
+document report. A constant or helper a request takes from another module of those packages (`from m import
+NAME`, `m.name()`) is followed one step, into that module, and counts as `m.NAME` in the module that
+imports it, so changing the helper's text asks for the same reports as changing the importer's.
+What is not found: a prompt put together two modules away.
 
 Opt-out, for a change that does not alter what a model is asked, which model answers or what
-is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request, or put a
-trailer `Eval-Unchanged: <reason>` in the last paragraph of any of its commit messages (the reason is required). The guard
-prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
+is accepted (a renamed constant, a comment): add the label `eval-unchanged` to the pull request (it
+waives the whole pull request, and a person sets it on purpose), or put a trailer
+`Eval-Unchanged: <reason>` in the last paragraph of a commit message (the reason is required). A
+trailer counts only for the change it sits on: the waiver holds only when every commit of the pull
+request that changes a file that makes a report necessary (a prompt `.md`, `config.py`, a module
+whose acceptance rule moved, a module that holds a moved inline prompt, and the modules whose text
+that prompt reads; not every changed module of the packages) carries one. A commit that changes
+only reports, data or docs neither waives nor needs one, so a trailer written for a report commit
+waives nothing else. A merge commit counts for the files its own resolution changes (`git log
+--diff-merges=remerge`: how the merge differs from the one git makes by itself; git 2.36 or newer,
+and the workflow's `ubuntu-24.04` has 2.43 or newer), so a prompt rewritten while resolving a
+merge is a change of its own, and a clean merge is none, also when main and the pull request edited
+the same file in different places (GitHub's merge commit of a pull request).
+The guard prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
 model reads is never a refactor: change it and re-run.
 
 ## Results (pipeline 0.4.0, 2026-10-12, gpt-6.1-sol and gpt-6-luna)
@@ -2932,7 +3067,11 @@ test fails if a file misses more or fewer than its count. Their conversions stil
 as when a model is unavailable.
 
 **Refreshing.** `scripts/corpus_refresh.py` runs the same tests against a working copy of
-the recording and writes back what they read; an answer no test read is dropped.
+the recording and writes back what they read. In a refresh, `test_replay_complete.py` also
+converts every upload of every corpus file, so every answer a conversion asks for is read; an
+answer no test read is dropped, and only when every test passed and every corpus file was
+converted (otherwise nothing is dropped and the script says why). A live refresh skips the
+files whose answers are kept out of the repository and keeps their answers.
 
 ```bash
 uv run python scripts/corpus_refresh.py --check                # replay; write nothing
@@ -4181,8 +4320,32 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made 2026-11-27 at pipeline 0.5.24 by
-`eval burden --out`, production profile `4e6db211ccc1`, the flag policy on): the same 47
+**The record now kept** (`data/eval/burden-corpus.json`, made 2026-12-08 at pipeline 0.5.28 by
+`eval burden --out` on a no-key replay at `7e62942a`, production profile): 47 uploads, 114
+pages, 69 required decisions, 0.605 a page; a document asks 0.00 a page at the median, 3.50
+at p95 and 8.00 at the most (`r21_infographic_orcid`), and 74% of pages ask nothing. The
+recording was made again for 0.5.28 (CHANGELOG, "The corpus recording, its refresh, and the
+decisions record"), so the uploads of every committable file are measured. The 26 uploads of
+the 25 kept-out files are set apart as owing answers; two more than at 0.5.27, the image-page
+uploads of `w_handwritten_6006` and `w_scan_slides`, whose prompt changed. The bar was not
+judged (49 uploads measured then, 47 now). On the 47 uploads in both, 0.5.27 asked 1.226 a
+page; `r16_openstax_physics_ch4_end` asks 10 where it asked 71 and `r15_openstax_chem_ch3` 2
+where it asked 9; `s03` and `r19` each ask one more. Most of the drop is r16's outlined
+formulas: at 0.5.27 each was a decision for want of a text layer (`no_text_layer`, 66), and at
+0.5.28 each is checked against the characters its outlines draw (CHANGELOG, "A formula the PDF
+draws as outlines is checked against the characters it draws"), so a formula that matches is
+not asked and one that differs still is (`symbol_mismatch` 5 to 11, `sign_mismatch` 8 to 10 over
+the set). Formulas accepted with no characters to hold them against fell from 66 to 2. Fewer
+decisions are read with the silent-error counts: the equation, document and image-pages reports
+of 0.5.28 (versions table) are those counts for the readings this moves.
+`eval burden --same` against this record passes.
+
+The 0.5.26 and 0.5.27 records (made 2026-12-01 and 2026-12-03, 49 uploads, 124 pages) asked 93
+and 152 decisions; the change between them is r16's outlined formulas, kept as picture
+equations at 0.5.27 and each a decision (12 to 71).
+
+**The 0.5.24 record** (`data/eval/burden-corpus.json`, made 2026-11-27 at pipeline 0.5.24 by
+`eval burden --out`, production profile `4e6db211ccc1`, the flag policy on): 47
 uploads and 110 pages, 72 decisions, 0.654 a page. Against 0.5.23, three uploads move:
 `r15_openstax_chem_ch3` asks one more (an accepted equation the flag policy asks about
 again), `s18_exam_twocol` one more (`text.option_labels`), and `e1_mc_columns` one fewer (5

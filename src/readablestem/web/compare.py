@@ -40,6 +40,8 @@ from readablestem.pipeline.equation_step import (
     _mathml_letters,
     _symbol_bag,
     accent_differences,
+    evidence,
+    mark_difference,
     reading_layer,
 )
 from readablestem.pipeline.text_layer_compare import (
@@ -69,7 +71,7 @@ class DiffRow:
     """One line of the "What differs" table. Text only: the table is the way to get this
     information without seeing the outline on the image."""
 
-    what: str  # "Style", "Symbol", "Sign", "Number", "Case", "Species" or "Accent"
+    what: str  # "Style", "Symbol", "Sign", "Number", "Case", "Species", "Accent" or "Mark"
     symbol: str  # as the PDF shows it (or the proposal, when only it has it)
     pdf: str  # "bold", "2 times", "not there"
     proposal: str
@@ -89,8 +91,8 @@ class EquationCompare:
     proposal_marks: set[str] = field(default_factory=set)  # ... in the proposed MathML
     summary: str | None = None  # the one sentence that says what to look at
     # Every sentence, by what it is about: "style" (a style that changes the meaning),
-    # "symbol", "sign", "number", "case", "species", "accent", "cosmetic" (a style that does not)
-    # and "unseen".
+    # "symbol", "sign", "number", "case", "species", "accent", "mark", "cosmetic" (a style that
+    # does not) and "unseen".
     said: dict[str, list[str]] = field(default_factory=dict)
 
     @property
@@ -180,10 +182,11 @@ def compare_equation(
     text = layer.text or ""
     if not any(ch.isalnum() for ch in text):
         return out
+    shown = layer.reading(fix.equation.mathml)  # a decoded class's member read as the class
     try:
-        root = SafeET.fromstring(fix.equation.mathml, forbid_dtd=True)
+        root = SafeET.fromstring(shown, forbid_dtd=True)
         mathml_text = " ".join(root.itertext())
-        got = _mathml_letters(fix.equation.mathml)
+        got = _mathml_letters(shown)
     except Exception:  # unparsable MathML: the checks say so; nothing to compare
         return out
     pdf = _layer_letters(text, element.regular_letters or "")
@@ -254,10 +257,11 @@ def compare_equation(
     if not missing and not extra:
         # The letters and digits agree as multisets: the step then asks whether the
         # numbers are the same numbers and the capitals the same capitals.
-        _numbers_and_case(out, sentences, text, fix.equation.mathml, other)
+        _numbers_and_case(out, sentences, text, shown, other)
         _glyph_styles(out, sentences, layer, fix.equation.latex, other)
     _species(out, sentences, text, fix.equation.mathml, other)
     _accents(out, sentences, accent_differences(element, fix.equation.mathml), other)
+    _marks(out, sentences, layer, shown, other)
     if sentences:
         out.summary = min(sentences, key=lambda s: s[0])[2]
     for _, about, sentence in sorted(sentences, key=lambda s: s[0]):
@@ -265,7 +269,7 @@ def compare_equation(
     return out
 
 
-_STYLE_WORDS = {"bold-italic": "bold italic"}
+_STYLE_WORDS = {"bold-italic": "bold italic", "name": "upright (a name)"}
 
 
 def _glyph_words(counts: tuple[tuple[str, int], ...]) -> str:
@@ -348,6 +352,33 @@ def _accents(
         sentences.append(
             (1, "accent", f"{_capital(other)} has {_a(d.kind)} the PDF does not show.")
         )
+
+
+def _marks(
+    out: EquationCompare,
+    sentences: list[tuple[int, str, str]],
+    layer: TextLayer,
+    mathml: str,
+    other: str,
+) -> None:
+    """The rows and sentences for `mark_mismatch` (the step's `mark_difference`): a bracket,
+    comma, dot or prime that a formula the PDF draws as outlines has and the reading lacks, or
+    the reverse."""
+    diff = mark_difference(layer, mathml)
+    if diff is None or not diff.differ:
+        return
+    drawn, read = Counter(diff.drawn), Counter(diff.read)
+    for mark in sorted(set(drawn) | set(read)):
+        out.rows.append(DiffRow("Mark", mark, _times(drawn[mark]), _times(read[mark]), True))
+    out.pdf_marks.update(drawn)
+    out.proposal_marks.update(read)
+    if len(diff.drawn) == 1 and len(diff.read) == 1:
+        said = f"The PDF draws {diff.drawn[0]} where {other} has {diff.read[0]}."
+    elif diff.drawn:
+        said = f"The PDF draws {_listed(list(diff.drawn))}, which {other} does not have."
+    else:
+        said = f"{_capital(other)} has {_listed(list(diff.read))}, which the PDF does not draw."
+    sentences.append((1, "mark", said))
 
 
 def _numbers_and_case(
@@ -544,7 +575,9 @@ def _candidate(element: Element, fix: Fix, row: DiffRow) -> tuple[str, str] | No
     if row.pdf == "bold" and row.proposal == "plain":
         # Upright bold for a Latin letter the PDF has upright (\mathbf{v}); otherwise, and
         # always for Greek (which \mathbf leaves plain in LaTeX), \boldsymbol.
-        variants = {char_variant(ch) for ch in element.text or "" if base_char(ch) == letter}
+        variants = {
+            char_variant(ch) for ch in evidence(element).text or "" if base_char(ch) == letter
+        }
         upright = letter.isascii() and variants == {"bold"}
         wrapped = _wrap_letters(latex, letter, "mathbf" if upright else "boldsymbol")
         return ("bold", wrapped) if wrapped else None
@@ -583,7 +616,7 @@ def suggest_fix(element: Element | None, fix: Fix, compare: EquationCompare) -> 
         mathml = validate.safe_latex_to_mathml(latex, fix.equation.display)
     except ValueError:
         return None
-    if any(not c.passed and c.severity == "error" for c in validate.check_mathml(mathml)):
+    if any(not c.passed and c.severity == "error" for c in validate.check_mathml(mathml, latex)):
         return None
     changed = fix.model_copy(
         update={"equation": fix.equation.model_copy(update={"latex": latex, "mathml": mathml})}

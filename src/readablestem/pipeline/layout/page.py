@@ -9,7 +9,7 @@ import bisect
 import math
 from collections import Counter
 from collections.abc import Collection, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, cast
 
@@ -17,7 +17,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Kind
 from readablestem.pipeline import baseline_rules, named_links, page_type, say_once, tables
-from readablestem.pipeline.layout import entries, regions
+from readablestem.pipeline.layout import entries, outlines, regions
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     EQUATION_IMAGE_REASON,
@@ -36,6 +36,7 @@ from readablestem.pipeline.layout.blocks import (
     _paragraph_pieces,
     _runs,
     _split_options,
+    _teacher_tag_gids,
 )
 from readablestem.pipeline.layout.context import _Document, _PageGuard
 from readablestem.pipeline.layout.display import (
@@ -83,6 +84,7 @@ from readablestem.pipeline.layout.figures import (
     _pad,
     _page_furniture,
     _panels,
+    _prose_in,
     _raster_figures,
     _RightEdges,
     _round_page,
@@ -90,6 +92,7 @@ from readablestem.pipeline.layout.figures import (
     _vector_figures,
     _within,
 )
+from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.furniture import (
     _box_zone,
     _clip_box,
@@ -237,6 +240,9 @@ def _prepare_rows(
     kept, and the glyphs of the rows left out as `furniture`."""
     height = page.rect.height
     kept, dropped, gone, placed = _split_furniture(page, frags, margins)
+    document.ledger(cast(int, page.number)).drop(
+        "furniture", (c.gid for f in frags if id(f) in gone or id(f) in placed for c in f.chars)
+    )
     if document.region_tree:  # the page's regions, from the fragments (regions.py)
         # No gutter orders the page here, but a rule at the head of one column must still not
         # become the blank of a line in the other (it would reach across the channel).
@@ -455,6 +461,7 @@ def _page_blocks(
     contents = _contents_rows(rows, number)
     if source is not None:
         source.leave_out_at("contents", _cut_boxes(rows, contents))
+    document.ledger(number).drop("contents", _cut_gids(rows, contents))
     rows = contents
     _mark_case_rows(rows)
     rules = [p for p in paths if p.kind in ("hrule", "radical")]
@@ -610,6 +617,8 @@ def _page_blocks(
                     text=None,
                     reasons=[EQUATION_IMAGE_REASON, *figure.reasons],
                     label=figure.number,
+                    pictures=(figure,),
+                    taken=figure.number_chars,
                 )
             )
             continue
@@ -624,6 +633,7 @@ def _page_blocks(
                 font_size=figure.caption_size,
                 reasons=figure.reasons,
                 flat_scripts=figure.flat_scripts,
+                taken=(*(c for r in figure.labels for c in r.chars), *figure.caption_chars),
             )
         )
     blocks.extend(_table_blocks(page_tables))
@@ -638,7 +648,17 @@ def _page_blocks(
         index = _RowIndex([r for r in rows if not r.vertical])
         frames = [q.bbox for q in paths if q.frame and _page_furniture(q, page_rect)]
         found, marks = _leftover_drawings(
-            small, blocks, index, page_rect, margins, ink_sources, frames, covers, apart, aside
+            small,
+            blocks,
+            index,
+            page_rect,
+            margins,
+            ink_sources,
+            frames,
+            covers,
+            apart,
+            aside,
+            document=document,
         )
         if source is not None and aside:
             _note_ink(source, aside, index)
@@ -701,6 +721,7 @@ def _page_blocks(
             block.pieces = _paragraph_pieces(block, document=document)
             if source is not None:
                 _leave_out_teacher_tags(source, block)
+            document.ledger(number).drop("teacher_tag", _teacher_tag_gids(block))
     final = [b for b in final if b.kind not in _TEXT_BLOCKS or _has_content(b.pieces)]
     _flag_half_fractions(final, rules, text_rows)
     final = _key_term_lines(_term_items(final))
@@ -723,8 +744,151 @@ def _page_blocks(
             margins,
         )
     )
+    outlines.resolve(paths, outlines.pictures_of(final))
+    _mark_ink(final, paths, size)
     lap("blocks")
+    document.ledger(number).drop(
+        "figure_text", (c.gid for r in rows if r.absorbed for c in r.chars)
+    )
     return _PageBlocks(number, size, final, left_out, unread)
+
+
+# A box is a drawing's label when it lies within about one text height of the drawing: the line
+# height of its characters (their font size; the box's height over its line count when no size
+# is known), no more than this many points.
+INK_MAX_REACH = 30.0
+# A shape this small (a list bullet, a dot) is no drawing.
+INK_MIN_SIZE = 5.0
+# A filled shape is a background (a page colour, a shaded example box, a callout fill), not a
+# drawing, when it holds the box with room to spare on every side (this share of the box's
+# height), whatever its area.
+INK_ROOM = 0.25
+# A rule runs along the box (a header or table rule, an underline, a margin bar) when it lies
+# over at least this share of the box's extent in its own direction. A rule that does not lie
+# over the box runs along it only when it is the box's own edge: its cross position within the
+# box's band (give or take a stroke) and outside the middle of it (this share of its height or
+# width), and it is at least this many times the box's extent (the underline of the line the
+# box stands in, running up to it). A line that ends short of the box and meets it at its
+# middle (an axis, a leader, an arrow's shaft), or lies wholly outside its band (a side of a
+# rectangle, a short stroke at a vertex), is a drawing.
+INK_RULE_SHARE = 0.5
+INK_RULE_EDGE = 0.25
+INK_RULE_LONG = 2.0
+# A figure this share of the page or more is a page picture, not a drawing a label belongs to.
+INK_PAGE_FIGURE = 0.9
+# A stroke's width is not in its box: a line this close inside the box's edge is inside it.
+INK_STROKE = 1.5
+
+
+def _drawn_ink(path: _Path) -> bool:
+    """A path layout reads as part of a drawing: a shape or a line (not a radical sign, paper
+    rules or the frame of its own box) that is not a dot."""
+    if path.kind not in ("shape", "hrule", "vrule") or path.frame or path.rules:
+        return False
+    x0, y0, x1, y1 = path.bbox
+    return path.curved or max(x1 - x0, y1 - y0) >= INK_MIN_SIZE
+
+
+def _touches(a: BBox, b: BBox, reach: float) -> bool:
+    return (
+        a[0] - reach <= b[2]
+        and b[0] - reach <= a[2]
+        and a[1] - reach <= b[3]
+        and b[1] - reach <= a[3]
+    )
+
+
+def _holds_with_room(outer: BBox, box: BBox) -> bool:
+    """Does `outer` hold `box` with room to spare on every side?"""
+    room = INK_ROOM * (box[3] - box[1])
+    return (
+        outer[0] + room <= box[0]
+        and outer[1] + room <= box[1]
+        and box[2] <= outer[2] - room
+        and box[3] <= outer[3] - room
+    )
+
+
+@dataclass(frozen=True)
+class _Ink:
+    """One piece of drawing a label can stand by: a drawn shape or line, or a figure layout
+    made of a picture or a cluster of drawings (the extent of that drawing)."""
+
+    bbox: BBox
+    kind: str  # "shape" | "hrule" | "vrule" | "figure"
+    filled: bool = False
+
+
+def _runs_along(rule: _Ink, box: BBox) -> bool:
+    """Is the line the box's own or a rule beside it: inside the box (a fraction bar, an
+    underline of its text), lying over it along its own direction (a header or table rule, a
+    margin bar), or the box's own edge running up to it (the underline of the line it stands
+    in)? A line wholly outside the box's band that does not lie over it is a drawing."""
+    x0, y0, x1, y1 = rule.bbox
+    grown = (box[0] - INK_STROKE, box[1] - INK_STROKE, box[2] + INK_STROKE, box[3] + INK_STROKE)
+    if grown[0] <= x0 and grown[1] <= y0 and x1 <= grown[2] and y1 <= grown[3]:
+        return True
+    if rule.kind == "hrule":
+        low, high, start, end = box[0], box[2], x0, x1
+        across, edge = (y0 + y1) / 2, (box[1], box[3])
+    else:
+        low, high, start, end = box[1], box[3], y0, y1
+        across, edge = (x0 + x1) / 2, (box[0], box[2])
+    if min(high, end) - max(low, start) >= INK_RULE_SHARE * (high - low):
+        return True
+    margin = INK_RULE_EDGE * (edge[1] - edge[0])
+    at_edge = (edge[0] - INK_STROKE <= across <= edge[0] + margin) or (
+        edge[1] - margin <= across <= edge[1] + INK_STROKE
+    )
+    return at_edge and end - start >= INK_RULE_LONG * (high - low)
+
+
+def _reach(box: BBox, size: float | None, lines: int) -> float:
+    """One text height: the font size of the box's characters, or its height over its line
+    count when no size is known, `INK_MAX_REACH` at most."""
+    return min(INK_MAX_REACH, size if size else (box[3] - box[1]) / max(lines, 1))
+
+
+def _meets_ink(
+    box: BBox, drawing: Sequence[_Ink], size: float | None = None, lines: int = 1
+) -> bool:
+    """Does `box` lie within one text height (`_reach`) of a drawing? Not drawings: a filled
+    shape holding the box with room on every side, and a line that runs along the box
+    (`_runs_along`)."""
+    reach = _reach(box, size, lines)
+    for ink in drawing:
+        if not _touches(box, ink.bbox, reach):
+            continue
+        if ink.kind in ("hrule", "vrule"):
+            if _runs_along(ink, box):
+                continue
+        elif ink.kind == "shape" and ink.filled and _holds_with_room(ink.bbox, box):
+            continue
+        return True
+    return False
+
+
+def _mark_ink(blocks: Sequence[_Block], paths: Sequence[_Path], size: tuple[float, float]) -> None:
+    """Record on each equation box of the page, display or inline, whether it lies against a
+    drawing: a drawn shape or line, or a figure layout made (a picture, or the cluster of
+    drawings `_vector_figures` groups: its box is the drawing's extent). Characters set in a
+    drawing are its labels: a box the model says is no equation belongs to that drawing
+    (`not_equation.is_prose`)."""
+    drawing = [_Ink(p.bbox, p.kind, p.filled) for p in paths if _drawn_ink(p)]
+    page_area = size[0] * size[1]
+    for b in blocks:
+        if b.kind == Kind.FIGURE:
+            x0, y0, x1, y1 = b.bbox
+            if (x1 - x0) * (y1 - y0) < INK_PAGE_FIGURE * page_area:
+                drawing.append(_Ink(b.bbox, "figure"))
+    if not drawing:
+        return
+    for block in blocks:
+        if block.kind == Kind.EQUATION:
+            block.inked = _meets_ink(block.bbox, drawing, block.font_size, len(block.rows))
+        for piece in (*block.pieces, *block.cell_inlines.values(), *(block.caption_pieces or ())):
+            if isinstance(piece, _Inline):
+                piece.inked = _meets_ink(piece.bbox, drawing, piece.font_size)
 
 
 def _runs_by_answer(
@@ -824,6 +988,7 @@ def _runs_by_answer(
     said["furniture"] = len(furniture)
     if source is not None and furniture:
         source.leave_out_at("furniture", _cut_boxes(furniture, []))
+    document.ledger(number).drop("furniture", _cut_gids(furniture, []))
     made: list[tuple[_Run, int]] = []
     continues: dict[int, int] = {}  # a later piece's first row: the last row before it
     answered: list[str] = []
@@ -1017,6 +1182,12 @@ def _answer_order(
     return [*head, *(block for _, group in groups for block in group)]
 
 
+def _cut_gids(before: Sequence[_Row], after: Sequence[_Row]) -> list[int]:
+    """The glyph ids of what `_cut_boxes` finds: the glyphs `before` has and `after` has no more."""
+    kept = {(c.c, c.x0, c.y0) for r in after for c in r.chars}
+    return [c.gid for r in before for c in r.chars if not c.blank and (c.c, c.x0, c.y0) not in kept]
+
+
 def _cut_boxes(before: Sequence[_Row], after: Sequence[_Row]) -> list[BBox]:
     """The boxes of the glyphs that `before` has and `after` has no more: what a rule of layout
     cut from the rows (`_contents_rows`: leaders and page numbers)."""
@@ -1208,6 +1379,8 @@ def _leftover_drawings(
     covers: Sequence[tuple[float, float]] = (),
     apart: Collection[int] = frozenset(),
     aside: list[tuple[str, Sequence[_Path]]] | None = None,
+    *,
+    document: _Document,
 ) -> tuple[list[_Block], list[BBox]]:
     """A typed page's drawings too small to be figures (`_vector_figures`' `small_out`)
     that no block holds: before, dropped with nothing to say so (the silent-loss sweep,
@@ -1332,12 +1505,26 @@ def _leftover_drawings(
             figures.append(_Block(Kind.FIGURE, box, reasons=reasons))
     # Maths drawn as outlines in a line of text that was not read in it: an equation for the
     # equation step, which says so when no model reads it, so that a "Solve ." is never
-    # all there is. Formulas within FORMULA_GAP of each other are one.
+    # all there is. Formulas within FORMULA_GAP of each other are one, unless they stand on
+    # different lines of text (`formula_lines.lines_of`): nothing cuts them later.
+    has_prose = _prose_in(document)
     for group in _cluster([box for box, _ in unread], FORMULA_GAP):
-        paths = sum(len(unread[i][1]) for i in group)
-        reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({paths} paths)"]
-        box = _formula_picture_box(_union(unread[i][0] for i in group))
-        figures.append(_Block(Kind.EQUATION, box, text=None, reasons=reasons))
+        formula = [p for i in group for p in unread[i][1]]
+        near = index.near(min(unread[i][0][1] for i in group), max(unread[i][0][3] for i in group))
+        lines = lines_of(formula, near, has_prose)
+        for members in lines:
+            reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({len(members)} paths)"]
+            whole = _union(unread[i][0] for i in group) if len(lines) == 1 else None
+            box = _formula_picture_box(whole or _union(p.bbox for p in members))
+            figures.append(
+                _Block(
+                    Kind.EQUATION,
+                    box,
+                    text=None,
+                    reasons=reasons,
+                    pictures=(_Figure(box, paths=len(members), members=members),),
+                )
+            )
     return figures, marks
 
 

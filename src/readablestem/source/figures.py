@@ -18,7 +18,7 @@ import os
 import stat
 from pathlib import Path
 
-from readablestem.core import content_budget
+from readablestem.core import content_budget, structure_move
 from readablestem.core.images import MAX_IMAGE_PIXELS, within_budget
 
 MAX_FILE_BYTES = 30 * 1024 * 1024
@@ -97,7 +97,9 @@ def _pdf_to_png(raw: bytes) -> bytes | None:
     import pymupdf
 
     try:
-        with pymupdf.open(stream=raw, filetype="pdf") as document:
+        # a figure is a file from the person's own LaTeX source, but a PDF is a PDF: it is moved
+        # (`core.structure_move`) before MuPDF runs its page, whatever its structure tree holds
+        with pymupdf.open(stream=structure_move.for_pages(raw), filetype="pdf") as document:
             if document.page_count < 1 or document.needs_pass:
                 return None
             page = document[0]

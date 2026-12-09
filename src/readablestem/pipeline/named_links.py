@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
+from readablestem.pipeline import page_links
+
 BBox = tuple[float, float, float, float]
 
 NOTE_WORD = "footnote"  # a destination whose name holds this names a footnote
@@ -67,7 +69,7 @@ def read(doc: pymupdf.Document, pages: list[int]) -> NamedNotes:
             wanted.add(name)
         if wanted:
             for number in pages:
-                for raw in doc[number].get_links():
+                for raw in page_links.links_of(doc[number]):
                     if raw.get("nameddest") in wanted and raw.get("from") is not None:
                         box = pymupdf.Rect(raw["from"]) * doc[number].rotation_matrix
                         notes.references.setdefault(number, []).append(

@@ -2,11 +2,11 @@
   "schema_version": 1,
   "task": "tables",
   "mode": "local",
-  "date": "2026-12-03",
-  "pipeline_version": "0.5.27",
+  "date": "2026-12-08",
+  "pipeline_version": "0.5.28",
   "profile": {
     "name": "development settings",
-    "sha256": "4e6db211ccc1c3326f5a00ecdd25283f9c15cf9ea0948b970bff2b5729308de4",
+    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
     "confirmed": false,
     "differs": [
       "CHEAP_MODEL",
@@ -21,7 +21,6 @@
       "FEATURE_LONG_DESCRIPTIONS",
       "FEATURE_NOTATION_MEMORY",
       "FEATURE_TABLES",
-      "FLAG_POLICY",
       "LAYOUT_DISPLAY_GROUPING",
       "LAYOUT_FIGURE_ART",
       "LAYOUT_INLINE_JOINS",
@@ -60,8 +59,6 @@
     "DECISIONS_FIGURE_FLAG_BELOW": 0.5,
     "DECISIONS_FIGURE_VERIFY": true,
     "DECISIONS_MODEL": "gpt-6-luna",
-    "EQUATION_CONTEXT_ON_ESCALATION": false,
-    "EQUATION_DISPLAY_FIRST_CHEAP": false,
     "EQUATION_FILE_FACTS": false,
     "EQUATION_GLYPH_CHECKS": false,
     "EQUATION_GLYPH_RECONCILE": false,
@@ -75,11 +72,8 @@
     "FEATURE_TABLES": false,
     "FIGURE_LABELS_ALWAYS": false,
     "FIGURE_MODEL_MAX_EDGE_PX": null,
-    "FLAG_POLICY": false,
     "FONT_CODE_TABLES": true,
-    "IMAGE_PAGES_ACCEPT_AGREED": false,
     "IMAGE_PAGES_DPI": 200,
-    "IMAGE_PAGES_MATHS_ALWAYS_REQUIRED": true,
     "IMAGE_PAGES_MODEL": null,
     "IMAGE_PAGES_OMISSION_CHECK": true,
     "IMAGE_PAGES_RECOVER_OMISSIONS": true,
@@ -104,7 +98,6 @@
     "PAGE_MATH_AGREEMENT_LIFT": true,
     "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
     "PAGE_MATH_MODEL": null,
-    "PAGE_MATH_UNCONFIRMED_FACTOR": 1.0,
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
     "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
@@ -125,74 +118,23 @@
     "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
     "models.verifier.ALT_LIMIT": 1000,
     "models.verifier.CAPTION_LIMIT": 1000,
-    "models.verifier.EQUATION_VERSION": "equation_match-45fc775c",
+    "models.verifier.EQUATION_VERSION": "equation_match-18ab8c34",
     "models.verifier.FIGURE_VERSION": "figure_alt-16a00e69",
     "models.verifier.LATEX_LIMIT": 2000,
-    "pipeline.equation_step.ACCEPT_SINGLE_READING": true,
     "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
-    "pipeline.equation_step.FLAG_MAIN_DISAGREES": true,
     "pipeline.equation_step.MAX_OUTPUT_TOKENS": 2048,
     "pipeline.equation_step.MEANING_MISMATCH_FACTOR": 0.6,
-    "pipeline.equation_step.NOTE_CODES": [
-      "fallback_answer",
-      "glyph_reconciled",
-      "number_dropped",
-      "single_reading",
-      "slash_kept",
-      "speech_empty",
-      "speech_failed",
-      "style_cosmetic",
-      "unit_dropped"
-    ],
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
-    "pipeline.equation_step.SHORT_INLINE_CHARS": 25,
-    "pipeline.equation_step.SKIP_ESCALATION_FROM": 0.8,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 4096,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
-    "pipeline.figure_step.NOTE_CODES": [
-      "fallback_answer",
-      "long_description_unsure",
-      "redundant_prefix",
-      "second_check_mismatch",
-      "too_long",
-      "values_from_image"
-    ],
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
-    "pipeline.flag_policy.BIAS": -2.78,
-    "pipeline.flag_policy.THRESHOLD": 0.4541,
-    "pipeline.flag_policy.WEIGHTS": {
-      "accent": -0.25,
-      "bigop": 0.66,
-      "blackboard": -0.06,
-      "bold": 0.54,
-      "calligraphic": 0.35,
-      "delimiter": 0.57,
-      "display": 0.1,
-      "esc_changed": 0.2,
-      "esc_same": -0.04,
-      "esc_skipped": -0.09,
-      "ext_extra": 0.09,
-      "ext_missing": 0.09,
-      "frac": -0.29,
-      "greek": -0.06,
-      "no_text": 1.41,
-      "no_unicode": -0.24,
-      "note_style": 0.06,
-      "root": 0.13,
-      "script": 0.65,
-      "single": -0.58,
-      "size": 0.76,
-      "upright": 1.39
-    },
     "pipeline.heading_step.ACCEPT_AT": 0.85,
-    "pipeline.heading_step.MIN_GROUP": 2,
     "pipeline.heading_step.MIN_LETTERS": 4,
     "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
-    "pipeline.image_page.AGREED_CONFIDENCE": 0.85,
     "pipeline.image_page.CONFIDENCE_VALUE": {
       "high": 0.95,
       "low": 0.4,
@@ -244,12 +186,6 @@
     "pipeline.table_step.CONTEXT_CHARS": 8000,
     "pipeline.table_step.MAX_OUTPUT_TOKENS": 16384,
     "pipeline.table_step.MIN_OUTPUT_TOKENS": 4096,
-    "pipeline.table_step.NOTE_CODES": [
-      "row_headers_dropped",
-      "style_cosmetic",
-      "whitespace_differs",
-      "written_as_text"
-    ],
     "pipeline.table_step.NUMERIC_SHARE": 0.5,
     "pipeline.table_step.OUTPUT_TOKENS_PER_SLOT": 40,
     "pipeline.tables.CROP_DPI": 144,
@@ -263,9 +199,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "fe761046963dc967ecf8bb2a1f2cff519ac0d98a",
+    "commit": "fe23a9077ba0f5daa918e3b022aa30354e25e9c6",
     "clean": true,
-    "pipeline_version": "0.5.27",
+    "pipeline_version": "0.5.28",
     "render_version": 11,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -275,7 +211,7 @@
     }
   },
   "prompt_versions": {
-    "table": "table-b3769ce7"
+    "table": "table-4d4861d0"
   },
   "models": {
     "main": "gpt-6.1-sol",
@@ -315,20 +251,20 @@
       0.9416823643692764,
       0.9890554366917252
     ],
-    "teds": 0.9154769264656508,
+    "teds": 0.9160700312804914,
     "teds_ci95": [
-      0.8767875069563604,
-      0.9488268128425209
+      0.8773969711408972,
+      0.9492500932658012
     ],
     "teds_structure": 0.9350755651566517,
     "teds_structure_ci95": [
       0.8973727978149331,
       0.9654095125649165
     ],
-    "teds_found": 0.9442353639462472,
+    "teds_found": 0.9448471003259518,
     "teds_structure_found": 0.9644496666798973,
-    "teds_with_headers": 0.8999993724259453,
-    "teds_with_headers_found": 0.9282716040204776,
+    "teds_with_headers": 0.9005924772407858,
+    "teds_with_headers_found": 0.9288833404001822,
     "shape_ok": 0.7969543147208121,
     "headers": {
       "column": {
@@ -373,16 +309,16 @@
     "header_exact": 0.8324873096446701,
     "maths": {
       "cells": 706,
-      "letter_digit_f1": 0.8701313073985611,
-      "cells_ok": 0.8130311614730878,
+      "letter_digit_f1": 0.8725864537630559,
+      "cells_ok": 0.8215297450424929,
       "mathml_cells": 482,
       "mathml_match": 0.0
     },
     "text_fidelity": {
       "gold_cells": 5875,
-      "faithful": 5731,
-      "faithful_rate": 0.9754893617021276,
-      "wrong_cells": 166,
+      "faithful": 5735,
+      "faithful_rate": 0.9761702127659575,
+      "wrong_cells": 162,
       "wrong_cells_not_flagged": 0,
       "tables_with_wrong_cells": 26
     },
@@ -401,24 +337,24 @@
         "n": 54,
         "recall": 0.9814814814814815,
         "precision": 0.9814814814814815,
-        "teds": 0.9594823615003013,
-        "teds_found": 0.9775858022833258,
+        "teds": 0.9605998717623543,
+        "teds_found": 0.9787243976446629,
         "column_header_exact": 0.9259259259259259
       },
       "booktabs": {
         "n": 54,
         "recall": 0.9629629629629629,
         "precision": 0.9629629629629629,
-        "teds": 0.9012798711503067,
-        "teds_found": 0.9359444815791647,
+        "teds": 0.9017052264776227,
+        "teds_found": 0.9363861967267622,
         "column_header_exact": 0.8703703703703703
       },
       "norules": {
         "n": 54,
         "recall": 0.9444444444444444,
         "precision": 0.9622641509433962,
-        "teds": 0.8432260395393145,
-        "teds_found": 0.8928275712769213,
+        "teds": 0.8438469081818634,
+        "teds_found": 0.893484961604326,
         "column_header_exact": 0.7592592592592593
       },
       "authored": {
@@ -434,15 +370,15 @@
       "spans": {
         "n": 40,
         "recall": 0.925,
-        "teds": 0.8649419030916411,
-        "teds_found": 0.935072327666639,
+        "teds": 0.8669105633523493,
+        "teds_found": 0.9372006090295668,
         "column_header_exact": 0.65
       },
       "maths": {
         "n": 86,
         "recall": 0.9302325581395349,
-        "teds": 0.8418687271075028,
-        "teds_found": 0.9050088816405655,
+        "teds": 0.8432273509275443,
+        "teds_found": 0.9064694022471101,
         "column_header_exact": 0.8255813953488372
       },
       "row_headers": {
@@ -510,8 +446,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 3879.0,
-    "p95": 10042.199999999984,
+    "p50": 4075.0,
+    "p95": 10270.199999999983,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }

@@ -60,6 +60,11 @@ def test_every_gold_equation_has_speech():
         (r"\sqrt[n]{x}", "the root of index n of x"),
         # large operators with limits
         (r"\sum_{i=1}^{n} i", "the sum from i equals 1 to n of i"),
+        # a script on a name that takes limits is said, not dropped
+        (r"\max^2 f", "the maximum squared of f"),
+        (r"\max_x^2 f", "the maximum squared over x of f"),
+        (r"\sup^{*} f", "the supremum star of f"),
+        (r"2\mathrm{min}^2(x)", "2 the minimum squared of open parenthesis x close parenthesis"),
         # operators and relations
         (r"a - b", "a minus b"),
         (r"a \leq b", "a less than or equal to b"),

@@ -23,7 +23,7 @@ and never linked may carry another license.
 | `openai` | a model's reply | the worker, under the spend guard; a reply is parsed by our own validators before it is used | `tests/test_steps_validate.py` |
 | `pillow` | pictures inside an upload | the conversion child; the pixel count of a picture is bounded before it is decoded | `tests/test_audit_uploads.py` |
 | `py3langid` | text of an upload | the worker; it reads plain text only | `tests/test_text_language.py` |
-| `pymupdf` | every uploaded PDF | the conversion child: a separate process with memory, time and file-size limits, so a file that crashes, hangs or balloons the parser costs that child and nothing else | `tests/test_audit_uploads.py`, `tests/workflows/test_wf49_hostile_input.py` |
+| `pymupdf` | every uploaded PDF | the conversion child: a separate process with memory, time and file-size limits, so a file that crashes, hangs or balloons the parser costs that child and nothing else; the probe bounds the annotations a page lists (`core/structure_bound.py`), and the upload moves the structure tree off the catalog so MuPDF never runs a page of a file that has one (`core/structure_move.py`). `pipeline/page_links.py` calls `Page.first_link`, `pymupdf.Link(raw)` and `utils.getLinkDict`, which PyMuPDF does not document as API: they are those of 1.28.2, the pin, and are checked again when it moves | `tests/test_audit_uploads.py`, `tests/workflows/test_wf49_hostile_input.py` |
 | `pymupdf-layout` | pages of an uploaded PDF | the conversion child, behind the probe that guards the table step and a second child that makes the detector's own text reading first (`access.hunt_failures`) | `tests/test_audit_uploads.py`, `tests/test_tables_fuzz.py` |
 | `python-multipart` | the body of every upload request | the web process, behind the size limits that hold before anything is parsed | `tests/test_audit_uploads.py`, `tests/test_audit_fuzz.py` |
 | `latexml` (Debian package) | every uploaded LaTeX project | bubblewrap with no network, a read-only system and prlimit limits (core/sandbox.py); ImageMagick's policy allows PNG, JPEG and GIF only | `tests/test_source_escapes.py`, `tests/test_sandbox.py`, `tests/test_archive_intake.py`, `tests/workflows/test_wf49_hostile_input.py` |
@@ -44,7 +44,7 @@ and never linked may carry another license.
 
 ## Python packages (`uv.lock`)
 
-95 packages. "Where" is the first of: the image, the image's tracing
+96 packages. "Where" is the first of: the image, the image's tracing
 extra, the development tools, the browser checks.
 
 | Package | Version | License, as the package states it | Where | Why it is here |
@@ -68,6 +68,7 @@ extra, the development tools, the browser checks.
 | `fastapi` | 0.143.3 | MIT | image | the web app's routes |
 | `fasteners` | 0.20 | Apache-2.0 | development | needed by pgserver |
 | `flatbuffers` | 25.12.19 | Apache 2.0 | image | needed by onnxruntime |
+| `fonttools` | 4.69.1 | MIT | development | reads the outline fonts that scripts/build_outline_table.py turns into the shipped glyph table; never in the image |
 | `googleapis-common-protos` | 1.75.5 | Apache-2.0 | image (tracing) | needed by opentelemetry-exporter-otlp-proto-http |
 | `greenlet` | 3.5.6 | MIT AND PSF-2.0 | browser checks | needed by playwright |
 | `h11` | 0.16.0 | MIT | image | needed by httpcore, httpcore2, uvicorn |

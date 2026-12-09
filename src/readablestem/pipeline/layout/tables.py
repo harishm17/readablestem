@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 
 import pymupdf
 
 from readablestem.core.types import BBox, Kind, TableGrid
 from readablestem.pipeline import tables
+from readablestem.pipeline.layout import stated_claim
 from readablestem.pipeline.layout.blocks import _contents_lines, _dominant_size
 from readablestem.pipeline.layout.context import _PLAIN, _Document
 from readablestem.pipeline.layout.glyphs import (
@@ -38,6 +40,9 @@ LOWERED_CELL_REASON = "lowered text in cells"  # a table with a subscript, writt
 # Run the table detector only on pages that could hold a table (`tables.may_hold_table`).
 # The result is the same either way; switched off, only to check that.
 TABLE_PREFILTER = True
+# A tagged page's `Table` elements are the tables the file states; each is claimed from its
+# stated grid where the page bears it out (`stated_claim`). Switched off, the detector alone.
+STATED_TABLES = True
 
 
 def _claim_tables(
@@ -49,6 +54,7 @@ def _claim_tables(
     *,
     document: _Document,
     accept: Callable[[list[tables.PageTable]], list[tables.PageTable]] | None = None,
+    taken: dict[int, _Row] | None = None,
 ) -> list[tables.PageTable]:
     """Find the page's data tables (`pipeline.tables`) and take their lines (cells and
     "Table N" caption) and rules out of the page, before columns, rows, headings and
@@ -59,8 +65,30 @@ def _claim_tables(
     from its last one is marked, and the end of a row the page break split is joined to
     that row (`tables.join_split_row`). `accept` (with the region tree on) is asked about what
     the detector proposes, before anything is taken out of the page: the tree is built from the
-    whole page, and a proposal it refuses (WS15.2) is left where it is."""
-    if TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
+    whole page, and a proposal it refuses (WS15.2) is left where it is.
+
+    A table takes the glyphs it picked (`PageTable.picks`) and no others: the rest of a line
+    that runs on past its box goes back to the page's text as one row per side (a line cut
+    at a word gap, whole words to the side that holds most of their width); a line that runs
+    past both sides of the box is not taken at all. `taken`, when given, gets for each line
+    that was cut (by the `id` of its row) the row of what was taken."""
+    stated = (
+        stated_claim.run(
+            page,
+            number,
+            frags[number],
+            paths[number],
+            clean=_clean,
+            document=document,
+            accept=accept,
+            prefilter=TABLE_PREFILTER,
+        )
+        if STATED_TABLES
+        else None
+    )
+    if stated is not None:
+        found = stated
+    elif TABLE_PREFILTER and not tables.may_hold_table(page, frags[number], paths[number]):
         found = []  # nothing the detector could find would be kept (`may_hold_table`)
     else:
         found = tables.find(
@@ -96,27 +124,75 @@ def _claim_tables(
         return found
     lines = set().union(*(t.lines for t in found))
     drawn = set().union(*(t.paths for t in found))
+    own: dict[int, set[int]] = {}  # per line, the characters some table took
     for table in found:
+        order = sorted(table.lines)
+        rows = [_part(frags[number][i], table.picks[i]) for i in order]
         # A cell keeps a raised mark as a superscript character (`tables._marked`) but not a
         # lowered one: it is written flat, and the notice `scripts_flattened` says so.
-        cells = _merge_baselines([frags[number][i] for i in sorted(table.lines)], None)
+        cells = _merge_baselines(rows, None)
         if any(
             "sub" in _script_glyphs(row, document=document)[0] for row in cells if not row.vertical
         ):
             table.reasons.append(LOWERED_CELL_REASON)
-        table.cell_maths = _cell_maths(
-            table.grid, [frags[number][i] for i in sorted(table.lines)], document=document
-        )
-    frags[number] = [f for i, f in enumerate(frags[number]) if i not in lines]
+        table.cell_maths = _cell_maths(table.grid, rows, document=document)
+        table.claimed = [c for row in rows for c in row.chars]
+        table.caption_chars = {
+            id(c)
+            for i, row in zip(order, rows, strict=True)
+            if i in table.caption_lines
+            for c in row.chars
+        }
+        table.page = number
+        for i in order:
+            own.setdefault(i, set()).update(table.picks[i])
+    rest: dict[int, list[_Row]] = {}  # the cut lines: what no table took of them
+    for i, chars in own.items():
+        row = frags[number][i]
+        left = [k for k in range(len(row.chars)) if k not in chars]
+        if left and taken is not None:
+            taken[id(row)] = _part(row, sorted(chars))
+        # What a table leaves of a line on each side of it is two lines of the page, each with
+        # its own box: one row would span the table and be read as one line across it.
+        rest[i] = [
+            _part(row, side) for side in _runs(left) if any(not row.chars[k].blank for k in side)
+        ]
+    frags[number] = [
+        piece
+        for i, f in enumerate(frags[number])
+        for piece in (rest.get(i, []) if i in lines else [f])
+    ]
     paths[number] = [p for i, p in enumerate(paths[number]) if i not in drawn]
     if previous and tables.continues(previous[-1], found[0], page.rect.width):
         found[0].reasons.append(tables.REASON_CONTINUED)
-        # A row the page break split: its end goes back to the table it belongs to; a
-        # table left with only its repeated header rows is no table (its lines stay
-        # claimed: they were the header again and the end of that row).
-        if tables.join_split_row(previous[-1], found[0]):
+        # A row the page break split: its end, and its characters (`join_split_row` moves
+        # them to `claimed_later`), go back to the table it belongs to; a table left with only
+        # its repeated header rows is no table: the header it printed again is no element's.
+        join = tables.join_split_row(previous[-1], found[0])
+        if join.absorbed:
+            document.ledger(number).drop("repeated_header", (c.gid for c in join.repeated))
             found = found[1:]
     return found
+
+
+def _runs(indices: Sequence[int]) -> list[list[int]]:
+    """`indices` (ascending) cut into runs of consecutive numbers."""
+    runs: list[list[int]] = []
+    for k in indices:
+        if runs and runs[-1][-1] + 1 == k:
+            runs[-1].append(k)
+        else:
+            runs.append([k])
+    return runs
+
+
+def _part(row: _Row, indices: Iterable[int]) -> _Row:
+    """The row of just the characters at `indices` (in order) of `row`; `row` itself when
+    that is all of them."""
+    keep = list(indices)
+    if len(keep) == len(row.chars):
+        return row
+    return replace(row, chars=[row.chars[k] for k in keep])
 
 
 def _table_regions(found: Sequence[tables.PageTable], claimed: Sequence[_Row]) -> list[BBox]:
@@ -172,25 +248,6 @@ def _symbol_glyphs_only(ink: Sequence[_Char]) -> bool:
     return True
 
 
-def _cell_owners(grid: TableGrid, glyphs: Sequence[_Char]) -> list[int | None]:
-    """For each glyph, the index of the one cell it belongs to, or None. Cell boxes of a detected
-    grid overlap by a few points, so a glyph whose centre is in two goes to the cell it overlaps
-    most, and never to both."""
-    boxes = [(i, c.bbox) for i, c in enumerate(grid.cells) if c.bbox is not None]
-    owners: list[int | None] = []
-    for g in glyphs:
-        cx, cy = (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2
-        best, best_area = None, 0.0
-        for i, (x0, y0, x1, y1) in boxes:
-            if not (x0 <= cx <= x1 and y0 <= cy <= y1):
-                continue
-            area = max(0.0, min(g.x1, x1) - max(g.x0, x0)) * max(0.0, min(g.y1, y1) - max(g.y0, y0))
-            if best is None or area > best_area:
-                best, best_area = i, area
-        owners.append(best)
-    return owners
-
-
 def _cell_maths(
     grid: TableGrid, rows: Sequence[_Row], *, document: _Document = _PLAIN
 ) -> dict[tuple[int, int], _Inline]:
@@ -209,7 +266,7 @@ def _cell_maths(
     glyphs = [c for row in rows if not row.vertical and not row.diagonal for c in row.chars]
     if not glyphs or len(grid.cells) * len(glyphs) > _CELL_SCAN_LIMIT:
         return {}
-    owned = _cell_owners(grid, glyphs)
+    owned = tables.cell_owners(grid, glyphs)
     found: dict[tuple[int, int], _Inline] = {}
     for index, cell in enumerate(grid.cells):
         if cell.bbox is None or not cell.text.strip():
@@ -264,6 +321,7 @@ def _cell_maths(
             [CELL_MATHS_REASON, *runs[0][2]],
             _dominant_size([row]),
             _regular_letters(shown),
+            wrapped=tuple(span),  # the equation holds the cell's glyphs (`Element.owned_glyphs`)
         )
     return found if len(found) <= MAX_CELL_EQUATIONS else {}
 
@@ -286,6 +344,8 @@ def _table_blocks(page_tables: Sequence[tables.PageTable]) -> list[_Block]:
                 table=grid,
                 cell_inlines=dict(found.cell_maths),
                 flat_scripts=LOWERED_CELL_REASON in found.reasons,
+                taken=tuple(found.claimed),
+                taken_later=tuple((n, tuple(chars)) for n, chars in found.claimed_later),
             )
         )
     return blocks
@@ -303,12 +363,34 @@ def _term_items(blocks: list[_Block]) -> list[_Block]:
         if block.kind != Kind.TABLE or grid is None or grid.is_data:
             out.append(block)
             continue
+        items = []
         for cell in tables.term_list(grid):
             text = _clean(cell.text)
             if text:
                 bbox = cell.bbox or block.bbox
-                out.append(_Block(Kind.LIST_ITEM, bbox, text=text, pieces=[text]))
+                items.append(_Block(Kind.LIST_ITEM, bbox, text=text, pieces=[text]))
+        # the grid's characters go to the item whose box holds them, else the nearest one
+        owned: list[list[_Char]] = [[] for _ in items]
+        for char in block.taken:
+            if items:
+                owned[_nearest_item(items, char)].append(char)
+        for item, chars in zip(items, owned, strict=True):
+            item.taken = tuple(chars)
+        out.extend(items)
     return out
+
+
+def _nearest_item(items: Sequence[_Block], char: _Char) -> int:
+    """The index of the item whose box holds the centre of `char`, else of the item whose box
+    is nearest to it."""
+    cx, cy = (char.x0 + char.x1) / 2, (char.y0 + char.y1) / 2
+
+    def away(box: BBox) -> float:
+        dx = max(box[0] - cx, 0.0, cx - box[2])
+        dy = max(box[1] - cy, 0.0, cy - box[3])
+        return dx * dx + dy * dy
+
+    return min(range(len(items)), key=lambda i: away(items[i].bbox))
 
 
 KEY_TERMS_HEADING = re.compile(r"\bkey\s+terms?\s*$", re.IGNORECASE)
@@ -339,16 +421,20 @@ def _key_term_lines(blocks: list[_Block]) -> list[_Block]:
         ):
             terms = _term_pieces(block.rows)
             if terms:
-                out.extend(_Block(Kind.LIST_ITEM, box, text=t, pieces=[t]) for box, t in terms)
+                out.extend(
+                    _Block(Kind.LIST_ITEM, box, text=t, pieces=[t], taken=tuple(chars))
+                    for box, t, chars in terms
+                )
                 continue
         out.append(block)
     return out
 
 
-def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str]]:
-    """(box, text) of each piece of the rows' lines, or [] unless they are a line of terms
-    (`_key_term_lines`)."""
-    found: list[tuple[BBox, str]] = []
+def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str, list[_Char]]]:
+    """(box, text, characters) of each piece of the rows' lines, or [] unless they are a line
+    of terms (`_key_term_lines`). The characters are those between the piece's first and last
+    (its words and the blanks among them), so the pieces hold every character of the rows."""
+    found: list[tuple[BBox, str, list[_Char]]] = []
     spread = False
     for row in rows:
         if row.vertical:
@@ -367,5 +453,6 @@ def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str]]:
             text = _clean("".join(c.c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0))
             if not text or len(text.split()) > MAX_TERM_WORDS:
                 return []
-            found.append((_union((c.x0, c.y0, c.x1, c.y1) for c in chars), text))
+            held = [c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0]
+            found.append((_union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
     return found if spread else []

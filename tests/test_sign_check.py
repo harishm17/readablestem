@@ -166,16 +166,6 @@ def test_a_sign_mismatch_needs_a_decision_and_lowers_the_confidence():
     assert fix.equation is not None  # the proposal stays for the reviewer to correct
 
 
-def test_a_cheap_sign_mismatch_escalates_and_the_main_answer_wins():
-    client = by_model(
-        cheap=out(r"a = 9.8\ \text{m/s}^2", 0.99), main=out(r"a = -9.8\ \text{m/s}^2")
-    )
-    fix = run(client, equation_element(display="inline", text=f"{IT['a']}= {MINUS}9.8 m/s2"))
-    assert [r.model for r in client.requests] == [CHEAP_MODEL, MAIN_MODEL]
-    assert fix.equation is not None and fix.equation.latex == r"a = -9.8\ \text{m/s}^2"
-    assert fix.status is Status.ACCEPTED and fix.review == "none"
-
-
 def test_no_sign_check_against_a_text_layer_that_is_a_different_equation():
     # A strong symbol mismatch: the text layer is no evidence for the signs either.
     fix = run(by_model(main=out(r"E = -mc^2")), equation_element(text="F = ma"))

@@ -183,13 +183,14 @@ def test_shadow_requests_never_use_the_job_call_cap(max_calls):
     def run(shadow: bool) -> tuple[list[object], int, float]:
         job = JobBudget(InMemorySpendGuard(cap_usd=10.0), max_usd=10.0, max_calls=max_calls)
         verifier = FakeVerifier(equation=ALARM, budget=job) if shadow else None
-        answers = {CHEAP_MODEL: eq_out(confidence=0.6), MAIN_MODEL: eq_out(r"F = m \cdot a")}
         client = FakeVisionClient(
-            responders={"equation": lambda r: answers[r.model]}, budget=job, verifier=verifier
+            responders={"equation": lambda r: eq_out(r"F = m \cdot a")},
+            budget=job,
+            verifier=verifier,
         )
         outcomes: list[object] = []
-        for _ in range(6):
-            element = equation_element(display="inline", text="F = ma")  # escalates
+        for _ in range(8):  # one call each
+            element = equation_element(display="inline", text="F = ma")
             try:
                 fix = transcribe(element, PNG, client=client, settings=SETTINGS)
             except BudgetExceeded as exc:

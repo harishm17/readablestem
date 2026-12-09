@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.config import Settings
+from readablestem.core import structure_move
 from readablestem.web import access, carry_snapshot, retention, storage
 from readablestem.web.database import utc_today
 from readablestem.web.db import Blob, Job, JobStatus, session_scope, utcnow
@@ -100,13 +101,16 @@ def store_job(
     now: datetime | None = None,
     media_type: str = "application/pdf",
     office: dict | None = None,
+    moved: bool = False,
 ) -> str:
     """Count the pages against today's quota and queue the job, in one transaction.
 
     Raises `TooManyJobs` ("too_many_active", "too_many_stored"), `QuotaRefused`,
     `storage.StorageRefused` or `storage.StorageFull`; nothing
     is changed then. `part_group` and `part_label` say that the file is one part of a larger
-    one converted in parts (`web.routes.parts`)."""
+    one converted in parts (`web.routes.parts`). `moved`: `data` is what `structure_move.move`
+    wrote (`uploads.inspect_upload`), and its digest is kept with the job: a child that opens the
+    stored bytes does not move them again (`db.upload_of`)."""
     now = now or utcnow()  # the caller's clock (the upload route's; tests move it)
     # What carry-over will need of the earlier version if it is deleted before this one is
     # converted (`web.carry_snapshot`), read before the transaction below holds any lock.
@@ -145,7 +149,15 @@ def store_job(
         )
         session.add(job)
         session.flush()
-        session.add(Blob(job_id=job.id, kind="upload", media_type=media_type, content=data))
+        session.add(
+            Blob(
+                job_id=job.id,
+                kind="upload",
+                media_type=media_type,
+                content=data,
+                moved_sha256=structure_move.digest(data) if moved else None,
+            )
+        )
         if snapshot is not None:
             carry_snapshot.store(session, job.id, snapshot)
         return job.id

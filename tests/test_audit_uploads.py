@@ -8,9 +8,13 @@ or the queue.
 
 from __future__ import annotations
 
+import io
+import json
+import sys
 import time
 import zlib
 
+import pymupdf
 import pytest
 from sqlalchemy import func, select
 
@@ -23,9 +27,12 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.web import uploads
+from readablestem.core import structure_move
+from readablestem.pipeline.layout import analyze
+from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 from readablestem.web.uploads import UploadRejected, inspect_pdf_isolated, safe_filename
+from tagged_support import no_pages_until_loaded
 
 
 @pytest.fixture
@@ -55,7 +62,7 @@ def test_an_oversized_body_is_refused_before_the_pdf_is_opened(web, monkeypatch)
     opened = []
     monkeypatch.setattr(uploads, "probe", lambda *a, **k: opened.append(1))
     monkeypatch.setattr(
-        "readablestem.web.routes.jobs.inspect_pdf_isolated", lambda *a, **k: opened.append(1)
+        "readablestem.web.routes.jobs.inspect_upload", lambda *a, **k: opened.append(1)
     )
     big = b"%PDF-1.4\n" + b"0" * (2 * 1024 * 1024)
     response = upload(web.browser, big)
@@ -289,6 +296,110 @@ def test_a_decompression_bomb_costs_a_child_process_for_a_bounded_time():
         inspect_pdf_isolated(bomb, max_pages=5, timeout_s=1.5)
     assert rejected.value.code == "content_too_large"
     assert time.monotonic() - started < 15
+
+
+def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
+    """The child parses bytes from the internet in C. It is started with a minimal
+    environment, so a bug in the parser cannot read the keys of the server's own."""
+    for name in ("SESSION_SECRET", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"):
+        monkeypatch.setenv(name, "not-a-real-value")
+    seen = {}
+    real_run = uploads.subprocess.run
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs.get("env") or {"INHERITED": "all"})
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(uploads.subprocess, "run", spy)
+    assert inspect_pdf_isolated(make_pdf(1), max_pages=5) == 1
+    assert seen and "INHERITED" not in seen, "the child inherited the whole environment"
+    assert "not-a-real-value" not in seen.values()
+
+
+def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monkeypatch, tmp_path):
+    """The moved bytes are what is stored: over the size cap (the upload's size and limit) the
+    upload is refused with the usual too-large answer, before they are held."""
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 100), "x")
+    root = doc.get_new_xref()
+    doc.update_object(root, "<< /Type /StructTreeRoot /K [] >>")
+    doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+    packed = doc.tobytes(garbage=4, deflate=True, use_objstms=1)
+    pages, _, moved = uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
+    assert pages == 1 and moved
+    with pytest.raises(UploadRejected) as rejected:
+        uploads.inspect_upload(packed, max_pages=5, max_bytes=len(packed))
+    assert rejected.value.code == "too_large"
+    # The move child whose write runs out of memory says the same, not "unreadable", and the
+    # file is not written again without object streams (which holds the same objects).
+    monkeypatch.setattr(pdf_probe, "limit_memory", lambda *_: None)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(packed)))
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(io.BytesIO()))
+
+    def exhausted(*_args, **_kwargs):
+        raise MemoryError
+
+    monkeypatch.setattr(pymupdf.Document, "tobytes", exhausted)
+    assert pdf_probe.main(["move", "5"]) == 0
+    sys.stdout.flush()
+    assert json.loads(sys.stdout.buffer.getvalue().splitlines()[0])["code"] == "too_large"
+    # The conversion's own move of such a file is an allocation failure too (the conversion child
+    # ends "conversion_oom"), not an unreadable file.
+    with pytest.raises(MemoryError):
+        analyze(packed)
+    monkeypatch.undo()
+    # A file the probe's own open has no room for is too large, not unreadable.
+    moved = structure_move.for_pages(packed)
+    monkeypatch.setattr(pymupdf, "open", exhausted)
+    with pytest.raises(pdf_probe.ProbeRejected) as rejected:
+        pdf_probe.page_sizes(moved)
+    assert rejected.value.code == "too_large"
+    monkeypatch.undo()
+    # Pages that cannot be listed are not "the same pages": a written file is not called clean
+    # because neither it nor the original gave a list.
+
+    def unlistable(*_args, **_kwargs):
+        raise RuntimeError("no page")
+
+    monkeypatch.setattr(pymupdf.Document, "page_xref", unlistable)
+    with pytest.raises(structure_move.NotMoved):
+        structure_move.move(packed)
+    monkeypatch.undo()
+    # A child that says "ok" and then dies has not finished its output: the bytes are not taken.
+    dies = tmp_path / "child.sh"  # the move child dies part-way; every other child is well
+    ok = '{"ok": true, "pages": 1}'
+    dies.write_text(
+        f"#!/bin/sh\ncat > /dev/null\n"
+        f"if [ \"$3\" = move ]; then printf '{ok}\\n%%PDF-1.4'; exit 3; fi\n"
+        f"echo '{ok}'\n"
+    )
+    dies.chmod(0o755)
+    monkeypatch.setattr(uploads.sys, "executable", str(dies))
+    with pytest.raises(UploadRejected) as rejected:
+        uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
+    assert rejected.value.code == "unreadable"
+    # One the kernel killed (its memory ran out: SIGKILL that this process did not send) is too
+    # large, not unreadable.
+    dies.write_text(
+        f"#!/bin/sh\ncat > /dev/null\n"
+        f"if [ \"$3\" = move ]; then printf '{ok}\\n%%PDF-1.4'; kill -9 $$; fi\n"
+        f"echo '{ok}'\n"
+    )
+    with pytest.raises(UploadRejected) as rejected:
+        uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
+    assert rejected.value.code == "too_large"
+
+
+def test_a_child_does_not_move_bytes_the_server_vouches_for_and_moves_every_other():
+    """A file with no page once MuPDF has loaded it is one `move` refuses. A child given it as
+    bytes the server vouches for (`structure_move.vouch`: their digest is the recorded one)
+    reads them as they are; given the same bytes any other way it moves them, and refuses."""
+    empty = no_pages_until_loaded(copies=False)
+    assert page_images.page_sizes(structure_move.vouch(empty, structure_move.digest(empty))) == {}
+    with pytest.raises(page_images.RenderFailed):
+        page_images.page_sizes(empty)
+    with pytest.raises(page_images.RenderFailed):  # the digest of other bytes vouches for nothing
+        page_images.page_sizes(structure_move.vouch(empty, structure_move.digest(b"other")))
 
 
 # --------------------------------------------------------------------------- names

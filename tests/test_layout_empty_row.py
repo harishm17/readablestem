@@ -256,7 +256,8 @@ def test_a_page_that_cannot_be_drawn_is_a_note_and_a_decision_and_the_others_are
 
 def test_a_document_in_which_no_page_can_be_drawn_still_fails(monkeypatch):
     monkeypatch.setattr(access, "_PROBED", OrderedDict())
-    monkeypatch.setattr(access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), 9)")
+    # (a child that dies by SIGKILL is the kernel's memory killer, "too_complex": a crash is not)
+    monkeypatch.setattr(access, "_PROBE_SCRIPT", "import os; os._exit(7)")
     with pytest.raises(LayoutError) as exc:
         layout.analyze(_document(3))
     assert exc.value.code == "unreadable"

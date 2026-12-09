@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
@@ -270,6 +271,22 @@ def _split(char: dict[str, Any], text: str, horizontal: bool) -> list[dict[str, 
     return out
 
 
+def joined_accent(accent: dict[str, Any], base: dict[str, Any]) -> str | None:
+    """The letter with its accent when the spacing accent `accent` is printed over the letter
+    `base` after it (the accent's centre lies over the letter's box and the pair is one
+    precomposed character), else None. `_compose` joins exactly these."""
+    mark = _ACCENTS.get(accent["c"])
+    if mark is None:
+        return None
+    letter = str(_DOTLESS.get(base["c"], base["c"]))
+    ax0, _, ax1, _ = accent["bbox"]
+    bx0, _, bx1, _ = base["bbox"]
+    centre = (ax0 + ax1) / 2
+    over = bx0 - 0.5 <= centre <= bx1 + 0.5 and ax1 - ax0 > 0
+    joined = unicodedata.normalize("NFC", letter + mark)
+    return joined if over and letter.isalpha() and len(joined) == 1 else None
+
+
 def _compose(chars: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A spacing accent printed over the letter after it becomes that letter with the accent
     (TeX's old encoding has no accented letters: it prints "´" and then "e" under it)."""
@@ -277,22 +294,42 @@ def _compose(chars: list[dict[str, Any]]) -> list[dict[str, Any]]:
     i = 0
     while i < len(chars):
         char = chars[i]
-        mark = _ACCENTS.get(char["c"])
-        if mark is not None and i + 1 < len(chars):
-            base = chars[i + 1]
-            letter = str(_DOTLESS.get(base["c"], base["c"]))
-            ax0, _, ax1, _ = char["bbox"]
-            bx0, _, bx1, _ = base["bbox"]
-            centre = (ax0 + ax1) / 2
-            over = bx0 - 0.5 <= centre <= bx1 + 0.5 and ax1 - ax0 > 0
-            joined = unicodedata.normalize("NFC", letter + mark)
-            if over and letter.isalpha() and len(joined) == 1:
-                out.append(dict(base, c=joined))
-                i += 2
-                continue
+        if i + 1 < len(chars) and (joined := joined_accent(char, chars[i + 1])):
+            out.append(dict(chars[i + 1], c=joined))
+            i += 2
+            continue
         out.append(char)
         i += 1
     return out
+
+
+def ot1_fonts(spans: Iterable[dict[str, Any]]) -> set[str]:
+    """The fonts of a page's `spans` (raw text dictionary) whose control codes are read in TeX's
+    old encoding (OT1: a ligature code 0x0B-0x0F is in them); the other fonts are read in T1."""
+    return {
+        span["font"]
+        for span in spans
+        if any(len(c["c"]) == 1 and ord(c["c"]) in _OT1_ONLY for c in span["chars"])
+    }
+
+
+def tex_reading(font: str, chars: list[dict[str, Any]], index: int, ot1: set[str]) -> str | None:
+    """The text `remap` reads the TeX control code `chars[index]` of a span of `font` as ("" for
+    a code that draws nothing), or None where it leaves the code as it is: the font has a table
+    of its own, the character is not one of TeX's codes, or a ligature's code stands with no
+    letter beside it. `ot1` is `ot1_fonts` of the page."""
+    c = chars[index]["c"]
+    code = ord(c) if len(c) == 1 else -1
+    if not 0x0B <= code <= 0x1F or _table(font) is not None:
+        return None
+    text = (_OT1 if font in ot1 else _T1).get(code)
+    if text is None:
+        return None
+    before = chars[index - 1]["c"] if index else " "
+    after = chars[index + 1]["c"] if index + 1 < len(chars) else " "
+    if len(text) > 1 and not (before.isalpha() or after.isalpha()):
+        return None  # a ligature stands inside a word; anything else is left
+    return text
 
 
 def _mapped(table: _Table, c: str) -> str | None:
@@ -303,6 +340,13 @@ def _mapped(table: _Table, c: str) -> str | None:
     if 0xF000 <= code <= 0xF0FF:
         return table.private.get(code - 0xF000)
     return table.plain.get(code)
+
+
+def table_reading(font: str, c: str) -> str | None:
+    """The character the font's own table (`_TABLES`) has for the code `c` that `remap` reads, or
+    None: the font has no table, the table has no row for it, or tables are off."""
+    table = _table(font) if _ENABLED else None
+    return None if table is None else _mapped(table, c)
 
 
 def named(font: str, char: str, names: set[str]) -> str | None:
@@ -346,11 +390,7 @@ def remap(blocks: list[dict[str, Any]]) -> None:
             len(c) != 1 or c in _ACCENTS or 0x0B <= ord(c) <= 0x1F or unreadable(c) for c in seen
         ):
             return  # most pages: no font with a table and no character a rule here reads
-    ot1 = {
-        span["font"]
-        for _, span in spans
-        if any(len(c["c"]) == 1 and ord(c["c"]) in _OT1_ONLY for c in span["chars"])
-    }
+    ot1 = ot1_fonts(span for _, span in spans)
     starts: Counter[tuple[str, str]] = Counter()
     inside: Counter[tuple[str, str]] = Counter()
     first_of: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
@@ -360,24 +400,15 @@ def remap(blocks: list[dict[str, Any]]) -> None:
             continue
         font = span["font"]
         horizontal = abs(line["dir"][0]) >= 0.7
-        table = _table(font)
-        tex = _OT1 if font in ot1 else _T1
         changed = False
         new: list[dict[str, Any]] = []
         for index, char in enumerate(chars):
             c = char["c"]
-            code = ord(c) if len(c) == 1 else -1
-            row = _mapped(table, c) if table else None
+            row = table_reading(font, c)
             if row is not None:
                 new.append(dict(char, c=row, how="font"))
                 changed = True
-            elif 0x0B <= code <= 0x1F and code in tex and table is None:
-                before = chars[index - 1]["c"] if index else " "
-                after = chars[index + 1]["c"] if index + 1 < len(chars) else " "
-                text = tex[code]
-                if len(text) > 1 and not (before.isalpha() or after.isalpha()):
-                    new.append(char)  # a ligature stands inside a word; anything else is left
-                    continue
+            elif (text := tex_reading(font, chars, index, ot1)) is not None:
                 changed = True
                 if text:
                     new.extend(_split(char, text, horizontal))

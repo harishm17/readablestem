@@ -216,6 +216,8 @@ def test_a_fallback_that_served_the_request_is_charged_for_every_attempt():
     # fallback ceiling ($5 / $25 per 1M tokens).
     expected = (100 * 4 + 10 * 20) / 1e6 + (100 * 5 + 40 * 25) / 1e6
     assert call.cost_usd == pytest.approx(expected)
+    # the call says who answered; the model asked stays what was asked
+    assert (call.model, call.served_model) == (OPUS, "claude-opus-4-8")
 
 
 # --- structured output with each step's schema ----------------------------------------
@@ -271,6 +273,26 @@ def test_a_timeout_after_sending_is_charged_its_full_reservation():
     assert call.cost_usd == pytest.approx(estimate)
     assert call.billed_unseen_usd == pytest.approx(estimate)  # marked: no usage came back
     assert budget.spent_usd == pytest.approx(estimate)
+
+
+def test_a_send_may_take_as_long_as_the_answer_it_may_write():
+    """A table asks for up to 16,384 tokens (thinking on top). At 70 tokens a second that is
+    over four minutes: a send held to `model_timeout_s` (60 s) times out and falls back."""
+    short, table = Wire(message_body()), Wire(message_body())
+    run(short, make_request(max_output_tokens=1024))
+    run(table, make_request(step="table", max_output_tokens=16384))
+    read_s = [w.requests[0].extensions["timeout"]["read"] for w in (short, table)]
+    assert read_s[0] < 120  # a short answer keeps a short limit
+    assert read_s[1] >= (16384 + 2048) / 70  # the longest answer a table may ask for fits
+    # A send that had that whole time and still timed out is not sent again to the same
+    # model (the router asks the fallback): the student does not wait it out three times.
+    hung = Wire(httpx2.ReadTimeout("slow"))
+    _, call = run(
+        hung,
+        make_request(step="table", max_output_tokens=16384),
+        settings=make_settings(model_max_retries=2),
+    )
+    assert (call.outcome, len(hung.requests)) == ("timeout", 1)
 
 
 def test_errors_never_log_the_provider_message(caplog: pytest.LogCaptureFixture, no_backoff):

@@ -1,0 +1,1757 @@
+{
+  "schema_version": 1,
+  "task": "document",
+  "date": "2026-12-08",
+  "pipeline_version": "0.5.28",
+  "profile": {
+    "name": "development settings",
+    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "confirmed": false,
+    "differs": [
+      "DECISIONS_EQUATION_SHADOW",
+      "DECISIONS_FIGURE_VERIFY",
+      "EQUATION_GLYPH_CHECKS",
+      "EQUATION_GLYPH_RECONCILE",
+      "EQUATION_LINE_CONTEXT",
+      "FEATURE_LATEX_SOURCE",
+      "FEATURE_LAYOUT_MODEL_ORDER",
+      "FEATURE_LONG_DESCRIPTIONS",
+      "FEATURE_NOTATION_MEMORY",
+      "FEATURE_TABLES",
+      "IMAGE_PAGES_MODEL",
+      "LAYOUT_DISPLAY_GROUPING",
+      "LAYOUT_FIGURE_ART",
+      "LAYOUT_INLINE_JOINS",
+      "LAYOUT_JOIN_PANELS",
+      "LAYOUT_MATCHING_UNDER",
+      "REGION_TREE"
+    ],
+    "counted_off": [
+      "OFFICE_INPUT_ENABLED"
+    ]
+  },
+  "flags": {
+    "ABSTAIN_CONFIDENCE": 0.4,
+    "ACCEPT_CONFIDENCE_BY_MODEL": {},
+    "ANTHROPIC_EFFORT_CHEAP": "low",
+    "ANTHROPIC_EFFORT_EQUATION": null,
+    "ANTHROPIC_EFFORT_FIGURE": null,
+    "ANTHROPIC_EFFORT_IMAGE_PAGES": null,
+    "ANTHROPIC_EFFORT_MAIN": "medium",
+    "ANTHROPIC_EFFORT_PAGE_AUDIT": null,
+    "ANTHROPIC_EFFORT_PAGE_MATH": null,
+    "ANTHROPIC_EFFORT_PAGE_ORDER": null,
+    "ANTHROPIC_EFFORT_PAGE_WITNESS": null,
+    "ANTHROPIC_NOTICE_IN_SYSTEM": true,
+    "ANTHROPIC_REFUSAL_FALLBACK": true,
+    "AUTO_ACCEPT_CONFIDENCE": 0.85,
+    "CLAUDE_CHECK_EFFORT": "low",
+    "CLAUDE_CHECK_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_CHECK_SCOPE": "accepted",
+    "CLAUDE_SECOND_CHECK": "off",
+    "CONTENT_RUNS": true,
+    "DECISIONS_EQUATION_FLAG_AT": 0.2,
+    "DECISIONS_EQUATION_SHADOW": true,
+    "DECISIONS_FIGURE_FLAG_BELOW": 0.5,
+    "DECISIONS_FIGURE_VERIFY": true,
+    "DECISIONS_MODEL": "gpt-6-luna",
+    "EQUATION_FILE_FACTS": false,
+    "EQUATION_GLYPH_CHECKS": false,
+    "EQUATION_GLYPH_RECONCILE": false,
+    "EQUATION_LINE_CONTEXT": false,
+    "FEATURE_IMAGE_PAGES": true,
+    "FEATURE_LAYOUT_MODEL_ORDER": false,
+    "FEATURE_LONG_DESCRIPTIONS": false,
+    "FEATURE_NOTATION_MEMORY": false,
+    "FEATURE_PAGE_MATH": false,
+    "FEATURE_PAGE_WITNESS": false,
+    "FEATURE_TABLES": false,
+    "FIGURE_LABELS_ALWAYS": false,
+    "FIGURE_MODEL_MAX_EDGE_PX": null,
+    "FONT_CODE_TABLES": true,
+    "IMAGE_PAGES_DPI": 200,
+    "IMAGE_PAGES_MODEL": "claude-opus-5-5",
+    "IMAGE_PAGES_OMISSION_CHECK": true,
+    "IMAGE_PAGES_RECOVER_OMISSIONS": true,
+    "IMAGE_PAGES_SECOND_READER": "off",
+    "IMAGE_PAGES_SECOND_READING": false,
+    "IMAGE_PAGES_VECTOR_CHECKS": true,
+    "IMAGE_PAGES_VECTOR_CROPS": false,
+    "LAYOUT_DISPLAY_GROUPING": false,
+    "LAYOUT_FIGURE_ART": false,
+    "LAYOUT_INLINE_JOINS": false,
+    "LAYOUT_JOIN_PANELS": false,
+    "LAYOUT_MATCHING_UNDER": false,
+    "MATH_READER_CLAUDE_EFFORT": "medium",
+    "MATH_READER_CLAUDE_ENABLED": false,
+    "MATH_READER_CLAUDE_MODEL": "claude-sonnet-5-5",
+    "MATH_READER_LOCAL_ENABLED": false,
+    "MATH_READER_OPENAI_ENABLED": false,
+    "MATH_READER_OPENAI_MODEL": "gpt-6-luna",
+    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
+    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
+    "PAGE_CHECK_SIGNALS": false,
+    "PAGE_MATH_AGREEMENT_LIFT": true,
+    "PAGE_MATH_MAX_OUTPUT_TOKENS": 4096,
+    "PAGE_MATH_MODEL": null,
+    "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
+    "PAGE_ORDER_MODEL": null,
+    "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
+    "PAGE_WITNESS_MODEL": "claude-opus-5-5",
+    "REGION_TREE": "off",
+    "SCAN_LAYER_CHECK": false,
+    "TABLE_FILE_FACTS": false,
+    "models.anthropic_client.FALLBACK_BETA": "server-side-fallback-2026-07-01",
+    "models.anthropic_client.FALLBACK_MODELS": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5"
+    ],
+    "models.base.UNTRUSTED_NOTICE": "sha256:c8c6be044f2c",
+    "models.claude_verifier.ALT_LIMIT": 900,
+    "models.claude_verifier.CAPTION_LIMIT": 600,
+    "models.claude_verifier.LATEX_LIMIT": 1200,
+    "models.claude_verifier.MAX_OUTPUT_TOKENS": 256,
+    "models.pricing.THINKING_ALLOWANCE_TOKENS": 2048,
+    "models.verifier.ALT_LIMIT": 1000,
+    "models.verifier.CAPTION_LIMIT": 1000,
+    "models.verifier.EQUATION_VERSION": "equation_match-18ab8c34",
+    "models.verifier.FIGURE_VERSION": "figure_alt-16a00e69",
+    "models.verifier.LATEX_LIMIT": 2000,
+    "pipeline.equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS": 1024,
+    "pipeline.equation_step.MAX_OUTPUT_TOKENS": 2048,
+    "pipeline.equation_step.MEANING_MISMATCH_FACTOR": 0.6,
+    "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
+    "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
+    "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
+    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 4096,
+    "pipeline.figure_step.MAX_LABEL_CHARS": 600,
+    "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
+    "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
+    "pipeline.heading_step.ACCEPT_AT": 0.85,
+    "pipeline.heading_step.MIN_LETTERS": 4,
+    "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
+    "pipeline.image_page.CONFIDENCE_VALUE": {
+      "high": 0.95,
+      "low": 0.4,
+      "medium": 0.7
+    },
+    "pipeline.image_page.DEFAULT_EFFORT": "low",
+    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
+    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
+    "pipeline.image_page.LAYER_MIN_WORDS": 20,
+    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
+    "pipeline.image_page.MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.image_page.MAX_SIDE_PX": 2576,
+    "pipeline.image_page.RECOVERY_MARGIN": 15,
+    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
+    "pipeline.image_page_check.CROP_MARGIN_PX": 14,
+    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
+    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
+    "pipeline.image_page_check.MIN_CROP_HEIGHT_PX": 48,
+    "pipeline.layout.access.CROP_PAD": 2.0,
+    "pipeline.layout.access.LINE_BAND": 0.8,
+    "pipeline.layout.access.LINE_MARK": [
+      208,
+      16,
+      16
+    ],
+    "pipeline.layout.access.LINE_SIDE": 150.0,
+    "pipeline.notation_memory.BOLD_LETTER_CONFIDENCE": 0.95,
+    "pipeline.notation_memory.MAX_CONTEXT_CHARS": 700,
+    "pipeline.notation_memory.MAX_CONTEXT_ENTRIES": 24,
+    "pipeline.page_math.CONTEXT_CHARS": 7600,
+    "pipeline.page_math.DEFAULT_EFFORT": "medium",
+    "pipeline.page_math.MIN_PAGE_CHARS": 4,
+    "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
+    "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
+    "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
+    "pipeline.page_order.CONTEXT_CHARS": 30000,
+    "pipeline.page_order.DEFAULT_EFFORT": "medium",
+    "pipeline.page_order.EQUATION_CHARS": 200,
+    "pipeline.page_order.FURNITURE_CHARS": 200,
+    "pipeline.page_order.FURNITURE_SHARE": 0.08,
+    "pipeline.page_witness.DEFAULT_EFFORT": "medium",
+    "pipeline.page_witness.IMAGE_DPI": 200,
+    "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
+    "pipeline.page_witness.MAX_WINDOWS": 3,
+    "pipeline.page_witness.MIN_MATH_GLYPHS": 3,
+    "pipeline.page_witness.SPLIT_MIN_ROWS": 6,
+    "pipeline.run.CONTEXT_CHARS": 600,
+    "pipeline.table_step.BASE_OUTPUT_TOKENS": 2048,
+    "pipeline.table_step.CONTEXT_CHARS": 8000,
+    "pipeline.table_step.MAX_OUTPUT_TOKENS": 16384,
+    "pipeline.table_step.MIN_OUTPUT_TOKENS": 4096,
+    "pipeline.table_step.NUMERIC_SHARE": 0.5,
+    "pipeline.table_step.OUTPUT_TOKENS_PER_SLOT": 40,
+    "pipeline.tables.CROP_DPI": 144,
+    "pipeline.tables.CROP_PAD": 4.0,
+    "pipeline.validate.ALT_MAX_CHARS": 300,
+    "pipeline.validate.ALT_WARN_CHARS": 150,
+    "pipeline.validate.MAX_LATEX_CHARS": 2000,
+    "pipeline.witness_reconcile.MATH_SHARE": 0.4,
+    "pipeline.witness_reconcile.MIN_GLYPH": 1.0,
+    "pipeline.witness_reconcile.OVERLAP_SHARE": 0.5,
+    "pipeline.witness_reconcile.TIE_BELOW": 0.05
+  },
+  "provenance": {
+    "commit": "95c2c4fdc89a5d4a50ddc41b8544f8c03510b37b",
+    "clean": true,
+    "pipeline_version": "0.5.28",
+    "render_version": 11,
+    "tools": {
+      "pandoc": "pandoc 3.7.0.2",
+      "latexml": "latexml (LaTeXML version 0.8.8)",
+      "pymupdf": "1.28.2",
+      "fonts": "fonts-liberation=1:2.1.5-3build1 fonts-noto-core=20201225-2build1"
+    }
+  },
+  "prompt_versions": {
+    "equation": "equation-66136423",
+    "figure": "figure-ac51f42d",
+    "image_page": "image_page-e6e1985e",
+    "table": "table-4d4861d0"
+  },
+  "models": {
+    "main": "claude-opus-5-5",
+    "cheap": "claude-haiku-5-5"
+  },
+  "models_used": [
+    "claude-opus-5-5"
+  ],
+  "client": "anthropic",
+  "dataset": {
+    "gold_dir": "data/dev-v2/dev",
+    "manifest_sha256": "df760b3f59cdebe6c7eda3d6c13663d7ae5535881503f0b12da92fc60ecdf9c6",
+    "limit": null,
+    "sections": [
+      "chemistry-atoms-first/1-4",
+      "chemistry-atoms-first/14-1",
+      "chemistry-atoms-first/20-2",
+      "chemistry-atoms-first/12-3",
+      "authored-latex/latex-matrices",
+      "authored-latex/latex-exercises"
+    ],
+    "unit": "page",
+    "selection_sha256": "bafa632f48feaca4eb8e215c22debd4a94899670a4bab2fa41ab85e56e8f2562"
+  },
+  "n_planned": 6,
+  "n": 6,
+  "complete": true,
+  "stopped_reason": null,
+  "metrics": {
+    "pairing_version": 2,
+    "prose_classes": {
+      "scripts": {
+        "n": 141,
+        "sub_sup": 0,
+        "math": 136,
+        "flattened": 0,
+        "lost": 5,
+        "scripted": 136,
+        "scripted_rate": 0.9645,
+        "by_class": {
+          "prose_unit_power": {
+            "n": 26,
+            "sub_sup": 0,
+            "math": 26,
+            "flattened": 0,
+            "lost": 0,
+            "scripted": 26,
+            "scripted_rate": 1.0
+          },
+          "prose_chem_script": {
+            "n": 47,
+            "sub_sup": 0,
+            "math": 43,
+            "flattened": 0,
+            "lost": 4,
+            "scripted": 43,
+            "scripted_rate": 0.9149
+          },
+          "prose_nuclide": {
+            "n": 4,
+            "sub_sup": 0,
+            "math": 3,
+            "flattened": 0,
+            "lost": 1,
+            "scripted": 3,
+            "scripted_rate": 0.75
+          },
+          "prose_script_other": {
+            "n": 64,
+            "sub_sup": 0,
+            "math": 64,
+            "flattened": 0,
+            "lost": 0,
+            "scripted": 64,
+            "scripted_rate": 1.0
+          }
+        }
+      }
+    },
+    "chemistry": {
+      "chem_right_excl_times": {
+        "n": 82,
+        "right": 76,
+        "rate": 0.926829268292683,
+        "lone_times": 24,
+        "chem_right_n": 106,
+        "chem_right": 76,
+        "chem_right_rate": 0.7169811320754716
+      },
+      "silent_harm": {
+        "n_gold": 106,
+        "n": 3,
+        "per_100_gold": 2.830188679245283
+      }
+    },
+    "table_cell_maths": {
+      "gold": 12,
+      "predicted": 60,
+      "found": 0,
+      "found_exact_symbols": 0,
+      "found_exact_lenient": 0,
+      "pages": 2,
+      "found_rate": 0.0,
+      "exact_symbols_rate": 0.0,
+      "exact_lenient_rate": 0.0
+    },
+    "gold_equations": 253,
+    "predicted_equations": 458,
+    "matched": 229,
+    "detection_precision": 0.5,
+    "detection_recall": 0.9051383399209486,
+    "detection_recall_by_display": {
+      "block": {
+        "n_gold": 111,
+        "recall": 1.0
+      },
+      "inline": {
+        "n_gold": 142,
+        "recall": 0.8309859154929577
+      }
+    },
+    "matched_exact_lenient": 0.6943231441048034,
+    "matched_mean_teds": 0.8404439636894869,
+    "end_to_end_exact_lenient": 0.6284584980237155,
+    "matched_exact_printed": 0.8979591836734694,
+    "gold_equations_with_latex": 147,
+    "end_to_end_exact_printed": 0.8979591836734694,
+    "pairing_misses": 0,
+    "matched_exact_printed_without_pairing_misses": 0.8979591836734694,
+    "unmatched_predicted": 229,
+    "unmatched_by_reason": {
+      "prose_math": 34,
+      "fragment": 26,
+      "other": 169
+    },
+    "detection_precision_excluding_prose_math": 0.5400943396226415,
+    "unmatched_text_layer_supported": 27,
+    "unmatched_text_layer_supported_by_reason": {
+      "prose_math": 14,
+      "fragment": 0,
+      "other": 13
+    },
+    "unmatched_not_supported": 202,
+    "detection_precision_excluding_text_layer_supported": 0.531322505800464,
+    "split_gold_equations": 9,
+    "secondary_stream_v2": {
+      "label": "stream v2 (secondary; the primary scorer is exact_lenient)",
+      "matched_exact": 0.7510917030567685,
+      "matched_mean_similarity": 0.9316034257348916,
+      "end_to_end_exact": 0.6798418972332015,
+      "end_to_end_exact_with_credit": 0.6798418972332015,
+      "credited_split": 0,
+      "credited_merged": 0
+    },
+    "secondary_symbols": {
+      "label": "symbols (secondary; tables flattened; the primary scorer is exact_lenient)",
+      "matched_exact": 0.9170305676855895,
+      "matched_mean_similarity": 0.9845122122245029,
+      "end_to_end_exact": 0.8300395256916996,
+      "end_to_end_exact_with_credit": 0.8300395256916996,
+      "credited_split": 0,
+      "credited_merged": 0
+    },
+    "static_violations": 0,
+    "static_violation_codes": {},
+    "axe_violations": 0,
+    "axe_violation_codes": {},
+    "axe_checked_pages": 6,
+    "axe_skipped_pages": 0,
+    "axe_error_pages": 0,
+    "page_errors": {},
+    "review_load": {
+      "required_decisions": 4,
+      "required_fixes": 4,
+      "optional": 491,
+      "none": 256,
+      "required_by_kind": {
+        "equation": 3,
+        "figure": 1
+      },
+      "optional_by_kind": {
+        "equation": 116,
+        "figure": 8,
+        "heading": 78,
+        "paragraph": 280,
+        "table": 9
+      },
+      "required_by_reason": {
+        "image_page": 1,
+        "no_text_layer": 3,
+        "page_reading_mismatch": 3,
+        "too_long": 1
+      },
+      "required_by_band": {
+        "2": 4
+      },
+      "required_by_source": {
+        "pipeline": 4
+      },
+      "required_by_class": {
+        "doubt": 4
+      },
+      "optional_by_reason": {
+        "image_page": 366,
+        "no_text_layer": 125,
+        "read_medium": 4,
+        "redundant_prefix": 1,
+        "single_reading_crop_failed": 1,
+        "too_long": 5
+      },
+      "sections": 6,
+      "pdf_pages": 36,
+      "required_per_section": 0.6667,
+      "required_per_pdf_page": 0.1111,
+      "optional_per_pdf_page": 13.6389,
+      "equation_flags": {
+        "units": 229,
+        "required_units": 3,
+        "required_units_wrong": 3,
+        "wrong": 70,
+        "wrong_required": 3,
+        "flag_precision": 1.0,
+        "flag_recall": 0.04285714285714286
+      },
+      "equation_flags_excluding_scorer_gaps": {
+        "units": 229,
+        "required_units": 3,
+        "required_units_wrong": 3,
+        "wrong": 70,
+        "wrong_required": 3,
+        "flag_precision": 1.0,
+        "flag_recall": 0.04285714285714286
+      },
+      "heading_flags": {
+        "units": 78,
+        "required_units": 0,
+        "required_units_wrong": 0,
+        "wrong": 30,
+        "wrong_required": 0,
+        "flag_precision": null,
+        "flag_recall": 0.0
+      },
+      "flags": {
+        "units": 307,
+        "required_units": 3,
+        "required_units_wrong": 3,
+        "wrong": 100,
+        "wrong_required": 3,
+        "flag_precision": 1.0,
+        "flag_recall": 0.03
+      },
+      "flags_excluding_scorer_gaps": {
+        "units": 307,
+        "required_units": 3,
+        "required_units_wrong": 3,
+        "wrong": 100,
+        "wrong_required": 3,
+        "flag_precision": 1.0,
+        "flag_recall": 0.03
+      },
+      "wrong_not_required": [
+        {
+          "page": "authored-latex/latex-exercises",
+          "kind": "equation",
+          "gold_id": "authored/latex-exercises/eq-046",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\left\\{ \\begin{array}{rcl} 3x - 3y & = & -3 \\\\ 7x + 11y & = & 29 \\end{array} \\right."
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-018",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\left[\\begin{array}{cc|c} 3 & 3 & 9 \\\\ 9 & 1 & 19 \\end{array}\\right] \\rightarrow \\left[\\begin{array}{cc|c} 1 & 0 & 2 \\\\ 0 & 1 & 1 \\end{array}\\right]"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-038",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} 11x+9 & = & 31 \\\\ 11x & = & 22 \\\\ x & = & 2 \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-039",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} (x+3)^2 & = & (x+3)(x+3) \\\\ & = & x^2+3x+3x+9 \\\\ & = & x^2+6x+9 \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-040",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} x^2 + 14x + 5 & = & 0 \\\\ (x+7)^2 & = & 44 \\\\ x + 7 & = & \\pm\\sqrt{44} \\\\ x & = & -7 \\pm \\sqrt{44} \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-041",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} x^2 - 121 & = & x^2 - 11^2 \\\\ & = & (x-11)(x+11) \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-042",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\frac{d}{dx}\\left(9x^3+3x\\right) & = & 9\\cdot 3x^2+3 \\\\ & = & 27x^2+3 \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-043",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} 2x+y & = & 4 \\\\ x-y & = & -1 \\\\ 3x & = & 3 \\\\ x & = & 1 \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-044",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} 2^{x+6} & = & 512 \\\\ 2^{x+6} & = & 2^9 \\\\ x+6 & = & 9 \\\\ x & = & 3 \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-045",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\sum_{k=1}^{10}(2k+3) & = & 2\\sum_{k=1}^{10} k + 3 \\cdot 10 \\\\ & = & 2 \\cdot 55 + 30 \\\\ & = & 140 \\end{array}"
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "equation",
+          "gold_id": "authored/latex-matrices/eq-046",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} 5x+3 & = & 13 \\\\ 5x & = & 10 \\\\ x & = & 2 \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/1-4-measurements/eq-016",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{volume of lead cube} = 2.00\\ \\text{cm} \\times 2.00\\ \\text{cm} \\times 2.00\\ \\text{cm} = 8.00\\ \\text{cm}^3"
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/1-4-measurements/eq-017",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{density} = \\frac{\\text{mass}}{\\text{volume}} = \\frac{90.7\\ \\text{g}}{8.00\\ \\text{cm}^3} = \\frac{11.3\\ \\text{g}}{1.00\\ \\text{cm}^3} = 11.3\\ \\text{g/cm}^3"
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/1-4-measurements/eq-018",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{density} = \\frac{\\text{mass}}{\\text{volume}} = \\frac{5.00\\ \\text{kg}}{1.25\\ \\text{L}} = 4.00\\ \\text{kg/L}"
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/1-4-measurements/eq-019",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{density} = \\frac{\\text{mass}}{\\text{volume}} = \\frac{5.00\\ \\text{kg}}{10.00\\ \\text{L}} = 0.500\\ \\text{kg/L}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-001",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\Delta S_\\text{sys} = \\frac{-q_\\text{rev}}{T_\\text{sys}} \\quad \\text{and} \\quad \\Delta S_\\text{surr} = \\frac{q_\\text{rev}}{T_\\text{surr}}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-002",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\Delta S_\\text{sys} = \\frac{q_\\text{rev}}{T_\\text{sys}} \\quad \\text{and} \\quad \\Delta S_\\text{surr} = \\frac{-q_\\text{rev}}{T_\\text{surr}}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-005",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\Delta S_\\text{univ} & = & \\Delta S_\\text{sys} + \\Delta S_\\text{surr} = \\Delta S_\\text{sys} + \\frac{q_\\text{surr}}{T} \\\\ & = & 22.1\\ \\text{J/K} + \\frac{-6.00 \\times 10^3\\ \\text{J}}{263.15\\ \\text{K}} = -0.7\\ \\text{J/K} \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-006",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\Delta S_\\text{univ} & = & \\Delta S_\\text{sys} + \\frac{q_\\text{surr}}{T} \\\\ & = & 22.1\\ \\text{J/K} + \\frac{-6.00 \\times 10^{3}\\ \\text{J}}{283.15\\ \\text{K}} = +0.9\\ \\text{J/K} \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-009",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\Delta S^\\circ = \\sum \\nu S^\\circ_{298}(\\text{products}) - \\sum \\nu S^\\circ_{298}(\\text{reactants})"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-010",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "m\\text{A} + n\\text{B} \\rightarrow x\\text{C} + y\\text{D},"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-012",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\Delta S^\\circ"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-015",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\Delta S_{298}^{\\circ} & = & S_{298}^{\\circ}(\\text{H}_2\\text{O}\\text{(l)}) - S_{298}^{\\circ}(\\text{H}_2\\text{O}\\text{(g)}) \\\\ & = & (70.0\\ \\text{J mol}^{-1}\\ \\text{K}^{-1}) - (188.8\\ \\text{J mol}^{-1}\\ \\text{K}^{-1}) = -118.8\\ \\text{J mol}^{-1}\\ \\text{K}^{-1} \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-018",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer",
+            "single_reading_crop_failed"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "2\\text{CH}_3\\text{OH}(l) + 3\\text{O}_2(g) \\rightarrow 2\\text{CO}_2(g) + 4\\text{H}_2\\text{O}(l)"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-019",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\Delta S^\\circ = \\Delta S_{298}^\\circ = \\sum \\nu S_{298}^\\circ (\\text{products}) - \\sum \\nu S_{298}^\\circ (\\text{reactants})"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-020",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} [2S_{298}^{\\circ}(\\text{CO}_2(g)) + 4S_{298}^{\\circ}(\\text{H}_2\\text{O}(l))] - [2S_{298}^{\\circ}(\\text{CH}_3\\text{OH}(l)) + 3S_{298}^{\\circ}(\\text{O}_2(g))] & & \\\\ & = & \\{[2(213.8) + 4 \\times 70.0] - [2(126.8) + 3(205.03)]\\} = -161.1\\ \\text{J/mol}\\cdot\\text{K} \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics/eq-021",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{Ca}(\\text{OH})_2\\text{(s)} \\longrightarrow \\text{CaO}\\text{(s)} + \\text{H}_2\\text{O}\\text{(l)}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-001",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{HSO}_4^-"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-002",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{H}_2\\text{PO}_4^-"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-003",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{HCO}_3^-"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-004",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{NH}_4^+"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-005",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "[\\text{Al}(\\text{H}_2\\text{O})_6]^{3+}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-006",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{HCO}_3^-"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-007",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{CO}_3^{2-}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-008",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{PO}_4^{3-}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-009",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "[\\text{Al}(\\text{H}_2\\text{O})_5\\text{OH}]^{2+}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-010",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{H}^+ + \\text{OH}^- \\longrightarrow \\text{H}_2\\text{O}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-011",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\text{acid} & \\rightleftharpoons & \\text{proton} + \\text{conjugate base} \\\\ \\text{HF} & \\rightleftharpoons & \\text{H}^+ + \\text{F}^- \\\\ \\text{H}_2\\text{SO}_4 & \\rightleftharpoons & \\text{H}^+ + \\text{HSO}_4^- \\\\ \\text{H}_2\\text{O} & \\rightleftharpoons & \\text{H}^+ + \\text{OH}^- \\\\ \\text{HSO}_4^- & \\rightleftharpoons & \\text{H}^+ + \\text{SO}_4^{2-} \\\\ \\text{NH}_4^+ & \\rightleftharpoons & \\text{H}^+ + \\text{NH}_3 \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-012",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{rcl} \\text{base} + \\text{proton} & \\rightleftharpoons & \\text{conjugate acid} \\\\ \\text{OH}^- + \\text{H}^+ & \\rightleftharpoons & \\text{H}_2\\text{O} \\\\ \\text{H}_2\\text{O} + \\text{H}^+ & \\rightleftharpoons & \\text{H}_3\\text{O}^+ \\\\ \\text{NH}_3 + \\text{H}^+ & \\rightleftharpoons & \\text{NH}_4^+ \\\\ \\text{S}^{2-} + \\text{H}^+ & \\rightleftharpoons & \\text{HS}^- \\\\ \\text{CO}_3^{2-} + \\text{H}^+ & \\rightleftharpoons & \\text{HCO}_3^- \\\\ \\text{F}^- + \\text{H}^+ & \\rightleftharpoons & \\text{HF} \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-013",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{NH}_4^+"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-014",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\text{H}_2\\text{O}\\text{(l)} + \\text{H}_2\\text{O}\\text{(l)} \\rightleftharpoons \\text{H}_3\\text{O}^+\\text{(aq)} + \\text{OH}^-\\text{(aq)} \\qquad K_\\text{w} = [\\text{H}_3\\text{O}^+][\\text{OH}^-]"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-017",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "K_\\text{w} = [\\text{H}_3\\text{O}^+][\\text{OH}^-] = [\\text{H}_3\\text{O}^+]^2 = [\\text{OH}^-]^2 = 1.0 \\times 10^{-14}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-018",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "[\\text{H}_3\\text{O}^+] = [\\text{OH}^-] = \\sqrt{1.0 \\times 10^{-14}} = 1.0 \\times 10^{-7}\\ M"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-023",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "2 \\text{H}_2\\text{O}\\text{(l)} \\rightleftharpoons \\text{H}_3\\text{O}^+\\text{(aq)} + \\text{OH}^-\\text{(aq)} \\qquad K_\\text{w} = [\\text{H}_3\\text{O}^+][\\text{OH}^-] = 1.0 \\times 10^{-14}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-024",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "[\\text{OH}^-] = \\frac{K_\\text{w}}{[\\text{H}_3\\text{O}^+]} = \\frac{1.0 \\times 10^{-14}}{2.0 \\times 10^{-6}} = 5.0 \\times 10^{-9}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-027",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "K_\\text{w} = [\\text{H}_3\\text{O}^+][\\text{OH}^-] = (2.0 \\times 10^{-6})(5.0 \\times 10^{-9}) = 1.0 \\times 10^{-14}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-029",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "\\begin{array}{l} \\text{HCO}_3^-\\text{(aq)} + \\text{H}_2\\text{O}\\text{(l)} \\rightleftharpoons \\text{CO}_3^{2-}\\text{(aq)} + \\text{H}_3\\text{O}^+\\text{(aq)} \\\\ \\text{HCO}_3^-\\text{(aq)} + \\text{H}_2\\text{O}\\text{(l)} \\rightleftharpoons \\text{H}_2\\text{CO}_3\\text{(aq)} + \\text{OH}^-\\text{(aq)} \\end{array}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-030",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{HSO}_3^-"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-033",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{H}_2\\text{PO}_4^-"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-034",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{H}_2\\text{PO}_4^-\\text{(aq)} + \\text{HBr}\\text{(aq)} \\rightleftharpoons \\text{H}_3\\text{PO}_4\\text{(aq)} + \\text{Br}^-\\text{(aq)}"
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases/eq-035",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "\\text{H}_2\\text{PO}_4^-\\text{(aq)} + \\text{OH}^-\\text{(aq)} \\rightleftharpoons \\text{HPO}_4^{2-}\\text{(aq)} + \\text{H}_2\\text{O}\\text{(l)}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-000",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{1}^{1}\\text{p}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-001",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{1}^{1}\\text{H}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-002",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{0}^{1}\\text{n}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-003",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{2}^{4}\\text{He}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-004",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{2}^{4}\\alpha"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-005",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{-1}^{0}\\beta"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-006",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{-1}^{0}\\text{e}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-007",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{+1}^{0}\\text{e}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-008",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}_{+1}^{0}\\beta"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-010",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "{}^0_{-1}\\text{e} + {}^0_{+1}\\text{e} \\longrightarrow \\gamma + \\gamma"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-015",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}^{25}_{12}\\text{Mg}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-016",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "{}^{25}_{12}\\text{Mg} + {}^4_2\\text{He} \\longrightarrow {}^1_1\\text{H} + {}^A_Z\\text{X}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-017",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "25 + 4 = A + 1,\\ \\text{or}\\ A = 28"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-018",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "12 + 2 = Z + 1, \\text{ and } Z = 13"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-021",
+          "review": "optional",
+          "reasons": [
+            "no_text_layer"
+          ],
+          "scorer_gap": false,
+          "pred_latex": "{}^{125}_{53}\\text{I} + {}^0_{-1}\\text{e} \\longrightarrow {}^{125}_{52}\\text{Te}"
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "equation",
+          "gold_id": "openstax/chemistry-atoms-first/20-2-nuclear-equations/eq-025",
+          "review": "none",
+          "reasons": [],
+          "scorer_gap": false,
+          "pred_latex": "{}^{2}_{1}\\text{H}"
+        },
+        {
+          "page": "authored-latex/latex-exercises",
+          "kind": "heading",
+          "text": "Worksheet 4: Equations, Functions and Systems",
+          "level": 1,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "not_a_gold_heading",
+          "gold_level": null
+        },
+        {
+          "page": "authored-latex/latex-exercises",
+          "kind": "heading",
+          "text": "Part A: Equations and Inequalities",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 1
+        },
+        {
+          "page": "authored-latex/latex-exercises",
+          "kind": "heading",
+          "text": "Part B: Systems of Equations",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 1
+        },
+        {
+          "page": "authored-latex/latex-exercises",
+          "kind": "heading",
+          "text": "Part C: Functions Defined by Cases",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 1
+        },
+        {
+          "page": "authored-latex/latex-exercises",
+          "kind": "heading",
+          "text": "Part D: Mixed Review",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 1
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "heading",
+          "text": "Determinants, Matrices and Systems: A Reference Sheet",
+          "level": 1,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "not_a_gold_heading",
+          "gold_level": null
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "heading",
+          "text": "Determinants",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 1
+        },
+        {
+          "page": "authored-latex/latex-matrices",
+          "kind": "heading",
+          "text": "Matrices",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 1
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "heading",
+          "text": "Link to Learning",
+          "level": 3,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "heading",
+          "text": "Mass",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "heading",
+          "text": "Density",
+          "level": 2,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/1-4-measurements",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "heading",
+          "text": "Determination of ⟦p5-e4⟧",
+          "level": 3,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "not_a_gold_heading",
+          "gold_level": null
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "heading",
+          "text": "Determination of ⟦p6-e3⟧",
+          "level": 3,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "not_a_gold_heading",
+          "gold_level": null
+        },
+        {
+          "page": "chemistry-atoms-first/12-3-the-second-and-third-laws-of-thermodynamics",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Example 14.2",
+          "level": 3,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "The Inverse Proportionality of ⟦p4-e3⟧ and ⟦p4-e4⟧",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Solution",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Check Your Learning",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 5,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Example 14.3",
+          "level": 3,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Representing the Acid-Base Behavior of an Amphoteric Substance",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Solution",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Check Your Learning",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 4
+        },
+        {
+          "page": "chemistry-atoms-first/14-1-bronsted-lowry-acids-and-bases",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 5,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        },
+        {
+          "page": "chemistry-atoms-first/20-2-nuclear-equations",
+          "kind": "heading",
+          "text": "Answer:",
+          "level": 4,
+          "status": "accepted",
+          "review": "optional",
+          "reasons": [
+            "image_page"
+          ],
+          "why_wrong": "wrong_level",
+          "gold_level": 3
+        }
+      ]
+    },
+    "second_check": {
+      "equations_matched": {
+        "answered": 0,
+        "wrong": 0,
+        "auroc_vs_wrong": null,
+        "auroc_vs_wrong_excluding_scorer_gaps": null,
+        "would_flag": 0,
+        "would_flag_precision": null,
+        "would_flag_recall": null,
+        "would_flag_wrong_excluding_scorer_gaps": 0
+      },
+      "figure_checked": 0,
+      "figure_flagged": 0,
+      "equation_checked": 0,
+      "equation_would_flag": 0,
+      "outcomes": {},
+      "cost_usd": 0,
+      "per_pdf_page_usd": 0.0
+    },
+    "prose_wer": {
+      "sections": 4,
+      "gold_words": 7314,
+      "predicted_words": 7504,
+      "errors": 629,
+      "wer": 0.086
+    },
+    "prose_only_wer": {
+      "sections": 4,
+      "gold_words": 4196,
+      "predicted_words": 4278,
+      "errors": 167,
+      "wer": 0.0398
+    },
+    "prose_bag": {
+      "sections": 4,
+      "gold_words": 4196,
+      "predicted_words": 4278,
+      "matched": 4157,
+      "recall": 0.99071,
+      "precision": 0.97172
+    },
+    "headings": {
+      "gold_headings": 76,
+      "predicted_headings": 78,
+      "matched": 74,
+      "precision": 0.9487179487179487,
+      "recall": 0.9736842105263158,
+      "f1": 0.9610389610389611,
+      "level_accuracy": 0.6486486486486487
+    },
+    "image_pages": {
+      "pages": 36,
+      "converted": 36,
+      "fell_back": 0,
+      "outcomes": {
+        "converted": 36
+      },
+      "calls": 37,
+      "cost_usd": 2.5970776,
+      "cost_per_page_usd": 0.07214104444444444,
+      "seconds_per_page": 19.44475,
+      "input_tokens_per_page": 10624.777777777777,
+      "output_tokens_per_page": 2432.3888888888887,
+      "blocks": 495,
+      "blocks_per_page": 13.75,
+      "by_kind": {
+        "equation": 119,
+        "figure": 9,
+        "heading": 78,
+        "list_item": 84,
+        "paragraph": 196,
+        "table": 9
+      },
+      "illegible": 0,
+      "low_confidence_share": 0.010101010101010102,
+      "kept_as_image": 0,
+      "omitted": 0,
+      "omitted_pages": 0,
+      "required_per_converted_page": 0.1111111111111111,
+      "optional_per_converted_page": 13.63888888888889,
+      "models": [
+        "claude-opus-5-5"
+      ],
+      "equation_flags": {
+        "all": {
+          "matched": 229,
+          "wrong": 70,
+          "asked": 3,
+          "precision": 1.0,
+          "recall": 0.04285714285714286,
+          "wrong_not_asked": 67,
+          "wrong_not_asked_per_100_gold": 26.48221343873518
+        },
+        "all_symbols": {
+          "matched": 229,
+          "wrong": 19,
+          "asked": 3,
+          "precision": 1.0,
+          "recall": 0.15789473684210525,
+          "wrong_not_asked": 16,
+          "wrong_not_asked_per_100_gold": 6.324110671936759
+        },
+        "display": {
+          "matched": 114,
+          "wrong": 44,
+          "asked": 3,
+          "precision": 1.0,
+          "recall": 0.06818181818181818,
+          "wrong_not_asked": 41,
+          "wrong_not_asked_per_100_gold": 16.205533596837945
+        },
+        "inline": {
+          "matched": 115,
+          "wrong": 26,
+          "asked": 0,
+          "precision": null,
+          "recall": 0.0,
+          "wrong_not_asked": 26,
+          "wrong_not_asked_per_100_gold": 10.276679841897232
+        },
+        "inline_symbols": {
+          "matched": 115,
+          "wrong": 16,
+          "asked": 0,
+          "precision": null,
+          "recall": 0.0,
+          "wrong_not_asked": 16,
+          "wrong_not_asked_per_100_gold": 6.324110671936759
+        }
+      },
+      "second_reading": {
+        "display_matched": 114,
+        "agreed": 109,
+        "agreed_wrong": 39,
+        "disagreed": 3,
+        "disagreed_wrong": 3,
+        "no_second_reading": 2
+      }
+    }
+  },
+  "cost": {
+    "total_usd": 2.9924974,
+    "pipeline_usd": 2.9924974,
+    "per_item_usd": 0.49874956666666664,
+    "per_item_unit": "section",
+    "model_calls": 156,
+    "verifier_usd": 0,
+    "verifier_per_item_usd": 0.0,
+    "verifier_requests": 0,
+    "pdf_pages": 36,
+    "per_pdf_page_usd": 0.08312492777777777,
+    "verifier_per_pdf_page_usd": 0.0,
+    "image_pages_usd": 2.5970776,
+    "budget_spent_usd": 2.9924974,
+    "budget_calls": 156,
+    "dropped_usd": 0.0
+  },
+  "latency_ms": {
+    "p50": 61000.5,
+    "p95": 67809.5,
+    "n": 6,
+    "basis": "wall-clock conversion of each section's PDF (layout, crops, model calls and assembly; DocumentStats.latency_ms)"
+  },
+  "set": "dev-v2",
+  "part": "dev",
+  "answers_file": {
+    "by_step": {
+      "image_page/claude-opus-5-5": {
+        "calls": 37.0,
+        "input": 382492.0,
+        "cached": 185988.0,
+        "written": 22544.0,
+        "output": 87566.0,
+        "usd": 2.597078,
+        "steady_usd": 2.488866
+      },
+      "equation/claude-opus-5-5": {
+        "calls": 119.0,
+        "input": 373627.0,
+        "cached": 354739.0,
+        "written": 0.0,
+        "output": 12446.0,
+        "usd": 0.39542,
+        "steady_usd": 0.39542
+      }
+    },
+    "steady_cost_usd": 2.884286,
+    "answers_file_hits": 0,
+    "answers_file_misses": 156,
+    "live_cost_usd": 2.992497,
+    "replayed_cost_usd": 0.0,
+    "answers_file_missed_because": {
+      "no answer recorded for this picture": 148,
+      "no answer recorded for this step": 8
+    }
+  },
+  "recording": {
+    "run": "dev-v2/runs/20261208T200855Z",
+    "sha": "95c2c4fdc89a5d4a50ddc41b8544f8c03510b37b",
+    "files": [
+      "report.json",
+      "run.json"
+    ]
+  }
+}

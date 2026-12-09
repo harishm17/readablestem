@@ -345,12 +345,22 @@ class _Job:
     options: ConversionOptions
 
 
+def job_options(settings: Settings, *, exam: bool, image_pages: bool) -> ConversionOptions:
+    """The options a job of these settings and these boxes (exam, image pages) runs with: the
+    one place an eval reads them, as `web.notation.conversion_options` builds them for a real
+    job (without a course's notation or a language)."""
+    from readablestem.core.types import ConversionOptions
+
+    return ConversionOptions.from_settings(settings).model_copy(
+        update={"exam_mode": exam, "image_pages": settings.image_pages_for(image_pages)}
+    )
+
+
 def _job(upload: Upload, settings: Settings) -> _Job | str:
     """The job of one upload, or the code of why this machine cannot replay it."""
     import pymupdf
 
     from readablestem.core.budget import InMemorySpendGuard, JobBudget
-    from readablestem.core.types import ConversionOptions
     from readablestem.web.worker import default_client_factory, job_caps
 
     if reason := cannot_replay(upload.entry):
@@ -361,12 +371,9 @@ def _job(upload: Upload, settings: Settings) -> _Job | str:
         return "not_fetched"
     with pymupdf.open(stream=pdf, filetype="pdf") as opened:
         page_count = opened.page_count
-    image_pages = upload.image_pages and settings.feature_image_pages
-    max_usd, max_calls = job_caps(settings, page_count, image_pages)
+    options = job_options(settings, exam=upload.exam, image_pages=upload.image_pages)
+    max_usd, max_calls = job_caps(settings, page_count, options.image_pages)
     budget = JobBudget(InMemorySpendGuard(cap_usd=1000.0), max_usd=max_usd, max_calls=max_calls)
-    options = ConversionOptions.from_settings(settings).model_copy(
-        update={"exam_mode": upload.exam, "image_pages": image_pages}
-    )
     return _Job(pdf, page_count, default_client_factory(settings, budget), options)
 
 

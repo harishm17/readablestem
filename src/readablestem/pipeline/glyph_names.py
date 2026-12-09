@@ -36,7 +36,7 @@ from typing import Any
 
 import pymupdf
 
-from readablestem.pipeline import font_codes
+from readablestem.pipeline import font_codes, glyph_boxes
 from readablestem.pipeline.output_chars import GAP
 
 _SUBSET_PREFIX = re.compile(r"^[A-Z]{6}\+")
@@ -113,37 +113,46 @@ def _glyph_names(doc: pymupdf.Document, xref: int) -> Callable[[int], str] | Non
     return name
 
 
-def _stroked(span: dict[str, Any], stroke: dict[str, Any]) -> str | None:
-    """The letter with a stroke that `stroke` and the l or L beside it in the span make; the
-    letter is taken out of the span, the stroke's character becomes the pair. None when no
-    l or L is printed at the stroke's origin."""
+def stroke_partner(span: dict[str, Any], at: int) -> int | None:
+    """The index in `span["chars"]` of the l or L that the character at `at` is a stroke over:
+    the character beside it printed at the stroke's origin. None when there is none."""
     chars = span["chars"]
-    at = next(i for i, char in enumerate(chars) if char is stroke)
-    x, y = stroke["origin"]
+    x, y = chars[at]["origin"]
     for near in (at + 1, at - 1):
         if 0 <= near < len(chars) and chars[near]["c"] in _STROKED:
             other_x, other_y = chars[near]["origin"]
             if abs(other_y - y) < 0.1 * span["size"] and abs(other_x - x) < 0.1 * span["size"]:
-                return _STROKED[chars.pop(near)["c"]]
+                return near
     return None
 
 
-def recover(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> None:
-    """Step 2 of the ladder: give each undecoded glyph of `blocks` (the page's raw text, in
-    place) the character its glyph name stands for."""
-    missing = _missing(blocks)
+def _stroked(span: dict[str, Any], stroke: dict[str, Any]) -> str | None:
+    """The letter with a stroke that `stroke` and the l or L beside it in the span make; the
+    letter is taken out of the span, the stroke's character becomes the pair. None when no
+    l or L is printed at the stroke's origin (`stroke_partner`)."""
+    at = next(i for i, char in enumerate(span["chars"]) if char is stroke)
+    near = stroke_partner(span, at)
+    return None if near is None else _STROKED[span["chars"].pop(near)["c"]]
+
+
+def _names_of(
+    page: pymupdf.Page, missing: list[tuple[dict[str, Any], dict[str, Any]]]
+) -> list[set[str]]:
+    """For each undecoded glyph of `missing` (span and character), what the page's font programs
+    call it: found by font and origin, and by the character the text layer gave it (TeX draws an
+    overlay, the slash of \\l, at the origin of the letter it crosses). The glyph reads with a
+    name only where one name comes back (two are not told apart)."""
     doc = page.parent
     if not missing or doc is None:
-        return
-    # A glyph is found by font and origin, and by the character the text layer gave it: TeX
-    # draws an overlay (the slash of \l) at the origin of the letter it crosses.
+        return [set() for _ in missing]
     glyphs: dict[tuple[str, float, float], list[tuple[int, int]]] = {}
-    for traced in page.get_texttrace():
+    for traced in glyph_boxes.trace(page):
         font = _base(traced["font"])
         for ucs, gid, (x, y), _box in traced["chars"]:
             glyphs.setdefault((font, round(x, 2), round(y, 2)), []).append((ucs, gid))
     page_fonts = [(_base(base), xref) for xref, *_rest, base, _name, _encoding in page.get_fonts()]
     lookups: dict[str, list[Callable[[int], str]]] = {}
+    names: list[set[str]] = []
     for span, char in missing:
         font = _base(span["font"])
         x, y = char["origin"]
@@ -151,18 +160,41 @@ def recover(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> None:
             # MuPDF cuts a font's name short in the text layer ("LMMathExtension10-Regula")
             fonts = (_glyph_names(doc, xref) for base, xref in page_fonts if base.startswith(font))
             lookups[font] = [lookup for lookup in fonts if lookup]
-        found = {
-            lookup(gid)
-            for ucs, gid in glyphs.get((font, round(x, 2), round(y, 2)), ())
-            if ucs == ord(char["c"])
-            for lookup in lookups[font]
-        }
+        names.append(
+            {
+                lookup(gid)
+                for ucs, gid in glyphs.get((font, round(x, 2), round(y, 2)), ())
+                if ucs == ord(char["c"])
+                for lookup in lookups[font]
+            }
+        )
+    return names
+
+
+def recover(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> None:
+    """Step 2 of the ladder: give each undecoded glyph of `blocks` (the page's raw text, in
+    place) the character its glyph name stands for."""
+    missing = _missing(blocks)
+    for (span, char), found in zip(missing, _names_of(page, missing), strict=True):
+        font = _base(span["font"])
         text = font_codes.named(font, char["c"], found)
         if text is None:
             name = found.pop() if len(found) == 1 else None  # two names: not told apart
             text = _stroked(span, char) if name == _STROKE else name and character(name)
         if text:
             char["c"], char["how"] = text, "name"
+
+
+def stroke_glyphs(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> set[int]:
+    """`id` of each undecoded character of `blocks` that `recover` reads as a stroke over the l or
+    L beside it: the file names its glyph `suppress` (`_STROKE`) and the font's table does not
+    read it otherwise. Nothing is changed; the plain text layer shows what layout does with them."""
+    missing = _missing(blocks)
+    return {
+        id(char)
+        for (span, char), found in zip(missing, _names_of(page, missing), strict=True)
+        if found == {_STROKE} and font_codes.named(_base(span["font"]), char["c"], found) is None
+    }
 
 
 def mark_gaps(blocks: list[dict[str, Any]]) -> None:

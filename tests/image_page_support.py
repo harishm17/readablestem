@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import random
 from typing import Any
 
 import pymupdf
@@ -51,6 +52,26 @@ def png_of(boxes: list[tuple[int, int, int, int]] | None = None) -> bytes:
         draw.rectangle(box, fill=(20, 20, 20))
     out = io.BytesIO()
     image.save(out, format="PNG")
+    return out.getvalue()
+
+
+def notebook_jpeg(seed: int = 1) -> bytes:
+    """A photographed notebook page: paper tone, sixteen lines of pen scribble."""
+    rnd = random.Random(seed)
+    image = Image.new("RGB", (1000, 1400), (235, 232, 222))
+    draw = ImageDraw.Draw(image)
+    for row in range(16):
+        y, x = 120 + row * 75, 90
+        while x < 900:
+            w = rnd.randint(30, 120)
+            draw.line(
+                [(x + i * w / 8, y + rnd.randint(-22, 22)) for i in range(9)],
+                fill=(25, 30, 90),
+                width=5,
+            )
+            x += w + rnd.randint(15, 40)
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=80)
     return out.getvalue()
 
 

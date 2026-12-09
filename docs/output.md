@@ -881,9 +881,21 @@ converted text."), the equation alt suffix "...; not checked" (the student's: "a
 PDF"), the figure label "Needs a description." (the student's: "No description.") and the
 statement's last sentence "Check it before students use it.". `RENDER_VERSION` was raised to 8 for these
 words. A student file with no checker sentence is a rule (`tests/test_assemble_render.py`),
-not a wording.
+not a wording. Which audience a notice has does not depend on `core.triage.REASONS`: a note on
+the list (a style that was compared, a missing text layer, an uncertain heading) is an optional
+item on the review screen and asks nobody to decide, and the words of the student file and of the
+draft are the same whether a fix was a note or a decision.
 
 ## Flagged items
+
+*What gets a flag (2026-12-05, ADR 0012).* A mark on the page and a decision on the review screen
+come from one closed list, `core.triage.REASONS`: a reason is a check or a reason code that was
+made and that says a person must look (a symbol the PDF has that the reading lacks, a second reader
+that differs, nothing made, a picture the model was not sure of). The model's confidence is a
+reason for a picture only. A reading the main model gave that fails no listed check is accepted,
+and a style comparison, a missing text layer and an uncertain heading are notes (the review
+screen lists them as optional items). A box the main model says is not an equation is not flagged
+at all: it is words where the PDF has characters and a described picture where it has none.
 
 Anything the pipeline could not convert keeps the original crop. Sighted readers lose
 nothing, and screen reader users hear a fixed, honest alt text ("Figure without a
@@ -1130,6 +1142,12 @@ pages before the empty ones") keeps the notice, so `CheckedSummary.converted.cut
 still names the pages and every statement of what was converted (the student note, the EPUB
 accessibility summary, the Canvas README, the record) says they are not in the file.
 `file_repaired` (optional) is the line for a repaired file with content on every page.
+
+`structure_ignored` (optional, one line for the document) says a tagged PDF was read like an
+untagged one: its structure tree was dropped for its cost by an earlier upload
+(`structure_bound.IGNORED_KEY`), so its headings and picture descriptions come from the page. It
+is listed under what was not checked. Only files stored before the structure tree was moved off the
+catalog (`core/structure_move.py`) can say it: a file uploaded now keeps its tree and is read.
 
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
 or changes it, the job is not "Ready to post" (the state "Converted: confirm the
@@ -1498,9 +1516,10 @@ MathML in the output is re-serialised by `safe_html.sanitize_mathml` (also impor
    again for MathML stored before, so every screen reader says "bold omega" and every
    browser draws it bold (`tests/test_math_bold_greek.py`, Chromium). Other variants are
    left as they were. Digits are not styled (`\mathbf{3}` is a plain 3). `normal_form` also
-   joins a spelled function name into one `mi`, writes a prime as `<mo>′</mo>`, drops
-   `mathvariant` from operators and marks the aligned rows of one equation
-   (`data-aligned-rows`, kept by the sanitiser); docs/mathml-alttext.md.
+   joins a spelled function name or an upright word into one `mi`, writes a prime as
+   `<mo>′</mo>`, drops `mathvariant` from operators and records, on every table, whether it is
+   the aligned rows of one equation (`data-aligned-rows`, kept by the sanitiser; guessed once
+   for MathML that has no record); docs/mathml-alttext.md.
 4. `semantics` and `maction` are replaced by their first child, which is what a browser
    shows anyway; annotations and alternatives are dropped.
 5. Any other element (`script`, an HTML or SVG element, `mfenced`, a nested `<math>`)

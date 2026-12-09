@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from readablestem.cli.main import main
-from readablestem.eval import corpus, measure, order
+from readablestem.eval import corpus, measure, order, run_record
 from readablestem.eval.measure import Converted
 from readablestem.gold import layout_gold
 from readablestem.pipeline import assemble, layout
@@ -354,7 +354,7 @@ def test_a_page_that_was_right_and_is_not_fails_the_bar(tmp_path, capsys) -> Non
 
 
 def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a_release(
-    tmp_path,
+    tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     entry = ENTRIES["s01_newsletter_3col"]
     root = tmp_path / "set"
@@ -402,3 +402,21 @@ def test_a_layout_gold_set_is_scored_with_no_model_and_a_held_out_one_only_for_a
     assert eval_order("held-out", "--for-release")[0] == 2
     # A registry with any other word for its side is refused, for a release too.
     assert eval_order("held-out", "--for-release", written="heldout") == (2, {})
+
+    # The stamp names the code that made the numbers: the state taken before the run, kept by
+    # `--records` and carried by `--from`; a tree that changed while the run went is stamped as
+    # having changes.
+    start, later = "a" * 40, "b" * 40
+    kept = tmp_path / "kept.json"
+    monkeypatch.setattr(run_record, "source_state", lambda repo=None: (start, False))
+    code, record = eval_order("development", "--records", str(kept))
+    assert code == 0 and record["commit"] == start
+    assert json.loads(kept.read_text())["source"] == [start, False]
+    # The branch was switched after the run began, then the records are reported again.
+    states = iter([(start, False)])
+    monkeypatch.setattr(run_record, "source_state", lambda repo=None: next(states, (later, False)))
+    code, record = eval_order("development", "--records", str(tmp_path / "moved.json"))
+    assert code == 0 and record["commit"] == f"{start}+changes"
+    monkeypatch.setattr(run_record, "source_state", lambda repo=None: (later, False))
+    code, record = eval_order("development", "--from", str(kept))
+    assert code == 0 and record["commit"] == start

@@ -20,6 +20,7 @@ from fixtures.web.support import (
     make_pdf,
     upload,
 )
+from readablestem.core import structure_move
 from readablestem.core.content_budget import PAGE_CONTENT_BUDGET_BYTES
 from readablestem.core.types import Status
 from readablestem.web import states
@@ -96,6 +97,45 @@ def test_a_damaged_pdf_is_not_called_empty():
     with pytest.raises(ProbeRejected) as refused:
         probe(truncated_pdf(), max_pages=50)
     assert refused.value.code == "damaged"
+
+
+@pytest.mark.parametrize("damage", ["cut-off", "stale-offset"])
+@pytest.mark.parametrize("tagged", [False, True], ids=["untagged", "tagged"])
+def test_a_download_cut_off_mid_file_keeps_the_pages_it_has(tagged, damage):
+    """A six-page file cut off in the middle of its fourth page, or one whose table puts an
+    object the wrong place when that object is an unterminated dictionary (MuPDF repairs it as
+    the file is written), is accepted with its six listed pages, as it was before the move, and
+    MuPDF never runs a page of it with its structure tree in the catalog."""
+    doc = pymupdf.open()
+    for number in range(6):
+        doc.new_page().insert_text((72, 100), f"Notes page {number + 1}")
+    loose = doc.get_new_xref()
+    doc.update_object(loose, "<< /Note 1 /Kind (Aa) >>")
+    if tagged:
+        root, body = doc.get_new_xref(), doc.get_new_xref()
+        doc.update_object(body, f"<< /S /Document /P {root} 0 R /K [] >>")
+        doc.update_object(root, f"<< /Type /StructTreeRoot /K {body} 0 R >>")
+        doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+        doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
+    whole = doc.tobytes(garbage=0, clean=False)
+    if damage == "cut-off":
+        damaged = whole[: len(whole) // 2]
+    else:
+        data = bytearray(whole)
+        start = data.index(f"\n{loose} 0 obj\n".encode()) + 1
+        text = data.index(b"obj\n", start) + 4
+        end = data.index(b"\nendobj", text)
+        data[text:end] = b"<</Note<</Kind".ljust(end - text)  # a dictionary that never closes
+        table = data.index(b"\nxref\n") + 1
+        entry = b"%010d 00000 n \n" % start
+        assert entry in data[table:]
+        data[table:] = data[table:].replace(entry, b"%010d 00000 n \n" % (start + 5), 1)
+        damaged = bytes(data)
+    assert probe(damaged, max_pages=50) == 6
+    with pymupdf.open(stream=structure_move.for_pages(damaged), filetype="pdf") as moved:
+        assert moved.page_count == 6
+        assert not structure_move.has_tree(moved)
+        assert "Notes page 1" in moved[0].get_text()
 
 
 def page_of_content(inflated: int) -> bytes:

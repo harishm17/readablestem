@@ -102,6 +102,9 @@ def test_every_allowed_command_converts_without_leftovers():
     for cmd in sorted(validate.TWO_ARG_COMMANDS):
         if "\\" in convert(f"\\{cmd}{{x}}{{y}}"):
             leftovers.append(cmd)
+    for cmd in sorted(validate.THREE_ARG_COMMANDS):
+        if "\\" in validate.safe_latex_to_mathml(f"\\{cmd}{{2}}{{c}}{{x}}"):  # rewritten first
+            leftovers.append(cmd)
     assert leftovers == []
 
 
@@ -205,6 +208,36 @@ def test_pathological_input_fails_cleanly(latex):
 
 
 @pytest.mark.parametrize(
+    "latex",
+    [
+        r"\left\{ \begin{array}{l}x\\y\end{array}\right.",  # the braced system the prompts ask for
+        r"\left. x^2 \right|_0^1",  # an evaluation bar
+        r"\left( x \right.",
+        r"' + ^{2}_{1}",  # a script with no base: an empty `mi` where the base would be
+        # A last cell left empty keeps its row (latex2mathml drops the row without a word).
+        r"\begin{pmatrix}1&2\\3&\end{pmatrix}",
+        r"\begin{cases}1&x>0\\0&\end{cases}",
+        r"\begin{aligned}x&=1\\y&\end{aligned}",
+    ],
+)
+def test_a_token_empty_on_purpose_is_not_an_empty_token(latex):
+    """`\\left.` and `\\right.` are written as an empty fence on purpose: it draws nothing.
+    A script that carries no base has an empty base, and a cell can be empty. Only a leftover
+    empty token fails, and a table with fewer rows than the LaTeX wrote."""
+    assert all(c.passed for c in check_mathml(safe_latex_to_mathml(latex), latex))
+    # an empty name is a token on nothing, not an empty base
+    empty_name = safe_latex_to_mathml(r"\operatorname*{}_x f")
+    assert "empty_token" in failed_codes(check_mathml(empty_name))
+
+
+def test_a_table_that_lost_a_row_fails_the_check():
+    latex = r"\begin{pmatrix}1&2\\3&4\end{pmatrix}"
+    lost = safe_latex_to_mathml(r"\begin{pmatrix}1&2\end{pmatrix}")
+    assert "lost_row" in failed_codes(check_mathml(lost, latex))
+    assert "lost_row" not in failed_codes(check_mathml(lost))
+
+
+@pytest.mark.parametrize(
     ("latex", "text"),
     [
         (r"\text{25\% efficient}", "25%\xa0efficient"),
@@ -276,6 +309,8 @@ def test_safe_latex_to_mathml_output_is_always_allowlisted(latex):
         (f'<math {NS}><mstyle mathcolor="white"><mi>x</mi></mstyle></math>', "unknown_attribute"),
         (f"<math {NS}><mfrac><mi>a</mi></mfrac></math>", "bad_arity"),
         (f"<math {NS}><mfrac><mrow/><mi>b</mi></mfrac></math>", "empty_argument"),
+        (f"<math {NS}><mrow><mo></mo><mi>a</mi></mrow></math>", "empty_token"),
+        (f"<math {NS}><msub><mo></mo><mi>x</mi></msub></math>", "empty_token"),
         (f"<math {NS}><mi>\\foo</mi></math>", "unconverted_command"),
         (f"<math {NS}><mtext><mi>y</mi></mtext></math>", "markup_in_token"),
         (f"<math {NS}><mrow><math><mi>x</mi></math></mrow></math>", "nested_math"),

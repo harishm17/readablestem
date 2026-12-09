@@ -120,8 +120,7 @@ def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox)
     assert fix.status == Status.NEEDS_REVIEW and "decorative_conflict" in codes(fix)
     check = next(c for c in fix.checks if c.name == "figure.decorative_consistency")
     assert check.severity == "warning" and not check.passed
-    if bbox:  # the cheap model's contradiction is worth a second opinion
-        assert models(client) == [CHEAP_MODEL, MAIN_MODEL]
+    assert models(client) == [MAIN_MODEL]  # a figure is always asked of the main model
 
 
 # --------------------------------------------------------------------------- routing

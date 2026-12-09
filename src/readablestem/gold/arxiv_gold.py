@@ -28,7 +28,8 @@ from readablestem.pipeline.validate import safe_latex_to_mathml
 
 MIN_PAGES, MAX_PAGES_PICK = 4, 6
 _TOKEN = re.compile(r"<(?:mi|mn|mo|mtext|ms)[ >]")
-_LEFTOVER = re.compile(r"<m[ino]>\\[A-Za-z]")
+# a literal `\name` token, also when styled (<mi mathvariant=…>) or baked into bold letters
+_LEFTOVER = re.compile(r"<m[ino](?:\s[^>]*)?>\\[^\W\d_]")
 _UNRESOLVED = re.compile(r"\\(?:ref|eqref|cite|autoref|cref|Cref|pageref|label)\b")
 
 

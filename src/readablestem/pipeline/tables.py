@@ -10,7 +10,7 @@ from the text flow. Deterministic; no model calls. docs/tables.md explains the n
    use (`cpu_allowance`): left alone it sizes its thread pools from the host's cores and
    runs 5-9 times slower on a 1-CPU container. MuPDF messages `find_tables` prints (they
    can quote the PDF) are captured and dropped. Layout says where the detector may read a
-   page (`DetectorSource`): the page, a copy of it alone, or nowhere, after a child tried
+   page (`DetectorSource`): the page or nowhere, after a child tried
    the reading that can end the process (`layout.access.hunt_failures`).
 2. **Arbitrate** (`judge`): on real course manuals the detector's precision was 0.68: it
    also boxes vector figures, tables of contents, equations and bullet lists. A box stays
@@ -394,6 +394,10 @@ class PageTable:
     lines: set[int]  # indices into the page's lines (table and caption)
     paths: set[int]  # indices into the page's paths (rules and cell shading)
     reasons: list[str]
+    # The glyphs the table takes: per line of `lines`, the indices of its characters. A cell's
+    # words and the claim are this one selection (`_PageView.picks`); a caption line is taken
+    # whole. What a line holds beyond it stays in the page's text.
+    picks: dict[int, list[int]] = field(default_factory=dict)
     at_top: bool = False  # nothing but the running header above it on its page
     at_foot: bool = False  # nothing but the running footer under it on its page
     column_edges: list[float] = field(default_factory=list)  # for continued tables
@@ -402,6 +406,21 @@ class PageTable:
     # Cells whose whole content layout read as one formula from its glyphs, by (row, col)
     # (`layout._cell_maths`); each value is layout's inline-equation record of the cell.
     cell_maths: dict[tuple[int, int], Any] = field(default_factory=dict)
+    # The characters of the lines it claimed (layout's `_Char`s, in the order of `lines`): what the
+    # table element holds (`layout.ownership`). Set by `layout._claim_tables`.
+    claimed: list[Any] = field(default_factory=list)
+    # The same for the table of the next page that went on from this one and was taken in
+    # (`join_split_row`): (its page, its characters). They are on that page; this table holds them.
+    claimed_later: list[tuple[int, list[Any]]] = field(default_factory=list)
+    # The page the table is on (0-based; -1 until `layout._claim_tables` sets it): where
+    # `join_split_row` says the characters it moves to the table before are.
+    page: int = -1
+    caption_lines: set[int] = field(
+        default_factory=set
+    )  # the lines of `lines` that are its caption
+    # The characters of the caption lines among `claimed` (`id`s): a caption the table before
+    # already has is not said again (`join_split_row`).
+    caption_chars: set[int] = field(default_factory=set)
 
 
 # ============================================================================ the detector
@@ -691,12 +710,11 @@ def _positions(values: Iterable[float]) -> int:
 # pages MuPDF does not raise there: it ends the process (a segmentation fault on page 22 of
 # arXiv 2501.02633, PyMuPDF 1.28.2; the fault needs the document's structure tree). Layout
 # tries that reading in a child first (`layout.access.hunt_failures`) and says of each page:
-# "page", the page where it is; "copy", a copy of the page alone in a document of its own,
-# which takes no structure tree along, for a page that killed the child where it is; "none",
-# when the copy killed it too or the time to try the page ran out: only the page's own rules
-# and aligned text propose a table there, and the page is listed and said like a page the
-# time budget refused (`DetectorBudget.refused`, the notice `tables_not_searched`).
-DetectorSource = Literal["page", "copy", "none"]
+# "page", the page where it is; "none", for a page that killed the child or when the time to try
+# the page ran out: only the page's own rules and aligned text propose a table there, and the page
+# is listed and said like a page the time budget refused (`DetectorBudget.refused`, the notice
+# `tables_not_searched`).
+DetectorSource = Literal["page", "none"]
 
 
 def _detected(
@@ -705,31 +723,17 @@ def _detected(
     """`propose`, on what layout's probe left of the page for the detector to read."""
     if source == "page":
         return propose(page, budget)
-    if source == "none":  # a search that is not made, said as the budget's own are
-        if budget is not None:
-            budget.refused += 1
-        _warn_once("detector_unread", "table detection skipped on a page the detector cannot read")
-        return []
-    with _pdf_lock():
-        copy = pymupdf.open()
-        try:  # (the page's boxes and /Rotate come along, so the proposals are in its frame)
-            copy.insert_pdf(page.parent, from_page=page.number, to_page=page.number)
-            alone = copy[0]
-        except Exception:  # no copy can be made: the search is not made, and that is said
-            copy.close()
-            return _detected(page, budget, "none")
-    try:
-        return propose(alone, budget)
-    finally:
-        with _pdf_lock():
-            copy.close()
+    # a search that is not made, said as the budget's own are
+    if budget is not None:
+        budget.refused += 1
+    _warn_once("detector_unread", "table detection skipped on a page the detector cannot read")
+    return []
 
 
 def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Proposal]:
     """Candidate tables on a page that passed layout's probe (never run it on one that did
     not: the layout model renders the page, where the known MuPDF aborts are) and whose
-    reading for the detector was tried in a child (`_detected` passes the page, or a copy
-    of it alone when the page where it is kills MuPDF)."""
+    reading for the detector was tried in a child (`_detected`)."""
     if budget is not None and not budget.open():
         _warn_once("detector_budget", "table detection stopped: this document took too long")
         return []
@@ -982,20 +986,115 @@ class _PageView:
 
     def glyphs_in(self, box: BBox, pad: float = CLAIM_PAD) -> list[list[GlyphLike]]:
         """The glyphs of each line whose centre lies in `box` (grown by `pad`)."""
-        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
         out = []
-        for line in self.lines:
+        for i, hit in self._centred(box, pad).items():
+            chars = self.lines[i].chars
+            out.append([chars[k] for k in hit])
+        return out
+
+    def _centred(self, box: BBox, pad: float) -> dict[int, list[int]]:
+        """Per line, the indices of its characters whose centre lies in `box` (grown by
+        `pad`), for the lines with an inked one among them."""
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        out: dict[int, list[int]] = {}
+        for i, line in enumerate(self.lines):
             lx0, ly0, lx1, ly1 = line.bbox
             if line.vertical or ly1 < y0 or ly0 > y1 or lx1 < x0 or lx0 > x1:
                 continue
-            chars = [
-                ch
-                for ch in line.chars
+            hit = [
+                k
+                for k, ch in enumerate(line.chars)
                 if x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
             ]
-            if any(not ch.blank for ch in chars):
-                out.append(chars)
+            if any(not line.chars[k].blank for k in hit):
+                out[i] = hit
         return out
+
+    def picks_in(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+        """What a table whose cells are the glyphs in `box` takes: per line, the characters
+        whose centre lies in the box (grown by `pad`), as `_text_grid` reads them, each word
+        whole to the side that holds most of it (`_whole_words`). Unlike `picks`, no test is
+        made of the line: a table the file states has its box from the characters of its cells,
+        so what it holds is what lies in it."""
+        out: dict[int, list[int]] = {}
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        for i in self._centred(box, pad):
+            line = self.lines[i]
+            inside = [
+                x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
+                for ch in line.chars
+            ]
+            hit = [k for k, inn in enumerate(_whole_words(line.chars, inside)) if inn]
+            if any(not line.chars[k].blank for k in hit):
+                out[i] = hit
+        return out
+
+    def picks(self, box: BBox, pad: float = CLAIM_PAD) -> dict[int, list[int]]:
+        """What a table with this box takes of the page's lines: the characters of each line
+        that lies in the box (its centre inside, grown by `pad`) and whose centre does too, by
+        index. A line running across the box gives only the part in it, cut at a word gap: a
+        word goes whole to the side that holds most of its width (`_whole_words`), so no word
+        is said by a cell and by the page both. A line that does not lie in the box gives
+        nothing (its characters in the box are its own), and neither does one that runs past
+        both of its sides: a row of a table cannot go beyond the table on both ends, so that
+        line (a title over a figure, with the table's box in its middle) is the page's."""
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        out: dict[int, list[int]] = {}
+        for i, line in enumerate(self.lines):
+            lx0, ly0, lx1, ly1 = line.bbox
+            if line.vertical or not (x0 <= (lx0 + lx1) / 2 <= x1 and y0 <= (ly0 + ly1) / 2 <= y1):
+                continue
+            if lx0 < x0 and lx1 > x1:
+                continue
+            inside = [
+                x0 <= (ch.x0 + ch.x1) / 2 <= x1 and y0 <= (ch.y0 + ch.y1) / 2 <= y1
+                for ch in line.chars
+            ]
+            hit = [k for k, inn in enumerate(_whole_words(line.chars, inside)) if inn]
+            if any(not line.chars[k].blank for k in hit):
+                out[i] = hit
+        return out
+
+
+def _whole_words(chars: Sequence[GlyphLike], inside: Sequence[bool]) -> list[bool]:
+    """`inside` (per character: its centre lies in a box) made to cut at word gaps. A word is
+    a run of inked characters with no gap wider than `WORD_GAP` between them; it goes whole to
+    the side (in or out) that holds more of its width, in on a tie; a word of no width at all
+    has nothing to weigh and keeps the side its own centre is on. A blank goes with the
+    word before it, or with the word after it when none is before. Gaps are measured as a
+    distance, so a line set right to left is cut as one set left to right."""
+    word: list[int | None] = []  # per character: its word, None for a blank
+    n = -1
+    for k, ch in enumerate(chars):
+        if ch.blank:
+            word.append(None)
+            continue
+        prev = chars[k - 1] if k and word[k - 1] is not None else None
+        if prev is None or max(ch.x0 - prev.x1, prev.x0 - ch.x1) > WORD_GAP * max(
+            ch.size, prev.size, 1.0
+        ):
+            n += 1
+        word.append(n)
+    held = [0.0] * (n + 1)
+    whole = [0.0] * (n + 1)
+    for k, w in enumerate(word):
+        if w is not None:
+            whole[w] += chars[k].x1 - chars[k].x0
+            held[w] += (chars[k].x1 - chars[k].x0) * inside[k]
+    sides: list[bool | None] = [
+        held[w] * 2 >= whole[w] if whole[w] > 0 else None for w in range(n + 1)
+    ]
+    out = list(inside)  # a word of no width has no side (None): its centre decides
+    for k, w in enumerate(word):
+        if w is None:
+            near = next((word[m] for m in range(k, -1, -1) if word[m] is not None), None)
+            if near is None:
+                near = next((word[m] for m in range(k, len(word)) if word[m] is not None), None)
+            if near is not None and (side := sides[near]) is not None:
+                out[k] = side
+        elif (side := sides[w]) is not None:
+            out[k] = side
+    return out
 
 
 def _on_a_rule(view: _PageView, point: BBox) -> bool:
@@ -1382,18 +1481,49 @@ class _Grid:
         return self.crossings >= max(2, 0.1 * len(self.words))
 
 
+def _inner_rules(lines: list[list[GlyphLike]], rules: list[float]) -> list[float]:
+    """`rules` (x positions of drawn column rules, left to right) without the table's border:
+    the outermost rule on a side, when no word of the cells lies wholly beyond it (a word it
+    runs through is an overhang, not cell text). The box's own inset does not matter, a rule
+    that has cell text beyond it is a column of an open table and stays."""
+    if not rules:
+        return rules
+    words = _segments(lines, [])[1]
+    if not words:
+        return rules
+    first, last = 0, len(rules)
+    if not any(w.x1 <= rules[0] for w in words):
+        first = 1
+    if last - first > 0 and not any(w.x0 >= rules[-1] for w in words):
+        last -= 1
+    return rules[first:last]
+
+
 def _text_grid(
-    view: _PageView, box: BBox, column_rules: list[float], *, tolerant: bool = True
+    view: _PageView,
+    box: BBox,
+    column_rules: list[float],
+    *,
+    tolerant: bool = True,
+    picks: dict[int, list[int]] | None = None,
 ) -> _Grid:
-    lines = _visual_lines(view.glyphs_in(box))
-    segs, words, crossings = _segments(lines, column_rules)
+    """The grid of the glyphs in `box`, or of the glyphs of `picks` (what a table takes, whose
+    cells must say just what it claims)."""
+    if picks is None:
+        pieces = view.glyphs_in(box)
+    else:
+        pieces = [[view.lines[i].chars[k] for k in picks[i]] for i in sorted(picks)]
+    lines = _visual_lines(pieces)
+    # Drawn column rules cut wherever they are inside the box, text or not (a blank form). The
+    # table's outermost rules are its border, not columns: the word a table was given whole
+    # (`_PageView.picks`) is not cut again where the border runs through it.
+    drawn = _inner_rules(lines, [x for x in column_rules if box[0] + 2 < x < box[2] - 2])
+    segs, words, crossings = _segments(lines, drawn)
     size = statistics.median([s.size for s in segs]) if segs else 10.0
     text_x0 = min((s.x0 for s in segs), default=box[0])
     text_x1 = max((s.x1 for s in segs), default=box[2])
     gaps, tolerated = _gutters(segs, text_x1 - text_x0, tolerant=tolerant)
-    # Drawn column rules cut wherever they are inside the box, text or not (a blank form);
-    # a white gap cuts where no rule runs through it.
-    drawn = [x for x in column_rules if box[0] + 2 < x < box[2] - 2]
+    # A white gap cuts where no drawn rule runs through it.
     cuts = [
         (g0 + g1) / 2
         for g0, g1 in gaps
@@ -1410,7 +1540,7 @@ def _text_grid(
         if x not in drawn and all(abs(x - c) > 2.0 for c in cuts)
     ]
     if soft:
-        segs, words, crossings = _segments(lines, column_rules, [*cuts, *soft])
+        segs, words, crossings = _segments(lines, drawn, [*cuts, *soft])
         cuts = sorted([*cuts, *soft])
     columns = _assign_columns(segs, cuts)
     by_line: dict[int, set[int]] = {}
@@ -2798,7 +2928,8 @@ def _rounded(box: BBox) -> BBox:
 
 def _with_headers(grid: TableGrid, header_rows: int) -> TableGrid:
     """Mark the top `header_rows` rows as column headers, fewer if a cell would span from
-    them into the body; none for a one-row grid. Empty cells there stay data cells."""
+    them into the body; none for a one-row grid. Empty cells there stay data cells. Rows
+    that look like a label and its value ("Mass | 2 kg") are not headers, whatever states them."""
     count = max(0, min(header_rows, grid.rows - 1))
     while count and any(c.row < count < c.row + c.row_span for c in grid.cells):
         count -= 1
@@ -2896,11 +3027,16 @@ def find(
     clean: Callable[[str], str] = lambda s: " ".join(s.split()),
     budget: DetectorBudget | None = None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> list[PageTable]:
     """The data tables of a page that passed layout's probe, in top-to-bottom order.
 
     `lines` and `paths` are what layout extracted from the page (display coordinates);
-    `clean` is layout's text cleaning, applied to every cell and caption. Never raises:
+    `clean` is layout's text cleaning, applied to every cell and caption. `detected` and
+    `extra` are for a search of one part of the page (`layout.stated_claim`): the detector's
+    boxes for that part, in place of the detector's own search, and boxes to try besides.
+    Never raises:
     a page whose tables cannot be worked out is read as if it had none (one content-free
     warning), so a job is never lost to table detection. `detector` is what layout's probe
     of the detector's own reading said of this page (`DetectorSource`): MuPDF does not
@@ -2908,7 +3044,14 @@ def find(
     """
     try:
         tables, _ = find_with_judgements(
-            page, lines, paths, clean=clean, budget=budget, detector=detector
+            page,
+            lines,
+            paths,
+            clean=clean,
+            budget=budget,
+            detector=detector,
+            detected=detected,
+            extra=extra,
         )
     except Exception as exc:
         log.warning("table detection failed on a page: %s", type(exc).__name__)
@@ -2924,6 +3067,8 @@ def find_with_judgements(
     clean: Callable[[str], str] = lambda s: " ".join(s.split()),
     budget: DetectorBudget | None = None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> tuple[list[PageTable], list[tuple[Proposal, Judgement]]]:
     """`find`, plus every proposal with its judgement (for the evaluation)."""
     turn = _page_turn(lines)
@@ -2937,8 +3082,19 @@ def find_with_judgements(
             clean=clean,
             budget=budget,
             detector="none" if detector == "none" else "page",
+            detected=detected,
+            extra=extra,
         )
-    return _find_in(page, lines, paths, clean=clean, budget=budget, detector=detector)
+    return _find_in(
+        page,
+        lines,
+        paths,
+        clean=clean,
+        budget=budget,
+        detector=detector,
+        detected=detected,
+        extra=extra,
+    )
 
 
 def _find_in(
@@ -2949,9 +3105,12 @@ def _find_in(
     clean: Callable[[str], str],
     budget: DetectorBudget | None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> tuple[list[PageTable], list[tuple[Proposal, Judgement]]]:
     view = _PageView.of(page, lines, paths)
-    proposals = [*_detected(page, budget, detector), *own_proposals(view)]
+    found_here = _detected(page, budget, detector) if detected is None else detected
+    proposals = [*found_here, *own_proposals(view), *extra]
     if not proposals:
         return [], []
     judged = [(p, judge(p, view)) for p in proposals]
@@ -2992,7 +3151,6 @@ def _find_in(
             continue
         tables.append(table)
     for table in tables:
-        table.lines |= _claimed_lines(view, table.bbox)
         table.paths = _claimed_paths(paths, table.bbox)
         table.at_top = _at_top(view, table)
         table.at_foot = _at_foot(view, table)
@@ -3324,12 +3482,16 @@ def _find_turned(
     clean: Callable[[str], str],
     budget: DetectorBudget | None,
     detector: DetectorSource = "page",
+    detected: list[Proposal] | None = None,
+    extra: Sequence[Proposal] = (),
 ) -> tuple[list[PageTable], list[tuple[Proposal, Judgement]]]:
     """`_find_in` on the page turned upright: the lines and paths are turned to match (the
     indices stay, so the lines a table claims are the same ones), the detector and the
     structure model are run on a copy of the page given the extra /Rotate, and what comes
     back is turned again into the page's own frame. The grid says how far the picture of
-    the table has to be turned to read it (`TableGrid.turned`)."""
+    the table has to be turned to read it (`TableGrid.turned`). A search of one part of the page
+    (`detected`, `extra`) stays in it: the detector's boxes on the turned copy count where they
+    overlap a box it was given, and the boxes to try besides are turned with the page."""
     rect = page.rect
     forward, back = _turner(turn, rect.width, rect.height)
     turned_lines = [
@@ -3364,8 +3526,22 @@ def _find_turned(
             copy.close()
             raise
     try:
+        found_here = None
+        if detected is not None:
+            found_here = [
+                p
+                for p in _detected(sideways, budget, detector)
+                if any(_overlaps(_map_box(p.bbox, back), q.bbox) for q in detected)
+            ]
         found, judged = _find_in(
-            sideways, turned_lines, turned_paths, clean=clean, budget=budget, detector=detector
+            sideways,
+            turned_lines,
+            turned_paths,
+            clean=clean,
+            budget=budget,
+            detector=detector,
+            detected=found_here,
+            extra=[Proposal(_map_box(p.bbox, forward), [], p.header_rows, p.source) for p in extra],
         )
     finally:
         with _pdf_lock():
@@ -3466,7 +3642,8 @@ def _build(
     box = judgement.bbox
     size = _median_size(view, box)
     _, column_rules = _rules(view, box, size)
-    text = _text_grid(view, box, column_rules)
+    picks = view.picks(_rounded(box))  # what the table takes: its cells say these, no others
+    text = _text_grid(view, box, column_rules, picks=picks)
     extended = REASON_EXTENDED in judgement.reasons
     candidates: list[tuple[str, list[Slot], int]] = []
     ruled = _ruled_slots(view, box, size)
@@ -3521,7 +3698,8 @@ def _build(
         bbox=_rounded(box),
         grid=best[2],
         caption=None,
-        lines=set(),
+        lines=set(picks),
+        picks=picks,
         paths=set(),
         reasons=[*judgement.reasons, best[3]],
         column_edges=_column_edges(best[2]),
@@ -3828,6 +4006,9 @@ def _attach_captions(view: _PageView, tables: list[PageTable], clean: Callable[[
         table.caption = clean(" ".join(_line_text(view.lines[m]) for m in members))
         table.caption_above = side == "above"
         table.lines |= set(members)
+        for m in members:  # a caption line is taken whole
+            table.picks[m] = list(range(len(view.lines[m].chars)))
+            table.caption_lines.add(m)
 
 
 def _line_text(line: LineLike) -> str:
@@ -3973,7 +4154,41 @@ def _joined_text(start: str, rest: str) -> str:
     return f"{start} {rest}"
 
 
-def join_split_row(previous: PageTable, table: PageTable) -> bool:
+def cell_owners(grid: TableGrid, glyphs: Sequence[Any]) -> list[int | None]:
+    """For each glyph (anything with `x0 y0 x1 y1`), the index of the one cell of `grid` it
+    belongs to, or None. Cell boxes of a detected grid overlap by a few points, so a glyph whose
+    centre is in two goes to the cell it overlaps most, and never to both."""
+    boxes = [(i, c.bbox) for i, c in enumerate(grid.cells) if c.bbox is not None]
+    owners: list[int | None] = []
+    for g in glyphs:
+        cx, cy = (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2
+        best, best_area = None, 0.0
+        for i, (x0, y0, x1, y1) in boxes:
+            if not (x0 <= cx <= x1 and y0 <= cy <= y1):
+                continue
+            area = max(0.0, min(g.x1, x1) - max(g.x0, x0)) * max(0.0, min(g.y1, y1) - max(g.y0, y0))
+            if best is None or area > best_area:
+                best, best_area = i, area
+        owners.append(best)
+    return owners
+
+
+@dataclass(frozen=True)
+class RowJoin:
+    """What `join_split_row` decided about the glyphs `table` claimed. `moved`, `repeated` and
+    `kept` are a partition of them: nothing is in two and nothing is in none."""
+
+    joined: bool  # the end of the last row was joined to it
+    absorbed: bool  # `table` has nothing left (layout drops it)
+    moved: Sequence[Any]  # the row's end: now the table before's, on `table.page`
+    repeated: Sequence[Any]  # header rows (and a caption) printed again: no element says them
+    kept: Sequence[Any]  # still `table`'s, or the table before's when it was absorbed
+
+
+NOT_JOINED = RowJoin(False, False, (), (), ())  # nothing changed
+
+
+def join_split_row(previous: PageTable, table: PageTable) -> RowJoin:
     """A table row broken by a page break (Word and browsers break a tall row across
     pages): `table` goes on from `previous` (`continues`), and its first row after any
     header rows repeated from `previous` is the end of `previous`'s last row: its first
@@ -3983,14 +4198,22 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     "universe" alone in a row of the next table, and the row is taken out of `table`.
 
     Both tables are marked (`REASON_ROW_SPLIT`, `REASON_ROW_CONTINUED`) so the table step
-    can read the model's answers the same way (each sees one page's crop). Returns True
-    when `table` has nothing left but the repeated header rows: layout then drops it,
+    can read the model's answers the same way (each sees one page's crop). `absorbed` is
+    true when `table` has nothing left but the repeated header rows: layout then drops it,
     its "Table N" caption going to `previous` if that has none. Changes nothing and
-    returns False when the rows do not look like that, or when the result would not be
-    a valid grid."""
+    returns a `RowJoin` that did not join when the rows do not look like that, or when the
+    result would not be a valid grid.
+
+    The glyphs `table.claimed` holds are sorted here, once, by the cell box each is in: those
+    of the row's end are `moved` (to `previous.claimed_later`, on `table.page`); when `table` is
+    absorbed, those of the header rows it printed again and of a "Table N" caption `previous`
+    does not take are `repeated`, which no element says; the rest are `kept` (what
+    `table.claimed` keeps and, when absorbed, `previous.claimed_later` as well). A glyph
+    outside every cell box is `repeated` only as part of a caption said already: anything
+    else the table took stays its own."""
     before, after = previous.grid, table.grid
     if before.cols != after.cols or before.rows < 1:
-        return False
+        return NOT_JOINED
     limit = max(before.header_rows, after.header_rows, 1)
     repeated = 0
     while repeated < min(limit, after.rows - 1, before.rows) and _row_texts(
@@ -4000,12 +4223,12 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     last = _row_cells(before, before.rows - 1)
     rest = _row_cells(after, repeated)
     if last is None or rest is None:
-        return False
+        return NOT_JOINED
     if rest[0].text.strip() or not last[0].text.strip():
-        return False
+        return NOT_JOINED
     filled = [(a, b) for a, b in zip(last, rest, strict=True) if b.text.strip()]
     if not filled or not all(_goes_on(a.text.strip(), b.text.strip()) for a, b in filled):
-        return False
+        return NOT_JOINED
     joined = {id(a): _joined_text(a.text.strip(), b.text.strip()) for a, b in filled}
     grown = before.model_copy(
         update={
@@ -4026,16 +4249,41 @@ def join_split_row(previous: PageTable, table: PageTable) -> bool:
     )
     left = shrunk.rows > repeated  # more than the repeated header rows is left
     if grid_problems(grown) or (left and grid_problems(shrunk)):
-        return False
+        return NOT_JOINED
     previous.grid = grown
     previous.reasons.append(REASON_ROW_SPLIT)
     table.grid = shrunk
     table.reasons.append(REASON_ROW_CONTINUED)
+    # A cell that is one formula keeps its place: the rows under the one taken out move up.
+    table.cell_maths = {
+        (r - (r > repeated), c): inline
+        for (r, c), inline in table.cell_maths.items()
+        if r != repeated
+    }
+    says_caption = left or previous.caption is None  # else a caption is not said again
+    moved: list[Any] = []
+    again: list[Any] = []
+    kept: list[Any] = []
+    for char, owner in zip(table.claimed, cell_owners(after, table.claimed), strict=True):
+        row = None if owner is None else after.cells[owner].row
+        if row == repeated:
+            moved.append(char)
+        elif left or (row is not None and row > repeated):
+            kept.append(char)
+        elif row is None and (says_caption or id(char) not in table.caption_chars):
+            kept.append(char)  # outside every cell: a caption said already is the only repeat
+        else:
+            again.append(char)
+    if moved:
+        previous.claimed_later.append((table.page, moved))
+    table.claimed = kept
     if left:
-        return False
+        return RowJoin(True, False, moved, again, kept)
     if previous.caption is None:
         previous.caption = table.caption
-    return True
+    if kept:
+        previous.claimed_later.append((table.page, kept))
+    return RowJoin(True, True, moved, again, kept)
 
 
 def continues(previous: PageTable, table: PageTable, page_width: float) -> bool:
@@ -4222,7 +4470,8 @@ def _continued_in(
         else:
             rows[-1].append(i)
     box = _union_box([s for r in rows for i in r for s in by_line[i]])
-    text_grid = _text_grid(view, box, cuts)
+    picks = view.picks(_rounded(box))
+    text_grid = _text_grid(view, box, cuts, picks=picks)
     if text_grid.columns != before.cols:
         return None
     xs = [box[0], *cuts, box[2]]
@@ -4241,13 +4490,13 @@ def _continued_in(
         bbox=_rounded(box),
         grid=grid,
         caption=None,
-        lines=set(),
+        lines=set(picks),
+        picks=picks,
         paths=set(),
         reasons=[REASON_TEXT_CELLS],
         at_top=True,
         column_edges=list(previous.column_edges),
     )
-    table.lines = _claimed_lines(view, table.bbox)
     _attach_captions(view, [table], clean)
     return table
 

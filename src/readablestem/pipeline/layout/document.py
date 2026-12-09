@@ -24,11 +24,13 @@ from readablestem.pipeline import (
     named_links,
     outline,
     page_labels,
+    page_links,
     page_type,
     say_once,
     slides,
     tables,
 )
+from readablestem.pipeline.layout import outlines, ownership
 from readablestem.pipeline.layout.access import (
     _LOCK,
     _check_content,
@@ -39,6 +41,7 @@ from readablestem.pipeline.layout.access import (
     _select_pages,
     hunt_failures,
     probe_failures,
+    unreadable,
 )
 from readablestem.pipeline.layout.blocks import (
     MAX_HEADING_CHARS,
@@ -96,7 +99,7 @@ from readablestem.pipeline.layout.rows import (
     _field_rows,
     _merge_baselines,
     _page_rows,
-    _raw_blocks,
+    raw_glyphs,
     take_form_fields,
 )
 from readablestem.pipeline.layout.shared import _Display, _PageBlocks, _Path, _Row
@@ -139,6 +142,7 @@ def analyze(
     join_panels: bool = False,
     figure_art: bool = False,
     matching_under: bool = False,
+    image_pages: bool = False,
     table_search_limited: bool = True,
     on_page: Callable[[int, int], None] | None = None,
 ) -> Layout:
@@ -150,8 +154,7 @@ def analyze(
 
     The selected pages are first rendered once in a child process (see `_probe_pages`),
     and a second child reads each as the table detector will (`hunt_failures`): a page
-    that kills it is searched for tables on a copy of the page alone, or not by the
-    detector at all;
+    that kills it is not searched for tables by the detector at all;
     the document is opened for this call only and closed again, so analysis leaves no
     user content in this module (only `crop` caches documents).
 
@@ -192,6 +195,16 @@ def analyze(
     read after them ("The region tree", rule 8, in docs/layout.md). Off, the output is what it
     was before the rule existed.
 
+    `image_pages` (the job's own choice, `ConversionOptions.image_pages`, not the deployment's
+    `FEATURE_IMAGE_PAGES`, which only offers the box): the image page pass reads the pages kept
+    with their typed text (`page_type.reads_image`) and what it reads replaces what layout read
+    there, so a paragraph does not go on over a page break from or onto one of them
+    (`_join_page_splits`): its words would be said by the element of the page next to it and
+    again by the read page, or go with the replaced elements. Off, such a paragraph is joined,
+    as the pass would not read it.
+    A page the pass is asked to read and then leaves unread (its budget stopped it) keeps the
+    paragraph cut at the break: whether the pass read a page is known only after layout.
+
     `table_search_limited` False (`TABLE_SEARCH_UNLIMITED`, evals and replays): the table
     search has no time limit (`tables.DetectorBudget`), and neither have the children that
     try the detector's reading (`access.hunt_failures`), so what it finds never depends on
@@ -230,6 +243,7 @@ def analyze(
                         panels=join_panels,
                         figure_art=figure_art,
                         matching_under=matching_under,
+                        image_pages=image_pages,
                         detector=tables.DetectorBudget(None if table_search_limited else math.inf),
                         detector_sources=unhunted,
                         trace=PageTrace(),
@@ -239,7 +253,7 @@ def analyze(
                     page_order,
                 )
             except (RuntimeError, pymupdf.mupdf.FzErrorBase) as exc:  # damaged content
-                raise LayoutError("unreadable", "the PDF could not be parsed") from exc
+                raise unreadable(exc, "the PDF could not be parsed") from exc
             finally:
                 doc.close()
         finally:
@@ -365,7 +379,9 @@ def _link_cuts(doc: pymupdf.Document, rows: dict[int, list[_Row]]) -> hyphens.Li
     for number, page_rows in rows.items():
         try:
             links = [
-                link for link in doc[number].get_links() if link.get("kind") == pymupdf.LINK_URI
+                link
+                for link in page_links.links_of(doc[number])
+                if link.get("kind") == pymupdf.LINK_URI
             ]
         except (RuntimeError, pymupdf.mupdf.FzErrorBase):
             continue
@@ -405,7 +421,9 @@ def _read_page(
     step, here and in the readers that open the file again, sees the display frame."""
     turn = page_type.turn_page(page)
     fields = take_form_fields(page)  # before any read: what a field draws is not the page's
-    raw = _raw_blocks(page)
+    raw, total = raw_glyphs(page)
+    ledger = document.ledger(page.number or 0)
+    ledger.total = total
     drawn = page_type.page_drawings(page) if document.figure_art else page.get_cdrawings()
     strokes = glyph_strokes.strokes(page, raw)
     # What a reviewer's annotations paint (an icon, a caret, a highlight) is not the page's art:
@@ -420,7 +438,7 @@ def _read_page(
             covers=covers,
         )  # fmt: skip
         kind.turn = turn
-        rows = _page_rows(page, raw, kind.text.covered)
+        rows = _page_rows(page, raw, kind.text.covered, ledger)
         return rows + _field_rows(fields, rows), [], kind
     seen = page_type.paint_visibility(drawings, images[0])  # once: the page type reads it too
     kind = page_type.classify(
@@ -428,8 +446,11 @@ def _read_page(
         covers=covers,
     )  # fmt: skip
     kind.turn = turn
-    rows = _page_rows(page, raw, kind.text.covered)
-    paths = _page_paths(page, drawings, seen, _text_colours(rows))
+    rows = _page_rows(page, raw, kind.text.covered, ledger)
+    colours = _text_colours(rows)
+    paths = _page_paths(page, drawings, seen, colours)
+    if not page.rotation:  # a sideways page's drawings are read in its own frame: no decode
+        outlines.read_marks(paths, drawings, colours)
     return rows + _field_rows(fields, rows), paths, kind
 
 
@@ -498,6 +519,9 @@ def _analyze_document(
         # again, so it costs no crop, no model call and no line of the output.
         for number in deck.dropped:
             frags.pop(number), paths.pop(number), types.pop(number)
+            if number in document.glyphs:  # on the page's record, as left out, not missing
+                step = document.glyphs[number]
+                step.drop("deck_step", range(step.total))  # hidden and covered keep theirs
         selected = [n for n in selected if n not in deck.dropped]
         guard.pages = list(selected)
     # Pages that failed are not neighbours either (`_reference_pages`): they would be read
@@ -559,6 +583,7 @@ def _analyze_document(
             # `previous` is the page before's tables, unless that page failed: a page that is
             # now a picture takes no row the break split.
             unclaimed = frags[number]
+            cut: dict[int, _Row] = {}  # a line a table took part of -> what it took
             refused_before = document.detector.refused
             lap = document.trace.lap(number)
             found[number] = (
@@ -571,6 +596,7 @@ def _analyze_document(
                     paths,
                     found.get(number - 1) if guard.ok(number - 1) else None,
                     document=document,
+                    taken=cut,
                     accept=(
                         partial(
                             _accepted,
@@ -593,7 +619,10 @@ def _analyze_document(
             sources[number].leave_out("hidden", types[number].text.left_out)
             # the rows a table claimed are said by the table, or by the text it becomes
             still = {id(f) for f in frags[number]}
-            for row in _merge_baselines([f for f in unclaimed if id(f) not in still], None):
+            taken_rows = [cut.get(id(f), f) for f in unclaimed]
+            for row in _merge_baselines(
+                [t for f, t in zip(unclaimed, taken_rows, strict=True) if id(f) not in still], None
+            ):
                 sources[number].add_row(row.chars)
             prepared[number] = _prepare_rows(
                 doc[number],
@@ -601,7 +630,7 @@ def _analyze_document(
                 margins,
                 paths[number],
                 sources[number],
-                tables=_table_regions(found[number], unclaimed),
+                tables=_table_regions(found[number], taken_rows),
                 document=document,
             )
             # Axes with tick labels, an axis title or a curve from their corner are a plot's:
@@ -672,7 +701,11 @@ def _analyze_document(
     _settle_bold_letters(pages)
     _promote_numbered_lines(pages, ctx)
     _mark_run_in_labels(pages, ctx)
-    _join_page_splits(pages, ctx)
+    _join_page_splits(
+        pages,
+        ctx,
+        {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])},
+    )
     block_ids: dict[int, str] = {}
     elements = outline.apply(
         _to_elements(pages, ctx, block_ids, guard, document=document), outline.read(doc), selected
@@ -711,15 +744,29 @@ def _analyze_document(
     keep_failed()  # these keep the elements read from them, with the picture beside them
     guard.settle()
     if deck is not None:
+        before = elements
         elements = slides.finish(
             elements, deck, {p.number: p.size for p in pages}, (REASON_LARGER_FONT,)
         )
+        stays = {e.id for e in elements}
+        for gone in before:  # the deck's own furniture, with its inline equations
+            if gone.id not in stays:
+                for page, first, stop in gone.owned_glyphs:
+                    document.ledger(page).drop("deck_furniture", range(first, stop))
     title = _meaningful_title(doc.metadata.get("title") if doc.metadata else None)
     if title is None:
         levels = heading_levels(elements)
         title = next((e.text for e in elements if levels.get(e.id) == 1), None)
     # (a failed page is its picture, not a search stop)
     not_searched = guard.live(not_searched)
+    ownership.settle(document.glyphs, elements)
+    with_elements = {e.page for e in elements}
+    unread = {
+        n: "page_failed" if n in guard.failed else "page_kept"
+        for n in document.glyphs
+        if n in guard.failed or (n in kept and n not in text_kept and n not in with_elements)
+    }
+    ownership.close(document.glyphs, elements, unread)
     return Layout(
         elements=elements,
         page_count=doc.page_count,
@@ -742,6 +789,14 @@ def _analyze_document(
         table_refusals={n: r for n, r in sorted(refused.items()) if r},
         page_steps=document.trace.facts(),
         deck_pages=dict(deck.numbers) if deck is not None else {},
+        outlines=outlines.count(elements),
+        # (a page the margin filter read as a reference is no page read; a deck's earlier step
+        # is no page read either, but its glyphs are on the record, as left out)
+        glyphs={
+            n: led
+            for n, led in sorted(document.glyphs.items())
+            if n in selected or (deck is not None and n in deck.dropped)
+        },
     )
 
 

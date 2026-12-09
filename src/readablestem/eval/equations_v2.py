@@ -8,8 +8,8 @@ one token: OpenStax writes `<mtext>time =</mtext>` and `<mtext>m/s)(46 s)</mtext
 LaTeX gives text plus `<mo>`, writes `-5` as one `<mn>`, and writes the same dash, mu,
 prime and degree sign with different code points. On the 30-equation development set 5
 known-correct transcriptions fail for this reason alone (tests/fixtures/
-sample_latex_predictions.jsonl, `known_gap`), and on the held-out run 230 of 1,217 matched
-equations could never score exact.
+sample_latex_predictions.jsonl, `known_gap`), and on the held-out run 230 of
+1,217 matched equations could never score exact.
 
 This module is a secondary measure, reported beside the primary one and labelled as such
 (`LABEL`); it never replaces it. The primary scorer and its numbers are unchanged. Every

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
+from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import page_witness
 from readablestem.pipeline.page_math import PageRow
@@ -16,6 +17,21 @@ def settings(**kw) -> Settings:
 
 def row(row_id: str, text: str) -> PageRow:
     return PageRow(row_id, text, tuple(range(len(text))))
+
+
+def formula(
+    anchors: list[tuple[str, int, str]],
+    *,
+    display: str = "inline",
+    where: str = "text",
+    latex: str = "x",
+) -> dict:
+    return {
+        "anchors": [{"line": a, "start": s, "quote": q} for a, s, q in anchors],
+        "display": display,
+        "where": where,
+        "latex": latex,
+    }
 
 
 def client_with(*formulas: dict, **kw) -> FakeVisionClient:
@@ -51,6 +67,29 @@ def test_the_request_carries_the_image_and_the_rows_fenced_as_context_not_instru
 
 def dense(n: int) -> list[PageRow]:
     return [row(f"L{i}", f"{i}: " + "y = m x + b, " * 6) for i in range(n)]
+
+
+def test_each_window_has_its_own_fallback():
+    rows = dense(160)  # two windows of the fence
+    # Each window has its own fallback: window 1 is answered by the cheap model (the main one
+    # was down for it), window 2 by the main model. A formula carries the model of its own
+    # window, so no formula of window 1 is taken as read by the main model.
+    config = settings(page_witness_model=settings().main_model)
+    main, cheap = config.main_model, config.cheap_model
+
+    class DownForTheFirstWindow(FakeVisionClient):
+        def run(self, request, schema, *, is_fallback=False):
+            self.fail_models = {main: "api_error"} if not self.requests else {}
+            return super().run(request, schema, is_fallback=is_fallback)
+
+    def one_formula(request: VisionRequest):
+        first = (request.context_text or "").splitlines()[0].split(" | ")[0]
+        return {"formulas": [formula([(first, 3, "y = m x + b")], latex="y=mx+b")]}
+
+    mixed = DownForTheFirstWindow(responders={"page_witness": one_formula})
+    page = page_witness.run_page(mixed, config, rows, b"png")
+    assert [f.model for f in page.formulas] == [cheap, main][: len(page.formulas)]
+    assert len(page.formulas) == 2
 
 
 # ------------------------------------------------------------------------------- refusal

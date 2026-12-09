@@ -28,7 +28,12 @@ decisions.
 What is left out, and said in the report: an upload whose recording does not hold every
 answer it asks for (an unanswered request fails its element, and a failed element is a
 decision the recording made, not the conversion), an upload this machine cannot replay, and
-one whose conversion failed.
+one whose conversion failed. A request the recording does not hold is reported as "not
+recorded", with its count (`uploads.not_recorded`, and per upload `answers_missing`), and is
+never counted as a decision: a change that asks the model something new (a second reading, a
+figure request for a box that used to be a decision) leaves each upload that asks it out of
+the count until the answers are recorded again, which is what the report says, not a lower or a
+higher burden.
 
 The bar (`judge`): against an earlier record of the same set, no page kind and not the whole
 set asks for more decisions a page than before, by more than the allowance. Fewer decisions
@@ -132,6 +137,7 @@ def report(measured: Sequence[Converted]) -> dict[str, Any]:
         "uploads": {
             "measured": len(counted),
             "answers_missing": dict(sorted(short.items())),
+            "not_recorded": sum(short.values()),
             "not_measured": failed,
         },
         "pages": pages,
@@ -301,7 +307,8 @@ def render(record: dict[str, Any], verdict: Verdict | None = None, *, worst: int
     if uploads["answers_missing"]:
         owed = sum(uploads["answers_missing"].values())
         lines.append(
-            f"left out, answers missing from the recording ({owed} in all): "
+            f"not recorded: {owed} requests the recording does not hold, none counted as a "
+            "decision; the uploads that ask them are left out: "
             + ", ".join(f"{name} ({n})" for name, n in sorted(uploads["answers_missing"].items()))
         )
     if uploads["not_measured"]:

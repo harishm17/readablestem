@@ -22,6 +22,7 @@ from readablestem.core.captions import FIGURE_CAPTION as CAPTION
 from readablestem.core.types import BBox
 from readablestem.pipeline import baseline_rules, equation_images
 from readablestem.pipeline.layout import entries
+from readablestem.pipeline.layout.apart import set_apart
 from readablestem.pipeline.layout.context import LayoutError, _Document
 from readablestem.pipeline.layout.drawings import (
     FORMULA_GAP,
@@ -33,7 +34,8 @@ from readablestem.pipeline.layout.drawings import (
     _text_colours,
     _text_ink,
 )
-from readablestem.pipeline.layout.glyphs import _union
+from readablestem.pipeline.layout.formula_lines import lines_of
+from readablestem.pipeline.layout.glyphs import _Char, _union
 from readablestem.pipeline.layout.shared import (
     _MATH_WORDS,
     _area,
@@ -592,12 +594,13 @@ def _vector_figures(
             # character of the line it stands in (`_equation_pictures`).
             figures += [
                 _Figure(
-                    _union(p.bbox for p in formula),
+                    (_formula_picture_box if cut else lambda b: b)(_union(p.bbox for p in formula)),
                     paths=len(formula),
                     members=formula,
                     formula=True,
+                    cut=cut,  # a line of a cluster that read as maths as a whole
                 )
-                for formula in formulas
+                for formula, cut in formulas
             ]
             continue
         if fills_page:
@@ -710,6 +713,17 @@ def _outline_glyphs(members: Sequence[_Path]) -> list[_Path]:
     ]
 
 
+def _grown_bracket(p: _Path) -> bool:
+    """Is the path a bracket, brace or parenthesis grown to the height of the formula it holds:
+    a curved fill of a mark's width and up to FORMULA_RULE_PT tall?"""
+    return (
+        p.fill_only
+        and p.curved
+        and p.kind == "shape"
+        and min(_size(p.bbox)) < MIN_DRAWING_PT <= max(_size(p.bbox)) <= FORMULA_RULE_PT
+    )
+
+
 def _framed(members: Sequence[_Path]) -> bool:
     """Does a mark of the drawing enclose another (a chevron in a square)? A root encloses what
     is under it, and is no frame."""
@@ -773,8 +787,9 @@ def _inline_formulas(
     list bullet (`_bullet_mark`), nor an underline, a strike line or a box, which have no
     glyph in them. Drawings within FORMULA_GAP of each other are one formula, unless a
     character of the page's own text stands in the group (a word between two formulas stays
-    text): then each is on its own. Which of them stand in a line of prose is for
-    `_equation_pictures` to say; one that does not is no figure, as before."""
+    text): then each is on its own. A formula is never the ink of two lines of text that the
+    page's words or list marks tell apart (`formula_lines.lines_of`). Which of them stand in a
+    line of prose is for `_equation_pictures` to say; one that does not is no figure, as before."""
     page_colours = _text_colours(index.rows)
     marks = [
         (box, members)
@@ -783,28 +798,18 @@ def _inline_formulas(
     ]
     if not marks:
         return []
-
-    infos: dict[int, _CharInfo] = {}
+    row_prose = _prose_in(document)
 
     def has_prose(box: BBox) -> bool:
-        """A character of the page's own text in the box that is not maths: a word between two
-        formulas. The maths characters of the row (an equals sign, a bracket) are part of the
-        formula the outlines make, and `_equation_pictures` takes them in with it."""
-        for r in index.near(box[1], box[3]):
-            info = None
-            for i, c in enumerate(r.chars):
-                if (
-                    c.blank
-                    or c.font == "image"
-                    or not box[0] <= (c.x0 + c.x1) / 2 <= box[2]
-                    or not box[1] <= (c.y0 + c.y1) / 2 <= box[3]
-                ):
-                    continue
-                if info is None:
-                    info = infos.setdefault(id(r), _CharInfo.of(r, document=document))
-                if not info.mathy(i):
-                    return True
-        return False
+        """A character of the page's own text in the box that is no part of a formula
+        (`apart.set_apart`): a word between two formulas. The maths characters of the row (an
+        equals sign, a bracket) are part of the formula the outlines make, and
+        `_equation_pictures` takes them in with it."""
+        return any(
+            box[0] <= (c.x0 + c.x1) / 2 <= box[2] and box[1] <= (c.y0 + c.y1) / 2 <= box[3]
+            for r in index.near(box[1], box[3])
+            for c in row_prose.words(r)
+        )
 
     figures = []
     for group in _cluster([box for box, _ in marks], FORMULA_GAP):
@@ -818,8 +823,46 @@ def _inline_formulas(
             if has_prose(box):
                 continue  # a word among the outlines: left as before, for the ink check
             members = [p for _, m in piece for p in m]
-            figures.append(_Figure(_formula_picture_box(box), paths=len(members), members=members))
+            # The ink of two lines of text is two formulas (`formula_lines`).
+            for line in lines_of(members, index.near(box[1], box[3]), row_prose):
+                line_box = box if len(line) == len(members) else _union(p.bbox for p in line)
+                figures.append(
+                    _Figure(_formula_picture_box(line_box), paths=len(line), members=line)
+                )
     return figures
+
+
+class _Prose:
+    """What the page's own text says about a row, asked once of each (`formula_lines.Prose`):
+    whether it holds a word (`_prose_words`), not only maths, and which of its typed characters
+    are no part of a formula (`apart.set_apart`: the words, the item tags, the one-letter words
+    of a sentence)."""
+
+    def __init__(self, document: _Document) -> None:
+        self._document = document
+        # the row is kept so its id stays its own
+        self._asked: dict[int, tuple[_Row, bool, list[_Char]]] = {}
+
+    def _about(self, row: _Row) -> tuple[_Row, bool, list[_Char]]:
+        if id(row) not in self._asked:
+            info = _CharInfo.of(row, document=self._document)
+            words = [
+                row.chars[k]
+                for k in sorted(set_apart(row, info, 0, len(row.chars)))
+                if not row.chars[k].blank and row.chars[k].font != "image"
+            ]
+            self._asked[id(row)] = (row, _prose_words(row, info) >= 1, words)
+        return self._asked[id(row)]
+
+    def __call__(self, row: _Row) -> bool:
+        return self._about(row)[1]
+
+    def words(self, row: _Row) -> list[_Char]:
+        return self._about(row)[2]
+
+
+def _prose_in(document: _Document) -> _Prose:
+    return _Prose(document)
 
 
 def _formula_picture_box(box: BBox) -> BBox:
@@ -851,9 +894,11 @@ def _formulas_in_a_box(
     ink: Collection[int],
     hand: Sequence[BBox],
     document: _Document,
-) -> list[list[_Path]]:
+) -> list[tuple[list[_Path], bool]]:
     """The formulas of a cluster that is a box or panel round text with maths drawn as
-    outlines in it, each as the paths it is drawn with; empty when the cluster is no such box.
+    outlines in it, each as the paths it is drawn with and whether it is one line of a cluster
+    cut in two or more (`formula_lines.lines_of`: the caller grows its box as
+    `_inline_formulas` does); empty when the cluster is no such box.
 
     The marks of maths are the outlined glyphs (`_outline_glyphs`), short straight strokes (a
     fraction bar, an overline) and tall brackets, clustered FORMULA_GAP apart. A cluster of
@@ -861,7 +906,8 @@ def _formulas_in_a_box(
     box's text (a letter in a sentence), and the formulas have at least FORMULA_GLYPHS of
     them. So is a cluster of three marks or fewer with one shape inside another (a ringed
     symbol, a circled digit, a disc with a mark in it), wherever it stands: a figure of its
-    own, so that nothing is lost.
+    own, so that nothing is lost. A cluster on two lines of the box's text is one formula to a
+    line (`formula_lines.lines_of`).
 
     The box's own marks, left out of every figure as the panel rule does (`_round_text`), are
     three kinds, each as narrow as the real boxes show it: a list bullet; one underline, a thin
@@ -907,13 +953,7 @@ def _formulas_in_a_box(
             and not p.frame
             and max(_size(p.bbox)) <= FORMULA_RULE_PT
         )
-        or (  # a bracket, brace or parenthesis grown to the height of the formula it holds
-            p.fill_only
-            and p.curved
-            and p.kind == "shape"
-            and min(_size(p.bbox)) < MIN_DRAWING_PT <= max(_size(p.bbox)) <= FORMULA_RULE_PT
-            and id(p) not in {id(g) for g in glyphs}
-        )
+        or (_grown_bracket(p) and id(p) not in {id(g) for g in glyphs})
     ]
     formulas: list[list[_Path]] = []
     left_out = {id(g) for g in glyphs}  # the marks the box's text leaves out
@@ -985,7 +1025,12 @@ def _formulas_in_a_box(
         return []
     if _diagram_signs(plain, index, ink, hand) is not None or not _round_text(plain, inside):
         return []
-    return formulas
+    has_prose = _prose_in(document)  # the ink of two lines of text is two formulas
+    cut: list[tuple[list[_Path], bool]] = []
+    for formula in formulas:
+        lines = lines_of(formula, inside, has_prose)
+        cut += [(line, len(lines) > 1) for line in lines]
+    return cut
 
 
 def _size(box: BBox) -> tuple[float, float]:

@@ -40,6 +40,7 @@ import sys
 import time
 import traceback
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AbstractContextManager
 from datetime import date, datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, cast
@@ -437,6 +438,12 @@ def configure_logging(settings: Settings | None = None) -> None:
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=False,
     )
+
+
+def job_log_context(job_id: str) -> AbstractContextManager[None]:
+    """Put `job_id` on every log line made inside the `with`, by this thread and by every
+    thread whose task runs in a copy of its context (structlog's context variables)."""
+    return structlog.contextvars.bound_contextvars(job_id=job_id)
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
