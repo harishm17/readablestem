@@ -787,6 +787,18 @@ class Note(BaseModel):
     kind: NoteKind = "slip"
 
 
+class ReaderDoubt(BaseModel):
+    """Something the page reader marked as doubtful in a block: the reading it wrote (`reading`:
+    words, or the LaTeX of a symbol) and what else it may be (`alt`; "" when the reader says only
+    that it is unclear on the page). It is the reviewer's, never the student's: the block asks
+    for a decision (`reader_doubt`) and the review card lists each doubt beside the picture. Every
+    doubt in a block, in whatever part of it (words, a cell, a figure's description, a formula),
+    is one entry on the element that holds it."""
+
+    reading: str
+    alt: str = Field(default="", exclude_if=lambda v: not v)
+
+
 class HeadingFix(BaseModel):
     level: int = Field(ge=1, le=6)
     text: str
@@ -1156,6 +1168,9 @@ class Element(BaseModel):
     # part of it. Left out of the JSON when empty, like the runs; moved by `core.inline` with
     # every other span, so no edit, combine or writer can lose one by not knowing the field.
     notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # What the page reader marked doubtful in this element (`ReaderDoubt`), the reviewer's to
+    # read. Not anchored in `text` (a figure's or a table's words have no runs), so no edit moves it.
+    doubts: list[ReaderDoubt] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Preformatted paragraphs: what the lines are, set by whoever found them. "algorithm":
     # pseudocode, whose steps are written as a nested list (the nesting is spoken); "program":
     # code a student may copy and run, written as a `<pre>` with its spaces. None on a block

@@ -280,8 +280,9 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     stands = figures["beta as first read."]
     assert stands.figure is not None and stands.figure.crop is not None
     assert stands.figure.crop.outcome == "unparsed" and stands.figure.first_reading is None
-    decoration = figures["gamma as first read."]
+    (decoration,) = (f for f in figures.values() if f.figure and f.figure.decorative)
     assert decoration.figure is not None and decoration.figure.crop is not None
+    assert not decoration.figure.alt  # (a decorative figure has no alt text)
     assert decoration.figure.crop.outcome == "decoration" and not decoration.calls
     # The student reads the figure once, as the close-up described it; the first reading is not
     # on the page.
@@ -305,9 +306,49 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
     assert {f.figure.alt for f in mine if f.figure} == {  # type: ignore[union-attr]
         "alpha as first read.",
         "beta as first read.",
-        "gamma as first read.",
+        "",  # the decorative figure has no alt text
     }
     outcomes = sorted(f.figure.crop.outcome for f in mine if f.figure and f.figure.crop)
     assert outcomes == sorted([outcome, outcome, "decoration"])
     assert all(f.figure.first_reading is None for f in mine if f.figure)
     assert "The reader saw alpha" in result.html
+
+
+def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_that_holds_it():
+    """A doubt in a heading, a paragraph, a list item, a cell, a figure's summary or fact, a
+    note or a formula is one entry on its block, which asks for a decision; a cell keeps its
+    struck words and blank as runs."""
+    answer = parse_answer(
+        "<page_html>"
+        '<h1>Motion <mark class="unsure">fast</mark></h1>'
+        '<p>Is <mark class="unsure" data-alt="3|8">5</mark> m/s, and \\(a=\\unsure{2}{3}\\).</p>'
+        '<ul><li>Item <mark class="unsure">one</mark></li></ul>'
+        '<table><tbody><tr><td><del>9</del> 4 <span class="blank"></span></td>'
+        '<td><mark class="unsure" data-alt="7">1</mark></td></tr></tbody></table>'
+        '<figure data-role="diagram"><p class="summary">A box <mark class="unsure">big</mark>.</p>'
+        '<ul class="facts"><li>edge <mark class="unsure" data-alt="2">3</mark></li></ul></figure>'
+        '<p>Note <span class="tn">a <mark class="unsure">slip</mark></span> here.</p>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    reader = built.record.reader
+    held = sum(len(e.doubts) for e in built.elements)
+    assert reader["doubts"] == reader["doubts_raised"] == held == 8
+    for element in built.elements:
+        if not element.doubts:
+            continue
+        fix = built.fixes.get(element.id)  # a heading has none yet: the step that makes it asks
+        if fix is None:
+            assert page_reader_build.DOUBT_REASON in element.reasons, element.kind
+        else:
+            assert any(c.code == "reader_doubt" for c in fix.checks), element.kind
+    table = next(f.table for f in built.fixes.values() if f.table is not None)
+    first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
+    assert {r.kind for r in first.runs} == {"deleted", "blank"}

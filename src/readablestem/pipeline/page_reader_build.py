@@ -23,13 +23,18 @@ step, the review) is unchanged:
   `blank` and `checkbox` are runs of their kinds; `data-medium` is pushed down to the elements
   of the block it is on (`Element.medium`); `data-src` is kept on the element as a hint, and
   places it (a box in the page picture, or the boxes of the text-layer lines it names);
-- doubts: `\\unsure{best}{other}` in maths becomes the symbol's alternatives
-  (`reading_alternatives`, widened to the whole number or symbol) when it can be placed; a
-  `mark.unsure` in text is an "unsure" run with the other reading. A doubt with no other
-  reading (the reader said the writing is unclear), one that cannot be placed and one over
-  the cap is a required decision on its element (`reader_doubt`), never dropped; and a doubt
-  on an element whose fix is made later (a heading, a display equation) is carried as
-  `DOUBT_REASON` for `add_doubt_checks` to turn into that decision;
+- doubts: every doubt the reader wrote (`mark.unsure`, with or without the other reading, and
+  `\\unsure{best}{other}` in maths), in any host (a paragraph, list item, heading, cell,
+  caption, figure's summary, long description, fact or data table, a note), is counted once
+  (`doubts`) and is one `ReaderDoubt` on the element that holds it. A pass over the finished
+  page (`raise_doubts`) makes each such element ask for a decision (`reader_doubt`); the
+  reviewer reads the reading and the other reading, or "unclear", on the card. A doubt on an
+  element whose fix is made later (a heading, a display equation) is carried as `DOUBT_REASON`
+  for `add_doubt_checks` to turn into that decision. `doubts_raised` counts the doubts on
+  elements that ask, so it equals `doubts`. A doubt in words is also an "unsure" run
+  (`Run.alt`) and one in maths still offers its symbol's alternatives
+  (`reading_alternatives`, widened to the whole number or symbol) when it can be placed; the
+  student's page shows neither;
 - transcriber's notes: a `span.tn` in a paragraph, list item or text cell is an anchored note
   of its element or cell (`Element.notes`, `TableCell.notes`: the words stay out of its text);
   one standing alone after a heading, `pre`, display maths, a glossary entry, a table or a figure
@@ -48,8 +53,10 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from typing import Literal
 
 from readablestem.core import triage
@@ -65,6 +72,7 @@ from readablestem.core.types import (
     Kind,
     ReadingAlternatives,
     Note,
+    ReaderDoubt,
     Run,
     Status,
     TableGrid,
@@ -91,12 +99,12 @@ DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
-MAX_TEXT_DOUBTS = 6  # doubts on one block's words that stay runs; the rest are a decision
 MAX_SOURCE_HINT = 120
 
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
 _MATH = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
+_MARKER = re.compile(r"⟦[^⟧]*⟧")  # an inline formula in the words of a block
 _STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "highlight"}
 
 
@@ -370,20 +378,20 @@ def _carrier(units: tuple[int, int, int, int] | None = None, **fields: object) -
 @dataclass
 class _Text:
     """The words of a block: its text (inline equations as markers), the runs on it, the
-    inline equation elements and what became of its doubts."""
+    inline equation elements and the doubts the block holds."""
 
     text: str = ""
     runs: list[Run] = field(default_factory=list)
     equations: list[Element] = field(default_factory=list)
     invalid: int = 0
-    doubts: int = 0  # asked about in words or maths
-    landed: int = 0
-    decided: int = 0  # doubts that must be a decision on this block
+    doubts: list[ReaderDoubt] = field(default_factory=list)
     medium: str | None = None
     context: str | None = None  # the medium of the block the words are in
     notes: list[Note] = field(default_factory=list)  # anchored in `text` as it grows
     unconverted: int = 0
     raw: bool = False  # code: whitespace is kept as printed
+    # A table cell keeps its formulas as LaTeX, not as elements: (offset in `text`, LaTeX).
+    maths: list[tuple[int, str]] | None = None
 
     def add(self, piece: str) -> None:
         if not piece:
@@ -409,6 +417,12 @@ class _Walker:
         # which passes a list of its own to whatever reads the words under it (`plain`), so
         # no note waits in a list that only some blocks empty.
         self.leading: list[tuple[str, str]] = []
+        # The doubts of the part being read: each host (a block, a table, a figure) points this
+        # at its own list while it reads (`_holding`). Doubts read where no block holds them (a
+        # note that stands alone) wait here for the block they hang on (`_adopt`).
+        self.stray: list[ReaderDoubt] = []
+        self.leading_doubts: list[ReaderDoubt] = []
+        self._sink = self.stray
 
     # -- inline -----------------------------------------------------------------------
 
@@ -435,31 +449,65 @@ class _Walker:
     def _plain(self, text: str, out: _Text) -> None:
         out.add(image_page.scrub(text) if out.raw else re.sub(r"\s+", " ", image_page.scrub(text)))
 
+    def _doubt(self, reading: str, alt: str, into: list[ReaderDoubt] | None = None) -> ReaderDoubt:
+        """One doubt the reader wrote, counted, on the part being read (or on `into`)."""
+        doubt = ReaderDoubt(
+            reading=image_page._clean_literal(_MARKER.sub(" a formula ", reading)),
+            alt=image_page._clean_literal(alt),
+        )
+        self.counts["doubts"] += 1
+        (self._sink if into is None else into).append(doubt)
+        return doubt
+
+    @contextmanager
+    def _holding(self, into: list[ReaderDoubt]) -> Generator[None]:
+        """Read a part whose doubts belong on `into`."""
+        saved, self._sink = self._sink, into
+        try:
+            yield
+        finally:
+            self._sink = saved
+
+    def _adopt(self, doubts: Sequence[ReaderDoubt]) -> None:
+        """Doubts read where no block holds them (a note that stands alone, a display formula
+        with nothing to write): the block before them holds them, the first block of the page
+        when none is before, or nothing (counted)."""
+        if not doubts:
+            return
+        elements = self.builder.elements
+        at = next((i for i in range(len(elements) - 1, -1, -1) if _holds_notes(elements[i])), None)
+        if at is None:
+            self.leading_doubts.extend(doubts)
+            return
+        elements[at] = elements[at].model_copy(update={"doubts": [*elements[at].doubts, *doubts]})
+
     def _math(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
         clean, doubts = strip_unsure(latex)
+        if out.maths is not None:  # a table cell: the formula stays LaTeX, its doubts the table's
+            out.maths.append((len(out.text), clean))
+            for doubt in doubts:
+                self._doubt(doubt.symbol, doubt.alt)
+            return
         element = image_page._inline_equation(clean, parent_id, box, self.builder, _carrier())
-        out.doubts += len(doubts)
-        if element is None:
+        if element is None:  # no formula to hold them: the words they stand in do
             out.invalid += 1
             out.unconverted += 1
-            out.decided += len(doubts)
+            for doubt in doubts:
+                self._doubt(doubt.symbol, doubt.alt, out.doubts)
             literal = image_page._clean_literal(clean)
             out.add(f"[{literal}]" if literal else "")
             return
         fix = self.builder.fixes[element.id]
         assert fix.equation is not None
-        alternatives, placed = (
+        update: dict[str, object] = {
+            "doubts": [self._doubt(d.symbol, d.alt, []) for d in doubts] if doubts else []
+        }
+        alternatives, _ = (
             _alternatives(fix.equation.latex, clean, doubts, "inline") if doubts else (None, 0)
         )
         if alternatives is not None:
-            element = element.model_copy(update={"alternatives": alternatives})
-        out.landed += placed
-        if len(doubts) > placed:
-            fix.checks = [*fix.checks, _doubt_check()]
-            fix.status = Status.NEEDS_REVIEW
-            triage.ask_if_checked(fix)
-            out.decided += len(doubts) - placed
-        out.equations.append(element)
+            update["alternatives"] = alternatives
+        out.equations.append(element.model_copy(update=update))
         out.add(inline_marker(element.id))
 
     def _inline_node(self, node: Node, parent_id: str, box: BBox, out: _Text) -> None:
@@ -482,13 +530,9 @@ class _Walker:
         start = len(out.text)
         if tag == "mark" and "unsure" in node.classes:
             self.inline(node.children, parent_id, box, out)
-            out.doubts += 1
             alt = image_page._clean_literal(node.attrs.get("data-alt", ""))
+            self._doubt(out.text[start:], alt, out.doubts)
             out.run("unsure", start, alt)
-            if len(out.text) > start:
-                out.landed += 1
-            else:
-                out.decided += 1
             return
         self.inline(node.children, parent_id, box, out)
         if tag == "del":
@@ -520,7 +564,9 @@ class _Walker:
 
     def _hang(self, notes: Sequence[tuple[str, str]]) -> None:
         """Notes that stand alone: the note of the block before them, at its end (of the
-        first block of the page when none is before)."""
+        first block of the page when none is before), with the doubts read in them."""
+        stray, self.stray[:] = list(self.stray), []
+        self._adopt(stray)
         if not notes:
             return
         elements = self.builder.elements
@@ -542,11 +588,21 @@ class _Walker:
         )
 
     def place_leading(self) -> None:
-        """Notes found before any block of the page: the first block's, at its start."""
-        if not self.leading:
-            return
+        """Notes and doubts found before any block of the page: the first block's, at its
+        start. What the page has no block for is counted."""
+        self._adopt(self.stray)
+        self.stray.clear()
         elements = self.builder.elements
         at = next((i for i, e in enumerate(elements) if _holds_notes(e)), None)
+        if self.leading_doubts:
+            if at is None:
+                self.counts["doubts_unplaced"] += len(self.leading_doubts)
+            else:
+                elements[at] = elements[at].model_copy(
+                    update={"doubts": [*self.leading_doubts, *elements[at].doubts]}
+                )
+        if not self.leading:
+            return
         if at is None:
             self.counts["notes_unplaced"] += len(self.leading)
             return
@@ -589,7 +645,16 @@ class _Walker:
             return ""
         if node.tag == "br":
             return " "
-        return "".join(self.plain(c, sink, maths=maths) for c in node.children)
+        if node.tag == "span" and "blank" in node.classes:
+            return " ____ "
+        if node.tag == "span" and "checkbox" in node.classes:
+            return " ☐ "
+        words = "".join(self.plain(c, sink, maths=maths) for c in node.children)
+        if node.tag == "del" and words.strip():  # flat words have no runs: said as struck text is
+            return f" {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
+        if node.tag == "mark" and "unsure" in node.classes:
+            self._doubt(words, node.attrs.get("data-alt", ""))
+        return words
 
     def _spoken(self, text: str) -> str:
         pieces: list[str] = []
@@ -602,7 +667,8 @@ class _Walker:
             mathml, _ = equation_step._convert(cleaned, "inline")
             speech = equation_step._speech(mathml)[0] if mathml is not None else ""
             self.counts["description_maths"] += 1
-            self.counts["description_doubts"] += len(doubts)
+            for doubt in doubts:
+                self._doubt(doubt.symbol, doubt.alt)
             pieces.append(f" {speech or image_page._clean_literal(clean)} ")
             at = found.end()
         pieces.append(text[at:])
@@ -620,7 +686,8 @@ class _Walker:
             clean, doubts = strip_unsure(latex)
             reading = equation_step.inline_reading(clean)
             self.counts["description_maths"] += 1
-            self.counts["description_doubts"] += len(doubts)
+            for doubt in doubts:
+                self._doubt(doubt.symbol, doubt.alt)
             if reading is None:
                 self.counts["unconverted"] += 1
                 self.counts["description_unconverted"] += 1
@@ -680,9 +747,9 @@ class _Walker:
             self.blocks(children, inner)
         else:  # (`caption` and `figcaption` outside what holds them, and every other tag, hold
             # no block; a note in one is the note of the block before it)
-            found: list[tuple[str, str]] = []
-            self.notes_in(node, found)
-            self._hang(found)
+            standing: list[tuple[str, str]] = []
+            self.notes_in(node, standing)
+            self._hang(standing)
 
     def _labelled(self, node: Node) -> list[Node | str]:
         """The children of a block whose printed label (`data-label`) is put back at the start
@@ -691,9 +758,10 @@ class _Walker:
         if not label:
             return list(node.children)
         children = list(node.children)
-        for child in children:
+        for at, child in enumerate(children):
             if isinstance(child, Node) and child.tag not in _INLINE:
-                child.children.insert(0, f"{label} ")
+                # (a copy: the answer's own nodes are read again, by the replay and the first reading)
+                children[at] = replace(child, children=[f"{label} ", *child.children])
                 return children
         return [f"{label} ", *children]
 
@@ -722,7 +790,8 @@ class _Walker:
         label = image_page._clean_literal(node.attrs.get("data-label", ""))
         if label and kind is not Kind.LIST_ITEM:
             out.add(f"{label} ")
-        self.inline(node.children if children is None else children, element_id, box, out)
+        with self._holding(out.doubts):
+            self.inline(node.children if children is None else children, element_id, box, out)
         out.text = out.text.rstrip()
         out.runs = [r for r in out.runs if r.end <= len(out.text)]
         if not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
@@ -732,6 +801,7 @@ class _Walker:
                 for k, v in self.builder.fixes.items()
                 if k not in {e.id for e in out.equations}
             }
+            self._adopt([*out.doubts, *(d for e in out.equations for d in e.doubts)])
             self._hang([(n.kind, n.text) for n in out.notes])  # words that are only notes
             return None
         whole = [
@@ -745,13 +815,10 @@ class _Walker:
         self.counts["handwritten_runs"] += sum(1 for r in out.runs if r.kind == "handwritten")
         for note in out.notes:
             self._counted(note.kind, kind.value)
-        self._text_doubts(out)
         medium = out.medium or ctx.medium
         reasons = [image_page.IMAGE_PAGE_REASON]
         if kind is Kind.HEADING:
             reasons.append(f"{layout.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
-        if out.decided and kind is Kind.HEADING:
-            reasons.append(DOUBT_REASON)  # its fix is made by the heading step: see below
         fields: dict[str, object] = dict(extra or {})
         if kind is Kind.PARAGRAPH and ctx.role == "aside":
             fields["role"] = "aside"
@@ -766,6 +833,7 @@ class _Walker:
             image_confidence="high",
             runs=out.runs,
             notes=[n.model_copy(update={"at": min(n.at, len(out.text))}) for n in out.notes],
+            doubts=out.doubts,
             medium=medium,  # ty: ignore[invalid-argument-type]
             source_hint=hint,
             **fields,  # ty: ignore[invalid-argument-type]
@@ -777,25 +845,11 @@ class _Walker:
         self.builder.illegible += illegible
         if kind is not Kind.HEADING:
             fix = image_page._prose_fix(element, _carrier(), illegible, out.invalid)
-            if out.decided:
-                fix.checks = [*fix.checks, _doubt_check()]
-                fix.status = Status.NEEDS_REVIEW
-                triage.ask_if_checked(fix)
             self.builder.fixes[element_id] = fix
         self._tally(out, medium)
         return element
 
-    def _text_doubts(self, out: _Text) -> None:
-        """More "unsure" runs than a block's cap: the surplus is a decision (all stay runs)."""
-        unsure = sum(1 for r in out.runs if r.kind == "unsure")
-        if unsure > MAX_TEXT_DOUBTS:
-            out.landed -= unsure - MAX_TEXT_DOUBTS
-            out.decided += unsure - MAX_TEXT_DOUBTS
-
     def _tally(self, out: _Text, medium: str | None) -> None:
-        self.counts["doubts"] += out.doubts
-        self.counts["doubts_landed"] += out.landed
-        self.counts["doubts_decided"] += out.decided
         self.counts["unconverted"] += out.unconverted
         self.counts["inline_maths"] += len(out.equations)
         if medium:
@@ -842,32 +896,20 @@ class _Walker:
         image_page._add_equation(
             _carrier(units, kind="equation", latex=clean, label=label), self.builder
         )
-        self.counts["doubts"] += len(doubts)
-        if len(self.builder.elements) == before:  # nothing to write
+        held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
+        if len(self.builder.elements) == before:  # nothing to write: the block before holds them
             self.counts["display_empty"] += 1
-            self.counts["doubts_decided"] += len(doubts)
+            self._adopt(held)
             return
         element = self.builder.elements[-1]
         self.counts["display_maths"] += 1
-        update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint}
-        placed = 0
+        update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint, "doubts": held}
         if element.page_latex is None:
             self.counts["unconverted"] += 1
         elif doubts:
-            alternatives, placed = _alternatives(element.page_latex, clean, doubts, "block")
+            alternatives, _ = _alternatives(element.page_latex, clean, doubts, "block")
             if alternatives is not None:
                 update["alternatives"] = alternatives
-        pending = len(doubts) - placed
-        if pending:
-            fix = self.builder.fixes.get(element.id)
-            if fix is not None:  # no box: the reading is the proposal, its fix is here
-                fix.checks = [*fix.checks, _doubt_check()]
-                fix.status = Status.NEEDS_REVIEW
-                triage.ask_if_checked(fix)
-            else:
-                update["reasons"] = [*element.reasons, DOUBT_REASON]
-        self.counts["doubts_landed"] += placed
-        self.counts["doubts_decided"] += pending
         if ctx.medium:
             self.counts["handwritten_blocks"] += 1
         self.builder.elements[-1] = element.model_copy(update=update)
@@ -947,10 +989,12 @@ class _Walker:
         box, _, hint = self._place(node)
         element_id = self.builder.new_id()
         out = _Text(raw=True, context=ctx.medium)
-        self.inline(node.children, element_id, box, out)
+        with self._holding(out.doubts):
+            self.inline(node.children, element_id, box, out)
         out.text = out.text.strip("\n").rstrip()
         if not out.text.strip():
             self.builder.next_index -= 1 + len(out.equations)
+            self._adopt([*out.doubts, *(d for e in out.equations for d in e.doubts)])
             self._hang([(n.kind, n.text) for n in out.notes])
             return
         medium = out.medium or ctx.medium
@@ -967,6 +1011,7 @@ class _Walker:
             preformatted=True,
             code_kind=kind,
             notes=[n.model_copy(update={"at": min(n.at, len(out.text))}) for n in out.notes],
+            doubts=out.doubts,
             reasons=[image_page.IMAGE_PAGE_REASON],
             image_confidence="high",
             medium=medium,  # ty: ignore[invalid-argument-type]
@@ -976,10 +1021,6 @@ class _Walker:
         for equation in out.equations:
             self.builder.add(equation.model_copy(update={"medium": medium}))
         fix = image_page._prose_fix(element, _carrier(), 0, out.invalid)
-        if out.decided:
-            fix.checks = [*fix.checks, _doubt_check()]
-            fix.status = Status.NEEDS_REVIEW
-            triage.ask_if_checked(fix)
         self.builder.fixes[element_id] = fix
         self.counts["code_blocks"] += 1
         self.counts[f"code_{kind}"] += 1
@@ -987,64 +1028,56 @@ class _Walker:
 
     # -- tables -----------------------------------------------------------------------
 
-    def _cell(self, cell: Node) -> tuple[str, str, list[Note]]:
-        """A cell's text, LaTeX and notes: words alone are text, one formula alone is LaTeX,
-        words and maths together are one LaTeX line with the words in `\\text{}`. A note is
-        anchored in the text as the words before it make it."""
-        pieces: list[tuple[str, str]] = []
-        notes: list[Note] = []
-
-        def walk(children: Sequence[Node | str]) -> None:
-            for child in children:
-                if isinstance(child, str):
-                    at = 0
-                    for found in _MATH.finditer(child):
-                        pieces.append(("text", child[at : found.start()]))
-                        latex = found.group(1) if found.group(1) is not None else found.group(2)
-                        clean, doubts = strip_unsure(latex)
-                        self.counts["doubt_pending"] += len(doubts)
-                        pieces.append(("math", clean))
-                        at = found.end()
-                    pieces.append(("text", child[at:]))
-                elif child.tag in {"span", "p"} and "tn" in child.classes:
-                    if found := self._note_of(child):
-                        so_far = image_page.scrub("".join(p for k, p in pieces if k == "text"))
-                        notes.append(
-                            Note(at=len(" ".join(so_far.split())), text=found[1], kind=found[0])  # ty: ignore[invalid-argument-type]
-                        )
-                elif child.tag == "br":
-                    pieces.append(("text", " "))
-                else:
-                    if child.tag == "mark" and "unsure" in child.classes:
-                        self.counts["doubt_pending"] += 1
-                    walk(child.children)
-
-        walk(cell.children)
-        text = " ".join(image_page.scrub("".join(p for k, p in pieces if k == "text")).split())
-        maths = [p for k, p in pieces if k == "math" and p.strip()]
+    def _cell(self, cell: Node, medium: str | None) -> tuple[str, str, list[Note], list[Run]]:
+        """A cell's text, LaTeX, notes and runs, read as a block's words are (`_inline_node`:
+        struck, bold, italic and handwritten words, blanks, boxes, doubts and notes, each
+        anchored in the text as the words before it make it). Words alone are text, one formula
+        alone is LaTeX, words and maths together are one LaTeX line with the words in `\\text{}`,
+        struck words in `\\cancel{}` (the only mark a line of LaTeX can carry; the cell's other
+        runs are for text, so a cell with maths has none). Its doubts are the table's."""
+        out = _Text(context=medium, maths=[], doubts=self._sink)  # (its doubts: the host's)
+        self.inline(cell.children, "", self.builder.box, out)
+        text = out.text.rstrip()
+        if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten" and text:
+            out.run("handwritten", 0)
+        runs = [r for r in out.runs if r.end <= len(text)]
+        notes = [n.model_copy(update={"at": min(n.at, len(text))}) for n in out.notes]
+        maths = [
+            (min(at, len(text)), latex.strip()) for at, latex in out.maths or [] if latex.strip()
+        ]
         if not maths:
-            return text, "", notes
+            return text, "", notes, runs
         if len(maths) == 1 and not text:
-            return "", maths[0].strip(), notes
+            return "", maths[0][1], notes, []
+        struck = [r for r in runs if r.kind == "deleted"]
+        bounds = sorted(
+            {0, len(text), *(at for at, _ in maths), *(x for r in struck for x in (r.start, r.end))}
+        )
         parts: list[str] = []
-        for kind, value in pieces:
-            if kind == "math":
-                parts.append(value.strip())
-            elif value.strip():
-                escaped = re.sub(
-                    r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", " ".join(value.split()))
-                )
-                parts.append(f"\\text{{{escaped} }}")
-        return text, " ".join(parts), notes
+        waiting = list(maths)
+        for at, end in pairwise(bounds):
+            while waiting and waiting[0][0] <= at:
+                parts.append(waiting.pop(0)[1])
+            if not text[at:end].strip():
+                continue
+            escaped = re.sub(
+                r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", " ".join(text[at:end].split()))
+            )
+            body = f"\\text{{{escaped} }}"
+            crossed = any(r.start <= at and end <= r.end for r in struck)
+            parts.append(f"\\cancel{{{body}}}" if crossed else body)
+        parts.extend(latex for _, latex in waiting)
+        return text, " ".join(parts), notes, []
 
     def _rows(
-        self, table: Node, held: list[tuple[str, str]]
-    ) -> tuple[list[image_page.Row], str | None, dict[tuple[int, int], list[Note]]]:
-        """The table's rows, its caption and the notes of its cells by (row, column). A note
-        anywhere else in it (the caption, between rows) goes onto `held`: the table's own."""
+        self, table: Node, held: list[tuple[str, str]], medium: str | None
+    ) -> tuple[list[image_page.Row], str | None, dict[tuple[int, int], _CellMarks]]:
+        """The table's rows, its caption and the notes and runs of its cells by (row, column).
+        A note anywhere else in it (the caption, between rows) goes onto `held`: the table's
+        own."""
         caption: str | None = None
         rows: list[image_page.Row] = []
-        cell_notes: dict[tuple[int, int], list[Note]] = {}
+        cell_notes: dict[tuple[int, int], _CellMarks] = {}
         for child in table.children:
             if not isinstance(child, Node):
                 continue
@@ -1064,9 +1097,9 @@ class _Walker:
                     for cell in (
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
-                        text, latex, noted = self._cell(cell)
-                        if noted:
-                            cell_notes[(len(rows), len(cells))] = noted
+                        text, latex, noted, runs = self._cell(cell, medium)
+                        if noted or runs:
+                            cell_notes[(len(rows), len(cells))] = _CellMarks(noted, runs)
                         header: Literal["col", "row", "none"] = "none"
                         if cell.tag == "th":
                             header = "col" if group.tag == "thead" or not rows else "row"
@@ -1081,15 +1114,17 @@ class _Walker:
 
     def table(self, node: Node, ctx: _Ctx) -> None:
         held: list[tuple[str, str]] = []  # the table's own notes: its caption's, and any lost
-        rows, caption, cell_notes = self._rows(node, held)
+        doubts: list[ReaderDoubt] = []  # everything doubtful in it, in its cells and caption
+        with self._holding(doubts):
+            rows, caption, cell_notes = self._rows(node, held, ctx.medium)
         if not rows:
             self.counts["table_empty"] += 1
+            self._adopt(doubts)
             self._hang(held)
             return
         src = node.attrs.get("data-src")
         units = place(src, self.piece, self.builder.box)
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
-        pending_before = self.counts["doubt_pending"]
         before = len(self.builder.elements)
         image_page._add_table(
             _carrier(units, kind="table", caption=caption or "", rows=rows), self.builder
@@ -1097,17 +1132,18 @@ class _Walker:
         element = self.builder.elements[before]
         fix = self.builder.fixes.get(element.id)
         grid = fix.table.grid if fix is not None and fix.table is not None else None
-        for (row, col), notes in cell_notes.items():
+        for (row, col), marks in cell_notes.items():
             target = (
                 next((c for c in grid.cells if (c.row, c.col) == (row, col)), None)
                 if grid
                 else None
             )
             if target is None:
-                held.extend((n.kind, n.text) for n in notes)
+                held.extend((n.kind, n.text) for n in marks.notes)
                 continue
-            target.notes = notes
-            for note in notes:
+            target.notes = marks.notes
+            target.runs = marks.runs
+            for note in marks.notes:
                 self._counted(note.kind, "cell")
         for kind, _ in held:
             self._counted(kind, "table")
@@ -1116,16 +1152,10 @@ class _Walker:
                 "medium": ctx.medium,
                 "source_hint": hint,
                 "notes": [Note(at=0, text=t, kind=k) for k, t in held],  # ty: ignore[invalid-argument-type]
+                "doubts": doubts,
             }
         )
-        doubts = self.counts["doubt_pending"] - pending_before
-        self.counts["doubts"] += doubts
-        self.counts["doubts_decided"] += doubts
         fix = self.builder.fixes.get(element.id)
-        if doubts and fix is not None:
-            fix.checks = [*fix.checks, _doubt_check()]
-            fix.status = Status.NEEDS_REVIEW
-            triage.ask_if_checked(fix)
         if fix is not None and fix.table is not None:
             self.counts["unconverted"] += sum(
                 1 for c in fix.table.grid.cells if c.latex and c.mathml is None
@@ -1163,14 +1193,19 @@ class _Walker:
                             )
                         )
             elif child.tag == "table":
-                rows, _, noted_cells = self._rows(child, held)
-                for noted in noted_cells.values():
-                    held.extend((n.kind, n.text) for n in noted)
+                rows, _, noted_cells = self._rows(child, held, None)
+                for marks in noted_cells.values():
+                    held.extend((n.kind, n.text) for n in marks.notes)
                 if rows:
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
-                    content.data_table = table_step.grid_from_output(output, caption=None)
+                    grid = table_step.grid_from_output(output, caption=None)
+                    content.data_table = grid
+                    by_place = {(c.row, c.col): c for c in grid.cells} if grid is not None else {}
+                    for place_at, marks in noted_cells.items():
+                        if place_at in by_place:  # (its notes went onto the figure above)
+                            by_place[place_at].runs = marks.runs
             elif child.tag == "p":
                 long_parts.append(image_page._clean_literal(self.plain(child, held, maths=True)))
             else:  # (words no part of a figure holds are left out; a note in them is kept)
@@ -1179,13 +1214,18 @@ class _Walker:
         return content
 
     @staticmethod
-    def _figure_fields(node: Node, content: _FigureContent) -> FigureFix:
-        role = node.attrs.get("data-role", "")
+    def _figure_fields(attrs: dict[str, str], content: _FigureContent) -> FigureFix:
+        """The fields a reader's `<figure>` gives (`attrs`: its attributes). Role `decoration`
+        is a decorative figure, which has no alt text (the decoration rule then asks for its
+        proof)."""
+        role = attrs.get("data-role", "")
+        decorative = role == "decoration"
         return FigureFix(
             **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
-            alt=clean_alt(content.summary),
-            needs=image_page._clean_literal(node.attrs.get("data-needs", "")) or None,
-            enough=node.attrs.get("data-enough", "yes") != "no",
+            alt="" if decorative else clean_alt(content.summary),
+            decorative=decorative,
+            needs=image_page._clean_literal(attrs.get("data-needs", "")) or None,
+            enough=attrs.get("data-enough", "yes") != "no",
             long_description=content.long_text,
             facts=content.facts,
             data_table=content.data_table,
@@ -1195,28 +1235,61 @@ class _Walker:
     def _first_reading(self, node: Node) -> FigureFix:
         """The reader's own figure as it was before the close-up call replaced it: the same
         fields the shipped one has, for whoever compares the two. Nothing it reads is counted
-        again (the figure on the page is the one that counts)."""
+        again, and its doubts and notes are the shipped figure's (`figure`)."""
         saved = Counter(self.counts)
         try:
-            return self._figure_fields(node, self._figure_content(node, []))
+            with self._holding([]):
+                return self._figure_fields(node.attrs, self._figure_content(node, []))
         finally:
             self.counts.clear()
             self.counts.update(saved)
 
+    def _first_marks(
+        self, first: Node, held: list[tuple[str, str]], doubts: list[ReaderDoubt]
+    ) -> None:
+        """The notes and doubts of the reader's own figure, which the close-up call replaced:
+        the ones the shipped figure does not already hold go onto it, counted once."""
+        saved = Counter(self.counts)
+        found_notes: list[tuple[str, str]] = []
+        found_doubts: list[ReaderDoubt] = []
+        try:
+            with self._holding(found_doubts):
+                self._figure_content(first, found_notes)
+        finally:
+            self.counts.clear()
+            self.counts.update(saved)
+        held.extend(n for n in dict.fromkeys(found_notes) if n not in held)
+        for doubt in found_doubts:
+            if doubt not in doubts:
+                doubts.append(doubt)
+                self.counts["doubts"] += 1
+
     def figure(self, node: Node, ctx: _Ctx) -> None:
         box, _, hint = self._place(node)
-        pending_before = self.counts["doubt_pending"]
         held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
-        content = self._figure_content(node, held)
+        doubts: list[ReaderDoubt] = []  # and its doubts, in whichever part they are
+        with self._holding(doubts):
+            content = self._figure_content(node, held)
+        look = self.piece.looks.get(id(node))
+        first = look.first if look is not None else None
+        attrs = dict(node.attrs)
+        if (
+            first is not None
+        ):  # what the close-up gives wins; what it gives none of stays the reader's
+            self._first_marks(first, held, doubts)
+            attrs = {
+                **{k: v for k, v in first.attrs.items() if v},
+                **{k: v for k, v in attrs.items() if v},
+            }
+            if "no" in {first.attrs.get("data-enough"), node.attrs.get("data-enough")}:
+                attrs["data-enough"] = "no"
         caption = content.caption
-        alt = clean_alt(content.summary)
+        figure = self._figure_fields(attrs, content)
+        alt = figure.alt
         illegible = image_page.count_illegible(alt)
         self.builder.illegible += illegible
-        role = node.attrs.get("data-role", "")
-        enough = node.attrs.get("data-enough", "yes") != "no"
-        doubts = self.counts["doubt_pending"] - pending_before
-        self.counts["doubts"] += doubts
-        self.counts["doubts_decided"] += doubts
+        role = attrs.get("data-role", "")
+        enough = figure.enough
         element_id = self.builder.new_id()
         element = Element(
             id=element_id,
@@ -1226,32 +1299,29 @@ class _Walker:
             order=0,
             caption=caption,
             notes=[Note(at=0, text=t, kind=k) for k, t in held],  # ty: ignore[invalid-argument-type]
+            doubts=doubts,
             reasons=[image_page.IMAGE_PAGE_REASON],
             image_confidence="high",
-            medium=node.attrs.get("data-medium") or ctx.medium,  # ty: ignore[invalid-argument-type]
+            medium=attrs.get("data-medium") or ctx.medium,  # ty: ignore[invalid-argument-type]
             source_hint=hint,
         )
         for kind, _ in held:
             self._counted(kind, "figure")
         self.builder.add(element)
-        checks = check_alt(alt, decorative=False, caption=caption)
+        checks = check_alt(alt, decorative=figure.decorative, caption=caption)
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
         extra: list[Check] = []
-        if doubts:
-            extra.append(_doubt_check())
         if not enough:
             extra.append(
                 Check(name=NOT_ENOUGH_CHECK, passed=False, severity="warning", code=NOT_ENOUGH_CODE)
             )
-        figure = self._figure_fields(node, content)
-        look = self.piece.looks.get(id(node))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
             figure.crop = CropRead(
                 outcome=look.outcome, dpi=look.dpi, width=look.width, height=look.height
             )
-            if look.first is not None:
-                figure.first_reading = self._first_reading(look.first)
+            if first is not None:
+                figure.first_reading = self._first_reading(first)
         fix = Fix(
             element_id=element_id,
             kind=Kind.FIGURE,
@@ -1262,7 +1332,7 @@ class _Walker:
             calls=look.calls if look is not None else [],
             review="optional",
         )
-        if has_errors(checks) or not alt or required:
+        if has_errors(checks) or (not alt and not figure.decorative) or required:
             fix.status = Status.NEEDS_REVIEW
             fix.review = "required"
         triage.ask_if_checked(fix)
@@ -1272,7 +1342,7 @@ class _Walker:
         self.counts["figures"] += 1
         if not enough:
             self.counts["figures_not_enough"] += 1
-        if node.attrs.get("data-needs"):
+        if attrs.get("data-needs"):
             self.counts["figures_with_needs"] += 1
         if role == "decoration":
             self.counts["figures_decoration"] += 1
@@ -1326,6 +1396,14 @@ def count_placed(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
         len(c.notes) for f in fixes.values() if f.table is not None for c in f.table.grid.cells
     )
     return cells + sum(len(e.notes) for e in elements)
+
+
+@dataclass
+class _CellMarks:
+    """What a cell holds besides its words: its notes and runs (offsets into its text)."""
+
+    notes: list[Note]
+    runs: list[Run]
 
 
 @dataclass
@@ -1387,6 +1465,7 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
+    counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
@@ -1414,12 +1493,39 @@ def build_page(
         required=required,
         optional=optional,
         route=route,
-        reader={k: v for k, v in sorted(counts.items()) if k != "doubt_pending"},
+        reader=dict(sorted(counts.items())),
     )
     report = merged_report(pieces)
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
     return built
+
+
+def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
+    """Every element that holds a doubt of the reader (`Element.doubts`) asks for the decision
+    (`reader_doubt`): on its own fix, or, where it has none yet (a heading, a display
+    equation), by `DOUBT_REASON` for `add_doubt_checks` to make once the steps have made it.
+    Returns the doubts the elements hold: with the build's count of doubts written, all of
+    them are raised or none is lost."""
+    raised = 0
+    for i, element in enumerate(elements):
+        if not element.doubts:
+            continue
+        raised += len(element.doubts)
+        fix = fixes.get(element.id)
+        if fix is None:
+            if DOUBT_REASON not in element.reasons:
+                elements[i] = element.model_copy(
+                    update={"reasons": [*element.reasons, DOUBT_REASON]}
+                )
+            continue
+        if any(c.name == DOUBT_CHECK for c in fix.checks):
+            continue
+        fix.checks = [*fix.checks, _doubt_check()]
+        if fix.status is Status.ACCEPTED:
+            fix.status = Status.NEEDS_REVIEW
+        triage.ask_if_checked(fix)
+    return raised
 
 
 def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:

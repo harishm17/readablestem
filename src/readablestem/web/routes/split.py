@@ -109,6 +109,7 @@ from readablestem.web.reading_chips import (
     Chips,
     OtherReading,
     chips_for,
+    doubt_notes,
     other_reading_for,
     slip_notes,
 )
@@ -444,6 +445,8 @@ class Panel:
     # What the reader said it was unsure how to write about this block, which the student's
     # page does not carry (`web.reading_chips.slip_notes`).
     slips: list[str] = field(default_factory=list)
+    # What it was unsure of in the block, with the other reading (`web.reading_chips.doubt_notes`).
+    doubts: list[str] = field(default_factory=list)
     region_url: str | None = None  # the item with the page around it
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
@@ -939,6 +942,7 @@ class SplitBuilder:
         panel.checks = item.checks
         panel.reason_code = fix.reason
         panel.slips = slip_notes(element, fix)
+        panel.doubts = doubt_notes(element)
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"

@@ -214,6 +214,18 @@ def offered_witness_latex(fix: Fix, *, enabled: bool = True) -> set[str]:
     }
 
 
+def doubt_notes(element: Element | None) -> list[str]:
+    """What the reader was unsure of in a block, one line each, for the review card: the
+    reading it wrote, and the other reading (or "unclear" when it gave none). The student's
+    page shows none of it (it is the reviewer's to look at, beside the block's picture)."""
+    if element is None:
+        return []
+    return [
+        f"{d.reading} (or: {d.alt})" if d.alt else f"{d.reading} (unclear on the page)"
+        for d in element.doubts
+    ]
+
+
 def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:
     """The reader's notes of kind "slip" on a block and on the cells of its table, which the
     student's page does not show (`inline_text.STUDENT_NOTE_KINDS`): the reviewer reads them

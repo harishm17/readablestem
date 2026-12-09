@@ -47,6 +47,14 @@
 {# What the reader said it was unsure how to write in a block (web.reading_chips.slip_notes):
    not on the student's page, shown so the reviewer can look at the picture and decide. #}
 {% macro slips_card(p) %}
+{% if p.doubts %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
+  <h3 id="doubts-title-{{ eid }}" class="part-label">The reader was unsure</h3>
+  <p class="hint">Each line is what the reader wrote and the other way it may read. The student's page has the first: check it against the picture.</p>
+  <ul>{% for note in p.doubts %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if p.slips %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
