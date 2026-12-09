@@ -8,6 +8,7 @@ import re
 import unicodedata
 from dataclasses import replace
 from itertools import count
+from typing import Literal
 
 from readablestem.core.types import Element, Kind, Link, Run, inline_marker
 from readablestem.pipeline import hyphens, script_marks
@@ -192,6 +193,14 @@ def _whole_pieces(block: _Block, *, document: _Document) -> list[str | _Inline]:
     return [*pieces[:kept], *_tidy(pieces[kept:])]
 
 
+def _code_kind(block: _Block) -> Literal["algorithm", "program"] | None:
+    """The form a block of code is written in (`Element.code_kind`): the steps of an algorithm
+    under its caption are one, any other kept lines are program code."""
+    if block.algo:
+        return "algorithm"
+    return "program" if block.code else None
+
+
 def _block_glyphs(block: _Block, page: int) -> dict[int, set[int]]:
     """The glyphs a block holds, by page: the characters of its rows, those it took that are in
     no row (`_Block.taken`) and, for a paragraph that goes on over a page break, the rows of its
@@ -301,6 +310,7 @@ def _page_elements(
                     font_size=block.font_size,
                     bold=block.bold,
                     preformatted=block.code,
+                    code_kind=_code_kind(block),
                     term_end=term_end,
                     list_marker=marker.text if marker else None,
                     list_ordered=marker.ordered if marker else None,

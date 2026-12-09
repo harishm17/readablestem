@@ -174,6 +174,23 @@ pre code { font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, mono
   pre, pre code { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 """
+# An algorithm (`assemble.Renderer.algorithm`): its steps as a nested list set like code, so the
+# nesting is spoken by a screen reader, with no marker of the list's own (a step's number, when
+# the page printed one, is in its words).
+ALGORITHM = """\
+.algorithm { margin: 0 0 1em; padding: 0.75em 1em; background: #f3f3f3; border: 1px solid #c8c8c8;
+  border-radius: 4px; overflow-x: auto; font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo,
+  Consolas, monospace; }
+.algorithm ol { list-style: none; margin: 0; padding: 0 0 0 1.5em; }
+.algorithm > ol { padding-left: 0; }
+.algorithm li { white-space: pre-wrap; }
+@media screen and (prefers-color-scheme: dark) {
+  .algorithm { background: #1f1f1f; border-color: #767676; }
+}
+@media print {
+  .algorithm { overflow: visible; overflow-wrap: anywhere; }
+}
+"""
 # Words in a fixed-pitch face inside a paragraph (`<code>` not in a `<pre>`), a little smaller
 # than the text so the line keeps its height (the rule of `pre code` above is more specific).
 INLINE_CODE = """\
@@ -304,6 +321,18 @@ DELETED = (
     "del { text-decoration-line: line-through; text-decoration-thickness: 0.1em;"
     " text-decoration-skip-ink: none; }\n"
 )
+
+
+# A transcriber's note (`inline_text.NOTE_CLASS`): set apart by its slant and, on its own line, a
+# rule at its side, in the text's own colour, so it shows on a dark page and under forced colors.
+NOTE = """\
+.transcriber-note { font-style: italic; }
+p.transcriber-note { margin: 0 0 1em; padding-left: 0.75em; border-left: 3px solid currentColor; }
+"""
+# The announcement that the medium of the page's content changes (`assemble.MEDIUM_WORDS`).
+MEDIUM = """\
+p.medium-note { margin: 1em 0 0.5em; font-style: italic; }
+"""
 
 
 def colour(name: str, rgb: tuple[int, int, int]) -> str:

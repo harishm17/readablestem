@@ -1163,6 +1163,8 @@ class _Renderer:
     # The instructor's contact line, when the owner gave one: each note about something not
     # converted then links to it (`instructor_link`).
     contact: str | None = None
+    # The medium of the last block written (`Element.medium`); a page marker starts it over.
+    medium: str | None = None
 
     def add_style(self, name: str, css: str) -> None:
         """Add CSS to this document's stylesheet, once per name. Features add their CSS
@@ -1262,6 +1264,7 @@ class _Renderer:
     def mark_for(self, page: int) -> str:
         """The marker for `page`, which becomes the last page written."""
         self.last_page = page
+        self.medium = None  # a page starts from print: its first handwritten block says so
         said, position = self.page_words(page)
         self.add_style("pagebreak", student_sheet.PAGE_MARKER)
         return navigation.pagebreak(said, self.claim_id(f"pagebreak-{position}"), AUTHORED_CLASS)
@@ -1352,7 +1355,14 @@ class _Renderer:
                     elif ordered[i].id not in self.placed:
                         break  # (a term's inline equations are written inside it)
                     i += 1
-                chunks.extend([*([mark] if mark else []), self.definitions(entries)])
+                chunks.extend(
+                    [
+                        *([mark] if mark else []),
+                        *self.medium_note(entries[0]),
+                        self.definitions(entries),
+                        *(self.block_notes(e) for e in entries),
+                    ]
+                )
                 continue
             if ordered[i].kind is Kind.LIST_ITEM:
                 mark = self.lead(ordered[i])
@@ -1369,13 +1379,23 @@ class _Renderer:
                     else:
                         break
                     i += 1
-                chunks.extend([*([mark] if mark else []), self.lists(items, inside)])
+                chunks.extend(
+                    [
+                        *([mark] if mark else []),
+                        *self.medium_note(items[0]),
+                        self.lists(items, inside),
+                    ]
+                )
+                self.medium = items[-1].medium
                 continue
             chunk = self.render(ordered[i])
             if chunk:
                 if mark := self.lead(ordered[i]):
                     chunks.append(mark)
+                chunks.extend(self.medium_note(ordered[i]))
                 chunks.append(chunk)
+                if notes := self.block_notes(ordered[i]):
+                    chunks.append(notes)
                 self.marks_after(ordered[i])
             i += 1
         if rest := self.owed_marks():
@@ -1388,6 +1408,31 @@ class _Renderer:
             if element.kind is not Kind.EQUATION:
                 return element.kind is Kind.LIST_ITEM
         return False
+
+    def medium_note(self, element: Element) -> list[str]:
+        """The sentence that says the medium changes (`MEDIUM_WORDS`) before a block whose
+        medium is not the one before it, else nothing. A figure says nothing: its medium is the
+        picture's, and its description is not handwritten."""
+        if element.kind is Kind.FIGURE or element.display == "inline":
+            return []
+        if element.medium == self.medium:
+            return []
+        self.medium = element.medium
+        self.add_style(MEDIUM_CLASS, student_sheet.MEDIUM)
+        words = MEDIUM_WORDS[element.medium]
+        return [f'<p class="{MEDIUM_CLASS} {AUTHORED_CLASS}">{words}</p>']
+
+    def block_notes(self, element: Element) -> str:
+        """The transcriber's notes written after a block (`inline_text.hosts_notes`: a
+        heading, code, display maths, a glossary entry, a table, a figure). A paragraph's, a list
+        item's and a text cell's are written inside its words. Only the kinds the student's page
+        shows (`inline_text.STUDENT_NOTE_KINDS`)."""
+        if inline_text.hosts_notes(element):
+            return ""
+        notes = inline_text.student_notes(element.notes)
+        if notes:
+            self.add_style(inline_text.NOTE_CLASS, student_sheet.NOTE)
+        return "".join(inline_text.note_block(n) for n in notes)
 
     def render(self, element: Element) -> str:
         if element.kind is Kind.HEADING:
@@ -1443,18 +1488,37 @@ class _Renderer:
         return [_BACKLINK_RE.sub(link, part) for part in parts]
 
     def code_block(self, element: Element, text: str) -> str:
-        """Program code as `<pre><code>`: its lines and indentation as printed, no
-        highlighting; the maths in an algorithm's step stays maths. A long line scrolls
-        inside the block (WCAG 1.4.10), and a block with a line wider than a phone screen
-        is a tab stop, so a keyboard user can scroll it (axe `scrollable-region-focusable`),
-        named "Program code" for the focus."""
+        """Code, in the one form its kind has (`Element.code_kind`): an algorithm's steps as a
+        nested list set like code, so the nesting is spoken without a setting
+        (`algorithm`); program code as `<pre><code>`, its lines and indentation as printed, no
+        highlighting, which copies exactly and which a screen reader reports when its
+        indentation reporting is on. The maths in a step stays maths. A long line scrolls inside
+        the block (WCAG 1.4.10), and a block with a line wider than a phone screen is a tab
+        stop, so a keyboard user can scroll it (axe `scrollable-region-focusable`), named
+        "Program code" for the focus."""
+        body = text.strip(chr(10))
+        if element.code_kind == "algorithm":
+            return self.algorithm(element, body)
         self.add_style("code", student_sheet.CODE)
         wide = max((len(line) for line in text.split("\n")), default=0) > CODE_WIDE_CHARS
         stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
-        body = text.strip(chr(10))
-        shown = self.rich(body) if INLINE_MARKER_RE.search(body) else _escape(body)  # algorithms
+        shown = self.rich(body) if INLINE_MARKER_RE.search(body) else _escape(body)
         return f"<pre{attrs}{stop}><code>{shown}</code></pre>"
+
+    def algorithm(self, element: Element, body: str) -> str:
+        """An algorithm's steps (`code_steps`) as nested lists inside one block: the step's
+        number, when the page printed one, stays in its words."""
+        self.add_style(ALGORITHM_CLASS, student_sheet.ALGORITHM)
+        pairs = code_steps(body)
+        steps = [
+            (level, self.rich(line) if INLINE_MARKER_RE.search(line) else _escape(line))
+            for level, line in pairs
+        ]
+        wide = max((len(line) for _, line in pairs), default=0) > CODE_WIDE_CHARS
+        stop = ' tabindex="0" role="group" aria-label="Algorithm"' if wide else ""
+        attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
+        return f'<div class="{ALGORITHM_CLASS}"{attrs}{stop}>{_nested_steps(steps)}</div>'
 
     def definitions(self, entries: list[Element]) -> str:
         """Glossary entries (`Element.term_end`) as one definition list: the term in a
@@ -1494,7 +1558,9 @@ class _Renderer:
                 members: list[tuple[Element, str]] = []
                 while i < len(items) and levels[i] == level and _family(items[i]) == family:
                     item, i = items[i], i + 1
-                    nested = "".join(self.block_equation(e) for e in inside.get(item.id, []))
+                    nested = "".join(
+                        self.block_equation(e) + self.block_notes(e) for e in inside.get(item.id, [])
+                    )
                     if i < len(items) and levels[i] > level:
                         deeper, i = build(i, level + 1)
                         nested += deeper
@@ -1818,6 +1884,56 @@ _LABELS_IN_ALT = {
 _PICTURE_ALT = re.compile(r'<img\b[^>]*?\salt="([^"]*)"')
 
 
+def code_steps(body: str) -> list[tuple[int, str]]:
+    """The (level, line) pairs of an algorithm's text, one per line, blank lines left out. A
+    line's level is the rank of its indent among the distinct indents of the block, so the
+    nesting is the page's own and not a count of spaces: layout writes the steps' levels
+    (`_Row.algo_level`) as leading spaces, and the page reader writes the printed indentation.
+    A step number the page printed (consecutive numbers down the block's first column, as
+    layout keeps them: "3: for ...", right-aligned, unnumbered lines standing under a blank
+    gutter) is cut off the indent and put back in front of the words."""
+    lines = [line.rstrip() for line in body.split("\n") if line.strip()]
+    numbers = [m for line in lines if (m := _STEP_NUMBER.match(line)) is not None]
+    gutter = 0
+    if len(numbers) >= 2:
+        first = int(numbers[0].group(1))
+        if [int(m.group(1)) for m in numbers] == list(range(first, first + len(numbers))):
+            gutter = max(len(m.group(0).strip()) for m in numbers)
+    parts: list[tuple[int, str]] = []  # (indent, words with its number)
+    for line in lines:
+        if gutter:
+            number, rest = line[:gutter].strip(), line[gutter + 1 :]
+            words = rest.lstrip(" ")
+            parts.append((len(rest) - len(words), f"{number} {words}".strip()))
+        else:
+            words = line.lstrip(" ")
+            parts.append((len(line) - len(words), words))
+    ranks = {width: rank for rank, width in enumerate(sorted({w for w, _ in parts}))}
+    return [(ranks[width], words) for width, words in parts]
+
+
+def _nested_steps(steps: list[tuple[int, str]]) -> str:
+    """Steps (level, HTML) as nested ordered lists with no marker of their own. A step cannot
+    sit more than one list deeper than the one before it (a jump is cut to one level)."""
+    out: list[str] = []
+    depth = 0  # lists open
+    for level, html in steps:
+        level = min(level, depth)
+        if depth == 0:
+            out.append("<ol>")
+            depth = 1
+        elif level + 1 > depth:
+            out.append("<ol>")  # inside the step before it, which stays open
+            depth += 1
+        else:
+            out.append("</li>" + "</ol></li>" * (depth - level - 1))
+            depth = level + 1
+        out.append(f"<li>{html}")
+    if depth:
+        out.append("</li>" + "</ol></li>" * (depth - 1) + "</ol>")
+    return "".join(out)
+
+
 def _alt_says_label(body: str, label: str) -> bool:
     """Does the picture of a flagged block (not one in its caption, which are inline
     equations) carry alt text that says what `label` says?"""
@@ -2062,6 +2178,20 @@ def _contact_sentence(contact: str | None, title: str = "") -> str:
 # at 30 characters, and at 25 with WCAG 1.4.12 text spacing, so 24 leaves no scrolling block
 # without one (it was 36, F-448).
 CODE_WIDE_CHARS = 24
+
+# Where the medium of the page's content changes in reading order (`Element.medium`), as a
+# sighted student sees print turn to handwriting: one sentence in the tool's own words, before
+# the first block of the new medium (None: set in print again). Said once at the top of each page
+# that is all handwritten, since each page starts from print.
+MEDIUM_WORDS: dict[str | None, str] = {
+    "handwritten": "Handwritten text follows.",
+    "image": "Text read from a picture follows.",
+    None: "Printed text follows.",
+}
+MEDIUM_CLASS = "medium-note"
+# The number a step of an algorithm may open with ("3", "3:", "12."), cut off its words.
+_STEP_NUMBER = re.compile(r"^\s*(\d{1,3})[:.)]?(?=\s|$)")
+ALGORITHM_CLASS = "algorithm"
 
 
 # The tool's own words (notes, labels, the student note) are English. In a document in

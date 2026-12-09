@@ -346,6 +346,9 @@ class TableCell(BaseModel):
     # table: a web address, a reference, a citation; "uri" and "internal" links, offsets into
     # `text`). A PDF's cells have none, and a cell with maths has none.
     links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Transcriber's notes standing in this cell (`Note`, offsets into `text`): written after the
+    # words they stand at, never as part of them.
+    notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @property
     def is_empty(self) -> bool:
@@ -611,8 +614,20 @@ class ScriptRun(_Span):
 # Later kinds are new values here, not new fields.
 # "unsure": words the page reader marked doubtful (`Run.alt` is what else they may be, "" for
 # "unclear on the page"). No writer shows it: the doubt is the reviewer's (`Element.runs`).
+# "handwritten": words written by hand inside a block that is otherwise set in print (a filled-in
+# blank, a correction): the inline form of `Element.medium`, said where it starts and ends
+# (`pipeline.inline_text`).
 RunKind = Literal[
-    "deleted", "blank", "checkbox", "strong", "emphasis", "code", "highlight", "break", "unsure"
+    "deleted",
+    "blank",
+    "checkbox",
+    "strong",
+    "emphasis",
+    "code",
+    "highlight",
+    "break",
+    "unsure",
+    "handwritten",
 ]
 
 
@@ -632,6 +647,26 @@ class Run(_Span):
     # An "unsure" run: the other reading of these words ("" when the reader says only that they
     # are unclear on the page). Left out of the JSON for every other run.
     alt: str = Field(default="", exclude_if=lambda v: not v)
+
+
+# What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups
+# parts, a box or rule, writing over a sketch, a question that goes on from another page);
+# "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
+NoteKind = Literal["slip", "look"]
+
+
+class Note(BaseModel):
+    """A transcriber's note: words the transcriber adds about the page, kept outside the page's
+    own words (the braille transcribers' form). It is a point in `text`, not a stretch of it:
+    `at` is the offset it stands at (0 to `len(text)`), and `text` is the note. `Element.text`
+    never holds a note's words, so every check that compares an element with its source reads
+    the page's words only, and a reviewer's edit over the anchor moves the note
+    (`core.inline`) instead of dropping words. On a heading, code, display maths, a glossary
+    entry, a table or a figure the note is written after the block, whatever `at` is."""
+
+    at: int = Field(ge=0)
+    text: str = Field(min_length=1)
+    kind: NoteKind = "slip"
 
 
 class HeadingFix(BaseModel):
@@ -999,6 +1034,17 @@ class Element(BaseModel):
     # Every place that moves, keeps or writes the spans of an element goes through
     # `core.inline`, so no span is dropped by one place that forgot its field.
     runs: list[Run] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Transcriber's notes standing in or after this element (`Note`): points in `text`, never
+    # part of it. Left out of the JSON when empty, like the runs; moved by `core.inline` with
+    # every other span, so no edit, combine or writer can lose one by not knowing the field.
+    notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Preformatted paragraphs: what the lines are, set by whoever found them. "algorithm":
+    # pseudocode, whose steps are written as a nested list (the nesting is spoken); "program":
+    # code a student may copy and run, written as a `<pre>` with its spaces. None on a block
+    # made before the field existed: written as a program.
+    code_kind: Literal["algorithm", "program"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None

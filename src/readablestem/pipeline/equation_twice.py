@@ -376,7 +376,7 @@ def _edit(parent: Element, start: int, end: int, insert: str) -> Element | None:
     def place(a: int, b: int) -> tuple[int, int] | None:
         return (first(a), last(b)) if last(b) > first(a) else None
 
-    update, _ = inline.moved(parent, place)
+    update, _ = inline.moved(parent, place, length=len(text))
     update["text"] = text
     if parent.term_end is not None:
         update["term_end"] = last(parent.term_end)

@@ -30,10 +30,16 @@ step, the review) is unchanged:
   the cap is a required decision on its element (`reader_doubt`), never dropped; and a doubt
   on an element whose fix is made later (a heading, a display equation) is carried as
   `DOUBT_REASON` for `add_doubt_checks` to turn into that decision;
-- transcriber's notes (`span.tn`, `p.tn`) are kept on the page's `ReaderPage.notes` for the step
-  that writes them (not written, not dropped) and counted; `left_out` and the rest of the
-  report likewise; each `unreadable` entry is a figure element with the same required decision
-  as a region of ink nothing accounts for.
+- transcriber's notes: a `span.tn` in a paragraph, list item or text cell is an anchored note
+  of its element or cell (`Element.notes`, `TableCell.notes`: the words stay out of its text);
+  one standing alone after a heading, `pre`, display maths, a glossary entry, a table or a figure
+  is that block's note at its end (the first block of the page, when it comes first); `data-kind`
+  "look" or else "slip" (`core.types.Note`); the renderer writes them (`inline_text`,
+  `assemble`). `left_out` and the rest of the report stay in the report; each `unreadable` entry
+  is a figure element with the same required decision as a region of ink nothing accounts for;
+- `data-medium` on words inside a block of another medium is an inline `handwritten` run; on a
+  block (or on all of one block's words) it is the element's `medium`; `pre data-kind` is
+  `Element.code_kind` ("algorithm" or "program", none: program).
 
 All counts are numbers (`Built.record.reader`); no text of the page is in them.
 """
@@ -56,6 +62,7 @@ from readablestem.core.types import (
     ImagePageRecord,
     Kind,
     ReadingAlternatives,
+    Note,
     Run,
     Status,
     inline_marker,
@@ -63,6 +70,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import (
     equation_step,
     image_page,
+    inline_text,
     layout,
     reading_alternatives,
     table_step,
@@ -120,8 +128,21 @@ class PageReport:
     continues_from_previous: bool = False
     continues_to_next: bool = False
     reviewer_notes: list[str] = field(default_factory=list)
-    # Transcriber's notes in the order they stand on the page: (kind "slip" or "look", text).
-    notes: list[tuple[str, str]] = field(default_factory=list)
+
+
+def _holds_notes(element: Element) -> bool:
+    """A block of the page's content (not an inline formula, not the region standing for the
+    page's own picture or one it left out)."""
+    return (
+        element.display != "inline"
+        and not image_page.is_original(element)
+        and image_page.IMAGE_PAGE_OMISSION_REASON not in element.reasons
+    )
+
+
+def inline_hosts(element: Element) -> bool:
+    """Is a note of this element anchored in its words (`inline_text.hosts_notes`)?"""
+    return inline_text.hosts_notes(element)
 
 
 def merged_report(pieces: Sequence[Piece]) -> PageReport:
@@ -357,7 +378,8 @@ class _Text:
     landed: int = 0
     decided: int = 0  # doubts that must be a decision on this block
     medium: str | None = None
-    notes: list[tuple[str, str]] = field(default_factory=list)
+    context: str | None = None  # the medium of the block the words are in
+    notes: list[Note] = field(default_factory=list)  # anchored in `text` as it grows
     unconverted: int = 0
     raw: bool = False  # code: whitespace is kept as printed
 
@@ -379,8 +401,13 @@ class _Walker:
         self.builder = builder
         self.pieces = list(pieces)
         self.counts = counts
-        self.notes: list[tuple[str, str]] = []
         self.piece = self.pieces[0]
+        # Notes of a block that holds nothing else, before any block of the page has come
+        # (they go on the first), and the notes found in words that have no place for them
+        # (a caption, a description), for the table or figure they are in.
+        self.leading: list[tuple[str, str]] = []
+        self.stray: list[tuple[str, str]] = []
+        self.cell_notes: dict[tuple[int, int], list[Note]] = {}
 
     # -- inline -----------------------------------------------------------------------
 
@@ -441,8 +468,9 @@ class _Walker:
             out.add(" ")
             out.run("break", start)
             return
-        if tag == "span" and "tn" in node.classes:
-            self._note(node)
+        if tag in {"span", "p"} and "tn" in node.classes:
+            if found := self._note_of(node):
+                out.notes.append(Note(at=len(out.text), text=found[1], kind=found[0]))  # ty: ignore[invalid-argument-type]
             return
         if tag == "span" and "blank" in node.classes:
             self._mark_gap(out, "blank", "____")
@@ -450,8 +478,6 @@ class _Walker:
         if tag == "span" and "checkbox" in node.classes:
             self._mark_gap(out, "checkbox", "☐")
             return
-        if node.attrs.get("data-medium") and out.medium is None:
-            out.medium = node.attrs["data-medium"]
         start = len(out.text)
         if tag == "mark" and "unsure" in node.classes:
             self.inline(node.children, parent_id, box, out)
@@ -468,6 +494,8 @@ class _Walker:
             out.run("deleted", start)
         elif tag in _STYLE_RUNS:
             out.run(_STYLE_RUNS[tag], start)
+        if node.attrs.get("data-medium") == "handwritten" and out.context != "handwritten":
+            out.run("handwritten", start)
 
     def _mark_gap(self, out: _Text, kind: str, glyph: str) -> None:
         if out.text and not out.text[-1].isspace():
@@ -476,19 +504,73 @@ class _Walker:
         out.text += glyph
         out.run(kind, start)
 
-    def _note(self, node: Node) -> None:
+    def _note_of(self, node: Node) -> tuple[str, str] | None:
+        """A transcriber's note's kind ("slip", unless `data-kind` says "look") and words, or
+        None when it has none."""
         text = image_page._clean_literal("".join(self.plain(c) for c in node.children))
-        if text:
-            kind = "look" if node.attrs.get("data-kind") == "look" else "slip"
-            self.notes.append((kind, text))
-            self.counts["notes"] += 1
+        if not text:
+            return None
+        return ("look" if node.attrs.get("data-kind") == "look" else "slip"), text
+
+    def _counted(self, kind: str, host: str) -> None:
+        self.counts["notes"] += 1
+        self.counts[f"notes_{kind}"] += 1
+        self.counts[f"notes_on_{host}"] += 1
+
+    def _hang(self, notes: Sequence[tuple[str, str]]) -> None:
+        """Notes that stand alone: the note of the block before them, at its end (of the
+        first block of the page when none is before)."""
+        if not notes:
+            return
+        elements = self.builder.elements
+        at = next(
+            (i for i in range(len(elements) - 1, -1, -1) if _holds_notes(elements[i])), None
+        )
+        if at is None:
+            self.leading.extend(notes)
+            return
+        host = elements[at]
+        end = len(host.text or "") if inline_hosts(host) else 0
+        for kind, _ in notes:
+            self._counted(kind, host.kind.value)
+        elements[at] = host.model_copy(
+            update={
+                "notes": [
+                    *host.notes,
+                    *(Note(at=end, text=t, kind=k) for k, t in notes),  # ty: ignore[invalid-argument-type]
+                ]
+            }
+        )
+
+    def place_leading(self) -> None:
+        """Notes found before any block of the page: the first block's, at its start."""
+        if not self.leading:
+            return
+        elements = self.builder.elements
+        at = next((i for i, e in enumerate(elements) if _holds_notes(e)), None)
+        if at is None:
+            self.counts["notes_unplaced"] += len(self.leading)
+            return
+        host = elements[at]
+        for kind, _ in self.leading:
+            self._counted(kind, host.kind.value)
+        elements[at] = host.model_copy(
+            update={
+                "notes": [
+                    *(Note(at=0, text=t, kind=k) for k, t in self.leading),  # ty: ignore[invalid-argument-type]
+                    *host.notes,
+                ]
+            }
+        )
 
     def plain(self, node: Node | str) -> str:
         """The words under a node with maths as its speech (for text that has no place for a
         formula: a note, a figure's description)."""
         if isinstance(node, str):
             return self._spoken(node)
-        if node.tag == "span" and "tn" in node.classes:
+        if node.tag in {"span", "p"} and "tn" in node.classes:
+            if found := self._note_of(node):
+                self.stray.append(found)
             return ""
         if node.tag == "br":
             return " "
@@ -538,7 +620,8 @@ class _Walker:
             self.text_block(node, Kind.HEADING, inner, level=int(tag[1]))
         elif tag == "p":
             if "tn" in node.classes:
-                self._note(node)
+                if found := self._note_of(node):
+                    self._hang([found])
             else:
                 self.paragraph(node, inner)
         elif tag in {"ul", "ol"}:
@@ -595,7 +678,7 @@ class _Walker:
     ) -> Element | None:
         box, _, hint = self._place(node)
         element_id = self.builder.new_id()
-        out = _Text()
+        out = _Text(context=ctx.medium)
         label = image_page._clean_literal(node.attrs.get("data-label", ""))
         if label and kind is not Kind.LIST_ITEM:
             out.add(f"{label} ")
@@ -609,7 +692,15 @@ class _Walker:
                 for k, v in self.builder.fixes.items()
                 if k not in {e.id for e in out.equations}
             }
+            self._hang([(n.kind, n.text) for n in out.notes])  # words that are only notes
             return None
+        whole = [r for r in out.runs if r.kind == "handwritten" and (r.start, r.end) == (0, len(out.text))]
+        if whole:  # all the block's words: the block is handwritten
+            out.runs = [r for r in out.runs if r not in whole]
+            out.medium = "handwritten"
+        self.counts["handwritten_runs"] += sum(1 for r in out.runs if r.kind == "handwritten")
+        for note in out.notes:
+            self._counted(note.kind, kind.value)
         self._text_doubts(out)
         medium = out.medium or ctx.medium
         reasons = [image_page.IMAGE_PAGE_REASON]
@@ -630,6 +721,7 @@ class _Walker:
             reasons=reasons,
             image_confidence="high",
             runs=out.runs,
+            notes=[n.model_copy(update={"at": min(n.at, len(out.text))}) for n in out.notes],
             medium=medium,  # ty: ignore[invalid-argument-type]
             source_hint=hint,
             **fields,  # ty: ignore[invalid-argument-type]
@@ -756,7 +848,7 @@ class _Walker:
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
                 nested.append(child)
-            elif isinstance(child, Node) and child.tag == "p":
+            elif isinstance(child, Node) and child.tag == "p" and "tn" not in child.classes:
                 words.extend([*child.children, " "])
             else:
                 words.append(child)
@@ -802,13 +894,17 @@ class _Walker:
     def pre(self, node: Node, ctx: _Ctx) -> None:
         box, _, hint = self._place(node)
         element_id = self.builder.new_id()
-        out = _Text(raw=True)
+        out = _Text(raw=True, context=ctx.medium)
         self.inline(node.children, element_id, box, out)
         out.text = out.text.strip("\n").rstrip()
         if not out.text.strip():
             self.builder.next_index -= 1 + len(out.equations)
+            self._hang([(n.kind, n.text) for n in out.notes])
             return
         medium = out.medium or ctx.medium
+        for note in out.notes:
+            self._counted(note.kind, "paragraph")
+        kind = "algorithm" if node.attrs.get("data-kind") == "algorithm" else "program"
         element = Element(
             id=element_id,
             kind=Kind.PARAGRAPH,
@@ -817,6 +913,8 @@ class _Walker:
             order=0,
             text=out.text,
             preformatted=True,
+            code_kind=kind,
+            notes=[n.model_copy(update={"at": min(n.at, len(out.text))}) for n in out.notes],
             reasons=[image_page.IMAGE_PAGE_REASON],
             image_confidence="high",
             medium=medium,  # ty: ignore[invalid-argument-type]
@@ -832,14 +930,17 @@ class _Walker:
             triage.ask_if_checked(fix)
         self.builder.fixes[element_id] = fix
         self.counts["code_blocks"] += 1
+        self.counts[f"code_{kind}"] += 1
         self._tally(out, medium)
 
     # -- tables -----------------------------------------------------------------------
 
-    def _cell(self, cell: Node) -> tuple[str, str]:
-        """A cell's text and LaTeX: words alone are text, one formula alone is LaTeX, words and
-        maths together are one LaTeX line with the words in `\\text{}`."""
+    def _cell(self, cell: Node) -> tuple[str, str, list[Note]]:
+        """A cell's text, LaTeX and notes: words alone are text, one formula alone is LaTeX,
+        words and maths together are one LaTeX line with the words in `\\text{}`. A note is
+        anchored in the text as the words before it make it."""
         pieces: list[tuple[str, str]] = []
+        notes: list[Note] = []
 
         def walk(children: Sequence[Node | str]) -> None:
             for child in children:
@@ -853,8 +954,12 @@ class _Walker:
                         pieces.append(("math", clean))
                         at = found.end()
                     pieces.append(("text", child[at:]))
-                elif child.tag == "span" and "tn" in child.classes:
-                    self._note(child)
+                elif child.tag in {"span", "p"} and "tn" in child.classes:
+                    if found := self._note_of(child):
+                        so_far = image_page.scrub("".join(p for k, p in pieces if k == "text"))
+                        notes.append(
+                            Note(at=len(" ".join(so_far.split())), text=found[1], kind=found[0])  # ty: ignore[invalid-argument-type]
+                        )
                 elif child.tag == "br":
                     pieces.append(("text", " "))
                 else:
@@ -866,9 +971,9 @@ class _Walker:
         text = " ".join(image_page.scrub("".join(p for k, p in pieces if k == "text")).split())
         maths = [p for k, p in pieces if k == "math" and p.strip()]
         if not maths:
-            return text, ""
+            return text, "", notes
         if len(maths) == 1 and not text:
-            return "", maths[0].strip()
+            return "", maths[0].strip(), notes
         parts: list[str] = []
         for kind, value in pieces:
             if kind == "math":
@@ -878,11 +983,12 @@ class _Walker:
                     r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", " ".join(value.split()))
                 )
                 parts.append(f"\\text{{{escaped} }}")
-        return text, " ".join(parts)
+        return text, " ".join(parts), notes
 
     def _rows(self, table: Node) -> tuple[list[image_page.Row], str | None]:
         caption: str | None = None
         rows: list[image_page.Row] = []
+        self.cell_notes = {}  # (row, column) of a cell -> its notes
         for first, child in enumerate(table.children):
             del first
             if not isinstance(child, Node):
@@ -897,7 +1003,9 @@ class _Walker:
                     for cell in (
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
-                        text, latex = self._cell(cell)
+                        text, latex, noted = self._cell(cell)
+                        if noted:
+                            self.cell_notes[(len(rows), len(cells))] = noted
                         header: Literal["col", "row", "none"] = "none"
                         if cell.tag == "th":
                             header = "col" if group.tag == "thead" or not rows else "row"
@@ -911,10 +1019,13 @@ class _Walker:
         return rows, caption
 
     def table(self, node: Node, ctx: _Ctx) -> None:
+        self.stray = []
         rows, caption = self._rows(node)
         if not rows:
             self.counts["table_empty"] += 1
+            self._hang(self.stray)
             return
+        cell_notes = self.cell_notes
         src = node.attrs.get("data-src")
         units = place(src, self.piece, self.builder.box)
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
@@ -924,8 +1035,25 @@ class _Walker:
             _carrier(units, kind="table", caption=caption or "", rows=rows), self.builder
         )
         element = self.builder.elements[before]
+        fix = self.builder.fixes.get(element.id)
+        grid = fix.table.grid if fix is not None and fix.table is not None else None
+        held: list[tuple[str, str]] = list(self.stray)  # a caption's notes, and any cell's lost
+        for (row, col), notes in cell_notes.items():
+            target = next((c for c in grid.cells if (c.row, c.col) == (row, col)), None) if grid else None
+            if target is None:
+                held.extend((n.kind, n.text) for n in notes)
+                continue
+            target.notes = notes
+            for note in notes:
+                self._counted(note.kind, "cell")
+        for kind, _ in held:
+            self._counted(kind, "table")
         self.builder.elements[before] = element.model_copy(
-            update={"medium": ctx.medium, "source_hint": hint}
+            update={
+                "medium": ctx.medium,
+                "source_hint": hint,
+                "notes": [Note(at=0, text=t, kind=k) for k, t in held],  # ty: ignore[invalid-argument-type]
+            }
         )
         doubts = self.counts["doubt_pending"] - pending_before
         self.counts["doubts"] += doubts
@@ -948,6 +1076,7 @@ class _Walker:
     def figure(self, node: Node, ctx: _Ctx) -> None:
         box, _, hint = self._place(node)
         pending_before = self.counts["doubt_pending"]
+        self.stray = []
         caption = None
         summary = ""
         long_parts: list[str] = []
@@ -968,13 +1097,15 @@ class _Walker:
                 )
             elif child.tag == "table":
                 rows, _ = self._rows(child)
+                for noted in self.cell_notes.values():
+                    self.stray.extend((n.kind, n.text) for n in noted)
                 if rows:
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
                     data_table = table_step.grid_from_output(output, caption=None)
             elif child.tag == "p":
-                long_parts.append(image_page._clean_literal(self.plain(child)))
+                long_parts.append(image_page._clean_literal(self.plain(child)))  # (a note: "")
         alt = clean_alt(summary)
         illegible = image_page.count_illegible(alt)
         self.builder.illegible += illegible
@@ -992,11 +1123,14 @@ class _Walker:
             bbox=box,
             order=0,
             caption=caption,
+            notes=[Note(at=0, text=t, kind=k) for k, t in self.stray],  # ty: ignore[invalid-argument-type]
             reasons=[image_page.IMAGE_PAGE_REASON],
             image_confidence="high",
             medium=node.attrs.get("data-medium") or ctx.medium,  # ty: ignore[invalid-argument-type]
             source_hint=hint,
         )
+        for kind, _ in self.stray:
+            self._counted(kind, "figure")
         self.builder.add(element)
         checks = check_alt(alt, decorative=False, caption=caption)
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
@@ -1101,6 +1235,7 @@ def build_page(
             units = place(entry.get("where"), piece, box)
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
+    walker.place_leading()
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
     by_kind: Counter[str] = Counter()
     for element in builder.elements:
@@ -1129,7 +1264,6 @@ def build_page(
         reader={k: v for k, v in sorted(counts.items()) if k != "doubt_pending"},
     )
     report = merged_report(pieces)
-    report.notes = walker.notes
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
     return built

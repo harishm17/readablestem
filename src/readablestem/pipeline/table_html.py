@@ -327,21 +327,27 @@ class _Writer:
         return "rowgroup" if self.layout.is_section(placed) else "row"
 
     def content(self, cell: TableCell) -> str:
+        """What a cell holds: its words, formula, or both, then the transcriber's notes the
+        student's page shows (`inline_text.student_notes`), inside the words of a text cell
+        and after a cell of maths."""
+        from readablestem.pipeline import inline_text  # it imports us
+
+        notes = inline_text.student_notes(cell.notes)
         if cell.mathml:
             mixed = self.words_and_maths(cell)
             if mixed is not None:
-                return mixed
+                return mixed + "".join(inline_text.note_block(n) for n in notes)
             mathml = self.math(cell.mathml)
             if mathml is not None:
-                return mathml
-        if cell.runs or cell.links:  # a Word or LaTeX cell's bold, italic, code and links
-            from readablestem.pipeline.inline_text import render_inline_text  # it imports us
-
+                return mathml + "".join(inline_text.note_block(n) for n in notes)
+        if cell.runs or cell.links or notes:  # a cell's bold, italic, code, links and notes
             holder = Element(
                 id="cell", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 0, 0), order=0,
-                text=cell.text, runs=cell.runs, links=cell.links,
+                text=cell.text, runs=cell.runs, links=cell.links, notes=cell.notes,
             )  # fmt: skip
-            return render_inline_text(cell.text, element=holder, equation=lambda _id: None)
+            return inline_text.render_inline_text(
+                cell.text, element=holder, equation=lambda _id: None
+            )
         return escape_text(cell.text)
 
     def words_and_maths(self, cell: TableCell) -> str | None:
