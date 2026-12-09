@@ -1886,30 +1886,49 @@ _PICTURE_ALT = re.compile(r'<img\b[^>]*?\salt="([^"]*)"')
 
 
 def code_steps(body: str) -> list[tuple[int, str]]:
-    """The (level, line) pairs of an algorithm's text, one per line, blank lines left out. A
-    line's level is the rank of its indent among the distinct indents of the block, so the
-    nesting is the page's own and not a count of spaces: layout writes the steps' levels
-    (`_Row.algo_level`) as leading spaces, and the page reader writes the printed indentation.
-    A step number the page printed (rising numbers down the block's first column on at least half of
-    its lines, as layout keeps them: "3: for ...", right-aligned, unnumbered lines standing under a blank
-    gutter) is cut off the indent and put back in front of the words."""
-    lines = [line.rstrip() for line in body.split("\n") if line.strip()]
-    numbers = [m for line in lines if (m := _STEP_NUMBER.match(line)) is not None]
-    gutter = 0
-    values = [int(m.group(1)) for m in numbers]
-    if len(values) >= max(2, len(lines) // 2) and values == sorted(set(values)):
-        gutter = max(m.end() for m in numbers)
-    parts: list[tuple[int, str]] = []  # (indent, words with its number)
-    for line in lines:
-        if gutter:
-            number, rest = line[:gutter].strip(), line[gutter + 1 :]
-            words = rest.lstrip(" ")
-            parts.append((len(rest) - len(words), f"{number} {words}".strip()))
-        else:
+    """The (level, line) pairs of an algorithm's text, one per line, blank lines left out. Each
+    line is read on its own: its indent, an optional step marker (a number, or a letter, then
+    ":" "." or ")") and its words, which are never cut. Three producers write the text: layout
+    (`_Row.algo_level` as spaces after a right-aligned gutter of step numbers), the page reader
+    (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a person editing
+    the block in review (anything). A line's level is the rank of its position among the
+    distinct positions of the block, so the nesting is the page's own and not a count of
+    spaces. When the numbers on the numbered lines (rising down the block, on at least half of
+    its lines) all end in one column they are a gutter, and the position is where the words
+    start; otherwise it is where the line's first token starts, so numbers of different widths
+    do not move their steps. A marker stays in front of its words."""
+    lines = [_expand_indent(line.rstrip()) for line in body.split("\n") if line.strip()]
+    markers = [_STEP_MARKER.match(line) for line in lines]
+    numbered = [m for m in markers if m is not None and m.group("number")]
+    values = [int(m.group("number")) for m in numbered]
+    gutter = (
+        len(values) >= max(2, len(lines) // 2)
+        and values == sorted(set(values))
+        and len({m.end("marker") for m in numbered}) == 1
+    )
+    parts: list[tuple[int, str]] = []  # (position, words with their marker)
+    for line, marker in zip(lines, markers, strict=True):
+        if marker is None:
             words = line.lstrip(" ")
             parts.append((len(line) - len(words), words))
+        else:
+            rest = line[marker.end() :]
+            words = f"{marker.group('marker')} {rest.lstrip(' ')}".rstrip()
+            start = marker.end() + len(rest) - len(rest.lstrip(" ")) if gutter else None
+            parts.append((marker.start("marker") if start is None else start, words))
     ranks = {width: rank for rank, width in enumerate(sorted({w for w, _ in parts}))}
     return [(ranks[width], words) for width, words in parts]
+
+
+def _expand_indent(line: str) -> str:
+    """A line with the tabs of its indent as spaces (four to a tab), the rest as written."""
+    body = line.lstrip(" \t")
+    return line[: len(line) - len(body)].expandtabs(4) + body
+
+
+# The list an algorithm's steps sit in has `list-style: none` (`student_sheet.ALGORITHM`), which
+# takes away its list semantics in Safari with VoiceOver, so its role is written.
+OL_OPEN = '<ol role="list">'
 
 
 def _nested_steps(steps: list[tuple[int, str]]) -> str:
@@ -1920,10 +1939,10 @@ def _nested_steps(steps: list[tuple[int, str]]) -> str:
     for level, html in steps:
         level = min(level, depth)
         if depth == 0:
-            out.append("<ol>")
+            out.append(OL_OPEN)
             depth = 1
         elif level + 1 > depth:
-            out.append("<ol>")  # inside the step before it, which stays open
+            out.append(OL_OPEN)  # inside the step before it, which stays open
             depth += 1
         else:
             out.append("</li>" + "</ol></li>" * (depth - level - 1))
@@ -2189,8 +2208,9 @@ MEDIUM_WORDS: dict[str | None, str] = {
     None: "Printed text follows.",
 }
 MEDIUM_CLASS = "medium-note"
-# The number a step of an algorithm may open with ("3", "3:", "12."), cut off its words.
-_STEP_NUMBER = re.compile(r"^\s*(\d{1,3})[:.)]?(?=\s|$)")
+# What a step of an algorithm may open with, after its indent: a number ("3", "3:", "12.") or a
+# letter with its mark ("a.", "b)"), then a space or the end of the line.
+_STEP_MARKER = re.compile(r"^\s*(?P<marker>(?P<number>\d{1,3})[:.)]?|[A-Za-z][:.)])(?=\s|$)")
 ALGORITHM_CLASS = "algorithm"
 
 

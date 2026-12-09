@@ -509,8 +509,32 @@ def test_code_is_written_in_the_one_form_of_its_kind():
     )  # fmt: skip
     algorithm = html[html.index('class="algorithm"') : html.index("</ol></div>")]
     assert "<pre" not in algorithm
-    assert algorithm.count("<ol>") == 2  # the loop's steps are a list inside the step before
-    assert "<li>1: Input n<ol><li>2: for i in 1..n</li><li>3: add i</li></ol></li>" in algorithm
+    assert algorithm.count("<ol ") == 2  # the loop's steps are a list inside the step before
+    assert algorithm.count('<ol role="list">') == 2  # `list-style: none` must keep the list
+    assert "<li>1: Input n<ol" in algorithm
     # program code, with or without a kind, keeps its lines and spaces in a `pre`
     assert html.count("<pre") == 2
     assert "<code>def f(x):\n    return x</code>" in html
+
+
+def test_an_algorithm_the_reader_wrote_keeps_every_word_and_its_nesting():
+    """Left-aligned numbers of mixed width, an `a.` sub-step, and unnumbered lines, one of them
+    back at column 0 after indented ones: no line loses a character and each keeps its level."""
+    lines = ["1: x := 0", "2: for i in A", "   a. do it", "   3: add i"]
+    lines += [f"{n}: pass {n}" for n in range(4, 11)]
+    lines += ["   skip it", "return x", "end"]
+    element = Element(id="a", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 1, 1), order=0,
+                      text="\n".join(lines), preformatted=True, code_kind="algorithm")  # fmt: skip
+    html = render_html(title="A", lang="en", elements=[element], fixes=[], crops={})
+    depth, levels = 0, {}
+    for tag in re.findall(r"<ol[^>]*>|</ol>|<li>[^<]*", html[html.index('class="algorithm"') :]):
+        if tag.startswith("<ol"):
+            depth += 1
+        elif tag == "</ol>":
+            depth -= 1
+        else:
+            levels[tag[4:]] = depth
+        if depth == 0:
+            break
+    assert list(levels) == [line.strip() for line in lines]  # no word cut, in order
+    assert [levels[line.strip()] for line in lines] == [1, 1, 2, 2, *[1] * 7, 2, 1, 1]
