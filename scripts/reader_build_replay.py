@@ -86,7 +86,7 @@ def write_halves(
     return written, notes
 
 
-def figure_counts(fixes: Any, into: Counter[str]) -> None:
+def figure_counts(fixes: Any, into: Counter[str], costs: list[float] | None = None) -> None:
     """The figure contract's counts over some fixes (numbers only, no text): figures by role,
     those that need something, those whose description is not enough, facts by basis, the
     estimated values still waiting for a reviewer, descriptions with maths and the formulas
@@ -99,6 +99,22 @@ def figure_counts(fixes: Any, into: Counter[str]) -> None:
             continue
         into[f"figures: {fig.role}"] += 1
         into["figures"] += 1
+        if fig.crop is not None:  # the close-up call: what became of it, what it cost
+            into[f"close-up: {fig.crop.outcome}"] += 1
+            into["close-up calls"] += sum(1 for c in fix.calls if not c.shared)
+            spent = sum(c.cost_usd for c in fix.calls)
+            into["close-up cost usd"] += spent
+            if spent and costs is not None:
+                costs.append(spent)
+            into["close-up picture dpi sent, sum"] += fig.crop.dpi
+            into["close-up pictures sent"] += bool(fig.crop.dpi)
+        # the reader's own figure: kept beside the shipped one when the call replaced it
+        before = fig.first_reading or fig
+        into["first readings kept"] += fig.first_reading is not None
+        for f in before.facts:
+            into[f"facts before the close-up: {f.basis or 'no value'}"] += 1
+        into["facts before the close-up"] += len(before.facts)
+        into["facts after the close-up"] += len(fig.facts)
         into["figures that need something"] += fig.needs is not None
         into["descriptions not enough"] += not fig.enough
         into["long descriptions"] += bool(fig.long_description)
@@ -156,6 +172,7 @@ def main() -> int:
     failed: Counter[str] = Counter()
     routes: Counter[str] = Counter()
     figures: Counter[str] = Counter()
+    costs: list[float] = []
     pages_built = 0
     rows = []
     for rec in v7:
@@ -180,7 +197,7 @@ def main() -> int:
         kinds.update(record.by_kind)
         totals.update(record.reader)
         unconverted = record.reader.get("unconverted", 0)
-        figure_counts(built.fixes.values(), figures)
+        figure_counts(built.fixes.values(), figures, costs)
         decisions = sum(1 for f in built.fixes.values() if f.review == "required")
         print(
             f"{label}: route={record.route} halves={out.halves} calls={len(out.calls)} "
@@ -202,6 +219,10 @@ def main() -> int:
     print(f"elements by kind, all pages: {dict(sorted(kinds.items()))}")
     print(f"reader counts, all pages: {dict(sorted(totals.items()))}")
     print(f"figures: {dict(sorted(figures.items()))}")
+    print(
+        f"close-up cost: n={len(costs)} sum=${sum(costs):.4f} "
+        f"per figure={[round(c, 4) for c in costs]}"
+    )
     print(f"replay: hits {client.hits} misses {client.misses}")
     vocab_failed = sum(n for r, n in failed.items() if r.startswith("unparseable"))
     ok = pages_built == len(v7) and totals.get("unconverted", 0) == 0 and vocab_failed == 0

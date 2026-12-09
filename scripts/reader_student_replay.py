@@ -50,7 +50,7 @@ def records_of(folder: Path) -> list[dict[str, Any]]:
     return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("*.json"))]
 
 
-def figure_counts(fixes: Any, into: Counter[str]) -> None:
+def figure_counts(fixes: Any, into: Counter[str], costs: list[float] | None = None) -> None:
     """The figure contract's counts over some fixes (numbers only, no text): figures by role,
     those that need something, those whose description is not enough, facts by basis, the
     estimated values still waiting for a reviewer, descriptions with maths and the formulas
@@ -63,6 +63,22 @@ def figure_counts(fixes: Any, into: Counter[str]) -> None:
             continue
         into[f"figures: {fig.role}"] += 1
         into["figures"] += 1
+        if fig.crop is not None:  # the close-up call: what became of it, what it cost
+            into[f"close-up: {fig.crop.outcome}"] += 1
+            into["close-up calls"] += sum(1 for c in fix.calls if not c.shared)
+            spent = sum(c.cost_usd for c in fix.calls)
+            into["close-up cost usd"] += spent
+            if spent and costs is not None:
+                costs.append(spent)
+            into["close-up picture dpi sent, sum"] += fig.crop.dpi
+            into["close-up pictures sent"] += bool(fig.crop.dpi)
+        # the reader's own figure: kept beside the shipped one when the call replaced it
+        before = fig.first_reading or fig
+        into["first readings kept"] += fig.first_reading is not None
+        for f in before.facts:
+            into[f"facts before the close-up: {f.basis or 'no value'}"] += 1
+        into["facts before the close-up"] += len(before.facts)
+        into["facts after the close-up"] += len(fig.facts)
         into["figures that need something"] += fig.needs is not None
         into["descriptions not enough"] += not fig.enough
         into["long descriptions"] += bool(fig.long_description)
@@ -116,6 +132,8 @@ def main() -> int:
     notices: Counter[str] = Counter()
     reader: Counter[str] = Counter()
     figures: Counter[str] = Counter()
+    costs: list[float] = []
+    reader_misses = 0
     unconverted = 0
     failed = 0
     hits = misses = 0
@@ -124,7 +142,8 @@ def main() -> int:
         index = int(number) - 1
         pdf_bytes = (args.files / f"{fid}.pdf").read_bytes()
         budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=1000)
-        client = CachedClient(FakeVisionClient(budget=budget), answers, settings)
+        fake = FakeVisionClient(budget=budget)
+        client = CachedClient(fake, answers, settings)
         try:
             out = run.convert_pdf(
                 pdf_bytes, settings=settings, client=client, pages=[index], concurrency=1
@@ -135,6 +154,10 @@ def main() -> int:
             continue
         hits += client.hits
         misses += client.misses
+        # a reader or close-up request the answers file lacked would have reached the fake
+        reader_misses += sum(
+            1 for r in fake.requests if r.step in {"page_reader", "page_reader_figure"}
+        )
         result = out.result
         html = result.html
         (args.out / "html" / f"{fid}-p{number}.html").write_text(html, encoding="utf-8")
@@ -159,7 +182,7 @@ def main() -> int:
             if e.code_kind:
                 code[e.code_kind] += 1
         by_id = {f.element_id: f for f in result.fixes}
-        figure_counts(result.fixes, figures)
+        figure_counts(result.fixes, figures, costs)
         for fix in result.fixes:
             if fix.table is not None:
                 for cell in fix.table.grid.cells:
@@ -207,13 +230,17 @@ def main() -> int:
     print(f"where the notes went: {dict(went)}")
     print(f"reader notes: {dict(sorted(reader.items()))}")
     print(f"figures: {dict(sorted(figures.items()))}")
+    print(
+        f"close-up cost: n={len(costs)} sum=${sum(costs):.4f} "
+        f"per figure={[round(c, 4) for c in costs]}"
+    )
     print(f"medium: {dict(media)}")
     print(f"page labels taken: {dict(labels_by)}")
     print(f"code: {dict(code)}")
     print(f"notices: {dict(sorted(notices.items()))}")
-    print(f"replay: hits {hits} misses {misses}")
+    print(f"replay: hits {hits} misses {misses}; reader and close-up misses: {reader_misses}")
     unconverted += figures["unconverted formulas"]
-    return 0 if failed == 0 and unconverted == 0 else 1
+    return 0 if failed == 0 and unconverted == 0 and reader_misses == 0 else 1
 
 
 if __name__ == "__main__":
