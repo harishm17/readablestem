@@ -102,6 +102,41 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 
 
+def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
+    r"""`\tag{n}` / `\tag*{n}` is the number of the display it is in (each display has its own;
+    one that differs from the block's `data-label` is a decision); in words, a cell or a
+    description it stays as plain text; `\checkmark` converts."""
+    answer = parse_answer(
+        "<page_html>"
+        "<p data-label='(7)'>Then \\[a=b \\tag{2.1}\\] and \\[c=d \\tag*{B}\\] hold.</p>"
+        "<p>Done \\(\\checkmark\\) and \\(x=1 \\tag{3}\\) here.</p>"
+        "<figure data-role='diagram'><p class='summary'>A box.</p>"
+        "<div class='long'>It shows \\(y=2 \\tag{4}\\) and \\(\\checkmark\\).</div></figure>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    shown = {
+        e.page_latex: e.equation_label
+        for e in built.elements
+        if e.kind is Kind.EQUATION and e.display == "block"
+    }
+    assert shown == {"a=b": "(7)", "c=d": "B"}  # the page's label stands; \tag* has no brackets
+    reader = built.record.reader
+    assert reader["maths_tags_disagree"] == 1 and reader["maths_tags_labels"] == 2
+    assert reader["maths_tags_kept"] == 2 and reader.get("unconverted", 0) == 0
+    paragraph = next(e for e in built.elements if e.text and e.text.startswith("Done"))
+    assert paragraph.text is not None and "(3)" in paragraph.text
+    assert not any(f.status.value == "failed" for f in built.fixes.values())
+    assert reader["doubts"] == reader["doubts_raised"] == 1  # (7) against (2.1)
+
+
 def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():
     answer = parse_answer(
         "<page_html>"

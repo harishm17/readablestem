@@ -166,7 +166,7 @@ _ARROWS = """
 _SYMBOLS = """
     infty partial nabla hbar ell Re Im aleph emptyset varnothing forall exists nexists
     angle measuredangle triangle square degree prime cdots ldots dots vdots ddots
-    therefore because top bot imath jmath wp surd backslash
+    therefore because top bot imath jmath wp surd backslash checkmark
     langle rangle lvert rvert lVert rVert vert Vert lfloor rfloor lceil rceil
     lbrace rbrace lbrack rbrack
 """

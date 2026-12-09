@@ -251,6 +251,28 @@ class _Doubt:
     start: int  # where `symbol` starts in the clean LaTeX
 
 
+_TAG = re.compile(r"\\tag(\*?)\s*\{([^{}]*)\}")
+
+
+def split_tags(latex: str) -> tuple[str, list[str]]:
+    r"""`latex` without its `\tag{n}` / `\tag*{n}` and the labels they stand for as printed
+    ("(n)" and "n"). The converter does not read `\tag`, and a formula's number is the
+    equation's label (`Element.equation_label`), not part of its maths. Only the reader's build
+    does this: `equation_step.read_latex` also reads layout's equations and recorded LaTeX."""
+    labels = [
+        (found.group(2) if found.group(1) else f"({found.group(2)})").strip()
+        for found in _TAG.finditer(latex)
+    ]
+    if not labels:
+        return latex, []
+    return _TAG.sub("", latex).strip(), [label for label in labels if label.strip("()")]
+
+
+def _same_label(first: str, second: str) -> bool:
+    """Are two printed labels one? ("(2.1)" and "2.1" are, "(2.1)" and "(2.2)" are not.)"""
+    return re.sub(r"[\s()\[\]]", "", first) == re.sub(r"[\s()\[\]]", "", second)
+
+
 def _group(text: str, at: int) -> tuple[str, int] | None:
     """The balanced `{...}` group that opens at `text[at]`: its inside and the index after it."""
     if at >= len(text) or text[at] != "{":
@@ -481,7 +503,19 @@ class _Walker:
             return
         elements[at] = elements[at].model_copy(update={"doubts": [*elements[at].doubts, *doubts]})
 
+    def _tag_words(self, labels: list[str]) -> str:
+        """The words a formula's own `\\tag` stands for where the formula has no equation to
+        label (inline, in a cell or in a description): the number, as plain text, counted."""
+        self.counts["maths_tags_kept"] += len(labels)
+        return f" {' '.join(labels)} " if labels else ""
+
     def _math(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
+        latex, labels = split_tags(latex)
+        if latex.strip() or not labels:  # (`\(\tag{1}\)` has no formula, only its number)
+            self._formula(latex, parent_id, box, out)
+        out.add(self._tag_words(labels))
+
+    def _formula(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
         clean, doubts = strip_unsure(latex)
         if out.maths is not None:  # a table cell: the formula stays LaTeX, its doubts the table's
             out.maths.append((len(out.text), clean))
@@ -658,12 +692,20 @@ class _Walker:
             self._doubt(words, node.attrs.get("data-alt", ""))
         return words
 
+    def _unspoken(self, latex: str) -> None:
+        """A formula of a description that did not convert stays in the words as its LaTeX
+        (the student would hear symbols and braces): a decision for the reviewer, who sees the
+        LaTeX as the reading. Not a decision the model asked for, so no other reading."""
+        self.counts["description_unspoken"] += 1
+        self._doubt(latex, "not converted")
+
     def _spoken(self, text: str) -> str:
         pieces: list[str] = []
         at = 0
         for found in _MATH.finditer(text):
             pieces.append(text[at : found.start()])
             latex = found.group(1) if found.group(1) is not None else found.group(2)
+            latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
             cleaned = equation_step.read_latex(clean)
             mathml, _ = equation_step._convert(cleaned, "inline")
@@ -671,7 +713,11 @@ class _Walker:
             self.counts["description_maths"] += 1
             for doubt in doubts:
                 self._doubt(doubt.symbol, doubt.alt)
-            pieces.append(f" {speech or image_page._clean_literal(clean)} ")
+            if not speech and clean.strip():  # its LaTeX is said as it stands: a person decides
+                self._unspoken(clean)
+            pieces.append(
+                f" {speech or image_page._clean_literal(clean)} {self._tag_words(labels)}"
+            )
             at = found.end()
         pieces.append(text[at:])
         return "".join(pieces)
@@ -685,16 +731,19 @@ class _Walker:
         for found in _MATH.finditer(text):
             pieces.append(text[at : found.start()])
             latex = found.group(1) if found.group(1) is not None else found.group(2)
+            latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
-            reading = equation_step.inline_reading(clean)
+            reading = equation_step.inline_reading(clean) if clean.strip() else None
             self.counts["description_maths"] += 1
             for doubt in doubts:
                 self._doubt(doubt.symbol, doubt.alt)
-            if reading is None:
+            if reading is None and clean.strip():
                 self.counts["unconverted"] += 1
                 self.counts["description_unconverted"] += 1
+                self._unspoken(clean)
             kept = reading[0] if reading is not None else image_page._clean_literal(clean)
             pieces.append(f" \\({kept}\\) " if kept else " ")
+            pieces.append(self._tag_words(labels))
             at = found.end()
         pieces.append(text[at:])
         return "".join(pieces)
@@ -890,15 +939,24 @@ class _Walker:
                 self.text_block(part, Kind.PARAGRAPH, ctx)
 
     def display(self, latex: str, node: Node, ctx: _Ctx, label: str) -> None:
+        """A display formula. Its own `\\tag{n}` is its printed number (`Element.equation_label`),
+        as `data-label` is: when both are there and differ, the page's label stands and the
+        reviewer decides which is right."""
+        latex, tags = split_tags(latex)
         clean, doubts = strip_unsure(latex)
         units = place(node.attrs.get("data-src"), self.piece, self.builder.box)
         src = node.attrs.get("data-src")
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
         before = len(self.builder.elements)
+        tagged = " ".join(tags)
+        self.counts["maths_tags_labels"] += len(tags)
         image_page._add_equation(
-            _carrier(units, kind="equation", latex=clean, label=label), self.builder
+            _carrier(units, kind="equation", latex=clean, label=label or tagged), self.builder
         )
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
+        if label and tagged and not _same_label(label, tagged):
+            self.counts["maths_tags_disagree"] += 1
+            held.append(self._doubt(f"number {tagged}", f"number {label}", []))
         if len(self.builder.elements) == before:  # nothing to write: the block before holds them
             self.counts["display_empty"] += 1
             self._adopt(held)
