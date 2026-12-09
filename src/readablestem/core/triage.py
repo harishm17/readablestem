@@ -354,6 +354,11 @@ REASONS: tuple[Reason, ...] = (
     *_rows(READERS, _P, "second_reading_differs"),
     # an image page the main model could not read: the fallback model's reading stands unread
     *_rows(READERS, _P, "fallback_not_reread"),
+    # the page reader said it was unsure of words or a symbol and the doubt could not be put on
+    # the thing it is about (no place to offer the other reading, or more doubts than a card holds)
+    *_rows(READERS, _P | _E | _T | _F, "reader_doubt"),
+    # the page reader said a figure's description cannot give what the task needs
+    *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels", "text.not_on_page"),
     # --- nothing usable was made, whatever the kind (`Fix.reason` of a failed or abstained fix)
     *_rows(

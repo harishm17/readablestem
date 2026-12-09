@@ -609,8 +609,10 @@ class ScriptRun(_Span):
 # there in `text`, written as `<br>` in its place (`pipeline.inline_text`). It moves with its
 # space when a reviewer edits the words and is dropped when the space goes, like every span.
 # Later kinds are new values here, not new fields.
+# "unsure": words the page reader marked doubtful (`Run.alt` is what else they may be, "" for
+# "unclear on the page"). No writer shows it: the doubt is the reviewer's (`Element.runs`).
 RunKind = Literal[
-    "deleted", "blank", "checkbox", "strong", "emphasis", "code", "highlight", "break"
+    "deleted", "blank", "checkbox", "strong", "emphasis", "code", "highlight", "break", "unsure"
 ]
 
 
@@ -627,6 +629,9 @@ class Run(_Span):
     stay in `text` as they were read: a struck date is kept and marked, never removed."""
 
     kind: RunKind
+    # An "unsure" run: the other reading of these words ("" when the reader says only that they
+    # are unclear on the page). Left out of the JSON for every other run.
+    alt: str = Field(default="", exclude_if=lambda v: not v)
 
 
 class HeadingFix(BaseModel):
@@ -960,6 +965,14 @@ class Element(BaseModel):
     # doubtful, with what else each may be (`ReadingAlternatives`, which says which string its
     # offsets belong to). None when the reader listed none, and for everything else.
     alternatives: ReadingAlternatives | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Elements read by the page reader (`pipeline.page_reader_build`): how the content was made
+    # ("handwritten" or "image"; None is typeset), pushed down from the block that said it, and
+    # the model's own account of where it came from (`data-src`: "L3-L7" or "box:x0,y0,x1,y1"),
+    # kept as a hint and never trusted for placement beyond the box it names.
+    medium: Literal["handwritten", "image"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    source_hint: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Tables: the grid layout built from the PDF's own words and lines (source "local").
     table: TableGrid | None = None
     # Paragraphs: program code. `text` keeps its line breaks and the indentation it was
@@ -1481,6 +1494,13 @@ class ImagePageRecord(BaseModel):
     recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
+    # The page reader's pass over this page (`pipeline.page_reader_pass`): which way the page
+    # went ("page_reader", "page_reader_halves", or "page_reader_fallback" when the reader's
+    # answer was not used and the page went down the image-page path), and counts of what it
+    # said: doubts landed and turned into decisions, transcriber's notes kept, figures,
+    # `left_out` and `unreadable` entries, attributes dropped by the parser. Content-free.
+    route: str = Field(default="", exclude_if=lambda v: not v)
+    reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class SecondReaderSummary(BaseModel):

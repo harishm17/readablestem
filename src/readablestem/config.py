@@ -602,6 +602,13 @@ class Settings(BaseSettings):
     # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
     # `image_pages_model` None: the main model.
     feature_image_pages: bool = False
+    # The page reader (wave 16, `pipeline/page_reader*`): with it on, the pages the image-page
+    # pass would read (a scan, handwriting, a picture page) are read by one free-text call each
+    # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
+    # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
+    # Off: nothing changes. It only matters where the image-pages pass runs
+    # (`feature_image_pages` and the job's own choice); the model is `image_pages_model`.
+    feature_page_reader: bool = False
     # LaTeX and Beamer source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,

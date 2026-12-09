@@ -228,6 +228,12 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("image_page.omitted_region", "omitted_region"): "There is writing here that nothing in "
     "the converted page accounts for, so the reading probably left it out: look at the picture "
     "of this part of the page, then write what it says or keep it as an image.",
+    ("page_reader.doubt", "reader_doubt"): "The reader was not sure of something here and could "
+    "not offer the other reading as a choice: look at the original page and correct the words "
+    "or the formula if it is wrong.",
+    ("page_reader.not_enough", "description_not_enough"): "The reader says a description cannot "
+    "give a student what this picture is for. Look at the original page: add what is missing, "
+    "or ask for a tactile or data version.",
     ("image_page.case_check", "case_mismatch"): "A letter here is written taller or shorter than "
     "the capital or small letter it was read as, so compare the case of each letter with the "
     "picture.",
