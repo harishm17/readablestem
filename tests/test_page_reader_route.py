@@ -214,3 +214,100 @@ def test_an_answer_that_ran_out_of_room_is_read_again_as_two_halves_and_joined()
     assert out.built.record.route == "page_reader_halves"
     kinds = [e.kind for e in out.built.elements if e.kind is not Kind.FIGURE]
     assert kinds == [Kind.HEADING, Kind.PARAGRAPH]  # the top half's block first
+
+
+def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
+    return (
+        f'<figure data-role="{role}" data-src="{box}" data-needs="find the angle">'
+        f'<p class="summary">{name} as first read.</p>'
+        f'<div class="long">The reader saw {name}.</div></figure>'
+    )
+
+
+FIGURES_ANSWER = (
+    "<page_html><p>Look at the figures.</p>"
+    + figure_html("alpha")
+    + figure_html("beta", "box:40,300,300,500")
+    + figure_html("gamma", "box:40,520,300,700", role="decoration")
+    + "</page_html><page_report>{}</page_report>"
+)
+CLOSE_UP = (
+    '<figure data-role="diagram" data-src="box:1,1,2,2" data-enough="yes">'
+    '<p class="summary">alpha after the close-up.</p>'
+    '<div class="long">The close-up saw alpha.</div>'
+    '<ul class="facts"><li data-kind="relation" data-basis="printed">B is above A</li></ul>'
+    "</figure>"
+)
+
+
+def convert_figures(responder: Any, **fake: Any) -> tuple[Any, FakeVisionClient]:
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    client = FakeVisionClient(
+        budget=budget,
+        text_responders={
+            "page_reader": lambda request: FIGURES_ANSWER,
+            "page_reader_figure": responder,
+        },
+        responders={
+            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]}
+        },
+        **fake,
+    )
+    out = run.convert_pdf(scan_pdf(), settings=settings(feature_page_reader=True), client=client)
+    return out.result, client
+
+
+def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answer_that_parses():
+    def answer(request: VisionRequest) -> str:
+        # alpha gets a finished figure; beta's answer is not a figure the page can use
+        return CLOSE_UP if "alpha" in (request.context_text or "") else "I cannot say."
+
+    result, client = convert_figures(answer)
+    sent = [r for r in client.requests if r.step == "page_reader_figure"]
+    assert len(sent) == 2  # the decoration figure has no call
+    assert all(r.free_text and len(r.images) == 1 for r in sent)
+    assert "alpha as first read" in (sent[0].context_text or "")  # the reader's figure is the draft
+    figures = {f.figure.alt: f for f in result.fixes if f.figure is not None and f.figure.crop}
+    shipped = figures["alpha after the close-up."]
+    assert shipped.figure is not None and shipped.figure.crop is not None
+    assert shipped.figure.crop.outcome == "replaced" and shipped.figure.crop.dpi > 0
+    assert [c.step for c in shipped.calls] == [
+        "page_reader_figure"
+    ]  # on the fix, so it is paid for
+    assert shipped.figure.first_reading is not None  # kept beside it, for whoever compares them
+    assert shipped.figure.first_reading.alt == "alpha as first read."
+    assert [f.kind for f in shipped.figure.facts] == ["relation"]
+    stands = figures["beta as first read."]
+    assert stands.figure is not None and stands.figure.crop is not None
+    assert stands.figure.crop.outcome == "unparsed" and stands.figure.first_reading is None
+    decoration = figures["gamma as first read."]
+    assert decoration.figure is not None and decoration.figure.crop is not None
+    assert decoration.figure.crop.outcome == "decoration" and not decoration.calls
+    # The student reads the figure once, as the close-up described it; the first reading is not
+    # on the page.
+    assert "The close-up saw alpha" in result.html and "The reader saw alpha" not in result.html
+    assert result.image_pages is not None
+    reader = result.image_pages.per_page[0].reader
+    assert (reader["figure_close_up_replaced"], reader["figure_close_up_unparsed"]) == (1, 1)
+    again = DocumentResult.model_validate_json(result.model_dump_json())
+    assert sum(1 for f in again.fixes if f.figure and f.figure.first_reading is not None) == 1
+
+
+@pytest.mark.parametrize(
+    ("fake", "outcome"),
+    [({"text_outcomes": {"page_reader_figure": "cut_off"}}, "cut_off"), ({}, "refused")],
+)
+def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_counted(
+    fake: dict[str, Any], outcome: str
+):
+    result, _ = convert_figures(lambda request: CLOSE_UP if fake else None, **fake)
+    mine = [f for f in result.fixes if f.figure is not None and f.figure.crop is not None]
+    assert {f.figure.alt for f in mine if f.figure} == {  # type: ignore[union-attr]
+        "alpha as first read.",
+        "beta as first read.",
+        "gamma as first read.",
+    }
+    outcomes = sorted(f.figure.crop.outcome for f in mine if f.figure and f.figure.crop)
+    assert outcomes == sorted([outcome, outcome, "decoration"])
+    assert all(f.figure.first_reading is None for f in mine if f.figure)
+    assert "The reader saw alpha" in result.html
