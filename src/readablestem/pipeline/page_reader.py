@@ -455,8 +455,9 @@ def read_page(
 
 @dataclass(frozen=True)
 class Vocabulary:
-    """What the reader's answer may contain, as `PROMPT` tells it to write: S1's parser
-    accepts exactly this and fails a page on anything else."""
+    """What the reader's answer may contain, as `PROMPT` tells it to write: S1's parser builds
+    nodes of exactly this. An element outside it is read, dropped or unwrapped by the rules of
+    `page_reader_answer` (it never fails the page)."""
 
     wrappers: tuple[str, ...]  # the two parts of the answer, in order
     elements: frozenset[str]

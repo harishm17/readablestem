@@ -1446,8 +1446,20 @@ def build_page(
     for piece in pieces:
         walker.piece = piece
         walker.blocks(piece.answer.nodes, _Ctx())
-        counts["attrs_dropped"] += sum(piece.answer.dropped.values())
-        counts["tags_unwrapped"] += sum(piece.answer.unwrapped.values())
+        dropped = piece.answer.dropped
+        counts["attrs_dropped"] += sum(
+            n for name, n in dropped.items() if not name.startswith("tag:")
+        )
+        if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
+            counts["tags_dropped"] += tags
+        # (the tags of a figure the close-up replaced count as the tags of the page's)
+        unwrapped = piece.answer.unwrapped + sum(
+            (look.unwrapped for look in piece.looks.values() if look.fresh is not None),
+            Counter[str](),
+        )
+        counts["tags_unwrapped"] += sum(unwrapped.values())
+        for tag, number in unwrapped.items():
+            counts[f"unwrapped_{tag}"] += number
         counts["left_out"] += len(piece.answer.report.left_out)
         counts["page_label"] += bool(piece.answer.report.page_label)
         counts["too_dense"] += len(piece.answer.report.too_dense)

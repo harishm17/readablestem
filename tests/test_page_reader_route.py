@@ -62,8 +62,44 @@ def test_an_answer_becomes_one_page_of_elements_and_decisions_with_the_vocabular
     assert built.record.reader["attrs_dropped"] >= 1  # colspan is not in the vocabulary
     assert built.record.reader["tags_unwrapped"] == 1  # <u>: the words stay
 
-    with pytest.raises(AnswerRefused):  # an element outside the vocabulary fails the page
-        parse_answer(PAGE_HTML.replace("<h1>Motion</h1>", "<script>x</script>"))
+    with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
+        parse_answer(PAGE_HTML.replace("</page_html>", ""))
+
+
+def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_losing_it_costs():
+    """Raised text is rewritten into maths when its base is unambiguous and otherwise kept under
+    a decision (unwrapped, 10<sup>5</sup> would read "105"); scripts go with their bodies, a
+    `math` or `img` leaves a decision; any other tag keeps its words, apart from the paragraph
+    before it."""
+    answer = parse_answer(
+        "<page_html>"
+        "<p>Power 10<sup>5</sup> and <i>slanted</i> and <s>struck</s>.</p>"
+        "<p>A note<sup>1</sup> in prose.</p>"
+        "<p>Gone<script>var a = 1 < 2;</script> and<math><mi>q</mi></math> more.</p>"
+        "<p>Before<blockquote>quoted words</blockquote>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    text = [n.text() for n in answer.nodes]
+    assert text[0] == "Power \\(10^{5}\\) and slanted and struck."  # the base was a number
+    assert text[1] == "A note1 in prose."  # a word is no base: kept, with a decision
+    assert "var" not in text[2] and "q" not in text[2]  # the script's body and the math's go
+    assert text[3:5] == ["Before", "quoted words"]  # the quote does not merge into the paragraph
+    assert answer.marked == 2
+    assert answer.unwrapped["sup"] == 2 and answer.unwrapped["blockquote"] == 1
+    assert answer.dropped["tag:script"] == 1 and answer.dropped["tag:math"] == 1
+
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    reader = built.record.reader
+    assert (reader["unwrapped_sup"], reader["unwrapped_i"], reader["tags_dropped"]) == (2, 1, 2)
+    asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
+    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 
 
 def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():

@@ -29,6 +29,7 @@ import io
 import logging
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, get_args
 
@@ -92,6 +93,8 @@ class Look:
     dpi: int = 0
     width: int = 0
     height: int = 0
+    # The tags of the replacing figure the parser did not take as they were (`Answer.unwrapped`).
+    unwrapped: Counter[str] = field(default_factory=Counter)
 
 
 @dataclass(frozen=True)
@@ -208,10 +211,14 @@ def _box_of(node: Node, offset_y: int) -> tuple[float, float, float, float] | No
     return x0, y0 + offset_y, x1, y1 + offset_y
 
 
-def replacement(text: str | None, original: Node) -> Node | None:
+def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] | None:
     """The figure a call's answer is, when it is one the page may use: the answer's first
     `<figure>` read through the closed vocabulary as the only block, with a summary, and not
-    decoration; it takes the reader's `data-src`. None otherwise."""
+    decoration; it takes the reader's `data-src`. With the tags of it the parser did not take
+    as they were (aliased, rewritten, unwrapped: `Answer.unwrapped`), which the page counts when
+    the figure replaces the reader's. None otherwise, and also when the answer needed an element
+    dropped or a doubt mark of the parser's (`Answer.dropped` by tag, `Answer.marked`): a
+    close-up that is not clean does not take the place of the reader's figure."""
     if not text:
         return None
     found = _FIGURE.search(text)
@@ -220,6 +227,8 @@ def replacement(text: str | None, original: Node) -> Node | None:
     try:
         answer = parse_answer(f"<page_html>{found.group(0)}</page_html>")
     except AnswerRefused:
+        return None
+    if answer.marked or any(name.startswith("tag:") for name in answer.dropped):
         return None
     if len(answer.nodes) != 1 or answer.nodes[0].tag != "figure":
         return None
@@ -234,7 +243,7 @@ def replacement(text: str | None, original: Node) -> Node | None:
         for c in node.children
     ):
         return None
-    return _with_status(node, original)
+    return _with_status(node, original), answer.unwrapped
 
 
 def _with_status(node: Node, original: Node) -> Node:
@@ -290,15 +299,17 @@ def _send(
     return text, close
 
 
-def _outcome(text: str | None, call: ModelCall, original: Node) -> tuple[CropOutcome, Node | None]:
+def _outcome(
+    text: str | None, call: ModelCall, original: Node
+) -> tuple[CropOutcome, tuple[Node, Counter[str]] | None]:
     if call.outcome == "cut_off":
         return "cut_off", None
     if call.outcome == "refused" or (call.outcome == "ok" and text is None):
         return "refused", None
     if call.outcome != "ok":
         return "failed", None
-    node = replacement(text, original)
-    return ("replaced", node) if node is not None else ("unparsed", None)
+    found = replacement(text, original)
+    return ("replaced", found) if found is not None else ("unparsed", None)
 
 
 def refine(
@@ -374,5 +385,6 @@ def _read_one(
     except Exception as exc:  # the reader's figure stands, and what was paid for is kept
         log.warning("figure close-up failed: %s", type(exc).__name__)
         return Look("failed", calls)
-    outcome, fresh = _outcome(text, calls[-1], node)
-    return Look(outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1])
+    outcome, found = _outcome(text, calls[-1], node)
+    fresh, counts = found if found is not None else (None, Counter())
+    return Look(outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1], counts)
