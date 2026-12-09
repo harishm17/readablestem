@@ -37,10 +37,12 @@ from typing import TYPE_CHECKING, Final
 
 from PIL import Image
 
+from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
 from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP
 from readablestem.models.prompts import load_prompt
+from readablestem.models.router import FallbackBudgetExceeded
 from readablestem.pipeline.layout import access
 
 if TYPE_CHECKING:
@@ -111,10 +113,25 @@ def picture_of(pdf_bytes: bytes, page: int, *, dpi: int = DPI) -> Image.Image:
     return image if size == image.size else image.resize(size, Image.Resampling.LANCZOS)
 
 
-def png_of(image: Image.Image) -> bytes:
-    buffer = io.BytesIO()
-    image.save(buffer, "PNG", optimize=True)
-    return buffer.getvalue()
+# The API refuses a picture of more than 5 MB; the check is made before the first send, because
+# a refusal for size names no smaller size to try (`models.anthropic_client._oversized_reply`).
+MAX_PICTURE_BYTES = 5 * 1024 * 1024
+
+
+def encode_picture(image: Image.Image) -> tuple[Image.Image, bytes]:
+    """The picture and its PNG; a picture whose PNG is over `MAX_PICTURE_BYTES` is shrunk by
+    a tenth at a time until it is not (the returned picture is the one that was encoded, so
+    the size the user text states is the size sent)."""
+    while True:
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG", optimize=True)
+        data = buffer.getvalue()
+        if len(data) <= MAX_PICTURE_BYTES or min(image.size) < 64:
+            return image, data
+        image = image.resize(
+            (max(1, image.size[0] * 9 // 10), max(1, image.size[1] * 9 // 10)),
+            Image.Resampling.LANCZOS,
+        )
 
 
 # ------------------------------------------------------------------------ the text layer
@@ -128,12 +145,25 @@ _MATH_FONT: Final = re.compile(
 )
 
 
-def text_layer(blocks: Sequence[dict]) -> str:
-    """The page's text as the prompt describes it: one line "L<n> <text>" per printed line;
-    a run in a maths font is wrapped ⟨ ⟩, a small run raised above the line's baseline is
-    ^{ }, a small run lowered is _{ }. Empty when the page has no visible text.
-    `blocks`: `layout.access.page_blocks`."""
-    lines: list[str] = []
+@dataclass(frozen=True)
+class LayerLine:
+    """One numbered line of the text layer as the prompt shows it: `number` (1-based, the
+    "L<number>" the answer cites), the line's `text` as sent, and its box in the page frame
+    (`x0, y0, x1, y1`, points, PyMuPDF's own line box)."""
+
+    number: int
+    text: str
+    bbox: tuple[float, float, float, float]
+
+
+def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
+    """The page's text layer as numbered lines: one per printed line; a run in a maths font
+    is wrapped ⟨ ⟩, a small run raised above the line's baseline is ^{ }, a small run lowered
+    is _{ }. Empty when the page has no visible text. A line with no visible span is skipped
+    and takes no number, so the numbers are the ones the prompt shows (`text_layer`) and each
+    keeps its box, for the parser to place what the answer cites. `blocks`:
+    `layout.access.page_blocks`."""
+    lines: list[LayerLine] = []
     for block in blocks:
         for line in block.get("lines", []):
             spans = [
@@ -163,8 +193,18 @@ def text_layer(blocks: Sequence[dict]) -> str:
                 elif s["size"] < body_size * 0.85 and rise > 0.1 * body_size:
                     text = "_{" + text.strip() + "}"
                 parts.append(text)
-            lines.append(re.sub(r"\s+", " ", "".join(parts)).strip())
-    return "\n".join(f"L{i + 1} {t}" for i, t in enumerate(lines))
+            x0, y0, x1, y1 = (float(v) for v in line["bbox"])
+            lines.append(
+                LayerLine(
+                    len(lines) + 1, re.sub(r"\s+", " ", "".join(parts)).strip(), (x0, y0, x1, y1)
+                )
+            )
+    return lines
+
+
+def text_layer(blocks: Sequence[dict]) -> str:
+    """The text layer as the prompt shows it: one line "L<n> <text>" per `layer_lines` entry."""
+    return "\n".join(f"L{line.number} {line.text}" for line in layer_lines(blocks))
 
 
 def _defanged(text: str, tag: str) -> str:
@@ -187,20 +227,37 @@ def user_text(
     picture_size: tuple[int, int],
     exam: bool = False,
     notation: str | None = None,
+    half: tuple[str, int, tuple[int, int]] | None = None,
 ) -> str:
     """The text that follows the picture. `notation`: the course's notation block
     (`notation_memory.notation_context`), added after the picture's size and before the text
     layer inside `<course_notation>`; None leaves the message exactly as the recorded
-    requests had it."""
+    requests had it. `half`: ("top" or "bottom", the row of the whole page where this
+    picture starts, the whole page's size): the picture is one half of an overrun page
+    (`half_picture`); the text says so, and that the other half is read separately."""
     exam_line = "on (the student will sit this assessment)" if exam else "off"
     block = ""
     if notation:
         block = f"<course_notation>\n{_defanged(notation, 'course_notation')}\n</course_notation>\n"
     layer = _defanged(layer, "text_layer") if layer else ""
+    if half is not None:
+        name, row, whole = half
+        other = "bottom" if name == "top" else "top"
+        size_lines = (
+            f"Page part: this picture is the {name} half of the page (whole page "
+            f"{whole[0]}x{whole[1]} px; this half starts at row {row}). The {other} half is "
+            "converted separately and joined to this one, so convert only what this picture "
+            "shows.\n"
+            f"Picture size: {picture_size[0]}x{picture_size[1]} px (boxes are in these pixels).\n"
+        )
+    else:
+        size_lines = (
+            f"Whole-page picture size: {picture_size[0]}x{picture_size[1]} px "
+            "(boxes are in these pixels).\n"
+        )
     return (
         f"Exam option: {exam_line}.\n"
-        f"Whole-page picture size: {picture_size[0]}x{picture_size[1]} px "
-        "(boxes are in these pixels).\n"
+        f"{size_lines}"
         f"{block}"
         f"<text_layer>\n{layer or NO_TEXT_LAYER}\n</text_layer>\n"
         "Convert this page."
@@ -215,6 +272,48 @@ class ReaderPage:
     request: VisionRequest
     picture_size: tuple[int, int]
     text_layer_lines: int
+    # The numbered lines of the text layer with their boxes (the parser places `data-src="L3"`
+    # through them).
+    layer: tuple[LayerLine, ...] = ()
+    # The row of the whole page's picture this picture starts at (0 unless it is a half): the
+    # parser adds it to the rows of the boxes the model wrote.
+    offset_y: int = 0
+
+
+# A half is cut at the emptiest band within this share of the page's height around its middle
+# (the method P6 measured on the page that overran).
+HALF_WINDOW: Final = 0.15
+_CUT_SCALE: Final = 4  # the cut is looked for on a picture this many times smaller
+
+
+def cut_row(picture: Image.Image) -> int:
+    """The row at which a page picture is cut into two halves: the emptiest row (fewest dark
+    pixels, on a picture a quarter the size) within `HALF_WINDOW` of the page's height around
+    the middle, the one nearest the middle when several are equally empty."""
+    small = picture.convert("L").resize(
+        (max(1, picture.size[0] // _CUT_SCALE), max(1, picture.size[1] // _CUT_SCALE)),
+        Image.Resampling.BOX,
+    )
+    width, height = small.size
+    pixels = small.load()
+    assert pixels is not None
+    middle = height // 2
+    window = max(1, int(height * HALF_WINDOW))
+    best_row, best = middle, None
+    for row in range(max(1, middle - window), min(height - 1, middle + window) + 1):
+        dark = sum(1 for x in range(width) if pixels[x, row] < 160)
+        key = (dark, abs(row - middle))
+        if best is None or key < best:
+            best, best_row = key, row
+    return best_row * _CUT_SCALE
+
+
+def half_picture(picture: Image.Image, name: str) -> tuple[Image.Image, int]:
+    """The top or bottom half of a page picture, and the row it starts at."""
+    cut = cut_row(picture)
+    if name == "top":
+        return picture.crop((0, 0, picture.size[0], cut)), 0
+    return picture.crop((0, cut, picture.size[0], picture.size[1])), cut
 
 
 def build_request(
@@ -225,11 +324,15 @@ def build_request(
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
     fit: tuple[int, int] | None = None,
+    half: str | None = None,
 ) -> ReaderPage:
     """The reader's request for page `page` (0-based) of `pdf_bytes`. `exam`: the job's exam
     option. `notation`: the course's notation entries, sent as their own block only when
     there are some. `fit`: re-render the picture to fit inside this size instead (the size
-    the provider named when it refused the first one)."""
+    the provider named when it refused the first one). `half`: "top" or "bottom": the request
+    for that half of the page (the text layer stays the whole page's, as P6 sent it; the
+    lead-in says which half; the answer's boxes are in the half's pixels, `offset_y` is the
+    row to add)."""
     from readablestem.pipeline import notation_memory
 
     picture = picture_of(pdf_bytes, page)
@@ -242,23 +345,35 @@ def build_request(
             ),
             Image.Resampling.LANCZOS,
         )
-    layer = text_layer(access.page_blocks(pdf_bytes, page))
+    whole = picture.size
+    offset = 0
+    if half is not None:
+        picture, offset = half_picture(picture, half)
+    picture, png = encode_picture(picture)
+    lines = layer_lines(access.page_blocks(pdf_bytes, page))
+    layer = "\n".join(f"L{line.number} {line.text}" for line in lines)
     block = notation_memory.notation_context(notation, None) if notation else None
     request = VisionRequest(
         step=STEP,
         model=model,
         prompt_version=PROMPT_VERSION,
         instructions=PROMPT.text,
-        images=[png_of(picture)],
-        context_text=user_text(layer=layer, picture_size=picture.size, exam=exam, notation=block),
+        images=[png],
+        context_text=user_text(
+            layer=layer,
+            picture_size=picture.size,
+            exam=exam,
+            notation=block,
+            half=None if half is None else (half, offset, whole),
+        ),
         max_output_tokens=MAX_OUTPUT_TOKENS,
         effort=EFFORT,
         timeout_s=TIMEOUT_S,
         free_text=True,
-        lead_in=LEAD_IN,
+        lead_in=LEAD_IN if half is None else f"The {half} half of the page:",
         strict_picture_size=True,
     )
-    return ReaderPage(request, picture.size, layer.count("\n") + 1 if layer else 0)
+    return ReaderPage(request, picture.size, len(lines), tuple(lines), offset)
 
 
 # ------------------------------------------------------------------------------ one read
@@ -271,6 +386,8 @@ class PageRead:
 
     text: str | None
     calls: list[ModelCall] = field(default_factory=list)
+    # The request that got the answer (its layer lines, the picture's size, the half's offset)
+    request: ReaderPage | None = None
 
     @property
     def cut_off(self) -> bool:
@@ -289,6 +406,7 @@ def read_page(
     model: str,
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
+    half: str | None = None,
 ) -> PageRead:
     """Send the reader's request for one page. If the provider refuses the picture as larger
     than it keeps (outcome "oversized_image"; it bills nothing), the page is rendered again
@@ -296,8 +414,10 @@ def read_page(
     The size sent already meets the documented limit (`fit_picture`), so when the refusal
     names none, the page goes again at nine tenths of the size sent. A second refusal is
     returned as it is.
-    `BudgetExceeded` propagates (nothing was sent)."""
-    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation)
+    `BudgetExceeded` from the first reservation propagates (nothing was sent); one from the
+    resend's is raised as a `FallbackBudgetExceeded` carrying the first call (`calls_made`).
+    `half`: read only that half of the page (`build_request`)."""
+    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation, half=half)
     text, call = client.run_text(built.request)
     calls = [call]
     if call.outcome == "oversized_image":
@@ -305,10 +425,18 @@ def read_page(
         fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
         if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
             fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
-        smaller = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit)
-        text, again = client.run_text(smaller.request)
+        smaller = build_request(
+            pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit, half=half
+        )
+        try:
+            text, again = client.run_text(smaller.request)
+        except BudgetExceeded as exc:
+            # the refused first call was made and counted: it goes with the refusal, as
+            # `router.FallbackBudgetExceeded` carries it
+            raise FallbackBudgetExceeded(exc, calls) from exc
         calls.append(again.model_copy(update={"picture_retries": 1}))
-    return PageRead(text, calls)
+        built = smaller
+    return PageRead(text, calls, built)
 
 
 # ------------------------------------------------------------------ the closed vocabulary
@@ -326,6 +454,10 @@ class Vocabulary:
     # class -> the elements it may sit on (None: any)
     classes: dict[str, frozenset[str] | None]
     report_keys: frozenset[str]
+    # Tags that are no part of the closed vocabulary but harmless: the parser keeps their text
+    # and counts them (it does not fail the page). `u`: the recorded answers underline a
+    # handwritten word with it; the prompt does not ask for it and the page has no form for it.
+    unwrapped: frozenset[str] = frozenset()
 
 
 _BLOCKS: Final = frozenset(
@@ -343,15 +475,19 @@ VOCABULARY: Final = Vocabulary(
     ),
     attributes={
         # where the content came from: "L3-L7", "L12,L14" or "box:x0,y0,x1,y1" (page picture px)
-        "data-src": (None, _BLOCKS | {"td", "th", "tr"}),
+        # (the recorded answers also put it on figcaption, caption, span and summary lines)
+        "data-src": (None, None),
         # the printed number or letter of a list item, answer option or equation
-        "data-label": (None, frozenset({"li", "p", "div"})),
+        "data-label": (None, _BLOCKS | {"caption", "figcaption"}),
         "data-medium": (frozenset({"handwritten", "image"}), None),
         "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
         "data-kind": (
-            # on pre: program | algorithm; on a facts li: label | entity | relation | value
-            frozenset({"program", "algorithm", "label", "entity", "relation", "value"}),
-            frozenset({"pre", "li"}),
+            # on pre: program | algorithm; on a facts li: label | entity | relation | value;
+            # on span.tn: slip | look (no kind: slip, `page_reader_answer.NOTE_KIND_DEFAULT`)
+            frozenset(
+                {"program", "algorithm", "label", "entity", "relation", "value", "slip", "look"}
+            ),
+            frozenset({"pre", "li", "span"}),
         ),
         "data-role": (
             frozenset(
@@ -377,11 +513,22 @@ VOCABULARY: Final = Vocabulary(
         "blank": frozenset({"span"}),
         "checkbox": frozenset({"span"}),
         "options": frozenset({"ol"}),
+        # list containers the recorded answers use as a class (an option list, a list of parts)
+        "items": frozenset({"ol", "ul", "div"}),
+        "parts": frozenset({"ol", "ul", "div"}),
         "summary": frozenset({"p"}),  # a figure's gist (its alt text)
         "long": frozenset({"div"}),
         "facts": frozenset({"ul"}),
         "data": frozenset({"table"}),  # a figure's values as a table
-        "theorem": frozenset({"div"}),  # "<div class="theorem"> etc.": definition, proof, ...
+        # "<div class="theorem"> etc.": the prompt's "etc." is what the answers use
+        "theorem": frozenset({"div"}),
+        "definition": frozenset({"div"}),
+        "proof": frozenset({"div"}),
+        "lemma": frozenset({"div"}),
+        "corollary": frozenset({"div"}),
+        "proposition": frozenset({"div"}),
+        "example": frozenset({"div"}),
+        "remark": frozenset({"div"}),
     },
     report_keys=frozenset(
         {
@@ -395,4 +542,5 @@ VOCABULARY: Final = Vocabulary(
             "reviewer_notes",
         }
     ),
+    unwrapped=frozenset({"u"}),
 )
