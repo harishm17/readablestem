@@ -28,6 +28,8 @@ output like every other text. Markup the vocabulary has no place for cannot reac
 - an attribute or class the vocabulary does not allow on that element, or with a value it
   does not allow, is dropped and counted by name (`Answer.dropped`). `href`, `src` and
   `on*` are no part of the vocabulary, so they are always dropped;
+- a raw `<` inside a formula (`\\(a<b\\)`) is less-than, not markup: it is written `&lt;` before
+  the parser reads the answer (`escape_lt_in_maths`), so the formula is one piece of text;
 - the wrappers must be there and closed: no `<page_html>` or one never closed is
   "no_page_html" / "unclosed"; text outside the two wrappers is dropped and counted;
 - `<page_report>` is JSON; a report that is not a JSON object is empty and counted
@@ -177,12 +179,37 @@ def parse_answer(text: str, vocabulary: Vocabulary = VOCABULARY) -> Answer:
         opened = re.search(r"<page_html\s*>", text, re.IGNORECASE)
         raise AnswerRefused("unclosed" if opened else "no_page_html")
     answer = Answer(nodes=[], report=Report(), outside_chars=outside)
-    answer.nodes = _Tree(vocabulary, answer).read(parts["page_html"])
+    answer.nodes = _Tree(vocabulary, answer).read(escape_lt_in_maths(parts["page_html"]))
     if "page_report" in parts:
         answer.report = _report(parts["page_report"], answer, vocabulary)
     else:
         answer.report_unreadable = True
     return answer
+
+
+# A formula's span, `\( .. \)` or `\[ .. \]`; a span that holds the end of a block is two
+# unpaired delimiters with markup between them, not one formula.
+_MATHS_SPAN: Final = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
+_BLOCK_END: Final = re.compile(
+    r"</(?:p|li|ul|ol|td|th|tr|table|figure|figcaption|caption|div|pre|aside|dl|dd|dt"
+    r"|h[1-6])\s*>",
+    re.IGNORECASE,
+)
+
+
+def escape_lt_in_maths(html: str) -> str:
+    r"""`html` with each raw `<` inside a formula written as `&lt;`. `HTMLParser` reads a `<`
+    in text as markup: `\(a<b\)` opens a tag `b\)` and swallows the words up to the next `>`,
+    and `\(x<y_1\) z</p>` swallows the closing `</p>` as well. A `<` in maths is less-than, and
+    `&lt;` reads back as `<` (the parser converts character references)."""
+
+    def escaped(found: re.Match[str]) -> str:
+        whole = found.group(0)
+        if "<" not in whole or _BLOCK_END.search(whole):
+            return whole
+        return whole.replace("<", "&lt;")
+
+    return _MATHS_SPAN.sub(escaped, html) if "<" in html else html
 
 
 def _safe(tag: str) -> str:

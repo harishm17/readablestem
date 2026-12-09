@@ -102,6 +102,19 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 
 
+def test_a_less_than_sign_inside_maths_does_not_open_a_tag():
+    """`HTMLParser` reads `<b\\)` as a tag and `<y_1\\) z</p>` swallows the closing `</p>`; a `<`
+    inside a formula is less-than, whether or not a letter follows it."""
+    answer = parse_answer(
+        "<page_html><p>If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds.</p>"
+        "<p>Next \\[u < v\\] and <em>kept</em> markup.</p></page_html><page_report>{}</page_report>"
+    )
+    assert [n.tag for n in answer.nodes] == ["p", "p"]
+    assert answer.nodes[0].text() == "If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds."
+    assert answer.nodes[1].text() == "Next \\[u < v\\] and kept markup."
+    assert not answer.unwrapped and not answer.dropped
+
+
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
     r"""`\tag{n}` / `\tag*{n}` is the number of the display it is in (each display has its own;
     one that differs from the block's `data-label` is a decision); in words, a cell or a
