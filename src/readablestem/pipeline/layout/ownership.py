@@ -10,6 +10,7 @@ small things the steps share: the ledger a page's drops are written in, and the 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Protocol
 
 from readablestem.core.types import GLYPH_REASONS, Element, GlyphRange, PageGlyphs
 
@@ -116,16 +117,24 @@ def close(
         ledger.drop(reason, (g for g in range(ledger.total) if g not in done))
 
 
-def hold(by_page: dict[int, set[int]], page: int, chars: Iterable[object]) -> None:
+class Glyphed(Protocol):
+    """A character that may carry the number of the glyph it was read from (`_Char.gid`, -1
+    for a character layout made)."""
+
+    @property
+    def gid(self) -> int: ...
+
+
+def hold(by_page: dict[int, set[int]], page: int, chars: Iterable[Glyphed]) -> None:
     """Add the glyphs of `chars` (layout's `_Char`s on `page`) to `by_page`; a character layout
     made has no id and holds nothing."""
-    ids = {c.gid for c in chars if c.gid >= 0}  # type: ignore[attr-defined]
+    ids = {c.gid for c in chars if c.gid >= 0}
     if ids:
         by_page.setdefault(page, set()).update(ids)
 
 
-def release(by_page: dict[int, set[int]], page: int, chars: Iterable[object]) -> None:
+def release(by_page: dict[int, set[int]], page: int, chars: Iterable[Glyphed]) -> None:
     """Take the glyphs of `chars` off what `page` holds in `by_page`: an inline equation's own
     glyphs are not also the paragraph's."""
     if page in by_page:
-        by_page[page].difference_update(c.gid for c in chars)  # type: ignore[attr-defined]
+        by_page[page].difference_update(c.gid for c in chars)

@@ -1348,7 +1348,7 @@ def _unread_tags(page: pymupdf.Page, headings: bool) -> Tags:
     left_out = 0
     with contextlib.suppress(Exception):
         tree = _tree_of(page)
-        tree.unread.add(page.number)
+        tree.unread.add(page.number or 0)
         if headings:
             left_out = _named_headings(page, tree)
     return Tags(left_out=left_out)
@@ -1449,7 +1449,7 @@ def _drawn_resources(page: pymupdf.Page, tree: _Tree) -> tuple[list[Any], list[A
                         continue
                     walked.add(where)
                 resources.append(inner)
-    tree.drawn = (page.number, walk)
+    tree.drawn = (page.number or 0, walk)
     return walk
 
 

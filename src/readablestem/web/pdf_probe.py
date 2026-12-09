@@ -866,11 +866,13 @@ def _move_main(args: list[str]) -> int:
         answer: dict[str, object] = {"ok": True, "pages": pages}
     except (ProbeRejected, structure_move.NotMoved) as exc:
         refused = exc if isinstance(exc, ProbeRejected) else _refusal(exc)
-        answer, moved = {"ok": False, "code": refused.code}, b""
+        answer = {"ok": False, "code": refused.code}
+        moved = b""
         if refused.pages is not None:
             answer["pages"] = refused.pages
     except Exception as exc:  # anything MuPDF raises; one that ran out of memory: too much
-        answer, moved = {"ok": False, "code": _unreadable(exc).code}, b""
+        answer = {"ok": False, "code": _unreadable(exc).code}
+        moved = b""
     # the answer line and the bytes are written one after the other: no copy of the whole output
     sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n")
     sys.stdout.buffer.write(moved)

@@ -200,7 +200,7 @@ def sub_outside_text(
     def one(match: re.Match[str]) -> str:
         if _span_end(spans, match.start()) is not None:
             return match.group(0)
-        return repl(match) if callable(repl) else match.expand(repl)
+        return match.expand(repl) if isinstance(repl, str) else repl(match)
 
     return pattern.sub(one, latex)
 

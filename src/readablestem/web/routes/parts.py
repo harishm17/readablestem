@@ -284,7 +284,7 @@ def _start_parts(
         office = dict(row.office_json) if row.office_json else None
     if whole:
         text, shrink = f"1-{total}", False
-        asked_images = s.image_pages_for(images)
+        asked_images = s.image_pages_for(bool(images))
     try:
         parts = ranges.parse_parts(text, total=total, limit=s.max_pages_per_job, taken=done)
     except ranges.PartsError as exc:

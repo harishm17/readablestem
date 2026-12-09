@@ -422,7 +422,7 @@ def _read_page(
     turn = page_type.turn_page(page)
     fields = take_form_fields(page)  # before any read: what a field draws is not the page's
     raw, total = raw_glyphs(page)
-    ledger = document.ledger(page.number)
+    ledger = document.ledger(page.number or 0)
     ledger.total = total
     drawn = page_type.page_drawings(page) if document.figure_art else page.get_cdrawings()
     strokes = glyph_strokes.strokes(page, raw)
