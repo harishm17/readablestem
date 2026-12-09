@@ -15,20 +15,25 @@ needs the matching `latest-*.json` reports in the same pull request (`docs/eval.
 to rerun"), made with the change that needs them, judged by content and not by the order of the
 commits. Let R be the commit the report says made it (`made_at`): the `provenance.commit` of a
 report or record (the top-level `commit` of a measured record when it has none), when the tree it
-was made on had no changes (`clean`) and the commit is an ancestor of the head (`git merge-base
---is-ancestor`), wherever it sits: in the range, or on main before the branch (then the change
-since it is what counts). A report with no stamp, a stamp of a tree with changes, or a stamp the
-head cannot reach (a rebase) falls back to the last commit of the range that changes it, which is
-the commit that brought it in; the log says which way each report was judged. A report missing at
-the head keeps all its reasons. The reasons are worked out again with R as the base (the same
-functions, `reasons_between`), and the report counts as updated when none of the reasons it is
-needed for is among them (`updated_reports`), that is when the rule, the prompt text, the prompt
-file or the model setting it is needed for is the same in R as at the head. So a report made after
-the change counts, one made together with it counts, a comment-only commit after it changes
-nothing, a clean merge of main is not a change, and a stamped record made without the change does
-not count however it arrived (merge, cherry-pick, copy, revert). A record without a stamp that is
-brought in by one of those counts from the commit that brought it in, and one resolved by hand in
-a merge counts from the merge: the stamp is what settles both.
+was made on had no changes (`clean`) and git has the commit (`git cat-file -e`). R is that commit
+whether or not it is an ancestor of the head: in the range, on main before the branch, on another
+branch, or on a main commit the branch has not merged. A report with no stamp, a stamp of a tree
+with changes, or a stamp of a commit this repository does not have falls back to the last commit
+of the range that changes it, which is the commit that brought it in; the log says which way each
+report was judged. A report missing at the head keeps all its reasons. The reasons are worked out
+again from R to the head, tree to tree (`git diff R head`, R itself the base, not the merge-base:
+the same functions, `reasons_between`), and the report counts as updated when none of the reasons
+it is needed for is among them (`updated_reports`), that is when the rule, the prompt text, the
+prompt file or the model setting it is needed for is the same in R as at the head. So a report
+made after the change counts, one made together with it counts, a comment-only commit after it
+changes nothing, a clean merge of main is not a change, and a stamped record made without the
+change does not count however it arrived (merge, cherry-pick, copy, revert), as long as the
+commit it names is in the clone. Where it is not (a rebase leaves the old commit out of a fresh
+fetch; the workflow fetches the whole history, which holds every commit of the branch and of
+main, but not one that only a local clone or a force-pushed branch ever had), the record counts
+from the commit that brought it in, and one resolved by hand in a merge counts from the merge.
+The stamp says what code made the numbers only if the writer took it before the run began
+(`run_record.source_state`).
 
 A change can also move what a student is given without moving a model or a prompt: a rule
 that decides whether a reading is taken as it stands or goes to a person. That is an
@@ -1024,13 +1029,17 @@ def _show(ref: str, path: str) -> str:
     return done.stdout if done.returncode == 0 else ""
 
 
-def changed_files(base: str, head: str, cwd: Path | None = None) -> tuple[list[str], str]:
+def changed_files(
+    base: str, head: str, cwd: Path | None = None, *, tree_to_tree: bool = False
+) -> tuple[list[str], str]:
     """(the paths the pull request changes since it branched from `base`, the path the base
     had `config.py` under). A file moved with its content unchanged (a rename of the package
-    folder) is not a change of that file; `git diff -M` tells."""
+    folder) is not a change of that file; `git diff -M` tells. `tree_to_tree`: `base` itself is
+    the start (`git diff base head`), not the commit where `head` branched from it."""
     files: list[str] = []
     config_path = CONFIG
-    for line in _git("diff", "--name-status", "-M", f"{base}...{head}", cwd=cwd).splitlines():
+    dots = ".." if tree_to_tree else "..."
+    for line in _git("diff", "--name-status", "-M", f"{base}{dots}{head}", cwd=cwd).splitlines():
         status, *paths = line.split("\t")
         if status.startswith("R"):
             if paths[1] == CONFIG:
@@ -1118,13 +1127,21 @@ class Change(NamedTuple):
     sources: dict[str, set[str]]
 
 
-def read_change(base_ref: str, head: str, files: Sequence[str], watched: Collection[str]) -> Change:
-    """What the range from where `head` branched off `base_ref` changes. `files` lists the product
-    at `head`, `watched` the modules whose every function counts (`watched_paths`). The one reader
-    of the two versions of the code: the pull request, and the range from the commit that made a
-    report (`reasons_between`)."""
-    changed, config_path = changed_files(base_ref, head)
-    base = _git("merge-base", base_ref, head).strip()
+def read_change(
+    base_ref: str,
+    head: str,
+    files: Sequence[str],
+    watched: Collection[str],
+    *,
+    tree_to_tree: bool = False,
+) -> Change:
+    """What the range from where `head` branched off `base_ref` changes; with `tree_to_tree`,
+    what `head` has that the commit `base_ref` itself lacks, which need not be an ancestor of
+    `head`. `files` lists the product at `head`, `watched` the modules whose every function
+    counts (`watched_paths`). The one reader of the two versions of the code: the pull request,
+    and the change from the commit that made a report (`reasons_between`)."""
+    changed, config_path = changed_files(base_ref, head, tree_to_tree=tree_to_tree)
+    base = base_ref if tree_to_tree else _git("merge-base", base_ref, head).strip()
     rules = [
         f"{path.removeprefix(SRC)}: {name}"
         for path in sorted(set(changed))
@@ -1153,8 +1170,11 @@ def read_change(base_ref: str, head: str, files: Sequence[str], watched: Collect
 def reasons_between(
     base_ref: str, head: str, files: Sequence[str], watched: Collection[str]
 ) -> dict[str, list[Reason]]:
-    """The reports that the change from `base_ref` to `head` needs, with their reasons."""
-    return needed_reports(*read_change(base_ref, head, files, watched))
+    """The reports that the change from the commit `base_ref` to `head` needs, with their
+    reasons, read tree to tree: `base_ref` need not be an ancestor of `head` (a report made on
+    another branch). For an ancestor the answer is the same as reading from where `head`
+    branched off."""
+    return needed_reports(*read_change(base_ref, head, files, watched, tree_to_tree=True))
 
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -1188,23 +1208,30 @@ def report_stamp(text: str) -> tuple[str | None, str]:
 
 def made_at(head: str, path: str, base_ref: str) -> tuple[str, str]:
     """(R, how it was judged): the commit a report is counted from. The commit the report names
-    (`report_stamp`) when it is an ancestor of `head` (`git merge-base --is-ancestor`): wherever
-    it sits, in `base_ref..head` or on main before the branch, the change since it is what
-    counts. Otherwise (no stamp, a stamp of a tree with changes, a commit `head` cannot reach: a
-    rebase) the last commit of `base_ref..head` that changes the report, which is the commit that
-    brought it in, so a record taken from another branch (cherry-pick, copy, revert) counts from
-    there. R is "" for a report that is missing at `head`, or has no commit in the range."""
+    (`report_stamp`) when git has it (`git cat-file -e`), an ancestor of `head` or not (in
+    `base_ref..head`, on main before the branch, on another branch, a main commit the branch has
+    not merged): the change from it to `head` is what counts, read tree to tree
+    (`reasons_between`). Otherwise (no stamp, a stamp of a tree with changes, a commit this
+    repository does not have: after a rebase, a fresh fetch no longer holds the old commit) the
+    last commit of `base_ref..head` that changes the report, which is the commit that brought it
+    in. R is "" for a report that is missing at `head`, or has no commit in the range."""
     text = _show(head, path)
     if not text:
         return "", "missing at head, all its reasons stay"
     stamped, why = report_stamp(text)
     if stamped:
-        done = subprocess.run(
-            ["git", "merge-base", "--is-ancestor", stamped, head], capture_output=True, check=False
+        known = subprocess.run(
+            ["git", "cat-file", "-e", f"{stamped}^{{commit}}"], capture_output=True, check=False
         )
-        if done.returncode == 0:
-            return stamped, f"counted from the commit it names, {stamped[:12]} (clean, an ancestor)"
-        why = f"the commit it names, {stamped[:12]}, is not an ancestor of head"
+        if known.returncode == 0:
+            ancestor = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", stamped, head],
+                capture_output=True,
+                check=False,
+            )
+            where = "an ancestor" if ancestor.returncode == 0 else "not an ancestor of head"
+            return stamped, f"counted from the commit it names, {stamped[:12]} (clean, {where})"
+        why = f"the commit it names, {stamped[:12]}, is not in this repository"
     last = _git("log", "-1", "--format=%H", f"{base_ref}..{head}", "--", path).strip()
     if not last:
         return "", f"{why}, and no commit of the range changes it: all its reasons stay"
@@ -1243,12 +1270,13 @@ def still_needed(
 
 EPILOG = (
     "A report counts as updated when the change it is needed for is no longer there after the "
-    "commit that made it: the commit the report names when it is clean and an ancestor of the "
-    "head, otherwise the last commit of the range that changes it. The reasons are worked out "
-    "again from that commit (rule, prompt text, prompt file, model setting), and a report made "
-    "before the change, or on a branch that lacks it, does not count; the order of the commits "
-    "does not matter. A report missing at the head keeps all its reasons. A trailer waives the "
-    "commit it sits on; a merge commit counts for the files its own resolution changes."
+    "commit that made it: the commit the report names when it is clean and git has it (on "
+    "another branch too), otherwise the last commit of the range that changes it. The reasons "
+    "are worked out again from that commit (rule, prompt text, prompt file, model setting), and "
+    "a report made before the change, or on a branch that lacks it, does not count; the order "
+    "of the commits does not matter. A report missing at the head keeps all its reasons. A "
+    "trailer waives the commit it sits on; a merge commit counts for the files its own "
+    "resolution changes."
 )
 
 

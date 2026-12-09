@@ -91,8 +91,15 @@ def set_root(set_name: str) -> Path:
     return cache_dir(set_name)
 
 
-def source_state(repo: Path) -> tuple[str, bool]:
-    """(commit SHA, tree has changes); ("unknown", False) outside a git checkout."""
+def source_state(repo: Path | None = None) -> tuple[str, bool]:
+    """(commit SHA, tree has changes); ("unknown", False) outside a git checkout. Taken before a
+    run starts and passed to its report (`provenance(source=...)`), so the stamp names the code
+    that made the numbers, not whatever the checkout holds when the report is written (the eval
+    guard counts a report from the commit it names)."""
+    if repo is None:
+        from readablestem.eval import corpus
+
+        repo = corpus.REPO
     try:
         sha = subprocess.run(
             ["git", "-C", str(repo), "rev-parse", "HEAD"],

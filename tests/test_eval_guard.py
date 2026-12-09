@@ -210,22 +210,27 @@ def test_a_stamped_record_counts_from_the_commit_it_names_and_a_deleted_one_not_
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The record says which commit made it (`provenance`): one made at the old rule and brought
-    in after the rule (cherry-pick, copy) does not count, a deleted one does not count, and a
-    stamp of a tree with changes falls back to the commit that changed the record."""
+    in after the rule (cherry-pick, copy) does not count, also when that commit is on another
+    branch and not an ancestor of the head; a deleted one does not count, and a stamp of a tree
+    with changes falls back to the commit that changed the record."""
 
     def stamp(sha: str, clean: bool = True) -> str:
         return json.dumps({"provenance": {"commit": sha, "clean": clean}})
 
     old = _git(repo, "rev-parse", "HEAD").strip()
     _git(repo, "switch", "-q", "-c", "other", "main")
-    (repo / RECORD).write_text(stamp(old))
+    (repo / "README").write_text("work on the other branch\n")
+    _git(repo, "add", "README")
+    _git(repo, "commit", "-qm", "work only the other branch has")
+    tip = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / RECORD).write_text(stamp(tip))  # made at the old rule, at the other branch's tip
     _git(repo, "commit", "-qam", "a record made at the old rule")
     _git(repo, "switch", "-q", "topic")
     (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
     _git(repo, "commit", "-qam", "accept from 0.75")
     _git(repo, "cherry-pick", "other")
     assert guard.main(["--base", "main"]) == 1
-    assert "counted from the commit it names" in capsys.readouterr().out
+    assert "not an ancestor of head" in capsys.readouterr().out
 
     rule = _git(repo, "rev-parse", "HEAD~1").strip()
     (repo / RECORD).write_text(stamp(rule))

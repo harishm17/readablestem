@@ -941,13 +941,31 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _kept_source(kept: Any) -> tuple[str, bool]:
+    """The state of the source a kept-records file says it was measured on (`--records` writes
+    it as `source`). A file with none, or a malformed one, is stamped as made on a tree with
+    changes, which the eval guard does not take as the commit that made it."""
+    source = kept.get("source") if isinstance(kept, dict) else None
+    if (
+        isinstance(source, list)
+        and len(source) == 2
+        and isinstance(source[0], str)
+        and isinstance(source[1], bool)
+    ):
+        return source[0], source[1]
+    return "unknown", True
+
+
 def _measured(
     args: argparse.Namespace, runs: int, *, outputs: bool = False
-) -> tuple[list[list[Any]], Any] | int:
+) -> tuple[list[list[Any]], Any, tuple[str, bool]] | int:
     """The measured replays `eval cost` and `eval speed` report on: read from `--from`, or
-    made now (`eval.measure`) and written to `--records`. `outputs`: each conversion also
-    builds and audits the files a student is given."""
-    from readablestem.eval import corpus, measure
+    made now (`eval.measure`) and written to `--records`. Returned with the replays and the
+    settings is the state of the source they were measured on, for `measure.record(source=...)`:
+    taken before the first conversion, or, for `--from`, the one the kept records carry, so a
+    report made from them is stamped with the code that made the decisions, not the checkout of
+    the day. `outputs`: each conversion also builds and audits the files a student is given."""
+    from readablestem.eval import corpus, measure, run_record
 
     settings = measure.replay_settings(corpus.ANSWERS)
     if args.records_from is not None:
@@ -964,7 +982,8 @@ def _measured(
         unknown = sorted({done.upload for run in made for done in run} - known)
         if unknown:
             return _error(f"{args.records_from}: not uploads of the corpus: {', '.join(unknown)}")
-        return made, settings
+        return made, settings, _kept_source(kept)
+    source = run_record.source_state(corpus.REPO)
     uploads = measure.every_upload()
     if args.only:
         unknown = sorted(set(args.only) - {upload.entry for upload in uploads})
@@ -990,9 +1009,9 @@ def _measured(
         )
     if args.records is not None:
         args.records.parent.mkdir(parents=True, exist_ok=True)
-        kept = {"runs": [[done.as_dict() for done in run] for run in made]}
+        kept = {"runs": [[done.as_dict() for done in run] for run in made], "source": list(source)}
         args.records.write_text(json.dumps(kept), encoding="utf-8")
-    return made, settings
+    return made, settings, source
 
 
 def _add_measure_args(parser: argparse.ArgumentParser, *, at_once: int) -> None:
@@ -1032,9 +1051,9 @@ def _cmd_cost(args: argparse.Namespace) -> int:
     measured = _measured(args, runs=1)
     if isinstance(measured, int):
         return measured
-    (run,), settings = measured[0][:1], measured[1]
+    (run,), settings, source = measured[0][:1], measured[1], measured[2]
     metrics = cost.report(run, open_pool_usd=settings.open_tier_daily_spend_cap_usd)
-    record = measure.record(run, settings, metrics)
+    record = measure.record(run, settings, metrics, source=source)
     _write_record(args.out, record)
     print(cost.render(record))
     return 0 if metrics["uploads"]["measured"] else _error("no upload could be measured")
@@ -1056,9 +1075,9 @@ def _cmd_speed(args: argparse.Namespace) -> int:
     measured = _measured(args, runs=args.runs)
     if isinstance(measured, int):
         return measured
-    runs, settings = measured
+    runs, settings, source = measured
     metrics = speed.report(runs, allowance=args.allowance)
-    record = measure.record(speed.fastest(runs), settings, metrics)
+    record = measure.record(speed.fastest(runs), settings, metrics, source=source)
     _write_record(args.out, record)
     verdict = None if before is None else speed.judge(record, before, allowance=args.allowance)
     print(speed.render(record, verdict))
@@ -1087,9 +1106,9 @@ def _cmd_burden(args: argparse.Namespace) -> int:
     measured = _measured(args, runs=1)
     if isinstance(measured, int):
         return measured
-    (run,), settings = measured[0][:1], measured[1]
+    (run,), settings, source = measured[0][:1], measured[1], measured[2]
     metrics = burden.report(run)
-    record = measure.record(run, settings, metrics)
+    record = measure.record(run, settings, metrics, source=source)
     _write_record(args.out, record)
     verdict = (
         None
@@ -1381,9 +1400,9 @@ def _cmd_order(args: argparse.Namespace) -> int:
         measured = _measured(args, runs=1)
         if isinstance(measured, int):
             return measured
-        (run,), settings = measured[0][:1], measured[1]
+        (run,), settings, source = measured[0][:1], measured[1], measured[2]
         metrics = order_report.report(run)
-        record = measure.record(run, settings, metrics)
+        record = measure.record(run, settings, metrics, source=source)
     _write_record(args.out, record)
     verdict = None if before is None else order_report.judge(record, before)
     print(order_report.render(record, verdict))
@@ -1404,9 +1423,9 @@ def _cmd_outputs(args: argparse.Namespace) -> int:
     measured = _measured(args, runs=1, outputs=True)
     if isinstance(measured, int):
         return measured
-    (run,), settings = measured[0][:1], measured[1]
+    (run,), settings, source = measured[0][:1], measured[1], measured[2]
     metrics = outputs.report(run)
-    record = measure.record(run, settings, metrics)
+    record = measure.record(run, settings, metrics, source=source)
     _write_record(args.out, record)
     print(outputs.render(record))
     if not metrics["whole"]["uploads"] and not metrics["answers_missing"]["uploads"]:
@@ -1429,9 +1448,9 @@ def _cmd_pictures(args: argparse.Namespace) -> int:
     measured = _measured(args, runs=1, outputs=True)
     if isinstance(measured, int):
         return measured
-    (run,), settings = measured[0][:1], measured[1]
+    (run,), settings, source = measured[0][:1], measured[1], measured[2]
     metrics = pictures.report(run, truth)
-    record = measure.record(run, settings, metrics)
+    record = measure.record(run, settings, metrics, source=source)
     _write_record(args.out, record)
     print(pictures.render(record))
     if not metrics["uploads"]["counted"]:
@@ -1443,8 +1462,9 @@ def _cmd_say_once(args: argparse.Namespace) -> int:
     """`eval say-once`: the share of each page's words that no element says, and that are
     said twice, over the corpus, read by layout with no model (`eval.say_once_report`).
     Spends nothing and gates nothing. Exit code 0: measured; 2: nothing could be measured."""
-    from readablestem.eval import corpus, measure, say_once_report
+    from readablestem.eval import corpus, measure, run_record, say_once_report
 
+    source = run_record.source_state(corpus.REPO)  # before the run
     settings = measure.replay_settings(corpus.ANSWERS)
     uploads = measure.every_upload()
     if args.only:
@@ -1458,7 +1478,7 @@ def _cmd_say_once(args: argparse.Namespace) -> int:
 
     run = say_once_report.run(uploads, at_once=args.at_once, said=said)
     metrics = say_once_report.report(run)
-    record = measure.record(run, settings, metrics)
+    record = measure.record(run, settings, metrics, source=source)
     _write_record(args.out, record)
     print(say_once_report.render(record))
     if not metrics["uploads"]["measured"]:
@@ -1558,6 +1578,7 @@ def _cmd_page_audit(args: argparse.Namespace) -> int:
         if not documents:
             return _error("no document to audit: the set is empty, or --only names none of it")
         renderer = ChromiumRenderer() if args.rendered else None
+        source = run_record.source_state()  # before the run: the stamp names its code
 
         def one_pass() -> Any:
             if hasattr(client, "reset"):
@@ -1587,6 +1608,7 @@ def _cmd_page_audit(args: argparse.Namespace) -> int:
             client_label=label,
             with_output_picture=args.rendered,
             gold_pages=args.gold_pages,
+            source=source,
         )
         if earlier is not None:
             found["against"] = audit_eval.against(found, earlier)
@@ -1706,6 +1728,7 @@ def _calibrate_probes_in(args: argparse.Namespace, rec: Any) -> int:
         return _error(f"gold dir not found: {gold_dir}")
     if message := heldout_cli.unselected(gold_dir):
         return _error(message)
+    source = run_record.source_state()  # before the probes: the stamp names their code
     settings = _settings_for(args)
     if isinstance(settings, str):
         return _error(settings)
@@ -1737,7 +1760,7 @@ def _calibrate_probes_in(args: argparse.Namespace, rec: Any) -> int:
         images=images,
     )
     report["judge"] = judge.describe()
-    report["provenance"] = run_record.provenance()
+    report["provenance"] = run_record.provenance(source=source)
     _finish_recording(rec, args, report)
     if args.out:
         _write_json(report, args.out)

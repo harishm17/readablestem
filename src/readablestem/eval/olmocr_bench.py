@@ -778,9 +778,11 @@ def make_record(
     categories: list[Category],
     rows: list[dict[str, Any]],
     answers: Any = None,
+    source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """The run record: what ran, on which revision and code, the scores with n, what was
-    left out. Counts only; no PDF name, no text of any page."""
+    left out. Counts only; no PDF name, no text of any page. `source`: the state of the
+    source when the run began (`run_record.source_state`)."""
     from readablestem.eval import measure, split
     from readablestem.eval.order_report import set_settings
 
@@ -797,7 +799,10 @@ def make_record(
     if answers is not None:
         of_set["client"] = "page-order-live" if answers.live else "page-order-replay"
     metrics = score(rows, pages, categories)
-    return measure.stamps([], set_settings(model_order=answers is not None), of_set=of_set) | {
+    stamped = measure.stamps(
+        [], set_settings(model_order=answers is not None), of_set=of_set, source=source
+    )
+    return stamped | {
         "benchmark": {
             "dataset": DATASET,
             "revision": REVISION,
@@ -877,6 +882,9 @@ def run(
 ) -> dict[str, Any]:
     """Convert (resuming), score with the benchmark's checker, and return the run record.
     `answers`: the model's page order is on, replayed from that recording (`convert_page`)."""
+    from readablestem.eval import run_record
+
+    source = run_record.source_state()  # before the run: the stamp names its code
     categories = [c for c in CATEGORIES if not c.skipped and (not only or c.name in only)]
     if not categories:
         raise ValueError("no category to run")
@@ -890,7 +898,7 @@ def run(
         # counted as dropped.
         converted = set(page_files(run_dir))
         rows = [row for row in rows if row["pdf"] in converted]
-    return make_record(folder, run_dir, categories, rows, answers)
+    return make_record(folder, run_dir, categories, rows, answers, source)
 
 
 def new_run_dir(folder: Path) -> Path:

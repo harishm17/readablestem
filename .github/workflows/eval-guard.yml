@@ -6,9 +6,11 @@ name: Eval guard
 # data/eval report: the latest-*.json of the model's task, or the replay record
 # data/eval/burden-corpus.json for an acceptance rule, so the change was measured. The report
 # counts when the change it is needed for is no longer there after the commit that made it (the
-# commit the report names when it is clean and an ancestor of the head, otherwise the last commit
-# that changes it; judged by content: the rule, the prompt text or the model setting is the same in
-# that commit as at the head; the order of the commits and a clean merge of main do not matter);
+# commit the report names when it is clean and the clone has it, an ancestor of the head or not,
+# otherwise the last commit that changes it; judged by content: the rule, the prompt text or the
+# model setting is the same in that commit as at the head; the order of the commits and a clean
+# merge of main do not matter; fetch-depth 0 brings every branch, so a commit made on another
+# branch is there, and one only a force-pushed branch had is not: that report falls back);
 # a merge commit counts for what its own resolution changes (`git log --diff-merges=remerge`,
 # git 2.36 or newer: ubuntu-24.04 has 2.43 or newer). Logic and
 # the report mapping: scripts/eval_guard.py (tests: tests/test_eval_guard.py). Opt-out for a

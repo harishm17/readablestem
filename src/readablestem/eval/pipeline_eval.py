@@ -2527,8 +2527,15 @@ def _cost(task: str, items: Sequence[dict], budget: JobBudget | None) -> dict:
 
 
 def build_report(
-    cfg: EvalConfig, items: list[dict], *, planned_ids: list[str], stopped: str | None
+    cfg: EvalConfig,
+    items: list[dict],
+    *,
+    planned_ids: list[str],
+    stopped: str | None,
+    source: tuple[str, bool] | None = None,
 ) -> dict:
+    """The report of a run. `source`: the state of the source when the run began
+    (`run_record.source_state`), which the stamp names; None takes it now."""
     task = cfg.task
     latencies = [float(i.get("latency_ms", 0)) for i in items]
     models = {"main": cfg.settings.main_model, "cheap": cfg.settings.cheap_model}
@@ -2545,7 +2552,7 @@ def build_report(
         # The values of the switches that decide what is asked and accepted (`eval.gate`).
         "flags": gate.guarded_flags(cfg.settings),
         # What made the report: the commit, the versions of the code and of the programs.
-        "provenance": run_record.provenance(),
+        "provenance": run_record.provenance(source=source),
         "prompt_versions": _prompt_versions(task, items),
         "models": models,
         "models_used": used,
@@ -2581,6 +2588,7 @@ def run_pipeline_eval(cfg: EvalConfig) -> EvalRun:
     """
     if cfg.task not in RUNNERS:
         raise ValueError(f"unknown task {cfg.task!r}; expected one of {', '.join(TASKS)}")
+    source = run_record.source_state()  # before the run: the stamp names the code that made it
     units = select_units(cfg.task, load_gold(cfg.gold_dir), cfg.limit, cfg.every, cfg.sections)
     planned = unit_ids(cfg.task, units)
     # All inputs before the first model call (see the module docstring): a RenderError
@@ -2589,7 +2597,8 @@ def run_pipeline_eval(cfg: EvalConfig) -> EvalRun:
     cfg.media.close()
     items, stopped = RUNNERS[cfg.task](cfg, units, inputs)
     return EvalRun(
-        report=build_report(cfg, items, planned_ids=planned, stopped=stopped), items=items
+        report=build_report(cfg, items, planned_ids=planned, stopped=stopped, source=source),
+        items=items,
     )
 
 

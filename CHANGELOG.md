@@ -823,6 +823,13 @@
   head), so a record made at the old rule and brought in by cherry-pick, copy or revert no longer
   passes; an unstamped, dirty or unreachable stamp falls back to the last commit that changed the
   report (the log says which), and a deleted report keeps all its reasons.
+- Review 131: R is the commit the report names whenever git has it, an ancestor of the head or not
+  (the reasons are read tree to tree from R, not from the merge-base), so a record made on another
+  branch or on a main commit not merged, and brought in by cherry-pick, copy or revert, no longer
+  passes; only a stamp git does not know falls back. Reports are stamped with the state of the
+  source taken before the run (`pipeline_eval`, `tables`, the `eval` replays, page audit, probes
+  and the olmOCR bench), and `eval ... --records` keeps it, so `--from` stamps a report with the
+  state the records were measured on, or as made on a tree with changes when they carry none.
 - A changed inline prompt makes triggers of the module that holds it and the modules whose text
   it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
   unrelated commit without a trailer no longer blocks the waiver.

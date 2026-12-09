@@ -1277,15 +1277,16 @@ report.
 **A report counts when it was made with the change that needs it, judged by content.** Let R be
 the commit the report says made it: `provenance.commit` of a report or record (the top-level
 `commit` of a measured record such as `burden-corpus.json` when it has no `provenance`), when
-`clean` is true and the commit is an ancestor of the head (`git merge-base --is-ancestor`). R may
-be a commit of the pull request or one on main before the branch; the change since it is what
+`clean` is true and git has the commit (`git cat-file -e`). R is that commit whether or not it
+is an ancestor of the head: a commit of the pull request, one on main before the branch, one on
+another branch, or a main commit the branch has not merged; the change from it to the head is what
 counts. A report with no stamp (`latest-figures.json`), a stamp of a tree with changes, or a stamp
-the head cannot reach (the branch was rebased after the record was made) falls back to the last
-commit of the pull request that changes it, which is the commit that brought it in; the guard
-prints which way it judged each report. A report that is missing at the head (deleted) keeps all
-its reasons. The guard works out the reasons for the reports again with R as the base (the same
-code that finds them for the pull request), and the report counts as updated when none of its
-reasons is among them: the acceptance rule, the inline prompt text, the prompt `.md` and the
+of a commit the clone does not have falls back to the last commit of the pull request that
+changes it, which is the commit that brought it in; the guard prints which way it judged each
+report. A report that is missing at the head (deleted) keeps all its reasons. The guard works out
+the reasons for the reports again from R to the head, tree to tree (`git diff R head`, R itself
+the base, not the merge-base; the same code that finds them for the pull request), and the report
+counts as updated when none of its reasons is among them: the acceptance rule, the inline prompt text, the prompt `.md` and the
 model setting it is needed for are the same in R as at the head. A record committed before the
 rule it records was changed is not a measure of that rule, so the guard names it ("the report was
 made without the change that needs it") and asks for a re-make; so is a stamped record made
@@ -1294,8 +1295,18 @@ The commit that changes the rule and the report together counts; so does a later
 a later commit that only moves a comment or edits another rule of the same module, or a clean
 merge of main. The order of the commits is not read. What the stamp cannot settle: a record with
 no stamp that is brought in by cherry-pick, copy or revert counts from the commit that brought it
-in (re-make it), and a stamp is what the record says about
-itself, so the guard trusts the writers in `src/readablestem/eval/`, not a hand-edited file.
+in (re-make it); so does one whose stamp names a commit the clone does not have. The workflow
+fetches every branch (`fetch-depth: 0`), so a commit made on another branch is there; the old
+commit of a branch that was rebased and force-pushed is not, and its record falls back as above.
+A stamp is what the record says about itself, so the guard trusts the writers in
+`src/readablestem/eval/`, not a hand-edited file. Those writers take the state of the source
+before the run starts (`run_record.source_state`) and stamp the report with it, so a commit made
+while a long run was going does not become the report's commit. `eval ... --records` keeps that
+state in the kept-records file, and `--from` stamps its report with it; records kept before that
+have none and are stamped as made on a tree with changes (the guard then counts the report from
+the commit that brought it in). `latest-figures.json` was written before reports were stamped; its
+writer (`eval pipeline --task figures`) stamps now, but the committed file has no stamp until it
+is re-made.
 
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay

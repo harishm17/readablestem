@@ -1554,6 +1554,7 @@ def run_tables_eval(cfg: TablesConfig) -> pe.EvalRun:
     model call, then the browser closes. Raises RenderError before any spend when a
     print fails.
     """
+    source = run_record.source_state()  # before the run: the stamp names the code that made it
     docs = table_documents(cfg.gold_dir, cfg.authored_dir, cfg.styles)
     docs = docs[: cfg.limit] if cfg.limit is not None else docs
     planned = [d.id for d in docs]
@@ -1572,7 +1573,9 @@ def run_tables_eval(cfg: TablesConfig) -> pe.EvalRun:
             break
         items.append(item)
     real = real_document_metrics(cfg.real_dir) if cfg.real_dir is not None else None
-    report = build_report(cfg, items, planned_ids=planned, stopped=stopped, real=real)
+    report = build_report(
+        cfg, items, planned_ids=planned, stopped=stopped, real=real, source=source
+    )
     return pe.EvalRun(report=report, items=items)
 
 
@@ -1680,8 +1683,10 @@ def build_report(
     planned_ids: list[str],
     stopped: str | None,
     real: dict | None = None,
+    source: tuple[str, bool] | None = None,
 ) -> dict:
-    """The report, in the format of the other tasks (`pipeline_eval.build_report`)."""
+    """The report, in the format of the other tasks (`pipeline_eval.build_report`); `source`
+    is the state of the source when the run began."""
     metrics = tables_metrics(items)
     metrics["real_documents"] = real
     walls = [float(i.get("wall_ms", 0)) for i in items]
@@ -1693,7 +1698,7 @@ def build_report(
         "pipeline_version": run.PIPELINE_VERSION,
         "profile": run_profile.stamp(cfg.settings),
         "flags": gate.guarded_flags(cfg.settings),
-        "provenance": run_record.provenance(),
+        "provenance": run_record.provenance(source=source),
         "prompt_versions": _prompt_versions(items),
         "models": {"main": cfg.settings.main_model, "cheap": cfg.settings.cheap_model},
         "models_used": sorted({m for i in items for m in i.get("models", [])}),
