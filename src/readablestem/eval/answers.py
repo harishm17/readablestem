@@ -33,6 +33,12 @@ it paid for add up to the limit, a miss is refused as it is offline. Replayed an
 nothing and do not count. The limit is checked before a call, so the overshoot is at most
 the calls already on their way.
 
+A raised output cap (`max_output_tokens`) is in the key, but it does not change an answer
+that finished under the old one: a request with nothing else changed is answered from a row
+recorded under a smaller cap whose outcome is "ok". A row that was cut off, failed or was
+refused is not reused, so the request is asked again under the new cap. The row is not
+written again under the new key.
+
 A free-text answer (`VisionRequest.free_text`, `run_text`) is kept the same way, under a key
 whose answer format is "free_text", as `{"text": ...}`; a cut-off answer keeps its text and its
 outcome ("cut_off").
@@ -148,6 +154,8 @@ class CachedClient:
         # Of the misses, those this client then answered live and wrote down (`unanswered`).
         self.answered_live = 0
         self.rekeyed = 0
+        # Of the hits, those answered by a finished answer recorded under a lower output cap.
+        self.raised_cap = 0
         self.missed_because: Counter[str] = Counter()
         # The keys this client answered from the file or wrote to it: what a refresh keeps.
         self.used: set[str] = set()
@@ -193,7 +201,9 @@ class CachedClient:
             if row is None:
                 # AnswerSet counted the miss as a replay miss; a live call is not one.
                 self._answers.stats.misses.pop()
-                if self._rekey:
+                row = self._answers.finished_under_lower_cap(parts)
+                self.raised_cap += row is not None
+                if row is None and self._rekey:
                     row = moved = self._answers.taken(legacy_key(self._settings, request))
             if row is not None:
                 self.hits += 1
