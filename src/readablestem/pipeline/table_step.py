@@ -423,6 +423,20 @@ def is_maths(latex: str) -> bool:
     return bool(re.search(r"[\\^_]", _TEXT_ONLY.sub("", latex)))
 
 
+_TEXT_COMMAND = re.compile(r"\\text\{([^{}]*)\}")
+_SPACING = re.compile(r"\\[,;:! ]")
+_ESCAPED = re.compile(r"\\([%#&_$])")
+
+
+def plain_text(latex: str) -> str:
+    r"""The printed characters of LaTeX that is only text (`is_maths` is false): `\text{}` is
+    unwrapped, `\% \# \& \_ \$` are unescaped and spacing commands become one space. A cell
+    whose LaTeX is not maths takes this as its text, so a number or a printed percent sign
+    (`0.5`, `12\%`, `\text{n/a}`, `\text{about } 0.5`) is never lost."""
+    words = _TEXT_COMMAND.sub(r"\1", latex)
+    return " ".join(_ESCAPED.sub(r"\1", _SPACING.sub(" ", words)).split())
+
+
 def to_mathml(latex: str) -> str | None:
     """Validated inline MathML for one cell's LaTeX, or None when it fails a check."""
     if has_errors(check_latex(latex)):
@@ -440,12 +454,16 @@ def _cell(out: CellOutput, row: int, col: int, row_span: int, col_span: int) -> 
     # converter does not know it (a `\ce` outside the converted subset stays and fails the check).
     latex = read_latex(out.latex) if out.latex.strip() else ""
     maths = bool(latex) and is_maths(latex)
+    # LaTeX that is not maths is only text: all of its printed characters are the cell's text
+    # (`out.text` is a part of it, or empty: the reader's words-and-number cell is `\text{about } 0.5`
+    # with the words alone as its text).
+    text = plain_text(latex) if latex and not maths else " ".join(out.text.split())
     return TableCell(
         row=row,
         col=col,
         row_span=row_span,
         col_span=col_span,
-        text=" ".join(out.text.split()),
+        text=text,
         latex=latex if maths else None,
         mathml=to_mathml(latex) if maths else None,
         header=None if out.header == "none" else out.header,

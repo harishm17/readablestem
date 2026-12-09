@@ -290,6 +290,37 @@ def test_a_maths_cell_becomes_mathml_and_is_checked_against_its_pdf_glyphs():
     assert {"table.math", "table.math_symbols", "table.math_signs"} <= {c.name for c in fix.checks}
 
 
+def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
+    # The reader writes a cell of words and a number as `\text{words } number` with the words
+    # alone as its text; a number or a percent sign has no text at all.
+    def cell_of(text: str, latex: str) -> dict:
+        return {"text": text, "latex": latex, "header": "none", "row_span": 1, "col_span": 1}
+
+    head = {**cell_of("Item", ""), "header": "col"}
+    output = TableOutput.model_validate(
+        {
+            "is_data_table": True,
+            "caption": "",
+            "rows": [
+                {"cells": [head, head, head, head]},
+                {
+                    "cells": [
+                        cell_of("about", r"\text{about } 0.5"),
+                        cell_of("", r"12\%"),
+                        cell_of("", r"\text{n/a}"),
+                        cell_of("", r"3\,000"),
+                    ]
+                },
+            ],
+        }
+    )
+    grid = grid_from_output(output, caption=None)
+    assert grid is not None
+    body = [c for c in grid.cells if c.row == 1]
+    assert [c.text for c in body] == ["about 0.5", "12%", "n/a", "3 000"]
+    assert all(c.latex is None or "text" not in c.latex for c in body)
+
+
 def test_a_ce_formula_in_a_cell_is_written_out_and_converted():
     pdf = [["Quantity", "Value"], ["water", "H2O"]]
     fix = run(by_model(main=maths_table(r"\ce{H2O}", "H2O", "water")), element(local(pdf)))
