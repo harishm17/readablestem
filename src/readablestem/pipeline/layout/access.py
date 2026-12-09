@@ -275,6 +275,43 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
             pymupdf.TOOLS.reset_mupdf_warnings()
 
 
+def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
+    """PNG of the whole page at exactly `dpi` on white, with no cap on its size (the caller
+    sizes it: `page_reader.fit_picture`). Same document cache, turn and lock as
+    `render_page`."""
+    if dpi <= 0:
+        raise ValueError("render_page_at needs dpi > 0")
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                raise ValueError(f"page {page} is not in the PDF")
+            _ensure_probed(pdf_bytes, key, [page])
+            sheet = _CACHE.page(key, page)
+            zoom = dpi / 72.0
+            pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            return pixmap.tobytes("png")
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
+def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
+    """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
+    (lines, spans, fonts, sizes, origins), default flags. Same document cache, turn and lock
+    as `render_page`; [] for a page the file does not have."""
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                return []
+            _ensure_probed(pdf_bytes, key, [page])
+            return list(_CACHE.page(key, page).get_text("dict")["blocks"])
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
 def page_words(pdf_bytes: bytes, page: int) -> list[str]:
     """The words of the page's own text layer, visible or not (a scan's OCR layer is
     invisible or painted under the picture), in the file's order. Same document cache and

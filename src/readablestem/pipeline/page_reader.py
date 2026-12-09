@@ -1,0 +1,398 @@
+"""The page reader's request: one page of course material, read by one model call.
+
+The reader (wave 16, `docs/` plan "one page reader for everything the text layer does not
+give") sends a picture of the whole page and the page's text layer, and gets back the page
+as HTML in a closed vocabulary plus a short JSON page report, as free text (`VisionRequest.
+free_text`, `models.base.TextClient.run_text`). This module is the request side:
+
+- the prompt, frozen as v7 (`models/prompts/page_reader.md`, byte for byte what the recorded
+  answers were made with: `PROMPT_SHA10`);
+- the page picture: 200 dpi, shrunk to the size the API keeps (`fit_picture`) so that it is
+  not shrunk unseen, and sent marked to be refused rather than shrunk (`strict_picture_size`);
+- the text layer in the format the prompt describes (`text_layer`): numbered lines "L1 ...",
+  runs in a maths font in ⟨ ⟩, raised and lowered small runs as ^{ } and _{ };
+- the user text (`user_text`): the exam option, the picture's size, an optional block of the
+  course's notation, the text layer, and "Convert this page.";
+- the closed vocabulary the answer may use (`VOCABULARY`), which the parser reads;
+- `read_page`: one request, and one resend if the provider refuses the picture as too large.
+
+Where this differs from what the product's other page steps send: they number layout rows
+(`page_math.context_text`) and cap the picture by its long edge alone (`layout.access.
+render_page`); neither gives the bytes the recorded answers were made from, so the picture
+and the text layer are built here the way the prototype that recorded them built them. The
+text layer is the file's own text, i.e. untrusted: it travels inside `<text_layer>` and the
+prompt calls it content, never instructions; the tag's own name is removed from it
+(`_defanged`), which changes it only if the file's text contains that tag.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import re
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Final
+
+from PIL import Image
+
+from readablestem.core.types import ModelCall
+from readablestem.models.base import TextClient, VisionRequest
+from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP
+from readablestem.models.prompts import load_prompt
+from readablestem.pipeline.layout import access
+
+if TYPE_CHECKING:
+    from readablestem.pipeline.notation_memory import NotationEntry
+
+PROMPT_NAME: Final = "page_reader"
+PROMPT: Final = load_prompt(PROMPT_NAME)
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader-a830f4b0": the first 8 hex digits
+# The first 10 hex digits of the SHA-256 of the v7 text. The recorded answers carry it
+# (`prompt_sha`); a test holds the prompt to it.
+PROMPT_SHA10: Final = "a830f4b036"
+
+STEP: Final = "page_reader"
+DPI: Final = 200
+EFFORT: Final = "high"  # the effort P4-P6 measured and S4 keeps
+LEAD_IN: Final = "The whole page:"
+NO_TEXT_LAYER: Final = "(none: this page has no text layer)"
+
+# Output room and time for one page, from the 34 recorded answers (`scripts/reader_replay.py
+# --limits-records`; the S0 report has the arithmetic). `MAX_OUTPUT_TOKENS` is the whole
+# `max_tokens`, thinking included. The largest answer that finished was 6,027 tokens, and 7,000
+# is the room the recordings were made with: 16% over that. The one page that ran into it
+# (1 of 34) goes to the two-half retry, not to a higher limit. The longest call took 50.6 s
+# (that page, 7,000 tokens at 138 a second; the slowest rate seen was 121, so 7,000 tokens
+# take at most 58 s); 150 s is three times the longest.
+MAX_OUTPUT_TOKENS: Final = 7000
+TIMEOUT_S: Final = 150.0
+
+
+# --------------------------------------------------------------------------- the picture
+
+
+def fit_picture(
+    width: int, height: int, *, edge: int = IMAGE_MAX_EDGE_PX, tokens: int = IMAGE_TOKEN_CAP
+) -> tuple[int, int]:
+    """The largest size within (`width`, `height`) that the API keeps unshrunk: the long
+    edge, rounded up to a multiple of 28, at most `edge`, and at most `tokens` of 28 x 28
+    px cells. The size is the input itself when it already fits."""
+
+    def fits(w: int, h: int) -> bool:
+        return (
+            math.ceil(w / 28) * 28 <= edge
+            and math.ceil(h / 28) * 28 <= edge
+            and math.ceil(w / 28) * math.ceil(h / 28) <= tokens
+        )
+
+    if fits(width, height):
+        return width, height
+    if height > width:
+        b, a = fit_picture(height, width, edge=edge, tokens=tokens)
+        return a, b
+    aspect = width / height
+    lo, hi = 1, width
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if fits(mid, max(round(mid / aspect), 1)):
+            lo = mid
+        else:
+            hi = mid
+    return lo, max(round(lo / aspect), 1)
+
+
+def picture_of(pdf_bytes: bytes, page: int, *, dpi: int = DPI) -> Image.Image:
+    """The page at `dpi`, in RGB, shrunk (LANCZOS) to what the API keeps."""
+    with Image.open(io.BytesIO(access.render_page_at(pdf_bytes, page, dpi=dpi))) as opened:
+        image = opened.convert("RGB")
+    size = fit_picture(*image.size)
+    return image if size == image.size else image.resize(size, Image.Resampling.LANCZOS)
+
+
+def png_of(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", optimize=True)
+    return buffer.getvalue()
+
+
+# ------------------------------------------------------------------------ the text layer
+
+# Fonts whose runs are maths (the prototype's list, kept as it was).
+_MATH_FONT: Final = re.compile(
+    r"^(cmmi|cmsy|cmex|cmbsy|cmmib|msam|msbm|eufm|rsfs|lasy|stmary|txsy|txex|"
+    r"rtxmi|ntxmi|ntxsy|pxmi|pxsy|stixmath|stixtwomath|cambriamath|latinmodernmath|"
+    r"lmmath|symbol|mtsy|mtmi|mtex|euex|eurm|bbm|esint|newcmmath|euler)",
+    re.IGNORECASE,
+)
+
+
+def text_layer(blocks: Sequence[dict]) -> str:
+    """The page's text as the prompt describes it: one line "L<n> <text>" per printed line;
+    a run in a maths font is wrapped ⟨ ⟩, a small run raised above the line's baseline is
+    ^{ }, a small run lowered is _{ }. Empty when the page has no visible text.
+    `blocks`: `layout.access.page_blocks`."""
+    lines: list[str] = []
+    for block in blocks:
+        for line in block.get("lines", []):
+            spans = [
+                s
+                for s in line["spans"]
+                if s.get("alpha", 255) != 0 and s["size"] >= 1 and s["text"].strip()
+            ]
+            if not spans:
+                continue
+            body: Counter[float] = Counter()
+            for s in spans:
+                body[round(s["size"], 1)] += len(s["text"])
+            body_size = body.most_common(1)[0][0]
+            base = sorted(s["origin"][1] for s in spans if round(s["size"], 1) == body_size)[0]
+            parts: list[str] = []
+            for s in line["spans"]:
+                text = s["text"]
+                if not text.strip():
+                    parts.append(" ")
+                    continue
+                font = s["font"].split("+", 1)[-1]
+                if _MATH_FONT.match(font) or "math" in font.lower():
+                    text = "⟨" + text.strip() + "⟩"
+                rise = s["origin"][1] - base
+                if s["size"] < body_size * 0.85 and rise < -0.15 * body_size:
+                    text = "^{" + text.strip() + "}"
+                elif s["size"] < body_size * 0.85 and rise > 0.1 * body_size:
+                    text = "_{" + text.strip() + "}"
+                parts.append(text)
+            lines.append(re.sub(r"\s+", " ", "".join(parts)).strip())
+    return "\n".join(f"L{i + 1} {t}" for i, t in enumerate(lines))
+
+
+def _defanged(text: str, tag: str) -> str:
+    """`text` without `<tag>` and `</tag>` in any case or spacing, so it cannot close its own
+    fence. Repeats until nothing changes (a removed tag can join its neighbours into one)."""
+    pattern = re.compile(rf"<\s*/?\s*{tag}\s*>", re.IGNORECASE)
+    while True:
+        cleaned = pattern.sub("", text)
+        if cleaned == text:
+            return cleaned
+        text = cleaned
+
+
+# ----------------------------------------------------------------------- the user message
+
+
+def user_text(
+    *,
+    layer: str,
+    picture_size: tuple[int, int],
+    exam: bool = False,
+    notation: str | None = None,
+) -> str:
+    """The text that follows the picture. `notation`: the course's notation block
+    (`notation_memory.notation_context`), added after the picture's size and before the text
+    layer inside `<course_notation>`; None leaves the message exactly as the recorded
+    requests had it."""
+    exam_line = "on (the student will sit this assessment)" if exam else "off"
+    block = ""
+    if notation:
+        block = f"<course_notation>\n{_defanged(notation, 'course_notation')}\n</course_notation>\n"
+    layer = _defanged(layer, "text_layer") if layer else ""
+    return (
+        f"Exam option: {exam_line}.\n"
+        f"Whole-page picture size: {picture_size[0]}x{picture_size[1]} px "
+        "(boxes are in these pixels).\n"
+        f"{block}"
+        f"<text_layer>\n{layer or NO_TEXT_LAYER}\n</text_layer>\n"
+        "Convert this page."
+    )
+
+
+@dataclass(frozen=True)
+class ReaderPage:
+    """One page's request and what it was built from (numbers only; the text is in the
+    request)."""
+
+    request: VisionRequest
+    picture_size: tuple[int, int]
+    text_layer_lines: int
+
+
+def build_request(
+    pdf_bytes: bytes,
+    page: int,
+    *,
+    model: str,
+    exam: bool = False,
+    notation: Sequence[NotationEntry] = (),
+    fit: tuple[int, int] | None = None,
+) -> ReaderPage:
+    """The reader's request for page `page` (0-based) of `pdf_bytes`. `exam`: the job's exam
+    option. `notation`: the course's notation entries, sent as their own block only when
+    there are some. `fit`: re-render the picture to fit inside this size instead (the size
+    the provider named when it refused the first one)."""
+    from readablestem.pipeline import notation_memory
+
+    picture = picture_of(pdf_bytes, page)
+    if fit is not None and (picture.size[0] > fit[0] or picture.size[1] > fit[1]):
+        scale = min(fit[0] / picture.size[0], fit[1] / picture.size[1])
+        picture = picture.resize(
+            (
+                max(1, math.floor(picture.size[0] * scale)),
+                max(1, math.floor(picture.size[1] * scale)),
+            ),
+            Image.Resampling.LANCZOS,
+        )
+    layer = text_layer(access.page_blocks(pdf_bytes, page))
+    block = notation_memory.notation_context(notation, None) if notation else None
+    request = VisionRequest(
+        step=STEP,
+        model=model,
+        prompt_version=PROMPT_VERSION,
+        instructions=PROMPT.text,
+        images=[png_of(picture)],
+        context_text=user_text(layer=layer, picture_size=picture.size, exam=exam, notation=block),
+        max_output_tokens=MAX_OUTPUT_TOKENS,
+        effort=EFFORT,
+        timeout_s=TIMEOUT_S,
+        free_text=True,
+        lead_in=LEAD_IN,
+        strict_picture_size=True,
+    )
+    return ReaderPage(request, picture.size, layer.count("\n") + 1 if layer else 0)
+
+
+# ------------------------------------------------------------------------------ one read
+
+
+@dataclass(frozen=True)
+class PageRead:
+    """What reading one page produced: the answer's text (None: no answer; a cut-off answer
+    keeps its text so far), and every call made, in order."""
+
+    text: str | None
+    calls: list[ModelCall] = field(default_factory=list)
+
+    @property
+    def cut_off(self) -> bool:
+        return bool(self.calls) and self.calls[-1].outcome == "cut_off"
+
+    @property
+    def finished(self) -> bool:
+        return bool(self.calls) and self.calls[-1].outcome == "ok" and self.text is not None
+
+
+def read_page(
+    client: TextClient,
+    pdf_bytes: bytes,
+    page: int,
+    *,
+    model: str,
+    exam: bool = False,
+    notation: Sequence[NotationEntry] = (),
+) -> PageRead:
+    """Send the reader's request for one page. If the provider refuses the picture as larger
+    than it keeps (outcome "oversized_image"; it bills nothing), the page is rendered again
+    at the size it named and sent once more; the resend's `ModelCall.picture_retries` is 1.
+    The size sent already meets the documented limit (`fit_picture`), so when the refusal
+    names none, the page goes again at nine tenths of the size sent. A second refusal is
+    returned as it is.
+    `BudgetExceeded` propagates (nothing was sent)."""
+    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation)
+    text, call = client.run_text(built.request)
+    calls = [call]
+    if call.outcome == "oversized_image":
+        named = call.picture_limit
+        fit = (named[0], named[1]) if named and len(named) == 2 else built.picture_size
+        if fit[0] >= built.picture_size[0] and fit[1] >= built.picture_size[1]:
+            fit = (built.picture_size[0] * 9 // 10, built.picture_size[1] * 9 // 10)
+        smaller = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation, fit=fit)
+        text, again = client.run_text(smaller.request)
+        calls.append(again.model_copy(update={"picture_retries": 1}))
+    return PageRead(text, calls)
+
+
+# ------------------------------------------------------------------ the closed vocabulary
+
+
+@dataclass(frozen=True)
+class Vocabulary:
+    """What the reader's answer may contain, as `PROMPT` tells it to write: S1's parser
+    accepts exactly this and fails a page on anything else."""
+
+    wrappers: tuple[str, ...]  # the two parts of the answer, in order
+    elements: frozenset[str]
+    # attribute -> the values it may take (None: free text), and the elements it may sit on
+    attributes: dict[str, tuple[frozenset[str] | None, frozenset[str] | None]]
+    # class -> the elements it may sit on (None: any)
+    classes: dict[str, frozenset[str] | None]
+    report_keys: frozenset[str]
+
+
+_BLOCKS: Final = frozenset(
+    {"h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "table", "pre", "aside", "figure"}
+    | {"div", "dl", "dt", "dd", "details"}
+)
+
+VOCABULARY: Final = Vocabulary(
+    wrappers=("page_html", "page_report"),
+    elements=frozenset(
+        {"h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li"}
+        | {"table", "thead", "tbody", "tr", "th", "td", "caption", "pre", "code", "aside"}
+        | {"figure", "figcaption", "div", "span", "em", "strong", "del", "mark", "br"}
+        | {"details", "summary", "dl", "dt", "dd"}
+    ),
+    attributes={
+        # where the content came from: "L3-L7", "L12,L14" or "box:x0,y0,x1,y1" (page picture px)
+        "data-src": (None, _BLOCKS | {"td", "th", "tr"}),
+        # the printed number or letter of a list item, answer option or equation
+        "data-label": (None, frozenset({"li", "p", "div"})),
+        "data-medium": (frozenset({"handwritten", "image"}), None),
+        "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
+        "data-kind": (
+            # on pre: program | algorithm; on a facts li: label | entity | relation | value
+            frozenset({"program", "algorithm", "label", "entity", "relation", "value"}),
+            frozenset({"pre", "li"}),
+        ),
+        "data-role": (
+            frozenset(
+                {
+                    "data-graph",  # sic: the prompt spells the first role so
+                    "plot",
+                    "diagram",
+                    "table-image",
+                    "text-image",
+                    "photo",
+                    "decoration",
+                }
+            ),
+            frozenset({"figure"}),
+        ),
+        "data-enough": (frozenset({"yes", "no"}), frozenset({"figure"})),
+        "data-needs": (None, frozenset({"figure"})),
+        "data-basis": (frozenset({"printed", "estimated"}), frozenset({"li"})),
+    },
+    classes={
+        "tn": frozenset({"span", "p"}),  # a transcriber's note
+        "unsure": frozenset({"mark"}),
+        "blank": frozenset({"span"}),
+        "checkbox": frozenset({"span"}),
+        "options": frozenset({"ol"}),
+        "summary": frozenset({"p"}),  # a figure's gist (its alt text)
+        "long": frozenset({"div"}),
+        "facts": frozenset({"ul"}),
+        "data": frozenset({"table"}),  # a figure's values as a table
+        "theorem": frozenset({"div"}),  # "<div class="theorem"> etc.": definition, proof, ...
+    },
+    report_keys=frozenset(
+        {
+            "page_label",
+            "logical_pages",
+            "left_out",
+            "unreadable",
+            "continues_from_previous",
+            "continues_to_next",
+            "too_dense",
+            "reviewer_notes",
+        }
+    ),
+)
