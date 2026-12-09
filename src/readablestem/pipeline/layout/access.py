@@ -328,11 +328,13 @@ def render_box_at(
     pad: float,
     margin_px: float,
     dpi: int,
+    grow: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
 ) -> tuple[bytes, float] | None:
     """PNG of the part of the page a box names, on white at `dpi`, and the part's width in
     points. `box` is in the pixels of a picture of the whole page `whole` pixels across and
     down (the reader's `box:` coordinates); the part is the box widened on each side by `pad`
-    of its own size plus `margin_px` picture pixels, cut to the page. Lowered only when the part
+    of its own size plus `margin_px` picture pixels (and `grow` more picture pixels on its
+    left, top, right and bottom side: zeros give the part as it was), cut to the page. Lowered only when the part
     would be more than `MAX_RENDER_PIXELS` pixels at `dpi`. None when nothing of the page is
     inside the box. Same document cache, turn and lock as `render_page`."""
     if dpi <= 0 or whole[0] <= 0 or whole[1] <= 0:
@@ -349,7 +351,10 @@ def render_box_at(
             sy = sheet.rect.height / whole[1]
             x0, y0, x1, y1 = box
             mx, my = (x1 - x0) * pad + margin_px, (y1 - y0) * pad + margin_px
-            area = pymupdf.Rect((x0 - mx) * sx, (y0 - my) * sy, (x1 + mx) * sx, (y1 + my) * sy)
+            gl, gt, gr, gb = grow
+            area = pymupdf.Rect(
+                (x0 - mx - gl) * sx, (y0 - my - gt) * sy, (x1 + mx + gr) * sx, (y1 + my + gb) * sy
+            )
             area &= sheet.rect
             if area.is_empty:
                 return None

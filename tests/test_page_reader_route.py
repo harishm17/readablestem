@@ -173,6 +173,31 @@ def test_a_display_with_several_numbers_has_no_invented_label_and_keeps_them_as_
     assert "(1) (2)" in words
 
 
+def test_a_close_up_grows_on_the_side_whose_border_holds_ink_and_only_there():
+    """A bar of the drawing runs through the top of the padded box: the crop grows upward until
+    its border is clear, and the other sides stay as they were."""
+    from readablestem.pipeline import page_reader_figures
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.draw_rect(pymupdf.Rect(150, 150, 250, 230), color=None, fill=(0, 0, 0))  # (the bar)
+    page.draw_rect(pymupdf.Rect(150, 300, 250, 320), color=None, fill=(0.5, 0.5, 0.5))
+    data = doc.tobytes()
+    whole, box = (1700, 2200), (300.0, 600.0, 900.0, 1000.0)  # (pixels of the 200 dpi picture)
+    grow = page_reader_figures.ink_growth(data, 0, whole, box)
+    assert grow[1] > 0 and grow[0] == grow[2] == grow[3] == 0
+    plain = page_reader_figures.close_up(data, 0, whole, box, grow=(0, 0, 0, 0))
+    grown = page_reader_figures.close_up(data, 0, whole, box)
+    assert plain is not None and grown is not None
+    assert grown.size[0] == plain.size[0] and grown.size[1] > plain.size[1]
+    assert page_reader_figures.ink_growth(data, 0, whole, (1000.0, 1200.0, 1400.0, 1500.0)) == (
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    )  # a clear border stays as it was
+
+
 def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():
     answer = parse_answer(
         "<page_html>"

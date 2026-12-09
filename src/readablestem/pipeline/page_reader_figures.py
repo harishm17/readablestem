@@ -4,8 +4,8 @@ close-up of its box.
 The reader sees the whole page at 200 dpi, which is too coarse for the geometry of a
 sketch. After its answer is parsed, each figure that is not decoration and names a box
 (`data-src="box:x0,y0,x1,y1"`, in the pixels of the page picture) gets one call: the box
-padded by 4 % and 10 picture pixels on each side, drawn at 400 dpi (within the sizes the API
-keeps), the reader's own `<figure>` element as the draft, and the exam option
+padded by 4 % and 10 picture pixels on each side, and further on each side whose border holds
+ink (`ink_growth`), drawn at 400 dpi (within the sizes the API keeps), the reader's own `<figure>` element as the draft, and the exam option
 (`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, frozen:
 `PROMPT_SHA10`) asks for the figure checked against the close-up and completed in the same
 format. Built as P5 built and measured it; none of P6's changes to it are in.
@@ -33,6 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, get_args
 
+import numpy as np
 from PIL import Image
 
 from readablestem.config import ConfigError
@@ -69,6 +70,15 @@ STEP: Final = "page_reader_figure"
 DPI: Final = 400  # above a scan's own dpi this only enlarges, which gives each detail more patches
 PAD: Final = 0.04  # of the box's own size, on each side
 MARGIN_PX: Final = 10  # picture pixels, on each side
+# The crop grows past that on a side whose outer band holds ink (a label cut by the picture's
+# edge, M10: 4 of 9 crops), a side at a time, until its band is clear. Every number is in pixels
+# of the 200 dpi page picture the reader saw (`whole`), and the ink is found in that picture's
+# resolution, not the 400 dpi close-up's:
+INK_DARK: Final = 70  # a pixel is ink when it is this much darker than the paper (the median)
+INK_BAND_PX: Final = 2  # the band along a side's edge that is looked at
+INK_RUN_PX: Final = 4  # a run of ink along the band at least this long is ink on the side
+GROW_STEP_PX: Final = 4  # how far a side moves at a time
+GROW_LIMIT: Final = 1.0  # at most this many box widths (heights) of extra room on a side
 EFFORT: Final = "high"
 MAX_OUTPUT_TOKENS: Final = 6000  # the whole `max_tokens`, thinking included (P5)
 TIMEOUT_S: Final = 150.0
@@ -108,6 +118,98 @@ class CloseUp:
     png: bytes
     size: tuple[int, int]
     dpi: int
+    # How far each side (left, top, right, bottom) grew past the padded box, in page-picture
+    # pixels (`ink_growth`); sent again with the same value when the picture is redrawn smaller.
+    grow: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+
+
+def _longest_run(flags: Any) -> int:
+    best = run = 0
+    for flag in flags:
+        run = run + 1 if flag else 0
+        best = max(best, run)
+    return best
+
+
+def ink_growth(
+    pdf_bytes: bytes,
+    page: int,
+    whole: tuple[int, int],
+    box: tuple[float, float, float, float],
+) -> tuple[float, float, float, float]:
+    """How far each side of the crop (left, top, right, bottom) must grow, in page-picture
+    pixels, for its outer band to hold no ink. The crop starts as the padded box (`PAD`,
+    `MARGIN_PX`); a side whose band (`INK_BAND_PX` wide, along the crop's edge) holds a run of
+    `INK_RUN_PX` ink pixels moves out `GROW_STEP_PX`, a side at a time, and stops at the first
+    clear band, at `GROW_LIMIT` box widths (heights) of extra room, or at the page's edge. Ink
+    that never clears (the figure runs into text) stops at the limit. One 200 dpi grayscale
+    picture of the largest crop is drawn and looked at; nothing is drawn at the close-up's dpi."""
+    x0, y0, x1, y1 = box
+    bw, bh = x1 - x0, y1 - y0
+    mx, my = bw * PAD + MARGIN_PX, bh * PAD + MARGIN_PX
+    width, height = whole
+    reach = (bw * GROW_LIMIT, bh * GROW_LIMIT, bw * GROW_LIMIT, bh * GROW_LIMIT)
+    probe = (
+        max(0.0, x0 - mx - reach[0]),
+        max(0.0, y0 - my - reach[1]),
+        min(float(width), x1 + mx + reach[2]),
+        min(float(height), y1 + my + reach[3]),
+    )
+    drawn = access.render_box_at(
+        pdf_bytes, page, whole, probe, pad=0.0, margin_px=0.0, dpi=page_reader.DPI
+    )
+    if drawn is None:
+        return (0.0, 0.0, 0.0, 0.0)
+    with Image.open(io.BytesIO(drawn[0])) as opened:
+        gray = np.asarray(opened.convert("L"), dtype=np.int16)
+    rows, cols = gray.shape
+    kx, ky = cols / max(probe[2] - probe[0], 1e-6), rows / max(probe[3] - probe[1], 1e-6)
+    dark = gray < int(np.median(gray)) - INK_DARK
+    # the crop's edges in this picture: left, top, right, bottom (as indices, cut to the picture)
+    edge = [
+        round((x0 - mx - probe[0]) * kx),
+        round((y0 - my - probe[1]) * ky),
+        round((x1 + mx - probe[0]) * kx),
+        round((y1 + my - probe[1]) * ky),
+    ]
+    edge = [min(max(e, 0), limit) for e, limit in zip(edge, (cols, rows, cols, rows), strict=True)]
+    start = list(edge)
+    band = INK_BAND_PX
+    step = GROW_STEP_PX
+
+    def inked(side: int) -> bool:
+        left, top, right, bottom = edge
+        if right - left < 1 or bottom - top < 1:
+            return False
+        if side == 0:
+            strip = dark[top:bottom, left : left + band].any(axis=1)
+        elif side == 2:
+            strip = dark[top:bottom, max(right - band, 0) : right].any(axis=1)
+        elif side == 1:
+            strip = dark[top : top + band, left:right].any(axis=0)
+        else:
+            strip = dark[max(bottom - band, 0) : bottom, left:right].any(axis=0)
+        return _longest_run(strip) >= INK_RUN_PX
+
+    limits = (
+        (0, -1, reach[0] * kx),
+        (1, -1, reach[1] * ky),
+        (2, 1, reach[2] * kx),
+        (3, 1, reach[3] * ky),
+    )
+    for _ in range(4 * math.ceil(max(cols, rows) / step)):
+        moved = False
+        for side, sign, extra in limits:
+            bound = (0, 0, cols, rows)[side]
+            room = min(extra - abs(edge[side] - start[side]), abs(edge[side] - bound))
+            if room < 1 or not inked(side):
+                continue
+            edge[side] += sign * round(min(step, room))
+            moved = True
+        if not moved:
+            break
+    scale = (kx, ky, kx, ky)
+    return tuple(abs(e - s) / k for e, s, k in zip(edge, start, scale, strict=True))  # type: ignore[return-value]
 
 
 def close_up(
@@ -117,12 +219,19 @@ def close_up(
     box: tuple[float, float, float, float],
     *,
     fit: tuple[int, int] | None = None,
+    grow: tuple[float, float, float, float] | None = None,
 ) -> CloseUp | None:
     """The box (in the pixels of the page picture, `whole` across and down) drawn at `DPI`,
-    shrunk to what the API keeps (`page_reader.fit_picture`) and to its 5 MB (`encode_picture`).
+    padded (`PAD`, `MARGIN_PX`) and grown on each side whose border holds ink (`ink_growth`;
+    `grow`: the growth a first picture of this box had, kept when it is drawn smaller), shrunk
+    to what the API keeps (`page_reader.fit_picture`) and to its 5 MB (`encode_picture`).
     `fit`: shrink to go inside this size too (the size the provider named when it refused the
     first picture). None when nothing of the page is in the box."""
-    drawn = access.render_box_at(pdf_bytes, page, whole, box, pad=PAD, margin_px=MARGIN_PX, dpi=DPI)
+    if grow is None:
+        grow = ink_growth(pdf_bytes, page, whole, box)
+    drawn = access.render_box_at(
+        pdf_bytes, page, whole, box, pad=PAD, margin_px=MARGIN_PX, dpi=DPI, grow=grow
+    )
     if drawn is None:
         return None
     data, width_pt = drawn
@@ -138,7 +247,7 @@ def close_up(
             Image.Resampling.LANCZOS,
         )
     image, png = page_reader.encode_picture(image)
-    return CloseUp(png, image.size, round(image.size[0] / (width_pt / 72)))
+    return CloseUp(png, image.size, round(image.size[0] / (width_pt / 72)), grow)
 
 
 def user_text(draft: str, *, exam: bool) -> str:
@@ -289,7 +398,7 @@ def _send(
         fit = (named[0], named[1]) if named and len(named) == 2 else close.size
         if fit[0] >= close.size[0] and fit[1] >= close.size[1]:
             fit = (close.size[0] * 9 // 10, close.size[1] * 9 // 10)
-        smaller = close_up(pdf_bytes, number, whole, box, fit=fit)
+        smaller = close_up(pdf_bytes, number, whole, box, fit=fit, grow=close.grow)
         if smaller is not None:
             try:
                 text, again = client.run_text(
