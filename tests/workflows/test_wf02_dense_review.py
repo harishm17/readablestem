@@ -1,8 +1,10 @@
 """WF2. A dense set of worked solutions, and the review it leaves.
 
 The file is the solutions to a problem set of MIT 18.02 (14 pages, about 600 equations).
-It converts with 143 decisions to make, 26 of them equations the reader gave no reading
-for. No decision is made here.
+No decision is made here. Its recorded answers no longer match what the conversion asks
+(0.5.28), and a file kept out of the repository is never sent to record them again
+(harness.OWED): it converts as when no model answers, and these tests read only what holds
+then.
 """
 
 from __future__ import annotations

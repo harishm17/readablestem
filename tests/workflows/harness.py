@@ -89,7 +89,9 @@ UPLOADS = corpus.UPLOADS
 
 def owed_answers() -> dict[str, int]:
     """Files whose conversion asks for answers that are not recorded yet, with how many: the
-    next refresh owes them (docs/eval.md, "Recording and replay"). Read from the replay
+    next refresh owes them (docs/eval.md, "Recording and replay"). A file whose answers are
+    kept out of the repository is never sent to a model, so what it owes stays owed: a test
+    of such a file reads only what holds with no model answer. Read from the replay
     record (`data/eval/burden-corpus.json`, made by `eval burden`), which CI holds equal to a
     replay of the corpus (`eval burden --same`), so the list is not kept by hand. A file
     uploaded in two ways (`w_exam_5111+exam`) asks the same questions in both: the larger
