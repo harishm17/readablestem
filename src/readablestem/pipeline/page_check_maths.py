@@ -23,6 +23,7 @@ with their words and characters for a measurement script.
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
@@ -30,6 +31,8 @@ from dataclasses import dataclass
 from statistics import median
 
 from readablestem.core.types import PageCheckFlag, PageChecks
+from readablestem.pipeline import layout
+from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.layout.rows import CheckPage
 from readablestem.pipeline.page_align import (
     BIGOPS,
@@ -45,6 +48,8 @@ from readablestem.pipeline.page_align import (
     align_page,
     unknown,
 )
+
+log = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------------------ letter style
 
@@ -458,3 +463,28 @@ def check_page(
     if not al.no_text_layer:
         _Maths(al).run()
     return Checked(page_index, al)
+
+
+def run_checks(
+    pdf_bytes: bytes,
+    readings: Mapping[int, Sequence[Reading]],
+    ledgers: Mapping[int, PageLedger] | None = None,
+) -> list[PageChecks]:
+    """The checks on every page the page reader read (`readings`: the answers by 0-based page),
+    as the content-free records for the run result, in page order. A page the checks raise on is
+    recorded as failed (the error's class goes to the log, never its text): the checks are
+    report-only and never stop a job."""
+    out: list[PageChecks] = []
+    for number in sorted(readings):
+        try:
+            page = layout.check_page(pdf_bytes, number)
+            if page is None:
+                out.append(PageChecks(page=number, no_text_layer=True))
+                continue
+            ledger = (ledgers or {}).get(number)
+            lost = ledger.lost if ledger else None
+            out.append(check_page(number, page, readings[number], lost).record())
+        except Exception as error:  # report-only: whatever goes wrong on a page, the job goes on
+            log.warning("page checks failed on page %d: %s", number, type(error).__name__)
+            out.append(PageChecks(page=number, failed=True))
+    return out

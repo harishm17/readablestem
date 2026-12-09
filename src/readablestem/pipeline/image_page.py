@@ -119,6 +119,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline import image_page_check as second
 from readablestem.pipeline import image_page_omission as omission
+from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
@@ -746,6 +747,10 @@ class Built:
     # its content (the transcriber's notes, what it left out, its page label), in memory for
     # the step after this one; the record holds only counts. None for every other page.
     reader_report: object | None = None
+    # The reader's answers as they came, copied before any step changed them, for the
+    # report-only page checks (`page_check_maths`): one per picture of the page. Empty for every
+    # other page; in memory only.
+    readings: list[Reading] = field(default_factory=list)
 
 
 @dataclass

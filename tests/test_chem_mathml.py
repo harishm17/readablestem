@@ -217,9 +217,16 @@ NOT_CHEMISTRY = [
 ]
 
 
+def test_a_formula_keeps_its_upright_letters_only_when_asked() -> None:
+    latex = ce_to_latex("2 H2 + O2 -> 2 H2O")
+    assert "mathvariant" not in convert(latex)  # a screen reader would say "normal H"
+    kept = safe_latex_to_mathml(latex, "inline", keep_upright=True)
+    assert 'mathvariant="normal"' in kept and 'intent=":chemical-equation"' in kept
+
+
 @pytest.mark.parametrize("latex", NOT_CHEMISTRY)
 def test_words_acronyms_and_units_are_converted_as_before(latex: str, monkeypatch) -> None:
     after = convert(latex)
-    monkeypatch.setattr(validate, "shape_chemistry", lambda root: False)
+    monkeypatch.setattr(validate, "shape_chemistry", lambda root, **_: False)
     assert after == convert(latex)
     assert "intent" not in after

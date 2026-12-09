@@ -25,6 +25,7 @@ The text of an answer is never logged and never in a reason: reasons are codes.
 
 from __future__ import annotations
 
+import copy
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -38,6 +39,7 @@ from readablestem.models.pricing import UnknownModelError
 from readablestem.models.router import calls_made
 from readablestem.pipeline import page_reader, page_reader_build, page_reader_figures
 from readablestem.pipeline.image_page import Built
+from readablestem.pipeline.page_align import Frame, Reading
 from readablestem.pipeline.page_reader_answer import Answer, AnswerRefused, parse_answer
 
 log = logging.getLogger(__name__)
@@ -126,6 +128,7 @@ def _read(
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
+    readings = [_reading(piece) for piece in pieces]
     try:
         for piece in pieces:  # each figure read once more from a close-up of its box
             page_reader_figures.refine(client, pdf_bytes, number, piece, model=model, exam=exam)
@@ -143,7 +146,22 @@ def _read(
     if out.built is None:  # nothing to carry the close-up calls: they were made and are kept
         out.reason = "empty"
         out.calls += _close_up_calls(pieces)
+    else:
+        out.built.readings = readings
     return out
+
+
+def _reading(piece: page_reader_build.Piece) -> Reading:
+    """A copy of one answer as the model wrote it, with what the page checks need to place it:
+    the numbered lines of the text layer it was shown and where its picture boxes are."""
+    request, report = piece.request, piece.answer.report
+    return Reading(
+        copy.deepcopy(piece.answer.nodes),
+        records=[*report.left_out, *report.unreadable, *report.too_dense],
+        page_label=report.page_label,
+        layer={line.number: line.bbox for line in request.layer},
+        frame=Frame(request.whole_size or request.picture_size, request.offset_y),
+    )
 
 
 def _close_up_calls(pieces: Sequence[page_reader_build.Piece]) -> list[ModelCall]:

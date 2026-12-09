@@ -125,6 +125,7 @@ from readablestem.core.types import (
     ModelCall,
     NotFinished,
     Notice,
+    PageChecks,
     PageMathSummary,
     PageOrderSummary,
     PageStageFact,
@@ -159,6 +160,7 @@ from readablestem.pipeline import (
     layout,
     not_equation,
     output_audit,
+    page_check_maths,
     page_labels,
     page_math,
     page_math_reconcile,
@@ -2775,6 +2777,7 @@ def _convert(
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
             sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
             image_built: dict[int, image_page.Built] = {}
+            checked_pages: list[PageChecks] = []
             image_summary: ImagePagesSummary | None = None
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
             # The pages the page reader takes, and why (`reader_route`): decided from what
@@ -2839,6 +2842,14 @@ def _convert(
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
                 ledgers = getattr(doc, "glyphs", None) or {}
+                if (
+                    settings.feature_page_reader
+                ):  # report-only: nothing a student sees depends on it
+                    checked_pages = page_check_maths.run_checks(
+                        pdf_bytes,
+                        {n: b.readings for n, b in image_built.items() if b.readings},
+                        ledgers,
+                    )
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
@@ -3220,6 +3231,7 @@ def _convert(
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
         ],
         page_routes=routes,
+        page_checks=checked_pages,
         page_glyphs=[
             ledger.record(page)
             for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())

@@ -6,7 +6,7 @@ One alignment per page. The answer's prose words are matched, in order, to the p
 matching in a window around the seeds); the tokens of each maths span are then assigned to the
 glyphs of the gap between the words around them, nearest first, and only a token that is the
 one candidate (or clearly the nearest) is *firm* (`Tok.firm`). Nothing is matched character by
-character in maths: the firm tokens are what `page_checks` reads scripts, fractions, letter
+character in maths: the firm tokens are what `page_check_maths` reads scripts, fractions, letter
 style and overlines from.
 
 Flags (`Flag`):
