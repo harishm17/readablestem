@@ -528,6 +528,14 @@ class Fact(BaseModel):
     kind: FactKind | None = Field(default=None, exclude_if=lambda v: v is None)
     basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
 
+    @property
+    def waits(self) -> bool:
+        """An estimated value (a number read off gridlines or positions) waits for a reviewer;
+        a fact whose kind is not given counts as one. Labels, entities and relations whose
+        basis is "estimated" are where the drawing puts things, said roughly in their words
+        ("about a sixth of the way along"): they are the description and are written."""
+        return self.basis == "estimated" and self.kind in (None, "value")
+
 
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
 # (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer

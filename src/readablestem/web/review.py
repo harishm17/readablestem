@@ -922,8 +922,7 @@ def add_data_table(result: DocumentResult, fix: Fix) -> ReviewChange:
         update={
             "data_basis": "reviewed" if figure.data_basis == "estimated" else figure.data_basis,
             "facts": [
-                f.model_copy(update={"basis": "reviewed"}) if f.basis == "estimated" else f
-                for f in figure.facts
+                f.model_copy(update={"basis": "reviewed"}) if f.waits else f for f in figure.facts
             ],
         }
     )

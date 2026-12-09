@@ -126,9 +126,7 @@ def figure_counts(fixes: Any, into: Counter[str], costs: list[float] | None = No
         )
         for f in fig.facts:
             into[f"facts: {f.basis or 'no value'}"] += 1
-        into["facts with estimated values waiting"] += sum(
-            f.basis == "estimated" for f in fig.facts
-        )
+        into["facts with estimated values waiting"] += sum(f.waits for f in fig.facts)
         into["data tables, by basis: " + str(fig.data_basis)] += fig.data_table is not None
 
 

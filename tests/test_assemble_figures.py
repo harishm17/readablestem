@@ -128,18 +128,21 @@ def test_model_text_in_the_description_is_escaped():
 
 def test_a_long_description_keeps_its_lists_and_maths_and_estimated_facts_wait():
     # Long (no cut), with a list, maths as MathML and facts; a fact whose value was only read
-    # from the picture is not written until a reviewer adds it.
+    # from the picture is not written until a reviewer adds it, while a relation placed roughly
+    # from the drawing is part of the description and is written.
     long = "Read left to right, with \\(x = 2\\).\n" + "\n".join(
         f"\u2022 Step {n} of the walk." for n in range(1, 16)
     )
     facts = [
         Fact(text="axis t", basis="printed"),
         Fact(text="about 3 at the end", basis="estimated"),
+        Fact(text="the curve ends near the middle", kind="relation", basis="estimated"),
     ]
     html = render(figure_fix(long_description=long, facts=facts))
     block = details(html)
-    assert block.count("<li>") == 15 + 1 and "<math" in block and "\\(" not in block
-    assert '<ul class="figure-facts"><li>axis t</li></ul>' in block and "about 3" not in block
+    assert block.count("<li>") == 15 + 2 and "<math" in block and "\\(" not in block
+    assert "<li>axis t</li><li>the curve ends near the middle</li></ul>" in block
+    assert "about 3" not in block
     assert all(c.passed for c in static_checks(html))
     added = [f.model_copy(update={"basis": "reviewed"}) for f in facts]
     assert "about 3 at the end" in details(render(figure_fix(long_description=long, facts=added)))

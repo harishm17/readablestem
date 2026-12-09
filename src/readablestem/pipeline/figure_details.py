@@ -221,7 +221,7 @@ def data_table_shown(figure: FigureFix | None) -> bool:
 def facts_shown(figure: FigureFix) -> list[Fact]:
     """The facts the student file lists: those whose values are not still waiting for a
     reviewer (an estimated value is not written until someone adds it)."""
-    return [f for f in figure.facts if f.basis != "estimated" and f.text.strip()]
+    return [f for f in figure.facts if not f.waits and f.text.strip()]
 
 
 def data_table_offered(figure: FigureFix | None) -> bool:
@@ -241,7 +241,7 @@ def values_offered(figure: FigureFix | None) -> bool:
     return (
         figure is not None
         and not figure.decorative
-        and (data_table_offered(figure) or any(f.basis == "estimated" for f in figure.facts))
+        and (data_table_offered(figure) or any(f.waits for f in figure.facts))
     )
 
 

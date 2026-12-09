@@ -1147,7 +1147,7 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     }
     if figure.facts or long_description is not None:
         shown["facts"] = facts_text(figure)
-        shown["facts_waiting"] = sum(f.basis == "estimated" for f in figure.facts)
+        shown["facts_waiting"] = sum(f.waits for f in figure.facts)
     # Values read from the image are offered while the figure is in the document (not
     # kept as the original image).
     offered = figure_details.data_table_offered(figure)
