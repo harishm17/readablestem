@@ -19,6 +19,7 @@ from readablestem.core.types import (
     HeadingFix,
     Kind,
     Link,
+    Note,
     Run,
     ScriptRun,
     Status,
@@ -68,6 +69,7 @@ def part_result(
         add(
             Element(id=f"p{n}-e1", kind=Kind.PARAGRAPH, page=page, bbox=(0, 1, 1, 2), order=0,
                     text=text,
+                    notes=[Note(at=start, text="a look", kind="look")],
                     links=[Link(start=start, end=start + 6, kind="internal",
                                 target_id=f"p{n}-e3")],
                     script_runs=[ScriptRun(start=text.index("H2O") + 1,
@@ -153,6 +155,8 @@ def test_equation_markers_and_offsets_are_moved_together():
     assert text[script.start : script.end] == "2"  # the 2 of H2O
     [struck] = paragraph.runs
     assert (text[struck.start : struck.end], struck.kind) == ("3", "deleted")
+    [note] = paragraph.notes  # a point: it stays before the words it stood before
+    assert (text[note.at :].startswith("a link"), note.text) == (True, "a look")
     assert paragraph.parent_id is None
     inline = next(e for e in joined.elements if e.id == "p3-e2")
     assert inline.parent_id == "p3-e1" and inline.page == 2

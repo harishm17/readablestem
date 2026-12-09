@@ -1559,7 +1559,8 @@ class _Renderer:
                 while i < len(items) and levels[i] == level and _family(items[i]) == family:
                     item, i = items[i], i + 1
                     nested = "".join(
-                        self.block_equation(e) + self.block_notes(e) for e in inside.get(item.id, [])
+                        self.block_equation(e) + self.block_notes(e)
+                        for e in inside.get(item.id, [])
                     )
                     if i < len(items) and levels[i] > level:
                         deeper, i = build(i, level + 1)

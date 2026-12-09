@@ -324,7 +324,10 @@ def from_medium(elements: Iterable[Element]) -> list[Notice]:
     for page, blocks in sorted(by_page.items()):
         if all(b.medium == "handwritten" for b in blocks):
             whole.append(page)
-        elif any(b.medium == "handwritten" or any(r.kind == "handwritten" for r in b.runs) for b in blocks):
+        elif any(
+            b.medium == "handwritten" or any(r.kind == "handwritten" for r in b.runs)
+            for b in blocks
+        ):
             part.append(page)
     return [
         make(code, page=pages[0], count=len(pages)).model_copy(update={"review": "optional"})

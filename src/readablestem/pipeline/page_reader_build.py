@@ -523,9 +523,7 @@ class _Walker:
         if not notes:
             return
         elements = self.builder.elements
-        at = next(
-            (i for i in range(len(elements) - 1, -1, -1) if _holds_notes(elements[i])), None
-        )
+        at = next((i for i in range(len(elements) - 1, -1, -1) if _holds_notes(elements[i])), None)
         if at is None:
             self.leading.extend(notes)
             return
@@ -694,7 +692,11 @@ class _Walker:
             }
             self._hang([(n.kind, n.text) for n in out.notes])  # words that are only notes
             return None
-        whole = [r for r in out.runs if r.kind == "handwritten" and (r.start, r.end) == (0, len(out.text))]
+        whole = [
+            r
+            for r in out.runs
+            if r.kind == "handwritten" and (r.start, r.end) == (0, len(out.text))
+        ]
         if whole:  # all the block's words: the block is handwritten
             out.runs = [r for r in out.runs if r not in whole]
             out.medium = "handwritten"
@@ -1039,7 +1041,11 @@ class _Walker:
         grid = fix.table.grid if fix is not None and fix.table is not None else None
         held: list[tuple[str, str]] = list(self.stray)  # a caption's notes, and any cell's lost
         for (row, col), notes in cell_notes.items():
-            target = next((c for c in grid.cells if (c.row, c.col) == (row, col)), None) if grid else None
+            target = (
+                next((c for c in grid.cells if (c.row, c.col) == (row, col)), None)
+                if grid
+                else None
+            )
             if target is None:
                 held.extend((n.kind, n.text) for n in notes)
                 continue

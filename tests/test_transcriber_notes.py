@@ -41,7 +41,9 @@ def build() -> tuple[str, list[Element]]:
                 notes=[note("code look")]),
         element("t", Kind.TABLE, 3),
     ]  # fmt: skip
-    fixes = [Fix(element_id="t", kind=Kind.TABLE, status=Status.ACCEPTED, table=TableFix(grid=grid))]
+    fixes = [
+        Fix(element_id="t", kind=Kind.TABLE, status=Status.ACCEPTED, table=TableFix(grid=grid))
+    ]
     html = render_html(title="Notes", lang="en", elements=elements, fixes=fixes, crops={})
     return html, elements
 

@@ -57,8 +57,8 @@ def _moved(mapping: list[int | None], start: int, end: int) -> tuple[int, int] |
 
 
 def remap_spans(old: str, new: str, element: Element) -> tuple[dict[str, Any], Counter[str]]:
-    """The element's spans (links, colour, raised and lowered runs, struck text:
-    `core.inline`) and glossary term, moved to where their words are in the new text. A
+    """The element's spans (links, colour, raised and lowered runs, struck text and the
+    transcriber's notes: `core.inline`) and glossary term, moved to where their words are in the new text. A
     span whose words were changed is dropped (it would cover other words). Returns (fields
     to update, how many spans were dropped, by kind: "link", "deleted", ...)."""
     mapping = _char_map(old, new)
