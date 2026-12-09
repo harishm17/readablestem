@@ -69,6 +69,7 @@ from readablestem.core.types import (
     FigureFix,
     Fix,
     ImagePageRecord,
+    ModelCall,
     Kind,
     ReadingAlternatives,
     Note,
@@ -445,6 +446,9 @@ class _Walker:
         self.stray: list[ReaderDoubt] = []
         self.leading_doubts: list[ReaderDoubt] = []
         self._sink = self.stray
+        # While a figure's caption is read for its maths (`_marked_caption`): the figure, its
+        # box and the inline equations found, so `_spoken` puts a marker where each goes.
+        self._marking: tuple[str, BBox, list[Element]] | None = None
 
     # -- inline -----------------------------------------------------------------------
 
@@ -702,11 +706,21 @@ class _Walker:
     def _spoken(self, text: str) -> str:
         pieces: list[str] = []
         at = 0
+        marking = self._marking
         for found in _MATH.finditer(text):
-            pieces.append(text[at : found.start()])
+            before = text[at : found.start()]
+            pieces.append(image_page.scrub(before) if marking else before)
             latex = found.group(1) if found.group(1) is not None else found.group(2)
             latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
+            if marking is not None and clean.strip():  # a formula of a caption: an equation
+                parent, box, found_equations = marking
+                element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
+                if element is not None:
+                    found_equations.append(element)
+                    pieces.append(f" {inline_marker(element.id)} {self._tag_words(labels)}")
+                    at = found.end()
+                    continue
             cleaned = equation_step.read_latex(clean)
             mathml, _ = equation_step._convert(cleaned, "inline")
             speech = equation_step._speech(mathml)[0] if mathml is not None else ""
@@ -719,8 +733,29 @@ class _Walker:
                 f" {speech or image_page._clean_literal(clean)} {self._tag_words(labels)}"
             )
             at = found.end()
-        pieces.append(text[at:])
+        pieces.append(image_page.scrub(text[at:]) if marking else text[at:])
         return "".join(pieces)
+
+    def _marked_caption(
+        self, node: Node, parent: str, box: BBox
+    ) -> tuple[str | None, list[Element]]:
+        """A figure's caption with a marker where each of its formulas goes, and the inline
+        equations those markers stand for (`parent`: the figure). The caption's own reading
+        (`plain`) has already counted its formulas, doubts and notes, so this second reading
+        counts none of them. None when no formula validates: the caption is only words."""
+        found: list[Element] = []
+        saved = Counter(self.counts)
+        self._marking = (parent, box, found)
+        try:
+            with self._holding([]):
+                text = self.plain(node, [])
+        finally:
+            self._marking = None
+            self.counts.clear()
+            self.counts.update(saved)
+        if not found:
+            return None, []
+        return " ".join(text.split()) or None, found
 
     def _kept(self, text: str) -> str:
         """Words of a figure's description with each formula kept as maths: `\\(LaTeX\\)`
@@ -1172,11 +1207,22 @@ class _Walker:
                         rows.append(image_page.Row(cells=cells))
         return rows, caption, cell_notes
 
-    def table(self, node: Node, ctx: _Ctx) -> None:
-        held: list[tuple[str, str]] = []  # the table's own notes: its caption's, and any lost
-        doubts: list[ReaderDoubt] = []  # everything doubtful in it, in its cells and caption
+    def table(
+        self,
+        node: Node,
+        ctx: _Ctx,
+        *,
+        outer: tuple[str | None, list[tuple[str, str]], list[ReaderDoubt], list[ModelCall]]
+        | None = None,
+    ) -> None:
+        """A table. `outer` is a figure's part in it when the table was lifted out of the
+        figure (`_lift_tables`): the figure's caption, notes, doubts and close-up calls."""
+        given, held, doubts, calls = outer or (None, [], [], [])
+        # (held: the table's own notes: its caption's, and any lost; doubts: everything
+        # doubtful in it, in its cells and caption)
         with self._holding(doubts):
             rows, caption, cell_notes = self._rows(node, held, ctx.medium)
+        caption = caption or given
         if not rows:
             self.counts["table_empty"] += 1
             self._adopt(doubts)
@@ -1191,6 +1237,8 @@ class _Walker:
         )
         element = self.builder.elements[before]
         fix = self.builder.fixes.get(element.id)
+        if fix is not None and calls:  # (the close-up calls of the figure it was lifted from)
+            fix.calls = [*fix.calls, *calls]
         grid = fix.table.grid if fix is not None and fix.table is not None else None
         for (row, col), marks in cell_notes.items():
             target = (
@@ -1226,9 +1274,15 @@ class _Walker:
 
     # -- figures ----------------------------------------------------------------------
 
-    def _figure_content(self, node: Node, held: list[tuple[str, str]]) -> _FigureContent:
+    def _figure_content(
+        self,
+        node: Node,
+        held: list[tuple[str, str]],
+        owner: tuple[str, BBox] | None = None,
+    ) -> _FigureContent:
         """What a `<figure>` holds: its caption, summary, long description, facts and data
-        table; its notes onto `held`."""
+        table; its notes onto `held`. With `owner` (the figure's id and box) the caption's
+        formulas are read as the figure's inline equations too (`caption_marked`)."""
         content = _FigureContent()
         long_parts: list[str] = []
         for child in node.children:
@@ -1238,6 +1292,10 @@ class _Walker:
                 self.notes_in(child, held)
             elif child.tag == "figcaption":
                 content.caption = image_page._clean_literal(self.plain(child, held)) or None
+                if owner is not None and content.caption:
+                    content.caption_marked, content.caption_equations = self._marked_caption(
+                        child, *owner
+                    )
             elif child.tag == "p" and "summary" in child.classes:
                 content.summary = image_page._clean_literal(self.plain(child, held))
             elif child.tag == "div" and "long" in child.classes:
@@ -1324,12 +1382,52 @@ class _Walker:
                 doubts.append(doubt)
                 self.counts["doubts"] += 1
 
+    def _lift_tables(self, node: Node, ctx: _Ctx) -> bool:
+        """A table the reader put inside a `<figure>` that is not a chart's values (a plain
+        `<table>`, or any table in a figure of role `table-image`) is a table of the page: it is
+        built as one, with the figcaption for its caption, and the figure is not (a figure
+        with no summary has no place to write a table, so it was lost). A `<table
+        class="data">` is a chart's estimated values and stays the figure's. True when it
+        lifted any."""
+        table_image = node.attrs.get("data-role") == "table-image"
+        tables = [
+            c
+            for c in node.children
+            if isinstance(c, Node) and c.tag == "table" and (table_image or "data" not in c.classes)
+        ]
+        if not tables:
+            return False
+        held: list[tuple[str, str]] = []
+        doubts: list[ReaderDoubt] = []
+        caption: str | None = None
+        with self._holding(doubts):
+            for child in node.children:
+                if not isinstance(child, Node) or any(child is t for t in tables):
+                    continue
+                if child.tag == "figcaption":
+                    caption = image_page._clean_literal(self.plain(child, held)) or None
+                else:
+                    self.notes_in(child, held)  # (the summary and the rest of it: not a table's)
+        look = self.piece.looks.get(id(node))
+        if look is not None:
+            self.counts[f"figure_close_up_{look.outcome}"] += 1
+        self.counts["figure_tables_lifted"] += len(tables)
+        for at, child in enumerate(tables):
+            outer = (
+                (caption, held, doubts, look.calls if look is not None else []) if not at else None
+            )
+            self.table(child, ctx, outer=outer)
+        return True
+
     def figure(self, node: Node, ctx: _Ctx) -> None:
+        if self._lift_tables(node, ctx):
+            return
         box, _, hint = self._place(node)
         held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
         doubts: list[ReaderDoubt] = []  # and its doubts, in whichever part they are
+        element_id = self.builder.new_id()
         with self._holding(doubts):
-            content = self._figure_content(node, held)
+            content = self._figure_content(node, held, (element_id, box))
         look = self.piece.looks.get(id(node))
         first = look.first if look is not None else None
         attrs = node.attrs
@@ -1342,7 +1440,6 @@ class _Walker:
         self.builder.illegible += illegible
         role = attrs.get("data-role", "")
         enough = figure.enough
-        element_id = self.builder.new_id()
         element = Element(
             id=element_id,
             kind=Kind.FIGURE,
@@ -1350,6 +1447,7 @@ class _Walker:
             bbox=box,
             order=0,
             caption=caption,
+            caption_marked=content.caption_marked,
             notes=[Note(at=0, text=t, kind=k) for k, t in held],  # ty: ignore[invalid-argument-type]
             doubts=doubts,
             reasons=[image_page.IMAGE_PAGE_REASON],
@@ -1360,6 +1458,8 @@ class _Walker:
         for kind, _ in held:
             self._counted(kind, "figure")
         self.builder.add(element)
+        for equation in content.caption_equations:
+            self.builder.add(equation.model_copy(update={"medium": element.medium}))
         checks = check_alt(alt, decorative=figure.decorative, caption=caption)
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
         extra: list[Check] = []
@@ -1461,6 +1561,8 @@ class _CellMarks:
 @dataclass
 class _FigureContent:
     caption: str | None = None
+    caption_marked: str | None = None  # with a marker for each formula (`caption_equations`)
+    caption_equations: list[Element] = field(default_factory=list)
     summary: str = ""
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)

@@ -875,7 +875,6 @@ def _runs_text(
             continue
         element = _inline_equation(run_.value, parent, box, builder, block)
         if element is None:
-            invalid += 1
             literal = _clean_literal(run_.value)
             parts.append(("math", f"[{literal}]" if literal else ""))
         else:
@@ -883,6 +882,81 @@ def _runs_text(
             parts.append(("math", inline_marker(element.id)))
     text = " ".join("".join(_spaced(parts)).split())
     return text[:MAX_TEXT_CHARS], inline, invalid
+
+
+# A formula in a caption the model wrote: `\( .. \)` or `\[ .. \]`.
+_CAPTION_MATHS = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
+
+
+@dataclass
+class CaptionMaths:
+    """A figure's caption that holds formulas. `plain` says each one in words (`Element.caption`:
+    the checks, the uids and the exports read it), `marked` has a marker where each valid one
+    goes (`Element.caption_marked`, which the page writes as maths) and `equations` are the
+    inline equations those markers stand for (their `parent_id` is the figure)."""
+
+    plain: str | None
+    marked: str | None = None
+    equations: list[Element] = field(default_factory=list)
+
+
+def caption_maths(
+    text: str, parent: str, box: BBox, builder: _Builder, block: Block
+) -> CaptionMaths:
+    r"""A figure's caption written with `\( \)` formulas, read as a paragraph's words are: each
+    formula that validates is an inline equation of the figure. No `\( \)` reaches the page as
+    text: a formula that does not validate stays in the words as its LaTeX in brackets. The page
+    reader's build reads its captions as nodes (`page_reader_build._Walker._marked_caption`) and
+    puts the equations on the figure the same way."""
+    spans = list(_CAPTION_MATHS.finditer(text))
+    if not spans:
+        return CaptionMaths(_clean_literal(text) or None)
+    plain: list[str] = []
+    marked: list[str] = []
+    equations: list[Element] = []
+    at = 0
+    for found in spans:
+        words = scrub(text[at : found.start()])
+        plain.append(words)
+        marked.append(words)
+        at = found.end()
+        latex = found.group(1) if found.group(1) is not None else found.group(2)
+        element = _inline_equation(latex, parent, box, builder, block)
+        if element is None:
+            literal = _clean_literal(latex)
+            plain.append(f" [{literal}] " if literal else " ")
+            marked.append(f" [{literal}] " if literal else " ")
+            continue
+        fix = builder.fixes[element.id]
+        assert fix.equation is not None
+        equations.append(element)
+        plain.append(f" {fix.equation.speech} ")
+        marked.append(f" {inline_marker(element.id)} ")
+    tail = scrub(text[at:])
+    plain.append(tail)
+    marked.append(tail)
+    return CaptionMaths(
+        " ".join("".join(plain).split()) or None,
+        (" ".join("".join(marked).split()) or None) if equations else None,
+        equations,
+    )
+
+
+def spoken_caption(text: str) -> str | None:
+    r"""A table's caption with each `\( \)` formula said in words: a table's caption has no
+    place for maths (`table_html`, `assemble_tables`), so it is written as its speech."""
+    pieces: list[str] = []
+    at = 0
+    for found in _CAPTION_MATHS.finditer(text):
+        pieces.append(scrub(text[at : found.start()]))
+        at = found.end()
+        latex = found.group(1) if found.group(1) is not None else found.group(2)
+        cleaned = equation_step.strip_trailing_punctuation(equation_step.read_latex(latex))
+        mathml = equation_step._convert(cleaned, "inline")[0] if cleaned.strip() else None
+        speech = equation_step._speech(mathml)[0] if mathml is not None else ""
+        pieces.append(f" {speech or _clean_literal(latex)} ")
+    pieces.append(scrub(text[at:]))
+    return " ".join("".join(pieces).split()) or None
 
 
 def _tier_checks(
@@ -1125,7 +1199,7 @@ def _grid_rows(rows: list[Row]) -> list[table_step.RowOutput]:
 
 def _add_table(block: Block, builder: _Builder) -> None:
     box, _ = builder.bbox(block)
-    caption = _clean_literal(block.caption) or None
+    caption = spoken_caption(block.caption)
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
@@ -1191,12 +1265,13 @@ def _add_table(block: Block, builder: _Builder) -> None:
 
 def _add_figure(block: Block, builder: _Builder) -> None:
     box, _ = builder.bbox(block)
-    caption = _clean_literal(block.caption) or None
     alt = clean_alt(block.description)
     illegible = count_illegible(alt)
     builder.illegible += illegible
     builder.low_confidence += block.confidence != "high"
     element_id = builder.new_id()
+    words = caption_maths(block.caption, element_id, box, builder, block)
+    caption = words.plain
     builder.add(
         Element(
             id=element_id,
@@ -1205,10 +1280,13 @@ def _add_figure(block: Block, builder: _Builder) -> None:
             bbox=box,
             order=0,
             caption=caption,
+            caption_marked=words.marked,
             reasons=[IMAGE_PAGE_REASON],
             image_confidence=block.confidence,
         )
     )
+    for equation in words.equations:
+        builder.add(equation)
     checks = check_alt(alt, decorative=False, caption=caption)
     tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible)
     if has_errors(checks) or not alt:

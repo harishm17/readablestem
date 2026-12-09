@@ -187,6 +187,42 @@ def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():
     assert [f.text for f in shown] == ["axis t"]
 
 
+def test_a_figure_captions_maths_is_maths_and_a_plain_table_in_a_figure_is_a_table():
+    """A formula in a figure's caption is an inline equation of the figure (the caption keeps
+    its spoken words and gains a marked text); a `<table>` in a figure with no summary, or in
+    a `table-image` figure, is a table of the page with the figcaption for its caption, while a
+    `<table class="data">` stays the chart's values."""
+    answer = parse_answer(
+        "<page_html>"
+        '<figure data-role="diagram"><figcaption>Fig 1: the speed \\(v=2\\) rises.</figcaption>'
+        '<p class="summary">A box.</p></figure>'
+        '<figure data-role="table-image"><figcaption>Table 2: results</figcaption>'
+        "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table></figure>"
+        '<figure data-role="plot"><p class="summary">A line.</p>'
+        '<table class="data"><tr><th>t</th></tr><tr><td>3</td></tr></table></figure>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    figures = [e for e in built.elements if e.kind is Kind.FIGURE and e.id in built.fixes]
+    assert len(figures) == 2  # (the table-image figure is the table below)
+    caption = figures[0]
+    assert caption.caption is not None and "\\(" not in caption.caption
+    inline = [e for e in built.elements if e.parent_id == caption.id]
+    assert len(inline) == 1 and caption.caption_marked is not None
+    assert caption.caption_marked.count(f"⟦{inline[0].id}⟧") == 1
+    tables = [e for e in built.elements if e.kind is Kind.TABLE]
+    assert [t.caption for t in tables] == ["Table 2: results"]
+    chart = next(f.figure for f in built.fixes.values() if f.figure and f.figure.data_table)
+    assert chart.data_basis == "estimated"
+
+
 def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
     """A note in a heading, a caption, a figure's description, a list between its items, after
     a block, inside another note or in a cell is the note of the block it is in (or the one
