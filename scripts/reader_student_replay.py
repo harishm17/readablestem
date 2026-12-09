@@ -108,6 +108,7 @@ def main() -> int:
         unconverted += sum(r.reader.get("unconverted", 0) for r in per_page)
         if not per_page or any(r.outcome != "converted" for r in per_page):
             failed += 1
+            print(f"{rec['key']}: not converted: {[(r.outcome, r.route) for r in per_page]}")
         page_notes: Counter[str] = Counter()
         for e in result.elements:
             for n in e.notes:
