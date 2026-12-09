@@ -14,9 +14,11 @@ first). The output marks each source page boundary with a label (`assemble`, doc
 3. the page number the page reader saw printed or written on the page (`reader_text`: the page
    report's `page_label`, "2", "p4", "iv"), for a page with neither of the above, which is the
    case of a scan or a handwritten page. It is read like a margin number (the same checks, and
-   one offset where several pages give one, so a stray figure number is not taken); a number
-   that agrees with no other and is the only one of its kind in the document is taken as it
-   is; a two-up page that shows two numbers is labelled "first-last";
+   one offset where several pages give one, counted across both sources, so a stray figure
+   number is not taken); a page whose margin number and reader's number disagree has neither;
+   a number that agrees with no other and is the only one of its kind in the document is taken
+   as it is; a two-up page that shows two numbers is labelled "first-last" when its first
+   number agrees with that offset in the same way;
 4. otherwise no label: the output then says the page's position in the PDF.
 
 Nothing here is document text that is stored beyond a short label (at most `MAX_LABEL`
@@ -223,10 +225,43 @@ def read(
         if doc is not None:
             doc.close()
     heard, spans = _heard(reader or {}, set(wanted) - set(labels))
-    detected = _detected({**heard, **numbers})
-    for index, label in {**spans, **_alone(heard, numbers, detected), **detected}.items():
-        labels.setdefault(index, label)
+    heard, numbers, spans = _agreed(heard, numbers, spans)
+    # A two-up page is a candidate at its first number: it is labelled "first-last" only when
+    # that agrees with the offset the other pages share (or is the only number of its kind).
+    candidates: dict[int, tuple[str, int]] = {
+        **heard,
+        **numbers,
+        **{page: ("arabic", _first(label)) for page, label in spans.items()},
+    }
+    detected = _detected(candidates)
+    alone = _alone({**heard, **{p: candidates[p] for p in spans}}, numbers, detected)
+    for index, label in {**alone, **detected}.items():
+        labels.setdefault(index, spans.get(index, label))
     return {page: label for page, label in labels.items() if page in set(wanted)}
+
+
+def _first(span: str) -> int:
+    """The first number of a "first-last" label."""
+    return int(span.split("-")[0])
+
+
+def _agreed(
+    heard: Mapping[int, tuple[str, int]],
+    margin: Mapping[int, tuple[str, int]],
+    spans: Mapping[int, str],
+) -> tuple[dict[int, tuple[str, int]], dict[int, tuple[str, int]], dict[int, str]]:
+    """The reader's and the margin's numbers with every page they disagree on taken out of
+    both: a page whose margin says one thing and whose reading says another has no number from
+    either (one of them is a figure number or a misreading, and nothing says which). A page
+    both give the same number counts once."""
+    heard, margin, spans = dict(heard), dict(margin), dict(spans)
+    for page in set(margin) & (set(heard) | set(spans)):
+        theirs = heard.get(page) or ("arabic", _first(spans[page]))
+        if margin[page] != theirs:
+            margin.pop(page)
+            heard.pop(page, None)
+            spans.pop(page, None)
+    return heard, margin, spans
 
 
 def _heard(

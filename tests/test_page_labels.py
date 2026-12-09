@@ -57,9 +57,18 @@ def test_the_number_the_page_reader_saw_labels_a_page_with_no_text_layer():
     # a number alone in the document is taken; a two-up page shows both of its numbers
     assert read(scan, range(6), reader={2: "Page 7"}) == {2: "7"}
     assert read(scan, range(6), reader={2: "7-8"}) == {2: "7-8"}
-    # the margin's number outranks the reader's for a page that has both
-    margin = make_pdf([None, "1", "2", "3", None, None])
-    assert read(margin, range(6), reader={2: "5"})[2] == "2"
+    # a page whose margin number and reader's number disagree has neither (page 5: "8" against
+    # "6"); one that agrees (page 4) counts once
+    printed = make_pdf([None, None, None, None, "5", "8"])
+    assert read(printed, range(6), reader={1: "2", 2: "3", 3: "4", 5: "6"}) == {
+        1: "2",
+        2: "3",
+        3: "4",
+        4: "5",
+    }
+    # a two-up page is labelled only when its first number agrees with the others' offset
+    assert read(scan, range(6), reader={1: "2", 2: "3", 3: "4", 4: "5-6"})[4] == "5-6"
+    assert 4 not in read(scan, range(6), reader={1: "2", 2: "3", 3: "4", 4: "9-10"})
 
 
 def test_the_page_numbers_of_latex_documents_are_found_and_slides_have_their_frame_numbers():
