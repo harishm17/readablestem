@@ -539,6 +539,7 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     )  # today's path never read this page
     record = failed.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader_fallback" and record.outcome != "converted"
+    assert record.model == "claude-sonnet-5-5"  # the reader's calls, on the reader's model
     assert (failed.image_pages.fell_back, failed.image_pages.left_typed) == (0, 1)  # type: ignore[union-attr]
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
     assert failed.html == off.html

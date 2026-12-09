@@ -2555,7 +2555,12 @@ def _image_pages_pass(
                 # read it, the reader's calls kept on its record
                 left_typed.add(number)
                 result.reads[number] = image_page.PageRead(
-                    number, None, outcome.calls, outcome.reason or "no_answer", outcome.png
+                    number,
+                    None,
+                    outcome.calls,
+                    outcome.reason or "no_answer",
+                    outcome.png,
+                    model=outcome.model,  # the calls are the reader's, not the image-page model's
                 )
             elif outcome.stopped is not None or outcome.built is not None:
                 result.reads[number] = image_page.PageRead(
