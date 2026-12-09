@@ -804,16 +804,21 @@
 
 ### The fixes of review 128
 
-- The eval guard counts a report as updated only when it was made after the change that needs
+- The eval guard counts a report as updated only when it was made with the change that needs
   it. It used to count any commit of the pull request that touched the report, so a record made
   before a rule moved passed (`burden-corpus.json` at `7e62942a` against `_margin_number`, which
-  changed after it). Each reason for a report is now tied to the file it comes from (the prompt,
-  `config.py`, the module whose rule or inline prompt moved) and the report must change in a
-  commit at or after the last commit of the range that touches one of them; the same commit
-  counts. [docs/eval.md](docs/eval.md), "Eval guard".
-- A merge commit's own changes are seen by the guard (`--diff-merges=dense-combined`): a prompt
+  changed after it). Each reason for a report is tied to the file it comes from (the prompt,
+  `config.py`, the module whose rule or inline prompt moved). [docs/eval.md](docs/eval.md),
+  "Eval guard".
+- A merge commit's own changes are seen by the guard (`--diff-merges=remerge`): a prompt
   rewritten while resolving a merge was waived by the trailer of an earlier commit. A clean merge
-  still lists nothing.
+  lists nothing, also when main and the pull request edited the same file in different places.
+- Review 129: the guard judges a report by content, not by the order of the commits. R is the last
+  commit that changes the report; it counts when no reason for it is left between R and the head
+  (rule, prompt, model setting the same). A clean merge of main, or a comment-only commit after
+  the record, no longer blocks a correct pull request, and a record made on a sibling branch that
+  never had the rule no longer passes. Merges are read with `remerge` (git 2.36 or newer), not
+  `dense-combined`, which listed a file merged cleanly from both sides as a change of the merge.
 - A changed inline prompt makes triggers of the module that holds it and the modules whose text
   it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
   unrelated commit without a trailer no longer blocks the waiver.

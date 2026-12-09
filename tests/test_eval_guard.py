@@ -158,17 +158,20 @@ def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> N
     assert guard.main(["--base", "main"]) == 0
 
 
-def test_a_report_made_before_the_change_that_needs_it_does_not_count(
+def test_a_report_counts_when_it_was_made_with_the_change_that_needs_it(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A record committed before the rule moved was not measured at the new rule: only a
-    commit at or after the last change of the rule's module counts, the same commit too."""
+    """The guard judges by content, not by the order of the commits: a record committed before
+    the rule moved does not count; the rule and its record in one commit do, a comment-only
+    commit after them changes nothing (and needs no trailer of the first), a clean merge of
+    main (GitHub's `refs/pull/N/merge`) is not a change, and a record made on a branch that
+    never had the rule does not count however the two are merged."""
     (repo / RECORD).write_text('{"made": "before"}')
     _git(repo, "commit", "-qam", "the record, made at the old rule")
     (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
     _git(repo, "commit", "-qam", "accept from 0.75")
     assert guard.main(["--base", "main"]) == 1
-    assert "made before the change" in capsys.readouterr().out
+    assert "made without the change" in capsys.readouterr().out
 
     (repo / RECORD).write_text('{"made": "after"}')
     _git(repo, "commit", "-qam", "re-make the record")
@@ -178,7 +181,28 @@ def test_a_report_made_before_the_change_that_needs_it_does_not_count(
     (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.70"))
     (repo / RECORD).write_text('{"made": "with the rule"}')
     _git(repo, "commit", "-qam", "the rule and its record")
-    assert guard.main(["--base", "main"]) == 0
+    _git(repo, "branch", "together-record")
+    (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.70") + "# a comment\n")
+    _git(repo, "commit", "-qam", "comment\n\nEval-Unchanged: a comment")
+    assert guard.main(["--base", "main"]) == 0  # the rule is the same where the record was made
+
+    # main edits another place of the same module; the pull request is read as merged into it
+    _git(repo, "switch", "-q", "-c", "side", "main")
+    (repo / STEP).write_text(STEP_SOURCE.replace("x + LOOSE", "x + LOOSE + 1"))
+    _git(repo, "commit", "-qam", "main edits a helper")
+    _git(repo, "switch", "-q", "--detach", "side")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "Merge into main", "together-record")
+    assert guard.main(["--base", "side"]) == 0
+
+    # the record is made on a branch that has no rule change, the rule on another; merged after
+    _git(repo, "switch", "-q", "-c", "record-only", "main")
+    (repo / RECORD).write_text('{"made": "without the rule"}')
+    _git(repo, "commit", "-qam", "a record at the old rule")
+    _git(repo, "switch", "-q", "-c", "rule-only", "main")
+    (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.60"))
+    _git(repo, "commit", "-qam", "the rule")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "Merge the record", "record-only")
+    assert guard.main(["--base", "main"]) == 1
 
 
 def test_a_trailer_does_not_waive_a_change_made_inside_a_merge(repo: Path) -> None:

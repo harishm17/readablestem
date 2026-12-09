@@ -1274,14 +1274,18 @@ needs all four Claude reports (equations, headings, figures, document); the Open
 needs the tables report, which records it; any other model setting needs the document
 report.
 
-**A report counts when it was made after the change that needs it.** Each reason for a report
-is tied to the file it comes from: the prompt `.md`, `config.py`, the module whose rule moved,
-the module that holds a moved inline prompt and the modules whose text it reads. The report
-counts as updated only when the pull request changes it in a commit at or after the last commit
-(oldest first, parents before children) that touches one of those files. A record committed
-before the rule it records was changed is not a measure of that rule, so the guard names it
-("the report was made before the change that needs it") and asks for a re-make; the commit that
-changes the rule and the report together counts, and so does a later one.
+**A report counts when it was made with the change that needs it, judged by content.** Let R be
+the last commit of the pull request that changes the report. The guard works out the reasons for
+the reports again with R as the base (the same code that finds them for the pull request), and
+the report counts as updated when none of its reasons is among them: the acceptance rule, the
+inline prompt text, the prompt `.md` and the model setting it is needed for are the same in R as
+at the head. A record committed before the rule it records was changed is not a measure of that
+rule, so the guard names it ("the report was made without the change that needs it") and asks for
+a re-make; so is one made on a branch that never had the change and merged in after it. The commit
+that changes the rule and the report together counts; so does a later one, and so does a later
+commit that only moves a comment or edits another rule of the same module, or a clean merge of
+main. The order of the commits is not read, so rebases, merges in either direction and reverts
+give the same answer.
 
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay
@@ -1347,8 +1351,10 @@ whose acceptance rule moved, a module that holds a moved inline prompt, and the 
 that prompt reads; not every changed module of the packages) carries one. A commit that changes
 only reports, data or docs neither waives nor needs one, so a trailer written for a report commit
 waives nothing else. A merge commit counts for the files its own resolution changes (`git log
---diff-merges=dense-combined`), so a prompt rewritten while resolving a merge is a change of its
-own, and a clean merge is none.
+--diff-merges=remerge`: how the merge differs from the one git makes by itself; git 2.36 or newer,
+and the workflow's `ubuntu-24.04` has 2.43 or newer), so a prompt rewritten while resolving a
+merge is a change of its own, and a clean merge is none, also when main and the pull request edited
+the same file in different places (GitHub's merge commit of a pull request).
 The guard prints the waiver and the reports it did not need, so a reviewer sees it. Prompt text a
 model reads is never a refactor: change it and re-run.
 
