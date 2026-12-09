@@ -1889,16 +1889,15 @@ def code_steps(body: str) -> list[tuple[int, str]]:
     line's level is the rank of its indent among the distinct indents of the block, so the
     nesting is the page's own and not a count of spaces: layout writes the steps' levels
     (`_Row.algo_level`) as leading spaces, and the page reader writes the printed indentation.
-    A step number the page printed (consecutive numbers down the block's first column, as
-    layout keeps them: "3: for ...", right-aligned, unnumbered lines standing under a blank
+    A step number the page printed (rising numbers down the block's first column on at least half of
+    its lines, as layout keeps them: "3: for ...", right-aligned, unnumbered lines standing under a blank
     gutter) is cut off the indent and put back in front of the words."""
     lines = [line.rstrip() for line in body.split("\n") if line.strip()]
     numbers = [m for line in lines if (m := _STEP_NUMBER.match(line)) is not None]
     gutter = 0
-    if len(numbers) >= 2:
-        first = int(numbers[0].group(1))
-        if [int(m.group(1)) for m in numbers] == list(range(first, first + len(numbers))):
-            gutter = max(len(m.group(0).strip()) for m in numbers)
+    values = [int(m.group(1)) for m in numbers]
+    if len(values) >= max(2, len(lines) // 2) and values == sorted(set(values)):
+        gutter = max(m.end() for m in numbers)
     parts: list[tuple[int, str]] = []  # (indent, words with its number)
     for line in lines:
         if gutter:

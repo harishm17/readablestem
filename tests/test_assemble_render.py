@@ -488,3 +488,29 @@ def test_no_sentence_written_to_the_checker_is_in_the_student_file_or_a_file_mad
     for name, text in files.items():
         for words in checker_words:
             assert words not in text, f"{name} says {words!r}"
+
+
+def test_code_is_written_in_the_one_form_of_its_kind():
+    steps = "\n".join([" 1: Input n", " 2:   for i in 1..n", " 3:   add i", " 4: return"])
+    code = "def f(x):\n    return x"
+    html = render_html(
+        title="Code",
+        lang="en",
+        elements=[
+            Element(id="a", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 1, 1), order=0, text=steps,
+                    preformatted=True, code_kind="algorithm"),
+            Element(id="b", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 1, 1), order=1, text=code,
+                    preformatted=True, code_kind="program"),
+            Element(id="c", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 1, 1), order=2, text=code,
+                    preformatted=True),
+        ],
+        fixes=[],
+        crops={},
+    )  # fmt: skip
+    algorithm = html[html.index('class="algorithm"') : html.index("</ol></div>")]
+    assert "<pre" not in algorithm
+    assert algorithm.count("<ol>") == 2  # the loop's steps are a list inside the step before
+    assert "<li>1: Input n<ol><li>2: for i in 1..n</li><li>3: add i</li></ol></li>" in algorithm
+    # program code, with or without a kind, keeps its lines and spaces in a `pre`
+    assert html.count("<pre") == 2
+    assert "<code>def f(x):\n    return x</code>" in html
