@@ -41,6 +41,7 @@ from readablestem.pipeline import page_labels, page_reader, run
 from readablestem.pipeline.assemble import MEDIUM_CLASS
 from readablestem.pipeline.inline_text import NOTE_AFTER, NOTE_BEFORE
 from readablestem.web.reading_chips import slip_notes
+from readablestem.web.routes.split import REVIEW_KINDS
 
 MODEL = "claude-sonnet-5-5"
 
@@ -70,6 +71,7 @@ def main() -> int:
         image_pages_model=MODEL,
     )
     (args.out / "html").mkdir(parents=True, exist_ok=True)
+    (args.out / "result").mkdir(parents=True, exist_ok=True)
     answers = args.out / "answers.jsonl"
     shutil.copyfile(args.answers, answers)
     records = [r for folder in args.records for r in records_of(folder)]
@@ -82,6 +84,7 @@ def main() -> int:
     labels_by: Counter[str] = Counter()
     code: Counter[str] = Counter()
     notices: Counter[str] = Counter()
+    reader: Counter[str] = Counter()
     unconverted = 0
     failed = 0
     hits = misses = 0
@@ -104,8 +107,17 @@ def main() -> int:
         result = out.result
         html = result.html
         (args.out / "html" / f"{fid}-p{number}.html").write_text(html, encoding="utf-8")
+        (args.out / "result" / f"{fid}-p{number}.json").write_text(
+            result.model_dump_json(), encoding="utf-8"
+        )
         per_page = result.image_pages.per_page if result.image_pages else []
         unconverted += sum(r.reader.get("unconverted", 0) for r in per_page)
+        for r in per_page:
+            for key in ("notes_found", "notes_placed", "notes_lost", "reviewer_notes"):
+                reader[key] += r.reader.get(key, 0)
+        reader["reviewer notes carried in the result"] += sum(
+            len(v) for v in result.reader_notes.values()
+        )
         if not per_page or any(r.outcome != "converted" for r in per_page):
             failed += 1
             print(f"{rec['key']}: not converted: {[(r.outcome, r.route) for r in per_page]}")
@@ -123,6 +135,14 @@ def main() -> int:
                         page_notes[f"{n.kind}@cell"] += 1
         notes.update(page_notes)
         slips = sum(len(slip_notes(e, by_id[e.id])) for e in result.elements if e.id in by_id)
+        for e in result.elements:  # the page-level card lists a slip on every block
+            count = len(slip_notes(e, by_id.get(e.id)))
+            panel = e.id in by_id and by_id[e.id].kind in REVIEW_KINDS
+            reader[
+                "slips on the page card, block with a panel"
+                if panel
+                else "slips on the page card, block with no panel"
+            ] += count
         looks = sum(v for k, v in page_notes.items() if k.startswith("look@"))
         shown = html.count(NOTE_BEFORE)
         went["student (look)"] += shown
@@ -153,6 +173,7 @@ def main() -> int:
     print(f"pages failed: {failed} of {len(v7)}; unconverted formulas: {unconverted}")
     print(f"notes by kind and block: {dict(sorted(notes.items()))}")
     print(f"where the notes went: {dict(went)}")
+    print(f"reader notes: {dict(sorted(reader.items()))}")
     print(f"medium: {dict(media)}")
     print(f"page labels taken: {dict(labels_by)}")
     print(f"code: {dict(code)}")
