@@ -212,3 +212,13 @@ def offered_witness_latex(fix: Fix, *, enabled: bool = True) -> set[str]:
         other.latex,
         *(c.latex for g in (other.chips.groups if other.chips else []) for c in g.chips),
     }
+
+
+def slip_notes(element: Element | None, fix: Fix) -> list[str]:
+    """The reader's notes of kind "slip" on a block and on the cells of its table, which the
+    student's page does not show (`inline_text.STUDENT_NOTE_KINDS`): the reviewer reads them
+    beside the block's picture and decides whether any of them is something to write."""
+    notes = list(element.notes) if element is not None else []
+    if fix.table is not None:
+        notes += [n for cell in fix.table.grid.cells for n in cell.notes]
+    return [n.text for n in notes if n.kind == "slip"]

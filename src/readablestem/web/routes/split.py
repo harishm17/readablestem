@@ -105,7 +105,13 @@ from readablestem.web.page_edits import (
     MAX_HEADING_CHARS,
     friendly_text,
 )
-from readablestem.web.reading_chips import Chips, OtherReading, chips_for, other_reading_for
+from readablestem.web.reading_chips import (
+    Chips,
+    OtherReading,
+    chips_for,
+    other_reading_for,
+    slip_notes,
+)
 from readablestem.web.review import (
     GROUP_KINDS,
     MAX_LATEX_CHARS,
@@ -420,6 +426,9 @@ class Panel:
     # The other reading of a typed equation the page witness read differently, beside the
     # proposal (`web.reading_chips.other_reading_for`); None without it (and with the flag off).
     other: OtherReading | None = None
+    # What the reader said it was unsure how to write about this block, which the student's
+    # page does not carry (`web.reading_chips.slip_notes`).
+    slips: list[str] = field(default_factory=list)
     region_url: str | None = None  # the item with the page around it
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
@@ -914,6 +923,7 @@ class SplitBuilder:
         panel.confidence = item.confidence_label
         panel.checks = item.checks
         panel.reason_code = fix.reason
+        panel.slips = slip_notes(element, fix)
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"

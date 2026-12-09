@@ -44,6 +44,19 @@
 </div>
 {% endmacro %}
 
+{# What the reader said it was unsure how to write in a block (web.reading_chips.slip_notes):
+   not on the student's page, shown so the reviewer can look at the picture and decide. #}
+{% macro slips_card(p) %}
+{% if p.slips %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
+  <h3 id="slips-title-{{ eid }}" class="part-label">The reader's notes</h3>
+  <p class="hint">The reader marked {{ "this" if p.slips|length == 1 else "these" }} while reading the picture. {{ "It is" if p.slips|length == 1 else "They are" }} not in the student's page: look at the picture, and add the words yourself if students need them.</p>
+  <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endmacro %}
+
 {# One form of choices, for a second reader's chips and for the page witness's reading: each
    button posts the whole LaTeX its choice gives as an ordinary edit, and `origin` says which
    kind of choice it was (web.review.CHOICE_ORIGINS). #}
@@ -252,6 +265,7 @@
   {% endif %}
 </section>
 {% endif %}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {# Closed by default: open only when typing is the way forward (an error, no proposal, a
@@ -296,6 +310,7 @@
 {% if item.data_table and not item.data_table_offered %}
 <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
 {% endif %}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {{ alt_fields(item) }}
@@ -334,6 +349,7 @@
 {% macro text_body(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id %}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {{ decide_row(item) }}
@@ -356,6 +372,7 @@
   {% if item.heading_shown %}<div><dt>{% if item.heading_in_document %}In the document{% else %}If accepted{% endif %}</dt><dd>level {{ item.heading_shown }}</dd></div>{% endif %}
 </dl>
 {{ hear_button(item) }}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {% set err = item.errors.get("level") %}
