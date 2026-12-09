@@ -318,7 +318,6 @@ def main() -> int:
         }
         (args.out / "hashes.json").write_text(json.dumps(hashes, indent=1), encoding="utf-8")
         print(f"hashes written for {len(hashes)} conversions")
-        return 0
     summary = tables(rows)
     (args.out / "rows.json").write_text(json.dumps(rows), encoding="utf-8")
     (args.out / "counts.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
