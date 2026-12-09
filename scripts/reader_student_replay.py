@@ -50,6 +50,36 @@ def records_of(folder: Path) -> list[dict[str, Any]]:
     return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("*.json"))]
 
 
+def figure_counts(fixes: Any, into: Counter[str]) -> None:
+    """The figure contract's counts over some fixes (numbers only, no text): figures by role,
+    those that need something, those whose description is not enough, facts by basis, the
+    estimated values still waiting for a reviewer, descriptions with maths and the formulas
+    that did not convert."""
+    from readablestem.pipeline import figure_details as fd
+
+    for fix in fixes:
+        fig = getattr(fix, "figure", None)
+        if fig is None:
+            continue
+        into[f"figures: {fig.role}"] += 1
+        into["figures"] += 1
+        into["figures that need something"] += fig.needs is not None
+        into["descriptions not enough"] += not fig.enough
+        into["long descriptions"] += bool(fig.long_description)
+        into["long descriptions with maths"] += bool(fd.maths_in(fig.long_description))
+        into["formulas in descriptions"] += len(fd.maths_in(fig.long_description))
+        into["formulas in facts"] += sum(len(fd.maths_in(f.text)) for f in fig.facts)
+        into["unconverted formulas"] += fd.unconverted_maths(fig.long_description) + sum(
+            fd.unconverted_maths(f.text) for f in fig.facts
+        )
+        for f in fig.facts:
+            into[f"facts: {f.basis or 'no value'}"] += 1
+        into["facts with estimated values waiting"] += sum(
+            f.basis == "estimated" for f in fig.facts
+        )
+        into["data tables, by basis: " + str(fig.data_basis)] += fig.data_table is not None
+
+
 def host_of(element: Element) -> str:
     return element.kind.value + ("-code" if element.preformatted else "")
 
@@ -85,6 +115,7 @@ def main() -> int:
     code: Counter[str] = Counter()
     notices: Counter[str] = Counter()
     reader: Counter[str] = Counter()
+    figures: Counter[str] = Counter()
     unconverted = 0
     failed = 0
     hits = misses = 0
@@ -128,6 +159,7 @@ def main() -> int:
             if e.code_kind:
                 code[e.code_kind] += 1
         by_id = {f.element_id: f for f in result.fixes}
+        figure_counts(result.fixes, figures)
         for fix in result.fixes:
             if fix.table is not None:
                 for cell in fix.table.grid.cells:
@@ -174,11 +206,13 @@ def main() -> int:
     print(f"notes by kind and block: {dict(sorted(notes.items()))}")
     print(f"where the notes went: {dict(went)}")
     print(f"reader notes: {dict(sorted(reader.items()))}")
+    print(f"figures: {dict(sorted(figures.items()))}")
     print(f"medium: {dict(media)}")
     print(f"page labels taken: {dict(labels_by)}")
     print(f"code: {dict(code)}")
     print(f"notices: {dict(sorted(notices.items()))}")
     print(f"replay: hits {hits} misses {misses}")
+    unconverted += figures["unconverted formulas"]
     return 0 if failed == 0 and unconverted == 0 else 1
 
 

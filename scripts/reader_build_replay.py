@@ -86,6 +86,36 @@ def write_halves(
     return written, notes
 
 
+def figure_counts(fixes: Any, into: Counter[str]) -> None:
+    """The figure contract's counts over some fixes (numbers only, no text): figures by role,
+    those that need something, those whose description is not enough, facts by basis, the
+    estimated values still waiting for a reviewer, descriptions with maths and the formulas
+    that did not convert."""
+    from readablestem.pipeline import figure_details as fd
+
+    for fix in fixes:
+        fig = getattr(fix, "figure", None)
+        if fig is None:
+            continue
+        into[f"figures: {fig.role}"] += 1
+        into["figures"] += 1
+        into["figures that need something"] += fig.needs is not None
+        into["descriptions not enough"] += not fig.enough
+        into["long descriptions"] += bool(fig.long_description)
+        into["long descriptions with maths"] += bool(fd.maths_in(fig.long_description))
+        into["formulas in descriptions"] += len(fd.maths_in(fig.long_description))
+        into["formulas in facts"] += sum(len(fd.maths_in(f.text)) for f in fig.facts)
+        into["unconverted formulas"] += fd.unconverted_maths(fig.long_description) + sum(
+            fd.unconverted_maths(f.text) for f in fig.facts
+        )
+        for f in fig.facts:
+            into[f"facts: {f.basis or 'no value'}"] += 1
+        into["facts with estimated values waiting"] += sum(
+            f.basis == "estimated" for f in fig.facts
+        )
+        into["data tables, by basis: " + str(fig.data_basis)] += fig.data_table is not None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     ap.add_argument("--answers", type=Path, required=True)
@@ -125,6 +155,7 @@ def main() -> int:
     totals: Counter[str] = Counter()
     failed: Counter[str] = Counter()
     routes: Counter[str] = Counter()
+    figures: Counter[str] = Counter()
     pages_built = 0
     rows = []
     for rec in v7:
@@ -149,6 +180,7 @@ def main() -> int:
         kinds.update(record.by_kind)
         totals.update(record.reader)
         unconverted = record.reader.get("unconverted", 0)
+        figure_counts(built.fixes.values(), figures)
         decisions = sum(1 for f in built.fixes.values() if f.review == "required")
         print(
             f"{label}: route={record.route} halves={out.halves} calls={len(out.calls)} "
@@ -169,6 +201,7 @@ def main() -> int:
     print(f"routes: {dict(routes)}")
     print(f"elements by kind, all pages: {dict(sorted(kinds.items()))}")
     print(f"reader counts, all pages: {dict(sorted(totals.items()))}")
+    print(f"figures: {dict(sorted(figures.items()))}")
     print(f"replay: hits {client.hits} misses {client.misses}")
     vocab_failed = sum(n for r, n in failed.items() if r.startswith("unparseable"))
     ok = pages_built == len(v7) and totals.get("unconverted", 0) == 0 and vocab_failed == 0
