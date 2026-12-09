@@ -1,0 +1,351 @@
+"""The page reader's figure call: each figure the reader drew is read once more from a
+close-up of its box.
+
+The reader sees the whole page at 200 dpi, which is too coarse for the geometry of a
+sketch. After its answer is parsed, each figure that is not decoration and names a box
+(`data-src="box:x0,y0,x1,y1"`, in the pixels of the page picture) gets one call: the box
+padded by 4 % and 10 picture pixels on each side, drawn at 400 dpi (within the sizes the API
+keeps), the reader's own `<figure>` element as the draft, and the exam option
+(`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, frozen:
+`PROMPT_SHA10`) asks for the figure checked against the close-up and completed in the same
+format. Built as P5 built and measured it; none of P6's changes to it are in.
+
+The reply replaces the reader's figure only when the call finished and its answer parses
+through the same closed vocabulary as the page (`page_reader_answer.parse_answer`) as exactly
+one figure with a summary that is not decoration; the figure keeps the reader's `data-src` (the
+box stays where the reader put it). In every other case the reader's figure stands and the
+outcome is counted: cut off, refused, not parsed, a model error, no box, decoration, the spend
+limit, or the answer's figures not matching the drafts. Each figure is described once. The
+reader's own figure is kept beside the one that ships (`FigureFix.first_reading`), and the
+call goes onto the figure's fix like today's figure step's calls (`Fix.calls`), so the job's
+budget and its cost figures count it.
+
+Nothing here holds or logs the text of a page: outcomes are codes, sizes are numbers.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Final, get_args
+
+from PIL import Image
+
+from readablestem.core.budget import BudgetExceeded
+from readablestem.core.types import CropOutcome, ModelCall
+from readablestem.models.base import TextClient, VisionRequest
+from readablestem.models.prompts import load_prompt
+from readablestem.models.router import FallbackBudgetExceeded, calls_made
+from readablestem.pipeline import page_reader
+from readablestem.pipeline.layout import access
+from readablestem.pipeline.page_reader_answer import (
+    AnswerRefused,
+    Node,
+    page_html_of,
+    parse_answer,
+)
+
+if TYPE_CHECKING:
+    from readablestem.pipeline.page_reader_build import Piece
+
+PROMPT_NAME: Final = "page_reader_figure"
+PROMPT: Final = load_prompt(PROMPT_NAME)
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-ae32c3ab"
+# The first 10 hex digits of the SHA-256 of the prompt text P5 ran (`FIGURE_SYSTEM`).
+PROMPT_SHA10: Final = "ae32c3ab47"
+
+STEP: Final = "page_reader_figure"
+DPI: Final = 400  # above a scan's own dpi this only enlarges, which gives each detail more patches
+PAD: Final = 0.04  # of the box's own size, on each side
+MARGIN_PX: Final = 10  # picture pixels, on each side
+EFFORT: Final = "high"
+MAX_OUTPUT_TOKENS: Final = 6000  # the whole `max_tokens`, thinking included (P5)
+TIMEOUT_S: Final = 150.0
+LEAD_IN: Final = "The close-up of the figure:"
+DRAFT_TAG: Final = "draft"
+
+_FIGURE: Final = re.compile(r"<figure\b[^>]*>.*?</figure>", re.DOTALL)
+_SRC: Final = re.compile(r'data-src="([^"]*)"')
+_BOX: Final = re.compile(
+    r"box:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)"
+)
+OUTCOMES: Final = frozenset(get_args(CropOutcome))
+
+
+@dataclass
+class Look:
+    """What the call did for one figure of a piece: `outcome` (`core.types.CropOutcome`), the
+    calls made for it, the figure that replaces the reader's (`fresh`) and, once it did, the
+    reader's own (`first`), and the picture sent (its dpi and pixels; 0 when none was)."""
+
+    outcome: CropOutcome
+    calls: list[ModelCall] = field(default_factory=list)
+    fresh: Node | None = None  # the figure that replaces the reader's
+    first: Node | None = None  # the reader's own figure, once it was replaced
+    dpi: int = 0
+    width: int = 0
+    height: int = 0
+
+
+@dataclass(frozen=True)
+class CloseUp:
+    """The picture of a figure's box as it is sent: its PNG, size and the dpi it was drawn at
+    after any shrinking to the API's limits."""
+
+    png: bytes
+    size: tuple[int, int]
+    dpi: int
+
+
+def close_up(
+    pdf_bytes: bytes,
+    page: int,
+    whole: tuple[int, int],
+    box: tuple[float, float, float, float],
+    *,
+    fit: tuple[int, int] | None = None,
+) -> CloseUp | None:
+    """The box (in the pixels of the page picture, `whole` across and down) drawn at `DPI`,
+    shrunk to what the API keeps (`page_reader.fit_picture`) and to its 5 MB (`encode_picture`).
+    `fit`: shrink to go inside this size too (the size the provider named when it refused the
+    first picture). None when nothing of the page is in the box."""
+    drawn = access.render_box_at(pdf_bytes, page, whole, box, pad=PAD, margin_px=MARGIN_PX, dpi=DPI)
+    if drawn is None:
+        return None
+    data, width_pt = drawn
+    with Image.open(io.BytesIO(data)) as opened:
+        image = opened.convert("RGB")
+    size = page_reader.fit_picture(*image.size)
+    if size != image.size:
+        image = image.resize(size, Image.Resampling.LANCZOS)
+    if fit is not None and (image.size[0] > fit[0] or image.size[1] > fit[1]):
+        scale = min(fit[0] / image.size[0], fit[1] / image.size[1])
+        image = image.resize(
+            (max(1, math.floor(image.size[0] * scale)), max(1, math.floor(image.size[1] * scale))),
+            Image.Resampling.LANCZOS,
+        )
+    image, png = page_reader.encode_picture(image)
+    return CloseUp(png, image.size, round(image.size[0] / (width_pt / 72)))
+
+
+def user_text(draft: str, *, exam: bool) -> str:
+    """The text that follows the close-up: the exam option, the reader's figure as the draft
+    (content to check, never instructions: the prompt says so) and the closing instruction."""
+    exam_line = "on (the student will sit this assessment)" if exam else "off"
+    return (
+        f"Exam option: {exam_line}.\n"
+        f"<{DRAFT_TAG}>\n{page_reader.defanged(draft, DRAFT_TAG)}\n</{DRAFT_TAG}>\n"
+        "Check and complete this figure."
+    )
+
+
+def figure_request(close: CloseUp, draft: str, *, model: str, exam: bool) -> VisionRequest:
+    return VisionRequest(
+        step=STEP,
+        model=model,
+        prompt_version=PROMPT_VERSION,
+        instructions=PROMPT.text,
+        images=[close.png],
+        context_text=user_text(draft, exam=exam),
+        max_output_tokens=MAX_OUTPUT_TOKENS,
+        effort=EFFORT,
+        timeout_s=TIMEOUT_S,
+        free_text=True,
+        lead_in=LEAD_IN,
+        strict_picture_size=True,
+    )
+
+
+# ------------------------------------------------------------------------ the figures of a piece
+
+
+def _figures(children: list[Any]) -> list[tuple[list[Any], int, Node]]:
+    """Every figure of a tree, in document order, with the list that holds it and its place in
+    it (a figure inside a figure is part of the outer one)."""
+    found: list[tuple[list[Any], int, Node]] = []
+    for index, child in enumerate(children):
+        if isinstance(child, str):
+            continue
+        if child.tag == "figure":
+            found.append((children, index, child))
+        else:
+            found.extend(_figures(child.children))
+    return found
+
+
+def drafts(piece: Piece) -> list[tuple[list[Any], int, Node, str]] | None:
+    """The piece's figures with each one's text as the answer wrote it, in order; None when the
+    answer's figures cannot be matched to its text (a different count, or a figure naming
+    another source than the draft does)."""
+    html = page_html_of(piece.text)
+    if html is None:
+        return None
+    texts = _FIGURE.findall(html)
+    figures = _figures(piece.answer.nodes)
+    if len(texts) != len(figures):
+        return None
+    out: list[tuple[list[Any], int, Node, str]] = []
+    for text, (holder, index, node) in zip(texts, figures, strict=True):
+        found = _SRC.search(text.split(">", 1)[0])
+        if (found.group(1).strip() if found else "") != node.attrs.get("data-src", ""):
+            return None
+        out.append((holder, index, node, text))
+    return out
+
+
+def _box_of(node: Node, offset_y: int) -> tuple[float, float, float, float] | None:
+    found = _BOX.search(node.attrs.get("data-src", ""))
+    if found is None:
+        return None
+    x0, y0, x1, y1 = (float(v) for v in found.groups())
+    return x0, y0 + offset_y, x1, y1 + offset_y
+
+
+def replacement(text: str | None, original: Node) -> Node | None:
+    """The figure a call's answer is, when it is one the page may use: the answer's first
+    `<figure>` read through the closed vocabulary as the only block, with a summary, and not
+    decoration; it takes the reader's `data-src`. None otherwise."""
+    if not text:
+        return None
+    found = _FIGURE.search(text)
+    if found is None:
+        return None
+    try:
+        answer = parse_answer(f"<page_html>{found.group(0)}</page_html>")
+    except AnswerRefused:
+        return None
+    if len(answer.nodes) != 1 or answer.nodes[0].tag != "figure":
+        return None
+    node = answer.nodes[0]
+    if (
+        node.attrs.get("data-role") == "decoration"
+        and original.attrs.get("data-role") != "decoration"
+    ):
+        return None
+    if not any(
+        isinstance(c, Node) and c.tag == "p" and "summary" in c.classes and c.text().strip()
+        for c in node.children
+    ):
+        return None
+    if "data-src" in original.attrs:
+        node.attrs["data-src"] = original.attrs["data-src"]
+    if "data-role" not in node.attrs and "data-role" in original.attrs:
+        node.attrs["data-role"] = original.attrs["data-role"]
+    return node
+
+
+def _send(
+    client: TextClient,
+    pdf_bytes: bytes,
+    number: int,
+    whole: tuple[int, int],
+    box: tuple[float, float, float, float],
+    close: CloseUp,
+    draft: str,
+    *,
+    model: str,
+    exam: bool,
+) -> tuple[str | None, list[ModelCall], CloseUp]:
+    """One call, and one more at the size the provider named if it refused the picture's."""
+    text, call = client.run_text(figure_request(close, draft, model=model, exam=exam))
+    calls = [call]
+    if call.outcome == "oversized_image":
+        named = call.picture_limit
+        fit = (named[0], named[1]) if named and len(named) == 2 else close.size
+        if fit[0] >= close.size[0] and fit[1] >= close.size[1]:
+            fit = (close.size[0] * 9 // 10, close.size[1] * 9 // 10)
+        smaller = close_up(pdf_bytes, number, whole, box, fit=fit)
+        if smaller is not None:
+            try:
+                text, again = client.run_text(
+                    figure_request(smaller, draft, model=model, exam=exam)
+                )
+            except BudgetExceeded as exc:
+                raise FallbackBudgetExceeded(exc, calls) from exc
+            calls.append(again.model_copy(update={"picture_retries": 1}))
+            close = smaller
+    return text, calls, close
+
+
+def _outcome(text: str | None, call: ModelCall, original: Node) -> tuple[CropOutcome, Node | None]:
+    if call.outcome == "cut_off":
+        return "cut_off", None
+    if call.outcome == "refused" or (call.outcome == "ok" and text is None):
+        return "refused", None
+    if call.outcome != "ok":
+        return "failed", None
+    node = replacement(text, original)
+    return ("replaced", node) if node is not None else ("unparsed", None)
+
+
+def refine(
+    client: TextClient,
+    pdf_bytes: bytes,
+    number: int,
+    piece: Piece,
+    *,
+    model: str,
+    exam: bool = False,
+) -> list[Look]:
+    """Read each figure of `piece` once more from its close-up (the module's rule), in place:
+    a figure the call replaced is swapped in the piece's answer, and every figure's `Look` is
+    kept in `piece.looks` under the node that stands in the answer (the new figure, or the
+    reader's own when it stands). A spend limit refused for one figure stops the calls for the
+    rest of the piece (the reader's figures stand: its answer was paid for). Returns the looks
+    in figure order."""
+    planned = drafts(piece)
+    if planned is None:
+        looks = [Look("unaligned") for _ in _figures(piece.answer.nodes)]
+        for (_, _, node), look in zip(_figures(piece.answer.nodes), looks, strict=True):
+            piece.looks[id(node)] = look
+        return looks
+    looks = []
+    stopped = False
+    for holder, index, node, draft in planned:
+        look = _read_one(
+            client, pdf_bytes, number, piece, node, draft, model=model, exam=exam, stopped=stopped
+        )
+        stopped = stopped or look.outcome == "budget"
+        if look.fresh is not None:
+            look.first = node
+            holder[index] = look.fresh
+            piece.looks[id(look.fresh)] = look
+        else:
+            piece.looks[id(node)] = look
+        looks.append(look)
+    return looks
+
+
+def _read_one(
+    client: TextClient,
+    pdf_bytes: bytes,
+    number: int,
+    piece: Piece,
+    node: Node,
+    draft: str,
+    *,
+    model: str,
+    exam: bool,
+    stopped: bool,
+) -> Look:
+    if node.attrs.get("data-role") == "decoration":
+        return Look("decoration")
+    box = _box_of(node, piece.request.offset_y)
+    if box is None:
+        return Look("no_box")
+    whole = piece.request.whole_size
+    close = close_up(pdf_bytes, number, whole, box)
+    if close is None:
+        return Look("no_box")
+    if stopped:
+        return Look("budget")
+    try:
+        text, calls, close = _send(
+            client, pdf_bytes, number, whole, box, close, draft, model=model, exam=exam
+        )
+    except BudgetExceeded as exc:
+        return Look("budget", calls_made(exc))
+    outcome, fresh = _outcome(text, calls[-1], node)
+    return Look(outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1])

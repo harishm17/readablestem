@@ -274,3 +274,9 @@ def _report(text: str, answer: Answer, vocabulary: Vocabulary) -> Report:
         elif key in ("continues_from_previous", "continues_to_next"):
             setattr(report, key, value is True)
     return report
+
+
+def page_html_of(text: str) -> str | None:
+    """The text of the answer's `<page_html>` wrapper exactly as the model wrote it (the first
+    one), or None when there is none."""
+    return _wrapped(text)[0].get("page_html")

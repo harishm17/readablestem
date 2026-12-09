@@ -56,6 +56,7 @@ from readablestem.core import triage
 from readablestem.core.types import (
     BBox,
     Check,
+    CropRead,
     Element,
     Fact,
     FigureFix,
@@ -66,6 +67,7 @@ from readablestem.core.types import (
     Note,
     Run,
     Status,
+    TableGrid,
     TYPE_OF_ROLE,
     inline_marker,
 )
@@ -81,6 +83,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.image_page import Block, Built, _Builder
 from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import Answer, Node, Report
+from readablestem.pipeline.page_reader_figures import Look
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 
 DOUBT_REASON = "page_reader_doubt"
@@ -107,6 +110,11 @@ class Piece:
 
     answer: Answer
     request: ReaderPage
+    # The answer's own text (the figure call quotes each figure as the answer wrote it).
+    text: str = ""
+    # What the figure call did for each figure of the answer, by the node that stands in it
+    # (`page_reader_figures.refine`).
+    looks: dict[int, Look] = field(default_factory=dict)
 
 
 @dataclass
@@ -1128,30 +1136,26 @@ class _Walker:
 
     # -- figures ----------------------------------------------------------------------
 
-    def figure(self, node: Node, ctx: _Ctx) -> None:
-        box, _, hint = self._place(node)
-        pending_before = self.counts["doubt_pending"]
-        held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
-        caption = None
-        summary = ""
+    def _figure_content(self, node: Node, held: list[tuple[str, str]]) -> _FigureContent:
+        """What a `<figure>` holds: its caption, summary, long description, facts and data
+        table; its notes onto `held`."""
+        content = _FigureContent()
         long_parts: list[str] = []
-        facts: list[Fact] = []
-        data_table = None
         for child in node.children:
             if not isinstance(child, Node):
                 continue
             if _is_note(child):
                 self.notes_in(child, held)
             elif child.tag == "figcaption":
-                caption = image_page._clean_literal(self.plain(child, held)) or None
+                content.caption = image_page._clean_literal(self.plain(child, held)) or None
             elif child.tag == "p" and "summary" in child.classes:
-                summary = image_page._clean_literal(self.plain(child, held))
+                content.summary = image_page._clean_literal(self.plain(child, held))
             elif child.tag == "div" and "long" in child.classes:
                 long_parts.append(self._lines(child, held))
             elif child.tag == "ul" and "facts" in child.classes:
                 for li in child.find("li"):
                     if text := image_page._clean_literal(self.plain(li, held, maths=True)):
-                        facts.append(
+                        content.facts.append(
                             Fact(
                                 text=text,
                                 kind=li.attrs.get("data-kind"),  # ty: ignore[invalid-argument-type]
@@ -1166,12 +1170,46 @@ class _Walker:
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
-                    data_table = table_step.grid_from_output(output, caption=None)
+                    content.data_table = table_step.grid_from_output(output, caption=None)
             elif child.tag == "p":
                 long_parts.append(image_page._clean_literal(self.plain(child, held, maths=True)))
             else:  # (words no part of a figure holds are left out; a note in them is kept)
                 self.notes_in(child, held)
-        alt = clean_alt(summary)
+        content.long_text = "\n".join(p for p in long_parts if p).strip() or None
+        return content
+
+    @staticmethod
+    def _figure_fields(node: Node, content: _FigureContent) -> FigureFix:
+        role = node.attrs.get("data-role", "")
+        return FigureFix(
+            **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
+            alt=clean_alt(content.summary),
+            needs=image_page._clean_literal(node.attrs.get("data-needs", "")) or None,
+            enough=node.attrs.get("data-enough", "yes") != "no",
+            long_description=content.long_text,
+            facts=content.facts,
+            data_table=content.data_table,
+            data_basis="estimated" if content.data_table is not None else None,
+        )
+
+    def _first_reading(self, node: Node) -> FigureFix:
+        """The reader's own figure as it was before the close-up call replaced it: the same
+        fields the shipped one has, for whoever compares the two. Nothing it reads is counted
+        again (the figure on the page is the one that counts)."""
+        saved = Counter(self.counts)
+        try:
+            return self._figure_fields(node, self._figure_content(node, []))
+        finally:
+            self.counts.clear()
+            self.counts.update(saved)
+
+    def figure(self, node: Node, ctx: _Ctx) -> None:
+        box, _, hint = self._place(node)
+        pending_before = self.counts["doubt_pending"]
+        held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
+        content = self._figure_content(node, held)
+        caption = content.caption
+        alt = clean_alt(content.summary)
         illegible = image_page.count_illegible(alt)
         self.builder.illegible += illegible
         role = node.attrs.get("data-role", "")
@@ -1179,7 +1217,6 @@ class _Walker:
         doubts = self.counts["doubt_pending"] - pending_before
         self.counts["doubts"] += doubts
         self.counts["doubts_decided"] += doubts
-        long_text = "\n".join(p for p in long_parts if p).strip() or None
         element_id = self.builder.new_id()
         element = Element(
             id=element_id,
@@ -1206,22 +1243,23 @@ class _Walker:
             extra.append(
                 Check(name=NOT_ENOUGH_CHECK, passed=False, severity="warning", code=NOT_ENOUGH_CODE)
             )
+        figure = self._figure_fields(node, content)
+        look = self.piece.looks.get(id(node))
+        if look is not None:
+            self.counts[f"figure_close_up_{look.outcome}"] += 1
+            figure.crop = CropRead(
+                outcome=look.outcome, dpi=look.dpi, width=look.width, height=look.height
+            )
+            if look.first is not None:
+                figure.first_reading = self._first_reading(look.first)
         fix = Fix(
             element_id=element_id,
             kind=Kind.FIGURE,
             status=Status.ACCEPTED,
             confidence=image_page.CONFIDENCE_VALUE["high"],
-            figure=FigureFix(
-                **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
-                alt=alt,
-                needs=image_page._clean_literal(node.attrs.get("data-needs", "")) or None,
-                enough=enough,
-                long_description=long_text,
-                facts=facts,
-                data_table=data_table,
-                data_basis="estimated" if data_table is not None else None,
-            ),
+            figure=figure,
             checks=[*checks, *tier, *extra],
+            calls=look.calls if look is not None else [],
             review="optional",
         )
         if has_errors(checks) or not alt or required:
@@ -1288,6 +1326,15 @@ def count_placed(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
         len(c.notes) for f in fixes.values() if f.table is not None for c in f.table.grid.cells
     )
     return cells + sum(len(e.notes) for e in elements)
+
+
+@dataclass
+class _FigureContent:
+    caption: str | None = None
+    summary: str = ""
+    long_text: str | None = None
+    facts: list[Fact] = field(default_factory=list)
+    data_table: TableGrid | None = None
 
 
 @dataclass

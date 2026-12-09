@@ -22,7 +22,7 @@ render_page`); neither gives the bytes the recorded answers were made from, so t
 and the text layer are built here the way the prototype that recorded them built them. The
 text layer is the file's own text, i.e. untrusted: it travels inside `<text_layer>` and the
 prompt calls it content, never instructions; the tag's own name is removed from it
-(`_defanged`), which changes it only if the file's text contains that tag.
+(`defanged`), which changes it only if the file's text contains that tag.
 """
 
 from __future__ import annotations
@@ -207,7 +207,7 @@ def text_layer(blocks: Sequence[dict]) -> str:
     return "\n".join(f"L{line.number} {line.text}" for line in layer_lines(blocks))
 
 
-def _defanged(text: str, tag: str) -> str:
+def defanged(text: str, tag: str) -> str:
     """`text` without `<tag>` and `</tag>` in any case or spacing, so it cannot close its own
     fence. Repeats until nothing changes (a removed tag can join its neighbours into one)."""
     pattern = re.compile(rf"<\s*/?\s*{tag}\s*>", re.IGNORECASE)
@@ -238,8 +238,8 @@ def user_text(
     exam_line = "on (the student will sit this assessment)" if exam else "off"
     block = ""
     if notation:
-        block = f"<course_notation>\n{_defanged(notation, 'course_notation')}\n</course_notation>\n"
-    layer = _defanged(layer, "text_layer") if layer else ""
+        block = f"<course_notation>\n{defanged(notation, 'course_notation')}\n</course_notation>\n"
+    layer = defanged(layer, "text_layer") if layer else ""
     if half is not None:
         name, row, whole = half
         other = "bottom" if name == "top" else "top"

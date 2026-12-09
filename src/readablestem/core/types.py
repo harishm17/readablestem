@@ -159,6 +159,7 @@ Step = Literal[
     "image_page",
     "page_audit",
     "page_reader",
+    "page_reader_figure",
 ]
 
 # "cut_off": a free-text answer that ran into its output limit (the text so far is kept).
@@ -528,6 +529,35 @@ class Fact(BaseModel):
     basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+# What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
+# (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
+# ran into its limit), "refused", "unparsed" (the answer was no figure the vocabulary reads),
+# "failed" (a model error), "no_box" (the figure names no box), "decoration", "budget" (the
+# job's spend limit refused the call), "unaligned" (the answer's figures could not be matched
+# to the call's drafts).
+CropOutcome = Literal[
+    "replaced",
+    "cut_off",
+    "refused",
+    "unparsed",
+    "failed",
+    "no_box",
+    "decoration",
+    "budget",
+    "unaligned",
+]
+
+
+class CropRead(BaseModel):
+    """The close-up call of one figure: its outcome and, when a picture was sent, the dpi it
+    was drawn at and its size in pixels (0: none was sent)."""
+
+    outcome: CropOutcome
+    dpi: int = Field(default=0, exclude_if=lambda v: v == 0)
+    width: int = Field(default=0, exclude_if=lambda v: v == 0)
+    height: int = Field(default=0, exclude_if=lambda v: v == 0)
+
+
 class FigureFix(BaseModel):
     role: FigureRole = "other"
     # Where something outside the figure contract still needs a type (the picture's
@@ -559,6 +589,12 @@ class FigureFix(BaseModel):
     data_basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
     # The figure tells things apart by colour alone (series, regions): a notice.
     colour_only: bool = False
+    # A figure the page reader wrote and the close-up call then re-read (`pipeline.
+    # page_reader_figures`): what happened to the call, and, when its figure is the one
+    # above, the reader's own figure from the page picture, kept for whoever grades or reviews
+    # the two. Never shown to the student. Left out of the JSON when there is none.
+    crop: CropRead | None = Field(default=None, exclude_if=lambda v: v is None)
+    first_reading: FigureFix | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="before")
     @classmethod

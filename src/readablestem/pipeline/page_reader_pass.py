@@ -10,8 +10,10 @@ For one page (`read_pages`):
    the emptiest band within 15 % of the middle, each half read with the same prompt and a
    user text that says which half it is, the boxes shifted back to page pixels) and joined.
    If a half fails, a `too_dense` page keeps its whole answer; a `cut_off` page has none.
-3. The answer is parsed against the closed vocabulary (`page_reader_answer`) and built
-   (`page_reader_build`) into one `image_page.Built`.
+3. The answer is parsed against the closed vocabulary (`page_reader_answer`), each figure in
+   it is read once more from a close-up of its box (`page_reader_figures`: its calls go onto the
+   figure's fix, its figure replaces the reader's only on a finished answer) and the page is
+   built (`page_reader_build`) into one `image_page.Built`.
 4. A model error, an answer that cannot be parsed, an unknown element or an answer with no
    content sends the page to the image-page path, marked (`ReaderOutcome.reason`, and
    `ImagePageRecord.route` "page_reader_fallback"). A refused spend reservation
@@ -34,7 +36,7 @@ from readablestem.core.types import BBox, ModelCall
 from readablestem.models.base import TextClient
 from readablestem.models.pricing import UnknownModelError
 from readablestem.models.router import calls_made
-from readablestem.pipeline import page_reader, page_reader_build
+from readablestem.pipeline import page_reader, page_reader_build, page_reader_figures
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.page_reader_answer import Answer, AnswerRefused, parse_answer
 
@@ -106,7 +108,7 @@ def _read(
         out.reason = f"model:{whole.calls[-1].outcome if whole.calls else 'none'}"
     pieces: list[page_reader_build.Piece] = []
     if answer is not None and whole.request is not None:
-        pieces = [page_reader_build.Piece(answer, whole.request)]
+        pieces = [page_reader_build.Piece(answer, whole.request, whole.text or "")]
     overrun = whole.cut_off or (answer is not None and bool(answer.report.too_dense))
     if overrun:
         halves = _halves(client, pdf_bytes, number, model=model, exam=exam, out=out)
@@ -117,6 +119,11 @@ def _read(
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
+    looks: list[page_reader_figures.Look] = []
+    for piece in pieces:  # each figure read once more from a close-up of its box
+        looks += page_reader_figures.refine(
+            client, pdf_bytes, number, piece, model=model, exam=exam
+        )
     out.built = page_reader_build.build_page(
         number,
         pieces,
@@ -125,8 +132,9 @@ def _read(
         model=model,
         route="page_reader_halves" if out.halves else "page_reader",
     )
-    if out.built is None:
+    if out.built is None:  # nothing to carry the close-up calls: they were made and are kept
         out.reason = "empty"
+        out.calls += [call for look in looks for call in look.calls]
     return out
 
 
@@ -149,7 +157,7 @@ def _halves(
         answer, _ = _parsed(read.text)
         if answer is None:
             return []
-        pieces.append(page_reader_build.Piece(answer, read.request))
+        pieces.append(page_reader_build.Piece(answer, read.request, read.text or ""))
     return pieces
 
 
