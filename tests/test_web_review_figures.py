@@ -146,7 +146,7 @@ def test_accept_keeps_the_offered_table_out_of_the_student_file(card):
     fix = stored(card).fix_for("p1-e6")
     assert fix is not None and fix.status is Status.ACCEPTED and fix.reviewed
     assert fix.figure is not None and fix.figure.data_table is not None  # still offered
-    assert not fix.figure.data_table_added
+    assert fix.figure.data_basis == "estimated"
     html = download(card)
     assert "Description of Figure 1</summary>" in html
     assert "<table" not in html
@@ -157,7 +157,7 @@ def test_add_the_data_table_puts_it_in_the_file_and_keeps_the_decision_open(card
     assert response.status_code == 303
     assert response.headers["location"].endswith("?item=p1-e6")  # stays on the figure
     fix = stored(card).fix_for("p1-e6")
-    assert fix is not None and fix.figure is not None and fix.figure.data_table_added
+    assert fix is not None and fix.figure is not None and fix.figure.data_basis == "reviewed"
     # The alt text still waits for its decision: adding the table decides nothing else.
     assert fix.status is Status.NEEDS_REVIEW and not fix.reviewed
     page = screen(card, "?item=p1-e6")
@@ -172,14 +172,33 @@ def test_add_the_data_table_puts_it_in_the_file_and_keeps_the_decision_open(card
     assert "There is no data table to add" in text_of(again.text)
 
 
-def test_a_description_that_is_markup_is_not_saved(card):
-    typed = "<script>alert(1)</script> and a link to https://example.org for more."
-    response = post(card, "p1-e6", action="edit", alt=ALT, long_description=typed)
-    assert response.status_code == 422
-    assert '<a href="#longdesc-p1-e6">' in response.text
-    body = panel(response.text)
-    assert "The longer description was not saved" in text_of(body)
-    assert "&lt;script&gt;alert(1)&lt;/script&gt; and a link" in body  # re-shown, escaped
-    assert re.search(r'<textarea id="longdesc-p1-e6"[^>]*aria-invalid="true"', body)
+def test_a_structured_description_and_facts_are_saved_and_a_bad_formula_is_not(card):
+    # A reviewer's description may hold a list and maths; markup in it is only words, written
+    # escaped; a formula that is not maths is refused and the words are shown again.
+    typed = (
+        "Shows <b>speed</b> as \\(v = d / t\\).\n"
+        "\u2022 The line starts at the origin.\n"
+        "\u2022 It ends at \\(t = 10\\)."
+    )
+    ok = post(
+        card,
+        "p1-e6",
+        action="edit",
+        alt=ALT,
+        long_description=typed,
+        facts="Start at 0\nEnd at 3 km",
+    )
+    assert ok.status_code == 303
     fix = stored(card).fix_for("p1-e6")
-    assert fix is not None and fix.status is Status.NEEDS_REVIEW  # nothing saved
+    assert fix is not None and fix.figure is not None
+    assert [f.text for f in fix.figure.facts] == ["Start at 0", "End at 3 km"]
+    html = download(card)
+    assert "&lt;b&gt;speed&lt;/b&gt;" in html and "<b>" not in html
+    assert "<math" in html and "<ul>" in html and '<ul class="figure-facts">' in html
+
+    bad = post(card, "p1-e6", action="edit", alt=ALT, long_description="Speed is \\(\\frac{\\)")
+    assert bad.status_code == 422
+    assert re.search(r'<textarea id="longdesc-p1-e6"[^>]*aria-invalid="true"', panel(bad.text))
+    kept = stored(card).fix_for("p1-e6")
+    assert kept is not None and kept.figure is not None
+    assert kept.figure.long_description == figure_details.clean_long_description(typed)

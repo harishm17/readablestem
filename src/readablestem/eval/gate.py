@@ -374,7 +374,6 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "DECORATIVE_ACCEPT_CONFIDENCE",
         "MAX_OUTPUT_TOKENS",
         "LONG_MAX_OUTPUT_TOKENS",
-        "MAX_LABEL_CHARS",
     ),
     "readablestem.pipeline.table_step": (
         "BASE_OUTPUT_TOKENS",

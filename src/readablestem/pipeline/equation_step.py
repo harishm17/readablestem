@@ -1091,6 +1091,20 @@ def _convert(latex: str, display: Display) -> tuple[str | None, list[Check]]:
     return (None if has_errors(mathml_checks) else mathml), checks
 
 
+def inline_reading(latex: str) -> tuple[str, str, str] | None:
+    """The inline reading of LaTeX written inside words (a figure's description): the
+    LaTeX as every path stores it, its validated MathML and its speech. None when the LaTeX
+    does not validate or convert (the caller then keeps the LaTeX as words). The same steps
+    an image page's inline formula goes through (`image_page._inline_equation`)."""
+    cleaned = strip_trailing_punctuation(read_latex(latex))
+    if not cleaned.strip():
+        return None
+    mathml, checks = _convert(cleaned, "inline")
+    if mathml is None or has_errors(checks):
+        return None
+    return cleaned, mathml, _speech(mathml)[0]
+
+
 def _speech(mathml: str, spoken: dict[str, str] | None = None) -> tuple[str, Check]:
     try:
         # Without course readings, the one-argument call as before.

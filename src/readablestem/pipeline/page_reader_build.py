@@ -57,6 +57,7 @@ from readablestem.core.types import (
     BBox,
     Check,
     Element,
+    Fact,
     FigureFix,
     Fix,
     ImagePageRecord,
@@ -65,10 +66,12 @@ from readablestem.core.types import (
     Note,
     Run,
     Status,
+    TYPE_OF_ROLE,
     inline_marker,
 )
 from readablestem.pipeline import (
     equation_step,
+    figure_details,
     image_page,
     inline_text,
     layout,
@@ -83,23 +86,14 @@ from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 DOUBT_REASON = "page_reader_doubt"
 DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
-NOT_ENOUGH_CHECK = "page_reader.not_enough"
-NOT_ENOUGH_CODE = "description_not_enough"
+NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
+NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_TEXT_DOUBTS = 6  # doubts on one block's words that stay runs; the rest are a decision
 MAX_SOURCE_HINT = 120
 
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
 _MATH = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
-_ROLE_TO_TYPE = {
-    "data-graph": "chart",
-    "plot": "chart",
-    "diagram": "diagram",
-    "photo": "photo",
-    "table-image": "table_image",
-    "text-image": "other",
-    "decoration": "other",
-}
 _STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "highlight"}
 
 
@@ -571,20 +565,23 @@ class _Walker:
             if isinstance(child, Node):
                 self.notes_in(child, sink)
 
-    def plain(self, node: Node | str, sink: list[tuple[str, str]] | None = None) -> str:
+    def plain(
+        self, node: Node | str, sink: list[tuple[str, str]] | None = None, *, maths: bool = False
+    ) -> str:
         """The words under a node with maths as its speech (for text that has no place for a
-        formula: a note, a figure's description). A note under it goes onto `sink`, for the
-        block that reads these words to place; with no `sink` (the words of a note itself) it
-        is words like the rest."""
+        formula: a note). With `maths` (a figure's description) a formula that converts stays
+        as `\\( \\)` LaTeX, which the page writes as maths (`figure_details`). A note under
+        it goes onto `sink`, for the block that reads these words to place; with no `sink`
+        (the words of a note itself) it is words like the rest."""
         if isinstance(node, str):
-            return self._spoken(node)
+            return self._kept(node) if maths else self._spoken(node)
         if sink is not None and _is_note(node):
             if found := self._note_of(node):
                 sink.append(found)
             return ""
         if node.tag == "br":
             return " "
-        return "".join(self.plain(c, sink) for c in node.children)
+        return "".join(self.plain(c, sink, maths=maths) for c in node.children)
 
     def _spoken(self, text: str) -> str:
         pieces: list[str] = []
@@ -599,6 +596,28 @@ class _Walker:
             self.counts["description_maths"] += 1
             self.counts["description_doubts"] += len(doubts)
             pieces.append(f" {speech or image_page._clean_literal(clean)} ")
+            at = found.end()
+        pieces.append(text[at:])
+        return "".join(pieces)
+
+    def _kept(self, text: str) -> str:
+        """Words of a figure's description with each formula kept as maths: `\\(LaTeX\\)`
+        read as an inline formula is (`equation_step.inline_reading`); one that does not
+        convert stays as its LaTeX (counted, as an unconverted formula is)."""
+        pieces: list[str] = []
+        at = 0
+        for found in _MATH.finditer(text):
+            pieces.append(text[at : found.start()])
+            latex = found.group(1) if found.group(1) is not None else found.group(2)
+            clean, doubts = strip_unsure(latex)
+            reading = equation_step.inline_reading(clean)
+            self.counts["description_maths"] += 1
+            self.counts["description_doubts"] += len(doubts)
+            if reading is None:
+                self.counts["unconverted"] += 1
+                self.counts["description_unconverted"] += 1
+            kept = reading[0] if reading is not None else image_page._clean_literal(clean)
+            pieces.append(f" \\({kept}\\) " if kept else " ")
             at = found.end()
         pieces.append(text[at:])
         return "".join(pieces)
@@ -1116,7 +1135,7 @@ class _Walker:
         caption = None
         summary = ""
         long_parts: list[str] = []
-        facts: list[str] = []
+        facts: list[Fact] = []
         data_table = None
         for child in node.children:
             if not isinstance(child, Node):
@@ -1130,11 +1149,15 @@ class _Walker:
             elif child.tag == "div" and "long" in child.classes:
                 long_parts.append(self._lines(child, held))
             elif child.tag == "ul" and "facts" in child.classes:
-                facts.extend(
-                    t
-                    for li in child.find("li")
-                    if (t := image_page._clean_literal(self.plain(li, held)))
-                )
+                for li in child.find("li"):
+                    if text := image_page._clean_literal(self.plain(li, held, maths=True)):
+                        facts.append(
+                            Fact(
+                                text=text,
+                                kind=li.attrs.get("data-kind"),  # ty: ignore[invalid-argument-type]
+                                basis=li.attrs.get("data-basis"),  # ty: ignore[invalid-argument-type]
+                            )
+                        )
             elif child.tag == "table":
                 rows, _, noted_cells = self._rows(child, held)
                 for noted in noted_cells.values():
@@ -1145,7 +1168,7 @@ class _Walker:
                     )
                     data_table = table_step.grid_from_output(output, caption=None)
             elif child.tag == "p":
-                long_parts.append(image_page._clean_literal(self.plain(child, held)))
+                long_parts.append(image_page._clean_literal(self.plain(child, held, maths=True)))
             else:  # (words no part of a figure holds are left out; a note in them is kept)
                 self.notes_in(child, held)
         alt = clean_alt(summary)
@@ -1156,7 +1179,7 @@ class _Walker:
         doubts = self.counts["doubt_pending"] - pending_before
         self.counts["doubts"] += doubts
         self.counts["doubts_decided"] += doubts
-        long_text = "\n".join(p for p in [*long_parts, *facts] if p).strip() or None
+        long_text = "\n".join(p for p in long_parts if p).strip() or None
         element_id = self.builder.new_id()
         element = Element(
             id=element_id,
@@ -1189,11 +1212,14 @@ class _Walker:
             status=Status.ACCEPTED,
             confidence=image_page.CONFIDENCE_VALUE["high"],
             figure=FigureFix(
-                figure_type=_ROLE_TO_TYPE.get(role, "other"),  # ty: ignore[invalid-argument-type]
+                **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
                 alt=alt,
+                needs=image_page._clean_literal(node.attrs.get("data-needs", "")) or None,
+                enough=enough,
                 long_description=long_text,
+                facts=facts,
                 data_table=data_table,
-                data_values_from_text=False if data_table is not None else None,
+                data_basis="estimated" if data_table is not None else None,
             ),
             checks=[*checks, *tier, *extra],
             review="optional",
@@ -1216,18 +1242,24 @@ class _Walker:
             self.counts["handwritten_blocks"] += 1
 
     def _lines(self, node: Node, held: list[tuple[str, str]]) -> str:
-        """A description's words, a list item to a line; its notes onto `held`."""
+        """A description's words, a paragraph or a list item to a line, its maths kept as
+        maths: a bulleted item starts "• " and a numbered one "1. ", so the structure is
+        stored with the words (`figure_details`); its notes onto `held`."""
         lines: list[str] = []
         loose: list[str] = []
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
-                lines.extend(
+                items = [
                     t
                     for li in child.find("li")
-                    if (t := image_page._clean_literal(self.plain(li, held)))
-                )
+                    if (t := image_page._clean_literal(self.plain(li, held, maths=True)))
+                ]
+                if child.tag == "ol" and len(items) > 1:
+                    lines.extend(f"{n}. {t}" for n, t in enumerate(items, start=1))
+                else:
+                    lines.extend(f"{figure_details.LIST_MARK}{t}" for t in items)
             else:
-                loose.append(self.plain(child, held))
+                loose.append(self.plain(child, held, maths=True))
         head = image_page._clean_literal("".join(loose))
         return "\n".join(p for p in [head, *lines] if p)
 

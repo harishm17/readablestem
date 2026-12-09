@@ -310,14 +310,36 @@
 {% if item.data_table and not item.data_table_offered %}
 <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
 {% endif %}
+{# What the reader says the student must do with the figure; and when it says no description
+   can be enough, the decision below is about that. #}
+{% if item.needs or item.not_enough %}
+<div class="figure-needs">
+  <p class="part-label">What the student must do with it</p>
+  <p>{{ item.needs or "The reader did not say." }}</p>
+  {% if item.not_enough %}<p><strong>The reader says a description cannot be enough for this.</strong> Keep the picture, or write a description you judge enough.</p>{% endif %}
+</div>
+{% endif %}
+{# The longer description and the facts as students get them: lists as lists, maths as maths. #}
+{% if item.description_html %}
+<div class="description-view">
+  <p class="part-label">The description as students get it</p>
+  <div class="long-proposal">{{ item.description_html }}</div>
+</div>
+{% endif %}
 {{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {{ alt_fields(item) }}
   {% if item.long_description is not none %}
   {% set err = item.errors.get("longdesc") %}
-  {% call(aria) field("longdesc-" ~ eid, "Longer description for " ~ item.label|lower, error=err, hint="Students can open it under the figure. Plain sentences: what it shows, the axes and units, the trend and the key values. Leave it empty for none.", hint_id="longdesc-hint-" ~ eid, error_id="longdesc-error-" ~ eid) %}
-    <textarea id="longdesc-{{ eid }}" name="long_description" rows="8" maxlength="2000" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("long_description", "") }}</textarea>
+  {% call(aria) field("longdesc-" ~ eid, "Longer description for " ~ item.label|lower, error=err, hint="Students can open it under the figure. One paragraph to a line: what it shows, the axes and units, the trend. Start a line with • for a list item. Write a formula between \\( and \\). Leave it empty for none.", hint_id="longdesc-hint-" ~ eid, error_id="longdesc-error-" ~ eid) %}
+    <textarea id="longdesc-{{ eid }}" name="long_description" rows="8" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("long_description", "") }}</textarea>
+  {% endcall %}
+  {% endif %}
+  {% if item.facts is not none %}
+  {% set err = item.errors.get("facts") %}
+  {% call(aria) field("facts-" ~ eid, "Facts about " ~ item.label|lower, error=err, hint="One fact to a line: each label, part, relation (both ends and the direction) and value. A value read from the picture instead of printed on it waits here until you add it" ~ (" (" ~ item.facts_waiting ~ " wait now)" if item.facts_waiting else "") ~ ".", hint_id="facts-hint-" ~ eid, error_id="facts-error-" ~ eid) %}
+    <textarea id="facts-{{ eid }}" name="facts" rows="6" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("facts", "") }}</textarea>
   {% endcall %}
   {% endif %}
   {% if item.data_table and not item.data_table_offered %}
@@ -330,15 +352,20 @@
   {% endif %}
   {{ figure_fallback(item) }}
 {% endcall %}
-{% if item.data_table and item.data_table_offered %}
+{% if item.values_offered %}
 <div class="data-offer">
+  {% if item.data_table and item.data_table_offered %}
   <p class="part-label">Optional: a data table for this chart</p>
   <p id="offer-note-{{ eid }}">A data table was read from the chart image; the values may be off. Add it if you look at them.</p>
   <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
+  {% else %}
+  <p class="part-label">Optional: values read from the picture</p>
+  <p id="offer-note-{{ eid }}">Some facts in the box above give values read from the picture, not printed on it, so students do not get them yet. Add them if you look at them.</p>
+  {% endif %}
   {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
     {{ hidden_fields() }}
     {{ error_line(item, "datatable") }}
-    <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary" {{ field_aria("datatable-error-" ~ eid, item.errors.get("datatable"), "offer-note-" ~ eid, invalid=false) }}>Add the data table<span class="visually-hidden"> to {{ item.label|lower }}</span></button>
+    <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary" {{ field_aria("datatable-error-" ~ eid, item.errors.get("datatable"), "offer-note-" ~ eid, invalid=false) }}>{% if item.data_table_offered %}Add the data table{% else %}Add the estimated values{% endif %}<span class="visually-hidden"> to {{ item.label|lower }}</span></button>
   {% endcall %}
 </div>
 {% endif %}

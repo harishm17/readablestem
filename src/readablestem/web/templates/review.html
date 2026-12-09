@@ -103,9 +103,13 @@
     {% if item.caption %}<p><strong>Caption in the {{ source|default("PDF") }}:</strong> {{ item.caption }}</p>{% endif %}
     {# Long descriptions on: what students will also get. A data table whose values were
        read from the image is not in the student file: an optional extra, added below. #}
-    {% if item.long_description %}
-    <p class="part-label">Longer description</p>
-    <p class="long-proposal">{{ item.long_description }}</p>
+    {% if item.not_enough %}
+    <p class="part-label">The reader says a description cannot be enough</p>
+    <p class="needs-proposal">{{ item.needs or "It did not say what the student must do with it." }}</p>
+    {% endif %}
+    {% if item.description_html %}
+    <p class="part-label">Longer description{% if item.facts %} and facts{% endif %}</p>
+    <div class="long-proposal">{{ item.description_html }}</div>
     {% endif %}
     {% if item.data_table and item.data_table_offered %}
     <p class="part-label">Optional: a data table for this chart</p>
@@ -115,7 +119,11 @@
     <p class="part-label">Data table, as students will get it</p>
     <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
     {% endif %}
-    {% if item.data_table or item.long_description %}<p class="hint"><a href="/jobs/{{ job.id }}/review?item={{ eid }}">Change the {% if item.data_table and not item.data_table_offered %}data table or {% endif %}longer description on the review screen</a>.</p>{% endif %}
+    {% if item.facts_waiting and not item.data_table_offered %}
+    <p class="part-label">Optional: values read from the image</p>
+    <p id="offer-note-{{ eid }}">Some facts give values read from the picture, not printed on it, so they are not in the student file yet. Add them if you look at them.</p>
+    {% endif %}
+    {% if item.data_table or item.long_description or item.facts %}<p class="hint"><a href="/jobs/{{ job.id }}/review?item={{ eid }}">Change the {% if item.data_table and not item.data_table_offered %}data table or {% endif %}longer description on the review screen</a>.</p>{% endif %}
     {% elif item.kind == "heading" %}
     <p class="part-label">Heading text</p>
     <p class="heading-proposal">{{ item.heading_text or "(no text)" }}</p>
@@ -136,12 +144,12 @@
   </div>
 </div>
 
-{% if item.kind == "figure" and item.data_table and item.data_table_offered %}
+{% if item.kind == "figure" and item.values_offered %}
 {% set err = item.errors.get("datatable") %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ hidden_fields() }}
   {{ field_error("datatable-error-" ~ eid, err) }}
-  <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary"{{ field_aria("datatable-error-" ~ eid, err, "offer-note-" ~ eid, invalid=false) }}>Add the data table<span class="visually-hidden"> to {{ name }}</span></button>
+  <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary"{{ field_aria("datatable-error-" ~ eid, err, "offer-note-" ~ eid, invalid=false) }}>{% if item.data_table_offered %}Add the data table{% else %}Add the estimated values{% endif %}<span class="visually-hidden"> to {{ name }}</span></button>
 {% endcall %}
 {% endif %}
 {% if item.kind == "table" %}

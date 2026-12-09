@@ -133,7 +133,7 @@ def test_add_then_remove_the_data_table_without_javascript(site, browser, job):
     page.wait_for_url(f"{url}?item=p1-e6")
     result = site.job(job).result_json
     fix = next(f for f in result["fixes"] if f["element_id"] == "p1-e6")
-    assert fix["figure"]["data_table_added"] is True and fix["status"] == "needs_review"
+    assert fix["figure"]["data_basis"] == "reviewed" and fix["status"] == "needs_review"
     page.get_by_label("Remove the data table (keep the descriptions)").check()
     page.get_by_role("button", name="Save and accept (figure 1)").click()
     page.wait_for_url(f"{url}?item=hg-p1-e3")

@@ -200,7 +200,7 @@ def test_figures_get_long_descriptions_and_data_tables():
     assert figures
     figure = figures[0].figure
     assert figure is not None and figure.long_description and figure.data_table is not None
-    assert figure.data_values_from_text is False
+    assert figure.data_basis == "estimated"
     # Values read from the image: an optional extra, not a decision, not in the file.
     assert figures[0].status is Status.ACCEPTED and figures[0].review == "optional"
     assert 'class="figure-description"' in result.html

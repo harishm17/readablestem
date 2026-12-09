@@ -477,33 +477,104 @@ class TableFix(BaseModel):
 # --------------------------------------------------------------------------- figures
 
 FigureType = Literal["chart", "diagram", "photo", "illustration", "table_image", "other"]
+# The figure contract: what the page reader's `data-role` and today's figure step's
+# `figure_type` both say, in one vocabulary (`FigureRole`). The step's types map onto roles
+# here and the reader's roles onto types, in these two tables and nowhere else; a figure made
+# with only one of the two gets the other from them (`FigureFix`, before validation).
+FigureRole = Literal[
+    "data-graph", "plot", "diagram", "table-image", "text-image", "photo", "decoration"
+]
+ROLE_OF_TYPE: dict[str, FigureRole] = {
+    "chart": "data-graph",
+    "diagram": "diagram",
+    "photo": "photo",
+    "illustration": "photo",
+    "table_image": "table-image",
+    "other": "photo",
+}
+TYPE_OF_ROLE: dict[str, FigureType] = {
+    "data-graph": "chart",
+    "plot": "chart",
+    "diagram": "diagram",
+    "photo": "photo",
+    "table-image": "table_image",
+    "text-image": "other",
+    "decoration": "other",
+}
+# Roles that carry information by definition ("decorative" contradicts them), and roles whose
+# picture needs a long description of its own (the notice `long_description_missing`).
+INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image"})
+COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
+# Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
+# is content. "estimated": read off gridlines or positions; it waits for a reviewer.
+# "reviewed": an estimated value a reviewer chose to add; it is written, as an approximation.
+ValueBasis = Literal["printed", "estimated", "reviewed"]
+FactKind = Literal["label", "entity", "relation", "value"]
 # Why a figure is decoration, beyond the model's word (`pipeline.decoration`, WS6.4): its
 # picture repeats on the pages, it is a rule by its shape, or a person said so.
 Decoration = Literal["repeated", "shape", "person"]
 
 
+class Fact(BaseModel):
+    """One thing a figure shows: a label, an entity, a relation (both ends and the
+    direction) or a value, in words. `basis` says where a value comes from (`ValueBasis`);
+    the words may hold maths as `\\( \\)` LaTeX, like the long description."""
+
+    text: str
+    kind: FactKind | None = Field(default=None, exclude_if=lambda v: v is None)
+    basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
 class FigureFix(BaseModel):
-    figure_type: FigureType
-    alt: str  # short alt text; "" only when decorative
+    role: FigureRole = "photo"
+    # Where something outside the figure contract still needs a type (the picture's
+    # encoding, the alt-text guidance); `role` is what notices and checks key on.
+    figure_type: FigureType = "other"
+    alt: str  # the summary: short alt text; "" only when decorative
     decorative: bool = False
     # The evidence that a decorative figure is decoration; only then is it written with
     # empty alt text. Left out of the stored result when there is none.
     decoration: Decoration | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Complex figures (charts, diagrams): a longer description in plain text, written
-    # after the figure. None when the figure needs none or the model gave none.
+    # What the student must do with the figure (the reader's `data-needs`), and whether
+    # a description can give it (`enough` False: a decision for a reviewer).
+    needs: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    enough: bool = Field(default=True, exclude_if=lambda v: v)
+    # A longer description written after the figure: one paragraph per line; a line that
+    # starts with "• " is a list item and lines numbered "1. ", "2. " ... are an ordered
+    # list; maths is `\\( \\)` LaTeX, written as MathML. None when the figure needs none.
     long_description: str | None = None
-    # Charts: the plotted values as a data table (`table_html.render_table` writes it).
+    # Every label, entity, relation and value the figure shows, as a list after the
+    # long description.
+    facts: list[Fact] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Charts: the plotted values as a data table (`table_html.render_table` writes it), its
+    # one home: never repeated in the long description.
     data_table: TableGrid | None = None
-    # True when every number in `data_table` appears in the PDF text inside the figure
-    # region (the table is in the student file); False when some were read from the
-    # image (approximate: an optional extra, kept here but not written until a reviewer
-    # adds it); None when there is no data table.
-    data_values_from_text: bool | None = None
-    # A reviewer chose "Add the data table" for a table whose values were read from the
-    # image: only then is such a table written (`figure_details.data_table_shown`).
-    data_table_added: bool = False
+    # Where the data table's values come from. "printed" (every one is in the PDF's text
+    # inside the figure region, or the reader says so): the table is in the student file;
+    # "estimated" (read from the image): an optional extra kept here and not written until a
+    # reviewer adds it ("reviewed"); None when there is no data table.
+    data_basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
     # The figure tells things apart by colour alone (series, regions): a notice.
     colour_only: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _contract(cls, data: Any) -> Any:
+        """A figure stored with a type only gets its role and the other way round (the two
+        tables above); one stored with `data_values_from_text` and `data_table_added` (before
+        the basis) gets the basis that waits or shows exactly as those two did."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "role" not in data and data.get("figure_type") in ROLE_OF_TYPE:
+            data["role"] = ROLE_OF_TYPE[data["figure_type"]]
+        if "figure_type" not in data and data.get("role") in TYPE_OF_ROLE:
+            data["figure_type"] = TYPE_OF_ROLE[data["role"]]
+        old = data.pop("data_values_from_text", None)
+        added = data.pop("data_table_added", False)
+        if "data_basis" not in data and data.get("data_table") is not None:
+            data["data_basis"] = "printed" if old is True else "reviewed" if added else "estimated"
+        return data
 
 
 # --------------------------------------------------------------------------- inline spans

@@ -121,7 +121,7 @@ def test_a_long_description_is_stored_cleaned_and_needs_nothing(long_on):
     "text",
     [
         "Too short.",
-        "\n".join(["Line graph of position against time."] * 13),
+        "See https://example.com/figure for the data behind this picture.",
     ],
 )
 def test_an_unusable_long_description_is_dropped_without_a_decision(long_on, text):
@@ -137,11 +137,11 @@ def test_values_read_from_the_image_are_an_optional_extra_not_a_decision(long_on
     from readablestem.pipeline import figure_details
 
     fix, _ = run(long(), element(text=None))  # a raster chart: no PDF text in the region
-    assert fix.figure is not None and fix.figure.data_values_from_text is False
+    assert fix.figure is not None and fix.figure.data_basis == "estimated"
     assert fix.status is Status.ACCEPTED and fix.review == "optional"
     assert codes(fix) == {"values_from_image"}
     assert fix.confidence == pytest.approx(0.93)  # the confidence is the model's, unchanged
-    assert fix.figure.data_table is not None and not fix.figure.data_table_added
+    assert fix.figure.data_table is not None and fix.figure.data_basis == "estimated"
     assert figure_details.data_table_offered(fix.figure)
     assert not figure_details.data_table_shown(fix.figure)
 
@@ -155,7 +155,7 @@ def test_values_read_from_the_image_are_an_optional_extra_not_a_decision(long_on
 def test_a_table_that_is_not_a_charts_values_is_dropped(long_on, figure_type, table):
     fix, _ = run(long(figure_type=figure_type, data_table=table))
     assert fix.figure is not None and fix.figure.data_table is None
-    assert fix.figure.data_values_from_text is None
+    assert fix.figure.data_basis is None
     assert "figure.data_values" not in {c.name for c in fix.checks}
     assert fix.status is Status.ACCEPTED
 
