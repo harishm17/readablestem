@@ -1701,6 +1701,23 @@ class ImagePageRecord(BaseModel):
     reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
+class PageRoute(BaseModel):
+    """Which pages the page reader takes, and why (`pipeline.page_type.reader_routes`): one row
+    per page it takes, nothing for a page that stays on today's path. Content-free: codes and
+    counts. Decided from what layout found, whatever the setting says; the setting and the
+    job's image-pages option say whether the reader is asked.
+
+    - `route`: "r1" (visible content with no trustworthy reading) or "r2" (typed maths);
+    - `reason`: one code of `page_type.READER_REASONS`;
+    - `figures`: figure elements layout found on the page, an estimate of the figures the
+      reader will draw (a handwriting region and a page image are not counted)."""
+
+    page: int = Field(ge=0)  # 0-based
+    route: str
+    reason: str
+    figures: int = 0
+
+
 class SecondReaderSummary(BaseModel):
     """What the second reader of handwritten equations did in one job (`pipeline.image_page_
     reconcile`). Counts and seconds only, so the parent process can log it for an operator."""
@@ -1729,6 +1746,9 @@ class ImagePagesSummary(BaseModel):
     blocks: int = 0
     stopped_by: str | None = None  # a spend cap that ended the pass early
     per_page: list[ImagePageRecord] = Field(default_factory=list)
+    # Pages the page reader was asked about and could not read that stay as layout read them
+    # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
+    left_typed: int = Field(default=0, exclude_if=lambda v: not v)
     second_reader: SecondReaderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
@@ -1875,6 +1895,8 @@ class DocumentResult(BaseModel):
     page_witness: PageWitnessSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
+    page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX

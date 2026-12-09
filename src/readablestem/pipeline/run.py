@@ -167,6 +167,7 @@ from readablestem.pipeline import (
     page_reader_pass,
     page_type,
     page_witness,
+    reader_route,
     say_once,
     shadow,
     slides,
@@ -2468,21 +2469,25 @@ def _image_pages_pass(
     stage_progress: StageProgressFn | None = None,
     scanned: frozenset[int] = frozenset(),
     exam: bool = False,
+    reader_only: Sequence[int] = (),
 ) -> tuple[dict[int, image_page.Built], ImagePagesSummary | None]:
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007).
+    `reader_only`: pages the page reader takes that the image-page path never read (maths pages,
+    mixed pages, over-cap pages with typed text: `reader_route`); with `feature_page_reader` off
+    there are none. A page the reader gave no usable answer for stays as layout read it.
 
     Returns what was built for the pages that were read, and the summary (None when there
     was no page to read). A page not in the first result stays a kept page. Fails safe: a
     page whose answer cannot be used, a spend cap that stops the pass or an exception while
     building leaves that page as it was. `ConfigError` and `UnknownModelError` propagate like
     they do from every step."""
-    if not pages:
+    if not pages and not reader_only:
         return {}, None
     # (An answer kept by an earlier run is given back in front of the recording client: it
     # is not a request, so it gets no span and the observer does not hear of it.)
     sending = _RecordingClient(client, tracer, observer)
     recording: Any = sending if step_cache is None else _PageAnswers(sending, step_cache, settings)
-    with _span(tracer, "image_pages", pages=len(pages)) as span:
+    with _span(tracer, "image_pages", pages=len(pages) + len(reader_only)) as span:
         # With the page reader on, it reads the pages first; a page whose answer could not be
         # used is read the image-page way below, with the reader's calls kept on its record.
         reader_outcomes: dict[int, page_reader_pass.ReaderOutcome] = {}
@@ -2491,7 +2496,7 @@ def _image_pages_pass(
                 recording,
                 settings,
                 pdf_bytes,
-                pages,
+                [*pages, *reader_only],
                 boxes,
                 box_default=LETTER_BOX,
                 exam=exam,
@@ -2519,6 +2524,7 @@ def _image_pages_pass(
             for number in by_image_page
         }
         already = len(pages) - len(by_image_page)
+        total = len(pages) + len(reader_only)
         result = image_page.run(
             recording,
             settings,
@@ -2529,12 +2535,22 @@ def _image_pages_pass(
             on_page=(
                 None
                 if stage_progress is None or not renders
-                else lambda done, total: _send(stage_progress, "pages", already + done, len(pages))
+                else lambda done, count: _send(
+                    stage_progress, "pages", already + len(reader_only) + done, total
+                )
             ),
         )
+        left_typed: set[int] = set()
         for number, outcome in reader_outcomes.items():
             if number in result.reads:  # the page goes the image-page way: the reader's calls stay
                 result.reads[number].calls = [*outcome.calls, *result.reads[number].calls]
+            elif number in reader_only and outcome.built is None and outcome.stopped is None:
+                # no usable answer for a page the image-page path never read: it stays as layout
+                # read it, the reader's calls kept on its record
+                left_typed.add(number)
+                result.reads[number] = image_page.PageRead(
+                    number, None, outcome.calls, outcome.reason or "no_answer", outcome.png
+                )
             elif outcome.stopped is not None or outcome.built is not None:
                 result.reads[number] = image_page.PageRead(
                     number,
@@ -2592,7 +2608,9 @@ def _image_pages_pass(
                         update={"route": "page_reader_fallback"}
                     )
                 built[number] = page_built
-        summary = image_page.summarise(result.reads, built, settings, result.stopped)
+        summary = image_page.summarise(
+            result.reads, built, settings, result.stopped, left_typed=left_typed
+        )
         for number, read in result.reads.items():
             measured.extend(step_facts.of_calls(read.calls, number))
         _annotate(
@@ -2754,13 +2772,27 @@ def _convert(
             image_built: dict[int, image_page.Built] = {}
             image_summary: ImagePagesSummary | None = None
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
-            if options.image_pages:
+            # The pages the page reader takes, and why (`reader_route`): decided from what
+            # layout found, whatever the setting says; the setting and the job's image-pages
+            # option decide whether it is asked.
+            page_types = getattr(doc, "page_types", None) or {}
+            routes = reader_route.reader_routes(page_types, kept, elements)
+            to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
+            # (the image-page path's own pages are never also reader-only pages)
+            reader_only = (
+                [
+                    r.page
+                    for r in routes
+                    if r.page not in to_read and (r.route == reader_route.R2 or options.image_pages)
+                ]
+                if settings.feature_page_reader
+                else []
+            )
+            if options.image_pages or reader_only:
                 watch.stage("image_pages")
                 # Every kept page whose content is a picture or ink (`page_type.image_kind`:
                 # a scan, handwriting, a picture under a text layer that does not cover it, an
                 # unread page of vector ink), asked to be read.
-                page_types = getattr(doc, "page_types", None) or {}
-                to_read = image_page.kept_reads(kept, page_types)
                 # What layout read from them, a title over notes: the read keeps what it
                 # leaves out (`image_page.build`).
                 typed: dict[int, list[Element]] = {}
@@ -2788,10 +2820,11 @@ def _convert(
                     stage_progress=stage_progress,
                     scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
                     exam=options.exam_mode,
+                    reader_only=reader_only,
                 )
                 watch.stage("layout")
                 for number in image_built:
-                    kept.pop(number)  # read: no longer an image kept whole
+                    kept.pop(number, None)  # read: no longer an image kept whole
                 # What layout read from a page the pass read (the watermark, header or page
                 # number over a photographed page) is the pass's to read again: the page
                 # would hold that text twice.
@@ -3177,6 +3210,7 @@ def _convert(
             kind.to_record(page)
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
         ],
+        page_routes=routes,
         page_glyphs=[
             ledger.record(page)
             for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pymupdf
 import pytest
 
 from image_page_support import block, scan_pdf, text
@@ -387,3 +388,73 @@ def test_a_page_that_fails_after_calls_were_made_keeps_those_calls_and_goes_the_
     )
     assert outcomes[0].reason == "error" and outcomes[0].built is None
     assert [c.step for c in outcomes[0].calls] == ["page_reader"]  # paid for, so on the record
+
+
+def maths_pdf() -> bytes:
+    """A typed page: sentences around one displayed formula."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for line in range(6):
+        page.insert_text((72, 100 + 22 * line), f"Cart number {line} runs along the track.")
+    page.insert_text((72, 260), "v = d / t", fontsize=14)
+    for line in range(4):
+        page.insert_text((72, 300 + 22 * line), f"Then cart {line} slows on rough ground.")
+    return doc.tobytes()
+
+
+MATHS_ANSWER = (
+    "<page_html><p>Reader words only.</p>"
+    "<p>\\[v = \\frac{d}{t}\\]</p></page_html><page_report>{}</page_report>"
+)
+
+
+def convert_maths(answer: str, **kw: Any) -> tuple[Any, FakeVisionClient]:
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: answer})
+    out = run.convert_pdf(maths_pdf(), settings=settings(**kw), client=fake, options=None)
+    return out.result, fake
+
+
+def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_otherwise():
+    # The decision is the same whatever the setting says: it is recorded on the result.
+    off, fake = convert_maths(MATHS_ANSWER)
+    assert [(r.page, r.route) for r in off.page_routes] == [(0, "r2")]
+    assert not [r for r in fake.requests if r.step == "page_reader"] and off.image_pages is None
+    layout_words = " ".join(e.text or "" for e in off.elements)
+    assert "Cart number 0" in layout_words
+
+    on, fake = convert_maths(MATHS_ANSWER, feature_page_reader=True)
+    assert [r.step for r in fake.requests].count("page_reader") == 1
+    assert on.page_routes == off.page_routes
+    record = on.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert (record.route, record.outcome) == ("page_reader", "converted")
+    words = " ".join(e.text or "" for e in on.elements)
+    assert "Reader words only." in words and "Cart number" not in words  # replaced, not doubled
+    assert "Cart number" not in on.html
+
+    # No usable answer: the page is what layout made of it, and the record says so.
+    failed, fake = convert_maths("not an answer", feature_page_reader=True)
+    assert not any(
+        r.step == "image_page" for r in fake.requests
+    )  # today's path never read this page
+    record = failed.image_pages.per_page[0]  # type: ignore[union-attr]
+    assert record.route == "page_reader_fallback" and record.outcome != "converted"
+    assert (failed.image_pages.fell_back, failed.image_pages.left_typed) == (0, 1)  # type: ignore[union-attr]
+    assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
+    assert failed.html == off.html
+
+
+def test_a_scanned_page_is_routed_to_the_reader_and_a_typed_page_beside_it_is_not():
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(
+        budget=budget,
+        responders={
+            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]}
+        },
+    )
+    out = run.convert_pdf(scan_pdf(typed_first=True), settings=settings(), client=fake)
+    assert [(r.page, r.route, r.reason) for r in out.result.page_routes] == [
+        (1, "r1", "scanned_page")
+    ]
+    stored = DocumentResult.model_validate_json(out.result.model_dump_json())
+    assert stored.page_routes == out.result.page_routes

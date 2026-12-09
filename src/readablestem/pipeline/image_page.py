@@ -74,7 +74,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Literal
@@ -1661,13 +1661,21 @@ def summarise(
     built: Mapping[int, Built],
     settings: Settings,
     stopped: BudgetExceeded | None,
+    *,
+    left_typed: Collection[int] = (),
 ) -> ImagePagesSummary:
+    """`left_typed`: pages the page reader could not read that stay as layout read them (they
+    are not kept images, so not `fell_back`); their record says "page_reader_fallback"."""
     records = [record_of(reads[p], settings, built.get(p)) for p in sorted(reads)]
+    for i, record in enumerate(records):
+        if record.page in left_typed:
+            records[i] = record.model_copy(update={"route": "page_reader_fallback"})
     converted = sum(1 for r in records if r.outcome == "converted")
     return ImagePagesSummary(
         pages=len(records),
         converted=converted,
-        fell_back=len(records) - converted,
+        fell_back=len(records) - converted - len(left_typed),
+        left_typed=len(left_typed),
         calls=sum(r.calls for r in records),
         cost_usd=round(sum(r.cost_usd for r in records), 8),
         blocks=sum(r.blocks for r in records),
