@@ -897,8 +897,19 @@ def explain_reason(reason: str, *, scan_cost: str = "") -> Explained:
     return Explained(text or UNKNOWN_REASON_MESSAGE, reason, known=text is not None)
 
 
+# The same two codes for a page the page reader converted (`pipeline.notices.from_medium`: no
+# figure stands for it, so its notice has no element): it was read, not kept as a picture.
+CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
+    "handwritten_page": "Handwritten, read from a picture of the page and converted to text: "
+    "small errors are possible, so compare it with the original.",
+    "handwriting_on_page": "Handwriting on a typed page, read from a picture of it and "
+    "converted to text: small errors are possible, so compare it with the original.",
+}
+
+
 def explain_notice(notice: Notice) -> Explained:
-    text = NOTICE_MESSAGES.get(notice.code)
+    converted = notice.element_id is None and notice.code in CONVERTED_NOTICE_MESSAGES
+    text = (CONVERTED_NOTICE_MESSAGES if converted else NOTICE_MESSAGES).get(notice.code)
     return Explained(text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None)
 
 

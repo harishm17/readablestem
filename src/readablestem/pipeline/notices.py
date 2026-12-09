@@ -22,6 +22,9 @@ written by the steps (the figure and table work only set their fix fields):
   header row, which could not be taken from the part before (`assemble_tables.carry_headers`),
   and `table_header_carried` (optional): one that is written with the header row of the part
   before, which the review card of the part does not show (the grid stored for it has none);
+- `handwritten_page` and `handwriting_on_page` (optional) for a page the page reader converted
+  (`from_medium`): derived from `Element.medium` and the `handwritten` runs, one line each for
+  the document, so a converted handwritten page has its notice too;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on.
@@ -279,6 +282,7 @@ def current(result: DocumentResult) -> list[Notice]:
     derived = [
         *from_fixes(result.elements, result.fixes, long_descriptions=True),
         *from_runs(result.elements),
+        *from_medium(result.elements),
         *from_reasons(result.elements, result.fixes),
     ]
     kept = [n for n in result.notices if n.code not in DERIVED_CODES]
@@ -293,6 +297,39 @@ def from_runs(elements: Iterable[Element]) -> list[Notice]:
         make(STRUCK_TEXT, page=e.page, element_id=e.id, count=n)
         for e in elements
         if (n := sum(1 for r in e.runs if r.kind == "deleted"))
+    ]
+
+
+def from_medium(elements: Iterable[Element]) -> list[Notice]:
+    """`handwritten_page` for the pages whose content the page reader read from handwriting,
+    and `handwriting_on_page` for the pages where some of it is (`Element.medium`, or a
+    `handwritten` run), "Worth a look", one line each for the document with the first page and
+    how many. The page was converted, so it has no decision and no picture standing for it: the
+    student's page says where the handwriting is (`assemble.MEDIUM_WORDS`), and these lines tell
+    the instructor which pages to compare with the original. A page kept as a picture has the
+    line of its figure's fix (`from_fixes`)."""
+    from readablestem.pipeline import image_page  # it imports the page checks
+
+    by_page: dict[int, list[Element]] = {}
+    for e in elements:
+        if (
+            e.display == "inline"
+            or image_page.is_original(e)
+            or image_page.IMAGE_PAGE_OMISSION_REASON in e.reasons
+        ):
+            continue
+        by_page.setdefault(e.page, []).append(e)
+    whole: list[int] = []
+    part: list[int] = []
+    for page, blocks in sorted(by_page.items()):
+        if all(b.medium == "handwritten" for b in blocks):
+            whole.append(page)
+        elif any(b.medium == "handwritten" or any(r.kind == "handwritten" for r in b.runs) for b in blocks):
+            part.append(page)
+    return [
+        make(code, page=pages[0], count=len(pages)).model_copy(update={"review": "optional"})
+        for code, pages in ((HANDWRITTEN_PAGE, whole), (HANDWRITING_ON_PAGE, part))
+        if pages
     ]
 
 
