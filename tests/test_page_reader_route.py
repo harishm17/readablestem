@@ -56,6 +56,46 @@ def test_an_answer_becomes_one_page_of_elements_and_decisions_with_the_vocabular
         parse_answer(PAGE_HTML.replace("<h1>Motion</h1>", "<script>x</script>"))
 
 
+def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
+    """A note in a heading, a caption, a figure's description, a list between its items, after
+    a block, inside another note or in a cell is the note of the block it is in (or the one
+    before it): none is lost and none lands on a block it is not in."""
+    answer = parse_answer(
+        "<page_html>"
+        '<h1>Motion <span class="tn" data-kind="slip">in the heading</span></h1>'
+        '<p>Some <span class="tn">outer <span class="tn">inner</span> words</span> here.</p>'
+        '<ul><li>Item</li><p class="tn" data-kind="look">between items</p><li>Next</li></ul>'
+        '<figure data-role="diagram"><figcaption>Fig <span class="tn">in the caption</span>'
+        '</figcaption><p class="summary">A box. <span class="tn">in the summary</span></p>'
+        "</figure>"
+        '<table><caption>Cap <span class="tn">in the table caption</span></caption>'
+        '<tbody><tr><td>1 <span class="tn">in the cell</span></td></tr></tbody></table>'
+        '<p class="tn">after the table</p>'
+        "</page_html>"
+        '<page_report>{"reviewer_notes": ["a slip in question 2"]}</page_report>'
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    reader = built.record.reader
+    assert (reader["notes_found"], reader["notes_placed"], reader["notes_lost"]) == (8, 8, 0)
+    notes: dict[Kind, list[str]] = {}
+    for e in built.elements:
+        notes.setdefault(e.kind, []).extend(n.text for n in e.notes)
+    assert notes[Kind.HEADING] == ["in the heading"]
+    assert notes[Kind.PARAGRAPH] == ["outer inner words"]  # one note, all its words
+    assert notes[Kind.FIGURE] == ["in the caption", "in the summary"]
+    assert notes[Kind.LIST_ITEM] == ["between items"]
+    assert sorted(notes[Kind.TABLE]) == ["after the table", "in the table caption"]
+    table = next(f.table for f in built.fixes.values() if f.table is not None)
+    assert [n.text for c in table.grid.cells for n in c.notes] == ["in the cell"]
+
+
 def settings(**kw: Any) -> Settings:
     return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
 

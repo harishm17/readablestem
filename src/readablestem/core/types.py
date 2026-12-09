@@ -1708,6 +1708,11 @@ class DocumentResult(BaseModel):
     # the output's page markers say the PDF position for the rest. Left out of the JSON when
     # empty, so a result stored before it existed reads the same.
     page_labels: dict[int, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    # 0-based page -> what the page reader told the reviewer about the page (a slip in a
+    # question, a part it could not read, a choice it made): its `reviewer_notes`, which the
+    # student's page does not carry and the review screen shows on the page (`web.routes.split`).
+    # Only pages that have some; left out of the JSON when empty, so a stored result reads the same.
+    reader_notes: dict[int, list[str]] = Field(default_factory=dict, exclude_if=lambda v: not v)
     # A part of a longer file: the 0-based page of that file each of this result's pages is
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.

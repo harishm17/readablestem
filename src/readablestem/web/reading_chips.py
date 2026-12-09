@@ -214,11 +214,12 @@ def offered_witness_latex(fix: Fix, *, enabled: bool = True) -> set[str]:
     }
 
 
-def slip_notes(element: Element | None, fix: Fix) -> list[str]:
+def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:
     """The reader's notes of kind "slip" on a block and on the cells of its table, which the
     student's page does not show (`inline_text.STUDENT_NOTE_KINDS`): the reviewer reads them
-    beside the block's picture and decides whether any of them is something to write."""
+    beside the block's picture and decides whether any of them is something to write. `fix` is
+    the block's fix, if it has one (a block with none has no cells to look in)."""
     notes = list(element.notes) if element is not None else []
-    if fix.table is not None:
+    if fix is not None and fix.table is not None:
         notes += [n for cell in fix.table.grid.cells for n in cell.notes]
     return [n.text for n in notes if n.kind == "slip"]

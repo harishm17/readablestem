@@ -1973,6 +1973,17 @@ def _reader_labels(built: dict[int, image_page.Built]) -> dict[int, str]:
     return out
 
 
+def _reader_notes(built: dict[int, image_page.Built]) -> dict[int, list[str]]:
+    """What the page reader told the reviewer about each page it converted
+    (`PageReport.reviewer_notes`), for the review screen: only pages that have some."""
+    out: dict[int, list[str]] = {}
+    for number, page in built.items():
+        report = page.reader_report
+        if isinstance(report, page_reader_build.PageReport) and report.reviewer_notes:
+            out[number] = [n for n in report.reviewer_notes if n.strip()]
+    return {number: notes for number, notes in out.items() if notes}
+
+
 def _page_labels(
     pdf_bytes: bytes,
     pages: list[int],
@@ -3158,6 +3169,7 @@ def _convert(
         html_checks=checks,
         page_sizes=dict(zip(doc.pages, doc.page_sizes, strict=False)),
         page_labels=labels,
+        reader_notes=_reader_notes(image_built),
         notices=notices,
         source_facts=source_facts,
         lang_source=text.lang_source,

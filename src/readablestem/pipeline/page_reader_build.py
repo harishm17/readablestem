@@ -402,12 +402,11 @@ class _Walker:
         self.pieces = list(pieces)
         self.counts = counts
         self.piece = self.pieces[0]
-        # Notes of a block that holds nothing else, before any block of the page has come
-        # (they go on the first), and the notes found in words that have no place for them
-        # (a caption, a description), for the table or figure they are in.
+        # Notes of a block that holds nothing else, before any block of the page has come:
+        # they go on the first block. Every other note is placed by the block it is found in,
+        # which passes a list of its own to whatever reads the words under it (`plain`), so
+        # no note waits in a list that only some blocks empty.
         self.leading: list[tuple[str, str]] = []
-        self.stray: list[tuple[str, str]] = []
-        self.cell_notes: dict[tuple[int, int], list[Note]] = {}
 
     # -- inline -----------------------------------------------------------------------
 
@@ -506,7 +505,7 @@ class _Walker:
 
     def _note_of(self, node: Node) -> tuple[str, str] | None:
         """A transcriber's note's kind ("slip", unless `data-kind` says "look") and words, or
-        None when it has none."""
+        None when it has none. A note inside it is part of it: one note, all its words."""
         text = image_page._clean_literal("".join(self.plain(c) for c in node.children))
         if not text:
             return None
@@ -561,18 +560,31 @@ class _Walker:
             }
         )
 
-    def plain(self, node: Node | str) -> str:
+    def notes_in(self, node: Node, sink: list[tuple[str, str]]) -> None:
+        """Every note under a node (or the node), outermost only, onto `sink`: for words that
+        no block reads (what a tag the builder has no block for holds)."""
+        if _is_note(node):
+            if found := self._note_of(node):
+                sink.append(found)
+            return
+        for child in node.children:
+            if isinstance(child, Node):
+                self.notes_in(child, sink)
+
+    def plain(self, node: Node | str, sink: list[tuple[str, str]] | None = None) -> str:
         """The words under a node with maths as its speech (for text that has no place for a
-        formula: a note, a figure's description)."""
+        formula: a note, a figure's description). A note under it goes onto `sink`, for the
+        block that reads these words to place; with no `sink` (the words of a note itself) it
+        is words like the rest."""
         if isinstance(node, str):
             return self._spoken(node)
-        if node.tag in {"span", "p"} and "tn" in node.classes:
+        if sink is not None and _is_note(node):
             if found := self._note_of(node):
-                self.stray.append(found)
+                sink.append(found)
             return ""
         if node.tag == "br":
             return " "
-        return "".join(self.plain(c) for c in node.children)
+        return "".join(self.plain(c, sink) for c in node.children)
 
     def _spoken(self, text: str) -> str:
         pieces: list[str] = []
@@ -639,8 +651,11 @@ class _Walker:
         elif tag in {"div", "details", "thead", "tbody", "tr", "td", "th", "dd", "dt", "summary"}:
             children = self._labelled(node)
             self.blocks(children, inner)
-        # (`caption` and `figcaption` outside what holds them, and every other tag, say nothing
-        # a block can hold)
+        else:  # (`caption` and `figcaption` outside what holds them, and every other tag, hold
+            # no block; a note in one is the note of the block before it)
+            found: list[tuple[str, str]] = []
+            self.notes_in(node, found)
+            self._hang(found)
 
     def _labelled(self, node: Node) -> list[Node | str]:
         """The children of a block whose printed label (`data-label`) is put back at the start
@@ -841,6 +856,10 @@ class _Walker:
                 self.list_item(child, deeper, ordered=ordered, index=index)
             elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
                 self.list_block(child, deeper, ordered=child.tag == "ol")
+            elif isinstance(child, Node):  # no item: a note in it is the previous block's
+                found: list[tuple[str, str]] = []
+                self.notes_in(child, found)
+                self._hang(found)
 
     def list_item(self, node: Node, ctx: _Ctx, *, ordered: bool, index: int) -> None:
         medium = node.attrs.get("data-medium") or ctx.medium
@@ -872,7 +891,11 @@ class _Walker:
         for child in node.children:
             if not isinstance(child, Node):
                 continue
-            if child.tag == "dt":
+            if child.tag not in {"dt", "dd"}:
+                found: list[tuple[str, str]] = []
+                self.notes_in(child, found)
+                self._hang(found)
+            elif child.tag == "dt":
                 if term is not None:
                     self.text_block(term, Kind.PARAGRAPH, ctx)
                 term = child
@@ -987,27 +1010,36 @@ class _Walker:
                 parts.append(f"\\text{{{escaped} }}")
         return text, " ".join(parts), notes
 
-    def _rows(self, table: Node) -> tuple[list[image_page.Row], str | None]:
+    def _rows(
+        self, table: Node, held: list[tuple[str, str]]
+    ) -> tuple[list[image_page.Row], str | None, dict[tuple[int, int], list[Note]]]:
+        """The table's rows, its caption and the notes of its cells by (row, column). A note
+        anywhere else in it (the caption, between rows) goes onto `held`: the table's own."""
         caption: str | None = None
         rows: list[image_page.Row] = []
-        self.cell_notes = {}  # (row, column) of a cell -> its notes
-        for first, child in enumerate(table.children):
-            del first
+        cell_notes: dict[tuple[int, int], list[Note]] = {}
+        for child in table.children:
             if not isinstance(child, Node):
                 continue
             if child.tag == "caption":
-                caption = image_page._clean_literal(self.plain(child)) or None
+                caption = image_page._clean_literal(self.plain(child, held)) or None
                 continue
             groups = [child] if child.tag in {"thead", "tbody"} else []
             for group in groups or [Node("tbody", children=[child])]:
+                for other in (c for c in group.children if isinstance(c, Node) and c.tag != "tr"):
+                    self.notes_in(other, held)
                 for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
                     cells: list[image_page.Cell] = []
+                    for other in (
+                        c for c in row.children if isinstance(c, Node) and c.tag not in {"td", "th"}
+                    ):
+                        self.notes_in(other, held)
                     for cell in (
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
                         text, latex, noted = self._cell(cell)
                         if noted:
-                            self.cell_notes[(len(rows), len(cells))] = noted
+                            cell_notes[(len(rows), len(cells))] = noted
                         header: Literal["col", "row", "none"] = "none"
                         if cell.tag == "th":
                             header = "col" if group.tag == "thead" or not rows else "row"
@@ -1018,16 +1050,15 @@ class _Walker:
                         )
                     if cells:
                         rows.append(image_page.Row(cells=cells))
-        return rows, caption
+        return rows, caption, cell_notes
 
     def table(self, node: Node, ctx: _Ctx) -> None:
-        self.stray = []
-        rows, caption = self._rows(node)
+        held: list[tuple[str, str]] = []  # the table's own notes: its caption's, and any lost
+        rows, caption, cell_notes = self._rows(node, held)
         if not rows:
             self.counts["table_empty"] += 1
-            self._hang(self.stray)
+            self._hang(held)
             return
-        cell_notes = self.cell_notes
         src = node.attrs.get("data-src")
         units = place(src, self.piece, self.builder.box)
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
@@ -1039,7 +1070,6 @@ class _Walker:
         element = self.builder.elements[before]
         fix = self.builder.fixes.get(element.id)
         grid = fix.table.grid if fix is not None and fix.table is not None else None
-        held: list[tuple[str, str]] = list(self.stray)  # a caption's notes, and any cell's lost
         for (row, col), notes in cell_notes.items():
             target = (
                 next((c for c in grid.cells if (c.row, c.col) == (row, col)), None)
@@ -1082,7 +1112,7 @@ class _Walker:
     def figure(self, node: Node, ctx: _Ctx) -> None:
         box, _, hint = self._place(node)
         pending_before = self.counts["doubt_pending"]
-        self.stray = []
+        held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
         caption = None
         summary = ""
         long_parts: list[str] = []
@@ -1091,27 +1121,33 @@ class _Walker:
         for child in node.children:
             if not isinstance(child, Node):
                 continue
-            if child.tag == "figcaption":
-                caption = image_page._clean_literal(self.plain(child)) or None
+            if _is_note(child):
+                self.notes_in(child, held)
+            elif child.tag == "figcaption":
+                caption = image_page._clean_literal(self.plain(child, held)) or None
             elif child.tag == "p" and "summary" in child.classes:
-                summary = image_page._clean_literal(self.plain(child))
+                summary = image_page._clean_literal(self.plain(child, held))
             elif child.tag == "div" and "long" in child.classes:
-                long_parts.append(self._lines(child))
+                long_parts.append(self._lines(child, held))
             elif child.tag == "ul" and "facts" in child.classes:
                 facts.extend(
-                    t for li in child.find("li") if (t := image_page._clean_literal(self.plain(li)))
+                    t
+                    for li in child.find("li")
+                    if (t := image_page._clean_literal(self.plain(li, held)))
                 )
             elif child.tag == "table":
-                rows, _ = self._rows(child)
-                for noted in self.cell_notes.values():
-                    self.stray.extend((n.kind, n.text) for n in noted)
+                rows, _, noted_cells = self._rows(child, held)
+                for noted in noted_cells.values():
+                    held.extend((n.kind, n.text) for n in noted)
                 if rows:
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
                     data_table = table_step.grid_from_output(output, caption=None)
             elif child.tag == "p":
-                long_parts.append(image_page._clean_literal(self.plain(child)))  # (a note: "")
+                long_parts.append(image_page._clean_literal(self.plain(child, held)))
+            else:  # (words no part of a figure holds are left out; a note in them is kept)
+                self.notes_in(child, held)
         alt = clean_alt(summary)
         illegible = image_page.count_illegible(alt)
         self.builder.illegible += illegible
@@ -1129,13 +1165,13 @@ class _Walker:
             bbox=box,
             order=0,
             caption=caption,
-            notes=[Note(at=0, text=t, kind=k) for k, t in self.stray],  # ty: ignore[invalid-argument-type]
+            notes=[Note(at=0, text=t, kind=k) for k, t in held],  # ty: ignore[invalid-argument-type]
             reasons=[image_page.IMAGE_PAGE_REASON],
             image_confidence="high",
             medium=node.attrs.get("data-medium") or ctx.medium,  # ty: ignore[invalid-argument-type]
             source_hint=hint,
         )
-        for kind, _ in self.stray:
+        for kind, _ in held:
             self._counted(kind, "figure")
         self.builder.add(element)
         checks = check_alt(alt, decorative=False, caption=caption)
@@ -1179,19 +1215,47 @@ class _Walker:
         if element.medium:
             self.counts["handwritten_blocks"] += 1
 
-    def _lines(self, node: Node) -> str:
-        """A description's words, a list item to a line."""
+    def _lines(self, node: Node, held: list[tuple[str, str]]) -> str:
+        """A description's words, a list item to a line; its notes onto `held`."""
         lines: list[str] = []
         loose: list[str] = []
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
                 lines.extend(
-                    t for li in child.find("li") if (t := image_page._clean_literal(self.plain(li)))
+                    t
+                    for li in child.find("li")
+                    if (t := image_page._clean_literal(self.plain(li, held)))
                 )
             else:
-                loose.append(self.plain(child))
+                loose.append(self.plain(child, held))
         head = image_page._clean_literal("".join(loose))
         return "\n".join(p for p in [head, *lines] if p)
+
+
+def _is_note(node: Node) -> bool:
+    return node.tag in {"span", "p"} and "tn" in node.classes
+
+
+def count_notes(nodes: Sequence[Node | str]) -> int:
+    """The notes with words in an answer: a note inside a note is one (the build's
+    `notes_found`, which what it placed is checked against)."""
+    found = 0
+    for node in nodes:
+        if isinstance(node, str):
+            continue
+        if _is_note(node):
+            found += bool(image_page._clean_literal(node.text()))
+        else:
+            found += count_notes(node.children)
+    return found
+
+
+def count_placed(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
+    """The notes the built blocks hold: on elements, and on the cells of their tables."""
+    cells = sum(
+        len(c.notes) for f in fixes.values() if f.table is not None for c in f.table.grid.cells
+    )
+    return cells + sum(len(e.notes) for e in elements)
 
 
 @dataclass
@@ -1237,12 +1301,15 @@ def build_page(
         counts["page_label"] += bool(piece.answer.report.page_label)
         counts["too_dense"] += len(piece.answer.report.too_dense)
         counts["reviewer_notes"] += len(piece.answer.report.reviewer_notes)
+        counts["notes_found"] += count_notes(piece.answer.nodes)
         for entry in piece.answer.report.unreadable:
             counts["unreadable"] += 1
             units = place(entry.get("where"), piece, box)
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
+    counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
+    counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
     by_kind: Counter[str] = Counter()
     for element in builder.elements:
