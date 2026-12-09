@@ -1639,6 +1639,7 @@ class CheckPage:
     figures: list[BBox]
     pictured: bool
     rules_known: bool = True
+    turned: bool = False  # the page is displayed turned (its text layer lines read sideways)
 
 
 def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
@@ -1677,9 +1678,7 @@ def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
             ]
             clusters = [display.box(tuple(r)) for r in sheet.cluster_drawings()] if known else []
             figures = [
-                b
-                for b in clusters
-                if (b[2] - b[0]) * (b[3] - b[1]) > CHECK_FIGURE_SHARE * area
+                b for b in clusters if (b[2] - b[0]) * (b[3] - b[1]) > CHECK_FIGURE_SHARE * area
             ] + boxes
             return CheckPage(
                 float(sheet.rect.width),
@@ -1690,6 +1689,7 @@ def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
                 figures,
                 sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes) > CHECK_PICTURE_SHARE * area,
                 known,
+                display.rotated,
             )
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()
