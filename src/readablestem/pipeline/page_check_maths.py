@@ -459,7 +459,11 @@ def check_page(
     """Run every report-only check on one anchored page the page reader read: align the answer
     (`readings`: one per picture of the page, two for halves) with the page's glyphs, then check
     the maths structure of the firm tokens. `lost`: the page's ledger (`PageLedger.lost`)."""
-    al = align_page(page, readings, lost)
+    return check_alignment(page_index, align_page(page, readings, lost))
+
+
+def check_alignment(page_index: int, al: Alignment) -> Checked:
+    """The maths checks on an aligned page (`page_align.Prepared.align`)."""
     if not al.no_text_layer:
         _Maths(al).run()
     return Checked(page_index, al)

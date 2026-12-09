@@ -385,6 +385,7 @@ class Block:
     labelled: bool = False
     box: BBox | None = None  # the region a printed figure value is held to
     layer: dict[int, BBox] = field(default_factory=dict)  # the lines of the text layer it was shown
+    row: str | None = None  # the table row ("r1", ...) a cell block is in
 
     @property
     def words(self) -> list[Word]:
@@ -450,11 +451,19 @@ class _Reader:
         self.items: list[Word | Span] = []
         self.first = first
         self.maths = 0
+        self.rows = 0
+        self.row: str | None = None
         self.boxes: list[BBox] = []  # figures the answer draws, in page points
 
     def flush(self, host: str, node: Node | None = None) -> None:
         if self.items:
-            b = Block(f"b{self.first + len(self.blocks)}", host, self.items, layer=self.layer)
+            b = Block(
+                f"b{self.first + len(self.blocks)}",
+                host,
+                self.items,
+                layer=self.layer,
+                row=self.row,
+            )
             if node is not None:
                 self._cite(b, node)
             self.blocks.append(b)
@@ -513,8 +522,15 @@ class _Reader:
                 norm = symbol_seq(w)
                 if norm:
                     self.items.append(Word(w, norm, declared=True))
+        outer = self.row
+        if tag == "tr":
+            self.rows += 1
+            self.row = f"r{self.rows}"
         for child in node.children:
             self.node(child, tag if block else host, listed)
+        if tag == "tr":
+            self.flush("td")
+            self.row = outer
         if block:
             was = len(self.blocks)
             self.flush(tag, node)
@@ -657,6 +673,10 @@ class Alignment:
         self.declared = list(declared)  # boxes of the report's `left_out` entries and figures
         self.page_label = re.sub(r"\W", "", (page_label or "").casefold())
         self.blocks_by_id = {b.id: b for b in self.blocks}
+        for b in self.blocks:  # an edited copy of the blocks may be aligned again
+            for sp in b.spans:
+                for t in sp.toks:
+                    t.u, t.firm = None, False
         self.bcount: Counter[tuple[str, ...]] = Counter()
         self.bpos: dict[tuple[str, ...], int] = {}
         W = [w[0] for w in page.words]
@@ -1168,13 +1188,34 @@ def _declared(reading: Reading, page: PageUnits) -> list[tuple[BBox, str]]:
     return out
 
 
-def align_page(
+@dataclass
+class Prepared:
+    """One page's answer read as blocks, ready to align: `align()` aligns it (a measurement may
+    align an edited copy of `blocks` instead)."""
+
+    page: CheckPage
+    blocks: list[Block]
+    hidden: set[int]
+    declared: list[tuple[BBox, str]]
+    label: str | None
+
+    def align(self, blocks: Sequence[Block] | None = None) -> Alignment:
+        return Alignment(
+            PageUnits.of(self.page),
+            self.blocks if blocks is None else blocks,
+            hidden=self.hidden,
+            declared=self.declared,
+            page_label=self.label,
+        )
+
+
+def prepare(
     page: CheckPage,
     readings: Sequence[Reading],
     lost: Mapping[str, Collection[int]] | None = None,
-) -> Alignment:
-    """Align every reading of one page (one for a whole page, two for halves) with the page's
-    text layer. `lost`: the page's ledger (`PageLedger.lost`), the glyphs layout let go of."""
+) -> Prepared:
+    """Read every reading of one page (one for a whole page, two for halves) as blocks.
+    `lost`: the page's ledger (`PageLedger.lost`), the glyphs layout let go of."""
     units = PageUnits.of(page)
     blocks: list[Block] = []
     declared: list[tuple[BBox, str]] = []
@@ -1188,4 +1229,13 @@ def align_page(
     hidden: set[int] = set()
     for reason in _LET_GO:
         hidden |= set((lost or {}).get(reason, ()))
-    return Alignment(units, blocks, hidden=hidden, declared=declared, page_label=label)
+    return Prepared(page, blocks, hidden, declared, label)
+
+
+def align_page(
+    page: CheckPage,
+    readings: Sequence[Reading],
+    lost: Mapping[str, Collection[int]] | None = None,
+) -> Alignment:
+    """Align the readings of one page with the page's text layer (`prepare`, then `align`)."""
+    return prepare(page, readings, lost).align()
