@@ -45,6 +45,7 @@ from readablestem.core.types import BBox, PageCheckKind
 from readablestem.pipeline import validate
 from readablestem.pipeline.drawn_marks import _FOLD
 from readablestem.pipeline.equation_step import read_latex
+from readablestem.pipeline.layout.furniture import _box_zone, _is_page_digits
 from readablestem.pipeline.layout.rows import CheckPage
 from readablestem.pipeline.math_canonical import repair_converter_gaps
 from readablestem.pipeline.output_chars import GAP
@@ -111,7 +112,20 @@ def char_class(ch: str) -> str:
 class Glyph:
     """One character of the text layer, with where and how it is printed."""
 
-    __slots__ = ("base", "bold", "box", "ch", "font", "gid", "ital", "line", "math", "mono", "size")
+    __slots__ = (
+        "base",
+        "bold",
+        "box",
+        "ch",
+        "font",
+        "furn",
+        "gid",
+        "ital",
+        "line",
+        "math",
+        "mono",
+        "size",
+    )
 
     def __init__(
         self,
@@ -128,6 +142,7 @@ class Glyph:
         self.math = is_math_font(font)
         self.ital, self.bold, self.mono = bool(flags & 2), bool(flags & 16), bool(flags & 8)
         self.line, self.gid = line, gid
+        self.furn = False  # a page number alone on its line in the head or foot band
 
 
 class Unit:
@@ -172,6 +187,9 @@ class PageUnits:
             line = len(lines)
             newline = True
             began = False
+            furn = _is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
+                _box_zone(row.bbox, page.height, 0.15)
+            )
             for c in row.chars:
                 if c.blank or c.size < 1:
                     space = space or c.blank
@@ -182,6 +200,7 @@ class PageUnits:
                 g = Glyph(
                     c.c, (c.x0, c.y0, c.x1, c.y1), c.baseline, c.size, c.font, c.flags, line, c.gid
                 )
+                g.furn = furn
                 new = space or prev is None
                 if prev is not None and not new:
                     if newline:
@@ -568,6 +587,8 @@ class _Reader:
                 continue
             elif child.tag == "div" and "long" in classes:
                 continue
+            elif child.tag == "table":  # a table the page prints, inside its figure element
+                self.node(child, "p", False)
             else:
                 self.descend(child)
 
@@ -668,6 +689,7 @@ class Alignment:
         self.region: dict[str, tuple[int, int] | None] = {}
         self.how: dict[str, str] = {}
         self.exempt: list[str] = []
+        self.word_units: dict[str, list[list[int]]] = {}  # per block: the units of each word
         self.U = page.units
         self.hidden = set(hidden)  # glyph ids layout let go of on purpose
         self.declared = list(declared)  # boxes of the report's `left_out` entries and figures
@@ -884,6 +906,7 @@ class Alignment:
                         for d in range(m.size):
                             got[owner[m.a + d]].append(bu[m.b + d])
             i0, j0 = blk.a + blk.size, blk.b + blk.size
+        self.word_units[b.id] = got
         for us in got:
             for u in us:
                 claimed[u] = b.id
@@ -1058,7 +1081,10 @@ class Alignment:
                 for i in ids_
             ]
             runs = self._math_runs(ids)
-            lost = [r for r in runs if not any(i in pg.firm for i in r)]
+            # a run of maths no token holds is left out; one held but with no firm token is
+            # not accounted for either, but nothing says it was left out
+            lost = [r for r in runs if sum(pg.claimed[i] is not None for i in r) < 0.5 * len(r)]
+            unfirm = [r for r in runs if not any(i in pg.firm for i in r)]
             if unheld or lost:
                 part = "words" if unheld else "maths"
                 self.flags.append(
@@ -1072,13 +1098,13 @@ class Alignment:
                         ln,
                     )
                 )
-            else:
+            elif not unfirm:
                 self.accounted += 1
 
     def _exempt(self, i: int) -> bool:
         u = self.U[i]
         g = u.g
-        if g.gid in self.hidden:
+        if g.gid in self.hidden or g.furn:
             return True
         cx, cy = (g.box[0] + g.box[2]) / 2, (g.box[1] + g.box[3]) / 2
         if any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in self.pg.figures):
@@ -1108,7 +1134,14 @@ class Alignment:
                 or self._exempt(i)
             ):
                 continue
-            if runs and i - runs[-1][-1] <= 3:
+            last = self.U[runs[-1][-1]].g if runs else None
+            near = (
+                last is not None
+                and u.g.line == last.line
+                and i - runs[-1][-1] <= 3
+                and u.g.box[0] - last.box[2] <= 0.8 * u.g.size
+            )
+            if near:
                 runs[-1].append(i)
             else:
                 runs.append([i])
