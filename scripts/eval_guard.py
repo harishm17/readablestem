@@ -13,13 +13,22 @@ concurrency, call limits) are not. It is "a prompt" when a `.md` file under
 file only moved without a change of content is not. Either
 needs the matching `latest-*.json` reports in the same pull request (`docs/eval.md`, "How
 to rerun"), made with the change that needs them, judged by content and not by the order of the
-commits: let R be the last commit of the range that changes the report; the reasons are worked
-out again with R as the base (the same functions, `reasons_between`), and the report counts as
-updated when none of the reasons it is needed for is among them (`updated_reports`), that is
-when the rule, the prompt text, the prompt file or the model setting it is needed for is the same
-in R as at the head. So a report made after the change counts, one made together with it counts,
-a comment-only commit after it changes nothing, a clean merge of main is not a change, and a
-report made on a branch that never had the change does not count, however the history is merged.
+commits. Let R be the commit the report says made it (`made_at`): the `provenance.commit` of a
+report or record (the top-level `commit` of a measured record when it has none), when the tree it
+was made on had no changes (`clean`) and the commit is an ancestor of the head (`git merge-base
+--is-ancestor`), wherever it sits: in the range, or on main before the branch (then the change
+since it is what counts). A report with no stamp, a stamp of a tree with changes, or a stamp the
+head cannot reach (a rebase) falls back to the last commit of the range that changes it, which is
+the commit that brought it in; the log says which way each report was judged. A report missing at
+the head keeps all its reasons. The reasons are worked out again with R as the base (the same
+functions, `reasons_between`), and the report counts as updated when none of the reasons it is
+needed for is among them (`updated_reports`), that is when the rule, the prompt text, the prompt
+file or the model setting it is needed for is the same in R as at the head. So a report made after
+the change counts, one made together with it counts, a comment-only commit after it changes
+nothing, a clean merge of main is not a change, and a stamped record made without the change does
+not count however it arrived (merge, cherry-pick, copy, revert). A record without a stamp that is
+brought in by one of those counts from the commit that brought it in, and one resolved by hand in
+a merge counts from the merge: the stamp is what settles both.
 
 A change can also move what a student is given without moving a model or a prompt: a rule
 that decides whether a reading is taken as it stands or goes to a person. That is an
@@ -848,9 +857,9 @@ def updated_reports(
     """The reports of `needed` that the change updates: the report differs from the base and the
     change it is needed for is no longer there after the commit that made it. `still_needed` gives
     for each report the texts of the reasons that `reasons_between(R, head)` still finds, R being
-    the last commit of the range that changes the report; the report counts when none of its
-    reasons is among them. With none given (a caller that has only the changed files), a changed
-    report counts."""
+    the commit the report names, or the last one that changes it (`made_at`); the report counts
+    when none of its reasons is among them. With none given (a caller that has only the changed
+    files), a changed report counts."""
     changed = set(changed_files)
     return {
         report
@@ -1148,6 +1157,60 @@ def reasons_between(
     return needed_reports(*read_change(base_ref, head, files, watched))
 
 
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def report_stamp(text: str) -> tuple[str | None, str]:
+    """(the commit a report says made it, why none): `provenance.commit` of a report or record
+    (`run_record.provenance`), or the top-level `commit` of a measured record (`measure.stamps`)
+    when there is no `provenance`. A commit counts when it is a full sha and the tree it was
+    made on had no changes (`provenance.clean`, no `+changes` after the top-level commit)."""
+    try:
+        record = json.loads(text)
+    except ValueError:
+        return None, "it does not parse"
+    if not isinstance(record, dict):
+        return None, "it is no record"
+    made = record.get("provenance")
+    if isinstance(made, dict) and made.get("commit") is not None:
+        sha, clean = str(made["commit"]), made.get("clean") is True
+    elif isinstance(record.get("commit"), str):
+        top = record["commit"]
+        sha, clean = top.removesuffix("+changes"), not top.endswith("+changes")
+    else:
+        return None, "it names no commit"
+    if not SHA.fullmatch(sha):
+        return None, f"its commit {sha[:12]!r} is no sha"
+    if not clean:
+        return None, f"its commit {sha[:12]} was made on a tree with changes"
+    return sha, ""
+
+
+def made_at(head: str, path: str, base_ref: str) -> tuple[str, str]:
+    """(R, how it was judged): the commit a report is counted from. The commit the report names
+    (`report_stamp`) when it is an ancestor of `head` (`git merge-base --is-ancestor`): wherever
+    it sits, in `base_ref..head` or on main before the branch, the change since it is what
+    counts. Otherwise (no stamp, a stamp of a tree with changes, a commit `head` cannot reach: a
+    rebase) the last commit of `base_ref..head` that changes the report, which is the commit that
+    brought it in, so a record taken from another branch (cherry-pick, copy, revert) counts from
+    there. R is "" for a report that is missing at `head`, or has no commit in the range."""
+    text = _show(head, path)
+    if not text:
+        return "", "missing at head, all its reasons stay"
+    stamped, why = report_stamp(text)
+    if stamped:
+        done = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", stamped, head], capture_output=True, check=False
+        )
+        if done.returncode == 0:
+            return stamped, f"counted from the commit it names, {stamped[:12]} (clean, an ancestor)"
+        why = f"the commit it names, {stamped[:12]}, is not an ancestor of head"
+    last = _git("log", "-1", "--format=%H", f"{base_ref}..{head}", "--", path).strip()
+    if not last:
+        return "", f"{why}, and no commit of the range changes it: all its reasons stay"
+    return last, f"counted from the last commit that changed it, {last[:12]} ({why})"
+
+
 def still_needed(
     base_ref: str,
     head: str,
@@ -1155,35 +1218,37 @@ def still_needed(
     changed: Collection[str],
     files: Sequence[str],
     watched: Collection[str],
-) -> dict[str, set[str]]:
+) -> tuple[dict[str, set[str]], dict[str, str]]:
     """For each report of `needed` that the range changes: the texts of the reasons that are
-    still there when the range is read from R, the last commit of `base_ref..head` that changes
-    the report (`git log` lists it first), to `head`. A reason that is in both was not made
-    with the report; one that is not in R...head (a rule, a prompt text, a model setting that is
-    the same in R as at `head`) was. A report with no such commit keeps all its reasons."""
+    still there when the range is read from R (`made_at`) to `head`, and how R was found. A
+    reason that is in both was not made with the report; one that is not in R...head (a rule, a
+    prompt text, a model setting that is the same in R as at `head`) was. A report with no R keeps
+    all its reasons."""
     found: dict[str, set[str]] = {}
+    how: dict[str, str] = {}
     again: dict[str, dict[str, list[Reason]]] = {}
     for report, reasons in needed.items():
         path = f"{EVAL_DIR}{report}"
         if path not in changed:
             continue
-        last = _git("log", "-1", "--format=%H", f"{base_ref}..{head}", "--", path).strip()
-        if not last:
+        start, how[report] = made_at(head, path, base_ref)
+        if not start:
             found[report] = {reason.text for reason in reasons}
             continue
-        if last not in again:
-            again[last] = reasons_between(last, head, files, watched)
-        found[report] = {reason.text for reason in again[last].get(report, ())}
-    return found
+        if start not in again:
+            again[start] = reasons_between(start, head, files, watched)
+        found[report] = {reason.text for reason in again[start].get(report, ())}
+    return found, how
 
 
 EPILOG = (
     "A report counts as updated when the change it is needed for is no longer there after the "
-    "last commit of the range that changes it: the reasons are worked out again from that commit "
-    "(rule, prompt text, prompt file, model setting), and a report made before the change, or on "
-    "a branch that lacks it, does not count; the order of the commits does not matter. A trailer "
-    "waives the commit it sits on; a merge commit counts for the files its own resolution "
-    "changes."
+    "commit that made it: the commit the report names when it is clean and an ancestor of the "
+    "head, otherwise the last commit of the range that changes it. The reasons are worked out "
+    "again from that commit (rule, prompt text, prompt file, model setting), and a report made "
+    "before the change, or on a branch that lacks it, does not count; the order of the commits "
+    "does not matter. A report missing at the head keeps all its reasons. A trailer waives the "
+    "commit it sits on; a merge commit counts for the files its own resolution changes."
 )
 
 
@@ -1201,6 +1266,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     watched = watched_paths(files, lambda path: _show(args.head, path))
     change = read_change(args.base, args.head, files, watched)
     needed = needed_reports(*change)
+    left, how = still_needed(args.base, args.head, needed, change.files, files, watched)
+    for report, judged in how.items():
+        print(f"eval guard: {EVAL_DIR}{report}: {judged}")
     code, lines = check(
         change.files,
         change.base_config,
@@ -1210,7 +1278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         inline_sources=change.sources,
         labels=labels,
         commits=commits_with_files(args.base, args.head),
-        still_needed=still_needed(args.base, args.head, needed, change.files, files, watched),
+        still_needed=left,
     )
     print("\n".join(lines))
     if code:

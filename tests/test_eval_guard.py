@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 from pathlib import Path
 
@@ -202,6 +203,41 @@ def test_a_report_counts_when_it_was_made_with_the_change_that_needs_it(
     (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.60"))
     _git(repo, "commit", "-qam", "the rule")
     _git(repo, "merge", "-q", "--no-ff", "-m", "Merge the record", "record-only")
+    assert guard.main(["--base", "main"]) == 1
+
+
+def test_a_stamped_record_counts_from_the_commit_it_names_and_a_deleted_one_not_at_all(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The record says which commit made it (`provenance`): one made at the old rule and brought
+    in after the rule (cherry-pick, copy) does not count, a deleted one does not count, and a
+    stamp of a tree with changes falls back to the commit that changed the record."""
+
+    def stamp(sha: str, clean: bool = True) -> str:
+        return json.dumps({"provenance": {"commit": sha, "clean": clean}})
+
+    old = _git(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "switch", "-q", "-c", "other", "main")
+    (repo / RECORD).write_text(stamp(old))
+    _git(repo, "commit", "-qam", "a record made at the old rule")
+    _git(repo, "switch", "-q", "topic")
+    (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
+    _git(repo, "commit", "-qam", "accept from 0.75")
+    _git(repo, "cherry-pick", "other")
+    assert guard.main(["--base", "main"]) == 1
+    assert "counted from the commit it names" in capsys.readouterr().out
+
+    rule = _git(repo, "rev-parse", "HEAD~1").strip()
+    (repo / RECORD).write_text(stamp(rule))
+    _git(repo, "commit", "-qam", "the record made at the rule")
+    assert guard.main(["--base", "main"]) == 0
+    (repo / RECORD).write_text(stamp(old, clean=False))
+    _git(repo, "commit", "-qam", "a stamp of a tree with changes")
+    assert guard.main(["--base", "main"]) == 0
+    assert "counted from the last commit that changed it" in capsys.readouterr().out
+
+    _git(repo, "rm", "-q", RECORD)
+    _git(repo, "commit", "-qm", "drop the record")
     assert guard.main(["--base", "main"]) == 1
 
 

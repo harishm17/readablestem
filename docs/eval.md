@@ -1275,17 +1275,27 @@ needs the tables report, which records it; any other model setting needs the doc
 report.
 
 **A report counts when it was made with the change that needs it, judged by content.** Let R be
-the last commit of the pull request that changes the report. The guard works out the reasons for
-the reports again with R as the base (the same code that finds them for the pull request), and
-the report counts as updated when none of its reasons is among them: the acceptance rule, the
-inline prompt text, the prompt `.md` and the model setting it is needed for are the same in R as
-at the head. A record committed before the rule it records was changed is not a measure of that
-rule, so the guard names it ("the report was made without the change that needs it") and asks for
-a re-make; so is one made on a branch that never had the change and merged in after it. The commit
-that changes the rule and the report together counts; so does a later one, and so does a later
-commit that only moves a comment or edits another rule of the same module, or a clean merge of
-main. The order of the commits is not read, so rebases, merges in either direction and reverts
-give the same answer.
+the commit the report says made it: `provenance.commit` of a report or record (the top-level
+`commit` of a measured record such as `burden-corpus.json` when it has no `provenance`), when
+`clean` is true and the commit is an ancestor of the head (`git merge-base --is-ancestor`). R may
+be a commit of the pull request or one on main before the branch; the change since it is what
+counts. A report with no stamp (`latest-figures.json`), a stamp of a tree with changes, or a stamp
+the head cannot reach (the branch was rebased after the record was made) falls back to the last
+commit of the pull request that changes it, which is the commit that brought it in; the guard
+prints which way it judged each report. A report that is missing at the head (deleted) keeps all
+its reasons. The guard works out the reasons for the reports again with R as the base (the same
+code that finds them for the pull request), and the report counts as updated when none of its
+reasons is among them: the acceptance rule, the inline prompt text, the prompt `.md` and the
+model setting it is needed for are the same in R as at the head. A record committed before the
+rule it records was changed is not a measure of that rule, so the guard names it ("the report was
+made without the change that needs it") and asks for a re-make; so is a stamped record made
+without the change however it arrived (merge, cherry-pick, `git checkout other -- path`, revert).
+The commit that changes the rule and the report together counts; so does a later one, and so does
+a later commit that only moves a comment or edits another rule of the same module, or a clean
+merge of main. The order of the commits is not read. What the stamp cannot settle: a record with
+no stamp that is brought in by cherry-pick, copy or revert counts from the commit that brought it
+in (re-make it), and a stamp is what the record says about
+itself, so the guard trusts the writers in `src/readablestem/eval/`, not a hand-edited file.
 
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay

@@ -813,12 +813,16 @@
 - A merge commit's own changes are seen by the guard (`--diff-merges=remerge`): a prompt
   rewritten while resolving a merge was waived by the trailer of an earlier commit. A clean merge
   lists nothing, also when main and the pull request edited the same file in different places.
-- Review 129: the guard judges a report by content, not by the order of the commits. R is the last
-  commit that changes the report; it counts when no reason for it is left between R and the head
+- Review 129: the guard judges a report by content, not by the order of the commits. R is the commit
+  the report names (review 130, below), or the last commit that changes it; it counts when no reason for it is left between R and the head
   (rule, prompt, model setting the same). A clean merge of main, or a comment-only commit after
   the record, no longer blocks a correct pull request, and a record made on a sibling branch that
   never had the rule no longer passes. Merges are read with `remerge` (git 2.36 or newer), not
   `dense-combined`, which listed a file merged cleanly from both sides as a change of the merge.
+- Review 130: R is the commit the report says made it (`provenance.commit`, clean, an ancestor of the
+  head), so a record made at the old rule and brought in by cherry-pick, copy or revert no longer
+  passes; an unstamped, dirty or unreachable stamp falls back to the last commit that changed the
+  report (the log says which), and a deleted report keeps all its reasons.
 - A changed inline prompt makes triggers of the module that holds it and the modules whose text
   it reads, not of every changed module of `core/`, `models/`, `pipeline/` and `source/`; one
   unrelated commit without a trailer no longer blocks the waiver.
