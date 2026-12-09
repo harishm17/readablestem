@@ -298,10 +298,25 @@ def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
             area = sheet.rect.width * sheet.rect.height * zoom * zoom
             if area > MAX_RENDER_PIXELS:
                 zoom *= (MAX_RENDER_PIXELS / area) ** 0.5
-            pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom))
             return pixmap.tobytes("png")
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()
+
+
+def _draw_fresh(
+    sheet: pymupdf.Page, matrix: pymupdf.Matrix, clip: pymupdf.Rect | None = None
+) -> pymupdf.Pixmap:
+    """Draw with MuPDF's caches emptied first (hold `_LOCK`). What MuPDF drew before (another
+    page, a box, a crop) stays in its caches and can leave a few edge pixels one level
+    different, so without this the same page or box gives different bytes depending on what was
+    drawn before it (9 of 17 recorded pages, review 154 I4), and a recorded answer keyed by the
+    picture would miss. Every page reader picture is drawn here. Today's `crop`, `crop_line`
+    and `render_page` are not: emptying first moves their bytes on 13 of 17 pages, and their
+    recorded answers replay as they are; they join this at the next full re-record."""
+    pymupdf.TOOLS.store_shrink(100)
+    pymupdf.TOOLS.glyph_cache_empty()
+    return sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
 
 
 def render_box_at(
@@ -342,12 +357,7 @@ def render_box_at(
             pixels = area.width * area.height * zoom * zoom
             if pixels > MAX_RENDER_PIXELS:
                 zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
-            # What MuPDF drew earlier (the whole page at 200 dpi, another box) stays in its caches
-            # and leaves a few edge pixels one level different: emptied first, the same box
-            # always gives the same bytes, so the same question gets the same recorded answer.
-            pymupdf.TOOLS.store_shrink(100)
-            pymupdf.TOOLS.glyph_cache_empty()
-            pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=area, alpha=False)
+            pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom), area)
             return pixmap.tobytes("png"), float(area.width)
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()
