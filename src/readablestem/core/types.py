@@ -480,9 +480,11 @@ FigureType = Literal["chart", "diagram", "photo", "illustration", "table_image",
 # The figure contract: what the page reader's `data-role` and today's figure step's
 # `figure_type` both say, in one vocabulary (`FigureRole`). The step's types map onto roles
 # here and the reader's roles onto types, in these two tables and nowhere else; a figure made
-# with only one of the two gets the other from them (`FigureFix`, before validation).
+# with only one of the two gets the other from them (`FigureFix`, before validation). "other":
+# the producer did not say (today's step's "other", a kept picture of ink the reader left out);
+# the reader's own vocabulary never writes it.
 FigureRole = Literal[
-    "data-graph", "plot", "diagram", "table-image", "text-image", "photo", "decoration"
+    "data-graph", "plot", "diagram", "table-image", "text-image", "photo", "decoration", "other"
 ]
 ROLE_OF_TYPE: dict[str, FigureRole] = {
     "chart": "data-graph",
@@ -490,7 +492,7 @@ ROLE_OF_TYPE: dict[str, FigureRole] = {
     "photo": "photo",
     "illustration": "photo",
     "table_image": "table-image",
-    "other": "photo",
+    "other": "other",
 }
 TYPE_OF_ROLE: dict[str, FigureType] = {
     "data-graph": "chart",
@@ -500,6 +502,7 @@ TYPE_OF_ROLE: dict[str, FigureType] = {
     "table-image": "table_image",
     "text-image": "other",
     "decoration": "other",
+    "other": "other",
 }
 # Roles that carry information by definition ("decorative" contradicts them), and roles whose
 # picture needs a long description of its own (the notice `long_description_missing`).
@@ -526,7 +529,7 @@ class Fact(BaseModel):
 
 
 class FigureFix(BaseModel):
-    role: FigureRole = "photo"
+    role: FigureRole = "other"
     # Where something outside the figure contract still needs a type (the picture's
     # encoding, the alt-text guidance); `role` is what notices and checks key on.
     figure_type: FigureType = "other"
