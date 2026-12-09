@@ -331,6 +331,25 @@ def test_an_algorithm_keeps_its_lines_and_three_indent_levels():
 
     assert not [e for e in analyze(page_of(paragraphs)).elements if e.preformatted]
 
+    # With no caption, an algorithm whose first lines say what it takes and gives, and whose
+    # steps are set in one level only (two indents), is still found.
+    two_levels = [
+        (0, "Input: a line of verse"),
+        (0, "Output: the count of stressed words"),
+        (0, "count = 0"),
+        (0, "for each word w in the line do"),
+        (1, "if w is stressed then count = count + 1"),
+        (0, "end for"),
+        (0, "return count"),
+    ]
+
+    def bare(page):
+        y = running(page, 100, RUNNING)
+        algorithm(page, y + 10, two_levels, caption=None)
+
+    (step,) = [e for e in analyze(page_of(bare)).elements if e.preformatted]
+    assert step.text.split("\n") == ["  " * level + text for level, text in two_levels]
+
 
 NUMBERED = [
     (0, "count = 0"),
