@@ -44,6 +44,12 @@ PLANNING_USD_PER_PAGE = 0.015
 TYPICAL_PAGE_USD = 0.0145
 DENSE_PAGE_USD = (0.034, 0.092)
 
+# The page reader's reservation (`largest_reservation_usd`): the most text layer a page sends
+# (a dense page is a few thousand characters; this is several times that) and the characters a
+# token is counted as for the close-up's draft, which is at most one answer long.
+READER_TEXT_LAYER_CHARS = 40_000
+CHARS_PER_TOKEN = 4
+
 # A job cap this many times a full-size normal document is no longer "stops a runaway".
 RUNAWAY_FACTOR = 25
 
@@ -109,6 +115,32 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                     ),
                 ),
             )
+    # The page reader (wave 16) reserves on its own model, not the main model: one whole-page
+    # call (the picture, the page's text layer, `max_tokens` with thinking included) and the
+    # figure close-up (a 400 dpi picture, the reader's figure as the draft). Each is priced at
+    # its worst case; the image-page entry above stays for the pages that pass goes on to read.
+    if settings.feature_page_reader:
+        from readablestem.pipeline import page_reader, page_reader_figures
+
+        reader_model = settings.page_reader_model
+        with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
+            for text_chars, max_tokens in (
+                (READER_TEXT_LAYER_CHARS, page_reader.MAX_OUTPUT_TOKENS),
+                (
+                    page_reader_figures.MAX_OUTPUT_TOKENS * CHARS_PER_TOKEN,
+                    page_reader_figures.MAX_OUTPUT_TOKENS,
+                ),
+            ):
+                largest = max(
+                    largest,
+                    estimate_max_cost_usd(
+                        reader_model,
+                        n_images=1,
+                        text_chars=text_chars,
+                        max_output_tokens=max_tokens,
+                        output_includes_thinking=True,
+                    ),
+                )
     # The Claude second check (T2-20) holds its own reservation, after the step's and never
     # beside it, on a model of its own: it counts when it is the dearest.
     if settings.model_provider == "anthropic" and settings.claude_second_check != "off":

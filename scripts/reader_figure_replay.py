@@ -101,7 +101,7 @@ def main() -> int:
         _env_file=None,
         model_provider="anthropic",
         feature_page_reader=True,
-        image_pages_model=MODEL,
+        page_reader_model=MODEL,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.answers, args.out)

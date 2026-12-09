@@ -219,7 +219,7 @@ def base_settings(*, profile_applied: bool) -> Settings:
         env="test",
         model_provider="anthropic",
         feature_image_pages=True,
-        image_pages_model=MODEL,
+        page_reader_model=MODEL,
     )
     return profile.load().apply(base) if profile_applied else base
 

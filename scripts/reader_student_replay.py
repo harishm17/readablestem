@@ -112,7 +112,7 @@ def main() -> int:
         model_provider="anthropic",
         feature_page_reader=True,
         feature_image_pages=True,
-        image_pages_model=MODEL,
+        page_reader_model=MODEL,
     )
     (args.out / "html").mkdir(parents=True, exist_ok=True)
     (args.out / "result").mkdir(parents=True, exist_ok=True)

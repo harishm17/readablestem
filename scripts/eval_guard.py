@@ -158,6 +158,7 @@ ANSWER_SETTINGS = frozenset(
         "page_witness_model",
         "page_audit_model",
         "image_pages_model",
+        "page_reader_model",
         "figure_model_max_edge_px",
     }
 )
@@ -245,6 +246,7 @@ MODEL_REPORTS: dict[str, tuple[str, ...]] = {
     "anthropic_main_model": ANTHROPIC_REPORTS,
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "image_pages_model": ("latest-image-pages.json",),
+    "page_reader_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
     "page_audit_model": ("latest-page-audit.json",),
     "anthropic_effort_page_audit": ("latest-page-audit.json",),

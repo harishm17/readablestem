@@ -61,6 +61,9 @@ PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-ae32c3ab"
 # The first 10 hex digits of the SHA-256 of the prompt text P5 ran (`FIGURE_SYSTEM`).
 PROMPT_SHA10: Final = "ae32c3ab47"
+# The (model, prompt version) pairs the close-up was measured on (P5, S4: Sonnet 5.5, this
+# prompt); `config.Settings` refuses to start with the reader on for any other pair.
+MEASURED: Final = frozenset({("claude-sonnet-5-5", "page_reader_figure-ae32c3ab")})
 
 STEP: Final = "page_reader_figure"
 DPI: Final = 400  # above a scan's own dpi this only enlarges, which gives each detail more patches

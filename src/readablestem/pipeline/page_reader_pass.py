@@ -78,7 +78,7 @@ def _page(
     *,
     exam: bool,
 ) -> ReaderOutcome:
-    model = settings.image_pages_model or settings.main_model
+    model = settings.page_reader_model
     out = ReaderOutcome(number, model=model)
     try:
         return _read(client, pdf_bytes, number, box, model=model, exam=exam, out=out)

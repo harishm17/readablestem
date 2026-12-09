@@ -143,7 +143,7 @@ def main() -> int:
         _env_file=None,
         model_provider="anthropic",
         feature_page_reader=True,
-        image_pages_model=MODEL,
+        page_reader_model=MODEL,
     )
     args.out.mkdir(parents=True, exist_ok=True)
     answers = args.out / "answers-with-halves.jsonl"

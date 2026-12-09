@@ -215,7 +215,27 @@ def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
 
 
 def settings(**kw: Any) -> Settings:
+    kw.setdefault("model_provider", "anthropic")  # the reader runs on Claude only (Settings)
     return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    "refused",
+    [
+        {"page_reader_model": "claude-opus-5-5"},
+        {"page_reader_model": "claude-sonnet-5-4"},
+        {"model_provider": "openai"},
+    ],
+)
+def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on(refused):
+    """Web, worker and CLI build `Settings`, so one refusal there covers all three; the
+    reader's model is its own setting, whatever the main model is."""
+    with pytest.raises(ValueError, match="FEATURE_PAGE_READER"):
+        settings(feature_page_reader=True, **refused)
+    reader_off = settings(**refused)  # off: nothing is checked
+    assert not reader_off.feature_page_reader
+    measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-5")
+    assert measured.page_reader_model == "claude-sonnet-5-5" != measured.main_model
 
 
 def convert(answer: str) -> Any:
