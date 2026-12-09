@@ -49,6 +49,19 @@ def test_roman_numbers_are_read_apart_from_arabic_ones():
     assert read(pdf, range(5)) == {0: "i", 1: "ii", 2: "iii", 3: "1", 4: "2"}
 
 
+def test_the_number_the_page_reader_saw_labels_a_page_with_no_text_layer():
+    scan = make_pdf([None] * 6)  # pages with no printed number to read
+    # the reader's numbers agree on one offset; "9" is a figure number, "p4" is page 4
+    heard = {1: "2", 2: "3", 3: "p4", 4: "9"}
+    assert read(scan, range(6), reader=heard) == {1: "2", 2: "3", 3: "4"}
+    # a number alone in the document is taken; a two-up page shows both of its numbers
+    assert read(scan, range(6), reader={2: "Page 7"}) == {2: "7"}
+    assert read(scan, range(6), reader={2: "7-8"}) == {2: "7-8"}
+    # the margin's number outranks the reader's for a page that has both
+    margin = make_pdf([None, "1", "2", "3", None, None])
+    assert read(margin, range(6), reader={2: "5"})[2] == "2"
+
+
 def test_the_page_numbers_of_latex_documents_are_found_and_slides_have_their_frame_numbers():
     def found(name: str, pages: int) -> dict[int, str]:
         return read((LATEX / name).read_bytes(), range(pages))

@@ -1959,13 +1959,32 @@ def _source_facts(
         return None
 
 
-def _page_labels(pdf_bytes: bytes, pages: list[int], unloaded: list[int]) -> dict[int, str]:
+def _reader_labels(built: dict[int, image_page.Built]) -> dict[int, str]:
+    """What the page reader saw as the page number of each page it converted
+    (`page_labels.reader_text`): a third source for the page markers, for a scan or a
+    handwritten page that has no text layer to read it from."""
+    out: dict[int, str] = {}
+    for number, page in built.items():
+        report = page.reader_report
+        if not isinstance(report, page_reader_build.PageReport):
+            continue
+        if text := page_labels.reader_text(report.page_label, report.logical_pages):
+            out[number] = text
+    return out
+
+
+def _page_labels(
+    pdf_bytes: bytes,
+    pages: list[int],
+    unloaded: list[int],
+    reader: dict[int, str] | None = None,
+) -> dict[int, str]:
     """`page_labels.read`, which never raises; none if it did anyway (page markers are a
     convenience: a bug there must not cost the user a finished conversion)."""
     lock = getattr(layout, "_LOCK", None)
     try:
         with lock if lock is not None else contextlib.nullcontext():
-            return page_labels.read(pdf_bytes, pages, unloaded)
+            return page_labels.read(pdf_bytes, pages, unloaded, reader)
     except Exception as exc:
         log.warning("page labels failed: %s", type(exc).__name__)
         return {}
@@ -2937,7 +2956,12 @@ def _convert(
             measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
         for page, fix in repeated:  # (their requests were made and paid for)
             measured.extend(step_facts.of_fix(fix, page))
-        labels = _page_labels(pdf_bytes, page_list, [p for p in page_list if p not in readable])
+        labels = _page_labels(
+            pdf_bytes,
+            page_list,
+            [p for p in page_list if p not in readable],
+            _reader_labels(image_built),
+        )
         footnotes = [n.element_id for n in doc.notices if n.code == "footnote" and n.element_id]
         source_facts = _source_facts(
             pdf_bytes,

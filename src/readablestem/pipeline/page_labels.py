@@ -11,7 +11,13 @@ first). The output marks each source page boundary with a label (`assemble`, doc
    numeral), when the pages that show one agree on the same offset from the PDF's own
    position (so a figure number in the margin of one page is not taken for a page number);
    an arabic offset is carried over to the pages in between that print nothing;
-3. otherwise no label: the output then says the page's position in the PDF.
+3. the page number the page reader saw printed or written on the page (`reader_text`: the page
+   report's `page_label`, "2", "p4", "iv"), for a page with neither of the above, which is the
+   case of a scan or a handwritten page. It is read like a margin number (the same checks, and
+   one offset where several pages give one, so a stray figure number is not taken); a number
+   that agrees with no other and is the only one of its kind in the document is taken as it
+   is; a two-up page that shows two numbers is labelled "first-last";
+4. otherwise no label: the output then says the page's position in the PDF.
 
 Nothing here is document text that is stored beyond a short label (at most `MAX_LABEL`
 characters, letters, digits and a few joiners). A page that cannot be read has no label and
@@ -23,7 +29,7 @@ from __future__ import annotations
 import contextlib
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 
 import pymupdf
 
@@ -116,6 +122,50 @@ def _margin_number(page: pymupdf.Page) -> tuple[str, int] | None:
     return found[-1] if len(found) == 1 else None  # two numbers: not clearly a page number
 
 
+# What the page reader wrote for the page number: "p4", "Page 7", "p. 7" are the number.
+_READER_PREFIX = re.compile(r"^\W*(?:pages?|pp?|pg)\.?\s*(?=\w)", re.IGNORECASE)
+# Two numbers on one two-up page: "2-3", "2, 3", "2 and 3", "2 & 3".
+_TWO_UP = re.compile(r"^\W*(\d{1,4})\s*(?:[-–—,&/]|and)\s*(\d{1,4})\W*$", re.IGNORECASE)
+
+
+def reader_text(
+    page_label: str | None, logical_pages: Sequence[Mapping[str, str]] = ()
+) -> str | None:
+    """What the page report says the page's number is, as one text for `read`: its
+    `page_label`, or for a two-up page whose logical pages each give one, the first and the
+    last joined "first-last". None when the report gives none."""
+    shown = list(
+        dict.fromkeys(
+            str(entry[key]).strip()
+            for entry in logical_pages
+            for key in ("page_label", "label")
+            if entry.get(key) and str(entry[key]).strip()
+        )
+    )
+    if len(shown) >= 2:
+        return f"{shown[0]}-{shown[-1]}"
+    return (page_label or "").strip() or None
+
+
+def _reader_number(text: str) -> tuple[str, int] | str | None:
+    """The reader's text as ("arabic" | "roman", value), as "first-last" for two numbers on
+    one page, or None when it is not a page number (the number line, `MAX_LABEL`)."""
+    cleaned = _READER_PREFIX.sub("", text.strip(), count=1)
+    if len(cleaned) > MAX_LABEL:
+        return None
+    if two := _TWO_UP.match(cleaned):
+        first, last = int(two[1]), int(two[2])
+        return f"{first}-{last}" if 0 < first < last else None
+    match = _NUMBER_LINE.match(cleaned)
+    if match is None:
+        return None
+    digits = match["n"]
+    if digits.isdigit():
+        return ("arabic", int(digits))
+    value = _roman(digits)
+    return ("roman", value) if value is not None else None
+
+
 def _detected(numbers: dict[int, tuple[str, int]]) -> dict[int, str]:
     """Labels for the pages whose margin number agrees with the offset most pages share,
     per numeral kind; an arabic offset also labels the pages between them."""
@@ -138,22 +188,29 @@ def _detected(numbers: dict[int, tuple[str, int]]) -> dict[int, str]:
     return labels
 
 
-def read(pdf_bytes: bytes, pages: Iterable[int], unloaded: Iterable[int] = ()) -> dict[int, str]:
-    """Label of each of the 0-based `pages` that has one (PDF label, else printed number).
-    Never raises: an unreadable PDF or page has no label. A page in `unloaded` (one the
-    probe could not draw) is never opened: it has no label of its own, and it has the
-    number its neighbours' numbers give it when it lies between pages that print one."""
+def read(
+    pdf_bytes: bytes,
+    pages: Iterable[int],
+    unloaded: Iterable[int] = (),
+    reader: Mapping[int, str] | None = None,
+) -> dict[int, str]:
+    """Label of each of the 0-based `pages` that has one (PDF label, else printed number, else
+    the number the page reader saw: `reader`, a page to its `reader_text`). Never raises: an
+    unreadable PDF or page has no label. A page in `unloaded` (one the probe could not draw) is
+    never opened: it has no label of its own, and it has the number its neighbours' numbers
+    give it when it lies between pages that print one. A page the PDF labels is not asked of
+    the reader, and a number printed in the margin outranks the reader's for the same page."""
     wanted = sorted(set(pages))
     skipped = set(unloaded)
+    labels: dict[int, str] = {}
+    numbers: dict[int, tuple[str, int]] = {}
     try:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception:
-        return {}
-    labels: dict[int, str] = {}
+        doc = None
     try:
-        numbers: dict[int, tuple[str, int]] = {}
         for index in wanted:
-            if not 0 <= index < doc.page_count or index in skipped:
+            if doc is None or not 0 <= index < doc.page_count or index in skipped:
                 continue
             with contextlib.suppress(Exception):
                 page = doc[index]
@@ -162,8 +219,52 @@ def read(pdf_bytes: bytes, pages: Iterable[int], unloaded: Iterable[int] = ()) -
                     labels[index] = label
                 elif (number := _margin_number(page)) is not None:
                     numbers[index] = number
-        for index, label in _detected(numbers).items():
-            labels.setdefault(index, label)
     finally:
-        doc.close()
+        if doc is not None:
+            doc.close()
+    heard, spans = _heard(reader or {}, set(wanted) - set(labels))
+    detected = _detected({**heard, **numbers})
+    for index, label in {**spans, **_alone(heard, numbers, detected), **detected}.items():
+        labels.setdefault(index, label)
     return {page: label for page, label in labels.items() if page in set(wanted)}
+
+
+def _heard(
+    reader: Mapping[int, str], open_pages: set[int]
+) -> tuple[dict[int, tuple[str, int]], dict[int, str]]:
+    """The reader's texts for the pages that have no label of their own: the numbers (the
+    candidates `_margin_number` makes) and the two-up labels, which are not numbers to
+    compare."""
+    numbers: dict[int, tuple[str, int]] = {}
+    spans: dict[int, str] = {}
+    for index, text in reader.items():
+        if index not in open_pages:
+            continue
+        found = _reader_number(text)
+        if isinstance(found, tuple):
+            numbers[index] = found
+        elif isinstance(found, str) and (label := clean_label(found)):
+            spans[index] = label
+    return numbers, spans
+
+
+def _alone(
+    heard: Mapping[int, tuple[str, int]],
+    margin: Mapping[int, tuple[str, int]],
+    detected: Mapping[int, str],
+) -> dict[int, str]:
+    """The reader's numbers no offset took, where one is the only number of its kind in the
+    document: nothing contradicts it and nothing confirms it (a scan of one page). Two that
+    disagree, or one against an offset the other pages share, are left out: one of them is a
+    figure number or a misreading."""
+    out: dict[int, str] = {}
+    everything = {**heard, **margin}
+    for index, (kind, value) in heard.items():
+        if index in detected or index in margin:
+            continue
+        if sum(1 for k, _ in everything.values() if k == kind) != 1:
+            continue
+        label = clean_label(str(value) if kind == "arabic" else _to_roman(value, False))
+        if label:
+            out[index] = label
+    return out

@@ -1228,6 +1228,7 @@ def build_page(
         counts["attrs_dropped"] += sum(piece.answer.dropped.values())
         counts["tags_unwrapped"] += sum(piece.answer.unwrapped.values())
         counts["left_out"] += len(piece.answer.report.left_out)
+        counts["page_label"] += bool(piece.answer.report.page_label)
         counts["too_dense"] += len(piece.answer.report.too_dense)
         counts["reviewer_notes"] += len(piece.answer.report.reviewer_notes)
         for entry in piece.answer.report.unreadable:
