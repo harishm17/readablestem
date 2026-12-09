@@ -33,6 +33,10 @@ it paid for add up to the limit, a miss is refused as it is offline. Replayed an
 nothing and do not count. The limit is checked before a call, so the overshoot is at most
 the calls already on their way.
 
+A free-text answer (`VisionRequest.free_text`, `run_text`) is kept the same way, under a key
+whose answer format is "free_text", as `{"text": ...}`; a cut-off answer keeps its text and its
+outcome ("cut_off").
+
 A refusal is kept so a later run does not pay again for one it already paid for. A refusal
 nothing billed (no tokens, no cost) was not given by a provider: it is not written, and a row
 of one in the file is not read, so a live run asks that request again instead of replaying a
@@ -100,6 +104,16 @@ def unserved(row: Mapping[str, Any]) -> bool:
     )
 
 
+def _payload_of(parsed: Any) -> Any:
+    """What a recorded row keeps of an answer: the parsed model as JSON, a free-text answer
+    as `{"text": ...}`, None for no answer."""
+    if parsed is None:
+        return None
+    if isinstance(parsed, str):
+        return {"text": parsed}
+    return parsed.model_dump(mode="json")
+
+
 class CachedClient:
     """A `VisionClient` that answers from a file and asks `inner` only for what is missing.
 
@@ -144,6 +158,17 @@ class CachedClient:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        return self._answer(request, schema, is_fallback)
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """The free-text counterpart of `run` (`models.base.TextClient`)."""
+        return self._answer(request, None, is_fallback)
+
+    def _answer(
+        self, request: VisionRequest, schema: type[Any] | None, is_fallback: bool
+    ) -> tuple[Any, ModelCall]:
         parts = asked(self._settings, request, schema)
         key = key_of(parts)
         if not is_fallback:
@@ -182,6 +207,11 @@ class CachedClient:
             payload = row["payload"]
             if payload is None:
                 return None, call
+            if schema is None:
+                text = payload.get("text") if isinstance(payload, dict) else None
+                if isinstance(text, str):
+                    return text, call
+                return None, call.model_copy(update={"outcome": "invalid_output"})
             try:
                 return schema.model_validate(payload), call
             except ValueError:
@@ -195,7 +225,10 @@ class CachedClient:
                 outcome="refused",
             )
             return None, call
-        parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+        if schema is None:
+            parsed, call = self._inner.run_text(request, is_fallback=is_fallback)
+        else:
+            parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
         if getattr(self._inner, "stages", False):
             self._local.staged = True
             return parsed, call
@@ -205,7 +238,7 @@ class CachedClient:
             _LIVE_SPENT[self._path.resolve()] = spent + call.cost_usd
         self._tally(call)
         # An answer lost to an outage or a budget stop is not worth keeping: ask again later.
-        if call.outcome in ("ok", "invalid_output", "refused") and self.record(
+        if call.outcome in ("ok", "invalid_output", "refused", "cut_off") and self.record(
             key, request.step, parsed, call, parts
         ):
             with self._lock:
@@ -232,7 +265,7 @@ class CachedClient:
             "t": "model",
             "k": key,
             "step": step,
-            "payload": parsed.model_dump(mode="json") if parsed is not None else None,
+            "payload": _payload_of(parsed),
             "call": call.model_dump(mode="json"),
         }
         if asked is not None:

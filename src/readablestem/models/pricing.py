@@ -286,8 +286,12 @@ def estimate_max_cost_usd(
     text_chars: int,
     max_output_tokens: int,
     images: Sequence[bytes] | None = None,
+    output_includes_thinking: bool = False,
 ) -> float:
     """Worst-case cost of one call, for the spend reservation made before sending it.
+
+    `output_includes_thinking`: `max_output_tokens` is already the whole `max_tokens` sent
+    (a free-text request), so no thinking allowance is added to it.
 
     `images` (the PNG bytes, when the caller has them) lets a model that prices images by
     size reserve for the images actually sent; without them each of `n_images` is priced
@@ -300,7 +304,11 @@ def estimate_max_cost_usd(
     input_tokens = (
         price.base_input_tokens + image_tokens + int(text_chars * MAX_TEXT_TOKENS_PER_CHAR)
     )
-    output_tokens = output_token_limit(model, max_output_tokens)
+    output_tokens = (
+        max_output_tokens
+        if output_includes_thinking
+        else output_token_limit(model, max_output_tokens)
+    )
     worst = 0.0
     for card in (price.for_prompt(input_tokens), price.ceiling):
         if card is None:

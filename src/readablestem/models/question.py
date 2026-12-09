@@ -46,6 +46,8 @@ from readablestem.core.images import open_within_budget
 from readablestem.models.base import VisionRequest, sent_context, sent_system
 
 KEY_VERSION: Final = 2
+# The "answer format" of a free-text request (`VisionRequest.free_text`): never a schema hash.
+FREE_TEXT_FORMAT: Final = "free_text"
 PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
 IDENTITY_KEYWORD: Final = "a11y-proof-identity"
 
@@ -125,9 +127,37 @@ def schema_hash(schema: type[BaseModel]) -> str:
     return _sha(json.dumps(schema.model_json_schema(), sort_keys=True, separators=(",", ":")))
 
 
-def asked(settings: Settings, request: VisionRequest, schema: type[BaseModel]) -> dict[str, Any]:
+def _asked_free_text(settings: Settings, request: VisionRequest) -> dict[str, Any]:
+    """`asked` for a free-text request: the user text is sent as given (no fence, no notice,
+    no refusal fallback), so those are not in it; the lead-in line and the answer format
+    ("free_text", which no schema hash equals) are."""
+    return {
+        "v": KEY_VERSION,
+        "step": request.step,
+        "model": request.model,
+        "prompt": request.prompt_version,
+        "system": _sha(request.instructions),
+        "images": [image_identity(png) for png in request.images],
+        "context": None if request.context_text is None else _sha(request.context_text),
+        "lead_in": None if request.lead_in is None else _sha(request.lead_in),
+        "max_output_tokens": request.max_output_tokens,
+        "image_detail": request.image_detail,
+        "effort": effective_effort(settings, request),
+        "fallback": False,
+        "schema": FREE_TEXT_FORMAT,
+    }
+
+
+def asked(
+    settings: Settings, request: VisionRequest, schema: type[BaseModel] | None
+) -> dict[str, Any]:
     """Everything that decides the answer to `request` (module docstring). Content-free:
-    document text and instructions appear only as hashes."""
+    document text and instructions appear only as hashes. `schema` None: a free-text
+    request (`VisionRequest.free_text`)."""
+    if request.free_text:
+        return _asked_free_text(settings, request)
+    if schema is None:
+        raise ValueError("a request with an answer format needs its schema")
     notice = _notice_in_system(settings)
     context = sent_context(request.context_text, request.context_limit, notice_in_system=notice)
     return {
@@ -150,7 +180,9 @@ def key_of(parts: Mapping[str, Any]) -> str:
     return _sha(json.dumps(parts, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
 
 
-def question_key(settings: Settings, request: VisionRequest, schema: type[BaseModel]) -> str:
+def question_key(
+    settings: Settings, request: VisionRequest, schema: type[BaseModel] | None = None
+) -> str:
     """The key of the answer to `request`: equal keys mean the same question."""
     return key_of(asked(settings, request, schema))
 
@@ -187,6 +219,7 @@ _PART_NAMES: Final = {
     "prompt": "prompt",
     "system": "instructions",
     "schema": "answer format",
+    "lead_in": "lead-in line",
     "context": "nearby text",
     "effort": "effort",
     "max_output_tokens": "token limit",

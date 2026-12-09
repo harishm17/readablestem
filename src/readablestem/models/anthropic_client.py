@@ -46,6 +46,17 @@ What is specific to Claude:
   `invalid_output`; `RateLimitError`, a status of 500 or more (529 overloaded included),
   `APIConnectionError` and other API errors are `api_error`, `APITimeoutError` is
   `timeout`; a 400 (`BadRequestError`) is `api_error` and not retried.
+- Free-text mode (`run_text`, `VisionRequest.free_text`): no output format; `thinking` is
+  adaptive at the request's effort; `max_tokens` is exactly `max_output_tokens` (the limit
+  measured on recorded answers counts thinking, so no allowance is added, and the reservation
+  prices that same limit); the answer is read from a stream, as the prototype that recorded the
+  page reader's answers did, so a long answer is not one request that must finish inside a read
+  timeout. No server-side refusal fallback (a refusal is an outcome for the step to handle).
+  A stop at `max_tokens` is the outcome "cut_off" with the text so far kept. With
+  `strict_picture_size`, a picture the provider would shrink is refused (`transformations:
+  {oversized_image: error}` on the image block) and that 400 is the outcome "oversized_image"
+  with the size the provider named (`ModelCall.picture_limit`), unbilled: the caller re-renders
+  once.
 - `VisionRequest.image_detail` has no Claude counterpart and is ignored (it is still
   checked, so a bad value fails the same way on both providers).
 - `ANTHROPIC_WORKSPACE_ID`, when set, is sent as the `anthropic-workspace-id` header on
@@ -56,6 +67,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 import threading
 import time
 from collections.abc import Iterable, Mapping
@@ -64,7 +76,7 @@ from typing import Any, Final, cast
 
 import anthropic
 import httpx2
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
@@ -141,6 +153,7 @@ class _Reply:
     retry_after_s: float | None = None
     billed_unseen: bool = False  # the provider may have billed it, but no usage came back
     served_by: str | None = None  # the model that answered, when it is not the one asked
+    picture_limit: list[int] | None = None  # the size a refused oversized picture should be
 
 
 class AnthropicVisionClient:
@@ -192,7 +205,26 @@ class AnthropicVisionClient:
         model. Raises `BudgetExceeded` when the first reservation is refused (nothing is
         sent). The returned `ModelCall` covers every send this call made.
         """
-        context = self._context(request.context_text, request.context_limit)
+        if request.free_text:
+            raise ValueError("a free-text request is sent with run_text")
+        parsed, call = self._run(request, schema, is_fallback)
+        return cast("T | None", parsed), call
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """Send one free-text request (`models.base.TextClient`): the text of the answer, or
+        None unless the outcome is "ok" or "cut_off" (then the text so far, possibly empty).
+        Raises as `run` does, and `ValueError` for a request that is not `free_text`."""
+        if not request.free_text:
+            raise ValueError("run_text needs a request with free_text set")
+        parsed, call = self._run(request, None, is_fallback)
+        return cast("str | None", parsed), call
+
+    def _run(
+        self, request: VisionRequest, schema: type[BaseModel] | None, is_fallback: bool
+    ) -> tuple[Any, ModelCall]:
+        context = self._context_of(request)
         content = _user_content(request, context)
         sdk = self._client()
         estimate = self.estimate_usd(request)
@@ -254,8 +286,10 @@ class AnthropicVisionClient:
             billed_unseen_usd=unseen,
             served_by=last.served_by,
         )
+        if last.outcome == "oversized_image":
+            call = call.model_copy(update={"picture_limit": last.picture_limit})
         _log_call(call, last, sends=len(replies))
-        return cast("T | None", last.parsed), call
+        return last.parsed, call
 
     @property
     def settings(self) -> Settings:
@@ -270,19 +304,20 @@ class AnthropicVisionClient:
         """The Messages parameters of `request` for one entry of a Message Batch: what `run`
         would send, less the refusal fallback (the Batches API takes none). Raises
         `ValueError` for a malformed request, as `run` does."""
-        context = self._context(request.context_text, request.context_limit)
+        context = self._context_of(request)
         return self._params(request, schema, _user_content(request, context))
 
     def worst_case_usd(self, request: VisionRequest) -> float:
         """The most `request` can cost: its images and text at their largest and the whole
         output limit (`pricing.estimate_max_cost_usd`)."""
-        context = self._context(request.context_text, request.context_limit)
+        context = self._context_of(request)
         return estimate_max_cost_usd(
             request.model,
             n_images=len(request.images),
-            text_chars=len(context or ""),
+            text_chars=len(context or "") + len(request.lead_in or ""),
             max_output_tokens=request.max_output_tokens,
             images=request.images,
+            output_includes_thinking=request.free_text,
         )
 
     def estimate_usd(self, request: VisionRequest) -> float:
@@ -333,7 +368,7 @@ class AnthropicVisionClient:
         self,
         sdk: anthropic.Anthropic,
         request: VisionRequest,
-        schema: type[T],
+        schema: type[BaseModel] | None,
         content: list[dict[str, Any]],
         reservation: Reservation,
         estimate: float,
@@ -366,7 +401,7 @@ class AnthropicVisionClient:
         self,
         sdk: anthropic.Anthropic,
         request: VisionRequest,
-        schema: type[T],
+        schema: type[BaseModel] | None,
         content: list[dict[str, Any]],
     ) -> _Reply:
         """Send the request and classify what came back. Never raises for provider errors."""
@@ -381,6 +416,8 @@ class AnthropicVisionClient:
         )
         if timeout_s > self._settings.model_timeout_s:
             sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
+        if schema is None:
+            return self._exchange_text(sdk, request, params)
         try:
             if self._uses_fallback(request.model):
                 raw = sdk.beta.messages.with_raw_response.create(
@@ -418,10 +455,58 @@ class AnthropicVisionClient:
             return _Reply("api_error", error=type(exc).__name__, status=status)
         return self._read_message(request, schema, message)
 
+    def _exchange_text(
+        self, sdk: anthropic.Anthropic, request: VisionRequest, params: dict[str, Any]
+    ) -> _Reply:
+        """A free-text request, read from a stream. Never raises for provider errors."""
+        timeout_s = send_timeout_s(
+            self._settings.model_timeout_s,
+            params["max_tokens"],
+            own_s=request.timeout_s,
+            fixed=self._fixed_timeout,
+        )
+        sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
+        try:
+            with sdk.messages.stream(**params) as stream:
+                message = stream.get_final_message()
+        except anthropic.AnthropicError as exc:
+            picture = _oversized_reply(exc, request)
+            if picture is not None:
+                return picture
+            reply = _error_reply(exc)
+            if reply.outcome == "timeout" and not resend_after_timeout(
+                timeout_s, self._settings.model_timeout_s
+            ):
+                reply = replace(reply, retryable=False)
+            return reply
+        except (ValueError, AttributeError, TypeError) as exc:
+            return _Reply("api_error", error=type(exc).__name__)
+        return self._read_message(request, None, message)
+
     def _params(
-        self, request: VisionRequest, schema: type[T], content: list[dict[str, Any]]
+        self,
+        request: VisionRequest,
+        schema: type[BaseModel] | None,
+        content: list[dict[str, Any]],
     ) -> dict[str, Any]:
         """The Messages request for `request`, with only what every Claude model accepts."""
+        if schema is None:
+            return {
+                "model": request.model,
+                "max_tokens": request.max_output_tokens,
+                "system": [
+                    {
+                        "type": "text",
+                        "text": request.instructions,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                "messages": [{"role": "user", "content": content}],
+                "thinking": {"type": "adaptive"},
+                "output_config": {
+                    "effort": request.effort or self._settings.anthropic_effort_for(request.model)
+                },
+            }
         return {
             "model": request.model,
             "max_tokens": output_token_limit(request.model, request.max_output_tokens),
@@ -438,6 +523,12 @@ class AnthropicVisionClient:
                 "format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)},
             },
         }
+
+    def _context_of(self, request: VisionRequest) -> str | None:
+        """The user text of `request`: fenced document text, or (free text) the text as given."""
+        if request.free_text:
+            return request.context_text or None
+        return self._context(request.context_text, request.context_limit)
 
     def _context(self, text: str | None, limit: int | None = None) -> str | None:
         """The fenced document text for the user message. With
@@ -456,7 +547,9 @@ class AnthropicVisionClient:
     def _uses_fallback(self, model: str) -> bool:
         return self._settings.anthropic_refusal_fallback and model in FALLBACK_MODELS
 
-    def _read_message(self, request: VisionRequest, schema: type[T], message: Any) -> _Reply:
+    def _read_message(
+        self, request: VisionRequest, schema: type[BaseModel] | None, message: Any
+    ) -> _Reply:
         usage, charge = _usage_and_cost(message, request.model)
         served = _read(message, "model")
         # The model that answered is compared with the one asked for as plain strings. The result
@@ -478,6 +571,16 @@ class AnthropicVisionClient:
                 code=_safe_code(category),
                 served_by=served_by,
             )
+        if stop == "max_tokens" and schema is None:
+            # A free-text answer that ran into its limit: its text so far is kept.
+            return _Reply(
+                "cut_off",
+                parsed=_answer_text(message),
+                usage=usage,
+                charge=charge,
+                code=stop,
+                served_by=served_by,
+            )
         if stop in _CUT_OFF:
             return _Reply(
                 "invalid_output", usage=usage, charge=charge, code=stop, served_by=served_by
@@ -495,6 +598,8 @@ class AnthropicVisionClient:
         text = _answer_text(message)
         if not text:
             return _Reply("invalid_output", usage=usage, charge=charge, served_by=served_by)
+        if schema is None:
+            return _Reply("ok", parsed=text, usage=usage, charge=charge, served_by=served_by)
         try:
             parsed = schema.model_validate_json(text)
         except ValidationError as exc:
@@ -532,7 +637,9 @@ def _sleep(seconds: float) -> None:
 
 
 def _user_content(request: VisionRequest, context: str | None) -> list[dict[str, Any]]:
-    """The user message: images first, then the fenced document text when there is any.
+    """The user message: images first, then the fenced document text when there is any. A
+    free-text request has its lead-in line before the first image, its pictures marked to be
+    refused rather than shrunk when it asks for that, and its text as given.
 
     Raises ValueError for requests that could only fail at the provider (no input at all,
     an image that is not PNG, an unsupported detail level).
@@ -542,19 +649,22 @@ def _user_content(request: VisionRequest, context: str | None) -> list[dict[str,
     if not request.images and not context:
         raise ValueError("a vision request needs at least one image or context text")
     content: list[dict[str, Any]] = []
+    if request.free_text and request.lead_in:
+        content.append({"type": "text", "text": request.lead_in})
     for index, png in enumerate(request.images):
         if not png.startswith(PNG_SIGNATURE):
             raise ValueError(f"image {index} is not PNG data")
-        content.append(
-            {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": IMAGE_MEDIA_TYPE,
-                    "data": base64.standard_b64encode(png).decode("ascii"),
-                },
-            }
-        )
+        block: dict[str, Any] = {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": IMAGE_MEDIA_TYPE,
+                "data": base64.standard_b64encode(png).decode("ascii"),
+            },
+        }
+        if request.strict_picture_size:
+            block["transformations"] = {"oversized_image": "error"}
+        content.append(block)
     if context:
         content.append({"type": "text", "text": context})
     return content
@@ -693,6 +803,34 @@ def _error_reply(exc: anthropic.AnthropicError) -> _Reply:
         retryable=retryable,
         retry_after_s=retry_after,
         billed_unseen=_may_have_reached_provider(exc),
+    )
+
+
+_SIZE_PAIR = re.compile(r"(\d{2,5})\s*(?:x|×|by)\s*(\d{2,5})", re.IGNORECASE)
+_OVERSIZE_WORDS = ("exceed", "too large", "too big", "maximum", "oversized", "largest", "dimension")
+
+
+def named_picture_size(message: str) -> list[int] | None:
+    """The size an "oversized image" refusal names as the largest that fits (its last
+    "<width> x <height>" pair), or None when the message names none."""
+    pairs = _SIZE_PAIR.findall(message)
+    return [int(pairs[-1][0]), int(pairs[-1][1])] if pairs else None
+
+
+def _oversized_reply(exc: anthropic.AnthropicError, request: VisionRequest) -> _Reply | None:
+    """The "oversized_image" reply when `exc` is the provider's refusal of a picture it
+    would have shrunk (a 400 on a request that asked for that), else None. The message is
+    read here and never kept or logged: only the size it names is."""
+    if not request.strict_picture_size or not isinstance(exc, anthropic.BadRequestError):
+        return None
+    message = str(getattr(exc, "message", "") or "").lower()
+    if "image" not in message or not any(word in message for word in _OVERSIZE_WORDS):
+        return None
+    return _Reply(
+        "oversized_image",
+        error=type(exc).__name__,
+        status=getattr(exc, "status_code", None),
+        picture_limit=named_picture_size(message),
     )
 
 

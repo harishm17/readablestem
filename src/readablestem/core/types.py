@@ -158,10 +158,22 @@ Step = Literal[
     "page_order",
     "image_page",
     "page_audit",
+    "page_reader",
 ]
 
+# "cut_off": a free-text answer that ran into its output limit (the text so far is kept).
+# "oversized_image": the provider refused a picture it would have shrunk (`ModelCall.picture_limit`
+# is the size it named); nothing was billed.
 Outcome = Literal[
-    "ok", "refused", "invalid_output", "timeout", "api_error", "budget_exceeded", "skipped"
+    "ok",
+    "refused",
+    "invalid_output",
+    "timeout",
+    "api_error",
+    "budget_exceeded",
+    "skipped",
+    "cut_off",
+    "oversized_image",
 ]
 
 
@@ -198,6 +210,12 @@ class ModelCall(BaseModel):
     # read the document is `served_model`. None: the model asked answered (and every record
     # made before this field), left out of the JSON then.
     served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Width and height the provider said the largest picture it keeps is, when it refused one
+    # that was too large (`outcome` "oversized_image"). Left out of the JSON when None.
+    picture_limit: list[int] | None = Field(default=None, exclude_if=lambda v: v is None)
+    # 1 when this call is the resend of a request whose picture was re-rendered after such a
+    # refusal. Left out of the JSON when 0.
+    picture_retries: int = Field(default=0, exclude_if=lambda v: v == 0)
 
     @property
     def served_model(self) -> str:
