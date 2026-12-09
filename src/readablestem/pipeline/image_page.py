@@ -875,6 +875,7 @@ def _runs_text(
             continue
         element = _inline_equation(run_.value, parent, box, builder, block)
         if element is None:
+            invalid += 1
             literal = _clean_literal(run_.value)
             parts.append(("math", f"[{literal}]" if literal else ""))
         else:
@@ -1103,7 +1104,17 @@ def lone_formula(block: Block) -> Block | None:
     )
 
 
-def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False) -> None:
+READER_READING_CODE = "reader_reading"
+SINGLE_READING_READER_CODE = "single_reading_reader"
+
+
+def _add_equation(
+    block: Block, builder: _Builder, *, skip_marker: bool = False, reader_reading: bool = False
+) -> None:
+    """A display equation. `reader_reading` (only the page reader's build passes it, for a
+    typed page: the PDF has its text layer, which the reader quoted from): the reader's LaTeX
+    is the equation's reading, made now, with no crop call and no judge of a crop; a LaTeX that
+    does not validate or convert keeps the fallback, the crop read by the equation step."""
     latex = equation_step.read_latex(block.latex)
     if not latex.strip():
         return
@@ -1130,26 +1141,28 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
     )
     builder.add(element)
     builder.low_confidence += block.confidence != "high"
-    if usable:
+    if usable and not (reader_reading and reading):
         return  # the equation step reads the crop of the box
     # No box, no crop to read: the page reader's own reading is the proposal, to be checked.
     if reading and mathml is not None:
         speech, speech_check = equation_step._speech(mathml)
-        fix = Fix(
-            element_id=element_id,
-            kind=Kind.EQUATION,
-            status=Status.ACCEPTED,
-            confidence=min(CONFIDENCE_VALUE[block.confidence], 0.6),
-            equation=EquationFix(
-                latex=latex,
-                mathml=mathml,
-                speech=speech,
-                speech_version=SPEECH_VERSION,
-                display="block",
-            ),
-            checks=[
-                *checks,
-                speech_check,
+        if reader_reading:  # a typed page has its text layer: the one reading is the reader's
+            notes = [
+                Check(
+                    name="equation.reader_reading",
+                    passed=False,
+                    severity="warning",
+                    code=READER_READING_CODE,
+                ),
+                Check(
+                    name="image_page.single_reading",
+                    passed=False,
+                    severity="warning",
+                    code=SINGLE_READING_READER_CODE,
+                ),
+            ]
+        else:
+            notes = [
                 Check(
                     name="equation.no_text_layer",
                     passed=False,
@@ -1162,7 +1175,24 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
                     severity="warning",
                     code="single_reading_no_box",
                 ),
-            ],
+            ]
+        fix = Fix(
+            element_id=element_id,
+            kind=Kind.EQUATION,
+            status=Status.ACCEPTED,
+            confidence=(
+                CONFIDENCE_VALUE[block.confidence]
+                if reader_reading
+                else min(CONFIDENCE_VALUE[block.confidence], 0.6)
+            ),
+            equation=EquationFix(
+                latex=latex,
+                mathml=mathml,
+                speech=speech,
+                speech_version=SPEECH_VERSION,
+                display="block",
+            ),
+            checks=[*checks, speech_check, *notes],
             review="optional",
         )
     else:

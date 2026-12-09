@@ -221,6 +221,12 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("image_page.single_reading", "single_reading_no_box"): "The place of this equation on "
     "the page could not be found, so it was read once, from the whole page, and not read "
     "again from its own picture: compare it with the original page symbol by symbol.",
+    ("equation.reader_reading", "reader_reading"): "This equation was read from the page by the "
+    "page reader, which had the PDF's text beside the picture, and was not read again from a "
+    "picture of the equation alone: compare it with the original page symbol by symbol.",
+    ("image_page.single_reading", "single_reading_reader"): "This equation has one reading, the "
+    "page reader's, and no second reading from its own picture: compare it with the original "
+    "page symbol by symbol.",
     ("image_page.single_reading", "single_reading_crop_failed"): "The picture cut out for this "
     "equation did not show an equation (its place on the page may be off), so this is the "
     "reading from the whole page, not read again: compare it with the original page symbol by "

@@ -985,8 +985,12 @@ class _Walker:
         before = len(self.builder.elements)
         tagged = " ".join(tags)
         self.counts["maths_tags_labels"] += len(tags)
+        request = self.piece.request
+        typed = request is not None and request.text_layer_lines > 0  # (a scan has no layer)
         image_page._add_equation(
-            _carrier(units, kind="equation", latex=clean, label=label or tagged), self.builder
+            _carrier(units, kind="equation", latex=clean, label=label or tagged),
+            self.builder,
+            reader_reading=typed,
         )
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):

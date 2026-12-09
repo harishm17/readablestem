@@ -234,6 +234,8 @@ REASONS: tuple[Reason, ...] = (
         "no_text_layer",
         "single_reading",
         "single_reading_no_box",
+        "single_reading_reader",
+        "reader_reading",
         "single_reading_crop_failed",
         "fallback_answer",
         "speech_failed",
