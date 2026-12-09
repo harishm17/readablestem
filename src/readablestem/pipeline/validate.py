@@ -55,7 +55,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Final, Literal
 
 import defusedxml
 import defusedxml.ElementTree as DET
@@ -590,6 +590,35 @@ _ROW_SPACE = re.compile(
 )
 
 
+# latex2mathml copies a delimiter command that follows a `\big`-family size through as text
+# (`\bigl\langle` gives `<mo>\langle</mo>`); after `\left` it converts. The delimiter is written
+# as its character, which the size takes as it takes `(`. A brace cannot be (a bare `{` opens a
+# group), so `\bigl\{` loses its size and keeps the brace.
+_SIZED_DELIMITER = re.compile(
+    r"(?<!\\)((?:\\\\)*)(\\(?:big|Big|bigg|Bigg)[lr]?)\s*\\"
+    r"(\{|\}|\||lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
+    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z])"
+)
+_DELIMITER_CHARACTER: Final = {
+    "|": "‖", "langle": "⟨", "rangle": "⟩", "lvert": "|", "rvert": "|",
+    "vert": "|", "lVert": "‖", "rVert": "‖", "Vert": "‖", "lfloor": "⌊",
+    "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉", "lbrack": "[", "rbrack": "]",
+}  # fmt: skip
+_BRACE: Final = {"{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}"}
+
+
+def _rewrite_sized_delimiters(latex: str) -> str:
+    r"""`\bigl\langle` -> `\bigl⟨`, `\Bigr\}` -> `\}`, outside text (see `_SIZED_DELIMITER`)."""
+
+    def one(match: re.Match[str]) -> str:
+        lead, size, name = match.groups()
+        if name in _BRACE:
+            return f"{lead}{_BRACE[name]}"
+        return f"{lead}{size}{_DELIMITER_CHARACTER[name]}"
+
+    return sub_outside_text(_SIZED_DELIMITER, one, latex)
+
+
 def strip_row_spacing(latex: str) -> str:
     r"""`a\\[2pt] b` -> `a\\ b`: the space after a row break is layout, not content."""
     return sub_outside_text(_ROW_SPACE, r"\1\\\\", latex)
@@ -856,7 +885,11 @@ def safe_latex_to_mathml(latex: str, display: str = "block", *, keep_upright: bo
                                 strip_row_spacing(
                                     _rewrite_upright_letters(
                                         _rewrite_bold_letters(
-                                            rewrite_author_fonts(flatten_nested_text(marked))
+                                            rewrite_author_fonts(
+                                                flatten_nested_text(
+                                                    _rewrite_sized_delimiters(marked)
+                                                )
+                                            )
                                         )
                                     )
                                 )
