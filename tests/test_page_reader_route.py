@@ -151,6 +151,28 @@ def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_conv
     assert reader["doubts"] == reader["doubts_raised"] == 1  # (7) against (2.1)
 
 
+def test_a_display_with_several_numbers_has_no_invented_label_and_keeps_them_as_words():
+    """Rows tagged `1` and `2` in one display are not a label "1 2": the equation has no label,
+    the numbers stay on the page as words, and a reviewer decides."""
+    answer = parse_answer(
+        "<page_html><p>Then \\[\\begin{aligned}a&=b \\tag{1}\\\\ c&=d \\tag{2}\\end{aligned}\\] "
+        "and \\[e=f \\tag{3}\\].</p></page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    shown = [e for e in built.elements if e.kind is Kind.EQUATION and e.display == "block"]
+    assert [e.equation_label for e in shown] == [None, "(3)"]
+    assert len(shown[0].doubts) == 1 and not shown[1].doubts
+    words = [e.text for e in built.elements if e.kind is Kind.PARAGRAPH and e.text]
+    assert "(1) (2)" in words
+
+
 def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():
     answer = parse_answer(
         "<page_html>"

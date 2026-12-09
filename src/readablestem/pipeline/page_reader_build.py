@@ -983,8 +983,12 @@ class _Walker:
         src = node.attrs.get("data-src")
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
         before = len(self.builder.elements)
-        tagged = " ".join(tags)
+        # (one number is the display's label; several are a row's each, and no number is the
+        # display's: they are kept as words after it, and the reviewer decides)
+        several = len(tags) > 1
+        tagged = "" if several else "".join(tags)
         self.counts["maths_tags_labels"] += len(tags)
+        self.counts["maths_tags_several"] += several
         request = self.piece.request
         typed = request is not None and request.text_layer_lines > 0  # (a scan has no layer)
         image_page._add_equation(
@@ -996,6 +1000,10 @@ class _Walker:
         if label and tagged and not _same_label(label, tagged):
             self.counts["maths_tags_disagree"] += 1
             held.append(self._doubt(f"number {tagged}", f"number {label}", []))
+        if several:
+            held.append(
+                self._doubt(f"numbers {' '.join(tags)}", "one display, several numbers", [])
+            )
         if len(self.builder.elements) == before:  # nothing to write: the block before holds them
             self.counts["display_empty"] += 1
             self._adopt(held)
@@ -1012,6 +1020,8 @@ class _Walker:
         if ctx.medium:
             self.counts["handwritten_blocks"] += 1
         self.builder.elements[-1] = element.model_copy(update=update)
+        if several:  # the numbers stay on the page, as words after the display
+            self.text_block(Node("p", {}, children=[" ".join(tags)]), Kind.PARAGRAPH, ctx)
 
     # -- lists ------------------------------------------------------------------------
 
