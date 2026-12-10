@@ -815,18 +815,233 @@ def cmd_real(args: argparse.Namespace) -> None:
     print("by kind (all mapped)", dict(Counter(k for d in detail for k in d["kinds"])))
 
 
+# ------------------------------------------------------------------- flags and judging packets
+
+FLAG_KINDS = ("omitted", "unsupported", "src-contradicted", *MATHS_KINDS)
+PACKETS = Path("/tmp/blind/s3-flags-20261210")
+KEYS = Path("/home/harish/code/rs-wt/briefs/wave-17/s3-out")
+SAMPLE_SEED = 20261210
+SAMPLE_MAX = 60
+
+
+def poisson_interval(k: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
+    """The exact (Garwood) interval for k flags over n pages, as flags a page."""
+
+    def cdf(m: int, lam: float) -> float:
+        return sum(math.exp(-lam) * lam**i / math.factorial(i) for i in range(m + 1))
+
+    def bisect(ok: Any, hi: float) -> float:
+        lo = 0.0
+        for _ in range(80):
+            mid = (lo + hi) / 2
+            if ok(mid):
+                lo = mid
+            else:
+                hi = mid
+        return lo
+
+    lower = 0.0 if k == 0 else bisect(lambda lam: 1 - cdf(k - 1, lam) < alpha / 2, k + 10.0)
+    upper = bisect(lambda lam: cdf(k, lam) > alpha / 2, 3 * k + 30.0)
+    return lower / n, upper / n
+
+
+def rate(k: int, n: int) -> str:
+    if not n:
+        return "0 flags / 0 pages"
+    lo, hi = poisson_interval(k, n)
+    return f"{k} flags / {n} pages = {k / n:.2f} a page [{lo:.2f}-{hi:.2f}]"
+
+
+def committable(key: str) -> bool:
+    """A census or corpus file whose pages may go into a judging item: a manifest entry that
+    may be committed. A census file has no manifest entry, so it is not."""
+    from readablestem.eval.corpus import load_manifest
+
+    entry = load_manifest().get(key.split(":")[1])
+    return bool(entry and entry.may_commit)
+
+
+def collect(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Counter[str]]]:
+    """Every flag of every page of the arXiv and course sets (kind, page, line, box, block and
+    span ids), plus per-set page counts. Nothing of a page's text is kept."""
+    replay = _replay_module()
+    all_items = items()
+    load_ledgers(args.out, all_items)
+    rows: list[dict[str, Any]] = []
+    pages: dict[str, Counter[str]] = {"arxiv": Counter(), "course": Counter()}
+    for it in all_items:
+        group = "course" if it.course else "arxiv"
+        for pn in sorted(it.sections):
+            prep = it.prepared(pn, replay)
+            if prep is None:
+                pages[group]["no text layer or page"] += 1
+                continue
+            run = Run(prep)
+            pages[group]["checked"] += 1
+            pages[group][f"{it.key} pages"] += 1
+            for f in run.flags:
+                box = flag_box(run, f)
+                rows.append(
+                    dict(
+                        set=group,
+                        page=it.key,
+                        pn=pn,
+                        kind=f.kind,
+                        part=f.part,
+                        line=f.line,
+                        box=box,
+                        block=f.block.id if f.block else None,
+                        host=f.block.host if f.block else None,
+                        span=f.span.id if f.span else None,
+                    )
+                )
+    return rows, pages
+
+
+def cmd_flags(args: argparse.Namespace) -> None:
+    rows, pages = collect(args)
+    (args.out / "flags.json").write_text(json.dumps(rows))
+    (args.out / "flag-pages.json").write_text(json.dumps({k: dict(v) for k, v in pages.items()}))
+    before = json.loads((BRIEFS / "s1e-out" / "parity-flags.json").read_text())
+    for group in ("arxiv", "course"):
+        n = pages[group]["checked"]
+        mine = [r for r in rows if r["set"] == group]
+        print(f"== {group}: pages checked {n}; not checked {pages[group]['no text layer or page']}")
+        if group == "arxiv":
+            old = Counter(f["kind"] for f in before)
+            print("   S1e (before OP-26):", rate(len(before), n), dict(old))
+        print("   now:", rate(len(mine), n))
+        for kind in FLAG_KINDS:
+            k = sum(1 for r in mine if r["kind"] == kind)
+            on = len({(r["page"], r["pn"]) for r in mine if r["kind"] == kind})
+            line = f"   {kind:18s} {rate(k, n)}; pages with one: {fmt(on, n)}"
+            if group == "arxiv":
+                line += f"; S1e {sum(1 for f in before if f['kind'] == kind)}"
+            print(line)
+        if group == "arxiv":
+            per = Counter((r["page"], r["pn"]) for r in mine)
+            print("   flags per page:", dict(sorted(Counter(per.values()).items())))
+
+
+def block_text(b: Block) -> str:
+    return " ".join(it.raw if isinstance(it, Word) else f"${it.tex}$" for it in b.items)
+
+
+def cmd_packets(args: argparse.Namespace) -> None:
+    """One judging item (PNG crop + text, no flag kind) per flag of the arXiv set and per flag
+    of a seeded sample of the committable course pages; the key of each set is kept outside."""
+    import pymupdf
+
+    replay = _replay_module()
+    all_items = {it.key: it for it in items()}
+    load_ledgers(args.out, list(all_items.values()))
+    rows = json.loads((args.out / "flags.json").read_text())
+    skipped: Counter[str] = Counter()
+    chosen: dict[str, list[dict[str, Any]]] = {"arxiv": [], "course": []}
+    chosen["arxiv"] = [r for r in rows if r["set"] == "arxiv"]
+    course = [r for r in rows if r["set"] == "course"]
+    ok = {key for key in {r["page"] for r in course} if committable(key)}
+    skipped["course flags on files that may not be committed"] = sum(
+        1 for r in course if r["page"] not in ok
+    )
+    skipped["course files that may not be committed"] = len(
+        {r["page"] for r in course if r["page"] not in ok}
+    )
+    pool = [r for r in course if r["page"] in ok]
+    chosen["course"] = random.Random(SAMPLE_SEED).sample(pool, min(SAMPLE_MAX, len(pool)))
+    print("course flags", len(course), "committable pool", len(pool), dict(skipped))
+    for group, flags in chosen.items():
+        folder = PACKETS / group
+        folder.mkdir(parents=True, exist_ok=True)
+        key: dict[str, Any] = {}
+        runs: dict[tuple[str, int], tuple[Run, Any]] = {}
+        for i, r in enumerate(flags, 1):
+            it = all_items[r["page"]]
+            if (r["page"], r["pn"]) not in runs:
+                prep = it.prepared(r["pn"], replay)
+                assert prep is not None
+                runs[(r["page"], r["pn"])] = (Run(prep), None)
+            run = runs[(r["page"], r["pn"])][0]
+            al = run.al
+            box = r["box"]
+            if box is None:
+                skipped[f"{group} flags with no box"] += 1
+                continue
+            # the lines of the page that overlap the flagged box sideways: two above, two below
+            ext: dict[int, list[float]] = {}
+            for u in al.U:
+                e = ext.setdefault(u.g.line, [*u.g.box])
+                e[0], e[1] = min(e[0], u.g.box[0]), min(e[1], u.g.box[1])
+                e[2], e[3] = max(e[2], u.g.box[2]), max(e[3], u.g.box[3])
+            side = [e for e in ext.values() if e[0] < box[2] and e[2] > box[0]]
+            above = sorted((e for e in side if e[3] <= box[1] + 1), key=lambda e: e[3])[-2:]
+            below = sorted((e for e in side if e[1] >= box[3] - 1), key=lambda e: e[1])[:2]
+            top = min([box[1], *[e[1] for e in above]]) - 1
+            bottom = max([box[3], *[e[3] for e in below]]) + 1
+            doc = pymupdf.open(stream=it.pdf, filetype="pdf")
+            page = doc[r["pn"] - 1]
+            rect = pymupdf.Rect(0, max(0, top), page.rect.width, min(page.rect.height, bottom))
+            name = f"{i:03d}"
+            page.get_pixmap(dpi=200, clip=rect).save(folder / f"{name}.png")
+            # the blocks that hold the flagged place, and those of the lines around it
+            claimed = al.pg.claimed
+            by_id = {b.id: b for b in al.blocks}
+            here: list[str] = []
+            near: list[str] = []
+            for ui, u in enumerate(al.U):
+                bid = claimed[ui]
+                if bid is None or bid not in by_id:
+                    continue
+                gb = u.g.box
+                if gb[3] < rect.y0 or gb[1] > rect.y1:
+                    continue
+                inside = gb[1] >= box[1] - 1 and gb[3] <= box[3] + 1
+                target = here if inside else near
+                if bid not in target:
+                    target.append(bid)
+            if r["block"] and r["block"] in by_id and r["block"] not in here:
+                here.append(r["block"])
+            near = [b for b in near if b not in here]
+            if r["kind"] == "omitted" and not r["block"]:
+                held = "(no block holds this line)"
+                here = []
+            else:
+                held = "\n".join(block_text(by_id[b]) for b in here) or "(no block holds this line)"
+            text = f"Original page excerpt: {name}.png.\nConversion at this place: {held}\n"
+            if near:
+                text += "Conversion of the lines around it:\n" + "\n".join(
+                    block_text(by_id[b]) for b in near
+                )
+                text += "\n"
+            (folder / f"{name}.txt").write_text(text, "utf-8")
+            key[name] = {
+                k: r[k] for k in ("page", "pn", "kind", "part", "line", "box", "block", "span")
+            }
+        KEYS.mkdir(parents=True, exist_ok=True)
+        (KEYS / f"key-{group}.json").write_text(json.dumps(key, indent=1))
+        print(group, "items", len(key), "kinds", dict(Counter(v["kind"] for v in key.values())))
+    print("skipped", dict(skipped))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("ledgers", "parity", "planted", "deletions", "real"))
+    ap.add_argument(
+        "cmd", choices=("ledgers", "parity", "planted", "deletions", "real", "flags", "packets")
+    )
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.cmd == "ledgers":
         load_ledgers(args.out, items())
         return 0
-    {"parity": cmd_parity, "planted": cmd_planted, "deletions": cmd_deletions, "real": cmd_real}[
-        args.cmd
-    ](args)
+    {
+        "parity": cmd_parity,
+        "planted": cmd_planted,
+        "deletions": cmd_deletions,
+        "real": cmd_real,
+        "flags": cmd_flags,
+        "packets": cmd_packets,
+    }[args.cmd](args)
     return 0
 
 
