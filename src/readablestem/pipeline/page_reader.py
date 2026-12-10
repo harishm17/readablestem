@@ -5,8 +5,8 @@ give") sends a picture of the whole page and the page's text layer, and gets bac
 as HTML in a closed vocabulary plus a short JSON page report, as free text (`VisionRequest.
 free_text`, `models.base.TextClient.run_text`). This module is the request side:
 
-- the prompt, frozen as v7 (`models/prompts/page_reader.md`, byte for byte what the recorded
-  answers were made with: `PROMPT_SHA10`);
+- the prompt, v8 (`models/prompts/page_reader.md`, `PROMPT_SHA10` 3569fda8d8; the answers
+  recorded before S4 were made with v7, a830f4b036, and replay only against that text);
 - the page picture: 200 dpi, shrunk to the size the API keeps (`fit_picture`) so that it is
   not shrunk unseen, and sent marked to be refused rather than shrunk (`strict_picture_size`);
 - the text layer in the format the prompt describes (`text_layer`): numbered lines "L1 ...",
@@ -55,13 +55,14 @@ if TYPE_CHECKING:
 
 PROMPT_NAME: Final = "page_reader"
 PROMPT: Final = load_prompt(PROMPT_NAME)
-PROMPT_VERSION: Final = PROMPT.version  # "page_reader-a830f4b0": the first 8 hex digits
-# The first 10 hex digits of the SHA-256 of the prompt text (v7: a830f4b036). The recorded
-# answers carry it (`prompt_sha`); a changed prompt is held back by `MEASURED`.
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader-3569fda8": the first 8 hex digits
+# The first 10 hex digits of the SHA-256 of the prompt text (v8: 3569fda8d8; v7 was
+# a830f4b036). The recorded answers carry it (`prompt_sha`); a changed prompt is held back by
+# `MEASURED`.
 PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
-# The (model, prompt version) pairs the reader was measured on (P4 to S4: every recording was
-# made on Sonnet 5.5 with v7). `config.Settings` refuses to start with the reader on for any
-# other pair; add a pair only with the measurement that earns it.
+# The (model, prompt version) pairs the reader was measured on (P4 to S3: every recording was
+# made on Sonnet 5.5 with v7). v8 joins only if S4 passes. `config.Settings` refuses to start
+# with the reader on for any other pair; add a pair only with the measurement that earns it.
 MEASURED: Final = frozenset({("claude-sonnet-5-5", "page_reader-a830f4b0")})
 
 STEP: Final = "page_reader"

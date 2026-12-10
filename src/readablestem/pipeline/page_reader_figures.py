@@ -59,11 +59,13 @@ if TYPE_CHECKING:
 
 PROMPT_NAME: Final = "page_reader_figure"
 PROMPT: Final = load_prompt(PROMPT_NAME)
-PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-ae32c3ab"
-# The first 10 hex digits of the SHA-256 of the prompt text (P5 ran ae32c3ab47).
+PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-b1ebb564"
+# The first 10 hex digits of the SHA-256 of the prompt text (v8: b1ebb5646e; P5 ran
+# ae32c3ab47).
 PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
-# The (model, prompt version) pairs the close-up was measured on (P5, S4: Sonnet 5.5, this
-# prompt); `config.Settings` refuses to start with the reader on for any other pair.
+# The (model, prompt version) pairs the close-up was measured on (P5: Sonnet 5.5, the
+# ae32c3ab prompt; v8 joins only if S4 passes); `config.Settings` refuses to start with the
+# reader on for any other pair.
 MEASURED: Final = frozenset({("claude-sonnet-5-5", "page_reader_figure-ae32c3ab")})
 
 STEP: Final = "page_reader_figure"
