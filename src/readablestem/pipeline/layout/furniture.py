@@ -30,6 +30,10 @@ from readablestem.pipeline.layout.shared import _area, _box_key, _Display, _Path
 
 MARGIN_BAND = 0.07  # top/bottom share of the page searched for running headers/footers
 MARGIN_PLACE_BAND = 0.14  # ... and for a head found by its place (`_MarginFilter.places`)
+MARGIN_PLACE_CORE = 0.10  # the band a place took rows in before it reached out to the band above
+MARGIN_LABEL_GAP = (
+    3.0  # x row height: a row this near inward of a row, in its column, is its column's
+)
 MARGIN_PLACE_PT = 2.0  # rows of the same side's pages this near in height are in one place
 MARGIN_SIZE_PT = 0.5  # ... and this near in font size are of one size
 NOTE_MARK_RATIO = 0.85  # x row size: a first character this small is a note's mark
@@ -47,6 +51,7 @@ PAGE_NUMBER = re.compile(
 )
 
 
+_FILL_IN = re.compile(r"_{3,}|\.{5,}")  # a blank to fill in: "Name ____", a form field's blank
 _PAGE_DIGITS = re.compile(r"^(?:page\s+)?\d{1,4}(?:\s*(?:/|of)\s*\d{1,4})?$", re.IGNORECASE)
 # A number that says it is a page's: "Page 3", "Page 3 of 9", "3 of 9". "25" and "17/20" do not
 # (points, a score), so lines with words are never taken on their strength (`by_shape`).
@@ -100,6 +105,42 @@ def _counts_up(values: dict[int, set[int]]) -> bool:
     steps = list(itertools.pairwise(sorted(values)))
     counting = sum(any(v + m - n in values[m] for v in values[n]) for n, m in steps)
     return counting >= max(1, -(-len(steps) // 2))
+
+
+def _is_fill_in(row: _Row) -> bool:
+    """A line with a blank to fill in ("Name ____", a form field): an instruction to the
+    student, whatever the page it repeats on."""
+    return bool(_FILL_IN.search(row.clean))
+
+
+def _heads_column(row: _Row, rows: Sequence[_Row], top: bool) -> bool:
+    """Is a row inward of this one (towards the middle of the page) within `MARGIN_LABEL_GAP`
+    lines, and in its column: starting where it starts and no wider? A running head stands
+    over the page's text, which is wider than it; the label of a column of short cells (an
+    answer sheet's) stands over cells as narrow as itself."""
+    for other in rows:
+        gap = other.y0 - row.y1 if top else row.y0 - other.y1
+        if (
+            other is not row
+            and not other.vertical
+            and -0.5 * row.height <= gap <= MARGIN_LABEL_GAP * row.height
+            and abs(other.x0 - row.x0) <= 1.0
+            and other.x1 <= row.x1 + 1.0
+        ):
+            return True
+    return False
+
+
+def _alone_rows(rows: Sequence[_Row]) -> set[int]:
+    """The ids of the rows that are the one row of words on their line (`_alone_on_line`)
+    and no blank to fill in."""
+    return {
+        id(row)
+        for line in _lines_of(rows)
+        if _alone_on_line(line)
+        for row in line
+        if not _is_fill_in(row)
+    }
 
 
 def _alone_on_line(line: Sequence[_Row]) -> bool:
@@ -267,7 +308,7 @@ class _MarginFilter:
         takes only a row that is the one row of words on its line."""
         if not self.places:
             return set()
-        found: dict[int, _Place] = {}
+        found: dict[int, tuple[_Row, _Place]] = {}
         for row in rows:
             if id(row) not in gone and self.furniture_look(row):
                 zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
@@ -277,13 +318,21 @@ class _MarginFilter:
                         and place.holds(zone, number, row)
                         and (place.numbered or _norm_margin(row.clean) in place.texts)
                     ):
-                        found[id(row)] = place
+                        found[id(row)] = (row, place)
                         break
-        if any(place.parity is None for place in found.values()):
-            plain = [r for r in rows if not r.vertical]
-            alone = {id(r) for line in _lines_of(plain) if _alone_on_line(line) for r in line}
-            return {i for i, place in found.items() if place.parity is not None or i in alone}
-        return set(found)
+        if any(place.parity is None for _, place in found.values()):
+            alone = _alone_rows([r for r in rows if not r.vertical])
+        else:
+            alone = set()
+        return {
+            i
+            for i, (row, place) in found.items()
+            if (place.parity is not None or i in alone)
+            and not (
+                (place.parity is None or _box_zone(row.bbox, height, MARGIN_PLACE_CORE) is None)
+                and (_is_fill_in(row) or _heads_column(row, rows, row.y1 < height / 2))
+            )
+        }
 
     def mate_numbers(
         self,
@@ -688,13 +737,9 @@ def _repeated_places(
     by_page: dict[int, list[_Row]] = {}
     for number, _, _, _, row in band_rows:
         by_page.setdefault(number, []).append(row)
-    alone = {
-        id(row)
-        for rows in by_page.values()
-        for line in _lines_of([r for r in rows if not r.vertical])
-        if _alone_on_line(line)
-        for row in line
-    }
+    alone: set[int] = set()
+    for rows in by_page.values():
+        alone |= _alone_rows([r for r in rows if not r.vertical])
     places: list[_Place] = []
     for number, zone, row in candidates:
         if any(place.holds(zone, number, row) for place in places):
