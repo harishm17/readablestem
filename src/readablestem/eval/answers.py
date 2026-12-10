@@ -33,9 +33,11 @@ it paid for add up to the limit, a miss is refused as it is offline. Replayed an
 nothing and do not count. The limit is checked before a call, so the overshoot is at most
 the calls already on their way.
 
-A raised output cap (`max_output_tokens`) is in the key, but it does not change an answer
-that finished under the old one: a request with nothing else changed is answered from a row
-recorded under a smaller cap whose outcome is "ok". A row that was cut off, failed or was
+A raised output cap (`max_output_tokens`) is in the key, but an answer that finished under
+the old one is taken as good enough: a request with nothing else changed is answered from a row
+recorded under a smaller cap whose outcome is "ok". A live call under the higher cap could still
+answer differently (the cap sets the thinking allowance too), so a replay of such a row stands
+for that answer; it is not the same answer. A row that was cut off, failed or was
 refused is not reused, so the request is asked again under the new cap. The row is not
 written again under the new key.
 

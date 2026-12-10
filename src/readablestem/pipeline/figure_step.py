@@ -208,10 +208,10 @@ def is_tiny(element: Element) -> bool:
     return max(x1 - x0, y1 - y0) <= TINY_FIGURE_MAX_SIDE_PT
 
 
-# The figure's printed labels sent as context: tick labels, axis titles, category names and
-# values. Generous (a chart's own text is a few hundred characters), but a figure that holds a
-# page of text does not send all of it.
-MAX_LABEL_CHARS = 4000
+# The figure's printed labels sent as context: tick labels, axis titles, legend entries. Enough
+# for a chart; the rest is cut. The figure answers were recorded and measured at this cap, so a
+# change of it changes the request and needs the figure eval (review 160).
+MAX_LABEL_CHARS = 600
 
 
 def figure_context(

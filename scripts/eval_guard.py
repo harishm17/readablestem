@@ -487,15 +487,32 @@ _DATA = (
 )
 
 
+# Methods that put a value into the list, set or dict they are called on: text a helper builds
+# with `parts.append(f"...")` is a value of `parts` as much as `parts = [...]` is.
+_FILLS = frozenset({"append", "extend", "insert", "add", "update", "setdefault"})
+
+
 def _local_values(function: ast.AST) -> dict[str, list[ast.AST]]:
-    """Local name -> the expressions assigned to it in a function."""
+    """Local name -> the expressions put into it in a function: assigned (`x = ...`,
+    `x += ...`, `x[k] = ...`) or added by a method that fills it (`x.append(...)`, `_FILLS`)."""
     found: dict[str, list[ast.AST]] = {}
     for node in ast.walk(function):
         if isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign) and node.value is not None:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:
+                if isinstance(target, ast.Subscript):
+                    target = target.value
                 if isinstance(target, ast.Name):
                     found.setdefault(target.id, []).append(node.value)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _FILLS
+            and isinstance(node.func.value, ast.Name)
+        ):
+            found.setdefault(node.func.value.id, []).extend(
+                [*node.args, *(k.value for k in node.keywords)]
+            )
     return found
 
 

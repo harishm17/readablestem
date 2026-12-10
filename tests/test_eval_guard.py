@@ -547,3 +547,16 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
         capsys,
     )
     assert code == 1 and "pipeline/figure_step.py: figure_texts.NOTE" in out
+
+    # a helper that builds the text with `parts.append(...)`, and the number that cuts it
+    built = (
+        "LIMIT = 600\n"
+        "def context(labels):\n"
+        "    parts = []\n"
+        "    parts.append(f'Labels: {labels[:LIMIT]}')\n"
+        "    return ' '.join(parts)\n"
+        "def figure_request(labels):\n"
+        "    return VisionRequest(instructions='Describe.', context_text=context(labels))\n"
+    )
+    code, out = _moved(repo, {step: (built, built.replace("600", "4000"))}, capsys)
+    assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: LIMIT" in out

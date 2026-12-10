@@ -185,9 +185,10 @@ class AnswerSet:
 
     def finished_under_lower_cap(self, asked: dict[str, Any]) -> dict[str, Any] | None:
         """The next recorded answer to `asked` made under a smaller output cap that finished
-        ("ok"), or None, with nothing counted. A finished answer stopped before its cap, so a
-        higher cap lets the same answer through; a cut-off one is not reused (the higher cap
-        is there for it). The largest smaller cap is tried first."""
+        ("ok"), or None, with nothing counted. A finished answer stopped before its cap, so it
+        stands for the answer under a higher cap, though a live call could differ (the cap also
+        sets the thinking allowance); a cut-off one is not reused (the higher cap is there for
+        it). The largest smaller cap is tried first."""
         cap = asked.get("max_output_tokens")
         if not isinstance(cap, int):
             return None

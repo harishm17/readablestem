@@ -998,6 +998,7 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
 _CHECKED = frozenset({"on", "true", "1"})
 LONG_TOO_LONG = "Keep the longer description under {limit:,} characters."
 FACTS_TOO_LONG = "Keep the list of facts under {limit:,} characters."
+TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas between \\( and \\) here."
 LONG_BAD_MATHS = (
     "The longer description was not saved: a formula between \\( and \\) could not be read "
     "as maths. Check its LaTeX."
@@ -1146,6 +1147,9 @@ def _edited_details(
         if len(text) > figure_details.LONG_REVIEW_MAX_CHARS:
             message = LONG_TOO_LONG.format(limit=figure_details.LONG_REVIEW_MAX_CHARS)
             raise ReviewInvalid([FieldError(fid, message)], values)
+        if len(figure_details.maths_in(text)) > figure_details.LONG_REVIEW_MAX_FORMULAS:
+            message = TOO_MANY_FORMULAS.format(limit=figure_details.LONG_REVIEW_MAX_FORMULAS)
+            raise ReviewInvalid([FieldError(fid, message)], values)
         if figure_details.unconverted_maths(text):
             raise ReviewInvalid([FieldError(fid, LONG_BAD_MATHS)], values)
         update["long_description"] = text or None
@@ -1153,6 +1157,9 @@ def _edited_details(
         fid = field_id("facts", fix.element_id)
         if len(form["facts"]) > figure_details.LONG_REVIEW_MAX_CHARS:
             message = FACTS_TOO_LONG.format(limit=figure_details.LONG_REVIEW_MAX_CHARS)
+            raise ReviewInvalid([FieldError(fid, message)], values)
+        if len(figure_details.maths_in(form["facts"])) > figure_details.LONG_REVIEW_MAX_FORMULAS:
+            message = TOO_MANY_FORMULAS.format(limit=figure_details.LONG_REVIEW_MAX_FORMULAS)
             raise ReviewInvalid([FieldError(fid, message)], values)
         facts = _typed_facts(old, form["facts"])
         if any(figure_details.unconverted_maths(f.text) for f in facts):

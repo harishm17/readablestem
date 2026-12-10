@@ -50,6 +50,10 @@ LONG_MIN_CHARS = 40
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
 LONG_REVIEW_MAX_CHARS = 20_000
+# And the formulas in it (or in its facts): each is converted to MathML and speech when it is
+# saved and again when the page is drawn, so a pasted file of thousands of short formulas would
+# hold a web worker for seconds every time (review 160). Far above any figure's description.
+LONG_REVIEW_MAX_FORMULAS = 200
 # The reader's word that a description cannot give what the student's task needs: the check
 # and the code of the decision it leaves (`description_not_enough`).
 NOT_ENOUGH_CHECK = "page_reader.not_enough"

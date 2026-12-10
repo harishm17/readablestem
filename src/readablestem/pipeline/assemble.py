@@ -1365,7 +1365,7 @@ class _Renderer:
                         *([mark] if mark else []),
                         *self.medium_note(entries[0]),
                         self.definitions(entries),
-                        *(self.block_notes(e) for e in entries),
+                        *(notes for e in entries if (notes := self.block_notes(e))),
                     ]
                 )
                 continue
