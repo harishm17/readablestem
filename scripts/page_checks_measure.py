@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import difflib
+import html
 import importlib.util
 import json
 import math
@@ -100,21 +102,24 @@ def _replay_module() -> Any:
     return module
 
 
-def _nodes(body: str, replay: Any, tags: Counter[str]) -> list[Any]:
-    """A recorded page fragment as the product's answer nodes (the replay's bridge, level 2)."""
+def _bridged(body: str, replay: Any) -> str:
+    """A recorded page fragment in the shape `parse_answer` takes (the replay's bridge, level 2:
+    tags outside the vocabulary written as `span`)."""
     known = replay.vocabulary_tags()
 
     def rename(m: re.Match[str]) -> str:
         name = m.group(2).lower()
         if name in known or name in {"page_html", "page_report"}:
             return m.group(0)
-        tags[name] += 1
         return f"<{m.group(1)}{ {'i': 'em', 'b': 'strong'}.get(name, 'span') }"
 
     fragment = re.sub(r"<(/?)([A-Za-z][A-Za-z0-9]*)", rename, body)
-    return replay.parse(
-        f"<page_html>{fragment}</page_html><page_report>{{}}</page_report>", 2, Counter()
-    ).nodes
+    return f"<page_html>{fragment}</page_html><page_report>{{}}</page_report>"
+
+
+def _nodes(body: str, replay: Any) -> list[Any]:
+    """A recorded page fragment as the product's answer nodes."""
+    return replay.parse(_bridged(body, replay), 2, Counter()).nodes
 
 
 class Item:
@@ -140,8 +145,41 @@ class Item:
         page = self.check_page(pn)
         if page is None:
             return None
-        nodes = _nodes(self.sections[pn], replay, Counter())
+        nodes = _nodes(self.sections[pn], replay)
         return prepare(page, [Reading(nodes)], self.lost.get(pn - 1))
+
+
+MODEL = "claude-sonnet-5-5"
+
+
+def built_html(it: Item, pn: int, replay: Any) -> str:
+    """The student's HTML of one page, built from the recorded answer as the replay builds it
+    (the parser and `build_page`, then `render_html`; no model call). Empty when nothing is
+    built."""
+    import pymupdf
+
+    from readablestem.pipeline import assemble, page_reader, page_reader_build
+
+    bridged = replay._TAG.sub("", _bridged(it.sections[pn], replay))
+    answer = replay.parse(bridged, 2, Counter())
+    read = page_reader.build_request(it.pdf, pn - 1, model=MODEL)
+    rect = pymupdf.open(stream=it.pdf, filetype="pdf")[pn - 1].rect
+    built = page_reader_build.build_page(
+        pn - 1,
+        [page_reader_build.Piece(answer, read, bridged)],
+        box=(rect.x0, rect.y0, rect.x1, rect.y1),
+        png=read.request.images[0],
+        model=MODEL,
+    )
+    if built is None:
+        return ""
+    return assemble.render_html(
+        title="page",
+        lang="en",
+        elements=built.elements,
+        fixes=list(built.fixes.values()),
+        crops={},
+    )
 
 
 def papers() -> list[tuple[str, str]]:
@@ -878,6 +916,21 @@ def judgeable(key: str) -> str | None:
     return None
 
 
+def style_font(flag: Any) -> str | None:
+    """The page font a style flag names, without its subset prefix and with its size and
+    digits dropped (a family, never a letter of the page)."""
+    m = re.search(r"\(([^()]*)\)\s*$", flag.detail) if flag.kind == "style-mismatch" else None
+    return re.sub(r"\d+$", "", m.group(1)) if m else None
+
+
+def style_pair(flag: Any) -> str | None:
+    """The two letter styles a style flag compares, "answer>page" (no letter, no page text)."""
+    if flag.kind != "style-mismatch":
+        return None
+    m = re.search(r"answer (\w+), page (\w+)", flag.detail)
+    return f"{m.group(1)}>{m.group(2)}" if m else "?"
+
+
 def collect(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Counter[str]]]:
     """Every flag of every page of the arXiv and course sets (kind, page, line, box, block and
     span ids), plus per-set page counts. Nothing of a page's text is kept."""
@@ -910,6 +963,8 @@ def collect(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, C
                         block=f.block.id if f.block else None,
                         host=f.block.host if f.block else None,
                         span=f.span.id if f.span else None,
+                        pair=style_pair(f),
+                        font=style_font(f),
                     )
                 )
     return rows, pages
@@ -1008,6 +1063,139 @@ def conversion_of(run: Run, top: float, bottom: float) -> str:
         if cites or b.id in inside:
             shown.append(block_text(b))
     return "\n".join(shown)
+
+
+JUDGES = KEYS / "judges"
+# what a judge's verdict must be for a kind of flag to count as confirmed
+CONFIRMS = {
+    "omitted": {"missing"},
+    "unsupported": {"extra", "changed"},
+    "style-mismatch": {"changed"},
+    "overline-mismatch": {"changed"},
+    "fraction-mismatch": {"changed"},
+    "script-mismatch": {"changed"},
+    "src-contradicted": {"changed", "extra", "missing"},
+}
+PAGES = {"arxiv": 52, "course": 10}  # pages the checks ran on, per set
+
+
+def judged(group: str) -> dict[str, tuple[str, list[str]]]:
+    """Item -> (majority verdict of the three judges, their verdicts)."""
+    stem = "arxiv-judge" if group == "arxiv" else "course-merged"
+    votes: dict[str, list[str]] = defaultdict(list)
+    for n in (1, 2, 3):
+        for line in (JUDGES / f"{stem}-{n}.txt").read_text("utf-8").splitlines():
+            m = re.match(r"(\d+):\s*(\w+)", line)
+            if m:
+                votes[m.group(1)].append(m.group(2).lower())
+    out = {}
+    for name, v in votes.items():
+        top, count = Counter(v).most_common(1)[0]
+        out[name] = (top if count >= 2 else "split", v)
+    return out
+
+
+def tally_line(k: int, n: int, pages: int) -> str:
+    """precision k/n [CP], and the false flags a page with its exact interval."""
+    if not n:
+        return "no flags"
+    lo, hi = poisson_interval(n - k, pages)
+    rate_ = (n - k) / pages
+    return (
+        f"precision {fmt(k, n)}; false flags {n - k} / {pages} pages = {rate_:.2f} a page "
+        f"[{lo:.2f}-{hi:.2f}]"
+    )
+
+
+def passes(k: int, n: int, pages: int) -> bool:
+    return bool(n) and k / n >= 0.5 and (n - k) / pages <= 0.2
+
+
+def cmd_verdicts(args: argparse.Namespace) -> None:
+    """Precision per kind and set from the judges' verdicts, by code. A flag is confirmed when
+    the three judges' majority verdict is the one its kind predicts; a control is a line with no
+    flag, judged faulty when the majority is not "ok"."""
+    rows = json.loads((args.out / "flags.json").read_text())
+    summary: dict[str, Any] = {}
+    cells: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])  # (set, cell) -> k, n
+    split_items = []
+    styles: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    fonts: dict[tuple[str, str, str], list[int]] = defaultdict(lambda: [0, 0])
+    controls: dict[str, Counter[str]] = {}
+    for group in ("arxiv", "course"):
+        key = json.loads((KEYS / f"key-{group}.json").read_text())
+        verdict = judged(group)
+        pool = [r for r in rows if r["set"] == group]
+        controls[group] = Counter()
+        for name, v in sorted(key.items()):
+            top, votes = verdict[name]
+            if top == "split" or len(set(votes)) > 1:
+                split_items.append((group, name, votes))
+            if v["control"]:
+                controls[group][top] += 1
+                continue
+            ok = top in CONFIRMS[v["kind"]]
+            cell = v["kind"] + (f" ({v['part']})" if v["kind"] == "omitted" else "")
+            for c in {v["kind"], cell}:
+                cells[(group, c)][0] += ok
+                cells[(group, c)][1] += 1
+            if v["kind"] == "style-mismatch":
+                match = next(
+                    r
+                    for r in pool
+                    if (r["page"], r["pn"], r["kind"], r["line"], r["box"], r["span"])
+                    == (v["page"], v["pn"], v["kind"], v["line"], v["box"], v["span"])
+                )
+                styles[match["pair"]][0] += ok
+                styles[match["pair"]][1] += 1
+                fonts[(match["pair"], match["font"], group)][0] += ok
+                fonts[(match["pair"], match["font"], group)][1] += 1
+    kinds = [
+        "omitted (words)",
+        "omitted (maths)",
+        "omitted",
+        "unsupported",
+        "style-mismatch",
+        "overline-mismatch",
+        "fraction-mismatch",
+        "script-mismatch",
+        "src-contradicted",
+    ]
+    for cell in kinds:
+        k_all = n_all = 0
+        for group in ("arxiv", "course"):
+            k, n = cells[(group, cell)]
+            k_all, n_all = k_all + k, n_all + n
+            print(f"{cell:18s} {group:6s} {tally_line(k, n, PAGES[group])}")
+            summary[f"{cell}|{group}"] = dict(k=k, n=n, passes=passes(k, n, PAGES[group]))
+        print(f"{cell:18s} pooled {tally_line(k_all, n_all, 62)}")
+        both = all(passes(cells[(g, cell)][0], cells[(g, cell)][1], PAGES[g]) for g in PAGES)
+        print(f"{'':18s} meets the bar on both sets: {both}")
+        summary[f"{cell}|both"] = both
+    for group in ("arxiv", "course"):
+        c = controls[group]
+        n = sum(c.values())
+        print(
+            f"controls {group}: {n} judged; majority verdicts {dict(c)}; "
+            f"faulty {fmt(n - c['ok'], n)}"
+        )
+    print(
+        "style pairs (answer>page, font family, set): confirmed/n",
+        {" ".join(p): tuple(v) for p, v in sorted(fonts.items())},
+        "\nstyle pairs (answer>page): confirmed/n",
+        {p: tuple(v) for p, v in sorted(styles.items())},
+    )
+    print("items where the judges did not all agree:", [(g, n, v) for g, n, v in split_items])
+    (args.out / "verdicts.json").write_text(
+        json.dumps(
+            dict(
+                summary=summary,
+                styles={p: v for p, v in styles.items()},
+                controls={g: dict(c) for g, c in controls.items()},
+            ),
+            indent=1,
+        )
+    )
 
 
 SCALE = 200 / 72  # 200 dpi, pixels per point
@@ -1283,6 +1471,215 @@ def cmd_packets(args: argparse.Namespace) -> None:
     print("skipped", dict(skipped))
 
 
+# --------------------------------------------------------------------------- diagnosis
+
+# The faults the judges found on controls and confirmed flags, grouped by what is missing. Items
+# are judging-item numbers (the key says which line, page and kind each one is).
+GROUPS: dict[str, dict[str, list[str]]] = {
+    "a punctuation after inline maths": {
+        "arxiv": ["012", "022", "036", "053", "080"],
+        "course": ["004", "012"],
+    },
+    "b list or part labels": {"arxiv": ["063", "108"], "course": ["009", "011"]},
+    "c subfigure labels and subcaptions": {
+        "arxiv": ["008", "013", "014", "067", "069", "071", "072", "078", "079", "102"],
+        "course": [],
+    },
+    "d near-duplicate line": {"arxiv": [], "course": ["010", "014"]},
+    "e calligraphic to plain, bar lost": {
+        "arxiv": ["009", "025", "043", "052", "060", "065", "098", "099"],
+        "course": [],
+    },
+    "f control inside a figure": {"arxiv": ["005", "031", "035", "110"], "course": []},
+}
+STAGES = ("recorded answer", "parser", "build", "check reader", "packet excerpt")
+PUNCT = ".,:;)"
+
+
+def squash(s: str) -> str:
+    """Lower case, markup, maths delimiters and white space removed: text to compare by."""
+    s = html.unescape(re.sub(r"<[^>]+>", "", s))
+    return re.sub(r"\\[()\[\]]|\s+", "", s).lower()
+
+
+def flatten(nodes: Any) -> str:
+    """The text of parsed nodes, a block's `data-label` before its words."""
+    out = []
+    for node in nodes:
+        if isinstance(node, str):
+            out.append(node)
+        else:
+            out.append(node.attrs.get("data-label", ""))
+            out.append(flatten(node.children))
+    return " ".join(out)
+
+
+def cover(stage: str, target: str, expect: int) -> int:
+    """How many times `target` is in `stage` as at least 90% of its letters, up to `expect`
+    (each found place is blanked before the next search)."""
+    found = 0
+    text = stage
+    for _ in range(expect):
+        m = difflib.SequenceMatcher(None, text, target, autojunk=False)
+        blocks = [b for b in m.get_matching_blocks() if b.size]
+        if sum(b.size for b in blocks) < 0.9 * len(target):
+            break
+        found += 1
+        for b in blocks:
+            text = text[: b.a] + "\x00" * b.size + text[b.a + b.size :]
+    return found
+
+
+def after_maths(text: str) -> int:
+    """Pieces of a string where punctuation follows a formula straight away (`\\(x\\):`)."""
+    return len(re.findall(r"(?:\\\)|\\\])\s*(?:<[^>]+>)*\s*[.,:;)]", text))
+
+
+def cmd_diagnose(args: argparse.Namespace) -> None:
+    """For every listed judged item, in which stage the faulty place is lost: the recorded
+    answer, the parser, the build, the check's own reader (the packet's blocks) or the packet's
+    choice of blocks. Counts and stage names only; no course text is printed."""
+
+    replay = _replay_module()
+    all_items = {it.key: it for it in items()}
+    load_ledgers(args.out, list(all_items.values()))
+    parts = dict(papers())
+    raws: dict[str, dict[str, str]] = {}
+    cache: dict[tuple[str, int], dict[str, Any]] = {}
+
+    def views(page: str, pn: int) -> dict[str, Any]:
+        if (page, pn) in cache:
+            return cache[(page, pn)]
+        it = all_items[page]
+        body = it.sections[pn]
+        raw = None
+        if not it.course:
+            part = parts[page.split(":")[1]]
+            raws.setdefault(part, replay.recorded_answers(part))
+            raw = raws[part].get(body.strip())
+        prep = it.prepared(pn, replay)
+        assert prep is not None
+        answer = replay.parse(replay._TAG.sub("", _bridged(body, replay)), 2, Counter())
+        try:
+            built = built_html(it, pn, replay)
+        except Exception as exc:
+            print("build failed", type(exc).__name__)
+            built = None
+        cache[(page, pn)] = dict(
+            raw=raw,
+            arm=body,
+            parsed=flatten(answer.nodes),
+            built=built,
+            blocks="\n".join(block_text(b) for b in prep.blocks),
+            prep=prep,
+            layer="".join(u.k for u in Run(prep).al.U).lower(),
+        )
+        return cache[(page, pn)]
+
+    out: dict[str, Any] = {}
+    for group, per in GROUPS.items():
+        print(f"== {group}")
+        for sset, names in per.items():
+            if not names:
+                continue
+            key = json.loads((KEYS / f"key-{sset}.json").read_text())
+            stages: Counter[str] = Counter()
+            detail = {}
+            for name in names:
+                v = key[name]
+                view = views(v["page"], v["pn"])
+                packet = (PACKETS / sset / f"{name}.txt").read_text("utf-8")
+                run = Run(view["prep"])
+                line = "".join(u.k for u in run.al.U if u.g.line == v["line"]).lower()
+                tl = re.sub(r"\s+", "", line)
+                where = "no stage"
+                counts: dict[str, Any] = {}
+                if group.startswith("a "):
+                    counts = {
+                        "recorded answer": after_maths(view["raw"] or view["arm"]),
+                        "arm": after_maths(view["arm"]),
+                        "build": len(
+                            re.findall(r"</math>(?:<[^>]+>)*\s*[.,:;)]", view["built"] or "")
+                        ),
+                        "check reader": sum(
+                            1
+                            for b in run.prep.blocks
+                            for i, it_ in enumerate(b.items[:-1])
+                            if isinstance(it_, Span)
+                            and isinstance(b.items[i + 1], Word)
+                            and b.items[i + 1].raw[:1] in PUNCT
+                        ),
+                    }
+                    if counts["recorded answer"] == 0:
+                        where = "recorded answer"
+                    elif counts["build"] < counts["recorded answer"]:
+                        where = "parser or build"
+                    elif counts["check reader"] < counts["build"]:
+                        where = "check reader"
+                    else:
+                        where = "kept everywhere"
+                elif group.startswith("e "):
+                    where = diagnose_style(view, v)
+                    counts = {}
+                else:
+                    layer = view["layer"]
+                    expect = max(1, layer.count(tl)) if len(tl) < 12 else 1
+                    prev = [
+                        "".join(u.k for u in run.al.U if u.g.line == n).lower()
+                        for n in (v["line"] - 1,)
+                    ]
+                    if (
+                        prev
+                        and prev[0]
+                        and difflib.SequenceMatcher(None, prev[0], line).ratio() > 0.9
+                    ):
+                        expect = max(expect, 2)
+                    tl = squash(tl)
+                    order = [
+                        ("recorded answer", squash(view["raw"] or view["arm"])),
+                        ("parser", squash(view["parsed"])),
+                        ("build", squash(view["built"] or "")),
+                        ("check reader", squash(view["blocks"])),
+                        ("packet excerpt", squash(packet)),
+                    ]
+                    counts = {}
+                    for stage, text in order:
+                        counts[stage] = cover(text, tl, expect)
+                    where = "kept everywhere"
+                    for stage, _ in order:
+                        if counts[stage] < expect:
+                            where = stage
+                            break
+                    counts["expect"] = expect
+                stages[where] += 1
+                detail[name] = dict(stage=where, counts=counts)
+            print(f"  {sset}: {len(names)} items; first stage that lacks it: {dict(stages)}")
+            for name, d in detail.items():
+                print(f"     {sset} {name}: {d['stage']} {d['counts']}")
+            out[f"{group}|{sset}"] = detail
+    (args.out / "diagnose.json").write_text(json.dumps(out, indent=1))
+
+
+def diagnose_style(view: dict[str, Any], v: dict[str, Any]) -> str:
+    """Letter style and bar: whether the recorded answer wrote the calligraphic letter or the
+    bar at all (counts over the page), and whether the build keeps what the answer wrote."""
+    raw = view["raw"] or view["arm"]
+    cal_raw = len(re.findall(r"\\mathcal", raw))
+    cal_built = len(
+        re.findall(r'mathvariant="script"|[\U0001d49c-\U0001d4cf]', view["built"] or "")
+    )
+    bar_raw = len(re.findall(r"\\(?:overline|bar|widebar|overbar)\b", raw))
+    bar_built = len(re.findall(r"<mover\b", view["built"] or ""))
+    cal_blocks = len(re.findall(r"\\mathcal", view["blocks"]))
+    print(
+        f"     style item {v['kind']}: page has \\mathcal raw {cal_raw} blocks {cal_blocks} "
+        f"built {cal_built}; bars raw {bar_raw} built {bar_built}"
+    )
+    if v["kind"] == "overline-mismatch":
+        return "recorded answer" if bar_raw < bar_built or bar_raw == 0 else "parser or build"
+    return "recorded answer" if cal_raw == 0 else ("build" if cal_built < cal_raw else "kept")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -1296,6 +1693,8 @@ def main() -> int:
             "flags",
             "packets",
             "fixpackets",
+            "verdicts",
+            "diagnose",
         ),
     )
     ap.add_argument("--also", nargs="*", help="fixpackets: arXiv items to redraw as well")
@@ -1314,6 +1713,8 @@ def main() -> int:
         "flags": cmd_flags,
         "packets": cmd_packets,
         "fixpackets": cmd_fixpackets,
+        "verdicts": cmd_verdicts,
+        "diagnose": cmd_diagnose,
     }[args.cmd](args)
     return 0
 
