@@ -1010,13 +1010,193 @@ def conversion_of(run: Run, top: float, bottom: float) -> str:
     return "\n".join(shown)
 
 
+SCALE = 200 / 72  # 200 dpi, pixels per point
+RED = (255, 0, 0)
+THICK = 4  # pixels of the red outline
+
+
+def is_red(px: tuple[int, ...]) -> bool:
+    return px[0] > 200 and px[1] < 150 and px[2] < 150
+
+
+def outline_px(box: list[float], pix: Any) -> tuple[int, int, int, int]:
+    """The red outline's edges in the pixels of a crop's pixmap: the target box grown by
+    1.5 pt sideways and 0.5 pt vertically, kept inside the pixmap. The crop and the page share
+    one frame (display coordinates, as layout reports them), so no page turn or offset enters."""
+    edge = THICK // 2 + 1
+    x0 = round((box[0] - 1.5) * SCALE) - pix.x
+    y0 = round((box[1] - 0.5) * SCALE) - pix.y
+    x1 = round((box[2] + 1.5) * SCALE) - pix.x
+    y1 = round((box[3] + 0.5) * SCALE) - pix.y
+    return (
+        max(x0, edge),
+        max(y0, edge),
+        min(x1, pix.width - 1 - edge),
+        min(y1, pix.height - 1 - edge),
+    )
+
+
+def draw_outline(pix: Any, box: list[float]) -> None:
+    x0, y0, x1, y1 = outline_px(box, pix)
+    for t in range(-(THICK // 2), THICK - THICK // 2):
+        for x in range(x0 - THICK // 2, x1 + THICK - THICK // 2):
+            pix.set_pixel(x, y0 + t, RED)
+            pix.set_pixel(x, y1 + t, RED)
+        for y in range(y0 - THICK // 2, y1 + THICK - THICK // 2):
+            pix.set_pixel(x0 + t, y, RED)
+            pix.set_pixel(x1 + t, y, RED)
+
+
+def ink_in(pix: Any, box: list[float]) -> int:
+    """Pixels darker than a light grey inside the target box of a crop rendered without it."""
+    x0 = max(0, round(box[0] * SCALE) - pix.x)
+    x1 = min(pix.width, round(box[2] * SCALE) - pix.x)
+    y0 = max(0, round(box[1] * SCALE) - pix.y)
+    y1 = min(pix.height, round(box[3] * SCALE) - pix.y)
+    return sum(1 for y in range(y0, y1) for x in range(x0, x1) if min(pix.pixel(x, y)[:3]) < 160)
+
+
+def render_crop(it: Item, pn: int, run: Run, box: list[float], png: Path | None) -> tuple[Any, Any]:
+    """The crop around the target at 200 dpi: (pixmap without the box, crop rectangle). With
+    `png`, the red outline is drawn on a copy and saved there."""
+    import pymupdf
+
+    page = pymupdf.open(stream=it.pdf, filetype="pdf")[pn - 1]
+    top, bottom = crop_of(run, box, page.rect.width, page.rect.height)
+    rect = pymupdf.Rect(0, top, page.rect.width, bottom)
+    base = page.get_pixmap(dpi=200, clip=rect)
+    if png is not None:
+        drawn = pymupdf.Pixmap(base, 0)
+        draw_outline(drawn, box)
+        drawn.save(png)
+    return base, rect
+
+
+def verify_png(it: Item, pn: int, run: Run, box: list[float], png: Path) -> list[str]:
+    """Why an item's picture is wrong, by code: the box must lie inside the crop, hold ink of the
+    page, and the picture must show the red outline where the box is."""
+    import pymupdf
+
+    why: list[str] = []
+    if not png.exists():
+        return ["no picture"]
+    base, rect = render_crop(it, pn, run, box, None)
+    if not (rect.y0 <= box[1] and box[3] <= rect.y1 and rect.x0 <= box[0] and box[2] <= rect.x1):
+        why.append("box not inside the crop")
+    if ink_in(base, box) < 8:
+        why.append("no ink in the box")
+    shown = pymupdf.Pixmap(str(png))
+    if (shown.width, shown.height) != (base.width, base.height):
+        why.append("picture is not the crop")
+        return why
+    x0, y0, x1, y1 = outline_px(box, base)
+    tol = THICK + 1
+
+    def red_along(points: list[tuple[int, int]], dx: int, dy: int) -> float:
+        hit = sum(
+            1
+            for x, y in points
+            if any(
+                is_red(shown.pixel(x + dx * k, y + dy * k))
+                for k in range(-tol, tol + 1)
+                if 0 <= x + dx * k < shown.width and 0 <= y + dy * k < shown.height
+            )
+        )
+        return hit / max(len(points), 1)
+
+    xs = [(x, y0) for x in range(x0, x1 + 1, 2)]
+    xb = [(x, y1) for x in range(x0, x1 + 1, 2)]
+    ys = [(x0, y) for y in range(y0, y1 + 1, 2)]
+    yr = [(x1, y) for y in range(y0, y1 + 1, 2)]
+    if (
+        min(red_along(xs, 0, 1), red_along(xb, 0, 1), red_along(ys, 1, 0), red_along(yr, 1, 0))
+        < 0.8
+    ):
+        why.append("red outline not at the box")
+    return why
+
+
+def cmd_fixpackets(args: argparse.Namespace) -> None:
+    """Check every judging item by code (box inside the crop, ink of the page in the box, the
+    red outline in the picture where the box is) and redraw only the pictures that fail, plus
+    `--also NAME` ones. An item that still fails is dropped in the key. Counts only."""
+    replay = _replay_module()
+    all_items = {it.key: it for it in items()}
+    load_ledgers(args.out, list(all_items.values()))
+    runs: dict[tuple[str, int], Run] = {}
+
+    def run_of(page: str, pn: int) -> Run:
+        if (page, pn) not in runs:
+            prep = all_items[page].prepared(pn, replay)
+            assert prep is not None
+            runs[(page, pn)] = Run(prep)
+        return runs[(page, pn)]
+
+    for group in ("arxiv", "course"):
+        folder = PACKETS / group
+        path = KEYS / f"key-{group}.json"
+        key = json.loads(path.read_text())
+        failing: dict[str, list[str]] = {}
+        live = [n for n, v in key.items() if not v.get("dropped")]
+        for name in live:
+            v = key[name]
+            why = verify_png(
+                all_items[v["page"]],
+                v["pn"],
+                run_of(v["page"], v["pn"]),
+                v["box"],
+                folder / f"{name}.png",
+            )
+            if why:
+                failing[name] = why
+        redo = sorted({*failing, *(n for n in args.also or [] if n in live and group == "arxiv")})
+        kinds = Counter(w for ws in failing.values() for w in ws)
+        dropped = 0
+        for name in redo:
+            v = key[name]
+            it, run = all_items[v["page"]], run_of(v["page"], v["pn"])
+            render_crop(it, v["pn"], run, v["box"], folder / f"{name}.png")
+            if verify_png(it, v["pn"], run, v["box"], folder / f"{name}.png"):
+                v["dropped"] = "; ".join(failing.get(name, ["checked after redraw"]))
+                (folder / f"{name}.png").unlink()
+                (folder / f"{name}.txt").unlink()
+                dropped += 1
+        path.write_text(json.dumps(key, indent=1))
+        after = [
+            n
+            for n, v in key.items()
+            if not v.get("dropped")
+            and not verify_png(
+                all_items[v["page"]],
+                v["pn"],
+                run_of(v["page"], v["pn"]),
+                v["box"],
+                folder / f"{n}.png",
+            )
+        ]
+        print(
+            group,
+            "items",
+            len(key),
+            "failing before",
+            len(failing),
+            dict(kinds),
+            "redrawn",
+            len(redo),
+            "dropped",
+            dropped,
+            "verified after",
+            len(after),
+            "of",
+            len(key) - dropped,
+        )
+
+
 def cmd_packets(args: argparse.Namespace) -> None:
     """One judging item (PNG with the target in a red box, and the conversion of that part of the
     page) per flag, and as many controls: lines of the same pages with no flag. Flags and
     controls are shuffled together (seed 20261210) before they are numbered. The key of each
     set, saying which items are controls, is kept outside `/tmp/blind`."""
-    import pymupdf
-
     replay = _replay_module()
     all_items = {it.key: it for it in items()}
     load_ledgers(args.out, list(all_items.values()))
@@ -1071,16 +1251,8 @@ def cmd_packets(args: argparse.Namespace) -> None:
         for i, r in enumerate(entries, 1):
             name = f"{i:03d}"
             it, run, box = all_items[r["page"]], run_of(r["page"], r["pn"]), r["box"]
-            doc = pymupdf.open(stream=it.pdf, filetype="pdf")
-            page = doc[r["pn"] - 1]
-            top, bottom = crop_of(run, box, page.rect.width, page.rect.height)
-            page.draw_rect(
-                pymupdf.Rect(box[0] - 1.5, box[1] - 1, box[2] + 1.5, box[3] + 1),
-                color=(1, 0, 0),
-                width=0.7,
-            )
-            rect = pymupdf.Rect(0, top, page.rect.width, bottom)
-            page.get_pixmap(dpi=200, clip=rect).save(folder / f"{name}.png")
+            _base, rect = render_crop(it, r["pn"], run, box, folder / f"{name}.png")
+            top, bottom = rect.y0, rect.y1
             text = (
                 f"Original page excerpt: {name}.png (the content in the red box is the "
                 "question).\nConversion of this part of the page:\n"
@@ -1114,8 +1286,19 @@ def cmd_packets(args: argparse.Namespace) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "cmd", choices=("ledgers", "parity", "planted", "deletions", "real", "flags", "packets")
+        "cmd",
+        choices=(
+            "ledgers",
+            "parity",
+            "planted",
+            "deletions",
+            "real",
+            "flags",
+            "packets",
+            "fixpackets",
+        ),
     )
+    ap.add_argument("--also", nargs="*", help="fixpackets: arXiv items to redraw as well")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--group", choices=("arxiv", "course"), help="packets: one set only")
     args = ap.parse_args()
@@ -1130,6 +1313,7 @@ def main() -> int:
         "real": cmd_real,
         "flags": cmd_flags,
         "packets": cmd_packets,
+        "fixpackets": cmd_fixpackets,
     }[args.cmd](args)
     return 0
 
