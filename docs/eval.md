@@ -4322,7 +4322,7 @@ eval guard (`eval-guard.yml`) asks for the re-made record when a change touches 
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
 **The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-09 at pipeline 0.5.29
-by `eval burden --out` on a no-key replay at `ed1780cf`, production profile: the same decisions on
+by `eval burden --out` on a no-key replay at `fcceb002`, production profile: the same decisions on
 the same pages as at 0.5.28, which made it as follows): 47 uploads, 114
 pages, 69 required decisions, 0.605 a page; a document asks 0.00 a page at the median, 3.50
 at p95 and 8.00 at the most (`r21_infographic_orcid`), and 74% of pages ask nothing. The
