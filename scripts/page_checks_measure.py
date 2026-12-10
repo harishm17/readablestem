@@ -852,13 +852,30 @@ def rate(k: int, n: int) -> str:
     return f"{k} flags / {n} pages = {k / n:.2f} a page [{lo:.2f}-{hi:.2f}]"
 
 
-def committable(key: str) -> bool:
-    """A census or corpus file whose pages may go into a judging item: a manifest entry that
-    may be committed. A census file has no manifest entry, so it is not."""
+KEEP_OUT = BRIEFS.parent / "wave-15" / "step0" / "fresh-keep-out.txt"
+
+
+def judgeable(key: str) -> str | None:
+    """None when a course file may go into a judging item, else why not (a short reason, never
+    an id): it must be a census file (in the census manifest with its download URL, its PDF under
+    `course-census/files`), not a corpus entry, not on the fresh keep-out list, and not one of
+    the owner's own files (those are not in the census manifest, and their folder is not read)."""
     from readablestem.eval.corpus import load_manifest
 
-    entry = load_manifest().get(key.split(":")[1])
-    return bool(entry and entry.may_commit)
+    fid = key.split(":")[1]
+    census = {
+        json.loads(line)["id"]
+        for line in (CACHE / "course-census" / "manifest.jsonl").read_text().splitlines()
+        if line.strip()
+    }
+    if fid in load_manifest():
+        return "a corpus entry"
+    if fid not in census or not (COURSE_FILES / f"{fid}.pdf").exists():
+        return "not a census file"
+    kept_out = {t for t in re.split(r"\W+", KEEP_OUT.read_text()) if t}
+    if fid in kept_out:
+        return "on the keep-out list"
+    return None
 
 
 def collect(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Counter[str]]]:
@@ -924,12 +941,80 @@ def cmd_flags(args: argparse.Namespace) -> None:
 
 
 def block_text(b: Block) -> str:
-    return " ".join(it.raw if isinstance(it, Word) else f"${it.tex}$" for it in b.items)
+    """The block as the student's text shows it: its words, maths as LaTeX."""
+    return " ".join(
+        it.raw if isinstance(it, Word) else (f"$${it.tex}$$" if it.display else f"${it.tex}$")
+        for it in b.items
+    )
+
+
+def line_extents(run: Run) -> dict[int, list[float]]:
+    """The box of each layout line of the page, from its characters."""
+    ext: dict[int, list[float]] = {}
+    for u in run.al.U:
+        e = ext.setdefault(u.g.line, [*u.g.box])
+        e[0], e[1] = min(e[0], u.g.box[0]), min(e[1], u.g.box[1])
+        e[2], e[3] = max(e[2], u.g.box[2]), max(e[3], u.g.box[3])
+    return ext
+
+
+def control_lines(run: Run, flagged: list[dict[str, Any]]) -> list[tuple[int, list[float]]]:
+    """Lines of the page that carry no flag and are not furniture: the pool a control is drawn
+    from (a line needs at least three letters or digits; a line most of whose glyphs layout let
+    go of as furniture is left out)."""
+    letters: Counter[int] = Counter()
+    gone: Counter[int] = Counter()
+    for u in run.al.U:
+        if u.p:
+            letters[u.g.line] += 1
+            gone[u.g.line] += u.g.gid in run.prep.hidden or u.g.furn
+    out = []
+    for n, box in sorted(line_extents(run).items()):
+        if letters[n] < 3 or gone[n] * 2 > letters[n]:
+            continue
+        if any(f["line"] == n or touches(f["box"], box, 0.0) for f in flagged):
+            continue
+        out.append((n, box))
+    return out
+
+
+def crop_of(run: Run, box: list[float], width: float, height: float) -> tuple[float, float]:
+    """The vertical extent of the excerpt: the target plus two lines above and two below that
+    overlap it sideways."""
+    side = [e for e in line_extents(run).values() if e[0] < box[2] and e[2] > box[0]]
+    above = sorted((e for e in side if e[3] <= box[1] + 1), key=lambda e: e[3])[-2:]
+    below = sorted((e for e in side if e[1] >= box[3] - 1), key=lambda e: e[1])[:2]
+    return (
+        max(0.0, min([box[1], *[e[1] for e in above]]) - 1),
+        min(height, max([box[3], *[e[3] for e in below]]) + 1),
+    )
+
+
+def conversion_of(run: Run, top: float, bottom: float) -> str:
+    """Every answer block that cites a line inside the excerpt, or holds a glyph inside it, in
+    answer order: nothing that says which block the flag is on, or whether any block holds it."""
+    al = run.al
+    inside = {
+        al.pg.claimed[i]
+        for i, u in enumerate(al.U)
+        if al.pg.claimed[i] and top <= (u.g.box[1] + u.g.box[3]) / 2 <= bottom
+    }
+    shown = []
+    for b in al.blocks:
+        cites = any(
+            n in b.layer and top <= (b.layer[n][1] + b.layer[n][3]) / 2 <= bottom
+            for n in b.src_lines
+        )
+        if cites or b.id in inside:
+            shown.append(block_text(b))
+    return "\n".join(shown)
 
 
 def cmd_packets(args: argparse.Namespace) -> None:
-    """One judging item (PNG crop + text, no flag kind) per flag of the arXiv set and per flag
-    of a seeded sample of the committable course pages; the key of each set is kept outside."""
+    """One judging item (PNG with the target in a red box, and the conversion of that part of the
+    page) per flag, and as many controls: lines of the same pages with no flag. Flags and
+    controls are shuffled together (seed 20261210) before they are numbered. The key of each
+    set, saying which items are controls, is kept outside `/tmp/blind`."""
     import pymupdf
 
     replay = _replay_module()
@@ -937,89 +1022,92 @@ def cmd_packets(args: argparse.Namespace) -> None:
     load_ledgers(args.out, list(all_items.values()))
     rows = json.loads((args.out / "flags.json").read_text())
     skipped: Counter[str] = Counter()
-    chosen: dict[str, list[dict[str, Any]]] = {"arxiv": [], "course": []}
-    chosen["arxiv"] = [r for r in rows if r["set"] == "arxiv"]
     course = [r for r in rows if r["set"] == "course"]
-    ok = {key for key in {r["page"] for r in course} if committable(key)}
-    skipped["course flags on files that may not be committed"] = sum(
-        1 for r in course if r["page"] not in ok
-    )
-    skipped["course files that may not be committed"] = len(
-        {r["page"] for r in course if r["page"] not in ok}
-    )
-    pool = [r for r in course if r["page"] in ok]
-    chosen["course"] = random.Random(SAMPLE_SEED).sample(pool, min(SAMPLE_MAX, len(pool)))
-    print("course flags", len(course), "committable pool", len(pool), dict(skipped))
-    for group, flags in chosen.items():
+    why = {key: judgeable(key) for key in {r["page"] for r in course}}
+    for key, reason in why.items():
+        if reason:
+            skipped[f"course files skipped: {reason}"] += 1
+            skipped[f"course flags skipped: {reason}"] += sum(1 for r in course if r["page"] == key)
+    sets = {
+        "arxiv": [r for r in rows if r["set"] == "arxiv"],
+        "course": [r for r in course if not why[r["page"]]],
+    }
+    runs: dict[tuple[str, int], Run] = {}
+
+    def run_of(page: str, pn: int) -> Run:
+        if (page, pn) not in runs:
+            prep = all_items[page].prepared(pn, replay)
+            assert prep is not None
+            runs[(page, pn)] = Run(prep)
+        return runs[(page, pn)]
+
+    for group, flags in sets.items():
+        if args.group and group != args.group:
+            continue
+        usable = []
+        for r in flags:
+            if r["box"] is None:
+                skipped[f"{group} flags with no box"] += 1
+            else:
+                usable.append(r)
+        # controls: lines of the pages that carry a flag, none of them flagged
+        pool = []
+        for page, pn in sorted({(r["page"], r["pn"]) for r in flags}):
+            flagged = [r for r in flags if (r["page"], r["pn"]) == (page, pn) and r["box"]]
+            for n, box in control_lines(run_of(page, pn), flagged):
+                pool.append(
+                    dict(set=group, page=page, pn=pn, kind=None, part=None, line=n, box=box)
+                )
+        picked = random.Random(SAMPLE_SEED).sample(pool, min(len(usable), len(pool)))
+        entries: list[dict[str, Any]] = [{**r, "control": False} for r in usable] + [
+            {**r, "control": True} for r in picked
+        ]
+        random.Random(SAMPLE_SEED).shuffle(entries)
         folder = PACKETS / group
         folder.mkdir(parents=True, exist_ok=True)
+        for old in [*folder.glob("*.png"), *folder.glob("*.txt")]:
+            old.unlink()
         key: dict[str, Any] = {}
-        runs: dict[tuple[str, int], tuple[Run, Any]] = {}
-        for i, r in enumerate(flags, 1):
-            it = all_items[r["page"]]
-            if (r["page"], r["pn"]) not in runs:
-                prep = it.prepared(r["pn"], replay)
-                assert prep is not None
-                runs[(r["page"], r["pn"])] = (Run(prep), None)
-            run = runs[(r["page"], r["pn"])][0]
-            al = run.al
-            box = r["box"]
-            if box is None:
-                skipped[f"{group} flags with no box"] += 1
-                continue
-            # the lines of the page that overlap the flagged box sideways: two above, two below
-            ext: dict[int, list[float]] = {}
-            for u in al.U:
-                e = ext.setdefault(u.g.line, [*u.g.box])
-                e[0], e[1] = min(e[0], u.g.box[0]), min(e[1], u.g.box[1])
-                e[2], e[3] = max(e[2], u.g.box[2]), max(e[3], u.g.box[3])
-            side = [e for e in ext.values() if e[0] < box[2] and e[2] > box[0]]
-            above = sorted((e for e in side if e[3] <= box[1] + 1), key=lambda e: e[3])[-2:]
-            below = sorted((e for e in side if e[1] >= box[3] - 1), key=lambda e: e[1])[:2]
-            top = min([box[1], *[e[1] for e in above]]) - 1
-            bottom = max([box[3], *[e[3] for e in below]]) + 1
+        for i, r in enumerate(entries, 1):
+            name = f"{i:03d}"
+            it, run, box = all_items[r["page"]], run_of(r["page"], r["pn"]), r["box"]
             doc = pymupdf.open(stream=it.pdf, filetype="pdf")
             page = doc[r["pn"] - 1]
-            rect = pymupdf.Rect(0, max(0, top), page.rect.width, min(page.rect.height, bottom))
-            name = f"{i:03d}"
+            top, bottom = crop_of(run, box, page.rect.width, page.rect.height)
+            page.draw_rect(
+                pymupdf.Rect(box[0] - 1.5, box[1] - 1, box[2] + 1.5, box[3] + 1),
+                color=(1, 0, 0),
+                width=0.7,
+            )
+            rect = pymupdf.Rect(0, top, page.rect.width, bottom)
             page.get_pixmap(dpi=200, clip=rect).save(folder / f"{name}.png")
-            # the blocks that hold the flagged place, and those of the lines around it
-            claimed = al.pg.claimed
-            by_id = {b.id: b for b in al.blocks}
-            here: list[str] = []
-            near: list[str] = []
-            for ui, u in enumerate(al.U):
-                bid = claimed[ui]
-                if bid is None or bid not in by_id:
-                    continue
-                gb = u.g.box
-                if gb[3] < rect.y0 or gb[1] > rect.y1:
-                    continue
-                inside = gb[1] >= box[1] - 1 and gb[3] <= box[3] + 1
-                target = here if inside else near
-                if bid not in target:
-                    target.append(bid)
-            if r["block"] and r["block"] in by_id and r["block"] not in here:
-                here.append(r["block"])
-            near = [b for b in near if b not in here]
-            if r["kind"] == "omitted" and not r["block"]:
-                held = "(no block holds this line)"
-                here = []
-            else:
-                held = "\n".join(block_text(by_id[b]) for b in here) or "(no block holds this line)"
-            text = f"Original page excerpt: {name}.png.\nConversion at this place: {held}\n"
-            if near:
-                text += "Conversion of the lines around it:\n" + "\n".join(
-                    block_text(by_id[b]) for b in near
-                )
-                text += "\n"
+            text = (
+                f"Original page excerpt: {name}.png (the content in the red box is the "
+                "question).\nConversion of this part of the page:\n"
+                f"{conversion_of(run, top, bottom)}\n"
+            )
             (folder / f"{name}.txt").write_text(text, "utf-8")
             key[name] = {
-                k: r[k] for k in ("page", "pn", "kind", "part", "line", "box", "block", "span")
+                k: r.get(k)
+                for k in ("control", "page", "pn", "kind", "part", "line", "box", "block", "span")
             }
         KEYS.mkdir(parents=True, exist_ok=True)
         (KEYS / f"key-{group}.json").write_text(json.dumps(key, indent=1))
-        print(group, "items", len(key), "kinds", dict(Counter(v["kind"] for v in key.values())))
+        print(
+            group,
+            "flags",
+            len(flags),
+            "with a box",
+            len(usable),
+            "control pool",
+            len(pool),
+            "controls",
+            len(picked),
+            "items",
+            len(key),
+            "kinds",
+            dict(Counter(v["kind"] for v in key.values() if not v["control"])),
+        )
     print("skipped", dict(skipped))
 
 
@@ -1029,6 +1117,7 @@ def main() -> int:
         "cmd", choices=("ledgers", "parity", "planted", "deletions", "real", "flags", "packets")
     )
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--group", choices=("arxiv", "course"), help="packets: one set only")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.cmd == "ledgers":
