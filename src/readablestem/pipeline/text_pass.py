@@ -330,7 +330,7 @@ def page_marks(doc: pymupdf.Document, page: pymupdf.Page) -> tuple[list[PdfMark]
                 continue
             kind, value = _xref_value(doc, annot.xref, "IRT")
             parent = (
-                int(value.split()[0]) if kind == "xref" and value.split()[0].isdigit() else None
+                int(value.split()[0]) if kind == "xref" and value.split()[0].isdecimal() else None
             )
             replaces = annot.type[1] == "Caret" and (
                 _xref_value(doc, annot.xref, "IT")[1] == "/Replace"

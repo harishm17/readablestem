@@ -662,7 +662,7 @@ def rewrite_multicolumn(latex: str) -> str:
                 break
             groups.append(found[0])
             end = found[1]
-        if len(groups) != 3 or not groups[0].strip().isdigit():
+        if len(groups) != 3 or not groups[0].strip().isdecimal():
             out.append(latex[pos : match.end()])
             pos = match.end()
             continue

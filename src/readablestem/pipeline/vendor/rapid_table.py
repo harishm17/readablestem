@@ -139,7 +139,7 @@ class TableLabelDecode:
 
 
 def _span(token: str) -> int:
-    digits = "".join(c for c in token.split("=", 1)[-1] if c.isdigit())[:3]
+    digits = "".join(c for c in token.split("=", 1)[-1] if c.isdecimal())[:3]
     return max(1, min(_MAX_SPAN, int(digits))) if digits else 1
 
 

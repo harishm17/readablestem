@@ -176,9 +176,10 @@ def _split_furniture(
     dropped: list[_Row] = []
     number = cast(int, page.number)
     gone = {id(f) for f in frags if margins.drops(f, height)}
-    placed = {id(f) for f in frags if id(f) not in gone and margins.at_place(f, height, number)}
+    placed = margins.at_places(frags, gone, height, number)
     gone |= margins.by_shape(frags, height, gone | placed)
     placed -= _attached(frags, placed, gone, height)
+    gone |= margins.mate_numbers(frags, placed, height) - placed
     out = gone | placed
     standing = [f for f in frags if id(f) not in out]
     for frag in frags:
@@ -1258,7 +1259,7 @@ def _is_number_row(row: _Row) -> bool:
 
 
 def _attached(frags: Sequence[_Row], placed: set[int], gone: set[int], height: float) -> set[int]:
-    """The rows at a head's or foot's place (`_MarginFilter.at_place`) that go on from the
+    """The rows at a head's or foot's place (`_MarginFilter.at_places`) that go on from the
     page's text: the row next to them towards the middle of the page is less than
     `MARGIN_ATTACHED` of a line away and stays on the page. A running head or foot stands
     clear of the text block; the last line of a footnote, or of a table in small type, at the
