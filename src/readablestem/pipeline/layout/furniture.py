@@ -41,6 +41,8 @@ SHAPE_CLEAR = 1.0  # x line height: a head or foot stands this far clear of the 
 SHAPE_PAGES = 1  # heads with words are found by shape on files of at most this many pages
 SHAPE_LINES = 4  # a head or foot found by shape is at most this many lines
 NOTE_WORDS = 8  # a row of this many words that opens in lower case continues a sentence
+BLANK_THICKNESS = 1.0  # a drawn blank is a line at most this thick (pt) ...
+BLANK_WIDTH = 0.5  # ... and at most this share of the page's width
 PLACE_SUPPORT = 2  # a place's words are a head's when they stand there on this many pages of a side
 WATERMARK_RATIO = 2.0  # diagonal text this many times the body size is a watermark
 
@@ -105,10 +107,54 @@ def _counts_up(values: dict[int, set[int]]) -> bool:
     return counting >= max(1, -(-len(steps) // 2))
 
 
-def _is_fill_in(row: _Row) -> bool:
-    """A line with a blank to fill in ("Name ____", a form field): an instruction to the
-    student, whatever the page it repeats on."""
-    return bool(_FILL_IN.search(row.clean))
+def _offsets(values: dict[int, set[int]]) -> frozenset[int]:
+    """The offsets (number minus page index) of the series `_counts_up` found, from `values`
+    (page index -> numbers at a place): the offsets that stand on at least two pages, and those
+    of a number that is no lower than the one before it by the pages between and no higher than
+    the one after it by the pages between (an excerpt joined from parts of a book jumps at each
+    join, so the page after a join stands alone with its offset; a score that stays or falls
+    from page to page is not on the way up)."""
+    pages = sorted(values)
+    offsets = {
+        o for o, n in Counter(v - p for p, found in values.items() for v in found).items() if n >= 2
+    }
+    for i, page in enumerate(pages):
+        before = pages[i - 1] if i else None
+        after = pages[i + 1] if i + 1 < len(pages) else None
+        for v in values[page]:
+            if (before is None or any(v - u >= page - before for u in values[before])) and (
+                after is None or any(w - v >= after - page for w in values[after])
+            ):
+                offsets.add(v - page)
+    return frozenset(offsets)
+
+
+def _blanks(paths: Sequence[_Path], rect: pymupdf.Rect) -> list[BBox]:
+    """The drawn blanks in the head or foot band of a page: thin horizontal lines (the
+    rules of `drawings._page_paths`, at most `BLANK_THICKNESS` thick) shorter than half the
+    page's width, so that a rule across the page that sets a head or foot off is none."""
+    return [
+        p.bbox
+        for p in paths
+        if p.kind == "hrule"
+        and p.bbox[3] - p.bbox[1] <= BLANK_THICKNESS
+        and p.bbox[2] - p.bbox[0] <= BLANK_WIDTH * rect.width
+        and _box_zone(p.bbox, rect.height, MARGIN_PLACE_BAND) is not None
+    ]
+
+
+def _is_fill_in(row: _Row, blanks: Sequence[BBox] = ()) -> bool:
+    """A line with a blank to fill in ("Name ____", a form field), written or drawn (`blanks`,
+    a line within a line's height of the row and over it): an instruction to the student,
+    whatever the page it repeats on."""
+    if _FILL_IN.search(row.clean):
+        return True
+    return any(
+        row.x0 < b[2]
+        and b[0] < row.x1
+        and row.y0 - row.height <= (b[1] + b[3]) / 2 <= row.y1 + row.height
+        for b in blanks
+    )
 
 
 def _heads_column(row: _Row, rows: Sequence[_Row], top: bool) -> bool:
@@ -233,9 +279,9 @@ class _MarginFilter:
     italic, or in another typeface) and the text below does not go on from it
     (`page._attached`). It repeats when a row of the same size stands at the same height on
     half of the pages on its side of the book (odd or even; heads differ left and right) or,
-    in a file whose pages have no sides to tell (an excerpt of chosen pages, one side only), on
-    half of all of them, and the line is a head's or a foot's by more than its place: it
-    carries the running page number, or its words stand there on another page (`places`). The
+    where that fails (an excerpt of chosen pages has no sides: a place for every page), on
+    half of all of them, and two, and the line is a head's or a foot's by more than its place:
+    it carries the running page number, or its words stand there on another page (`places`). The
     place alone is not enough: the last line of a footnote, a short footnote, the source line
     of a slide all stand at one height in small type on page after page. Such a row is dropped
     for good, not given back as a figure's label.
@@ -257,7 +303,7 @@ class _MarginFilter:
     # Where a bare number stands alone on the outermost line of an edge and counts up with the
     # pages (`by_shape`), and the zones where the number beside a head does (`mate_numbers`).
     number_places: list[_Place] = field(default_factory=list)
-    mates: frozenset[str] = frozenset()
+    mates: dict[str, frozenset[int]] = field(default_factory=dict)  # zone -> offsets
     # (zone, box) of every drawing and image in the band that repeats: a logo however
     # small, a decorative line. Anything else in the band (a note in the margin) counts.
     marks: set[tuple[str, tuple[int, int, int, int]]] = field(default_factory=set)
@@ -297,13 +343,22 @@ class _MarginFilter:
         )
 
     def at_places(
-        self, rows: Sequence[_Row], gone: Collection[int], height: float, number: int
+        self,
+        rows: Sequence[_Row],
+        gone: Collection[int],
+        height: float,
+        number: int,
+        blanks: Sequence[BBox] = (),
     ) -> set[int]:
         """The ids of the rows of page `number` (0-based) that are a head or foot by their
         place (`places`): at a place where rows repeat, on a line that carries the page number
         or with words that stand there on another page. Rows that look like headings, body
-        text or the start of a note never are. A place that does not know the page's side
-        takes only a row that is the one row of words on its line."""
+        text or the start of a note never are. A place that tries every page (no side) takes
+        only a row that is the one row of words on its line. What these places newly reach (a
+        row of a no-side place, or in the band beyond `MARGIN_PLACE_CORE`) is never a line with
+        a blank to fill in, written or drawn (`blanks`: `_blanks`), nor the label of a column
+        (`_heads_column`). The refusal is keyed on the place and not only on the row, by design:
+        what the rules before it took (a side's place in the core band) is not changed."""
         if not self.places:
             return set()
         found: dict[int, tuple[_Row, _Place]] = {}
@@ -328,36 +383,48 @@ class _MarginFilter:
             if (place.parity is not None or i in alone)
             and not (
                 (place.parity is None or _box_zone(row.bbox, height, MARGIN_PLACE_CORE) is None)
-                and (_is_fill_in(row) or _heads_column(row, rows, row.y1 < height / 2))
+                and (_is_fill_in(row, blanks) or _heads_column(row, rows, row.y1 < height / 2))
             )
         }
 
     def mate_numbers(
-        self,
-        rows: Sequence[_Row],
-        placed: Collection[int],
-        height: float,
-        zones: Collection[str] | None = None,
+        self, rows: Sequence[_Row], placed: Collection[int], height: float, number: int
     ) -> set[int]:
         """The ids of the page numbers at the start or end of the line of a row taken by place
-        (`at_places`), in a zone where the numbers beside heads count up (`mates`; `zones`
-        names the zones to look in when that is being decided): the number of a head that does
-        not carry its own place (one that does is among the ids too). A number that does not count
-        up is a score or a cell, not the page's."""
-        zones = self.mates if zones is None else zones
-        found: set[int] = set()
-        for line in _lines_of([r for r in rows if not r.vertical]):
+        (`at_places`), in a zone where the numbers beside heads count up (`mates`) and with a
+        value that is the page's there (the page index plus one of the zone's offsets): the
+        number of a head that does not carry its own place (one that does is among the ids
+        too). A number that does not count up is a score or a cell, not the page's."""
+        if not placed or not self.mates:
+            return set()
+        return {
+            id(row)
+            for row, zone in self.mate_rows(rows, placed, height)
+            if _page_value(row.clean) - number in self.mates.get(zone, ())
+        }
+
+    def mate_rows(
+        self, rows: Sequence[_Row], placed: Collection[int], height: float
+    ) -> list[tuple[_Row, str]]:
+        """The page numbers at the start or end of the line of a row taken by place, in the
+        band, not set as a heading, with their zone. Only rows in the band are looked at."""
+        edge = [
+            r
+            for r in rows
+            if not r.vertical and _box_zone(r.bbox, height, MARGIN_PLACE_BAND) is not None
+        ]
+        found: list[tuple[_Row, str]] = []
+        for line in _lines_of(edge):
             if any(id(r) in placed and not _is_page_digits(r.clean) for r in line):
                 for row in (line[0], line[-1]):
-                    if (
-                        _is_page_digits(row.clean)
-                        and not self.prominent(row)
-                        and _box_zone(row.bbox, height, MARGIN_PLACE_BAND) in zones
-                    ):
-                        found.add(id(row))
+                    zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
+                    if _is_page_digits(row.clean) and not self.prominent(row) and zone:
+                        found.append((row, zone))
         return found
 
-    def by_shape(self, frags: Sequence[_Row], height: float, out: Collection[int]) -> set[int]:
+    def by_shape(
+        self, frags: Sequence[_Row], height: float, out: Collection[int], number: int
+    ) -> set[int]:
         """The ids of the rows of a head or foot found by its shape, where no repeat from page
         to page can say so. At each edge of the page, the lines that stand together in the
         outer `MARGIN_SHAPE_BAND` (at most `SHAPE_LINES`, each less than a line from the one
@@ -383,7 +450,8 @@ class _MarginFilter:
             elif (row := _edge_number(edge, height, top)) is not None and id(row) not in out:
                 zone = "top" if top else "bottom"
                 if not self.prominent(row) and any(
-                    place.holds(zone, 0, row) for place in self.number_places
+                    place.holds(zone, 0, row) and _page_value(row.clean) - number in place.offsets
+                    for place in self.number_places
                 ):
                     taken.add(id(row))  # not clear of the text, but counting up with the pages
         return taken
@@ -617,8 +685,8 @@ def _margin_filter(
         pages=counted,
     )
     result.places = _repeated_places(band_rows, result, on_side)
-    result.number_places = _number_places(doc, counted_pages, frags, result, needed)
-    result.mates = _mate_zones(doc, counted_pages, frags, result)
+    result.number_places = _number_places(doc, counted_pages, frags, result, needed, guard)
+    result.mates = _mate_zones(doc, counted_pages, frags, paths, result, guard)
     return result
 
 
@@ -628,67 +696,82 @@ def _number_places(
     frags: dict[int, list[_Row]],
     margins: _MarginFilter,
     needed: int,
+    guard: _PageGuard,
 ) -> list[_Place]:
     """Where a bare number stands alone on the outermost line of an edge (`_edge_number`) on
     at least half of the pages and two, and counts up with the pages (`_counts_up`): the page
     number of a paper whose numbers stand in the body's type, a line from its text or less
-    (an A4 paper's foot). One place is one height and one size."""
+    (an A4 paper's foot). One place is one height and one size, with the offsets of its
+    series (`_offsets`): a number that is not on it is not the page's."""
     found: list[tuple[_Place, dict[int, set[int]]]] = []
     for number in pages:
-        rows = [r for r in frags[number] if not r.vertical]
-        height = doc[number].rect.height
-        lines = _lines_of(rows)
-        for top in (True, False):
-            edge = sorted(lines, key=lambda ln: _line_box(ln)[1], reverse=not top)
-            row = _edge_number(edge, height, top)
-            if row is None or margins.prominent(row):
-                continue
-            zone = "top" if top else "bottom"
-            for place, values in found:
-                if place.holds(zone, 0, row):
-                    values.setdefault(number, set()).add(_page_value(row.clean))
-                    break
-            else:
-                here = _Place(zone, None, (row.y0 + row.y1) / 2, row.size, numbered=True)
-                found.append((here, {number: {_page_value(row.clean)}}))
-    return [place for place, values in found if len(values) >= needed and _counts_up(values)]
+        with guard(number):
+            rows = [r for r in frags[number] if not r.vertical]
+            height = doc[number].rect.height
+            lines = _lines_of(rows)
+            for top in (True, False):
+                edge = sorted(lines, key=lambda ln: _line_box(ln)[1], reverse=not top)
+                row = _edge_number(edge, height, top)
+                if row is None or margins.prominent(row):
+                    continue
+                zone = "top" if top else "bottom"
+                for place, values in found:
+                    if place.holds(zone, 0, row):
+                        values.setdefault(number, set()).add(_page_value(row.clean))
+                        break
+                else:
+                    here = _Place(zone, None, (row.y0 + row.y1) / 2, row.size, numbered=True)
+                    found.append((here, {number: {_page_value(row.clean)}}))
+    return [
+        replace(place, offsets=_offsets(values))
+        for place, values in found
+        if len(values) >= needed and _counts_up(values)
+    ]
 
 
 def _mate_zones(
     doc: pymupdf.Document,
     pages: Sequence[int],
     frags: dict[int, list[_Row]],
+    paths: dict[int, list[_Path]],
     margins: _MarginFilter,
-) -> frozenset[str]:
+    guard: _PageGuard,
+) -> dict[str, frozenset[int]]:
     """The zones where the number at the start or end of the line of a row taken by place
     counts up with the pages (`_counts_up`), on at least half of the pages that have such a
-    row there."""
+    row there, with the offsets of the series (`_offsets`)."""
     heads: dict[str, set[int]] = {}
     values: dict[str, dict[int, set[int]]] = {}
     for number in pages:
-        rows = frags[number]
-        height = doc[number].rect.height
-        taken = margins.at_places(rows, (), height, number)
-        mates = margins.mate_numbers(rows, taken, height, ("top", "bottom"))
-        for row in rows:
-            zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
-            if zone is None:
+        with guard(number):
+            rows = frags[number]
+            page = doc[number]
+            height = page.rect.height
+            taken = margins.at_places(rows, (), height, number, _blanks(paths[number], page.rect))
+            if not taken:
                 continue
-            if id(row) in mates:
-                values.setdefault(zone, {}).setdefault(number, set()).add(_page_value(row.clean))
-            elif id(row) in taken:
-                heads.setdefault(zone, set()).add(number)
-    return frozenset(
-        zone
+            mates = {id(r) for r, _ in margins.mate_rows(rows, taken, height)}
+            for row in rows:
+                zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
+                if zone is None:
+                    continue
+                if id(row) in mates:
+                    values.setdefault(zone, {}).setdefault(number, set()).add(
+                        _page_value(row.clean)
+                    )
+                elif id(row) in taken:
+                    heads.setdefault(zone, set()).add(number)
+    return {
+        zone: _offsets(series)
         for zone, series in values.items()
         if len(series) >= max(2, -(-len(heads.get(zone, ())) // 2)) and _counts_up(series)
-    )
+    }
 
 
 @dataclass(frozen=True)
 class _Place:
     """A height in a band where rows of one size stand on the pages of one side, or on every
-    page (`parity` None: a file whose pages have no sides to tell, or a number's place)."""
+    page (`parity` None: the place tried where a row's side has none, or a number's place)."""
 
     zone: str
     parity: int | None
@@ -696,6 +779,7 @@ class _Place:
     size: float
     numbered: bool = False  # its line carries the running page number
     texts: frozenset[str] = frozenset()  # words (`_norm_margin`) that stand there on 2+ pages
+    offsets: frozenset[int] = frozenset()  # a number place's series: number minus page index
 
     def holds(self, zone: str, number: int, row: _Row) -> bool:
         return (
@@ -725,10 +809,11 @@ def _repeated_places(
     number on it counts up with the pages (the page number), or the same words (with letters
     in them) stand there on enough pages. The head of a left page and the head of a right
     page are different places, so the pages of the row's own side are looked at first: half
-    of them, and the words on two. A file of chosen pages has no sides (its odd and even pages
-    are not a book's), and a head that stands on half of all the pages is then a place for
-    both: the words must stand on as many pages as the place has, and each row is the one row
-    of words on its line, so that a line of body text broken into rows is never a place."""
+    of them, and the words on two. Where that fails (a file of chosen pages: its odd and even
+    pages are not a book's; the file is not told to have no sides, each row is tried) the row
+    is tried at a place for every page: half of all the pages, and two, the words on as many
+    pages as the place has, and the row the one row of words on its line, so that a line of
+    body text broken into rows is never a place."""
     candidates = [
         (number, zone, row) for number, zone, _, _, row in band_rows if margins.furniture_look(row)
     ]
@@ -736,8 +821,8 @@ def _repeated_places(
     for number, _, _, _, row in band_rows:
         by_page.setdefault(number, []).append(row)
     alone: set[int] = set()
-    for rows in by_page.values():
-        alone |= _alone_rows([r for r in rows if not r.vertical])
+    for on_page in by_page.values():
+        alone |= _alone_rows([r for r in on_page if not r.vertical])
     places: list[_Place] = []
     for number, zone, row in candidates:
         if any(place.holds(zone, number, row) for place in places):
@@ -751,10 +836,12 @@ def _repeated_places(
             for n, z, other in candidates:
                 if here.holds(z, n, other) and (parity is not None or id(other) in alone):
                     rows.setdefault(n, []).append(other)
-            support = -(-(sum(on_side.values()) if parity is None else on_side[parity]) // 2)
-            if len(rows) < max(2, support):
+            # At least half of the pages of the place, and two: the words are held to the same
+            # count as the place, so that a note that differs from page to page is no head.
+            needed = max(2, -(-(sum(on_side.values()) if parity is None else on_side[parity]) // 2))
+            if len(rows) < needed:
                 continue
-            numbered, texts = _repeats(rows, PLACE_SUPPORT if parity is not None else support)
+            numbered, texts = _repeats(rows, PLACE_SUPPORT if parity is not None else needed)
             if numbered or texts:
                 places.append(replace(here, numbered=numbered, texts=texts))
                 break

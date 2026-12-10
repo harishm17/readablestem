@@ -405,20 +405,33 @@ def test_running_headers_footers_and_page_numbers_are_dropped():
     assert [e.id for e in layout.elements[:3]] == ["p1-e0", "p1-e1", "p2-e0"]
 
 
-def test_a_head_in_the_tenth_to_fourteenth_percent_and_a_foot_number_in_the_series_are_dropped():
-    # Three chosen pages of a longer file (the odd page has no mate of its side) with a small
-    # head at 11% and a foot number set in the body's type a line from the text above it.
+SETUPS = ["spring", "pulley", "ramp"]
+
+
+@pytest.mark.parametrize("pages", [2, 3])
+def test_a_head_in_the_tenth_to_fourteenth_percent_and_a_foot_number_in_the_series_are_dropped(
+    pages,
+):
+    # A few chosen pages of a longer file (the odd page has no mate of its side) with a small
+    # head at 11%, a different small note on each page a line below it that is no head (its
+    # words do not repeat: on two pages it is the same height and size on both), and a foot
+    # number set in the body's type a line from the text above it.
     doc = pymupdf.open()
-    for index in range(3):
+    for index in range(pages):
         page = doc.new_page(width=612, height=792)
         page.insert_text((230, 92), "Notes on forces and motion", fontsize=8)
+        page.insert_text((72, 106), f"Note: assume the {SETUPS[index]}.", fontsize=8)
         write(page, 72, 140, [f"Body text of page {index + 1} stands here."])
         write(page, 72, 710, ["Review the key idea."])  # set as the body: it stays
         page.insert_text((300, 725), str(41 + index), fontsize=BODY)
     assert texts(analyze(doc.tobytes()).elements) == [
         line
-        for index in range(3)
-        for line in (f"Body text of page {index + 1} stands here.", "Review the key idea.")
+        for index in range(pages)
+        for line in (
+            f"Note: assume the {SETUPS[index]}.",
+            f"Body text of page {index + 1} stands here.",
+            "Review the key idea.",
+        )
     ]
 
 

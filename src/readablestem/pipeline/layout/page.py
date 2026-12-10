@@ -94,6 +94,7 @@ from readablestem.pipeline.layout.figures import (
 )
 from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.furniture import (
+    _blanks,
     _box_zone,
     _clip_box,
     _is_page_number,
@@ -166,7 +167,7 @@ PEN_FILL_SHARE = 0.5  # a filled mark is a stroke's ribbon when it covers at mos
 
 
 def _split_furniture(
-    page: pymupdf.Page, frags: list[_Row], margins: _MarginFilter
+    page: pymupdf.Page, frags: list[_Row], margins: _MarginFilter, paths: Sequence[_Path] = ()
 ) -> tuple[list[_Row], list[_Row], set[int], set[int]]:
     """The page's fragments split into the ones kept, the ones dropped (running headers, footers,
     page numbers, watermarks) and the ids of the ones gone and the ones placed elsewhere
@@ -176,10 +177,10 @@ def _split_furniture(
     dropped: list[_Row] = []
     number = cast(int, page.number)
     gone = {id(f) for f in frags if margins.drops(f, height)}
-    placed = margins.at_places(frags, gone, height, number)
-    gone |= margins.by_shape(frags, height, gone | placed)
+    placed = margins.at_places(frags, gone, height, number, _blanks(paths, page.rect))
+    gone |= margins.by_shape(frags, height, gone | placed, number)
     placed -= _attached(frags, placed, gone, height)
-    gone |= margins.mate_numbers(frags, placed, height) - placed
+    gone |= margins.mate_numbers(frags, placed, height, number) - placed
     out = gone | placed
     standing = [f for f in frags if id(f) not in out]
     for frag in frags:
@@ -211,7 +212,7 @@ def _accepted(
     only) and is added to `refused` with its reason: a box and a code, no text."""
     if not proposals:
         return proposals
-    kept = _split_furniture(page, frags, margins)[0]
+    kept = _split_furniture(page, frags, margins, paths)[0]
     tree = regions._tree_of(page, kept, paths, (), document)
     taken = {frags[i].bbox for table in proposals for i in table.lines if i < len(frags)}
     accepted = []
@@ -240,7 +241,7 @@ def _prepare_rows(
     `_figure_labels`). `source` gets what the say-once measure counts: the words of the rows
     kept, and the glyphs of the rows left out as `furniture`."""
     height = page.rect.height
-    kept, dropped, gone, placed = _split_furniture(page, frags, margins)
+    kept, dropped, gone, placed = _split_furniture(page, frags, margins, rules)
     document.ledger(cast(int, page.number)).drop(
         "furniture", (c.gid for f in frags if id(f) in gone or id(f) in placed for c in f.chars)
     )
