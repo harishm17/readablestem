@@ -678,7 +678,21 @@ def paragraphs_across_pages_pdf() -> bytes:
 
 def a_page_of_several_paragraphs() -> str:
     """An answer of the size and shape the reader gives a maths page."""
-    words = "the cart crosses the ramp at a steady speed while the timer runs".split()
+    words = [
+        "the",
+        "cart",
+        "crosses",
+        "the",
+        "ramp",
+        "at",
+        "a",
+        "steady",
+        "speed",
+        "while",
+        "the",
+        "timer",
+        "runs",
+    ]
     paras = "".join(
         f"<p>Reader{n} " + " ".join(words[(n + i) % len(words)] for i in range(40)) + ".</p>"
         for n in range(6)
@@ -733,7 +747,10 @@ def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
         # the figure fills the right half of the picture the reader was shown (its pixels)
         width, height = Image.open(io.BytesIO(request.images[0])).size
         right = figure_html("alpha", f"box:{width // 2},0,{width},{height}")
-        return f"<page_html><p>Reader words only.</p>{right}</page_html><page_report>{{}}</page_report>"
+        return (
+            f"<page_html><p>Reader words only.</p>{right}</page_html>"
+            "<page_report>{}</page_report>"
+        )
 
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(
@@ -749,7 +766,7 @@ def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
     )
     x0, y0, x1, y1 = figure.bbox
     # (trimmed to the ink drawn in it: inside the right half of the slide, not in a letter frame)
-    assert 480.0 <= x0 and x1 <= 960.0 and 0.0 <= y0 and y1 <= 540.0
+    assert x0 >= 480.0 and x1 <= 960.0 and y0 >= 0.0 and y1 <= 540.0
     assert (x1 - x0, y1 - y0) == pytest.approx((440.0, 500.0), abs=40.0)
 
 
@@ -818,7 +835,11 @@ MATRIX_ANSWER = (
 STYLES = {
     "html": ("raw:<strong>bold</strong>", "raw:<em>slanted</em>", "raw:<code>mono</code>"),
     "epub": ("raw:<strong>bold</strong>", "raw:<em>slanted</em>", "raw:<code>mono</code>"),
-    "word": ("re:<w:b />.{0,80}>bold<", "re:<w:i />.{0,80}>slanted<", "re:VerbatimChar.{0,80}>mono<"),
+    "word": (
+        "re:<w:b />.{0,80}>bold<",
+        "re:<w:i />.{0,80}>slanted<",
+        "re:VerbatimChar.{0,80}>mono<",
+    ),
 }  # fmt: skip
 
 
@@ -853,7 +874,7 @@ READER = {
             "epub": ("raw:<math",),
             "word": ("raw:<m:oMath",),
             "listen": ("Equation: a equals b plus c",),
-        }  # fmt: skip
+        }
     ],
     "table_cell": [said("cellword")],
     "figure": [
@@ -957,11 +978,15 @@ def matrix_layout() -> Any:
             "1",
             fontsize=7,
         )
-        put((72 + pymupdf.get_text_length(lead, fontname="helv", fontsize=11) + 5, 520), " at sea level.", fontsize=11)  # fmt: skip
+        put(
+            (72 + pymupdf.get_text_length(lead, fontname="helv", fontsize=11) + 5, 520),
+            " at sea level.",
+            fontsize=11,
+        )
         page.draw_line((72, 720), (200, 720))
         put((72, 735), "1 Footnote words.", fontsize=8)
-        grid_table(page, [["cup", "count", "mark"], ["tea", "cellword", "ok"], ["jug", "two", "no"]],
-                   x0=72.0, y0=560.0)  # fmt: skip
+        rows = [["cup", "count", "mark"], ["tea", "cellword", "ok"], ["jug", "two", "no"]]
+        grid_table(page, rows, x0=72.0, y0=560.0)
 
     doc = pymupdf.open()
     fill(doc.new_page(width=612, height=792))

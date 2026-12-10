@@ -226,9 +226,7 @@ def read_pages(
     try:
         for number in pages:
             futures[number] = pool.submit(one, number)
-        done = 0
-        for _ in as_completed(list(futures.values())):
-            done += 1
+        for done, _ in enumerate(as_completed(list(futures.values())), start=1):
             if on_page is not None:
                 on_page(done, total)
     except BaseException:

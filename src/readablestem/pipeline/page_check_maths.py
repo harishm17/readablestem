@@ -113,8 +113,8 @@ def uni_class(ch: str) -> str | None:
 
 
 def latex_class(t: Tok) -> str | None:
-    """The style class the LaTeX gives a token of a letter ("iu": an upper-case Greek letter, upright
-    or italic)."""
+    """The style class the LaTeX gives a token of a letter ("iu": an upper-case Greek letter,
+    upright or italic)."""
     c = uni_class(t.ch)
     if c:
         return c

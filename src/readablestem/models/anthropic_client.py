@@ -824,7 +824,7 @@ def _error_reply(exc: anthropic.AnthropicError) -> _Reply:
 # token counter, 2026-12-09, four sizes). Only a 400 that says so is that refusal; any other
 # 400 is an ordinary error (a picture over the byte limit says so in other words, and
 # shrinking it by a tenth would not cure it).
-_AT_MOST_SIZE = re.compile(r"at most\s+(\d{2,5})\s*(?:x|×|by)\s*(\d{2,5})", re.IGNORECASE)
+_AT_MOST_SIZE = re.compile(r"at most\s+(\d{2,5})\s*(?:x|\u00d7|by)\s*(\d{2,5})", re.IGNORECASE)
 
 
 def named_picture_size(message: str) -> list[int] | None:

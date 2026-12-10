@@ -61,6 +61,7 @@ from typing import Literal
 
 from readablestem.core import triage
 from readablestem.core.types import (
+    TYPE_OF_ROLE,
     BBox,
     Check,
     CropRead,
@@ -69,15 +70,14 @@ from readablestem.core.types import (
     FigureFix,
     Fix,
     ImagePageRecord,
-    ModelCall,
     Kind,
-    ReadingAlternatives,
+    ModelCall,
     Note,
     ReaderDoubt,
+    ReadingAlternatives,
     Run,
     Status,
     TableGrid,
-    TYPE_OF_ROLE,
     inline_marker,
 )
 from readablestem.pipeline import (
@@ -846,7 +846,8 @@ class _Walker:
         children = list(node.children)
         for at, child in enumerate(children):
             if isinstance(child, Node) and child.tag not in _INLINE:
-                # (a copy: the answer's own nodes are read again, by the replay and the first reading)
+                # (a copy: the answer's own nodes are read again, by the replay and the first
+                # reading)
                 children[at] = replace(child, children=[f"{label} ", *child.children])
                 return children
         return [f"{label} ", *children]

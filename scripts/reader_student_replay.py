@@ -227,7 +227,8 @@ def main() -> int:
                 page_checks[flag.kind] += 1
         print(
             f"{rec['key']}: notes={dict(page_notes)} labels={len(result.page_labels)} "
-            f"checks_errors={sum(1 for c in result.html_checks if not c.passed and c.severity == 'error')}"
+            "checks_errors="
+            f"{sum(1 for c in result.html_checks if not c.passed and c.severity == 'error')}"
         )
     print("--")
     print(f"pages failed: {failed} of {len(v7)}; unconverted formulas: {unconverted}")

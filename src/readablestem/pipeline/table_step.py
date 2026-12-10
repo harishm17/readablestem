@@ -438,7 +438,7 @@ def plain_text(latex: str) -> str:
 
 
 # Minus sign, en dash, figure dash, small and fullwidth hyphen-minus: one character to LaTeX.
-_AS_HYPHEN = str.maketrans(dict.fromkeys("−–‒﹣－", "-"))
+_AS_HYPHEN = str.maketrans(dict.fromkeys("\u2212\u2013\u2012\ufe63\uff0d", "-"))
 
 
 def _prints_the_same(own: str, plain: str) -> bool:

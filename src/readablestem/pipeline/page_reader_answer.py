@@ -447,9 +447,7 @@ class _Tree(HTMLParser):
     def _close_open_for(self, tag: str) -> None:
         """HTML's implied end tags for the few the model leaves out."""
         top = self._stack[-1]
-        if top.tag == "p" and tag in _CLOSES_P:
-            self._stack.pop()
-        elif top.tag == "li" and tag == "li":
+        if (top.tag == "p" and tag in _CLOSES_P) or (top.tag == "li" and tag == "li"):
             self._stack.pop()
         elif top.tag in {"td", "th"} and tag in {"td", "th", "tr"}:
             self._stack.pop()
@@ -481,9 +479,9 @@ class _Tree(HTMLParser):
             values, hosts = rule
             if hosts is not None and node.tag not in hosts:
                 self._answer.dropped[f"attr:{name}"] += 1
-            elif values is not None and value not in values:
-                self._answer.dropped[f"value:{name}"] += 1
-            elif name == "data-kind" and value not in KIND_BY_HOST.get(node.tag, frozenset()):
+            elif (values is not None and value not in values) or (
+                name == "data-kind" and value not in KIND_BY_HOST.get(node.tag, frozenset())
+            ):
                 self._answer.dropped[f"value:{name}"] += 1
             else:
                 node.attrs[name] = value

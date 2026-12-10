@@ -73,7 +73,8 @@ def write_halves(
         notes.append(
             f"{half['name']}: product offset {built.offset_y} vs recorded {half['dy']} "
             f"({'same cut' if same_cut else 'DIFFERENT cut'}), "
-            f"picture {built.picture_size[0]}x{built.picture_size[1]} vs recorded {tuple(half['px'])}"
+            f"picture {built.picture_size[0]}x{built.picture_size[1]} "
+            f"vs recorded {tuple(half['px'])}"
         )
         writer.record(
             answer_key(settings, built.request),

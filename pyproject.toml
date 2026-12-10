@@ -121,6 +121,9 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 "src/readablestem/core/mathchars.py" = ["RUF001"]
 # Look-alike dashes, minus signs and relations are what the sign check is about.
 "src/readablestem/pipeline/signs.py" = ["RUF001", "RUF002", "RUF003"]
+# Look-alike letters, operators and dashes are what the page check aligns and tells apart.
+"src/readablestem/pipeline/page_align.py" = ["RUF001"]
+"src/readablestem/pipeline/page_check_maths.py" = ["RUF001"]
 "tests/test_sign_check.py" = ["RUF001", "RUF002", "RUF003"]
 # Look-alike characters are what the font tables map between.
 "src/readablestem/pipeline/font_codes.py" = ["RUF001", "RUF002", "RUF003"]

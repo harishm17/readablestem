@@ -1188,7 +1188,8 @@ class Element(BaseModel):
     # every other span, so no edit, combine or writer can lose one by not knowing the field.
     notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
     # What the page reader marked doubtful in this element (`ReaderDoubt`), the reviewer's to
-    # read. Not anchored in `text` (a figure's or a table's words have no runs), so no edit moves it.
+    # read. Not anchored in `text` (a figure's or a table's words have no runs), so no edit
+    # moves it.
     doubts: list[ReaderDoubt] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Preformatted paragraphs: what the lines are, set by whoever found them. "algorithm":
     # pseudocode, whose steps are written as a nested list (the nesting is spoken); "program":

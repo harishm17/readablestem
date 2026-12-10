@@ -164,7 +164,8 @@ def compare(before: Path, after: Path) -> None:
         changed += 1
         print(
             f"{name}: blocks {len(ra['blocks'])}->{len(rb['blocks'])}, "
-            f"lines {sum(x['lines'] for x in ra['blocks'])}->{sum(x['lines'] for x in rb['blocks'])}, "
+            f"lines {sum(x['lines'] for x in ra['blocks'])}->"
+            f"{sum(x['lines'] for x in rb['blocks'])}, "
             f"by page before {dict(sorted(ba.items()))} after {dict(sorted(bb.items()))}"
         )
     print(total, "files changed:", changed, "algorithm-free files unchanged:", same_algo_free)

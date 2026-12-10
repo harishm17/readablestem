@@ -777,7 +777,8 @@ class Settings(BaseSettings):
 
         if self.model_provider != "anthropic":
             raise ValueError(
-                f"FEATURE_PAGE_READER needs MODEL_PROVIDER=anthropic (it is {self.model_provider!r});"
+                "FEATURE_PAGE_READER needs MODEL_PROVIDER=anthropic "
+                f"(it is {self.model_provider!r});"
                 " the page reader was measured only on Claude"
             )
         for name, version, measured in (

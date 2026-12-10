@@ -127,7 +127,7 @@ def _margin_number(page: pymupdf.Page) -> tuple[str, int] | None:
 # What the page reader wrote for the page number: "p4", "Page 7", "p. 7" are the number.
 _READER_PREFIX = re.compile(r"^\W*(?:pages?|pp?|pg)\.?\s*(?=\w)", re.IGNORECASE)
 # Two numbers on one two-up page: "2-3", "2, 3", "2 and 3", "2 & 3".
-_TWO_UP = re.compile(r"^\W*(\d{1,4})\s*(?:[-–—,&/]|and)\s*(\d{1,4})\W*$", re.IGNORECASE)
+_TWO_UP = re.compile(r"^\W*(\d{1,4})\s*(?:[-\u2013\u2014,&/]|and)\s*(\d{1,4})\W*$", re.IGNORECASE)
 
 
 def reader_text(

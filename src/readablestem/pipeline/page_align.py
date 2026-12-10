@@ -305,7 +305,7 @@ class Span:
         for t in self.toks:
             t.span = self
 
-    def _walk(self, n, roles: tuple) -> None:  # noqa: ANN001 - an xml element
+    def _walk(self, n, roles: tuple) -> None:
         tag = n.tag.rsplit("}", 1)[-1]
         if tag in ("mi", "mn", "mo", "mtext"):
             txt = "".join(n.itertext())
@@ -334,10 +334,12 @@ class Span:
             self._walk(kids[1], (*roles, ("den", fid)))
         elif tag in ("munder", "mover", "munderover"):
             base = "".join(kids[0].itertext()).strip()
-            if (
-                len(base) == 1
-                and fold(base) in BIGOPS
-                or base in ("lim", "max", "min", "sup", "inf")
+            if (len(base) == 1 and fold(base) in BIGOPS) or base in (
+                "lim",
+                "max",
+                "min",
+                "sup",
+                "inf",
             ):
                 names = (
                     ("under",)
@@ -549,7 +551,7 @@ class _Reader:
         if block:
             was = len(self.blocks)
             self.flush(tag, node)
-            if tag == "li" and in_list or (tag == "li" and listed):
+            if (tag == "li" and in_list) or (tag == "li" and listed):
                 for b in self.blocks[was:]:
                     b.in_list = True
             if label:
@@ -579,9 +581,9 @@ class _Reader:
                 for item in child.find("li"):
                     if item.attrs.get("data-basis") == "printed":
                         self.printed(item, box)
-            elif child.tag in ("div", "ul", "p", "table") and classes & _FIGURE_OWN:
-                continue
-            elif child.tag == "div" and "long" in classes:
+            elif (child.tag in ("div", "ul", "p", "table") and classes & _FIGURE_OWN) or (
+                child.tag == "div" and "long" in classes
+            ):
                 continue
             elif child.tag == "table":  # a table the page prints, inside its figure element
                 self.node(child, "p", False)

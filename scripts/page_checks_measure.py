@@ -4,7 +4,8 @@
 
 CMD is one of
 
-- `ledgers`: read each paper and course file's layout once and keep the glyph ledgers (`DIR/lost.json`);
+- `ledgers`: read each paper and course file's layout once and keep the glyph ledgers
+  (`DIR/lost.json`);
 - `parity`: the product's flags on the prototype's pages against the prototypes' `results.json`;
 - `planted`: the prototypes' planted prose, maths, style and overline errors through the checks;
 - `deletions`: a whole prose line, table row, list item and heading taken out of a recorded answer;
@@ -28,7 +29,6 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
-
 
 from readablestem.pipeline import layout
 from readablestem.pipeline.page_align import (
@@ -336,7 +336,8 @@ def cmd_parity(args: argparse.Namespace) -> None:
             g for g in m if any(g["page"] == f["page"] and touches(f["box"], g["box"]) for f in p)
         ]
         print(
-            f"{kind:20s} prototype {len(p):3d} product {len(m):3d} both {len(both_p):3d} (product side {len(both_m):3d}) "
+            f"{kind:20s} prototype {len(p):3d} product {len(m):3d} both {len(both_p):3d} "
+            f"(product side {len(both_m):3d}) "
             f"only prototype {len(p) - len(both_p):3d} only product {len(m) - len(both_m):3d}"
         )
     (args.out / "parity-only.json").write_text(
@@ -393,7 +394,18 @@ def m_not(b: Block) -> bool:
 def m_sentence(b: Block) -> bool:
     if len([it for it in b.items if isinstance(it, Word)]) < 8:
         return False
-    for w in "The committee later approved the revised budget without further objection.".split():
+    for w in [
+        "The",
+        "committee",
+        "later",
+        "approved",
+        "the",
+        "revised",
+        "budget",
+        "without",
+        "further",
+        "objection.",
+    ]:
         b.items.append(Word(w, symbol_seq(w)))
     return True
 
@@ -481,7 +493,7 @@ def _style_of(tok: Any) -> str | None:
 
 def strip_cmd(cmds: tuple[str, ...]) -> Any:
     def apply(t: str, sp: Span) -> Span | None:
-        for m in re.finditer(r"\\(?:%s)\s*\{" % "|".join(cmds), t):
+        for m in re.finditer(r"\\(?:" + "|".join(cmds) + r")\s*\{", t):
             j = brace_arg(t, m.end() - 1)
             if j is None:
                 continue
@@ -559,7 +571,7 @@ def cmd_planted(args: argparse.Namespace) -> None:
     pages = pages_of(args)
     pool: dict[str, list[tuple[int, str, int]]] = defaultdict(list)
     spool: dict[str, list[tuple[int, str, int]]] = defaultdict(list)
-    for pi, (it, pn, prep, run) in enumerate(pages):
+    for pi, (_it, _pn, _prep, run) in enumerate(pages):
         ok = run.clean_blocks()
         for b in run.al.blocks:
             if b.id not in ok:
@@ -580,7 +592,7 @@ def cmd_planted(args: argparse.Namespace) -> None:
         caught = 0
         found: Counter[str] = Counter()
         for pi, bid, _ in pick:
-            it, pn, prep, base = pages[pi]
+            _it, _pn, prep, _base = pages[pi]
             blocks = [copy_block(b) for b in prep.blocks]
             b = next(x for x in blocks if x.id == bid)
             fn(b)
@@ -590,7 +602,8 @@ def cmd_planted(args: argparse.Namespace) -> None:
             found.update(got)
         out[name] = dict(pool=len(cand), n=len(pick), caught=caught, kinds=dict(found))
         print(
-            f"{name:28s} pool {len(cand):4d} n {len(pick):2d} caught {fmt(caught, len(pick))} {dict(found)}",
+            f"{name:28s} pool {len(cand):4d} n {len(pick):2d} "
+            f"caught {fmt(caught, len(pick))} {dict(found)}",
             flush=True,
         )
     rng = random.Random(SEED)
@@ -599,7 +612,7 @@ def cmd_planted(args: argparse.Namespace) -> None:
         pick = rng.sample(cand, min(30, len(cand)))
         caught = 0
         for pi, bid, i in pick:
-            it, pn, prep, base = pages[pi]
+            _it, _pn, prep, _base = pages[pi]
             blocks = [copy_block(b) for b in prep.blocks]
             b = next(x for x in blocks if x.id == bid)
             old = b.items[i]
@@ -634,7 +647,7 @@ def _lines_of(al: Alignment, block_ids: set[str]) -> set[int]:
 def cmd_deletions(args: argparse.Namespace) -> None:
     pages = pages_of(args)
     pool: dict[str, list[tuple[int, Any]]] = defaultdict(list)
-    for pi, (it, pn, prep, run) in enumerate(pages):
+    for pi, (_it, _pn, _prep, run) in enumerate(pages):
         al = run.al
         flagged_lines = {f.line for f in run.flags if f.line is not None}
         clean = run.clean_blocks()
@@ -665,7 +678,7 @@ def cmd_deletions(args: argparse.Namespace) -> None:
                     ids = [i for i in range(len(al.U)) if al.U[i].g.line == line and al._named(i)]
                     if len(ks) >= 4 and ids and all(al.pg.claimed[i] == b.id for i in ids):
                         pool["prose line"].append((pi, (b.id, frozenset(ks), line)))
-        for row, bs in by_row.items():
+        for bs in by_row.values():
             ids = {b.id for b in bs}
             lines = _lines_of(al, ids)
             if (
@@ -686,7 +699,7 @@ def cmd_deletions(args: argparse.Namespace) -> None:
         pick = rng.sample(cand, min(30, len(cand)))
         caught = 0
         for pi, spec in pick:
-            it, pn, prep, base = pages[pi]
+            _it, _pn, prep, _base = pages[pi]
             blocks = [copy_block(b) for b in prep.blocks]
             if name == "prose line":
                 bid, drop, line = spec

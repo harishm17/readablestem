@@ -117,7 +117,6 @@ from readablestem.web.messages import (
 from readablestem.web.page_edits import StructureChange
 from readablestem.web.review import (
     ADD_DATA_TABLE,
-    facts_text,
     DESCRIBE,
     GROUP_SLUGS,
     ITEM_WRITES,
@@ -146,6 +145,7 @@ from readablestem.web.review import (
     can_accept,
     can_describe,
     clean_tables,
+    facts_text,
     group_anchor,
     group_fixes,
     group_members,

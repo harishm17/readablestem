@@ -266,8 +266,8 @@ _WRAPPERS = [
     ),
 ]
 _DISPLAYSTYLE = re.compile(r"\\(?:displaystyle|textstyle)(?![A-Za-z])")
-# A wide bar over a group, as `\widebar` (the `bar` package) and `\overbar` (`accents`) write it: the
-# converter's `\overline`, which draws the same bar.
+# A wide bar over a group, as `\widebar` (the `bar` package) and `\overbar` (`accents`) write
+# it: the converter's `\overline`, which draws the same bar.
 _WIDE_OVERLINE = re.compile(r"\\(?:widebar|overbar)(?![A-Za-z])")
 
 
@@ -302,10 +302,10 @@ def clean_latex(latex: str) -> str:
     r"""Remove wrappers the prompt forbids but models still add ($...$, \[...\],
     equation environments, \displaystyle), escape bare `%` signs, and give a script that
     has nothing before it an empty base (`^{14}_{6}C` -> `{}^{14}_{6}C`, `+ ^{4}_{2}He` ->
-    `+ {}^{4}_{2}He`), and write `\\widebar` and `\\overbar` as `\\overline`. Never changes the mathematics: a bare `%` in one transcribed equation
-    is a percent sign, but the converter would treat it as a comment and silently drop the
-    rest of the line; a script with no base belongs to no symbol, and the converter would
-    give it to the sign before it."""
+    `+ {}^{4}_{2}He`), and write `\\widebar` and `\\overbar` as `\\overline`. Never changes
+    the mathematics: a bare `%` in one transcribed equation is a percent sign, but the
+    converter would treat it as a comment and silently drop the rest of the line; a script
+    with no base belongs to no symbol, and the converter would give it to the sign before it."""
     text = latex.strip()
     for pattern in _WRAPPERS:
         match = pattern.match(text)

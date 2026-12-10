@@ -62,7 +62,8 @@ def prototype_user_text(p4run: Any, page: Any, whole: Image.Image) -> tuple[str,
     tl = p4run.text_layer(page)
     text = (
         f"Exam option: {'off'}.\n"
-        f"Whole-page picture size: {whole.size[0]}x{whole.size[1]} px (boxes are in these pixels).\n"
+        f"Whole-page picture size: {whole.size[0]}x{whole.size[1]} px "
+        "(boxes are in these pixels).\n"
         f"<text_layer>\n{tl or '(none: this page has no text layer)'}\n</text_layer>\n"
         "Convert this page."
     )

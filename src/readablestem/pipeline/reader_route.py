@@ -140,7 +140,7 @@ def facts_of(elements: Iterable[Element]) -> dict[int, PageFacts]:
 
 
 def reasons_for(
-    result: PageTypeResult | None, kept: str | None, facts: PageFacts = PageFacts()
+    result: PageTypeResult | None, kept: str | None, facts: PageFacts | None = None
 ) -> list[ReaderReason]:
     """The reasons the reader takes this page, the first that holds first; none when it does
     not. `result`: the page's type (None for a page that failed, which has none); `kept`: the
@@ -161,6 +161,8 @@ def reasons_for(
         if result.kind in ("scan_no_text", "scan_ocr"):
             return [SCAN_TYPED_LINE if page_type.keeps_text(result) else SCANNED]
         return [VECTOR_INK]
+    if facts is None:
+        facts = PageFacts()
     maths: list[ReaderReason] = []
     if facts.equations:
         maths = [MATHS_SYMBOLS if facts.maths_characters else MATHS_EXPRESSION]
