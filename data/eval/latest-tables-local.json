@@ -6,7 +6,7 @@
   "pipeline_version": "0.5.29",
   "profile": {
     "name": "development settings",
-    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "sha256": "b2509cb7cb45f5afd2e0a82eb57cda590992fa2c5e2c4207ff50a5da8ac46a31",
     "confirmed": false,
     "differs": [
       "CHEAP_MODEL",
@@ -68,6 +68,7 @@
     "FEATURE_LONG_DESCRIPTIONS": false,
     "FEATURE_NOTATION_MEMORY": false,
     "FEATURE_PAGE_MATH": false,
+    "FEATURE_PAGE_READER": false,
     "FEATURE_PAGE_WITNESS": false,
     "FEATURE_TABLES": false,
     "FIGURE_LABELS_ALWAYS": false,
@@ -100,6 +101,7 @@
     "PAGE_MATH_MODEL": null,
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
+    "PAGE_READER_MODEL": "claude-sonnet-5-5",
     "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
     "PAGE_WITNESS_MODEL": "claude-opus-5-5",
     "REGION_TREE": "off",
@@ -213,7 +215,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "4cf45df5e705f94656c1d7d9ebb9a67f35a77221",
+    "commit": "f3ca8a45d00831bb95cf9cd4f276a92ac102616e",
     "clean": true,
     "pipeline_version": "0.5.29",
     "render_version": 12,
@@ -460,8 +462,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4166.0,
-    "p95": 10716.799999999983,
+    "p50": 4154.0,
+    "p95": 10642.599999999984,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
