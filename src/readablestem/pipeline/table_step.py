@@ -426,27 +426,32 @@ def is_maths(latex: str) -> bool:
 _TEXT_COMMAND = re.compile(r"\\text\{([^{}]*)\}")
 _SPACING = re.compile(r"\\[,;:! ]")
 _ESCAPED = re.compile(r"\\([%#&_$])")
+_GROUPING = re.compile(r"(?<!\\)[{}]")
 
 
 def plain_text(latex: str) -> str:
     r"""The printed characters of LaTeX that is only text (`is_maths` is false): `\text{}` is
-    unwrapped, `\% \# \& \_ \$` are unescaped and spacing commands become one space. A cell
-    whose LaTeX is not maths takes this as its text, so a number or a printed percent sign
-    (`0.5`, `12\%`, `\text{n/a}`, `\text{about } 0.5`) is never lost."""
+    unwrapped, `\% \# \& \_ \$` are unescaped, spacing commands and `~` become one space and
+    grouping braces go (`1{,}000` prints `1,000`). A cell whose model text is missing part of
+    them takes this as its text, so a number or a printed percent sign (`0.5`, `12\%`,
+    `\text{n/a}`, `\text{about } 0.5`) is never lost."""
     words = _TEXT_COMMAND.sub(r"\1", latex)
-    return " ".join(_ESCAPED.sub(r"\1", _SPACING.sub(" ", words)).split())
+    spaced = _SPACING.sub(" ", words).replace("~", " ")
+    return " ".join(_ESCAPED.sub(r"\1", _GROUPING.sub("", spaced)).split())
 
 
 # Minus sign, en dash, figure dash, small and fullwidth hyphen-minus: one character to LaTeX.
 _AS_HYPHEN = str.maketrans(dict.fromkeys("\u2212\u2013\u2012\ufe63\uff0d", "-"))
 
 
-def _prints_the_same(own: str, plain: str) -> bool:
-    """`own` (the model's text of a cell) and `plain` (its LaTeX's) print the same characters,
-    leaving spacing and the kind of dash aside: LaTeX writes a printed minus as `-`."""
-    return "".join(own.translate(_AS_HYPHEN).split()) == "".join(
-        plain.translate(_AS_HYPHEN).split()
-    )
+def _misses_part(own: str, plain: str) -> bool:
+    """`own` (the model's text of a cell) is empty or a strict part of `plain` (its LaTeX's
+    printed text), leaving spacing and the kind of dash aside: LaTeX writes a printed minus as
+    `-`. Text that prints differently (`H\u2082O` for `H2O`, `about 0.5 g` for `0.5`) is the model's
+    reading of the cell, and is kept."""
+    mine = "".join(own.translate(_AS_HYPHEN).split())
+    theirs = "".join(plain.translate(_AS_HYPHEN).split())
+    return mine != theirs and mine in theirs
 
 
 def to_mathml(latex: str) -> str | None:
@@ -468,14 +473,11 @@ def _cell(out: CellOutput, row: int, col: int, row_span: int, col_span: int) -> 
     maths = bool(latex) and is_maths(latex)
     # LaTeX that is not maths is only text: all of its printed characters are the cell's text
     # when `out.text` holds only a part of them, or none (the reader's words-and-number cell is
-    # `\text{about } 0.5` with the words alone as its text). When `out.text` prints the same, it
-    # is kept: it has the printed minus sign, which LaTeX writes as `-`.
+    # `\text{about } 0.5` with the words alone as its text). Otherwise `out.text` is kept, as
+    # before 0.5.29: it has the printed minus sign, the subscripts and the units.
     own = " ".join(out.text.split())
-    if latex and not maths:
-        plain = plain_text(latex)
-        text = own if own and _prints_the_same(own, plain) else plain
-    else:
-        text = own
+    plain = plain_text(latex) if latex and not maths else ""
+    text = plain if plain and _misses_part(own, plain) else own
     return TableCell(
         row=row,
         col=col,

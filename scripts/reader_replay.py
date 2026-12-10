@@ -190,7 +190,8 @@ def main() -> int:
             same_text += hashlib.sha256(text.encode()).hexdigest() == text_sha
     print(
         f"replay: found {found} / {len(requests)}  identical text {same_text}  "
-        f"outcomes {dict(outcomes)}  hits {replay.hits} misses {replay.misses}"
+        f"outcomes {dict(outcomes)}  hits {replay.hits} "
+        f"(under a lower cap {replay.raised_cap}) misses {replay.misses}"
     )
 
     if args.limits_records:

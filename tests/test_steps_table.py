@@ -297,28 +297,40 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
         return {"text": text, "latex": latex, "header": "none", "row_span": 1, "col_span": 1}
 
     head = {**cell_of("Item", ""), "header": "col"}
+    cells = [
+        cell_of("about", r"\text{about } 0.5"),
+        cell_of("", r"12\%"),
+        cell_of("", r"\text{n/a}"),
+        cell_of("", r"3\,000"),
+        cell_of("", "1{,}000~kg"),
+        # The model's own text is kept when it is not a part of the LaTeX's: the printed minus,
+        # a subscript, words the LaTeX left out.
+        cell_of("6.0e\u22124", "6.0e-4"),
+        cell_of("H\u2082O", "H2O"),
+        cell_of("about 0.5 g", "0.5"),
+        cell_of("Total cost", r"\text{Total}"),
+    ]
     output = TableOutput.model_validate(
         {
             "is_data_table": True,
             "caption": "",
-            "rows": [
-                {"cells": [head, head, head, head, head]},
-                {
-                    "cells": [
-                        cell_of("about", r"\text{about } 0.5"),
-                        cell_of("", r"12\%"),
-                        cell_of("", r"\text{n/a}"),
-                        cell_of("", r"3\,000"),
-                        cell_of("6.0e\u22124", "6.0e-4"),  # the printed minus is kept
-                    ]
-                },
-            ],
+            "rows": [{"cells": [head] * len(cells)}, {"cells": cells}],
         }
     )
     grid = grid_from_output(output, caption=None)
     assert grid is not None
     body = [c for c in grid.cells if c.row == 1]
-    assert [c.text for c in body] == ["about 0.5", "12%", "n/a", "3 000", "6.0e\u22124"]
+    assert [c.text for c in body] == [
+        "about 0.5",
+        "12%",
+        "n/a",
+        "3 000",
+        "1,000 kg",
+        "6.0e\u22124",
+        "H\u2082O",
+        "about 0.5 g",
+        "Total cost",
+    ]
     assert all(c.latex is None or "text" not in c.latex for c in body)
 
 

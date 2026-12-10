@@ -135,7 +135,7 @@ def main() -> int:
     reader_misses = 0
     unconverted = 0
     failed = 0
-    hits = misses = 0
+    hits = misses = raised = 0
     for rec in v7:
         fid, number = rec["key"].split(":")
         index = int(number) - 1
@@ -153,6 +153,7 @@ def main() -> int:
             continue
         hits += client.hits
         misses += client.misses
+        raised += client.raised_cap
         # a reader or close-up request the answers file lacked would have reached the fake
         reader_misses += sum(
             1 for r in fake.requests if r.step in {"page_reader", "page_reader_figure"}
@@ -245,7 +246,10 @@ def main() -> int:
     print(f"code: {dict(code)}")
     print(f"notices: {dict(sorted(notices.items()))}")
     print(f"page checks: {dict(sorted(page_checks.items()))}")
-    print(f"replay: hits {hits} misses {misses}; reader and close-up misses: {reader_misses}")
+    print(
+        f"replay: hits {hits} (under a lower cap {raised}) misses {misses}; "
+        f"reader and close-up misses: {reader_misses}"
+    )
     unconverted += figures["unconverted formulas"]
     return 0 if failed == 0 and unconverted == 0 and reader_misses == 0 else 1
 

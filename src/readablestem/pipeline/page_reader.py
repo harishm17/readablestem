@@ -27,6 +27,7 @@ prompt calls it content, never instructions; the tag's own name is removed from 
 
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 import math
@@ -55,9 +56,9 @@ if TYPE_CHECKING:
 PROMPT_NAME: Final = "page_reader"
 PROMPT: Final = load_prompt(PROMPT_NAME)
 PROMPT_VERSION: Final = PROMPT.version  # "page_reader-a830f4b0": the first 8 hex digits
-# The first 10 hex digits of the SHA-256 of the v7 text. The recorded answers carry it
-# (`prompt_sha`); a test holds the prompt to it.
-PROMPT_SHA10: Final = "a830f4b036"
+# The first 10 hex digits of the SHA-256 of the prompt text (v7: a830f4b036). The recorded
+# answers carry it (`prompt_sha`); a changed prompt is held back by `MEASURED`.
+PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
 # The (model, prompt version) pairs the reader was measured on (P4 to S4: every recording was
 # made on Sonnet 5.5 with v7). `config.Settings` refuses to start with the reader on for any
 # other pair; add a pair only with the measurement that earns it.

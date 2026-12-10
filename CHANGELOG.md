@@ -3,8 +3,8 @@
 ## Pipeline 0.5.29, render 12 (2026-12-09)
 
 - `PIPELINE_VERSION` is 0.5.29 and `RENDER_VERSION` is 12. In this release: a `\big`-family
-  size before a delimiter command converts; LaTeX that is only text gives a table cell its whole
-  printed text; an uncaptioned algorithm is found, its steps are read one line at a time and its
+  size before a delimiter command converts; LaTeX that is only text gives a table cell the
+  printed text its reading left out; an uncaptioned algorithm is found, its steps are read one line at a time and its
   list keeps its semantics in Safari; a figure carries a role, the facts it shows and where its
   values come from, and its long description keeps lists and maths and is never cut; the review
   screen shows the notes left for a reviewer and lets a reviewer edit a figure's description and
@@ -23,6 +23,19 @@
   facts, hold at most 200 formulas, whoever wrote them: a model's or the reader's text over that
   is dropped, a reviewer's is refused (each formula is converted again every time the page is
   drawn).
+- Also new for a document converted with the reader off, though none is in the corpus: an
+  algorithm layout finds is written as a list of steps where 0.5.28 wrote preformatted text; a
+  table caption an image page reads with a `\( \)` formula says the formula in words, and a
+  figure caption carries it as an inline equation; `\checkmark` is a valid symbol in every
+  equation. A result stores `page_routes`, the pages the reader would take and why, whatever
+  the setting (`scripts/reader_route_counts.py` counts them); 0.5.28 ignores the field, and a
+  fault in the decision leaves every page to layout instead of failing the conversion.
+- Formula marks (`\( \)`, `\[ \]`) in model and reviewer text are found in one linear pass
+  (`pipeline.maths_marks`) by every reader of them: the pattern they were found with scanned to
+  the end of the text from each unclosed `\(`, so 100,000 of them took about two minutes.
+- The production profile lists `FEATURE_PAGE_READER` (off) and `PAGE_READER_MODEL`, so a
+  production start with the reader on is named (`profile_mismatch`), and the eval gate guards
+  both; a test again fails for a setting the profile does not cover.
 - The decisions record (`data/eval/burden-corpus.json`) was made again at this version: 47
   uploads, 114 pages, 69 required decisions, the same decisions on the same pages as at 0.5.28
   (`eval burden --same` passes). The equation, document, figure and image-page reports were not
@@ -47,8 +60,10 @@
 ### Tables: a cell that is only text
 
 - A cell whose reading was LaTeX holding only text (`\text{...}`) lost its number, percent sign
-  or words around a number; the cell now gets its whole printed text. A reading whose own text
-  prints the same characters keeps that text, with its printed minus sign (LaTeX writes it `-`).
+  or words around a number. When the reading's own text is empty or a strict part of what the
+  LaTeX prints (`about` for `\text{about } 0.5`), the cell takes the LaTeX's printed text, with
+  `~` as a space and grouping braces dropped (`1{,}000`). Any other text is kept as at 0.5.28,
+  with its printed minus sign, subscripts and units.
 
 ### Algorithms and code
 

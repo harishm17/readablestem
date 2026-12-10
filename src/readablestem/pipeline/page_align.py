@@ -48,6 +48,7 @@ from readablestem.pipeline.equation_step import read_latex
 from readablestem.pipeline.layout.furniture import _box_zone, _is_page_digits
 from readablestem.pipeline.layout.rows import CheckPage
 from readablestem.pipeline.math_canonical import repair_converter_gaps
+from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.output_chars import GAP
 from readablestem.pipeline.page_reader_answer import Node
 from readablestem.pipeline.text_layer_compare import symbol_seq
@@ -418,7 +419,6 @@ _BLOCK_TAGS = frozenset(
     | {"aside", "div", "blockquote", "pre", "table", "ul", "ol", "figure", "section", "thead"}
     | {"tbody", "dd", "dt", "dl", "details", "summary"}
 )
-_MATH = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.S)
 _CITED = re.compile(r"L(\d+)(?:\s*-\s*L?(\d+))?")
 _BOX = re.compile(r"box:\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)")
 # Parts of a figure that are not the page's printed text: its summary, long description,
@@ -616,10 +616,9 @@ def _pieces(data: str) -> Iterator[tuple[str, str | None, bool]]:
     """A string as (prose, maths, display) steps: the prose before a span and the span's LaTeX
     (None for the prose after the last one)."""
     pos = 0
-    for m in _MATH.finditer(data):
-        display = m.group(2) is not None
-        yield data[pos : m.start()], (m.group(2) if display else m.group(1)), display
-        pos = m.end()
+    for found in formulas(data):
+        yield data[pos : found.start], found.latex, found.display
+        pos = found.end
     if pos < len(data):
         yield data[pos:], None, False
 

@@ -6,6 +6,7 @@ image: a required decision; colour only: no change)."""
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 
 import pytest
@@ -131,6 +132,13 @@ def test_an_unusable_long_description_is_dropped_without_a_decision(long_on, tex
     assert fix.figure is not None and fix.figure.long_description is None
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert long_description_missing(fix)  # the job page's notice, not a decision
+
+
+def test_unclosed_formula_marks_cost_time_in_line_with_the_text(long_on):
+    # Each unclosed `\(` once made the formula search scan to the end of the text.
+    started = time.perf_counter()
+    fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, data_table=None))
+    assert fix.figure is not None and time.perf_counter() - started < 5
 
 
 def test_values_read_from_the_image_are_an_optional_extra_not_a_decision(long_on):

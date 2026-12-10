@@ -222,7 +222,9 @@ def main() -> int:
         f"close-up cost: n={len(costs)} sum=${sum(costs):.4f} "
         f"per figure={[round(c, 4) for c in costs]}"
     )
-    print(f"replay: hits {client.hits} misses {client.misses}")
+    print(
+        f"replay: hits {client.hits} (under a lower cap {client.raised_cap}) misses {client.misses}"
+    )
     vocab_failed = sum(n for r, n in failed.items() if r.startswith("unparseable"))
     ok = pages_built == len(v7) and totals.get("unconverted", 0) == 0 and vocab_failed == 0
     return 0 if ok else 1

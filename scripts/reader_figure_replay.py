@@ -263,7 +263,8 @@ def main() -> int:
             same += hashlib.sha256(text.encode()).hexdigest() == text_sha
     print(
         f"replay: found {found} / {len(written)}  identical text {same}  "
-        f"outcomes {dict(outcomes)}  hits {replay.hits} misses {replay.misses}"
+        f"outcomes {dict(outcomes)}  hits {replay.hits} "
+        f"(under a lower cap {replay.raised_cap}) misses {replay.misses}"
     )
     return 0 if matched == checked and found == len(written) and not mismatches else 1
 

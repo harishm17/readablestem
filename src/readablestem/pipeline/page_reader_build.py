@@ -90,6 +90,7 @@ from readablestem.pipeline import (
     table_step,
 )
 from readablestem.pipeline.image_page import Block, Built, _Builder
+from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
@@ -104,7 +105,6 @@ MAX_SOURCE_HINT = 120
 
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
-_MATH = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
 _MARKER = re.compile(r"⟦[^⟧]*⟧")  # an inline formula in the words of a block
 _STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "highlight"}
 
@@ -461,15 +461,10 @@ class _Walker:
 
     def _words(self, text: str, parent_id: str, box: BBox, out: _Text) -> None:
         at = 0
-        for found in _MATH.finditer(text):
-            self._plain(text[at : found.start()], out)
-            self._math(
-                found.group(1) if found.group(1) is not None else found.group(2),
-                parent_id,
-                box,
-                out,
-            )
-            at = found.end()
+        for found in formulas(text):
+            self._plain(text[at : found.start], out)
+            self._math(found.latex, parent_id, box, out)
+            at = found.end
         self._plain(text[at:], out)
 
     def _plain(self, text: str, out: _Text) -> None:
@@ -707,10 +702,10 @@ class _Walker:
         pieces: list[str] = []
         at = 0
         marking = self._marking
-        for found in _MATH.finditer(text):
-            before = text[at : found.start()]
+        for found in formulas(text):
+            before = text[at : found.start]
             pieces.append(image_page.scrub(before) if marking else before)
-            latex = found.group(1) if found.group(1) is not None else found.group(2)
+            latex = found.latex
             latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
             if marking is not None and clean.strip():  # a formula of a caption: an equation
@@ -719,7 +714,7 @@ class _Walker:
                 if element is not None:
                     found_equations.append(element)
                     pieces.append(f" {inline_marker(element.id)} {self._tag_words(labels)}")
-                    at = found.end()
+                    at = found.end
                     continue
             cleaned = equation_step.read_latex(clean)
             mathml, _ = equation_step._convert(cleaned, "inline")
@@ -732,7 +727,7 @@ class _Walker:
             pieces.append(
                 f" {speech or image_page._clean_literal(clean)} {self._tag_words(labels)}"
             )
-            at = found.end()
+            at = found.end
         pieces.append(image_page.scrub(text[at:]) if marking else text[at:])
         return "".join(pieces)
 
@@ -763,9 +758,9 @@ class _Walker:
         convert stays as its LaTeX (counted, as an unconverted formula is)."""
         pieces: list[str] = []
         at = 0
-        for found in _MATH.finditer(text):
-            pieces.append(text[at : found.start()])
-            latex = found.group(1) if found.group(1) is not None else found.group(2)
+        for found in formulas(text):
+            pieces.append(text[at : found.start])
+            latex = found.latex
             latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
             reading = equation_step.inline_reading(clean) if clean.strip() else None
@@ -779,7 +774,7 @@ class _Walker:
             kept = reading[0] if reading is not None else image_page._clean_literal(clean)
             pieces.append(f" \\({kept}\\) " if kept else " ")
             pieces.append(self._tag_words(labels))
-            at = found.end()
+            at = found.end
         pieces.append(text[at:])
         return "".join(pieces)
 
@@ -949,12 +944,12 @@ class _Walker:
         for child in node.children:
             if isinstance(child, str) and "\\[" in child:
                 at = 0
-                for found in re.finditer(r"\\\[(.+?)\\\]", child, re.DOTALL):
-                    words.append(child[at : found.start()])
+                for found in formulas(child, inline=False):
+                    words.append(child[at : found.start])
                     segments.append(("words", words))
-                    segments.append(("display", found.group(1)))
+                    segments.append(("display", found.latex))
                     words = []
-                    at = found.end()
+                    at = found.end
                 words.append(child[at:])
             else:
                 words.append(child)

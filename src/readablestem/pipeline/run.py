@@ -2801,9 +2801,14 @@ def _convert(
             page_types = getattr(doc, "page_types", None) or {}
             # (with the setting on, layout decided before it joined paragraphs over page breaks;
             # with it off nothing is joined differently and the decision is read from the result)
+            # A fault in the decision leaves every page to layout; it never fails the conversion.
             routes = getattr(doc, "reader_routes", None)
             if routes is None:
-                routes = reader_route.reader_routes(page_types, kept, elements)
+                try:
+                    routes = reader_route.reader_routes(page_types, kept, elements)
+                except Exception as exc:  # the decision is optional
+                    log.warning("page reader routing failed: %s", type(exc).__name__)
+                    routes = []
             to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
             # (the image-page path's own pages are never also reader-only pages)
             takes = reader_route.Takes(image_pages=options.image_pages)
@@ -2813,8 +2818,10 @@ def _convert(
                 else []
             )
             # Every page that is read or kept as a picture gets its own box, whatever its route
-            # (the reader builds the page, and draws its figures, in that frame).
-            boxes = _page_boxes(pdf_bytes, {*kept, *(r.page for r in routes)}, sizes)
+            # (the reader builds the page, and draws its figures, in that frame); with the reader
+            # off, only the kept pages.
+            routed = {r.page for r in routes} if settings.feature_page_reader else set()
+            boxes = _page_boxes(pdf_bytes, {*kept, *routed}, sizes)
             if options.image_pages or reader_only:
                 watch.stage("image_pages")
                 # Every kept page whose content is a picture or ink (`page_type.image_kind`:

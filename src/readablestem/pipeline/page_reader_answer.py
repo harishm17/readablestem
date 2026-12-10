@@ -49,6 +49,7 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any, Final
 
+from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, Vocabulary
 
 # How deep the answer may nest and how many nodes it may hold: the answer is bounded by the
@@ -189,7 +190,6 @@ def parse_answer(text: str, vocabulary: Vocabulary = VOCABULARY) -> Answer:
 
 # A formula's span, `\( .. \)` or `\[ .. \]`; a span that holds the end of a block is two
 # unpaired delimiters with markup between them, not one formula.
-_MATHS_SPAN: Final = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
 _BLOCK_END: Final = re.compile(
     r"</(?:p|li|ul|ol|td|th|tr|table|figure|figcaption|caption|div|pre|aside|dl|dd|dt"
     r"|h[1-6])\s*>",
@@ -203,13 +203,19 @@ def escape_lt_in_maths(html: str) -> str:
     and `\(x<y_1\) z</p>` swallows the closing `</p>` as well. A `<` in maths is less-than, and
     `&lt;` reads back as `<` (the parser converts character references)."""
 
-    def escaped(found: re.Match[str]) -> str:
-        whole = found.group(0)
-        if "<" not in whole or _BLOCK_END.search(whole):
-            return whole
-        return whole.replace("<", "&lt;")
-
-    return _MATHS_SPAN.sub(escaped, html) if "<" in html else html
+    if "<" not in html:
+        return html
+    pieces: list[str] = []
+    at = 0
+    for found in formulas(html):
+        whole = html[found.start : found.end]
+        if "<" in whole and not _BLOCK_END.search(whole):
+            whole = whole.replace("<", "&lt;")
+        pieces.append(html[at : found.start])
+        pieces.append(whole)
+        at = found.end
+    pieces.append(html[at:])
+    return "".join(pieces)
 
 
 def _safe(tag: str) -> str:

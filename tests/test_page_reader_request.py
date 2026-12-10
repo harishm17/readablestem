@@ -4,7 +4,6 @@ for a structured answer; a picture the provider refuses is sent once more, small
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 from pathlib import Path
 
 import pymupdf
@@ -41,12 +40,7 @@ def pdf() -> bytes:
     return data
 
 
-def test_the_prompt_is_the_frozen_v7_and_its_answer_is_asked_once_then_replayed(
-    pdf: bytes, tmp_path: Path
-) -> None:
-    assert hashlib.sha256(page_reader.PROMPT.text.encode()).hexdigest()[:10] == (
-        page_reader.PROMPT_SHA10
-    )
+def test_the_page_readers_answer_is_asked_once_then_replayed(pdf: bytes, tmp_path: Path) -> None:
     built = page_reader.build_request(pdf, 0, model="claude-sonnet-5-5")
     assert built.request.free_text and built.text_layer_lines == 2
     assert "<text_layer>\nL1 Hello page reader\nL2 x\n</text_layer>" in str(

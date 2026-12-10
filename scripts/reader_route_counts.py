@@ -209,6 +209,7 @@ def convert(
             record["decision_check"] = {"same": mine == theirs, "differ_pages": len(mine ^ theirs)}
     if recorded is not None:
         record["misses"] = client.misses
+        record["raised_cap"] = client.raised_cap
         record["hits"] = client.hits
     return record
 

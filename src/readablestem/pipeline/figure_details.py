@@ -41,6 +41,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
 from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid
+from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
 from readablestem.pipeline.validate import check_alt, clean_alt
@@ -285,13 +286,12 @@ def has_details(figure: FigureFix | None) -> bool:
 
 # Maths inside a description: `\( ... \)` or `\[ ... \]` (the reader's own marks), written
 # as MathML. LaTeX that does not convert stays as its words, escaped.
-_MATH = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
 _NUMBERED = re.compile(r"(\d{1,3})\. ")
 
 
 def maths_in(text: str | None) -> list[str]:
     """The LaTeX of every formula in a description or a fact."""
-    return [m[1] if m[1] is not None else m[2] for m in _MATH.finditer(text or "")]
+    return [found.latex for found in formulas(text or "")]
 
 
 def too_many_formulas(*texts: str | None) -> bool:
@@ -321,11 +321,11 @@ def rich_text(text: str, *, math_alttext: bool = False) -> str:
     """A description's words as HTML: escaped, with each formula as MathML."""
     out: list[str] = []
     at = 0
-    for found in _MATH.finditer(text):
-        out.append(escape_text(text[at : found.start()]))
-        latex = found[1] if found[1] is not None else found[2]
-        out.append(_maths_html(latex, math_alttext) or escape_text(found[0]))
-        at = found.end()
+    for found in formulas(text):
+        out.append(escape_text(text[at : found.start]))
+        mark = text[found.start : found.end]
+        out.append(_maths_html(found.latex, math_alttext) or escape_text(mark))
+        at = found.end
     out.append(escape_text(text[at:]))
     return "".join(out)
 

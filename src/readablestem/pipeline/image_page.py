@@ -119,6 +119,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline import image_page_check as second
 from readablestem.pipeline import image_page_omission as omission
+from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.speech import SPEECH_VERSION
@@ -886,7 +887,6 @@ def _runs_text(
 
 
 # A formula in a caption the model wrote: `\( .. \)` or `\[ .. \]`.
-_CAPTION_MATHS = re.compile(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", re.DOTALL)
 
 
 @dataclass
@@ -909,7 +909,7 @@ def caption_maths(
     text: a formula that does not validate stays in the words as its LaTeX in brackets. The page
     reader's build reads its captions as nodes (`page_reader_build._Walker._marked_caption`) and
     puts the equations on the figure the same way."""
-    spans = list(_CAPTION_MATHS.finditer(text))
+    spans = list(formulas(text))
     if not spans:
         return CaptionMaths(_clean_literal(text) or None)
     plain: list[str] = []
@@ -917,11 +917,11 @@ def caption_maths(
     equations: list[Element] = []
     at = 0
     for found in spans:
-        words = scrub(text[at : found.start()])
+        words = scrub(text[at : found.start])
         plain.append(words)
         marked.append(words)
-        at = found.end()
-        latex = found.group(1) if found.group(1) is not None else found.group(2)
+        at = found.end
+        latex = found.latex
         element = _inline_equation(latex, parent, box, builder, block)
         if element is None:
             literal = _clean_literal(latex)
@@ -948,10 +948,10 @@ def spoken_caption(text: str) -> str | None:
     place for maths (`table_html`, `assemble_tables`), so it is written as its speech."""
     pieces: list[str] = []
     at = 0
-    for found in _CAPTION_MATHS.finditer(text):
-        pieces.append(scrub(text[at : found.start()]))
-        at = found.end()
-        latex = found.group(1) if found.group(1) is not None else found.group(2)
+    for found in formulas(text):
+        pieces.append(scrub(text[at : found.start]))
+        at = found.end
+        latex = found.latex
         cleaned = equation_step.strip_trailing_punctuation(equation_step.read_latex(latex))
         mathml = equation_step._convert(cleaned, "inline")[0] if cleaned.strip() else None
         speech = equation_step._speech(mathml)[0] if mathml is not None else ""

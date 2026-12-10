@@ -6,6 +6,8 @@ once the profile is confirmed."""
 from __future__ import annotations
 
 import logging
+import re
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +15,7 @@ from readablestem.config import ConfigError, Settings
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.ops import profile
 
+ROOT = Path(__file__).resolve().parents[1]
 PROD = {
     "env": "prod",
     "daily_spend_cap_usd": 10,
@@ -26,6 +29,18 @@ PROD = {
     "database_url": "postgresql+psycopg://u:p@h/db",
     "anthropic_api_key": "sk-a",
 }
+
+
+def test_every_setting_is_in_the_profile_or_named_as_operations_and_railway_names_each():
+    # The eval gate guards every behaviour setting the profile lists; one in neither list would
+    # change what a model is asked without a report noticing.
+    shipped = profile.load()
+    assert set(shipped.settings) | shipped.operations == set(Settings.model_fields)
+    assert not set(shipped.settings) & shipped.operations
+    railway = (ROOT / ".railway/railway.ts").read_text()
+    assert {name.upper() for name in shipped.settings} <= set(
+        re.findall(r'"([A-Z][A-Z0-9_]+)"', railway)
+    )
 
 
 @pytest.mark.parametrize("confirmed", [False, True])
