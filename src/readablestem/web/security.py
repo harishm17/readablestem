@@ -128,7 +128,7 @@ class RequestSizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
         declared = Headers(scope=scope).get("content-length", "")
-        if declared.isdigit() and int(declared) > self.max_bytes:
+        if declared.isdecimal() and int(declared) > self.max_bytes:
             await HTMLResponse(_TOO_LARGE, status_code=413)(scope, receive, send)
             return
         received = 0
@@ -288,6 +288,6 @@ def _compressible(start: Message, scope: Scope) -> bool:
         "content-encoding" not in headers
         and "attachment" not in headers.get("content-disposition", "").lower()
         and headers.get("content-type", "").partition(";")[0].strip().lower() in COMPRESSED_TYPES
-        and length.isdigit()
+        and length.isdecimal()
         and COMPRESS_MIN_BYTES <= int(length) <= COMPRESS_MAX_BYTES
     )

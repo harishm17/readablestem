@@ -267,7 +267,7 @@ def _check_limits(report: Report, tmp: Path) -> None:
     # (Landlock: the user's own threads start and stop meanwhile, so a few more are allowed.)
     allowed = sandbox.Limits(pids=16).task_bound(sandbox.backend())
     report.add(
-        "sandbox_task_cap", "ok" if text.strip().isdigit() and int(text) <= allowed else "fail"
+        "sandbox_task_cap", "ok" if text.strip().isdecimal() and int(text) <= allowed else "fail"
     )
     # Files: opens stop at the limit.
     _outcome, text = _perl(
@@ -277,7 +277,7 @@ def _check_limits(report: Report, tmp: Path) -> None:
     )
     report.add(
         "sandbox_file_cap",
-        "ok" if text.strip().isdigit() and int(text) <= sandbox.NOFILE else "fail",
+        "ok" if text.strip().isdecimal() and int(text) <= sandbox.NOFILE else "fail",
     )
     # Memory of the group together: three processes that each hold 100 MB under a group cap of
     # 150 MB are killed (the poll in `sandbox.run`, which bounds the sum where no cgroup does).

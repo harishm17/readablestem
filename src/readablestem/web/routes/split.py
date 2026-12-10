@@ -1714,7 +1714,7 @@ def split_page(
         _apply_invalid(panel, invalid)
     # The page shown: the one asked for, else the one the item is on.
     shown_fix = (decision.lead if decision is not None else fix) if (decision or fix) else None
-    number = int(page) if page.isdigit() and 1 <= int(page) <= builder.page_count else 0
+    number = int(page) if page.isdecimal() and 1 <= int(page) <= builder.page_count else 0
     if not number:
         number = (builder.page_of(shown_fix) if shown_fix is not None else None) or 1
         if place is not None and place.notice.page is not None:
@@ -2139,7 +2139,7 @@ def marks_css(
         require_done(job)
         result = DocumentResult.model_validate(job.result_json or {})
         stored = int(job.page_count or 0)
-    if not (page.isdigit() and 1 <= int(page) <= _page_count(stored, result)):
+    if not (page.isdecimal() and 1 <= int(page) <= _page_count(stored, result)):
         raise PageError(404, *NOT_FOUND)
     sizes = resolve_page_sizes(request, job_id, user, result)
     plan = page_marks(result, sizes, int(page) - 1)
@@ -2169,7 +2169,7 @@ def page_image(request: Request, job_id: str, number: str, user: UserDep) -> Res
     """One page of the job's own upload, rendered now, never stored. The render slot is
     taken before the upload is loaded (`page_images.render_slot`)."""
     page_count = _owned_page_count(request, job_id, user)
-    if not number.isdigit() or not 1 <= int(number) <= max(page_count, 1):
+    if not number.isdecimal() or not 1 <= int(number) <= max(page_count, 1):
         raise PageError(404, *NOT_FOUND)
     try:
         with page_images.render_slot(user.id):

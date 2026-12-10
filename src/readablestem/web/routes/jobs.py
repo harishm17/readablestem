@@ -1061,7 +1061,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     """Read, check and store an upload of one or several files (inside the upload gate)."""
     s = ctx.settings
     declared = request.headers.get("content-length", "")
-    if declared.isdigit():  # a body that cannot fit what the person may still store is not read
+    if declared.isdecimal():  # a body that cannot fit what the person may still store is not read
         refused = await run_in_threadpool(
             _storage_refusal, request, ctx, user, int(declared) - FORM_OVERHEAD_BYTES
         )

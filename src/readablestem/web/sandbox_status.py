@@ -113,7 +113,7 @@ class SandboxStatus:
 
 
 def _int(value: str | None) -> int | None:
-    return int(value) if value is not None and value.isdigit() else None
+    return int(value) if value is not None and value.isdecimal() else None
 
 
 # ---------------------------------------------------------------------------- the probe
