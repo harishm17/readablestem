@@ -31,9 +31,7 @@ from readablestem.pipeline.layout.shared import _area, _box_key, _Display, _Path
 MARGIN_BAND = 0.07  # top/bottom share of the page searched for running headers/footers
 MARGIN_PLACE_BAND = 0.14  # ... and for a head found by its place (`_MarginFilter.places`)
 MARGIN_PLACE_CORE = 0.10  # the band a place took rows in before it reached out to the band above
-MARGIN_LABEL_GAP = (
-    3.0  # x row height: a row this near inward of a row, in its column, is its column's
-)
+MARGIN_LABEL_GAP = 3.0  # x row height: a row this near inward of a row, in its column, is a label's
 MARGIN_PLACE_PT = 2.0  # rows of the same side's pages this near in height are in one place
 MARGIN_SIZE_PT = 0.5  # ... and this near in font size are of one size
 NOTE_MARK_RATIO = 0.85  # x row size: a first character this small is a note's mark
