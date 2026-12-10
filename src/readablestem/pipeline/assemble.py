@@ -127,7 +127,12 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # next element on that page, not right after the paragraph; a link in a Word or LaTeX table cell
 # is written as a link; an equation shown as an image whose layout boxed a power of ten has the
 # warning that exponents run together in its alt text.
-RENDER_VERSION = 11
+# 12: an algorithm's steps list carries role="list" (its list-style none drops the list in Safari)
+# and each step line is read on its own, so no words or levels are cut; a figure's long
+# description writes its "• " and numbered lines as lists and its maths as MathML, and is never
+# cut; a figure's facts are a list after it; a transcriber's note and a handwritten run are said
+# where they are.
+RENDER_VERSION = 12
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

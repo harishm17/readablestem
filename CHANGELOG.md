@@ -1,6 +1,86 @@
 # Changelog
 
-## Pipeline 0.5.28, render 11 (2026-12-08)
+## Pipeline 0.5.29, render 12 (2026-12-09)
+
+- `PIPELINE_VERSION` is 0.5.29 and `RENDER_VERSION` is 12. In this release: a `\big`-family
+  size before a delimiter command converts; LaTeX that is only text gives a table cell its whole
+  printed text; an uncaptioned algorithm is found, its steps are read one line at a time and its
+  list keeps its semantics in Safari; a figure carries a role, the facts it shows and where its
+  values come from, and its long description keeps lists and maths and is never cut; the review
+  screen shows the notes left for a reviewer and lets a reviewer edit a figure's description and
+  facts. The page reader is new and **off** (`FEATURE_PAGE_READER`): it is built, recorded and
+  replayed, and is switched on only once no graded page reads worse than at 0.5.28.
+- What changes for a document converted with the production settings (the reader off), on the
+  corpus replayed from its recorded answers with no model call: CORPUS-DIFF
+- The decisions record (`data/eval/burden-corpus.json`) was made again at this version: 47
+  uploads, 114 pages, 69 required decisions, the same decisions on the same pages as at 0.5.28
+  (`eval burden --same` passes). The equation, document, figure and image-page reports were not
+  made again: every request a conversion sends with the reader off keys exactly as at 0.5.28 (the
+  corpus replay answers every one from the 0.5.28 recording), so they would measure the same
+  answers; the eval guard names them for the reader's own prompts and model setting, which are
+  measured by their own replays (`scripts/reader_*_replay.py`) and are off.
+- A stored page is made again with the render changes (`RENDER_VERSION` 12). 0.5.28 opens a
+  result 0.5.29 made with the reader off: a figure with a data table still writes the two fields
+  0.5.28 reads (to be removed with the next release); a result the reader made holds two inline
+  run kinds 0.5.28 refuses. The roll-back limit stays at 0.5.12. No migration.
+
+### Maths: a sized delimiter converts
+
+- `\bigl\langle`, `\Bigr\}` and the like stopped the conversion: the converter copied the
+  delimiter command after a `\big`-family size through as text, and the formula was refused as
+  invalid. The size is now dropped and the delimiter written as its character (‖ ⟨ ⟩ | ⌊ ⌋ ⌈ ⌉
+  and the brackets; a brace keeps its brace). `\bigm` stays refused. On the recorded arXiv
+  readings one more formula converts. `\widebar` and `\overbar` are
+  read as `\overline`.
+
+### Tables: a cell that is only text
+
+- A cell whose reading was LaTeX holding only text (`\text{...}`) lost its number, percent sign
+  or words around a number; the cell now gets its whole printed text.
+
+### Algorithms and code
+
+- Layout finds an algorithm with no caption when it opens with Input/Output lines or has one
+  level of nesting.
+- Each step line is read on its own (indent, step marker, words). The renderer used to read
+  layout's right-aligned gutter of step numbers back out of every producer's spacing, which cut
+  words and levels off steps that were aligned another way. The steps list carries
+  `role="list"`, since `list-style: none` drops its list semantics in Safari with VoiceOver.
+- An algorithm and a program listing each have one form, with step numbers kept as printed.
+
+### Figures
+
+- A figure carries a role (what it is for), what the student needs from it and whether a
+  description can give that, the facts it shows (each printed or estimated) and the basis of its
+  data table's values (`printed`, `estimated`, `reviewed`). A figure whose producer did not say
+  its kind has the role "other", not "photo".
+- The long description keeps its lists and maths and is never cut. Only an estimated value
+  waits for a reviewer; a relation or entity the drawing places roughly is part of the
+  description and is written. Reviewers edit the description and the facts, and the Word and
+  EPUB exports carry them.
+
+### Notes, the medium and the review screen
+
+- A transcriber's note is a span anchored to its element or table cell; a page or a run of
+  words written by hand is said to be handwritten, and the notices for handwriting come from that
+  medium. Reviewer notes and slip notes reach the review screen at page level, on a card that
+  says what to do with each kind.
+
+### The page reader (off)
+
+- With `FEATURE_PAGE_READER` on, each page the image-page pass would read (a scan, a handwritten
+  page) and each typed maths page the router picks is read by one free-text call that gives the
+  page as HTML in a closed vocabulary plus a page report (prompt v7, `PAGE_READER_MODEL`
+  Sonnet 5.5, output cap 16,000 tokens). The answer is parsed, built into the page's elements
+  (doubts as decisions, notes, figures, `\tag` labels), checked against the page's glyphs (omitted
+  lines, unsupported words, scripts, fractions) and each figure is read again from a 400 dpi
+  close-up. A page whose answer cannot be used keeps layout's or the image page's reading.
+  Start-up is refused for a model and prompt pair that was never measured. Every call reserves its
+  worst case.
+- Models: a free-text answer mode (its own question key, replay, fake client, streaming, the
+  output cap as its own outcome). An answers file answers a request that differs from a recorded
+  one only by a higher output cap with the recorded answer when that answer finished; a cut-off,
+  failed or refused one is asked again.
 
 - `PIPELINE_VERSION` is 0.5.28 and `RENDER_VERSION` stays 11. In this release (the entries
   below): MuPDF never runs a page of a file that has a structure tree, which is moved off the

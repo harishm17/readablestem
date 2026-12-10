@@ -491,7 +491,17 @@ log = logging.getLogger(__name__)
 # equation are read as the words they are. The result gains optional fields only, so 0.5.27
 # opens a 0.5.28 result, results from 0.5.10 to 0.5.27 load unchanged
 # (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.28"
+# 0.5.29 (2026-12-09): one raise for wave 16 (CHANGELOG.md has each change). A `\big`-family
+# size before a delimiter command converts, LaTeX that is only text gives a table cell its whole
+# printed text, an uncaptioned algorithm is found by its Input/Output lines or one nesting level,
+# and a figure carries a role, facts and the basis of its values. The page reader
+# (`feature_page_reader`) is new and off. The result gains optional fields only, and a figure
+# with a data table still writes the two fields 0.5.28 reads, so 0.5.28 opens a 0.5.29 result
+# made with the reader off; the reader's results add two inline run kinds ("unsure",
+# "handwritten") that 0.5.28 refuses. Results from 0.5.10 to 0.5.28 load unchanged
+# (`assemble.RENDER_VERSION` 12: a stored page is made again with the render changes above), and
+# the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.29"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
