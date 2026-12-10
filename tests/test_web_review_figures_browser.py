@@ -88,7 +88,8 @@ def figure_states(page, url: str, check) -> None:
     page.goto(f"{url}?item=p1-e6")
     page.wait_for_load_state("networkidle")
     check("figure card")
-    page.get_by_label("Longer description for figure 1").fill("<b>Too short</b>")
+    # A formula that does not convert is refused (a short description is the reviewer's call).
+    page.get_by_label("Longer description for figure 1").fill(r"<b>The rate is \(\frac{1}\).</b>")
     page.get_by_role("button", name="Save and accept (figure 1)").click()
     page.locator(".error-summary").wait_for()
     check("refused description")
