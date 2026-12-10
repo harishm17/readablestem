@@ -103,16 +103,20 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 
 
-def test_a_less_than_sign_inside_maths_does_not_open_a_tag():
+def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
     """`HTMLParser` reads `<b\\)` as a tag and `<y_1\\) z</p>` swallows the closing `</p>`; a `<`
-    inside a formula is less-than, whether or not a letter follows it."""
+    inside a formula is less-than, whether or not a letter follows it. In code or text, a `<`
+    that does not begin a tag is less-than too (`if a<b:` once cut the code short)."""
     answer = parse_answer(
         "<page_html><p>If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds.</p>"
-        "<p>Next \\[u < v\\] and <em>kept</em> markup.</p></page_html><page_report>{}</page_report>"
+        "<p>Next \\[u < v\\] and <em>kept</em> markup.</p>"
+        '<pre data-kind="program">if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}</pre>'
+        "<p>after</p></page_html><page_report>{}</page_report>"
     )
-    assert [n.tag for n in answer.nodes] == ["p", "p"]
+    assert [n.tag for n in answer.nodes] == ["p", "p", "pre", "p"]
     assert answer.nodes[0].text() == "If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds."
     assert answer.nodes[1].text() == "Next \\[u < v\\] and kept markup."
+    assert answer.nodes[2].text() == "if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}"
     assert not answer.unwrapped and not answer.dropped
 
 
