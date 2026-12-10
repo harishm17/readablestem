@@ -50,10 +50,13 @@ LONG_MIN_CHARS = 40
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
 LONG_REVIEW_MAX_CHARS = 20_000
-# And the formulas in it (or in its facts): each is converted to MathML and speech when it is
-# saved and again when the page is drawn, so a pasted file of thousands of short formulas would
-# hold a web worker for seconds every time (review 160). Far above any figure's description.
-LONG_REVIEW_MAX_FORMULAS = 200
+# The formulas in a figure's long description, or in all its facts, whoever wrote them (the
+# model, the reader, a reviewer): each is converted to MathML and speech every time the page
+# is drawn, so thousands of short formulas (a pasted file, or text an upload talked a model
+# into writing) would hold a web worker for seconds each time (reviews 160, 161). Far above any
+# figure's description. A model's or the reader's text over it is dropped; a reviewer's is
+# refused.
+MAX_FORMULAS = 200
 # The reader's word that a description cannot give what the student's task needs: the check
 # and the code of the decision it leaves (`description_not_enough`).
 NOT_ENOUGH_CHECK = "page_reader.not_enough"
@@ -112,7 +115,7 @@ def long_description_ok(text: str) -> bool:
     checks that say it is a description at all (no markup, URL, file name or
     placeholder). Never dropped for being long."""
     lines = text.split("\n") if text else []
-    if len(text) < LONG_MIN_CHARS:
+    if len(text) < LONG_MIN_CHARS or too_many_formulas(text):
         return False
     failed = {c.code for c in check_alt(" ".join(lines), decorative=False) if not c.passed}
     return not failed & _LONG_ERROR_CODES
@@ -289,6 +292,11 @@ _NUMBERED = re.compile(r"(\d{1,3})\. ")
 def maths_in(text: str | None) -> list[str]:
     """The LaTeX of every formula in a description or a fact."""
     return [m[1] if m[1] is not None else m[2] for m in _MATH.finditer(text or "")]
+
+
+def too_many_formulas(*texts: str | None) -> bool:
+    """More than `MAX_FORMULAS` formulas in `texts` together (a description, or every fact)."""
+    return sum(len(maths_in(text)) for text in texts) > MAX_FORMULAS
 
 
 @lru_cache(maxsize=2048)

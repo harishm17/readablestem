@@ -1358,8 +1358,13 @@ class _Walker:
             decorative=decorative,
             needs=image_page._clean_literal(attrs.get("data-needs", "")) or None,
             enough=attrs.get("data-enough", "yes") != "no",
-            long_description=content.long_text,
-            facts=content.facts,
+            # (text with more formulas than a page can draw is dropped, as the model's is)
+            long_description=None
+            if figure_details.too_many_formulas(content.long_text)
+            else content.long_text,
+            facts=[]
+            if figure_details.too_many_formulas(*(f.text for f in content.facts))
+            else content.facts,
             data_table=content.data_table,
             data_basis="estimated" if content.data_table is not None else None,
         )

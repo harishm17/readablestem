@@ -302,13 +302,14 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
             "is_data_table": True,
             "caption": "",
             "rows": [
-                {"cells": [head, head, head, head]},
+                {"cells": [head, head, head, head, head]},
                 {
                     "cells": [
                         cell_of("about", r"\text{about } 0.5"),
                         cell_of("", r"12\%"),
                         cell_of("", r"\text{n/a}"),
                         cell_of("", r"3\,000"),
+                        cell_of("6.0e\u22124", "6.0e-4"),  # the printed minus is kept
                     ]
                 },
             ],
@@ -317,7 +318,7 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
     grid = grid_from_output(output, caption=None)
     assert grid is not None
     body = [c for c in grid.cells if c.row == 1]
-    assert [c.text for c in body] == ["about 0.5", "12%", "n/a", "3 000"]
+    assert [c.text for c in body] == ["about 0.5", "12%", "n/a", "3 000", "6.0e\u22124"]
     assert all(c.latex is None or "text" not in c.latex for c in body)
 
 

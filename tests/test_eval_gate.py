@@ -159,7 +159,8 @@ def _unlisted_numeric_constants() -> list[str]:
 
     steps = {
         f"readablestem.pipeline.{path.stem}"
-        for path in (REPO / "src/readablestem/pipeline").glob("*_step.py")
+        for pattern in ("*_step.py", "page_reader*.py", "figure_details.py")
+        for path in (REPO / "src/readablestem/pipeline").glob(pattern)
     }
     guarded = {m for m in gate.GUARDED_CONSTANTS if m.startswith("readablestem.pipeline.")}
     found = []

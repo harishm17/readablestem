@@ -122,6 +122,8 @@ def test_a_long_description_is_stored_cleaned_and_needs_nothing(long_on):
     [
         "Too short.",
         "See https://example.com/figure for the data behind this picture.",
+        "The curve is "
+        + " ".join(f"\\(x_{{{n}}}\\)" for n in range(201)),  # more formulas than a page draws
     ],
 )
 def test_an_unusable_long_description_is_dropped_without_a_decision(long_on, text):

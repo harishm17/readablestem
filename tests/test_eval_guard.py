@@ -560,3 +560,17 @@ def test_the_text_a_request_is_built_from_is_found_by_what_reaches_it(
     )
     code, out = _moved(repo, {step: (built, built.replace("600", "4000"))}, capsys)
     assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: LIMIT" in out
+
+    # the same text with its cut unpacked from a pair and set by key
+    built = (
+        "LIMIT = 600\n"
+        "def context(labels):\n"
+        "    cut, _ = LIMIT, 0\n"
+        "    parts = {}\n"
+        "    parts['labels'] = f'Labels: {labels[:cut]}'\n"
+        "    return ' '.join(parts.values())\n"
+        "def figure_request(labels):\n"
+        "    return VisionRequest(instructions='Describe.', context_text=context(labels))\n"
+    )
+    code, out = _moved(repo, {step: (built, built.replace("600", "4000"))}, capsys)
+    assert code == 1 and "latest-figures.json: inline prompt pipeline/figure_step.py: LIMIT" in out

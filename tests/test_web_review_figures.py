@@ -206,7 +206,7 @@ def test_a_structured_description_and_facts_are_saved_and_a_bad_formula_is_not(c
 
     # a pasted page of formulas is refused before any is converted (each is worked out again
     # every time the page is drawn)
-    many = " ".join(f"\\(a_{{{n}}}\\)" for n in range(figure_details.LONG_REVIEW_MAX_FORMULAS + 1))
+    many = " ".join(f"\\(a_{{{n}}}\\)" for n in range(figure_details.MAX_FORMULAS + 1))
     for field in ("long_description", "facts"):
         flood = post(card, "p1-e6", action="edit", alt=ALT, **{field: many})
         assert flood.status_code == 422

@@ -492,27 +492,44 @@ _DATA = (
 _FILLS = frozenset({"append", "extend", "insert", "add", "update", "setdefault"})
 
 
+def _root(node: ast.AST) -> str | None:
+    """The local name a target or a receiver is: `parts` for `parts` and `parts[k]`. An
+    attribute (`out.text`, `element.label = ...`) is not followed: a function sets one on a
+    parameter after its request is made (`equation_step.transcribe`), and counting that as the
+    request's text would name reports nothing changed (review 161)."""
+    while isinstance(node, ast.Subscript | ast.Starred):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _targets(target: ast.AST) -> list[ast.AST]:
+    """The single targets of an assignment: each name of `a, b = ...` on its own."""
+    if isinstance(target, ast.Tuple | ast.List):
+        return [t for elt in target.elts for t in _targets(elt)]
+    return [target]
+
+
 def _local_values(function: ast.AST) -> dict[str, list[ast.AST]]:
     """Local name -> the expressions put into it in a function: assigned (`x = ...`,
-    `x += ...`, `x[k] = ...`) or added by a method that fills it (`x.append(...)`, `_FILLS`)."""
+    `x += ...`, `x[k] = ...` with its key, `a, b = ...`) or added by a method that fills it
+    (`x.append(...)`, `_FILLS`)."""
     found: dict[str, list[ast.AST]] = {}
     for node in ast.walk(function):
         if isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign) and node.value is not None:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
+            for target in (t for each in targets for t in _targets(each)):
+                if (name := _root(target)) is None:
+                    continue
+                found.setdefault(name, []).append(node.value)
                 if isinstance(target, ast.Subscript):
-                    target = target.value
-                if isinstance(target, ast.Name):
-                    found.setdefault(target.id, []).append(node.value)
+                    found[name].append(target.slice)
         elif (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr in _FILLS
-            and isinstance(node.func.value, ast.Name)
+            and (name := _root(node.func.value)) is not None
         ):
-            found.setdefault(node.func.value.id, []).extend(
-                [*node.args, *(k.value for k in node.keywords)]
-            )
+            found.setdefault(name, []).extend([*node.args, *(k.value for k in node.keywords)])
     return found
 
 
