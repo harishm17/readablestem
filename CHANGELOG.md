@@ -13,11 +13,16 @@
 - What changes for a document converted with the production settings (the reader off), on the
   corpus replayed from its recorded answers with no model call: nothing. All 73 corpus uploads
   give the same student HTML as 0.5.28 apart from the version meta, and the replay misses the
-  same requests (the kept-out uploads, which owe answers on both). The fixes above reach
+  same requests (the kept-out uploads, which owe answers on both). Their stored results hold the
+  same values: 48 are identical, and 25 differ only in shape (the figure's two old fields are left
+  out when they would hold their defaults, and 34 code blocks carry their new `code_kind`); 0.5.28
+  loads all 73. The fixes above reach
   documents the corpus does not hold (checked on 400 course-census files for algorithms: 16 new
   blocks, each with its evidence on the page, none lost). A figure's labels are still sent up to
-  600 characters, the cap its answers were recorded at; a reviewer's figure description or facts
-  hold at most 200 formulas.
+  600 characters, the cap its answers were recorded at. A figure's long description, or its
+  facts, hold at most 200 formulas, whoever wrote them: a model's or the reader's text over that
+  is dropped, a reviewer's is refused (each formula is converted again every time the page is
+  drawn).
 - The decisions record (`data/eval/burden-corpus.json`) was made again at this version: 47
   uploads, 114 pages, 69 required decisions, the same decisions on the same pages as at 0.5.28
   (`eval burden --same` passes). The equation, document, figure and image-page reports were not
@@ -42,7 +47,8 @@
 ### Tables: a cell that is only text
 
 - A cell whose reading was LaTeX holding only text (`\text{...}`) lost its number, percent sign
-  or words around a number; the cell now gets its whole printed text.
+  or words around a number; the cell now gets its whole printed text. A reading whose own text
+  prints the same characters keeps that text, with its printed minus sign (LaTeX writes it `-`).
 
 ### Algorithms and code
 
