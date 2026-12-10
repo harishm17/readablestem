@@ -223,8 +223,8 @@ reader, neither to find them nor as a second opinion
    size), so it is known by its series. A bare number alone on the outermost line within
    `MARGIN_SHAPE_BAND` (12 %) of an edge that counts up with the pages (`_edge_number`,
    `_number_places`) goes without standing clear of the text and without being set apart: the
-   foot numbers of two arXiv papers stand as little as 0.4 to 0.8 of a line from the last line of
-   the text, so a clear space of one line (`SHAPE_CLEAR`) cannot be asked of them (measured 2026-12-10, the
+   foot numbers of one arXiv paper stand 0.4 to 0.8 of a line from the last line of the text,
+   so a clear space of one line (`SHAPE_CLEAR`) cannot be asked of them (measured 2026-12-10, the
    10 foot numbers it adds, in lines from the nearest line that stays: 0.4, 0.8 x 4, 2.3, 2.7,
    3.5, 3.6, 3.7). The number at the start or end of
    the line of a head taken by place counts up too, in the zones where the numbers beside
