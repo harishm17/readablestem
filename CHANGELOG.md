@@ -11,7 +11,13 @@
   facts. The page reader is new and **off** (`FEATURE_PAGE_READER`): it is built, recorded and
   replayed, and is switched on only once no graded page reads worse than at 0.5.28.
 - What changes for a document converted with the production settings (the reader off), on the
-  corpus replayed from its recorded answers with no model call: CORPUS-DIFF
+  corpus replayed from its recorded answers with no model call: nothing. All 73 corpus uploads
+  give the same student HTML as 0.5.28 apart from the version meta, and the replay misses the
+  same requests (the kept-out uploads, which owe answers on both). The fixes above reach
+  documents the corpus does not hold (checked on 400 course-census files for algorithms: 16 new
+  blocks, each with its evidence on the page, none lost). A figure's labels are still sent up to
+  600 characters, the cap its answers were recorded at; a reviewer's figure description or facts
+  hold at most 200 formulas.
 - The decisions record (`data/eval/burden-corpus.json`) was made again at this version: 47
   uploads, 114 pages, 69 required decisions, the same decisions on the same pages as at 0.5.28
   (`eval burden --same` passes). The equation, document, figure and image-page reports were not
