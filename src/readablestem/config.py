@@ -602,6 +602,19 @@ class Settings(BaseSettings):
     # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
     # `image_pages_model` None: the main model.
     feature_image_pages: bool = False
+    # The page reader (wave 16, `pipeline/page_reader*`): with it on, the pages the image-page
+    # pass would read (a scan, handwriting, a picture page) are read by one free-text call each
+    # that gives the page as HTML in a closed vocabulary plus a page report, and land as one
+    # `image_page.Built` per page. A page whose answer cannot be used goes the image-page way.
+    # Off: nothing changes. It only matters where the image-pages pass runs
+    # (`feature_image_pages` and the job's own choice). With it on, `page_reader_model` reads
+    # the page and the figure close-up, and `_page_reader_measured` refuses a start whose model
+    # and prompt version were never measured together, or a provider other than Anthropic.
+    feature_page_reader: bool = False
+    # The model the page reader and its figure close-up use, not `main_model`: every
+    # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
+    # `image_pages_model`.
+    page_reader_model: str = "claude-sonnet-5-5"
     # LaTeX and Beamer source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
@@ -751,6 +764,34 @@ class Settings(BaseSettings):
             )
         self.main_model = self.anthropic_main_model
         self.cheap_model = self.anthropic_cheap_model
+        return self
+
+    @model_validator(mode="after")
+    def _page_reader_measured(self) -> Settings:
+        """The page reader runs only on a (model, prompt version) pair that was measured, and
+        only on Anthropic: web, worker and CLI all refuse to start otherwise, so a changed
+        main model or an edited prompt cannot put an unmeasured reader in front of students."""
+        if not self.feature_page_reader:
+            return self
+        from readablestem.pipeline import page_reader, page_reader_figures
+
+        if self.model_provider != "anthropic":
+            raise ValueError(
+                "FEATURE_PAGE_READER needs MODEL_PROVIDER=anthropic "
+                f"(it is {self.model_provider!r});"
+                " the page reader was measured only on Claude"
+            )
+        for name, version, measured in (
+            ("page reader", page_reader.PROMPT_VERSION, page_reader.MEASURED),
+            ("figure close-up", page_reader_figures.PROMPT_VERSION, page_reader_figures.MEASURED),
+        ):
+            if (self.page_reader_model, version) not in measured:
+                pairs = ", ".join(f"{m} with {v}" for m, v in sorted(measured))
+                raise ValueError(
+                    f"FEATURE_PAGE_READER: the {name} was never measured on "
+                    f"PAGE_READER_MODEL={self.page_reader_model!r} with prompt {version}; "
+                    f"the measured pairs are {pairs}"
+                )
         return self
 
     @model_validator(mode="after")

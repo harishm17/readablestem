@@ -201,6 +201,20 @@ class PageOrderOnly:
         )
         return None, call
 
+    def run_text(self, request: Any, *, is_fallback: bool = False) -> Any:
+        """A free-text request is not a page order request: refused, counted."""
+        from readablestem.core.types import ModelCall
+
+        self.refused[request.step] += 1
+        call = ModelCall(
+            step=request.step,
+            model=request.model,
+            prompt_version=request.prompt_version,
+            is_fallback=is_fallback,
+            outcome="refused",
+        )
+        return None, call
+
 
 def _convert(pdf: bytes, settings: Any, client: Any) -> Any:
     """`pdf` converted as a job converts it under `settings` and asking `client`: its output,

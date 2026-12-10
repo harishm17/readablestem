@@ -46,6 +46,9 @@ Why it is built this way:
 - The provider's monthly limit (layer 3 in `core.budget`) stays the backstop for anything
   this accounting cannot see.
 
+A free-text request (`VisionRequest.free_text`) is Claude-only: `run_text` (and `run` given such a
+request) sends nothing and returns outcome "skipped", not an exception.
+
 Thread safety: an instance keeps no per-call state. The SDK client is created once (lazily,
 under a lock), and both the OpenAI client and `JobBudget` are safe to share between threads.
 """
@@ -172,6 +175,31 @@ class OpenAIVisionClient:
         self._sdk: openai.OpenAI | None = None
         self._sdk_lock = threading.Lock()
 
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """Free-text answers are Claude-only (`models.anthropic_client`): nothing is reserved
+        or sent, and the call comes back with outcome "skipped"."""
+        return None, self._not_supported(request, is_fallback)
+
+    def _not_supported(self, request: VisionRequest, is_fallback: bool) -> ModelCall:
+        log_fields(
+            log,
+            logging.WARNING,
+            "model_call_not_supported",
+            step=request.step,
+            model=request.model,
+            provider="openai",
+            reason="free_text_is_claude_only",
+        )
+        return ModelCall(
+            step=request.step,
+            model=request.model,
+            prompt_version=request.prompt_version,
+            is_fallback=is_fallback,
+            outcome="skipped",
+        )
+
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
@@ -183,6 +211,8 @@ class OpenAIVisionClient:
         sent). The returned `ModelCall` covers every send this call made: tokens and cost are
         summed, latency includes backoff, and the outcome is the last send's.
         """
+        if request.free_text:  # asked through `run`: the same outcome as `run_text`
+            return None, self._not_supported(request, is_fallback)
         context = fenced_context(request.context_text, request.context_limit)
         content = _input_content(request, context)
         sdk = self._client()

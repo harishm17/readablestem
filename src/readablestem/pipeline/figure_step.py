@@ -10,13 +10,13 @@ exactly as before. On, it sends `figure_long.md` with `FigureLongOutput` in the 
 call per attempt, plus the labels printed in the figure (`Element.text`) as fenced
 context, and the proposal may also carry (`pipeline.figure_details`):
 - `long_description`: for charts, diagrams and complex illustrations, plain text after
-  the figure. A description that is not usable (markup, a URL, a placeholder, too short
-  or too long) is dropped, never shown; a chart or diagram without one gets the notice
+  the figure. A description that is not usable (markup, a URL, a placeholder or too short)
+  is dropped, never shown; a chart or diagram without one gets the notice
   `long_description_missing` (optional; `long_description_missing` below). One the model
   marks unsure fails the warning check `figure.long_description`
   (`long_description_unsure`), a note: review "optional", never a decision;
 - `data_table`: for charts only, the plotted values (`TableGrid`, source "model").
-  `data_values_from_text` is True only when the model says every value is printed in
+  `data_basis` is "printed" only when the model says every value is printed in
   the figure *and* every number in the table appears in the PDF's own text inside the
   figure region: the table then goes into the student file. Otherwise the warning check
   `figure.data_values` fails with `values_from_image`, a note (review "optional"): the
@@ -93,6 +93,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from readablestem.config import Settings
 from readablestem.core import triage
 from readablestem.core.types import (
+    COMPLEX_ROLES,
+    INFORMATIVE_ROLES,
+    ROLE_OF_TYPE,
     Check,
     Element,
     FigureFix,
@@ -102,6 +105,7 @@ from readablestem.core.types import (
     ModelCall,
     Status,
     TableGrid,
+    ValueBasis,
 )
 from readablestem.models import router
 from readablestem.models.base import T, VisionClient, VisionRequest
@@ -136,13 +140,9 @@ MAX_OUTPUT_TOKENS = 1024
 # A long description and a table are up to ~1,000 tokens more, plus reasoning: an answer
 # cut off by the limit fails the schema and is billed anyway.
 LONG_MAX_OUTPUT_TOKENS = 4096
-# The figure's printed labels sent as context (long descriptions on): tick labels, axis
-# titles, legend entries. Enough for a chart; the rest is cut.
-MAX_LABEL_CHARS = 600
-# Figure types that carry information by definition; "decorative" contradicts them.
-INFORMATIVE_FIGURE_TYPES = frozenset({"chart", "diagram", "table_image"})
-# Figure types that need a long description (the notice `long_description_missing`).
-COMPLEX_FIGURE_TYPES = frozenset({"chart", "diagram"})
+# (The roles that carry information by definition, "decorative" contradicting them, and the
+# roles that need a long description, the notice `long_description_missing`, are
+# `core.types.INFORMATIVE_ROLES` and `COMPLEX_ROLES`: the notices key on the role.)
 # Which failed warning checks do not change what the description says (the fix is still
 # ACCEPTED, review "optional") is the closed list `core.triage.REASONS`: a long alt text, a
 # redundant "image of", the second automated check's flag (an optional tier only, its thresholds
@@ -208,6 +208,12 @@ def is_tiny(element: Element) -> bool:
     return max(x1 - x0, y1 - y0) <= TINY_FIGURE_MAX_SIDE_PT
 
 
+# The figure's printed labels sent as context: tick labels, axis titles, legend entries. Enough
+# for a chart; the rest is cut. The figure answers were recorded and measured at this cap, so a
+# change of it changes the request and needs the figure eval (review 160).
+MAX_LABEL_CHARS = 600
+
+
 def figure_context(
     element: Element, context_text: str | None, *, labels: bool = False
 ) -> str | None:
@@ -236,7 +242,7 @@ class _Details:
 
     long_description: str | None = None
     data_table: TableGrid | None = None
-    data_values_from_text: bool | None = None
+    data_basis: ValueBasis | None = None
     colour_only: bool = False
 
 
@@ -260,7 +266,7 @@ class _Candidate:
 def _decorative_conflict(output: FigureOutput, element: Element) -> bool:
     """A decorative answer that its own fields (or the page) contradict."""
     return (
-        output.figure_type in INFORMATIVE_FIGURE_TYPES
+        ROLE_OF_TYPE[output.figure_type] in INFORMATIVE_ROLES
         or bool((element.caption or "").strip())
         or bool(output.alt.strip())
     )
@@ -307,9 +313,10 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
     grid = None
     if output.data_table is not None and output.figure_type == "chart":
         grid = figure_details.data_grid(output.data_table.header, output.data_table.rows)
-    from_text = None
+    basis: ValueBasis | None = None
     if grid is not None:
         from_text = output.values_printed and figure_details.values_in_text(grid, element.text)
+        basis = "printed" if from_text else "estimated"
         checks.append(
             Check(
                 name="figure.data_values",
@@ -318,7 +325,7 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
                 code=None if from_text else "values_from_image",
             )
         )
-    details = _Details(long_description, grid, from_text, output.colour_only)
+    details = _Details(long_description, grid, basis, output.colour_only)
     return details, checks
 
 
@@ -374,7 +381,7 @@ def _fix(
                 decorative=candidate.output.decorative,
                 long_description=details.long_description,
                 data_table=details.data_table,
-                data_values_from_text=details.data_values_from_text,
+                data_basis=details.data_basis,
                 colour_only=details.colour_only,
             )
         return Fix(
@@ -534,7 +541,7 @@ def long_description_missing(fix: Fix) -> bool:
     return (
         figure is not None
         and not figure.decorative
-        and figure.figure_type in COMPLEX_FIGURE_TYPES
+        and figure.role in COMPLEX_ROLES
         and not figure.long_description
         and described_with_long_prompt(fix)
     )

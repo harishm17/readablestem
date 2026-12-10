@@ -447,6 +447,23 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.pipeline.validate": ("MAX_LATEX_CHARS", "ALT_WARN_CHARS", "ALT_MAX_CHARS"),
     "readablestem.pipeline.tables": ("CROP_DPI", "CROP_PAD"),
     "readablestem.pipeline.layout.access": ("CROP_PAD", "LINE_BAND", "LINE_SIDE", "LINE_MARK"),
+    # what is kept of a figure's description and data table, whoever wrote it
+    "readablestem.pipeline.figure_details": (
+        "LONG_MIN_CHARS",
+        "MAX_DATA_ROWS",
+        "MAX_DATA_COLS",
+        "MAX_CELL_CHARS",
+    ),
+    # the page reader (off in production): its pictures, its cap and what it keeps
+    "readablestem.pipeline.page_reader": (
+        "DPI",
+        "IMAGE_MAX_EDGE_PX",
+        "IMAGE_TOKEN_CAP",
+        "MAX_OUTPUT_TOKENS",
+        "HALF_WINDOW",
+    ),
+    "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
+    "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT",),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
     "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
@@ -475,6 +492,7 @@ _DEFAULT_OF_A_SETTING = "the default of a guarded setting, and the setting is wh
 _SAFETY_LIMIT = "a size limit that refuses an input; the gate leaves safety limits out"
 _VERSION_NUMBER = "a version number of the spoken reading, not a bar or a request's content"
 _AS_ITS_SETTING = "borrowed from a module that guards it"
+_WAIT = "how long a call may take, not what is asked or accepted"
 UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     "readablestem.pipeline.equation_step": {
         "SPEECH_VERSION": _VERSION_NUMBER,
@@ -510,6 +528,19 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
         "INK_PAD_PX": "geometry of a block's box on the page picture",
         "MARKER_WIDTH": "geometry of a list marker beside a formula",
         "MARKER_GAP": "geometry of a list marker beside a formula",
+    },
+    "readablestem.pipeline.figure_details": {
+        "LONG_REVIEW_MAX_CHARS": _SAFETY_LIMIT,
+        "MAX_FORMULAS": _SAFETY_LIMIT,
+    },
+    "readablestem.pipeline.page_reader": {
+        "MAX_PICTURE_BYTES": _SAFETY_LIMIT,
+        "TIMEOUT_S": _WAIT,
+    },
+    "readablestem.pipeline.page_reader_figures": {"TIMEOUT_S": _WAIT},
+    "readablestem.pipeline.page_reader_answer": {
+        "MAX_DEPTH": _SAFETY_LIMIT,
+        "MAX_NODES": _SAFETY_LIMIT,
     },
 }
 

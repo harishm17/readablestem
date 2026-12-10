@@ -55,7 +55,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Final, Literal
 
 import defusedxml
 import defusedxml.ElementTree as DET
@@ -166,7 +166,7 @@ _ARROWS = """
 _SYMBOLS = """
     infty partial nabla hbar ell Re Im aleph emptyset varnothing forall exists nexists
     angle measuredangle triangle square degree prime cdots ldots dots vdots ddots
-    therefore because top bot imath jmath wp surd backslash
+    therefore because top bot imath jmath wp surd backslash checkmark
     langle rangle lvert rvert lVert rVert vert Vert lfloor rfloor lceil rceil
     lbrace rbrace lbrack rbrack
 """
@@ -590,6 +590,35 @@ _ROW_SPACE = re.compile(
 )
 
 
+# latex2mathml copies a delimiter command that follows a `\big`-family size through as text
+# (`\bigl\langle` gives `<mo>\langle</mo>`); after `\left` it converts. The delimiter is written
+# as its character, which the size takes as it takes `(`. A brace cannot be (a bare `{` opens a
+# group), so `\bigl\{` loses its size and keeps the brace.
+_SIZED_DELIMITER = re.compile(
+    r"(?<!\\)((?:\\\\)*)(\\(?:big|Big|bigg|Bigg)[lr]?)\s*\\"
+    r"(\{|\}|\||lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
+    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z])"
+)
+_DELIMITER_CHARACTER: Final = {
+    "|": "‖", "langle": "⟨", "rangle": "⟩", "lvert": "|", "rvert": "|",
+    "vert": "|", "lVert": "‖", "rVert": "‖", "Vert": "‖", "lfloor": "⌊",
+    "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉", "lbrack": "[", "rbrack": "]",
+}  # fmt: skip
+_BRACE: Final = {"{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}"}
+
+
+def _rewrite_sized_delimiters(latex: str) -> str:
+    r"""`\bigl\langle` -> `\bigl⟨`, `\Bigr\}` -> `\}`, outside text (see `_SIZED_DELIMITER`)."""
+
+    def one(match: re.Match[str]) -> str:
+        lead, size, name = match.groups()
+        if name in _BRACE:
+            return f"{lead}{_BRACE[name]}"
+        return f"{lead}{size}{_DELIMITER_CHARACTER[name]}"
+
+    return sub_outside_text(_SIZED_DELIMITER, one, latex)
+
+
 def strip_row_spacing(latex: str) -> str:
     r"""`a\\[2pt] b` -> `a\\ b`: the space after a row break is layout, not content."""
     return sub_outside_text(_ROW_SPACE, r"\1\\\\", latex)
@@ -828,8 +857,11 @@ def _unescape_text_specials(root: ET.Element) -> None:
             elem.text = _TEXT_ESCAPE.sub(r"\1", elem.text)
 
 
-def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
+def safe_latex_to_mathml(latex: str, display: str = "block", *, keep_upright: bool = False) -> str:
     """LaTeX -> MathML via latex2mathml, with the array/aligned workaround.
+    `keep_upright`: a chemical formula keeps its letters' upright style (`mathvariant="normal"`
+    from `\\mathrm`) beside its `intent`; the page's own MathML never does (a screen reader would
+    say "normal H", `chem_mathml.shape_chemistry`), so only the page checks ask for it.
 
     Returns MathML with a `<math>` root in the MathML namespace and `display` set,
     re-serialised from an allowlisted tree (see `serialize_mathml`), so the output is
@@ -853,7 +885,11 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
                                 strip_row_spacing(
                                     _rewrite_upright_letters(
                                         _rewrite_bold_letters(
-                                            rewrite_author_fonts(flatten_nested_text(marked))
+                                            rewrite_author_fonts(
+                                                flatten_nested_text(
+                                                    _rewrite_sized_delimiters(marked)
+                                                )
+                                            )
                                         )
                                     )
                                 )
@@ -885,7 +921,7 @@ def safe_latex_to_mathml(latex: str, display: str = "block") -> str:
     group_element_symbols(root)
     arrows_as_operators(root)
     shape_general(root)
-    shape_chemistry(root)
+    shape_chemistry(root, keep_upright=keep_upright)
     normal_form(root)
     mark_typed_empty_cells(root)
     try:

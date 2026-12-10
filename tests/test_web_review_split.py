@@ -183,3 +183,31 @@ def test_the_marks_of_a_page_are_listed_as_text_in_reading_order(split):
     listed = section(html, 'id="mark-list-title"', "</ol>")
     assert re.findall(r'<a href="([^"]+)"', listed) == [link[i].group(1) for i in in_order]
     assert "1 Vectors" in text_of(listed)  # the first words of the heading
+
+
+def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_panel(split):
+    """What the page reader told the reviewer (`reader_notes`) and its slip notes on blocks
+    (one with a panel, one with none) are listed on the page view, as plain text; the
+    student's page does not carry them."""
+
+    def note(text: str, kind: str = "slip") -> dict[str, object]:
+        return {"at": 0, "text": text, "kind": kind}
+
+    with session_scope(split.ctx.factory) as session:
+        job = session.get(Job, split.job_id)
+        assert job is not None and job.result_json is not None
+        data = dict(job.result_json)
+        data["reader_notes"] = {"0": ["could not read the last line <b>x</b>"]}
+        for element in data["elements"]:
+            if element["id"] == "p1-e0":  # the heading, which has a fix and a panel
+                element["notes"] = [note("heading slip")]
+            if element["id"] == "p1-e4":  # a paragraph that has no fix
+                element["notes"] = [note("paragraph slip"), note("a look", "look")]
+        job.result_json = data
+    html = screen(split, "?page=1&accepted=1")
+    card = section(html, 'id="page-reader-notes-title"', "</section>")
+    assert "could not read the last line &lt;b&gt;x&lt;/b&gt;" in card
+    assert "heading slip" in card and "paragraph slip" in card and "a look" not in card
+    links = re.findall(r'<a href="[^"]*item=p1-e0[^"]*"', card)
+    assert links and "p1-e4" not in card  # a link to the heading's panel, none for the paragraph
+    assert "The reader's notes for page 2" not in screen(split, "?page=2")

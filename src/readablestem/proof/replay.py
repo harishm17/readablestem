@@ -51,6 +51,7 @@ from readablestem.models.question import (
     PNG_SIGNATURE,
     difference,
     image_identity,
+    key_of,
     request_key,
 )
 from readablestem.models.verifier import (
@@ -181,6 +182,38 @@ class AnswerSet:
         with self._lock:
             recorded = list(self._asked.get(asked["step"], ()))
         return difference(asked, recorded)
+
+    def finished_under_lower_cap(self, asked: dict[str, Any]) -> dict[str, Any] | None:
+        """The next recorded answer to `asked` made under a smaller output cap that finished
+        ("ok"), or None, with nothing counted. A finished answer stopped before its cap, so it
+        stands for the answer under a higher cap, though a live call could differ (the cap also
+        sets the thinking allowance); a cut-off one is not reused (the higher cap is there for
+        it). The largest smaller cap is tried first."""
+        cap = asked.get("max_output_tokens")
+        if not isinstance(cap, int):
+            return None
+        rest = {name: value for name, value in asked.items() if name != "max_output_tokens"}
+        with self._lock:
+            recorded = list(self._asked.get(str(asked.get("step")), ()))
+        lower = {
+            key_of(q): q["max_output_tokens"]
+            for q in recorded
+            if isinstance(q.get("max_output_tokens"), int)
+            and q["max_output_tokens"] < cap
+            and {name: value for name, value in q.items() if name != "max_output_tokens"} == rest
+        }
+        for key in sorted(lower, key=lambda k: -lower[k]):
+            with self._lock:
+                rows = [
+                    row
+                    for row in self._model.get(key, ())
+                    if (row.get("call") or {}).get("outcome") == "ok"
+                ]
+                if rows:
+                    index = self._cursor[("lower-cap", key)]
+                    self._cursor[("lower-cap", key)] = index + 1
+                    return rows[index % len(rows)]
+        return None
 
     def taken(self, key: str) -> dict[str, Any] | None:
         """The next recorded model answer under `key`, or None, with nothing counted (a

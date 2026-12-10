@@ -145,6 +145,7 @@ from readablestem.web.review import (
     can_accept,
     can_describe,
     clean_tables,
+    facts_text,
     group_anchor,
     group_fixes,
     group_members,
@@ -516,11 +517,23 @@ class ReviewItem:
     # data table as HTML (`table_html`, captioned like the student file's) with the id
     # prefix its caption id starts with. None when the figure has none.
     long_description: str | None = None
+    # The facts the figure lists, one to a line (those still waiting for a reviewer too);
+    # what the student must do with it, and whether the reader said a description cannot be
+    # enough for that (`enough` False: a decision); how many facts wait as estimated.
+    facts: str | None = None
+    needs: str = ""
+    not_enough: bool = False
+    # The description and facts as students get them (maths as maths, lists as lists), built
+    # by `figure_details` from stored text, each text escaped.
+    description_html: Markup | None = None
+    facts_waiting: int = 0
     data_table: Markup | None = None
     data_table_id: str | None = None
     # The data table was read from the image and is not in the student file: an
     # optional extra the card offers ("Add the data table"), not the decision.
     data_table_offered: bool = False
+    # Values read from the image wait for a reviewer: the table, or facts ("Add the values").
+    values_offered: bool = False
     # An edit refused only because it differs from the PDF where that changes the
     # meaning: the form offers "Use my edit anyway".
     override: bool = False
@@ -980,6 +993,8 @@ def _item(
         values["decorative"] = "on" if fix.figure.decorative else ""
         if details.get("long_description") is not None:
             values["long_description"] = details["long_description"]
+        if details.get("facts") is not None:
+            values["facts"] = details["facts"]
     describable = can_describe(fix)
     if describable:
         values["description"] = fix.described or ""
@@ -1124,13 +1139,22 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
         figure_details.data_table_shown(figure) or figure_step.long_description_missing(fix)
     ):
         long_description = ""
-    shown: dict[str, Any] = {"long_description": long_description}
-    # A table read from the image is offered while the figure is in the document (not
+    shown: dict[str, Any] = {
+        "long_description": long_description,
+        "description_html": Markup(figure_details.description_html(figure)),
+        "needs": figure.needs or "",
+        "not_enough": not figure.enough,
+    }
+    if figure.facts or long_description is not None:
+        shown["facts"] = facts_text(figure)
+        shown["facts_waiting"] = sum(f.waits for f in figure.facts)
+    # Values read from the image are offered while the figure is in the document (not
     # kept as the original image).
     offered = figure_details.data_table_offered(figure)
-    if offered and fix.status is Status.REJECTED:
+    if figure_details.values_offered(figure) and fix.status is Status.REJECTED:
         return shown
     shown["data_table_offered"] = offered
+    shown["values_offered"] = figure_details.values_offered(figure)
     if figure.data_table is not None:
         table_id = "review-" + assemble_tables.id_prefix(fix.element_id) + "-data"
         caption = element.caption if element is not None else None
@@ -2096,6 +2120,7 @@ def review_action(
     header_col: Annotated[str | None, Form()] = None,
     # Figures with long descriptions on (web.review `_edited_details`).
     long_description: Annotated[str | None, Form()] = None,
+    facts: Annotated[str | None, Form()] = None,
     remove_data_table: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     origin: Annotated[str | None, Form()] = None,
@@ -2158,6 +2183,7 @@ def review_action(
         "header_row": header_row,
         "header_col": header_col,
         "long_description": long_description,
+        "facts": facts,
         "remove_data_table": remove_data_table,
         "description": description,
         "origin": origin,  # a choice pressed on the card (`review.CHOICE_ORIGINS`)
@@ -2545,7 +2571,18 @@ def _review_edit(
 # Fields typed into a form, kept when it is refused as stale (a table's cell reopens with
 # them: `split._apply_invalid`).
 TYPED_FIELDS = frozenset(
-    {"latex", "alt", "decorative", "level", "row", "col", "cell", "long_description", "description"}
+    {
+        "latex",
+        "alt",
+        "decorative",
+        "level",
+        "row",
+        "col",
+        "cell",
+        "long_description",
+        "facts",
+        "description",
+    }
 )
 
 

@@ -103,7 +103,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cache, partial
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -125,6 +125,7 @@ from readablestem.core.types import (
     ModelCall,
     NotFinished,
     Notice,
+    PageChecks,
     PageMathSummary,
     PageOrderSummary,
     PageStageFact,
@@ -159,12 +160,16 @@ from readablestem.pipeline import (
     layout,
     not_equation,
     output_audit,
+    page_check_maths,
     page_labels,
     page_math,
     page_math_reconcile,
     page_order,
+    page_reader_build,
+    page_reader_pass,
     page_type,
     page_witness,
+    reader_route,
     say_once,
     shadow,
     slides,
@@ -486,7 +491,17 @@ log = logging.getLogger(__name__)
 # equation are read as the words they are. The result gains optional fields only, so 0.5.27
 # opens a 0.5.28 result, results from 0.5.10 to 0.5.27 load unchanged
 # (`assemble.RENDER_VERSION` stays 11), and the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.28"
+# 0.5.29 (2026-12-09): one raise for wave 16 (CHANGELOG.md has each change). A `\big`-family
+# size before a delimiter command converts, LaTeX that is only text gives a table cell its whole
+# printed text, an uncaptioned algorithm is found by its Input/Output lines or one nesting level,
+# and a figure carries a role, facts and the basis of its values. The page reader
+# (`feature_page_reader`) is new and off. The result gains optional fields only, and a figure
+# with a data table still writes the two fields 0.5.28 reads, so 0.5.28 opens a 0.5.29 result
+# made with the reader off; the reader's results add two inline run kinds ("unsure",
+# "handwritten") that 0.5.28 refuses. Results from 0.5.10 to 0.5.28 load unchanged
+# (`assemble.RENDER_VERSION` 12: a stored page is made again with the render changes above), and
+# the roll-back limit stays at 0.5.12.
+PIPELINE_VERSION = "0.5.29"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -563,6 +578,21 @@ class _RecordingClient:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        return self._recorded(
+            request, is_fallback, lambda: self._inner.run(request, schema, is_fallback=is_fallback)
+        )
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request (`VisionRequest.free_text`): recorded like any other."""
+        return self._recorded(
+            request, is_fallback, lambda: self._inner.run_text(request, is_fallback=is_fallback)
+        )
+
+    def _recorded(
+        self, request: VisionRequest, is_fallback: bool, send: Callable[[], tuple[Any, ModelCall]]
+    ) -> tuple[Any, ModelCall]:
         with _span(
             self._tracer,
             "model_call",
@@ -571,7 +601,7 @@ class _RecordingClient:
             prompt_version=request.prompt_version,
             is_fallback=is_fallback,
         ) as span:
-            parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+            parsed, call = send()
             self.calls.append(call)
             if self._observer is not None and not call.shared:  # a shared answer was not sent
                 self._observer(call)
@@ -600,7 +630,7 @@ class _Asked:
 
     def __init__(self) -> None:
         self.done = threading.Event()
-        self.answer: tuple[BaseModel, ModelCall] | None = None
+        self.answer: tuple[BaseModel | str, ModelCall] | None = None
 
 
 class _SharedAnswers:
@@ -627,6 +657,31 @@ class _SharedAnswers:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
+        return self._shared(
+            request,
+            schema,
+            is_fallback,
+            lambda: self._inner.run(request, schema, is_fallback=is_fallback),
+        )
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request is shared like any other (its key says it is free text)."""
+        return self._shared(
+            request,
+            None,
+            is_fallback,
+            lambda: self._inner.run_text(request, is_fallback=is_fallback),
+        )
+
+    def _shared(
+        self,
+        request: VisionRequest,
+        schema: type[BaseModel] | None,
+        is_fallback: bool,
+        send: Callable[[], tuple[Any, ModelCall]],
+    ) -> tuple[Any, ModelCall]:
         key = f"{question.question_key(self._settings, request, schema)}:{is_fallback}"
         with self._lock:
             entry = self._asked.get(key)
@@ -640,12 +695,12 @@ class _SharedAnswers:
                 handed = _shared(call)
                 with self._lock:
                     self._handed[key].append(handed)
-                return cast(T, parsed.model_copy(deep=True)), handed
-            return self._inner.run(request, schema, is_fallback=is_fallback)
+                return _copy_of(parsed), handed
+            return send()
         try:
-            parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+            parsed, call = send()
             if parsed is not None and call.outcome == "ok":
-                entry.answer = (parsed.model_copy(deep=True), call)
+                entry.answer = (_copy_of(parsed), call)
                 with self._lock:
                     self._handed[key] = [call]
             return parsed, call
@@ -672,6 +727,11 @@ class _SharedAnswers:
 
     def __getattr__(self, name: str) -> Any:  # anything else a step may read
         return getattr(self._inner, name)
+
+
+def _copy_of(answer: Any) -> Any:
+    """An answer given to a second caller: a model is copied, a free-text answer is a str."""
+    return answer if isinstance(answer, str) else answer.model_copy(deep=True)
 
 
 # What a request cost and whether it was sent: the fields a shared call has none of.
@@ -785,6 +845,26 @@ class _PageAnswers:
                 {"payload": parsed.model_dump(mode="json"), "call": call.model_dump(mode="json")},
             )
         return parsed, call
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text answer is kept as `{"text": ...}`: a finished one ("ok") and one that ran
+        into its output limit ("cut_off", which sends the page to its two halves; asking it again
+        would pay for the same cut). Nothing else is."""
+        key = question.question_key(self._settings, request, None)
+        kept = self._cache.answer(key)
+        if kept is not None:
+            try:
+                text, call = kept["payload"]["text"], ModelCall.model_validate(kept["call"])
+                if isinstance(text, str):
+                    return text, call
+            except (KeyError, TypeError, ValueError):
+                pass  # not readable by this release: ask
+        text, call = self._inner.run_text(request, is_fallback=is_fallback)
+        if text is not None and call.outcome in ("ok", "cut_off") and not call.is_fallback:
+            self._cache.keep(key, {"payload": {"text": text}, "call": call.model_dump(mode="json")})
+        return text, call
 
     def __getattr__(self, name: str) -> Any:  # anything else a pass may read
         return getattr(self._inner, name)
@@ -1892,13 +1972,43 @@ def _source_facts(
         return None
 
 
-def _page_labels(pdf_bytes: bytes, pages: list[int], unloaded: list[int]) -> dict[int, str]:
+def _reader_labels(built: dict[int, image_page.Built]) -> dict[int, str]:
+    """What the page reader saw as the page number of each page it converted
+    (`page_labels.reader_text`): a third source for the page markers, for a scan or a
+    handwritten page that has no text layer to read it from."""
+    out: dict[int, str] = {}
+    for number, page in built.items():
+        report = page.reader_report
+        if not isinstance(report, page_reader_build.PageReport):
+            continue
+        if text := page_labels.reader_text(report.page_label, report.logical_pages):
+            out[number] = text
+    return out
+
+
+def _reader_notes(built: dict[int, image_page.Built]) -> dict[int, list[str]]:
+    """What the page reader told the reviewer about each page it converted
+    (`PageReport.reviewer_notes`), for the review screen: only pages that have some."""
+    out: dict[int, list[str]] = {}
+    for number, page in built.items():
+        report = page.reader_report
+        if isinstance(report, page_reader_build.PageReport) and report.reviewer_notes:
+            out[number] = [n for n in report.reviewer_notes if n.strip()]
+    return {number: notes for number, notes in out.items() if notes}
+
+
+def _page_labels(
+    pdf_bytes: bytes,
+    pages: list[int],
+    unloaded: list[int],
+    reader: dict[int, str] | None = None,
+) -> dict[int, str]:
     """`page_labels.read`, which never raises; none if it did anyway (page markers are a
     convenience: a bug there must not cost the user a finished conversion)."""
     lock = getattr(layout, "_LOCK", None)
     try:
         with lock if lock is not None else contextlib.nullcontext():
-            return page_labels.read(pdf_bytes, pages, unloaded)
+            return page_labels.read(pdf_bytes, pages, unloaded, reader)
     except Exception as exc:
         log.warning("page labels failed: %s", type(exc).__name__)
         return {}
@@ -2101,6 +2211,10 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
         # The job's own choice, not the deployment's offer (`FEATURE_IMAGE_PAGES`): only a job
         # whose pass will run keeps a paragraph from going on to a page the pass reads.
         switches["image_pages"] = True
+    if settings.feature_page_reader:
+        # The page reader's pages are decided inside layout, before it joins paragraphs over page
+        # breaks (`reader_route`): a page the reader takes joins with nothing on either side.
+        switches["reader_takes"] = reader_route.Takes(image_pages=run_options.current().image_pages)
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2370,31 +2484,63 @@ def _image_pages_pass(
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
     scanned: frozenset[int] = frozenset(),
+    exam: bool = False,
+    reader_only: Sequence[int] = (),
 ) -> tuple[dict[int, image_page.Built], ImagePagesSummary | None]:
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007).
+    `reader_only`: pages the page reader takes that the image-page path never read (maths pages,
+    mixed pages, over-cap pages with typed text: `reader_route`); with `feature_page_reader` off
+    there are none. A page the reader gave no usable answer for stays as layout read it.
 
     Returns what was built for the pages that were read, and the summary (None when there
     was no page to read). A page not in the first result stays a kept page. Fails safe: a
     page whose answer cannot be used, a spend cap that stops the pass or an exception while
     building leaves that page as it was. `ConfigError` and `UnknownModelError` propagate like
     they do from every step."""
-    if not pages:
+    if not pages and not reader_only:
         return {}, None
     # (An answer kept by an earlier run is given back in front of the recording client: it
     # is not a request, so it gets no span and the observer does not hear of it.)
     sending = _RecordingClient(client, tracer, observer)
     recording: Any = sending if step_cache is None else _PageAnswers(sending, step_cache, settings)
-    renders = {
-        number: partial(
-            layout.render_page,
-            pdf_bytes,
-            number,
-            dpi=settings.image_pages_dpi,
-            max_side_px=image_page.MAX_SIDE_PX,
-        )
-        for number in pages
-    }
-    with _span(tracer, "image_pages", pages=len(pages)) as span:
+    with _span(tracer, "image_pages", pages=len(pages) + len(reader_only)) as span:
+        # With the page reader on, it reads the pages first; a page whose answer could not be
+        # used is read the image-page way below, with the reader's calls kept on its record.
+        reader_outcomes: dict[int, page_reader_pass.ReaderOutcome] = {}
+        if settings.feature_page_reader:
+            reader_outcomes = page_reader_pass.read_pages(
+                recording,
+                settings,
+                pdf_bytes,
+                [*pages, *reader_only],
+                boxes,
+                box_default=LETTER_BOX,
+                exam=exam,
+                concurrency=concurrency,
+                on_page=(
+                    None
+                    if stage_progress is None
+                    else lambda done, total: _send(stage_progress, "pages", done, total)
+                ),
+            )
+        by_image_page = [
+            n
+            for n in pages
+            if n not in reader_outcomes
+            or (reader_outcomes[n].built is None and reader_outcomes[n].stopped is None)
+        ]
+        renders = {
+            number: partial(
+                layout.render_page,
+                pdf_bytes,
+                number,
+                dpi=settings.image_pages_dpi,
+                max_side_px=image_page.MAX_SIDE_PX,
+            )
+            for number in by_image_page
+        }
+        already = len(pages) - len(by_image_page)
+        total = len(pages) + len(reader_only)
         result = image_page.run(
             recording,
             settings,
@@ -2404,10 +2550,40 @@ def _image_pages_pass(
             # now, and the bar must not step back to this pass's first page
             on_page=(
                 None
-                if stage_progress is None
-                else lambda done, total: _send(stage_progress, "pages", done, total)
+                if stage_progress is None or not renders
+                else lambda done, count: _send(
+                    stage_progress, "pages", already + len(reader_only) + done, total
+                )
             ),
         )
+        left_typed: set[int] = set()
+        for number, outcome in reader_outcomes.items():
+            if number in result.reads:  # the page goes the image-page way: the reader's calls stay
+                result.reads[number].calls = [*outcome.calls, *result.reads[number].calls]
+            elif number in reader_only and outcome.built is None and outcome.stopped is None:
+                # no usable answer for a page the image-page path never read: it stays as layout
+                # read it, the reader's calls kept on its record
+                left_typed.add(number)
+                result.reads[number] = image_page.PageRead(
+                    number,
+                    None,
+                    outcome.calls,
+                    outcome.reason or "no_answer",
+                    outcome.png,
+                    model=outcome.model,  # the calls are the reader's, not the image-page model's
+                )
+            elif outcome.stopped is not None or outcome.built is not None:
+                result.reads[number] = image_page.PageRead(
+                    number,
+                    None,
+                    outcome.calls,
+                    "budget_exceeded" if outcome.stopped is not None else "ok",
+                    outcome.png,
+                    model=outcome.model,
+                )
+                result.stopped = result.stopped or outcome.stopped
+                if number in reader_only and outcome.built is None:
+                    left_typed.add(number)  # the budget stopped it: it stays as layout read it
         for number, read in result.reads.items():
             read.vector = vector.get(number)  # (empty when both vector settings are off)
         if (
@@ -2419,8 +2595,11 @@ def _image_pages_pass(
         if settings.image_pages_second_reading and result.stopped is None:
             image_page.second_readings(recording, settings, result, concurrency=concurrency)
         built: dict[int, image_page.Built] = {}
+        for number, outcome in sorted(reader_outcomes.items()):
+            if outcome.built is not None:
+                built[number] = outcome.built
         for number, read in sorted(result.reads.items()):
-            if read.output is None:
+            if number in built or read.output is None:
                 continue
             try:
                 page_built = image_page.build(
@@ -2447,8 +2626,14 @@ def _image_pages_pass(
                         page_built.layer_missing = image_page.layer_missing(layer, read.output)
                     except Exception as exc:  # a check of the read never costs the page
                         log.warning("image page layer check failed: %s", type(exc).__name__)
+                if number in reader_outcomes:  # the reader's answer was not used: marked
+                    page_built.record = page_built.record.model_copy(
+                        update={"route": "page_reader_fallback"}
+                    )
                 built[number] = page_built
-        summary = image_page.summarise(result.reads, built, settings, result.stopped)
+        summary = image_page.summarise(
+            result.reads, built, settings, result.stopped, left_typed=left_typed
+        )
         for number, read in result.reads.items():
             measured.extend(step_facts.of_calls(read.calls, number))
         _annotate(
@@ -2606,17 +2791,42 @@ def _convert(
                 elements = table_math.without_cell_equations(elements)
             kept: dict[int, str] = dict(getattr(doc, "kept_pages", None) or {})
             sizes = dict(zip(doc.pages, getattr(doc, "page_sizes", None) or [], strict=False))
-            boxes = _page_boxes(pdf_bytes, kept, sizes)
             image_built: dict[int, image_page.Built] = {}
+            checked_pages: list[PageChecks] = []
             image_summary: ImagePagesSummary | None = None
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
-            if options.image_pages:
+            # The pages the page reader takes, and why (`reader_route`): decided from what
+            # layout found, whatever the setting says; the setting and the job's image-pages
+            # option decide whether it is asked.
+            page_types = getattr(doc, "page_types", None) or {}
+            # (with the setting on, layout decided before it joined paragraphs over page breaks;
+            # with it off nothing is joined differently and the decision is read from the result)
+            # A fault in the decision leaves every page to layout; it never fails the conversion.
+            routes = getattr(doc, "reader_routes", None)
+            if routes is None:
+                try:
+                    routes = reader_route.reader_routes(page_types, kept, elements)
+                except Exception as exc:  # the decision is optional
+                    log.warning("page reader routing failed: %s", type(exc).__name__)
+                    routes = []
+            to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
+            # (the image-page path's own pages are never also reader-only pages)
+            takes = reader_route.Takes(image_pages=options.image_pages)
+            reader_only = (
+                [r.page for r in routes if r.page not in to_read and takes.takes(r)]
+                if settings.feature_page_reader
+                else []
+            )
+            # Every page that is read or kept as a picture gets its own box, whatever its route
+            # (the reader builds the page, and draws its figures, in that frame); with the reader
+            # off, only the kept pages.
+            routed = {r.page for r in routes} if settings.feature_page_reader else set()
+            boxes = _page_boxes(pdf_bytes, {*kept, *routed}, sizes)
+            if options.image_pages or reader_only:
                 watch.stage("image_pages")
                 # Every kept page whose content is a picture or ink (`page_type.image_kind`:
                 # a scan, handwriting, a picture under a text layer that does not cover it, an
                 # unread page of vector ink), asked to be read.
-                page_types = getattr(doc, "page_types", None) or {}
-                to_read = image_page.kept_reads(kept, page_types)
                 # What layout read from them, a title over notes: the read keeps what it
                 # leaves out (`image_page.build`).
                 typed: dict[int, list[Element]] = {}
@@ -2643,15 +2853,25 @@ def _convert(
                     measured=measured,
                     stage_progress=stage_progress,
                     scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
+                    exam=options.exam_mode,
+                    reader_only=reader_only,
                 )
                 watch.stage("layout")
                 for number in image_built:
-                    kept.pop(number)  # read: no longer an image kept whole
+                    kept.pop(number, None)  # read: no longer an image kept whole
                 # What layout read from a page the pass read (the watermark, header or page
                 # number over a photographed page) is the pass's to read again: the page
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
                 ledgers = getattr(doc, "glyphs", None) or {}
+                if (
+                    settings.feature_page_reader
+                ):  # report-only: nothing a student sees depends on it
+                    checked_pages = page_check_maths.run_checks(
+                        pdf_bytes,
+                        {n: b.readings for n, b in image_built.items() if b.readings},
+                        ledgers,
+                    )
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
@@ -2752,6 +2972,8 @@ def _convert(
         finally:
             cached.release()  # also when analysis, a step or `progress` failed
 
+        if image_built:  # doubts the page reader marked on a heading or a display equation
+            page_reader_build.add_doubt_checks(elements, run.fixes)
         if settings.image_pages_vector_checks and vector_pages and image_built:
             image_page_vector.add_checks(elements, run.fixes, vector_pages)
         reading_cost = 0.0
@@ -2820,7 +3042,12 @@ def _convert(
             measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
         for page, fix in repeated:  # (their requests were made and paid for)
             measured.extend(step_facts.of_fix(fix, page))
-        labels = _page_labels(pdf_bytes, page_list, [p for p in page_list if p not in readable])
+        labels = _page_labels(
+            pdf_bytes,
+            page_list,
+            [p for p in page_list if p not in readable],
+            _reader_labels(image_built),
+        )
         footnotes = [n.element_id for n in doc.notices if n.code == "footnote" and n.element_id]
         source_facts = _source_facts(
             pdf_bytes,
@@ -3017,6 +3244,7 @@ def _convert(
         html_checks=checks,
         page_sizes=dict(zip(doc.pages, doc.page_sizes, strict=False)),
         page_labels=labels,
+        reader_notes=_reader_notes(image_built),
         notices=notices,
         source_facts=source_facts,
         lang_source=text.lang_source,
@@ -3024,6 +3252,8 @@ def _convert(
             kind.to_record(page)
             for page, kind in sorted((getattr(doc, "page_types", None) or {}).items())
         ],
+        page_routes=routes,
+        page_checks=checked_pages,
         page_glyphs=[
             ledger.record(page)
             for page, ledger in sorted((getattr(doc, "glyphs", None) or {}).items())

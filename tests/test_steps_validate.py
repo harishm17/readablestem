@@ -125,10 +125,11 @@ _REAL_WORLD_COMMANDS = {
     "nleq": r"a \nleq b",
     "nsubseteq": r"A \nsubseteq B",
     "nparallel": r"l \nparallel m",
+    "bigl": r"\bigl\langle u, v \bigr\rangle + \Bigl\{ x \Bigr\}",
 }
 
 
-@pytest.mark.parametrize("command", ["arg", "substack", "not"])
+@pytest.mark.parametrize("command", ["arg", "substack", "not", "bigl"])
 def test_commands_seen_on_real_pdfs_pass_the_checks_and_convert_cleanly(command):
     latex = _REAL_WORLD_COMMANDS[command]
     assert command in validate.ALLOWED_COMMANDS

@@ -791,7 +791,23 @@ class _Conversion:
         for name in ("context_limit", "timeout_s"):
             if header[name] is not None and not _number(header[name]):
                 raise _Protocol("request")
+        free_text = header.get("free_text", False)
+        lead_in = header.get("lead_in")
+        strict = header.get("strict_picture_size", False)
+        if (
+            not isinstance(free_text, bool)
+            or not isinstance(strict, bool)
+            or (lead_in is not None and not isinstance(lead_in, str))
+            or (not free_text and (lead_in is not None or strict))
+            # only the page reader asks in free text, so a child that does with it off is not
+            # the product's conversion (review 160)
+            or (free_text and not self.settings.feature_page_reader)
+        ):
+            raise _Protocol("request")
         return VisionRequest(
+            free_text=free_text,
+            lead_in=lead_in,
+            strict_picture_size=strict,
             step=header["step"],
             model=header["model"],
             prompt_version=header["prompt_version"],
@@ -812,8 +828,14 @@ class _Conversion:
             return
         try:
             request = self._request(header, images)
-            schema = resolve_schema(header["schema"])
-            value = self.client.run(request, schema, is_fallback=bool(header["is_fallback"]))
+            if request.free_text:
+                run_text = getattr(self.client, "run_text", None)
+                if run_text is None:
+                    raise _Protocol("request")
+                value = run_text(request, is_fallback=bool(header["is_fallback"]))
+            else:
+                schema = resolve_schema(header["schema"])
+                value = self.client.run(request, schema, is_fallback=bool(header["is_fallback"]))
         except Exception as exc:  # BudgetExceeded and ConfigError reach the child as such
             self._reply(ident, error=protocol.error_to_wire(exc))
             return

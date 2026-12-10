@@ -72,7 +72,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from readablestem.core import triage
+from readablestem.core import inline, triage
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     PENDING_STATUSES,
@@ -80,10 +80,12 @@ from readablestem.core.types import (
     DocumentResult,
     Element,
     EquationFix,
+    Fact,
     FigureFix,
     Fix,
     HeadingFix,
     Kind,
+    Note,
     Status,
     TableCell,
     TableFix,
@@ -882,9 +884,13 @@ def _edit_figure(fix: Fix, element: Element | None, form: Mapping[str, str]) -> 
         raise ReviewInvalid(
             [FieldError(fid, "Your alt text was not saved. " + plain_failed(failed))], values
         )
-    figure_type = fix.figure.figure_type if fix.figure else "other"
     details, detail_checks = _edited_details(fix, form, values, decorative=decorative)
-    fix.figure = FigureFix(figure_type=figure_type, alt=alt, decorative=decorative, **details)
+    if fix.figure is None:
+        fix.figure = FigureFix(alt=alt, decorative=decorative, **details)
+    else:  # everything the edit does not touch (role, needs, the basis of a value) stays
+        fix.figure = fix.figure.model_copy(
+            update={"alt": alt, "decorative": decorative, "decoration": None, **details}
+        )
     fix.checks = checks + detail_checks
     return [c for c in checks if not c.passed]
 
@@ -897,22 +903,30 @@ NO_TABLE_TO_ADD = (
 
 
 def add_data_table(result: DocumentResult, fix: Fix) -> ReviewChange:
-    """ "Add the data table": the chart's data table read from the image goes into the
-    student file (`FigureFix.data_table_added`). Nothing else about the figure changes;
-    an automatic accept with this note becomes the reviewer's own (the note was acted
-    on), and a figure still waiting for a decision keeps waiting. Undo puts it back.
-    Refused for a figure kept as the original image: restore it first."""
+    """ "Add the data table": the values read from the image, the chart's data table and
+    the facts that give an estimated value, go into the student file (their basis becomes
+    "reviewed"). Nothing else about the figure changes; an automatic accept with this note
+    becomes the reviewer's own (the note was acted on), and a figure still waiting for a
+    decision keeps waiting. Undo puts it back. Refused for a figure kept as the original
+    image: restore it first."""
     from readablestem.pipeline import figure_details
 
     figure = fix.figure
     fid = field_id("datatable", fix.element_id)
-    if not figure_details.data_table_offered(figure) or figure is None:
+    if not figure_details.values_offered(figure) or figure is None:
         raise ReviewInvalid([FieldError(fid, NO_TABLE_TO_ADD)])
     if fix.status is Status.REJECTED:
         message = "The original image is kept for this figure. Accept or edit it first."
         raise ReviewInvalid([FieldError(fid, message)])
     before = snapshot(fix)
-    fix.figure = figure.model_copy(update={"data_table_added": True})
+    fix.figure = figure.model_copy(
+        update={
+            "data_basis": "reviewed" if figure.data_basis == "estimated" else figure.data_basis,
+            "facts": [
+                f.model_copy(update={"basis": "reviewed"}) if f.waits else f for f in figure.facts
+            ],
+        }
+    )
     if fix.status is Status.ACCEPTED:
         fix.reviewed = True
     _recount(result)
@@ -976,30 +990,90 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     )
 
 
-# Long descriptions and chart data tables (FEATURE_LONG_DESCRIPTIONS, pipeline.figure_details).
-# The split view's figure card sends `long_description` when the figure has one, and the
-# `remove_data_table` checkbox when it has a table; a form without them (the list view)
-# keeps both as they are, so an alt-text edit there never loses them.
+# A figure's long description, facts and chart data table (the page reader writes them too;
+# `pipeline.figure_details`). The split view's figure card sends `long_description` and
+# `facts` when the figure has them, and the `remove_data_table` checkbox when it has a table;
+# a form without them (the list view) keeps all of them as they are, so an alt-text edit there
+# never loses them.
 _CHECKED = frozenset({"on", "true", "1"})
-LONG_NOT_SAVED = (
-    "The longer description was not saved: use plain sentences, at least 40 characters "
-    "and at most 12 lines, with no web address or markup."
+LONG_TOO_LONG = "Keep the longer description under {limit:,} characters."
+FACTS_TOO_LONG = "Keep the list of facts under {limit:,} characters."
+TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
+LONG_BAD_MATHS = (
+    "The longer description was not saved: a formula between \\( and \\) could not be read "
+    "as maths. Check its LaTeX."
+)
+FACTS_BAD_MATHS = (
+    "The facts were not saved: a formula between \\( and \\) could not be read as maths. "
+    "Check its LaTeX."
 )
 
 
 def _details_values(form: Mapping[str, str]) -> dict[str, str]:
-    """The reviewer's long description and table choice, re-shown when a form is refused."""
+    """The reviewer's long description, facts and table choice, re-shown when a form is
+    refused."""
     values: dict[str, str] = {}
-    if "long_description" in form:
-        values["long_description"] = form["long_description"].replace("\r\n", "\n")
+    for name in ("long_description", "facts"):
+        if name in form:
+            values[name] = form[name].replace("\r\n", "\n")
     if form.get("remove_data_table") in _CHECKED:
         values["remove_data_table"] = "on"
     return values
 
 
+def facts_text(figure: FigureFix) -> str:
+    """The facts as the card's box shows them: one to a line (the estimated ones too, so the
+    reviewer sees what waits)."""
+    return "\n".join(f.text for f in figure.facts)
+
+
+def _notes_after(notes: Sequence[Note], old: str, new: str) -> list[Note]:
+    """A cell's transcriber's notes after its words were retyped: a note keeps its place by
+    the words that stay (the start and the end of the cell as before), and one inside what was
+    changed goes to the end of the new words (`inline.point_moved`)."""
+    head = 0
+    while head < min(len(old), len(new)) and old[head] == new[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
+        tail += 1
+    shift = len(new) - len(old)
+
+    def move(a: int, b: int) -> tuple[int, int] | None:
+        if b <= head:
+            return a, b
+        if a >= len(old) - tail:
+            return a + shift, b + shift
+        return None
+
+    moved = (inline.point_moved(move, n.at, len(new)) for n in notes)
+    return [
+        n.model_copy(update={"at": at})
+        for n, at in zip(notes, moved, strict=True)
+        if at is not None
+    ]
+
+
+def _typed_facts(old: FigureFix, typed: str) -> list[Fact]:
+    """The facts a reviewer's lines make: a line that is a fact's own words keeps its kind and
+    basis (the same words twice keep the facts in order, one each); any other line is the
+    reviewer's own reading, a fact they wrote ("reviewed"). A line is matched by its words
+    only: deleting or adding a line never moves another fact's basis onto the wrong fact."""
+    from readablestem.pipeline import figure_details
+
+    lines = [line for line in figure_details.clean_long_description(typed).split("\n") if line]
+    waiting: dict[str, list[Fact]] = {}
+    for fact in old.facts:
+        waiting.setdefault(fact.text, []).append(fact)
+    return [
+        waiting[line].pop(0) if waiting.get(line) else Fact(text=line, kind=None, basis="reviewed")
+        for line in lines
+    ]
+
+
 def _details_changed(fix: Fix, form: Mapping[str, str]) -> bool:
-    """The form changes the long description or removes the data table, so saving it is
-    a change even when the alt text stays as it was (`_refuse_no_op`)."""
+    """The form changes the long description or the facts or removes the data table, so
+    saving it is a change even when the alt text stays as it was (`_refuse_no_op`)."""
     from readablestem.pipeline import figure_details
 
     figure = fix.figure
@@ -1009,12 +1083,16 @@ def _details_changed(fix: Fix, form: Mapping[str, str]) -> bool:
         typed = figure_details.clean_long_description(form["long_description"])
         if typed != (figure.long_description or ""):
             return True
+    if "facts" in form and [f.text for f in _typed_facts(figure, form["facts"])] != [
+        f.text for f in figure.facts
+    ]:
+        return True
     return form.get("remove_data_table") in _CHECKED and figure_details.data_table_shown(figure)
 
 
 def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str, str]) -> None:
-    """Accept with the long description changed, or "Remove the data table" ticked, would
-    drop the change silently: refused like a changed alt text."""
+    """Accept with the long description or the facts changed, or "Remove the data table"
+    ticked, would drop the change silently: refused like a changed alt text."""
     from readablestem.pipeline import figure_details
 
     figure, eid = fix.figure, fix.element_id
@@ -1025,6 +1103,11 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
         if typed != (figure.long_description or ""):
             message = "You changed the longer description. " + UNSAVED.format(undo="undo it")
             raise ReviewInvalid([FieldError(field_id("longdesc", eid), message)], values)
+    if "facts" in form and [f.text for f in _typed_facts(figure, form["facts"])] != [
+        f.text for f in figure.facts
+    ]:
+        message = "You changed the facts. " + UNSAVED.format(undo="undo it")
+        raise ReviewInvalid([FieldError(field_id("facts", eid), message)], values)
     if form.get("remove_data_table") in _CHECKED and figure_details.data_table_shown(figure):
         message = "You chose to remove the data table. " + UNSAVED.format(undo="uncheck it")
         raise ReviewInvalid([FieldError(field_id("datatable", eid), message)], values)
@@ -1033,41 +1116,63 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
 def _edited_details(
     fix: Fix, form: Mapping[str, str], values: dict[str, str], *, decorative: bool
 ) -> tuple[dict[str, Any], list[Check]]:
-    """The long description, data table and colour flag an edited figure keeps, and the
-    checks that stay with them. A decorative figure keeps none of them (it is hidden
-    from screen readers). The long description is cleaned and checked like the model's
-    (`figure_details`); an empty one removes it. The data table cannot be edited, only
-    removed; when it stays, so does its `figure.data_values` check (where its values
-    came from is still true)."""
+    """What an edited figure changes besides its alt text (`FigureFix` fields) and the checks
+    that stay with it. A decorative figure keeps none of it (it is hidden from screen
+    readers). The long description and the facts are cleaned like the model's lines
+    (`figure_details`) and may hold lists ("• ") and maths between `\\( \\)`, which must read
+    as maths; markup in them is only words (written escaped, as every text is), and the cap is
+    far above any description. An empty one removes it. The data table cannot be edited, only
+    removed; when it stays, so does its `figure.data_values` check (where its values came from
+    is still true), and a figure the reader said a description cannot be enough for keeps
+    that decision."""
     from readablestem.pipeline import figure_details
 
     old = fix.figure
-    if old is None or decorative:
+    if old is None:
         return {}, []
-    long_description = old.long_description
+    if decorative:
+        return {
+            "needs": None,
+            "enough": True,
+            "long_description": None,
+            "facts": [],
+            "data_table": None,
+            "data_basis": None,
+            "colour_only": False,
+        }, []
+    update: dict[str, Any] = {}
     if "long_description" in form:
         fid = field_id("longdesc", fix.element_id)
         text = figure_details.clean_long_description(form["long_description"])
-        if len(text) > figure_details.LONG_MAX_CHARS:
-            limit = figure_details.LONG_MAX_CHARS
-            message = f"Keep the longer description under {limit:,} characters."
+        if len(text) > figure_details.LONG_REVIEW_MAX_CHARS:
+            message = LONG_TOO_LONG.format(limit=figure_details.LONG_REVIEW_MAX_CHARS)
             raise ReviewInvalid([FieldError(fid, message)], values)
-        if text and not figure_details.long_description_ok(text):
-            raise ReviewInvalid([FieldError(fid, LONG_NOT_SAVED)], values)
-        long_description = text or None
-    table, from_text, added = old.data_table, old.data_values_from_text, old.data_table_added
+        if figure_details.too_many_formulas(text):
+            message = TOO_MANY_FORMULAS.format(limit=figure_details.MAX_FORMULAS)
+            raise ReviewInvalid([FieldError(fid, message)], values)
+        if figure_details.unconverted_maths(text):
+            raise ReviewInvalid([FieldError(fid, LONG_BAD_MATHS)], values)
+        update["long_description"] = text or None
+    if "facts" in form:
+        fid = field_id("facts", fix.element_id)
+        if len(form["facts"]) > figure_details.LONG_REVIEW_MAX_CHARS:
+            message = FACTS_TOO_LONG.format(limit=figure_details.LONG_REVIEW_MAX_CHARS)
+            raise ReviewInvalid([FieldError(fid, message)], values)
+        if figure_details.too_many_formulas(form["facts"]):
+            message = TOO_MANY_FORMULAS.format(limit=figure_details.MAX_FORMULAS)
+            raise ReviewInvalid([FieldError(fid, message)], values)
+        facts = _typed_facts(old, form["facts"])
+        if any(figure_details.unconverted_maths(f.text) for f in facts):
+            raise ReviewInvalid([FieldError(fid, FACTS_BAD_MATHS)], values)
+        update["facts"] = facts
     if form.get("remove_data_table") in _CHECKED:
-        table, from_text, added = None, None, False
-    kept = table is not None
-    checks = [c for c in fix.checks if c.name == "figure.data_values"] if kept else []
-    details = {
-        "long_description": long_description,
-        "data_table": table,
-        "data_values_from_text": from_text,
-        "data_table_added": added,
-        "colour_only": old.colour_only,
-    }
-    return details, checks
+        update["data_table"] = None
+        update["data_basis"] = None
+    table_kept = update.get("data_table", old.data_table) is not None
+    checks = [c for c in fix.checks if c.name == "figure.data_values"] if table_kept else []
+    if not old.enough:
+        checks += [c for c in fix.checks if c.name == figure_details.NOT_ENOUGH_CHECK]
+    return update, checks
 
 
 _LEVEL = re.compile(r"[1-6]")  # ASCII only: "²".isdigit() is True, int("²") fails
@@ -1744,9 +1849,10 @@ def _edit_cell(
             raise ReviewInvalid([FieldError(fid, message)], values)
         if text == cell.text:
             raise ReviewInvalid([FieldError(fid, "This is the text the cell has already.")], values)
-        edited.text = text
         edited.runs = []  # the source's bold, italic and links belonged to the old words
         edited.links = []
+        edited.notes = _notes_after(cell.notes, cell.text, text)
+        edited.text = text
     # Text typed into an empty cell of the header rows or column is a header too.
     if edited.header is None and not edited.is_empty:
         if edited.row < grid.header_rows:

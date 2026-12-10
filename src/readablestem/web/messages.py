@@ -221,6 +221,12 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("image_page.single_reading", "single_reading_no_box"): "The place of this equation on "
     "the page could not be found, so it was read once, from the whole page, and not read "
     "again from its own picture: compare it with the original page symbol by symbol.",
+    ("equation.reader_reading", "reader_reading"): "This equation was read from the page by the "
+    "page reader, which had the PDF's text beside the picture, and was not read again from a "
+    "picture of the equation alone: compare it with the original page symbol by symbol.",
+    ("image_page.single_reading", "single_reading_reader"): "This equation has one reading, the "
+    "page reader's, and no second reading from its own picture: compare it with the original "
+    "page symbol by symbol.",
     ("image_page.single_reading", "single_reading_crop_failed"): "The picture cut out for this "
     "equation did not show an equation (its place on the page may be off), so this is the "
     "reading from the whole page, not read again: compare it with the original page symbol by "
@@ -228,6 +234,15 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("image_page.omitted_region", "omitted_region"): "There is writing here that nothing in "
     "the converted page accounts for, so the reading probably left it out: look at the picture "
     "of this part of the page, then write what it says or keep it as an image.",
+    (
+        "page_reader.doubt",
+        "reader_doubt",
+    ): "The reader was not sure of something here: what it was unsure of is listed with the "
+    "other way it may read. Look at the original page and correct the words or the formula if "
+    "it is wrong.",
+    ("page_reader.not_enough", "description_not_enough"): "The reader says a description cannot "
+    "give a student what this picture is for. Look at the original page: add what is missing, "
+    "or ask for a tactile or data version.",
     ("image_page.case_check", "case_mismatch"): "A letter here is written taller or shorter than "
     "the capital or small letter it was read as, so compare the case of each letter with the "
     "picture.",
@@ -891,8 +906,19 @@ def explain_reason(reason: str, *, scan_cost: str = "") -> Explained:
     return Explained(text or UNKNOWN_REASON_MESSAGE, reason, known=text is not None)
 
 
+# The same two codes for a page the page reader converted (`pipeline.notices.from_medium`: no
+# figure stands for it, so its notice has no element): it was read, not kept as a picture.
+CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
+    "handwritten_page": "Handwritten, read from a picture of the page and converted to text: "
+    "small errors are possible, so compare it with the original.",
+    "handwriting_on_page": "Handwriting on a typed page, read from a picture of it and "
+    "converted to text: small errors are possible, so compare it with the original.",
+}
+
+
 def explain_notice(notice: Notice) -> Explained:
-    text = NOTICE_MESSAGES.get(notice.code)
+    converted = notice.element_id is None and notice.code in CONVERTED_NOTICE_MESSAGES
+    text = (CONVERTED_NOTICE_MESSAGES if converted else NOTICE_MESSAGES).get(notice.code)
     return Explained(text or UNKNOWN_NOTICE_MESSAGE, notice.code, known=text is not None)
 
 

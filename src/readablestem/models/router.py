@@ -68,7 +68,13 @@ def call_with_fallback(
     the first reservation propagates unchanged; if the fallback reservation is refused, a
     `FallbackBudgetExceeded` (a BudgetExceeded) carrying the first call is raised instead.
     A model with no configured fallback gets one attempt.
+
+    A free-text request (`VisionRequest.free_text`) is refused with a `ValueError`: it has no
+    schema, and the page reader (the only caller that sends one) answers a failed read by
+    giving the page to the image-page path, not by asking a second model.
     """
+    if request.free_text:
+        raise ValueError("a free-text request is sent with run_text, not call_with_fallback")
     parsed, first = client.run(request, schema)
     calls = [_numbered(first, 1)]
     fallback_model = settings.fallback_for.get(request.model)

@@ -1,0 +1,92 @@
+"""The report-only page checks (S1e): a page the page reader read is compared with the page's own
+text layer. One contract test per family, through `run_checks` (the record that goes on the run
+result), on a small page made here with neutral text."""
+
+from __future__ import annotations
+
+import pymupdf
+import pytest
+
+from readablestem.pipeline.page_align import Reading
+from readablestem.pipeline.page_check_maths import run_checks
+from readablestem.pipeline.page_reader_answer import parse_answer
+
+HEAD = "The area of the square garden bed is given by"
+TAIL = "and the ratio of water per day is"
+FEED = "Fertiliser should be applied once every season in the early spring for best growth."
+WATER = "Water the seedlings gently after planting and keep the soil moist but not soaked."
+
+
+def _page(*, rule: bool = True) -> bytes:
+    """A page of text, one line of maths (A = s squared, set in italics with a raised 2) and one
+    fraction (W = a over b, with its bar), and a letter with a bar over it."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), HEAD, fontsize=11)
+    page.insert_text((72, 130), "A", fontsize=11, fontname="tiit")
+    page.insert_text((80, 130), "=", fontsize=11)
+    page.insert_text((90, 130), "s", fontsize=11, fontname="tiit")
+    page.insert_text((96, 125), "2", fontsize=7.5)
+    page.insert_text((104, 130), TAIL, fontsize=11)
+    page.insert_text((72, 160), FEED, fontsize=11)
+    page.insert_text((72, 190), "W", fontsize=11, fontname="tiit")
+    page.insert_text((82, 190), "=", fontsize=11)
+    page.insert_text((94, 183), "a", fontsize=11, fontname="tiit")
+    page.insert_text((94, 199), "b", fontsize=11, fontname="tiit")
+    if rule:
+        page.draw_line((92, 188), (102, 188))
+    page.insert_text((72, 230), WATER, fontsize=11)
+    return doc.tobytes()
+
+
+def _answer(area: str = r"A = s^{2}", fraction: str = r"W = \frac{a}{b}", feed: str = FEED) -> str:
+    return (
+        f"<page_html><p>{HEAD} \\({area}\\) {TAIL}</p><p>{feed}</p>"
+        f"<p>\\({fraction}\\)</p><p>{WATER}</p></page_html>"
+    )
+
+
+def _kinds(answer: str, pdf: bytes | None = None) -> tuple[list[str], int, int]:
+    readings = {0: [Reading(parse_answer(answer).nodes)]}
+    (record,) = run_checks(pdf or _page(), readings)
+    assert not record.failed and not record.no_text_layer
+    return [f.kind for f in record.flags], record.lines, record.lines_accounted
+
+
+def test_an_answer_that_matches_the_page_raises_no_flag() -> None:
+    kinds, lines, accounted = _kinds(_answer())
+    assert kinds == [] and lines == accounted == 6
+
+
+def test_words_the_page_does_not_have_and_lines_the_answer_leaves_out_are_flagged() -> None:
+    changed = _answer(feed="Never overwater the seedlings in July.")
+    kinds, lines, accounted = _kinds(changed)
+    assert "unsupported" in kinds  # words the page has nowhere
+    assert "omitted" in kinds  # and the line they replaced is not in the answer
+    assert accounted < lines
+    dropped = _answer().replace(f"<p>{FEED}</p>", "")
+    kinds, *_ = _kinds(dropped)
+    assert kinds == ["omitted"]
+
+
+@pytest.mark.parametrize(
+    ("changes", "kind"),
+    [
+        ({"area": r"A = s_{2}"}, "script-mismatch"),
+        ({"fraction": r"W = \frac{b}{a}"}, "fraction-mismatch"),
+        ({"fraction": r"W = a b"}, "fraction-mismatch"),
+        ({"area": r"A = \mathbf{s}^{2}"}, "style-mismatch"),
+        ({"area": r"A = \overline{s}^{2}"}, "overline-mismatch"),
+    ],
+)
+def test_maths_that_differs_from_the_page_in_structure_is_flagged(changes: dict, kind: str) -> None:
+    kinds, *_ = _kinds(_answer(**changes))
+    assert kinds == [kind]
+
+
+def test_a_page_without_a_text_layer_is_recorded_and_not_checked() -> None:
+    doc = pymupdf.open()
+    doc.new_page()
+    readings = {0: [Reading(parse_answer(_answer()).nodes)]}
+    (record,) = run_checks(doc.tobytes(), readings)
+    assert record.no_text_layer and record.flags == []

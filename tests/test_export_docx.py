@@ -136,6 +136,37 @@ def test_the_note_about_this_version_is_in_every_output_once(fixture):
         assert joined.count(CONTACT) == 1, name
 
 
+def test_a_figure_description_with_a_list_maths_and_facts_reaches_word_and_epub():
+    """What `figure_details` writes after a figure (neutral words): paragraphs, a list, maths
+    as maths and the facts as a list, in both formats; the picture and its alt text stay in
+    the figure before it."""
+    from readablestem.core.types import Fact, FigureFix
+    from readablestem.pipeline import figure_details
+
+    figure = FigureFix(
+        role="diagram",
+        alt="Two boxes joined by an arrow.",
+        long_description="Read it left to right, with \\(x = 2\\).\n\u2022 Box one feeds box two.",
+        facts=[Fact(text="Box one", kind="entity"), Fact(text="Arrow from one to two")],
+    )
+    details = figure_details.render_details(
+        figure, "Figure 1", table_id=None, authored_class="readablestem"
+    )
+    html = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>T</title></head>'
+        f'<body><main><h1>T</h1><figure><img src="{DATA_URI}" alt="{figure.alt}" width="1" '
+        f'height="1"><figcaption>Figure 1</figcaption></figure>{details}</main></body></html>'
+    )
+    word = open_docx(ed.export_docx(html).data)
+    text = " ".join(" ".join(p.text.split()) for p in word.paragraphs)
+    assert "Read it left to right" in text and "Box one feeds box two" in text
+    assert "Arrow from one to two" in text
+    assert len(list(word.element.body.iter(f"{M}oMath"))) == 1
+    assert len(drawings(word)) == 1
+    content = ee.export_epub(html).content
+    assert content.count("<li>") >= 3 and "<math" in content and 'alt="Two boxes' in content
+
+
 def plain(markup: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]+>", " ", markup)).split())
 

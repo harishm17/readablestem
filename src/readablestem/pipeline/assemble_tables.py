@@ -52,7 +52,7 @@ from readablestem.core.types import (
     TableGrid,
     grid_problems,
 )
-from readablestem.pipeline import student_sheet
+from readablestem.pipeline import inline_text, student_sheet
 from readablestem.pipeline.safe_html import escape_text
 from readablestem.pipeline.table_html import render_table
 from readablestem.pipeline.tables import REASON_CONTINUED
@@ -334,6 +334,8 @@ def render_table_element(
     grid = carried or rebuilt_grid(fix)
     if grid is not None:
         ctx.add_style("table", student_sheet.TABLE)
+        if any(inline_text.student_notes(c.notes) for c in grid.cells):
+            ctx.add_style(inline_text.NOTE_CLASS, student_sheet.NOTE)
         prefix = id_prefix(element.id)
         if not (grid.caption and grid.caption.strip()) and element.caption:
             # Layout took the "Table N" caption out of the text, so a proposal without it

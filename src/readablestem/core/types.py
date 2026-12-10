@@ -24,7 +24,14 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -158,10 +165,23 @@ Step = Literal[
     "page_order",
     "image_page",
     "page_audit",
+    "page_reader",
+    "page_reader_figure",
 ]
 
+# "cut_off": a free-text answer that ran into its output limit (the text so far is kept).
+# "oversized_image": the provider refused a picture it would have shrunk (`ModelCall.picture_limit`
+# is the size it named); nothing was billed.
 Outcome = Literal[
-    "ok", "refused", "invalid_output", "timeout", "api_error", "budget_exceeded", "skipped"
+    "ok",
+    "refused",
+    "invalid_output",
+    "timeout",
+    "api_error",
+    "budget_exceeded",
+    "skipped",
+    "cut_off",
+    "oversized_image",
 ]
 
 
@@ -198,6 +218,12 @@ class ModelCall(BaseModel):
     # read the document is `served_model`. None: the model asked answered (and every record
     # made before this field), left out of the JSON then.
     served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Width and height the provider said the largest picture it keeps is, when it refused one
+    # that was too large (`outcome` "oversized_image"). Left out of the JSON when None.
+    picture_limit: list[int] | None = Field(default=None, exclude_if=lambda v: v is None)
+    # 1 when this call is the resend of a request whose picture was re-rendered after such a
+    # refusal. Left out of the JSON when 0.
+    picture_retries: int = Field(default=0, exclude_if=lambda v: v == 0)
 
     @property
     def served_model(self) -> str:
@@ -328,6 +354,9 @@ class TableCell(BaseModel):
     # table: a web address, a reference, a citation; "uri" and "internal" links, offsets into
     # `text`). A PDF's cells have none, and a cell with maths has none.
     links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Transcriber's notes standing in this cell (`Note`, offsets into `text`): written after the
+    # words they stand at, never as part of them.
+    notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @property
     def is_empty(self) -> bool:
@@ -456,33 +485,162 @@ class TableFix(BaseModel):
 # --------------------------------------------------------------------------- figures
 
 FigureType = Literal["chart", "diagram", "photo", "illustration", "table_image", "other"]
+# The figure contract: what the page reader's `data-role` and today's figure step's
+# `figure_type` both say, in one vocabulary (`FigureRole`). The step's types map onto roles
+# here and the reader's roles onto types, in these two tables and nowhere else; a figure made
+# with only one of the two gets the other from them (`FigureFix`, before validation). "other":
+# the producer did not say (today's step's "other", a kept picture of ink the reader left out);
+# the reader's own vocabulary never writes it.
+FigureRole = Literal[
+    "data-graph", "plot", "diagram", "table-image", "text-image", "photo", "decoration", "other"
+]
+ROLE_OF_TYPE: dict[str, FigureRole] = {
+    "chart": "data-graph",
+    "diagram": "diagram",
+    "photo": "photo",
+    "illustration": "photo",
+    "table_image": "table-image",
+    "other": "other",
+}
+TYPE_OF_ROLE: dict[str, FigureType] = {
+    "data-graph": "chart",
+    "plot": "chart",
+    "diagram": "diagram",
+    "photo": "photo",
+    "table-image": "table_image",
+    "text-image": "other",
+    "decoration": "other",
+    "other": "other",
+}
+# Roles that carry information by definition ("decorative" contradicts them), and roles whose
+# picture needs a long description of its own (the notice `long_description_missing`).
+INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image"})
+COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
+# Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
+# is content. "estimated": read off gridlines or positions; it waits for a reviewer.
+# "reviewed": an estimated value a reviewer chose to add; it is written, as an approximation.
+ValueBasis = Literal["printed", "estimated", "reviewed"]
+FactKind = Literal["label", "entity", "relation", "value"]
 # Why a figure is decoration, beyond the model's word (`pipeline.decoration`, WS6.4): its
 # picture repeats on the pages, it is a rule by its shape, or a person said so.
 Decoration = Literal["repeated", "shape", "person"]
 
 
+class Fact(BaseModel):
+    """One thing a figure shows: a label, an entity, a relation (both ends and the
+    direction) or a value, in words. `basis` says where a value comes from (`ValueBasis`);
+    the words may hold maths as `\\( \\)` LaTeX, like the long description."""
+
+    text: str
+    kind: FactKind | None = Field(default=None, exclude_if=lambda v: v is None)
+    basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @property
+    def waits(self) -> bool:
+        """An estimated value (a number read off gridlines or positions) waits for a reviewer;
+        a fact whose kind is not given counts as one. Labels, entities and relations whose
+        basis is "estimated" are where the drawing puts things, said roughly in their words
+        ("about a sixth of the way along"): they are the description and are written."""
+        return self.basis == "estimated" and self.kind in (None, "value")
+
+
+# What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
+# (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
+# ran into its limit), "refused", "unparsed" (the answer was no figure the vocabulary reads),
+# "failed" (a model error), "no_box" (the figure names no box), "decoration", "budget" (the
+# job's spend limit refused the call), "unaligned" (the answer's figures could not be matched
+# to the call's drafts).
+CropOutcome = Literal[
+    "replaced",
+    "cut_off",
+    "refused",
+    "unparsed",
+    "failed",
+    "no_box",
+    "decoration",
+    "budget",
+    "unaligned",
+]
+
+
+class CropRead(BaseModel):
+    """The close-up call of one figure: its outcome and, when a picture was sent, the dpi it
+    was drawn at and its size in pixels (0: none was sent)."""
+
+    outcome: CropOutcome
+    dpi: int = Field(default=0, exclude_if=lambda v: v == 0)
+    width: int = Field(default=0, exclude_if=lambda v: v == 0)
+    height: int = Field(default=0, exclude_if=lambda v: v == 0)
+
+
 class FigureFix(BaseModel):
-    figure_type: FigureType
-    alt: str  # short alt text; "" only when decorative
+    role: FigureRole = "other"
+    # Where something outside the figure contract still needs a type (the picture's
+    # encoding, the alt-text guidance); `role` is what notices and checks key on.
+    figure_type: FigureType = "other"
+    alt: str  # the summary: short alt text; "" only when decorative
     decorative: bool = False
     # The evidence that a decorative figure is decoration; only then is it written with
     # empty alt text. Left out of the stored result when there is none.
     decoration: Decoration | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Complex figures (charts, diagrams): a longer description in plain text, written
-    # after the figure. None when the figure needs none or the model gave none.
+    # What the student must do with the figure (the reader's `data-needs`), and whether
+    # a description can give it (`enough` False: a decision for a reviewer).
+    needs: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    enough: bool = Field(default=True, exclude_if=lambda v: v)
+    # A longer description written after the figure: one paragraph per line; a line that
+    # starts with "• " is a list item and lines numbered "1. ", "2. " ... are an ordered
+    # list; maths is `\\( \\)` LaTeX, written as MathML. None when the figure needs none.
     long_description: str | None = None
-    # Charts: the plotted values as a data table (`table_html.render_table` writes it).
+    # Every label, entity, relation and value the figure shows, as a list after the
+    # long description.
+    facts: list[Fact] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Charts: the plotted values as a data table (`table_html.render_table` writes it), its
+    # one home: never repeated in the long description.
     data_table: TableGrid | None = None
-    # True when every number in `data_table` appears in the PDF text inside the figure
-    # region (the table is in the student file); False when some were read from the
-    # image (approximate: an optional extra, kept here but not written until a reviewer
-    # adds it); None when there is no data table.
-    data_values_from_text: bool | None = None
-    # A reviewer chose "Add the data table" for a table whose values were read from the
-    # image: only then is such a table written (`figure_details.data_table_shown`).
-    data_table_added: bool = False
+    # Where the data table's values come from. "printed" (every one is in the PDF's text
+    # inside the figure region, or the reader says so): the table is in the student file;
+    # "estimated" (read from the image): an optional extra kept here and not written until a
+    # reviewer adds it ("reviewed"); None when there is no data table.
+    data_basis: ValueBasis | None = Field(default=None, exclude_if=lambda v: v is None)
     # The figure tells things apart by colour alone (series, regions): a notice.
     colour_only: bool = False
+    # A figure the page reader wrote and the close-up call then re-read (`pipeline.
+    # page_reader_figures`): what happened to the call, and, when its figure is the one
+    # above, the reader's own figure from the page picture, kept for whoever grades or reviews
+    # the two. Never shown to the student. Left out of the JSON when there is none.
+    crop: CropRead | None = Field(default=None, exclude_if=lambda v: v is None)
+    first_reading: FigureFix | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _contract(cls, data: Any) -> Any:
+        """A figure stored with a type only gets its role and the other way round (the two
+        tables above); one stored with `data_values_from_text` and `data_table_added` (before
+        the basis) gets the basis that waits or shows exactly as those two did."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "role" not in data and data.get("figure_type") in ROLE_OF_TYPE:
+            data["role"] = ROLE_OF_TYPE[data["figure_type"]]
+        if "figure_type" not in data and data.get("role") in TYPE_OF_ROLE:
+            data["figure_type"] = TYPE_OF_ROLE[data["role"]]
+        old = data.pop("data_values_from_text", None)
+        added = data.pop("data_table_added", False)
+        if "data_basis" not in data and data.get("data_table") is not None:
+            data["data_basis"] = "printed" if old is True else "reviewed" if added else "estimated"
+        return data
+
+    # TEMPORARY (2026-12-09; remove with the release after this one, about 2026-12-23): a
+    # stored figure with a data table also carries the two fields it had before `data_basis`,
+    # so a job saved now can still be read by the release before this one if this one is
+    # rolled back. Nothing reads them back here (`_contract` takes `data_basis` first).
+    @model_serializer(mode="wrap")
+    def _with_old_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if self.data_table is not None:
+            data["data_values_from_text"] = self.data_basis == "printed"
+            data["data_table_added"] = self.data_basis == "reviewed"
+        return data
 
 
 # --------------------------------------------------------------------------- inline spans
@@ -591,8 +749,22 @@ class ScriptRun(_Span):
 # there in `text`, written as `<br>` in its place (`pipeline.inline_text`). It moves with its
 # space when a reviewer edits the words and is dropped when the space goes, like every span.
 # Later kinds are new values here, not new fields.
+# "unsure": words the page reader marked doubtful (`Run.alt` is what else they may be, "" for
+# "unclear on the page"). No writer shows it: the doubt is the reviewer's (`Element.runs`).
+# "handwritten": words written by hand inside a block that is otherwise set in print (a filled-in
+# blank, a correction): the inline form of `Element.medium`, said where it starts and ends
+# (`pipeline.inline_text`).
 RunKind = Literal[
-    "deleted", "blank", "checkbox", "strong", "emphasis", "code", "highlight", "break"
+    "deleted",
+    "blank",
+    "checkbox",
+    "strong",
+    "emphasis",
+    "code",
+    "highlight",
+    "break",
+    "unsure",
+    "handwritten",
 ]
 
 
@@ -609,6 +781,41 @@ class Run(_Span):
     stay in `text` as they were read: a struck date is kept and marked, never removed."""
 
     kind: RunKind
+    # An "unsure" run: the other reading of these words ("" when the reader says only that they
+    # are unclear on the page). Left out of the JSON for every other run.
+    alt: str = Field(default="", exclude_if=lambda v: not v)
+
+
+# What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups
+# parts, a box or rule, writing over a sketch, a question that goes on from another page);
+# "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
+NoteKind = Literal["slip", "look"]
+
+
+class Note(BaseModel):
+    """A transcriber's note: words the transcriber adds about the page, kept outside the page's
+    own words (the braille transcribers' form). It is a point in `text`, not a stretch of it:
+    `at` is the offset it stands at (0 to `len(text)`), and `text` is the note. `Element.text`
+    never holds a note's words, so every check that compares an element with its source reads
+    the page's words only, and a reviewer's edit over the anchor moves the note
+    (`core.inline`) instead of dropping words. On a heading, code, display maths, a glossary
+    entry, a table or a figure the note is written after the block, whatever `at` is."""
+
+    at: int = Field(ge=0)
+    text: str = Field(min_length=1)
+    kind: NoteKind = "slip"
+
+
+class ReaderDoubt(BaseModel):
+    """Something the page reader marked as doubtful in a block: the reading it wrote (`reading`:
+    words, or the LaTeX of a symbol) and what else it may be (`alt`; "" when the reader says only
+    that it is unclear on the page). It is the reviewer's, never the student's: the block asks
+    for a decision (`reader_doubt`) and the review card lists each doubt beside the picture. Every
+    doubt in a block, in whatever part of it (words, a cell, a figure's description, a formula),
+    is one entry on the element that holds it."""
+
+    reading: str
+    alt: str = Field(default="", exclude_if=lambda v: not v)
 
 
 class HeadingFix(BaseModel):
@@ -942,6 +1149,14 @@ class Element(BaseModel):
     # doubtful, with what else each may be (`ReadingAlternatives`, which says which string its
     # offsets belong to). None when the reader listed none, and for everything else.
     alternatives: ReadingAlternatives | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Elements read by the page reader (`pipeline.page_reader_build`): how the content was made
+    # ("handwritten" or "image"; None is typeset), pushed down from the block that said it, and
+    # the model's own account of where it came from (`data-src`: "L3-L7" or "box:x0,y0,x1,y1"),
+    # kept as a hint and never trusted for placement beyond the box it names.
+    medium: Literal["handwritten", "image"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    source_hint: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Tables: the grid layout built from the PDF's own words and lines (source "local").
     table: TableGrid | None = None
     # Paragraphs: program code. `text` keeps its line breaks and the indentation it was
@@ -968,6 +1183,21 @@ class Element(BaseModel):
     # Every place that moves, keeps or writes the spans of an element goes through
     # `core.inline`, so no span is dropped by one place that forgot its field.
     runs: list[Run] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Transcriber's notes standing in or after this element (`Note`): points in `text`, never
+    # part of it. Left out of the JSON when empty, like the runs; moved by `core.inline` with
+    # every other span, so no edit, combine or writer can lose one by not knowing the field.
+    notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # What the page reader marked doubtful in this element (`ReaderDoubt`), the reviewer's to
+    # read. Not anchored in `text` (a figure's or a table's words have no runs), so no edit
+    # moves it.
+    doubts: list[ReaderDoubt] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Preformatted paragraphs: what the lines are, set by whoever found them. "algorithm":
+    # pseudocode, whose steps are written as a nested list (the nesting is spoken); "program":
+    # code a student may copy and run, written as a `<pre>` with its spaces. None on a block
+    # made before the field existed: written as a program.
+    code_kind: Literal["algorithm", "program"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None
@@ -1463,6 +1693,106 @@ class ImagePageRecord(BaseModel):
     recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
+    # The page reader's pass over this page (`pipeline.page_reader_pass`): which way the page
+    # went ("page_reader", "page_reader_halves", or "page_reader_fallback" when the reader's
+    # answer was not used and the page went down the image-page path), and counts of what it
+    # said: doubts landed and turned into decisions, transcriber's notes kept, figures,
+    # `left_out` and `unreadable` entries, attributes dropped by the parser. Content-free.
+    route: str = Field(default="", exclude_if=lambda v: not v)
+    reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
+
+
+# The routes and the reasons the page reader takes a page for (`pipeline.reader_route`): a closed
+# list, so a stored row is checked on load.
+ReaderRoute = Literal["r1", "r2"]
+ReaderReason = Literal[
+    "handwritten_page",
+    "scanned_page",
+    "scan_with_typed_line",
+    "vector_ink_page",
+    "over_cap_page",
+    "page_read_failed",
+    "mixed_handwriting",
+    "mixed_unexplained",
+    "outlined_text",
+    "text_layer_untrusted",
+    "typed_maths_symbols",
+    "typed_maths_expression",
+]
+
+
+class PageRoute(BaseModel):
+    """Which pages the page reader takes, and why (`pipeline.reader_route.reader_routes`): one
+    row per page it takes, nothing for a page that stays on today's path. Content-free: codes and
+    counts. Decided once, before layout joins paragraphs over page breaks, from what layout found,
+    whatever the setting says; the setting and the job's image-pages option say whether the reader
+    is asked.
+
+    - `route`: "r1" (visible content with no trustworthy reading) or "r2" (typed maths the
+      equation step would read);
+    - `reason`: the first reason that holds, one code of `reader_route.READER_REASONS`;
+    - `also`: the other reasons that hold. A mixed page that holds maths has the maths reason
+      here: it is the reader's as R2 even when the job's image-pages option is off;
+    - `figures`: figure elements layout found on the page, an estimate of the figures the
+      reader will draw (a handwriting region and a page image are not counted)."""
+
+    page: int = Field(ge=0)  # 0-based
+    route: ReaderRoute
+    reason: ReaderReason
+    also: list[ReaderReason] = Field(default_factory=list, exclude_if=lambda v: not v)
+    figures: int = 0
+
+
+# The flags the report-only page checks raise (`pipeline.page_align`, `pipeline.page_math_checks`):
+# a closed list, so a stored row is checked on load.
+PageCheckKind = Literal[
+    "omitted",
+    "unsupported",
+    "src-contradicted",
+    "script-mismatch",
+    "fraction-mismatch",
+    "style-mismatch",
+    "overline-mismatch",
+]
+
+
+class PageCheckFlag(BaseModel):
+    """One thing a page check found. Content-free: where it is, never what the words are.
+
+    - `line`: the layout line it points at ("L3", numbered as `page_math.PageRow` numbers rows:
+      one per text line, rotated and empty lines not counted), when it points at one;
+    - `span`: the maths span ("m2") it points at, when it is a maths flag;
+    - `element`: the answer block it belongs to ("b4", the block's place in the answer's order)
+      and `host`, the tag of that block ("p", "li", "td"); None for a line no block accounts for."""
+
+    kind: PageCheckKind
+    line: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    span: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    element: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    host: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class PageChecks(BaseModel):
+    """What the report-only checks found on one page the page reader read (S1e). They raise no
+    decision and change nothing a student sees; S3 measures them against the bar in the plan
+    (precision at least 0.5, at most 0.2 false flags a page) before any of them does.
+
+    - `lines`: layout lines on the page; `lines_accounted`: those a block of the answer accounts
+      for, or a declared record or furniture covers;
+    - `firm_tokens`: maths tokens tied to one glyph with certainty (the only ones the structure
+      checks use); `cannot_tell`: maths tokens left unjudged (no glyph, or more than one that
+      fits);
+    - `no_text_layer`: the page has no usable text layer, so nothing was checked;
+    - `failed`: the checks raised an error on this page (nothing else is recorded)."""
+
+    page: int = Field(ge=0)  # 0-based
+    lines: int = 0
+    lines_accounted: int = 0
+    firm_tokens: int = 0
+    cannot_tell: int = 0
+    no_text_layer: bool = Field(default=False, exclude_if=lambda v: not v)
+    failed: bool = Field(default=False, exclude_if=lambda v: not v)
+    flags: list[PageCheckFlag] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class SecondReaderSummary(BaseModel):
@@ -1493,6 +1823,9 @@ class ImagePagesSummary(BaseModel):
     blocks: int = 0
     stopped_by: str | None = None  # a spend cap that ended the pass early
     per_page: list[ImagePageRecord] = Field(default_factory=list)
+    # Pages the page reader was asked about and could not read that stay as layout read them
+    # (maths pages, mixed pages): counted here, not in `fell_back`, which is pages kept as images.
+    left_typed: int = Field(default=0, exclude_if=lambda v: not v)
     second_reader: SecondReaderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
@@ -1624,6 +1957,11 @@ class DocumentResult(BaseModel):
     # the output's page markers say the PDF position for the rest. Left out of the JSON when
     # empty, so a result stored before it existed reads the same.
     page_labels: dict[int, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    # 0-based page -> what the page reader told the reviewer about the page (a slip in a
+    # question, a part it could not read, a choice it made): its `reviewer_notes`, which the
+    # student's page does not carry and the review screen shows on the page (`web.routes.split`).
+    # Only pages that have some; left out of the JSON when empty, so a stored result reads the same.
+    reader_notes: dict[int, list[str]] = Field(default_factory=dict, exclude_if=lambda v: not v)
     # A part of a longer file: the 0-based page of that file each of this result's pages is
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
@@ -1634,6 +1972,11 @@ class DocumentResult(BaseModel):
     page_witness: PageWitnessSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The page order step (`pipeline.page_order`); None when the switch was off.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
+    page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # What the report-only checks found on each page the page reader read (`PageChecks`); left
+    # out of the JSON when none, which is every result with the page reader off.
+    page_checks: list[PageChecks] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX

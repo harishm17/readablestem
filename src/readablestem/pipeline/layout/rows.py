@@ -1608,3 +1608,94 @@ def _filled_rectangle(drawing: dict[str, Any]) -> bool:
     if len(items) == 1:
         return items[0][0] == "re"
     return len(items) == 4 and all(item[0] == "l" for item in items)
+
+
+# The thinnest and longest mark the report-only page checks (`pipeline.page_align`) read as a
+# rule (a fraction bar, an overline, a table rule): a line at most this far off horizontal, or a
+# box this thin, and at least this long.
+CHECK_RULE_SLOPE = 0.8
+CHECK_RULE_THICK = 1.6
+CHECK_RULE_LONG = 3.0
+# A cluster of drawings, or the pictures together, that fills this share of the page is a
+# figure (text inside it is the figure's), or the page is a picture.
+CHECK_FIGURE_SHARE = 0.02
+CHECK_PICTURE_SHARE = 0.05
+
+
+@dataclass(frozen=True, slots=True)
+class CheckPage:
+    """What the report-only page checks read from one page, in display coordinates: layout's own
+    rows (one per PyMuPDF line, rotated ones marked, each character with its glyph id, box,
+    baseline, size and font), the horizontal rules as (x0, x1, y), the same for rules drawn as a
+    thin stretched picture, the boxes of figures (drawing clusters and pictures), and whether the
+    pictures cover most of the page. `rules_known` is False when the page has too many paths to
+    read (the checks that need rules then stay silent)."""
+
+    width: float
+    height: float
+    rows: list[_Row]
+    rules: list[tuple[float, float, float]]
+    image_rules: list[tuple[float, float, float]]
+    figures: list[BBox]
+    pictured: bool
+    rules_known: bool = True
+    turned: bool = False  # the page is displayed turned (its text layer lines read sideways)
+
+
+def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
+    """The page's `CheckPage`, from the same extraction layout makes (`_page_rows`, so the glyph
+    ids are the ones on the page's ledger), or None for a page the file does not have. Same
+    document cache, turn and lock as `render_page`."""
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                return None
+            _ensure_probed(pdf_bytes, key, [page])
+            sheet = _CACHE.page(key, page)
+            display = _Display.of(sheet)
+            rows = _page_rows(sheet)
+            drawings = sheet.get_cdrawings()
+            known = not page_type.too_complex(drawings)
+            rules: list[tuple[float, float, float]] = []
+            for drawing in drawings if known else ():
+                for item in drawing.get("items") or ():
+                    if item[0] == "l":
+                        (px, py), (qx, qy) = item[1], item[2]
+                        if abs(py - qy) < CHECK_RULE_SLOPE and abs(px - qx) > CHECK_RULE_LONG:
+                            rules.append(_rule(display, min(px, qx), max(px, qx), (py + qy) / 2))
+                    elif item[0] == "re":
+                        x0, y0, x1, y1 = item[1]
+                        if y1 - y0 < CHECK_RULE_THICK and x1 - x0 > CHECK_RULE_LONG:
+                            rules.append(_rule(display, x0, x1, (y0 + y1) / 2))
+            area = sheet.rect.width * sheet.rect.height
+            boxes = [display.box(info["bbox"]) for info in sheet.get_image_info()]
+            image_rules = [
+                (b[0], b[2], (b[1] + b[3]) / 2)
+                for b in boxes
+                if b[3] - b[1] < CHECK_RULE_THICK and b[2] - b[0] > CHECK_RULE_LONG
+            ]
+            clusters = [display.box(tuple(r)) for r in sheet.cluster_drawings()] if known else []
+            figures = [
+                b for b in clusters if (b[2] - b[0]) * (b[3] - b[1]) > CHECK_FIGURE_SHARE * area
+            ] + boxes
+            return CheckPage(
+                float(sheet.rect.width),
+                float(sheet.rect.height),
+                rows,
+                rules,
+                image_rules,
+                figures,
+                sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes) > CHECK_PICTURE_SHARE * area,
+                known,
+                display.rotated,
+            )
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
+def _rule(display: _Display, x0: float, x1: float, y: float) -> tuple[float, float, float]:
+    """A horizontal rule in display coordinates (a turned page's rules stay rules)."""
+    (ax, ay), (bx, by) = display.point(x0, y), display.point(x1, y)
+    return min(ax, bx), max(ax, bx), (ay + by) / 2

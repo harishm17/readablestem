@@ -330,6 +330,30 @@ class ProxyClient:
         }
         return self._link.call(header, request.images)
 
+    def run_text(self, request: VisionRequest, *, is_fallback: bool = False) -> Any:
+        """A free-text request (`VisionRequest.free_text`): the same header, no schema, and the
+        three fields that make it free text. The parent's `run_text` answers `(str, ModelCall)`."""
+        self._faults.at_point("model")
+        header = {
+            "op": "model",
+            "step": request.step,
+            "model": request.model,
+            "prompt_version": request.prompt_version,
+            "instructions": request.instructions,
+            "context_text": request.context_text,
+            "max_output_tokens": request.max_output_tokens,
+            "image_detail": request.image_detail,
+            "context_limit": request.context_limit,
+            "effort": request.effort,
+            "timeout_s": request.timeout_s,
+            "schema": "",
+            "is_fallback": is_fallback,
+            "free_text": True,
+            "lead_in": request.lead_in,
+            "strict_picture_size": request.strict_picture_size,
+        }
+        return self._link.call(header, request.images)
+
 
 class ProxyStepCache:
     def __init__(self, link: Link) -> None:

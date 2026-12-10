@@ -1300,6 +1300,11 @@ _BLOCK_WORD = re.compile(
     r"|procedure|function|loop)\b",
     re.IGNORECASE,
 )
+# The words an algorithm with no caption may start with: a block word, or the lines that name
+# what it takes and gives ("Input:", "Output:", "Require:", "Ensure:") before its first block.
+_OPENS_STEPS = re.compile(
+    rf"(?:{_BLOCK_WORD.pattern}|(?:input|output|require|ensure)\b)", re.IGNORECASE
+)
 # A step that closes a block ("end for", "end", "until ...") or hands back the result.
 _CLOSER = re.compile(
     r"(?:end(?:\s?(?:if|for|while|function|procedure|loop|foreach|repeat|do))?[;.]?"
@@ -1815,7 +1820,8 @@ def _is_algorithm(steps: _Steps, edges: _RightEdges) -> bool:
     word, one that closes a block, none of them the item of a list ("1." or "2)"), and either
     consecutive line numbers with one step set inside another (`_nested`: the numbered lines
     of a manuscript and the questions of an exam start at one place), or no line numbers at
-    all, an indent ladder and something only code holds (a formula, an assignment, an "end",
+    all, an indent ladder (three indents, or one step set inside another: pseudocode with
+    one level of nesting has two) and something only code holds (a formula, an assignment, an "end",
     or a block word on a line that ends in "do", "then" or a colon: the indented lines of a
     poem or an outline hold none)."""
     rows = [r for r in steps.rows if id(r) not in steps.wraps and id(r) not in steps.pieces]
@@ -1838,7 +1844,7 @@ def _is_algorithm(steps: _Steps, edges: _RightEdges) -> bool:
             and (numbered or not steps.ran_on or _nested(steps, lines))
         )
     closing = any(_CLOSER.fullmatch(_step_text(r, n)) for r, n in texts)
-    ladder = len({round(r.x0 / (0.5 * r.size)) for r in rows}) >= 3
+    ladder = len({round(r.x0 / (0.5 * r.size)) for r in rows}) >= 3 or _nested(steps, texts)
     coded = any(r.kind == "math" for r in rows) or any(
         _ASSIGNMENT.search(text) is not None
         or re.match(r"end\b", text, re.IGNORECASE) is not None
@@ -1935,7 +1941,8 @@ def _algorithm_groups(
     the number's. A display equation in a step ends the rows there and the algorithm goes on
     in the next step below it, as a block of its own, with the equation and its place in the
     order as they were. Math rows become text, so a formula stays a formula inside its line
-    (an inline equation)."""
+    (an inline equation). With no caption the first row is a block word or an "Input" /
+    "Output" / "Require" / "Ensure" line (`_OPENS_STEPS`), or carries a line number."""
     found: dict[int, int] = {}
     order = list(rows)
     rows = _numbers_first(rows)
@@ -1960,7 +1967,7 @@ def _algorithm_groups(
                 and abs(rows[first].x0 - caption.x0) <= row.size
             ):
                 first += 1
-        elif _line_number(row) is None and not _BLOCK_WORD.match(row.clean):
+        elif _line_number(row) is None and not _OPENS_STEPS.match(row.clean):
             continue
         if first >= len(rows):
             continue

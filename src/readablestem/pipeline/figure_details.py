@@ -8,10 +8,10 @@ that do not depend on the model call, so the step, the assembler and the review 
 share them:
 
 - `clean_long_description` / `long_description_ok`: what is stored is what was checked
-  (format characters removed, spaces collapsed, one paragraph per line), and a long
-  description that is markup, a URL, a placeholder, too short or too long is dropped
-  rather than shown (the figure then has a notice, `long_description_missing`, never a
-  decision of its own);
+  (format characters removed, spaces collapsed, one paragraph per line), and a model's long
+  description that is markup, a URL, a placeholder or too short is dropped rather than
+  shown (the figure then has a notice, `long_description_missing`, never a decision of
+  its own). There is no upper bound: a long description is as long as the figure needs;
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
   usable table of a chart's values (ragged rows, too big, no number in it);
@@ -20,12 +20,14 @@ share them:
   and beside it). Minus signs, thousands separators and trailing zeros are normalised
   the same way on both sides. A raster chart has no such text, so its values are always
   "read from the image";
-- `data_table_shown` / `data_table_offered`: a table whose values all come from the
-  PDF's text is written; one read from the image is an optional extra, kept on the fix
-  and offered on the review screen, and written only once a reviewer adds it
-  (`FigureFix.data_table_added`). Additive extras never add a required decision;
-- `render_details`: the `<details>` written after a figure in the output (the long
-  description, then the data table, when shown, through `table_html.render_table`).
+- `data_table_shown` / `values_offered`: one rule for every value in a figure
+  (`FigureFix.data_basis`, `Fact.basis`): a printed value is content and is written; an
+  estimated one (read off gridlines or positions) is an optional extra, kept on the fix and
+  offered on the review screen, and written only once a reviewer adds it ("reviewed").
+  Additive extras never add a required decision;
+- `render_details`: the `<details>` written after a figure in the output: the long
+  description (paragraphs, lists, maths as MathML), the facts as a list, then the data
+  table, when shown, through `table_html.render_table`.
 
 Everything here is pure and bounded, and never reads `ConversionOptions`: rendering
 depends on the stored fix only.
@@ -36,17 +38,32 @@ from __future__ import annotations
 import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 
-from readablestem.core.types import FigureFix, TableCell, TableGrid
-from readablestem.pipeline.safe_html import escape_text
+from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid
+from readablestem.pipeline.maths_marks import formulas
+from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
 from readablestem.pipeline.validate import check_alt, clean_alt
 
-# Bounds of a stored long description. The prompt asks for 100-1200 characters in at
-# most 8 lines; outside these the text is dropped (it is not a usable description).
+# A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
-LONG_MAX_CHARS = 2000
-LONG_MAX_LINES = 12
+# A reviewer's long description: a cap that only stops a pasted file, far above any
+# description (nothing the model or the reader writes is cut by it).
+LONG_REVIEW_MAX_CHARS = 20_000
+# The formulas in a figure's long description, or in all its facts, whoever wrote them (the
+# model, the reader, a reviewer): each is converted to MathML and speech every time the page
+# is drawn, so thousands of short formulas (a pasted file, or text an upload talked a model
+# into writing) would hold a web worker for seconds each time (reviews 160, 161). Far above any
+# figure's description. A model's or the reader's text over it is dropped; a reviewer's is
+# refused.
+MAX_FORMULAS = 200
+# The reader's word that a description cannot give what the student's task needs: the check
+# and the code of the decision it leaves (`description_not_enough`).
+NOT_ENOUGH_CHECK = "page_reader.not_enough"
+NOT_ENOUGH_CODE = "description_not_enough"
+# A list item's marker in the stored text, and an ordered list's ("1. ", "2. ").
+LIST_MARK = "\u2022 "
 # Alt-text checks that also disqualify a long description (length is judged above, a
 # leading "Image of" or a caption copy only waste words).
 _LONG_ERROR_CODES = frozenset({"empty", "filename", "url_or_markup", "placeholder", "bidi_control"})
@@ -95,11 +112,11 @@ def clean_long_description(text: str) -> str:
 
 
 def long_description_ok(text: str) -> bool:
-    """A cleaned long description worth showing: within the bounds above, and passing
-    the alt-text checks that say it is a description at all (no markup, URL, file name
-    or placeholder)."""
+    """A cleaned long description worth showing: long enough, and passing the alt-text
+    checks that say it is a description at all (no markup, URL, file name or
+    placeholder). Never dropped for being long."""
     lines = text.split("\n") if text else []
-    if not LONG_MIN_CHARS <= len(text) <= LONG_MAX_CHARS or len(lines) > LONG_MAX_LINES:
+    if len(text) < LONG_MIN_CHARS or too_many_formulas(text):
         return False
     failed = {c.code for c in check_alt(" ".join(lines), decorative=False) if not c.passed}
     return not failed & _LONG_ERROR_CODES
@@ -200,13 +217,19 @@ def figure_name(caption: str | None) -> str:
 
 
 def data_table_shown(figure: FigureFix | None) -> bool:
-    """The figure's data table goes into the student file: every value is in the PDF's
-    text, or a reviewer added a table read from the image."""
+    """The figure's data table goes into the student file: every value is printed on the
+    page, or a reviewer added a table read from the image."""
     return (
         figure is not None
         and figure.data_table is not None
-        and (figure.data_values_from_text is True or figure.data_table_added)
+        and figure.data_basis in {"printed", "reviewed"}
     )
+
+
+def facts_shown(figure: FigureFix) -> list[Fact]:
+    """The facts the student file lists: those whose values are not still waiting for a
+    reviewer (an estimated value is not written until someone adds it)."""
+    return [f for f in figure.facts if not f.waits and f.text.strip()]
 
 
 def data_table_offered(figure: FigureFix | None) -> bool:
@@ -220,27 +243,148 @@ def data_table_offered(figure: FigureFix | None) -> bool:
     )
 
 
+def values_offered(figure: FigureFix | None) -> bool:
+    """Values read from the image that nobody has added, a table or facts: the one optional
+    extra the review screen offers, never written as they are."""
+    return (
+        figure is not None
+        and not figure.decorative
+        and (data_table_offered(figure) or any(f.waits for f in figure.facts))
+    )
+
+
 def summary_text(figure: FigureFix, caption: str | None) -> str:
     """The `<summary>` of the details after a figure: says what is inside and which
     figure it belongs to ("Description of Figure 2.3")."""
     name = figure_name(caption)
-    return f"Description of {name}" if paragraphs(figure.long_description) else f"Data for {name}"
+    described = paragraphs(figure.long_description) or facts_shown(figure)
+    return f"Description of {name}" if described else f"Data for {name}"
 
 
 def table_caption(figure: FigureFix, caption: str | None) -> str:
     """The data table's caption: says when the values were read from the image."""
     name = figure_name(caption)
-    if figure.data_values_from_text:
+    if figure.data_basis == "printed":
         return f"Data shown in {name}"
     return f"Data read from {name}; the values are approximate"
 
 
 def has_details(figure: FigureFix | None) -> bool:
-    """A non-decorative figure with a long description or a data table to show."""
+    """A non-decorative figure with a long description, facts or a data table to show."""
     return (
         figure is not None
         and not figure.decorative
-        and (bool(paragraphs(figure.long_description)) or data_table_shown(figure))
+        and (
+            bool(paragraphs(figure.long_description))
+            or bool(facts_shown(figure))
+            or data_table_shown(figure)
+        )
+    )
+
+
+# --------------------------------------------------------------------------- words and maths
+
+# Maths inside a description: `\( ... \)` or `\[ ... \]` (the reader's own marks), written
+# as MathML. LaTeX that does not convert stays as its words, escaped.
+_NUMBERED = re.compile(r"(\d{1,3})\. ")
+
+
+def maths_in(text: str | None) -> list[str]:
+    """The LaTeX of every formula in a description or a fact."""
+    return [found.latex for found in formulas(text or "")]
+
+
+def too_many_formulas(*texts: str | None) -> bool:
+    """More than `MAX_FORMULAS` formulas in `texts` together (a description, or every fact)."""
+    return sum(len(maths_in(text)) for text in texts) > MAX_FORMULAS
+
+
+@lru_cache(maxsize=2048)
+def _maths_html(latex: str, alttext: bool) -> str | None:
+    from readablestem.pipeline import equation_step
+
+    reading = equation_step.inline_reading(latex)
+    if reading is None:
+        return None
+    _, mathml, speech = reading
+    return sanitize_mathml(
+        mathml, display="inline", alttext=alttext_from_speech(speech) if alttext else None
+    )
+
+
+def unconverted_maths(text: str | None) -> int:
+    """How many formulas in `text` cannot be written as maths (they stay as LaTeX words)."""
+    return sum(_maths_html(latex, False) is None for latex in maths_in(text))
+
+
+def rich_text(text: str, *, math_alttext: bool = False) -> str:
+    """A description's words as HTML: escaped, with each formula as MathML."""
+    out: list[str] = []
+    at = 0
+    for found in formulas(text):
+        out.append(escape_text(text[at : found.start]))
+        mark = text[found.start : found.end]
+        out.append(_maths_html(found.latex, math_alttext) or escape_text(mark))
+        at = found.end
+    out.append(escape_text(text[at:]))
+    return "".join(out)
+
+
+def _blocks(text: str | None) -> list[tuple[str, list[str]]]:
+    """A long description as blocks, in order: ("p", [line]), ("ul", items) and ("ol", items).
+    A line starting "• " is a list item; two or more lines numbered "1. ", "2. " in a row are an
+    ordered list; any other line is a paragraph."""
+    blocks: list[tuple[str, list[str]]] = []
+    for line in paragraphs(text):
+        last = blocks[-1] if blocks else None
+        number = _NUMBERED.match(line)
+        if line.startswith(LIST_MARK):
+            item = line[len(LIST_MARK) :].strip()
+            if last is not None and last[0] == "ul":
+                last[1].append(item)
+            else:
+                blocks.append(("ul", [item]))
+        elif number and int(number[1]) == (len(last[1]) + 1 if last and last[0] == "ol" else 1):
+            item = line[number.end() :].strip()
+            if last is not None and last[0] == "ol":
+                last[1].append(item)
+            else:
+                blocks.append(("ol", [item]))
+        else:
+            blocks.append(("p", [line]))
+    # a lone "1. " line is a paragraph, not a list of one
+    return [
+        ("p", [f"1. {items[0]}"]) if kind == "ol" and len(items) < 2 else (kind, items)
+        for kind, items in blocks
+    ]
+
+
+def long_description_html(text: str | None, *, math_alttext: bool = False) -> str:
+    """The long description: paragraphs and lists, each line's maths as MathML."""
+
+    def words(line: str) -> str:
+        return rich_text(line, math_alttext=math_alttext)
+
+    parts: list[str] = []
+    for kind, items in _blocks(text):
+        if kind == "p":
+            parts.append(f"<p>{words(items[0])}</p>")
+        else:
+            parts.append(f"<{kind}>{''.join(f'<li>{words(i)}</li>' for i in items)}</{kind}>")
+    return "".join(parts)
+
+
+def facts_html(figure: FigureFix, *, math_alttext: bool = False) -> str:
+    """The facts the student file lists, as a list (none waiting for a reviewer)."""
+    facts = facts_shown(figure)
+    items = "".join(f"<li>{rich_text(f.text, math_alttext=math_alttext)}</li>" for f in facts)
+    return f'<ul class="figure-facts">{items}</ul>' if facts else ""
+
+
+def description_html(figure: FigureFix, *, math_alttext: bool = False) -> str:
+    """What follows the figure's summary: the long description, then the facts as a list."""
+    return long_description_html(figure.long_description, math_alttext=math_alttext) + facts_html(
+        figure, math_alttext=math_alttext
     )
 
 
@@ -252,16 +396,17 @@ def render_details(
     authored_class: str,
     math_alttext: bool = False,
 ) -> str:
-    """The `<details>` written right after a figure: the long description as paragraphs,
-    then the data table when it is shown (`data_table_shown`) and `table_id`, a unique
-    id prefix for it, is given, in a box that scrolls sideways and takes focus, named by
-    its caption. Everything the model wrote is escaped; the summary and the table
-    caption are the tool's own words."""
+    """The `<details>` written right after a figure: the long description as paragraphs and
+    lists with its maths as maths, then the facts as a list, then the data table when it is
+    shown (`data_table_shown`) and `table_id`, a unique id prefix for it, is given, in a
+    box that scrolls sideways and takes focus, named by its caption. Everything the model
+    wrote is escaped (maths rebuilt from an allowlist); the summary and the table caption
+    are the tool's own words. The picture stays in the figure before it."""
     parts = [
         f'<details class="figure-description">'
         f'<summary class="{authored_class}">{escape_text(summary_text(figure, caption))}</summary>'
     ]
-    parts += [f"<p>{escape_text(p)}</p>" for p in paragraphs(figure.long_description)]
+    parts.append(description_html(figure, math_alttext=math_alttext))
     grid = figure.data_table if data_table_shown(figure) else None
     if grid is not None and table_id is not None:
         grid = grid.model_copy(update={"caption": table_caption(figure, caption)})

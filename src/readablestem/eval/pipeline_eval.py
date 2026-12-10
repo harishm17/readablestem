@@ -64,6 +64,8 @@ from readablestem.config import Settings
 from readablestem.core import triage
 from readablestem.core.budget import BudgetExceeded, JobBudget
 from readablestem.core.types import (
+    COMPLEX_ROLES,
+    ROLE_OF_TYPE,
     Check,
     ConversionOptions,
     Element,
@@ -1333,7 +1335,9 @@ def long_description_fields(fix: Fix, judgement: judge_mod.LongJudgement | None)
         "long_unsure": "long_description_unsure" in failed,
         "data_table": judge_mod.table_text(table) if table is not None else None,
         "data_table_rows": table.rows - table.header_rows if table is not None else 0,
-        "data_values_from_text": figure.data_values_from_text if figure is not None else None,
+        "data_values_from_text": (
+            figure.data_basis == "printed" if figure is not None and figure.data_basis else None
+        ),
         "values_from_image": "values_from_image" in failed,
         "colour_only": bool(figure is not None and figure.colour_only),
         "review": fix.review,
@@ -1361,7 +1365,7 @@ def long_description_metrics(items: Sequence[dict]) -> dict:
     """
     on = [i for i in items if i.get("long_descriptions")]
     proposals = [i for i in on if i["has_proposal"]]
-    complex_figures = [i for i in proposals if i["figure_type"] in figure_step.COMPLEX_FIGURE_TYPES]
+    complex_figures = [i for i in proposals if ROLE_OF_TYPE.get(i["figure_type"]) in COMPLEX_ROLES]
     described = [i for i in proposals if i["long_description"]]
     graded = [i for i in described if i["long_judge_outcome"] == "judged"]
     tables = [i for i in proposals if i["data_table"]]

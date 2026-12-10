@@ -74,7 +74,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Literal
@@ -119,6 +119,8 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline import image_page_check as second
 from readablestem.pipeline import image_page_omission as omission
+from readablestem.pipeline.maths_marks import formulas
+from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
@@ -742,6 +744,14 @@ class Built:
     record: ImagePageRecord
     # Words of the page's own text layer that the read has no word like (`layer_missing`).
     layer_missing: int = 0
+    # A page read by the page reader (`page_reader_build`): what it said about the page besides
+    # its content (the transcriber's notes, what it left out, its page label), in memory for
+    # the step after this one; the record holds only counts. None for every other page.
+    reader_report: object | None = None
+    # The reader's answers as they came, copied before any step changed them, for the
+    # report-only page checks (`page_check_maths`): one per picture of the page. Empty for every
+    # other page; in memory only.
+    readings: list[Reading] = field(default_factory=list)
 
 
 @dataclass
@@ -772,7 +782,12 @@ class _Builder:
     def bbox(self, block: Block, *, skip_marker: bool = False) -> tuple[BBox, bool]:
         """The block's box in points, and whether it came from a usable box (an unusable one
         is the whole page). `skip_marker` leaves a list marker at the left edge out."""
-        units = _units(block)
+        return self.bbox_units(_units(block), skip_marker=skip_marker)
+
+    def bbox_units(
+        self, units: tuple[int, int, int, int] | None, *, skip_marker: bool = False
+    ) -> tuple[BBox, bool]:
+        """`bbox` for a box already in thousandths of the page (None: no usable box)."""
         if units is None:
             return self.box, False
         x0, y0, x1, y1 = self.box
@@ -869,6 +884,80 @@ def _runs_text(
             parts.append(("math", inline_marker(element.id)))
     text = " ".join("".join(_spaced(parts)).split())
     return text[:MAX_TEXT_CHARS], inline, invalid
+
+
+# A formula in a caption the model wrote: `\( .. \)` or `\[ .. \]`.
+
+
+@dataclass
+class CaptionMaths:
+    """A figure's caption that holds formulas. `plain` says each one in words (`Element.caption`:
+    the checks, the uids and the exports read it), `marked` has a marker where each valid one
+    goes (`Element.caption_marked`, which the page writes as maths) and `equations` are the
+    inline equations those markers stand for (their `parent_id` is the figure)."""
+
+    plain: str | None
+    marked: str | None = None
+    equations: list[Element] = field(default_factory=list)
+
+
+def caption_maths(
+    text: str, parent: str, box: BBox, builder: _Builder, block: Block
+) -> CaptionMaths:
+    r"""A figure's caption written with `\( \)` formulas, read as a paragraph's words are: each
+    formula that validates is an inline equation of the figure. No `\( \)` reaches the page as
+    text: a formula that does not validate stays in the words as its LaTeX in brackets. The page
+    reader's build reads its captions as nodes (`page_reader_build._Walker._marked_caption`) and
+    puts the equations on the figure the same way."""
+    spans = list(formulas(text))
+    if not spans:
+        return CaptionMaths(_clean_literal(text) or None)
+    plain: list[str] = []
+    marked: list[str] = []
+    equations: list[Element] = []
+    at = 0
+    for found in spans:
+        words = scrub(text[at : found.start])
+        plain.append(words)
+        marked.append(words)
+        at = found.end
+        latex = found.latex
+        element = _inline_equation(latex, parent, box, builder, block)
+        if element is None:
+            literal = _clean_literal(latex)
+            plain.append(f" [{literal}] " if literal else " ")
+            marked.append(f" [{literal}] " if literal else " ")
+            continue
+        fix = builder.fixes[element.id]
+        assert fix.equation is not None
+        equations.append(element)
+        plain.append(f" {fix.equation.speech} ")
+        marked.append(f" {inline_marker(element.id)} ")
+    tail = scrub(text[at:])
+    plain.append(tail)
+    marked.append(tail)
+    return CaptionMaths(
+        " ".join("".join(plain).split()) or None,
+        (" ".join("".join(marked).split()) or None) if equations else None,
+        equations,
+    )
+
+
+def spoken_caption(text: str) -> str | None:
+    r"""A table's caption with each `\( \)` formula said in words: a table's caption has no
+    place for maths (`table_html`, `assemble_tables`), so it is written as its speech."""
+    pieces: list[str] = []
+    at = 0
+    for found in formulas(text):
+        pieces.append(scrub(text[at : found.start]))
+        at = found.end
+        latex = found.latex
+        cleaned = equation_step.strip_trailing_punctuation(equation_step.read_latex(latex))
+        mathml = equation_step._convert(cleaned, "inline")[0] if cleaned.strip() else None
+        speech = equation_step._speech(mathml)[0] if mathml is not None else ""
+        pieces.append(f" {speech or _clean_literal(latex)} ")
+    pieces.append(scrub(text[at:]))
+    return " ".join("".join(pieces).split()) or None
 
 
 def _tier_checks(
@@ -1015,7 +1104,17 @@ def lone_formula(block: Block) -> Block | None:
     )
 
 
-def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False) -> None:
+READER_READING_CODE = "reader_reading"
+SINGLE_READING_READER_CODE = "single_reading_reader"
+
+
+def _add_equation(
+    block: Block, builder: _Builder, *, skip_marker: bool = False, reader_reading: bool = False
+) -> None:
+    """A display equation. `reader_reading` (only the page reader's build passes it, for a
+    typed page: the PDF has its text layer, which the reader quoted from): the reader's LaTeX
+    is the equation's reading, made now, with no crop call and no judge of a crop; a LaTeX that
+    does not validate or convert keeps the fallback, the crop read by the equation step."""
     latex = equation_step.read_latex(block.latex)
     if not latex.strip():
         return
@@ -1042,26 +1141,28 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
     )
     builder.add(element)
     builder.low_confidence += block.confidence != "high"
-    if usable:
+    if usable and not (reader_reading and reading):
         return  # the equation step reads the crop of the box
     # No box, no crop to read: the page reader's own reading is the proposal, to be checked.
     if reading and mathml is not None:
         speech, speech_check = equation_step._speech(mathml)
-        fix = Fix(
-            element_id=element_id,
-            kind=Kind.EQUATION,
-            status=Status.ACCEPTED,
-            confidence=min(CONFIDENCE_VALUE[block.confidence], 0.6),
-            equation=EquationFix(
-                latex=latex,
-                mathml=mathml,
-                speech=speech,
-                speech_version=SPEECH_VERSION,
-                display="block",
-            ),
-            checks=[
-                *checks,
-                speech_check,
+        if reader_reading:  # a typed page has its text layer: the one reading is the reader's
+            notes = [
+                Check(
+                    name="equation.reader_reading",
+                    passed=False,
+                    severity="warning",
+                    code=READER_READING_CODE,
+                ),
+                Check(
+                    name="image_page.single_reading",
+                    passed=False,
+                    severity="warning",
+                    code=SINGLE_READING_READER_CODE,
+                ),
+            ]
+        else:
+            notes = [
                 Check(
                     name="equation.no_text_layer",
                     passed=False,
@@ -1074,7 +1175,24 @@ def _add_equation(block: Block, builder: _Builder, *, skip_marker: bool = False)
                     severity="warning",
                     code="single_reading_no_box",
                 ),
-            ],
+            ]
+        fix = Fix(
+            element_id=element_id,
+            kind=Kind.EQUATION,
+            status=Status.ACCEPTED,
+            confidence=(
+                CONFIDENCE_VALUE[block.confidence]
+                if reader_reading
+                else min(CONFIDENCE_VALUE[block.confidence], 0.6)
+            ),
+            equation=EquationFix(
+                latex=latex,
+                mathml=mathml,
+                speech=speech,
+                speech_version=SPEECH_VERSION,
+                display="block",
+            ),
+            checks=[*checks, speech_check, *notes],
             review="optional",
         )
     else:
@@ -1111,7 +1229,7 @@ def _grid_rows(rows: list[Row]) -> list[table_step.RowOutput]:
 
 def _add_table(block: Block, builder: _Builder) -> None:
     box, _ = builder.bbox(block)
-    caption = _clean_literal(block.caption) or None
+    caption = spoken_caption(block.caption)
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
@@ -1177,12 +1295,13 @@ def _add_table(block: Block, builder: _Builder) -> None:
 
 def _add_figure(block: Block, builder: _Builder) -> None:
     box, _ = builder.bbox(block)
-    caption = _clean_literal(block.caption) or None
     alt = clean_alt(block.description)
     illegible = count_illegible(alt)
     builder.illegible += illegible
     builder.low_confidence += block.confidence != "high"
     element_id = builder.new_id()
+    words = caption_maths(block.caption, element_id, box, builder, block)
+    caption = words.plain
     builder.add(
         Element(
             id=element_id,
@@ -1191,10 +1310,13 @@ def _add_figure(block: Block, builder: _Builder) -> None:
             bbox=box,
             order=0,
             caption=caption,
+            caption_marked=words.marked,
             reasons=[IMAGE_PAGE_REASON],
             image_confidence=block.confidence,
         )
     )
+    for equation in words.equations:
+        builder.add(equation)
     checks = check_alt(alt, decorative=False, caption=caption)
     tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible)
     if has_errors(checks) or not alt:
@@ -1258,39 +1380,45 @@ def _add_omissions(
             round(x0 + region.x1 / 1000 * width, 2),
             round(y0 + region.y1 / 1000 * height, 2),
         )
-        element_id = builder.new_id()
-        element = Element(
-            id=element_id,
-            kind=Kind.FIGURE,
-            page=builder.page,
-            bbox=bbox,
-            order=0,
-            reasons=[IMAGE_PAGE_OMISSION_REASON],
-        )
-        above = [
-            i
-            for i, e in enumerate(builder.elements)
-            if i > 0 and e.bbox is not None and e.bbox[1] <= bbox[1]
-        ]
-        builder.elements.insert((above[-1] if above else 0) + 1, element)
-        builder.fixes[element_id] = Fix(
-            element_id=element_id,
-            kind=Kind.FIGURE,
-            status=Status.NEEDS_REVIEW,
-            confidence=0.3,
-            figure=FigureFix(figure_type="other", alt=""),
-            checks=[
-                Check(
-                    name="image_page.omitted_region",
-                    passed=False,
-                    severity="warning",
-                    code="omitted_region",
-                )
-            ],
-            review=triage.required("omitted_region", Kind.FIGURE, element_id=element_id),
-        )
-        builder.omitted += 1
+        add_omitted_region(builder, bbox)
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
+
+
+def add_omitted_region(builder: _Builder, bbox: BBox) -> None:
+    """A figure element with a required decision for a stretch of the page nothing accounts
+    for, placed after the last element above it. The caller renumbers `order` afterwards."""
+    element_id = builder.new_id()
+    element = Element(
+        id=element_id,
+        kind=Kind.FIGURE,
+        page=builder.page,
+        bbox=bbox,
+        order=0,
+        reasons=[IMAGE_PAGE_OMISSION_REASON],
+    )
+    above = [
+        i
+        for i, e in enumerate(builder.elements)
+        if i > 0 and e.bbox is not None and e.bbox[1] <= bbox[1]
+    ]
+    builder.elements.insert((above[-1] if above else 0) + 1, element)
+    builder.fixes[element_id] = Fix(
+        element_id=element_id,
+        kind=Kind.FIGURE,
+        status=Status.NEEDS_REVIEW,
+        confidence=0.3,
+        figure=FigureFix(figure_type="other", alt=""),
+        checks=[
+            Check(
+                name="image_page.omitted_region",
+                passed=False,
+                severity="warning",
+                code="omitted_region",
+            )
+        ],
+        review=triage.required("omitted_region", Kind.FIGURE, element_id=element_id),
+    )
+    builder.omitted += 1
 
 
 def _kept_typed(typed: Sequence[Element], blocks: Sequence[Block]) -> list[Element]:
@@ -1646,13 +1774,21 @@ def summarise(
     built: Mapping[int, Built],
     settings: Settings,
     stopped: BudgetExceeded | None,
+    *,
+    left_typed: Collection[int] = (),
 ) -> ImagePagesSummary:
+    """`left_typed`: pages the page reader could not read that stay as layout read them (they
+    are not kept images, so not `fell_back`); their record says "page_reader_fallback"."""
     records = [record_of(reads[p], settings, built.get(p)) for p in sorted(reads)]
+    for i, record in enumerate(records):
+        if record.page in left_typed:
+            records[i] = record.model_copy(update={"route": "page_reader_fallback"})
     converted = sum(1 for r in records if r.outcome == "converted")
     return ImagePagesSummary(
         pages=len(records),
         converted=converted,
-        fell_back=len(records) - converted,
+        fell_back=len(records) - converted - len(left_typed),
+        left_typed=len(left_typed),
         calls=sum(r.calls for r in records),
         cost_usd=round(sum(r.cost_usd for r in records), 8),
         blocks=sum(r.blocks for r in records),

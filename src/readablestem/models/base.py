@@ -56,6 +56,20 @@ class VisionRequest:
     # send never gets less than its output room needs either (`send_timeout_s`). Not part of
     # the recorded request key.
     timeout_s: float | None = None
+    # Free-text answer (Claude only): no output format is sent and the reply's text comes back
+    # as it was written (`TextClient.run_text`; `max_output_tokens` is then the whole
+    # `max_tokens`, thinking included, with no allowance on top). The user message is then
+    # `lead_in` (if any), the images, and `context_text` exactly as given, NOT fenced as
+    # document text: a caller that has untrusted text fences it in its own, named tag and says
+    # so in its instructions (the page reader's `<text_layer>`). The thinking is adaptive, at
+    # `effort`.
+    free_text: bool = False
+    # Free-text mode: a line of text sent before the first image.
+    lead_in: str | None = None
+    # Claude: ask the provider to refuse a picture larger than it keeps (`oversized_image:
+    # error`) instead of shrinking it unseen; the refusal comes back as the outcome
+    # "oversized_image" with the size it named. Not part of the recorded request key.
+    strict_picture_size: bool = False
 
 
 class VisionClient(Protocol):
@@ -68,6 +82,30 @@ class VisionClient(Protocol):
         back as `parsed=None` with `ModelCall.outcome` set. Raises
         `core.budget.BudgetExceeded` when the spend reservation is refused (no request is
         sent in that case).
+        """
+        ...
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """The free-text counterpart (`TextClient`): every client carries it, so a wrapper
+        passes it on; one that cannot answer in free text returns outcome "skipped"."""
+        ...
+
+
+class TextClient(Protocol):
+    """A client that can also answer a request in free text (`VisionRequest.free_text`)."""
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """Send one free-text request. Returns (the answer's text, call record).
+
+        The text is None unless the outcome is "ok" (a finished answer) or "cut_off" (it ran
+        into `max_output_tokens`; the text so far is returned, possibly empty). A client that
+        cannot answer in free text returns outcome "skipped" and sends nothing. Otherwise the
+        contract of `VisionClient.run` holds: no raise for provider errors, `BudgetExceeded`
+        before anything is sent.
         """
         ...
 

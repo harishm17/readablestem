@@ -404,12 +404,14 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_called_out_of_memory(m
         {"model": "gpt-not-configured"},
         {"timeout_s": "soon"},
         {"schema": "os:system"},
+        {"free_text": True},  # only the page reader asks in free text, and it is off
     ],
 )
 def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
     sent: list = []
     c = conversion()
-    c.client = type("Never", (), {"run": lambda *a, **k: sent.append(a)})()  # type: ignore[assignment]
+    record = lambda *a, **k: sent.append(a)  # noqa: E731
+    c.client = type("Never", (), {"run": record, "run_text": record})()  # type: ignore[assignment]
     replies: list = []
     c._reply = lambda ident, **kw: replies.append((ident, kw))  # type: ignore[method-assign]
     c._model({**MODEL_HEADER, **changes}, [])

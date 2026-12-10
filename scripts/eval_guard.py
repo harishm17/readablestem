@@ -158,6 +158,7 @@ ANSWER_SETTINGS = frozenset(
         "page_witness_model",
         "page_audit_model",
         "image_pages_model",
+        "page_reader_model",
         "figure_model_max_edge_px",
     }
 )
@@ -245,6 +246,7 @@ MODEL_REPORTS: dict[str, tuple[str, ...]] = {
     "anthropic_main_model": ANTHROPIC_REPORTS,
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "image_pages_model": ("latest-image-pages.json",),
+    "page_reader_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
     "page_audit_model": ("latest-page-audit.json",),
     "anthropic_effort_page_audit": ("latest-page-audit.json",),
@@ -485,15 +487,49 @@ _DATA = (
 )
 
 
+# Methods that put a value into the list, set or dict they are called on: text a helper builds
+# with `parts.append(f"...")` is a value of `parts` as much as `parts = [...]` is.
+_FILLS = frozenset({"append", "extend", "insert", "add", "update", "setdefault"})
+
+
+def _root(node: ast.AST) -> str | None:
+    """The local name a target or a receiver is: `parts` for `parts` and `parts[k]`. An
+    attribute (`out.text`, `element.label = ...`) is not followed: a function sets one on a
+    parameter after its request is made (`equation_step.transcribe`), and counting that as the
+    request's text would name reports nothing changed (review 161)."""
+    while isinstance(node, ast.Subscript | ast.Starred):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _targets(target: ast.AST) -> list[ast.AST]:
+    """The single targets of an assignment: each name of `a, b = ...` on its own."""
+    if isinstance(target, ast.Tuple | ast.List):
+        return [t for elt in target.elts for t in _targets(elt)]
+    return [target]
+
+
 def _local_values(function: ast.AST) -> dict[str, list[ast.AST]]:
-    """Local name -> the expressions assigned to it in a function."""
+    """Local name -> the expressions put into it in a function: assigned (`x = ...`,
+    `x += ...`, `x[k] = ...` with its key, `a, b = ...`) or added by a method that fills it
+    (`x.append(...)`, `_FILLS`)."""
     found: dict[str, list[ast.AST]] = {}
     for node in ast.walk(function):
         if isinstance(node, ast.Assign | ast.AnnAssign | ast.AugAssign) and node.value is not None:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
-                if isinstance(target, ast.Name):
-                    found.setdefault(target.id, []).append(node.value)
+            for target in (t for each in targets for t in _targets(each)):
+                if (name := _root(target)) is None:
+                    continue
+                found.setdefault(name, []).append(node.value)
+                if isinstance(target, ast.Subscript):
+                    found[name].append(target.slice)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _FILLS
+            and (name := _root(node.func.value)) is not None
+        ):
+            found.setdefault(name, []).extend([*node.args, *(k.value for k in node.keywords)])
     return found
 
 

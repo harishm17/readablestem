@@ -7,7 +7,7 @@
  },
  "profile": {
   "name": "production",
-  "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+  "sha256": "b2509cb7cb45f5afd2e0a82eb57cda590992fa2c5e2c4207ff50a5da8ac46a31",
   "confirmed": false,
   "differs": [],
   "counted_off": [
@@ -15,13 +15,13 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.28",
- "commit": "d27929803720fa5bbd544ef4151b88c50045ba2c",
+ "pipeline_version": "0.5.29",
+ "commit": "fcceb0024f28da0015592b8ca0780b3a05bc7b24",
  "provenance": {
-  "commit": "d27929803720fa5bbd544ef4151b88c50045ba2c",
+  "commit": "fcceb0024f28da0015592b8ca0780b3a05bc7b24",
   "clean": true,
-  "pipeline_version": "0.5.28",
-  "render_version": 11,
+  "pipeline_version": "0.5.29",
+  "render_version": 12,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
    "latexml": "latexml (LaTeXML version 0.8.8)",

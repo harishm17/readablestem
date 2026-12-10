@@ -44,6 +44,27 @@
 </div>
 {% endmacro %}
 
+{# What the reader said it was unsure how to write in a block (web.reading_chips.slip_notes):
+   not on the student's page, shown so the reviewer can look at the picture and decide. #}
+{% macro slips_card(p) %}
+{% if p.doubts %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
+  <h3 id="doubts-title-{{ eid }}" class="part-label">The reader was unsure</h3>
+  <p class="hint">Each line is what the reader wrote and the other way it may read. The student's page has the first: check it against the picture.</p>
+  <ul>{% for note in p.doubts %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if p.slips %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
+  <h3 id="slips-title-{{ eid }}" class="part-label">The reader's notes</h3>
+  <p class="hint">The reader marked {{ "this" if p.slips|length == 1 else "these" }} while reading the picture. {{ "It is" if p.slips|length == 1 else "They are" }} not in the student's page: look at the picture, and add the words yourself if students need them.</p>
+  <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endmacro %}
+
 {# One form of choices, for a second reader's chips and for the page witness's reading: each
    button posts the whole LaTeX its choice gives as an ordinary edit, and `origin` says which
    kind of choice it was (web.review.CHOICE_ORIGINS). #}
@@ -252,6 +273,7 @@
   {% endif %}
 </section>
 {% endif %}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {# Closed by default: open only when typing is the way forward (an error, no proposal, a
@@ -296,13 +318,36 @@
 {% if item.data_table and not item.data_table_offered %}
 <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
 {% endif %}
+{# What the reader says the student must do with the figure; and when it says no description
+   can be enough, the decision below is about that. #}
+{% if item.needs or item.not_enough %}
+<div class="figure-needs">
+  <p class="part-label">What the student must do with it</p>
+  <p>{{ item.needs or "The reader did not say." }}</p>
+  {% if item.not_enough %}<p><strong>The reader says a description cannot be enough for this.</strong> Keep the picture, or write a description you judge enough.</p>{% endif %}
+</div>
+{% endif %}
+{# The longer description and the facts as students get them: lists as lists, maths as maths. #}
+{% if item.description_html %}
+<div class="description-view">
+  <p class="part-label">The description as students get it</p>
+  <div class="long-proposal">{{ item.description_html }}</div>
+</div>
+{% endif %}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {{ alt_fields(item) }}
   {% if item.long_description is not none %}
   {% set err = item.errors.get("longdesc") %}
-  {% call(aria) field("longdesc-" ~ eid, "Longer description for " ~ item.label|lower, error=err, hint="Students can open it under the figure. Plain sentences: what it shows, the axes and units, the trend and the key values. Leave it empty for none.", hint_id="longdesc-hint-" ~ eid, error_id="longdesc-error-" ~ eid) %}
-    <textarea id="longdesc-{{ eid }}" name="long_description" rows="8" maxlength="2000" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("long_description", "") }}</textarea>
+  {% call(aria) field("longdesc-" ~ eid, "Longer description for " ~ item.label|lower, error=err, hint="Students can open it under the figure. One paragraph to a line: what it shows, the axes and units, the trend. Start a line with • for a list item. Write a formula between \\( and \\). Leave it empty for none.", hint_id="longdesc-hint-" ~ eid, error_id="longdesc-error-" ~ eid) %}
+    <textarea id="longdesc-{{ eid }}" name="long_description" rows="8" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("long_description", "") }}</textarea>
+  {% endcall %}
+  {% endif %}
+  {% if item.facts is not none %}
+  {% set err = item.errors.get("facts") %}
+  {% call(aria) field("facts-" ~ eid, "Facts about " ~ item.label|lower, error=err, hint="One fact to a line: each label, part, relation (both ends and the direction) and value. A value read from the picture instead of printed on it waits here until you add it" ~ (" (" ~ item.facts_waiting ~ " wait now)" if item.facts_waiting else "") ~ ".", hint_id="facts-hint-" ~ eid, error_id="facts-error-" ~ eid) %}
+    <textarea id="facts-{{ eid }}" name="facts" rows="6" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("facts", "") }}</textarea>
   {% endcall %}
   {% endif %}
   {% if item.data_table and not item.data_table_offered %}
@@ -315,15 +360,20 @@
   {% endif %}
   {{ figure_fallback(item) }}
 {% endcall %}
-{% if item.data_table and item.data_table_offered %}
+{% if item.values_offered %}
 <div class="data-offer">
+  {% if item.data_table and item.data_table_offered %}
   <p class="part-label">Optional: a data table for this chart</p>
   <p id="offer-note-{{ eid }}">A data table was read from the chart image; the values may be off. Add it if you look at them.</p>
   <div class="table-scroll table-view" role="group" aria-labelledby="{{ item.data_table_id }}-caption" tabindex="0">{{ item.data_table }}</div>
+  {% else %}
+  <p class="part-label">Optional: values read from the picture</p>
+  <p id="offer-note-{{ eid }}">Some facts in the box above give values read from the picture, not printed on it, so students do not get them yet. Add them if you look at them.</p>
+  {% endif %}
   {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
     {{ hidden_fields() }}
     {{ error_line(item, "datatable") }}
-    <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary" {{ field_aria("datatable-error-" ~ eid, item.errors.get("datatable"), "offer-note-" ~ eid, invalid=false) }}>Add the data table<span class="visually-hidden"> to {{ item.label|lower }}</span></button>
+    <button type="submit" id="datatable-{{ eid }}" name="action" value="add_data_table" class="button-secondary" {{ field_aria("datatable-error-" ~ eid, item.errors.get("datatable"), "offer-note-" ~ eid, invalid=false) }}>{% if item.data_table_offered %}Add the data table{% else %}Add the estimated values{% endif %}<span class="visually-hidden"> to {{ item.label|lower }}</span></button>
   {% endcall %}
 </div>
 {% endif %}
@@ -334,6 +384,7 @@
 {% macro text_body(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id %}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {{ decide_row(item) }}
@@ -356,6 +407,7 @@
   {% if item.heading_shown %}<div><dt>{% if item.heading_in_document %}In the document{% else %}If accepted{% endif %}</dt><dd>level {{ item.heading_shown }}</dd></div>{% endif %}
 </dl>
 {{ hear_button(item) }}
+{{ slips_card(p) }}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {% set err = item.errors.get("level") %}
@@ -783,6 +835,24 @@
         <li><a href="{{ b.href }}"{% if b.current %} aria-current="true"{% endif %}>{% if b.tier != "accepted" %}<span class="line-kind">{{ b.tag }}:</span> {% endif %}{{ b.name }}{% if b.preview %}, “{{ b.preview }}”{% endif %}</a></li>
         {% endfor %}
       </ol>
+    </section>
+    {% endif %}
+    {# What the reader said about this page that the student's page does not carry: its notes
+       for the reviewer, and its slip notes on every block (a block with no panel too). #}
+    {% if page.reader_notes or page.slips %}
+    <section class="chips reader-notes page-reader-notes" aria-labelledby="page-reader-notes-title">
+      <h3 id="page-reader-notes-title" class="part-label">The reader's notes for page {{ page.number }}</h3>
+      <p class="hint">The reader wrote these while reading the picture of this page. Students do not see them. Check each one against the picture, and if students need what a note says, add it to the page.</p>
+      {% if page.reader_notes %}
+      <p class="part-label">About the page</p>
+      <ul class="reader-notes-page">{% for note in page.reader_notes %}<li>{{ note }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if page.slips %}
+      <p class="part-label">Possible slips by the writer, kept as written</p>
+      <ul class="reader-notes-blocks">{% for s in page.slips %}
+        <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
+      </ul>
+      {% endif %}
     </section>
     {% endif %}
   </section>

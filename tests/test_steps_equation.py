@@ -79,6 +79,8 @@ def test_accepted_fix_has_latex_mathml_speech_checks_and_calls():
         (r"\alpha^2 = (a+b)^2", r"\alpha^2 = (a+b)^2"),
         # a sign that is a script is not a bare script's neighbour: one base, two scripts
         (r"\sigma_+^2 = x^-_a", r"\sigma_+^2 = x^-_a"),
+        # a wide bar written as the `bar` and `accents` packages do is the converter's overline
+        (r"\widebar{AB} + \overbar{x}", r"\overline{AB} + \overline{x}"),
     ],
 )
 def test_clean_latex(raw, clean):

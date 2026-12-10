@@ -64,6 +64,7 @@ from readablestem.core.types import (
     Element,
     Kind,
     Link,
+    Note,
     Run,
     ScriptRun,
     is_safe_href,
@@ -110,6 +111,23 @@ CHECKED_BOXES = frozenset("\u2611\u2612")  # ballot box with check, ballot box w
 STYLE_TAGS = {"highlight": "mark", "strong": "strong", "emphasis": "em", "code": "code"}
 INLINE_CODE_CLASS = "inline-code"
 HIGHLIGHT_CLASS = "highlight-run"
+# Words written by hand inside a block that is set in print (`Run` kind "handwritten"): said
+# around, as struck text is, in the tool's own words, visually hidden.
+HANDWRITTEN_BEFORE = "handwritten: "
+HANDWRITTEN_AFTER = " end handwritten"
+HANDWRITTEN_CLASS = "handwritten-run"
+# A transcriber's note (`Note`): "Transcriber's note: ... end note", both ends in the words that
+# are said, in its own class and the tool's own (`AUTHORED_CLASS`: it is not the page's words, so
+# no check of the page against its source counts it). Written inline in a paragraph, a list item
+# and a text cell; after the block for every other host (`Renderer.block_notes`).
+NOTE_BEFORE = "Transcriber's note: "
+NOTE_AFTER = " end note"
+NOTE_CLASS = "transcriber-note"
+# The notes the student's page shows. A "look" note says how the page looks. A "slip" note is
+# the reader's judgment that the author slipped ("as printed"): it waits in the review chips
+# until it has passed its bar on notes graders judged (plan 2.6), so the student's page is
+# written without it.
+STUDENT_NOTE_KINDS = frozenset({"look"})
 # An element id a link may point at ("p3-e12"), as the assembler writes ids.
 LINK_TARGET = re.compile(r"[A-Za-z0-9_.:\-]{1,64}")
 
@@ -158,6 +176,7 @@ class _Segment:
     token: int | None = None  # index of the blank or checkbox run this piece is
     line_end: bool = False  # the space of a kept line end, written as `<br>`
     styles: tuple[str, ...] = ()  # the style kinds ("strong", ...) that cover this piece
+    hand: bool = False  # inside words written by hand
 
 
 def render_inline_text(
@@ -191,6 +210,8 @@ def render_inline_text(
     tokens: list[Run] = []
     line_ends: list[Run] = []
     styled: dict[str, list[Run]] = {}
+    hand: list[Run] = []
+    notes: list[tuple[int, Note]] = []
     if element is not None:
         found = inline.spans(element)
         scripts = _usable(found.scripts, text, markers)
@@ -206,10 +227,29 @@ def render_inline_text(
         for kind in STYLE_TAGS:
             if mine := _usable([r for r in found.runs if r.kind == kind], text, markers):
                 styled[kind] = mine
-    if not (links or runs or scripts or struck or tokens or styled or line_ends):
+        hand = _usable([r for r in found.runs if r.kind == "handwritten"], text, markers)
+        if hosts_notes(element):
+            covers = [
+                *markers,
+                *((k.start, k.end) for k, _ in links),
+                *((r.start, r.end) for r in (*runs, *scripts, *struck, *tokens, *hand)),
+                *((r.start, r.end) for mine in styled.values() for r in mine),
+            ]
+            notes = _note_points(student_notes(found.notes), text, covers)
+    if not (links or runs or scripts or struck or tokens or styled or line_ends or hand or notes):
         return _plain(text, placed)
     segments = _segments(
-        text, placed, [k for k, _ in links], runs, scripts, struck, tokens, styled, line_ends
+        text,
+        placed,
+        [k for k, _ in links],
+        runs,
+        scripts,
+        struck,
+        tokens,
+        styled,
+        line_ends,
+        hand,
+        [at for at, _ in notes],
     )
     for rgb in sorted({s.colour for s in segments if s.colour is not None}):
         if add_style is not None:
@@ -222,8 +262,77 @@ def render_inline_text(
         add_style(INLINE_CODE_CLASS, student_sheet.INLINE_CODE)
     if add_style is not None and any("highlight" in s.styles for s in segments):
         add_style(HIGHLIGHT_CLASS, student_sheet.HIGHLIGHT)
-    return _write(
-        text, segments, [href for _, href in links], [k for k, _ in links], link_attrs, tokens
+    if add_style is not None and notes:
+        add_style(NOTE_CLASS, student_sheet.NOTE)
+    hrefs, kinds = [href for _, href in links], [k for k, _ in links]
+    if not notes:
+        return _write(text, segments, hrefs, kinds, link_attrs, tokens)
+    out: list[str] = []
+    done = 0
+    for at, note in notes:  # the text up to each note, the note, the rest
+        upto = sum(1 for seg in segments if seg.end <= at)
+        out.append(_write(text, segments[done:upto], hrefs, kinds, link_attrs, tokens))
+        out.append(note_inline(note, text, at))
+        done = upto
+    out.append(_write(text, segments[done:], hrefs, kinds, link_attrs, tokens))
+    return "".join(out)
+
+
+def hosts_notes(element: Element) -> bool:
+    """Is a note of this element written inside its words (a paragraph, a list item, a text
+    cell), not after it (a heading, program code or pseudocode, display maths, a glossary entry,
+    a table, a figure: `Renderer.block_notes`)?"""
+    return (
+        element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
+        and not element.preformatted
+        and element.term_end is None
+    )
+
+
+def student_notes(notes: Sequence[Note]) -> list[Note]:
+    """The notes the student's page shows (`STUDENT_NOTE_KINDS`)."""
+    return [n for n in notes if n.kind in STUDENT_NOTE_KINDS]
+
+
+def _note_points(
+    notes: Sequence[Note], text: str, covers: Sequence[tuple[int, int]]
+) -> list[tuple[int, Note]]:
+    """Each note with where it is written, in text order: its anchor, kept inside the text and
+    moved out of whatever it would cut (a marker, a link, a colour, struck or handwritten words:
+    a note never sits inside one) to the end of that."""
+    points: list[tuple[int, Note]] = []
+    for note in notes:
+        at = min(note.at, len(text))
+        moved = True
+        while moved:
+            moved = False
+            for start, end in covers:
+                if start < at < end:
+                    at, moved = end, True
+        points.append((at, note))
+    return sorted(points, key=lambda p: p[0])
+
+
+def note_inline(note: Note, text: str, at: int) -> str:
+    """One note written inside the words `text` at `at`: a space around it where the words
+    run straight into it, so it is heard apart."""
+    lead = " " if at > 0 and not text[at - 1].isspace() else ""
+    trail = " " if at < len(text) and not text[at].isspace() and text[at] not in ".,;:)" else ""
+    return f"{lead}{note_span(note)}{trail}"
+
+
+def note_span(note: Note) -> str:
+    return (
+        f'<span class="{NOTE_CLASS} {AUTHORED_CLASS}">{NOTE_BEFORE}{escape_text(note.text)}'
+        f"{NOTE_AFTER}</span>"
+    )
+
+
+def note_block(note: Note) -> str:
+    """One note written after a block, a paragraph of its own."""
+    return (
+        f'<p class="{NOTE_CLASS} {AUTHORED_CLASS}">{NOTE_BEFORE}{escape_text(note.text)}'
+        f"{NOTE_AFTER}</p>"
     )
 
 
@@ -261,10 +370,13 @@ def _segments(
     tokens: Sequence[Run] = (),
     styled: Mapping[str, Sequence[Run]] | None = None,
     line_ends: Sequence[Run] = (),
+    hand: Sequence[Run] = (),
+    anchors: Sequence[int] = (),
 ) -> list[_Segment]:
-    """The text cut at every marker, link and run edge, each piece with what covers it."""
+    """The text cut at every marker, link and run edge and at each note, each piece with what
+    covers it."""
     styled = styled or {}
-    cuts = {0, len(text)}
+    cuts = {0, len(text), *anchors}
     for start, (end, _) in placed.items():
         cuts |= {start, end}
     for span in (
@@ -274,6 +386,7 @@ def _segments(
         *struck,
         *tokens,
         *line_ends,
+        *hand,
         *(r for v in styled.values() for r in v),
     ):
         cuts |= {span.start, span.end}
@@ -309,8 +422,11 @@ def _segments(
             )
         )
         line_end = maths is None and any(r.start <= start and end <= r.end for r in line_ends)
+        written = any(r.start <= start and end <= r.end for r in hand)
         segments.append(
-            _Segment(start, end, maths, link, colour, script, deleted, token, line_end, styles)
+            _Segment(
+                start, end, maths, link, colour, script, deleted, token, line_end, styles, written
+            )
         )
     return segments
 
@@ -375,6 +491,26 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
 
 def _hidden(words: str) -> str:
     return f'<span class="visually-hidden {AUTHORED_CLASS}">{words}</span>'
+
+
+def _handwritten(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) -> str:
+    """The pieces with each stretch of words written by hand said as such (`HANDWRITTEN_*`),
+    outside struck text."""
+    out: list[str] = []
+    i = 0
+    while i < len(segments):
+        j = i
+        while j < len(segments) and segments[j].hand == segments[i].hand:
+            j += 1
+        inner = _struck(text, segments[i:j], tokens)
+        if segments[i].hand:
+            inner = (
+                f'<span class="{HANDWRITTEN_CLASS}">{_hidden(HANDWRITTEN_BEFORE)}{inner}'
+                f"{_hidden(HANDWRITTEN_AFTER)}</span>"
+            )
+        out.append(inner)
+        i = j
+    return "".join(out)
 
 
 def _struck(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) -> str:
@@ -446,7 +582,7 @@ def _write(
         j = i
         while j < len(segments) and segments[j].link == segments[i].link:
             j += 1
-        inner = _struck(text, segments[i:j], tokens)
+        inner = _handwritten(text, segments[i:j], tokens)
         link = segments[i].link
         shown = "".join(text[s.start : s.end] for s in segments[i:j])
         if link is not None and shown.strip():

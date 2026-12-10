@@ -275,6 +275,110 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
             pymupdf.TOOLS.reset_mupdf_warnings()
 
 
+# The most pixels `render_page_at` draws: a poster-sized page at 200 dpi is tens of megapixels
+# held under the lock, and PIL refuses a picture over about 179 million.
+MAX_RENDER_PIXELS = 100_000_000
+
+
+def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
+    """PNG of the whole page on white at `dpi`, lowered only when the page would be more than
+    `MAX_RENDER_PIXELS` pixels at it (the caller sizes the picture it sends:
+    `page_reader.fit_picture`). Same document cache, turn and lock as `render_page`."""
+    if dpi <= 0:
+        raise ValueError("render_page_at needs dpi > 0")
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                raise ValueError(f"page {page} is not in the PDF")
+            _ensure_probed(pdf_bytes, key, [page])
+            sheet = _CACHE.page(key, page)
+            zoom = dpi / 72.0
+            area = sheet.rect.width * sheet.rect.height * zoom * zoom
+            if area > MAX_RENDER_PIXELS:
+                zoom *= (MAX_RENDER_PIXELS / area) ** 0.5
+            pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom))
+            return pixmap.tobytes("png")
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
+def _draw_fresh(
+    sheet: pymupdf.Page, matrix: pymupdf.Matrix, clip: pymupdf.Rect | None = None
+) -> pymupdf.Pixmap:
+    """Draw with MuPDF's caches emptied first (hold `_LOCK`). What MuPDF drew before (another
+    page, a box, a crop) stays in its caches and can leave a few edge pixels one level
+    different, so without this the same page or box gives different bytes depending on what was
+    drawn before it (9 of 17 recorded pages, review 154 I4), and a recorded answer keyed by the
+    picture would miss. Every page reader picture is drawn here. Today's `crop`, `crop_line`
+    and `render_page` are not: emptying first moves their bytes on 13 of 17 pages, and their
+    recorded answers replay as they are; they join this at the next full re-record."""
+    pymupdf.TOOLS.store_shrink(100)
+    pymupdf.TOOLS.glyph_cache_empty()
+    return sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
+
+
+def render_box_at(
+    pdf_bytes: bytes,
+    page: int,
+    whole: tuple[int, int],
+    box: tuple[float, float, float, float],
+    *,
+    pad: float,
+    margin_px: float,
+    dpi: int,
+) -> tuple[bytes, float] | None:
+    """PNG of the part of the page a box names, on white at `dpi`, and the part's width in
+    points. `box` is in the pixels of a picture of the whole page `whole` pixels across and
+    down (the reader's `box:` coordinates); the part is the box widened on each side by `pad`
+    of its own size plus `margin_px` picture pixels, cut to the page. Lowered only when the part
+    would be more than `MAX_RENDER_PIXELS` pixels at `dpi`. None when nothing of the page is
+    inside the box. Same document cache, turn and lock as `render_page`."""
+    if dpi <= 0 or whole[0] <= 0 or whole[1] <= 0:
+        raise ValueError("render_box_at needs dpi > 0 and a picture with a size")
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                raise ValueError(f"page {page} is not in the PDF")
+            _ensure_probed(pdf_bytes, key, [page])
+            sheet = _CACHE.page(key, page)
+            sx = sheet.rect.width / whole[0]
+            sy = sheet.rect.height / whole[1]
+            x0, y0, x1, y1 = box
+            mx, my = (x1 - x0) * pad + margin_px, (y1 - y0) * pad + margin_px
+            area = pymupdf.Rect((x0 - mx) * sx, (y0 - my) * sy, (x1 + mx) * sx, (y1 + my) * sy)
+            area &= sheet.rect
+            if area.is_empty:
+                return None
+            zoom = dpi / 72.0
+            pixels = area.width * area.height * zoom * zoom
+            if pixels > MAX_RENDER_PIXELS:
+                zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
+            pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom), area)
+            return pixmap.tobytes("png"), float(area.width)
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
+def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
+    """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
+    (lines, spans, fonts, sizes, origins), default flags. Same document cache, turn and lock
+    as `render_page`; [] for a page the file does not have."""
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                return []
+            _ensure_probed(pdf_bytes, key, [page])
+            return list(_CACHE.page(key, page).get_text("dict")["blocks"])
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
 def page_words(pdf_bytes: bytes, page: int) -> list[str]:
     """The words of the page's own text layer, visible or not (a scan's OCR layer is
     invisible or painted under the picture), in the file's order. Same document cache and

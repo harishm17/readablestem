@@ -64,7 +64,7 @@ def test_a_result_stored_before_the_content_features_loads_with_defaults():
         assert fix.table is None
         if fix.figure is not None:
             assert fix.figure.long_description is None and fix.figure.data_table is None
-            assert fix.figure.data_values_from_text is None and fix.figure.colour_only is False
+            assert fix.figure.data_basis is None and fix.figure.colour_only is False
 
 
 def test_a_result_with_every_new_field_round_trips_through_json():

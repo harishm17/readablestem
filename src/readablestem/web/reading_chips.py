@@ -212,3 +212,26 @@ def offered_witness_latex(fix: Fix, *, enabled: bool = True) -> set[str]:
         other.latex,
         *(c.latex for g in (other.chips.groups if other.chips else []) for c in g.chips),
     }
+
+
+def doubt_notes(element: Element | None) -> list[str]:
+    """What the reader was unsure of in a block, one line each, for the review card: the
+    reading it wrote, and the other reading (or "unclear" when it gave none). The student's
+    page shows none of it (it is the reviewer's to look at, beside the block's picture)."""
+    if element is None:
+        return []
+    return [
+        f"{d.reading} (or: {d.alt})" if d.alt else f"{d.reading} (unclear on the page)"
+        for d in element.doubts
+    ]
+
+
+def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:
+    """The reader's notes of kind "slip" on a block and on the cells of its table, which the
+    student's page does not show (`inline_text.STUDENT_NOTE_KINDS`): the reviewer reads them
+    beside the block's picture and decides whether any of them is something to write. `fix` is
+    the block's fix, if it has one (a block with none has no cells to look in)."""
+    notes = list(element.notes) if element is not None else []
+    if fix is not None and fix.table is not None:
+        notes += [n for cell in fix.table.grid.cells for n in cell.notes]
+    return [n.text for n in notes if n.kind == "slip"]

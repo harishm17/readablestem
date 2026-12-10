@@ -275,13 +275,26 @@ class _CountsWhenSent:
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
-        if not self.counted:
-            self._count()
-            self.counted = True
+        self._count_once()
         parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
         if self._observe is not None:
             self._observe(call)
         return parsed, call
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request (`VisionRequest.free_text`) counts the read like any other."""
+        self._count_once()
+        text, call = self._inner.run_text(request, is_fallback=is_fallback)
+        if self._observe is not None:
+            self._observe(call)
+        return text, call
+
+    def _count_once(self) -> None:
+        if not self.counted:
+            self._count()
+            self.counted = True
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)

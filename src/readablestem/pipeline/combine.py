@@ -179,7 +179,12 @@ def _element(
         update["caption_marked"] = _text_map(element.caption_marked, map_id)[0]
     if element.term_end is not None:
         update["term_end"] = move(element.term_end)
-    spans, _ = inline.moved(element, lambda start, end: (move(start), move(end)), target=map_id)
+    spans, _ = inline.moved(
+        element,
+        lambda start, end: (move(start), move(end)),
+        target=map_id,
+        length=len(str(update.get("text", element.text or ""))),
+    )
     update.update(spans)
     return element.model_copy(update=update)
 

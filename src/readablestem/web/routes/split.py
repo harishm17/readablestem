@@ -105,7 +105,14 @@ from readablestem.web.page_edits import (
     MAX_HEADING_CHARS,
     friendly_text,
 )
-from readablestem.web.reading_chips import Chips, OtherReading, chips_for, other_reading_for
+from readablestem.web.reading_chips import (
+    Chips,
+    OtherReading,
+    chips_for,
+    doubt_notes,
+    other_reading_for,
+    slip_notes,
+)
 from readablestem.web.review import (
     GROUP_KINDS,
     MAX_LATEX_CHARS,
@@ -214,6 +221,16 @@ class PageLink:
 
 
 @dataclass
+class PageSlip:
+    """One slip note of the reader on a block of the page, with the block it is on."""
+
+    text: str
+    label: str  # "Paragraph", "Heading", "Table"
+    preview: str = ""  # the block's first words, where it has any
+    href: str | None = None  # the block's panel, when it has one
+
+
+@dataclass
 class PageView:
     number: int  # 1-based
     count: int
@@ -226,6 +243,11 @@ class PageView:
     next_href: str | None
     accepted_href: str  # toggles "Show accepted"
     omitted: bool = False  # left out of the student file and of the review (T3-16)
+    # What the page reader told the reviewer about this page (`DocumentResult.reader_notes`),
+    # and every slip note on its blocks (`web.reading_chips.slip_notes`), with or without a
+    # panel: neither is in the student's page.
+    reader_notes: list[str] = field(default_factory=list)
+    slips: list[PageSlip] = field(default_factory=list)
 
     @property
     def placed(self) -> bool:
@@ -420,6 +442,11 @@ class Panel:
     # The other reading of a typed equation the page witness read differently, beside the
     # proposal (`web.reading_chips.other_reading_for`); None without it (and with the flag off).
     other: OtherReading | None = None
+    # What the reader said it was unsure how to write about this block, which the student's
+    # page does not carry (`web.reading_chips.slip_notes`).
+    slips: list[str] = field(default_factory=list)
+    # What it was unsure of in the block, with the other reading (`web.reading_chips.doubt_notes`).
+    doubts: list[str] = field(default_factory=list)
     region_url: str | None = None  # the item with the page around it
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
@@ -914,6 +941,8 @@ class SplitBuilder:
         panel.confidence = item.confidence_label
         panel.checks = item.checks
         panel.reason_code = fix.reason
+        panel.slips = slip_notes(element, fix)
+        panel.doubts = doubt_notes(element)
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"
@@ -1141,6 +1170,38 @@ class SplitBuilder:
 
     # ------------------------------------------------------------------ page
 
+    def _item_href(self, number: int, fix: Fix, decision_of: dict[str, Any]) -> str:
+        """The link to an item's panel on page `number`: its decision while that is open."""
+        decision = decision_of.get(fix.element_id)
+        key = decision.key if decision is not None and decision.open else fix.element_id
+        return self.url(item=key, page=number, anchor="decision-title")
+
+    def _page_slips(self, number: int, decision_of: dict[str, Any]) -> list[PageSlip]:
+        """The slip notes on the blocks of page `number`, in reading order, each with its
+        block: a link to the panel for a block that has one, its name for one that has none."""
+        found: list[PageSlip] = []
+        on_page = sorted(
+            (e for e in self.result.elements if e.page == number - 1 and e.display != "inline"),
+            key=lambda e: e.order,
+        )
+        for element in on_page:
+            fix = self.first_fix.get(element.id)
+            texts = slip_notes(element, fix)
+            if not texts:
+                continue
+            has_panel = fix is not None and fix.kind in REVIEW_KINDS
+            label = (
+                _label(fix, self.labels)
+                if fix is not None and has_panel
+                else KIND_LABELS.get(element.kind, element.kind.value.title())
+            )
+            href = (
+                self._item_href(number, fix, decision_of) if fix is not None and has_panel else None
+            )
+            preview = self.first_words(element, fix)
+            found += [PageSlip(text, label, preview, href) for text in texts]
+        return found
+
     def page_view(
         self,
         number: int,
@@ -1166,8 +1227,7 @@ class SplitBuilder:
                 continue
             label = _label(fix, self.labels)
             decision = decision_of.get(fix.element_id)
-            key = decision.key if decision is not None and decision.open else fix.element_id
-            href = self.url(item=key, page=number, anchor="decision-title")
+            href = self._item_href(number, fix, decision_of)
             if tier == "required" and decision is not None:
                 what = label
                 if decision.is_group:
@@ -1247,6 +1307,8 @@ class SplitBuilder:
                 anchor="page-view",
             ),
             omitted=index in self.omitted,
+            reader_notes=list(self.result.reader_notes.get(index, [])),
+            slips=self._page_slips(number, decision_of),
         )
 
     def page_tools(

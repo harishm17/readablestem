@@ -43,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.28 as of 2026-12-08; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.29 as of 2026-12-09; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -55,7 +55,7 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-08 | 0.5.28 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-09 | 0.5.29 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json`, `latest-document.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), each made on a clean tree. Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
 | `latest-figures.json` | 2026-10-14 | 0.5.0 | same as the baselines. **Historical record**: not gated |
@@ -68,7 +68,8 @@ wrote as text and one is another kind, all held by the text layer: 0.968 without
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
-Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
+Made again at 0.5.29 (2026-12-09): every headings score and every tables-local score is
+the same as at 0.5.28. Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
 same as at 0.5.27 (F1 0.850, 96 of 121); the review load is not. Weak evidence for a heading is
 an optional note now and no longer a decision (CHANGELOG 0.5.28, "What asks a person to decide"),
 so the 8 headings that were asked about at 0.5.27 (4 decisions, 6 of the 8 wrong) are accepted:
@@ -4320,8 +4321,9 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made 2026-12-08 at pipeline 0.5.28 by
-`eval burden --out` on a no-key replay at `7e62942a`, production profile): 47 uploads, 114
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-09 at pipeline 0.5.29
+by `eval burden --out` on a no-key replay at `fcceb002`, production profile: the same decisions on
+the same pages as at 0.5.28, which made it as follows): 47 uploads, 114
 pages, 69 required decisions, 0.605 a page; a document asks 0.00 a page at the median, 3.50
 at p95 and 8.00 at the most (`r21_infographic_orcid`), and 74% of pages ask nothing. The
 recording was made again for 0.5.28 (CHANGELOG, "The corpus recording, its refresh, and the

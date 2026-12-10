@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -82,3 +83,25 @@ def test_a_run_stops_paying_for_new_answers_at_its_limit(tmp_path: Path) -> None
     assert parsed is None and call.outcome == "refused" and call.cost_usd == 0.0
     assert capped.run(request(), EquationOutput)[0] is not None
     assert len(inner.requests) == 1 and len(load_rows(path)) == 1
+
+
+def test_a_raised_output_cap_replays_finished_answers_and_asks_again_for_cut_off_ones(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "answers.jsonl"
+    inner = FakeVisionClient(defaults={"equation": ANSWER})
+    CachedClient(inner, path, settings()).run(request(max_output_tokens=1000), EquationOutput)
+
+    offline = CachedClient(None, path, settings())
+    parsed, call = offline.run(request(max_output_tokens=2000), EquationOutput)
+    assert parsed is not None and call.outcome == "ok" and offline.raised_cap == 1
+    # A lower cap than the recording's is never answered from it.
+    assert offline.run(request(max_output_tokens=500), EquationOutput)[0] is None
+
+    rows = load_rows(path)
+    rows[0]["call"]["outcome"] = "cut_off"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    parsed, call = CachedClient(None, path, settings()).run(
+        request(max_output_tokens=2000), EquationOutput
+    )
+    assert parsed is None and call.outcome == "refused"

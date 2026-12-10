@@ -423,6 +423,37 @@ def is_maths(latex: str) -> bool:
     return bool(re.search(r"[\\^_]", _TEXT_ONLY.sub("", latex)))
 
 
+_TEXT_COMMAND = re.compile(r"\\text\{([^{}]*)\}")
+_SPACING = re.compile(r"\\[,;:! ]")
+_ESCAPED = re.compile(r"\\([%#&_$])")
+_GROUPING = re.compile(r"(?<!\\)[{}]")
+
+
+def plain_text(latex: str) -> str:
+    r"""The printed characters of LaTeX that is only text (`is_maths` is false): `\text{}` is
+    unwrapped, `\% \# \& \_ \$` are unescaped, spacing commands and `~` become one space and
+    grouping braces go (`1{,}000` prints `1,000`). A cell whose model text is missing part of
+    them takes this as its text, so a number or a printed percent sign (`0.5`, `12\%`,
+    `\text{n/a}`, `\text{about } 0.5`) is never lost."""
+    words = _TEXT_COMMAND.sub(r"\1", latex)
+    spaced = _SPACING.sub(" ", words).replace("~", " ")
+    return " ".join(_ESCAPED.sub(r"\1", _GROUPING.sub("", spaced)).split())
+
+
+# Minus sign, en dash, figure dash, small and fullwidth hyphen-minus: one character to LaTeX.
+_AS_HYPHEN = str.maketrans(dict.fromkeys("\u2212\u2013\u2012\ufe63\uff0d", "-"))
+
+
+def _misses_part(own: str, plain: str) -> bool:
+    """`own` (the model's text of a cell) is empty or a strict part of `plain` (its LaTeX's
+    printed text), leaving spacing and the kind of dash aside: LaTeX writes a printed minus as
+    `-`. Text that prints differently (`H\u2082O` for `H2O`, `about 0.5 g` for `0.5`) is the model's
+    reading of the cell, and is kept."""
+    mine = "".join(own.translate(_AS_HYPHEN).split())
+    theirs = "".join(plain.translate(_AS_HYPHEN).split())
+    return mine != theirs and mine in theirs
+
+
 def to_mathml(latex: str) -> str | None:
     """Validated inline MathML for one cell's LaTeX, or None when it fails a check."""
     if has_errors(check_latex(latex)):
@@ -440,12 +471,19 @@ def _cell(out: CellOutput, row: int, col: int, row_span: int, col_span: int) -> 
     # converter does not know it (a `\ce` outside the converted subset stays and fails the check).
     latex = read_latex(out.latex) if out.latex.strip() else ""
     maths = bool(latex) and is_maths(latex)
+    # LaTeX that is not maths is only text: all of its printed characters are the cell's text
+    # when `out.text` holds only a part of them, or none (the reader's words-and-number cell is
+    # `\text{about } 0.5` with the words alone as its text). Otherwise `out.text` is kept, as
+    # before 0.5.29: it has the printed minus sign, the subscripts and the units.
+    own = " ".join(out.text.split())
+    plain = plain_text(latex) if latex and not maths else ""
+    text = plain if plain and _misses_part(own, plain) else own
     return TableCell(
         row=row,
         col=col,
         row_span=row_span,
         col_span=col_span,
-        text=" ".join(out.text.split()),
+        text=text,
         latex=latex if maths else None,
         mathml=to_mathml(latex) if maths else None,
         header=None if out.header == "none" else out.header,

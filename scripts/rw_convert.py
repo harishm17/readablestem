@@ -61,7 +61,10 @@ def main() -> int:
             for cell in sorted(grid.cells, key=lambda c: (c.row, c.col)):
                 maths = f"   LaTeX: {cell.latex}" if cell.latex else ""
                 print(f"  r{cell.row} c{cell.col}: {cell.text!r}{maths}")
-    print(f"hits {client.hits} misses {client.misses}", file=sys.stderr)
+    print(
+        f"hits {client.hits} (under a lower cap {client.raised_cap}) misses {client.misses}",
+        file=sys.stderr,
+    )
     return 0
 
 
