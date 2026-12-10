@@ -5,7 +5,7 @@
   "pipeline_version": "0.5.29",
   "profile": {
     "name": "development settings",
-    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "sha256": "b2509cb7cb45f5afd2e0a82eb57cda590992fa2c5e2c4207ff50a5da8ac46a31",
     "confirmed": false,
     "differs": [
       "CHEAP_MODEL",
@@ -67,6 +67,7 @@
     "FEATURE_LONG_DESCRIPTIONS": false,
     "FEATURE_NOTATION_MEMORY": false,
     "FEATURE_PAGE_MATH": false,
+    "FEATURE_PAGE_READER": false,
     "FEATURE_PAGE_WITNESS": false,
     "FEATURE_TABLES": false,
     "FIGURE_LABELS_ALWAYS": false,
@@ -99,6 +100,7 @@
     "PAGE_MATH_MODEL": null,
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
+    "PAGE_READER_MODEL": "claude-sonnet-5-5",
     "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
     "PAGE_WITNESS_MODEL": "claude-opus-5-5",
     "REGION_TREE": "off",
@@ -212,7 +214,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "184e4ea65496970ddb75563264f364f172a73204",
+    "commit": "5218b9add5f9978274e64424e42750967469f6cf",
     "clean": true,
     "pipeline_version": "0.5.29",
     "render_version": 12,
