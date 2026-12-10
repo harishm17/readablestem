@@ -178,7 +178,7 @@ def mint_token(request: Request, job: Job, now: float | None = None) -> str:
 def token_valid(request: Request, job: Job, token: str, now: float | None = None) -> bool:
     key = request.session.get(SESSION_CSRF)
     expires, _, signature = token.partition(".")
-    if not isinstance(key, str) or not key or not expires.isdigit() or not signature:
+    if not isinstance(key, str) or not key or not expires.isdecimal() or not signature:
         return False
     if int(expires) < (now if now is not None else time.time()):
         return False

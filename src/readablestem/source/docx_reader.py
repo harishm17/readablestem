@@ -594,7 +594,7 @@ class _Reader:
         attr, caption, _, head, bodies, foot = content
         style = dict(attr[2]).get("custom-style", "")
         count = style.removeprefix(docx_package.HEADER_STYLE)
-        if style.startswith(docx_package.HEADER_STYLE) and count.isdigit():
+        if style.startswith(docx_package.HEADER_STYLE) and count.isdecimal():
             marked = int(count)
         else:  # an older pandoc: the file's own list, when it lines up with the tree's tables
             marks = self.prepared.facts.header_marks

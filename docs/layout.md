@@ -186,32 +186,72 @@ reader, neither to find them nor as a second opinion
    within 0.5 pt of the body size or larger, whose exact text differs between pages
    (`Problem 3 (15 points)` at the top of each page) is
    content and stays. A fixed text (`PHYS 101 Lecture Notes`) goes whatever its size.
-   A running head whose words change with the section (a textbook's chapter title on the
-   right pages and the section title on the left ones, with the page number beside it) is
-   found by its place instead, in the top or bottom 10 % of the page (textbook heads sit
-   lower than the 7 % of an exact repeat): a line that sits at the same height (within 2 pt)
-   and size (within 0.5 pt) on at least half of the left pages, or of the right pages (and at
-   least two), and is apart from the body (smaller than it by 0.5 pt, italic, or another font
-   family) goes when the line is a head's or a foot's by more than its place: a whole
-   number on it goes up by the pages between, from one page of the place to the next, on
-   half of those steps (the page number; an excerpt joined from parts of a book jumps at
-   each join), or the same words with letters in them stand at the place on two pages. The
-   place alone would also take the last line of a footnote, a one-line footnote or a slide's
-   source line, which sit at one height in small type on page after page. So a row less
-   than 0.6 of its height from a kept row next to it towards the middle of the page stays
-   (it goes on from the text), and a row that opens with a character at most 0.85 of its
-   size (a note's mark) is never a head. A repeated heading (`Solution`, `Example`) is bold
-   and as big as the body or bigger, so it is not apart from it and stays; a first line of
-   the body in the band stays too. A bare page number that shares a line with a line that
-   stays (a table cell) is not dropped, and a number set at heading size is a chapter
-   number, not a page number. A head or foot that no other page repeats (a one-page file, a
+   A running head or foot is a line that stands apart from the body and repeats; the band
+   (`MARGIN_PLACE_BAND`, the top and bottom 14 %, since 2026-12-10; 10 % before) only bounds
+   the search. A head whose words change with the section (a textbook's chapter title on the
+   right pages and the section title on the left ones, with the page number beside it) sits
+   lower than the 7 % of an exact repeat, and so does an arXiv head set at 10 to 14 %. The
+   line stands apart when it is smaller than the body by 0.5 pt, italic, or in another font
+   family (`_MarginFilter.apart`), and the text below does not go on from it (`page._attached`:
+   a row less than 0.6 of its height from a kept row next to it towards the middle of the
+   page stays, since it goes on from the text). It repeats when a row at the same height
+   (within 2 pt) and size (within 0.5 pt) stands on at least half of the pages of its side of
+   the book (odd or even: heads differ left and right), and two. No file is decided to have
+   no sides: each row is tried at the place of its own side first and, where that fails (an
+   excerpt of chosen pages, one side only, whose odd and even pages are not a book's, is
+   what fails the most), at a place for every page (`_repeated_places`, one test, `_repeats`,
+   for both; the place's side is `parity`, `None` for the place of every page), which needs
+   half of all the pages, and two, and holds only a row that is the one row of words on its line
+   (`_alone_on_line`: a page number beside it is allowed, two captions on a line are not).
+   A row is a head's or a foot's by more than its place: a whole number on it counts up with
+   the pages (`_counts_up`: the number goes up by the pages between one page of the place and
+   the next on half of those steps, so an excerpt joined from parts of a book, which jumps at
+   each join, still counts), or the same words with letters in them stand at the place: on two
+   pages of a side (`PLACE_SUPPORT`), or, at the place of every page, on as many pages as the
+   place has (half of all of them, and two), so that a note that differs from page to page is
+   no head. The place alone would also take the last
+   line of a footnote, a one-line footnote or a slide's source line, which sit at one height
+   in small type on page after page; the rows above are why they stay, and a row that opens
+   with a character at most 0.85 of its size (a note's mark) is never a head. What a place
+   newly reaches, a row at a place of every page or beyond the 10 % the old band reached
+   (`MARGIN_PLACE_CORE`), is never a line with a blank to fill in, written or drawn
+   (`Name ____`, a run of dots, or a thin line, at most 1 pt thick and shorter than half the
+   page's width, so that a rule across the page that sets a head off is none, within a line's
+   height of the row and over it: `_is_fill_in`, `_blanks`; an instruction to the student
+   whatever page it repeats on), nor the label of a column (`_heads_column`: a row inward of
+   it within `MARGIN_LABEL_GAP` (3) lines that starts where it starts and is no wider, the
+   "Name" over an answer sheet's column of cells, `f0231`). That is keyed on the place by
+   design: what the rules before it took (a side's place within 10 %) is not changed, and a
+   side's row beyond 10 % is not asked to be alone on its line. A repeated heading (`Solution`, `Example`) is
+   bold and as big as the body or bigger, so it is not apart from it and stays; a first line
+   of the body in the band stays too. A bare page number that shares a line with a line that
+   stays (a table cell) is not dropped, and a number set at heading size is a chapter number,
+   not a page number.
+
+   A page number is not set apart from the text by its type (A4 papers set it in the body's
+   size), so it is known by its series. A bare number alone on the outermost line within
+   `MARGIN_SHAPE_BAND` (12 %) of an edge, on at least half of the pages and two, never set at
+   heading size, that counts up with the pages (`_edge_number`, `_number_places`) goes without
+   standing clear of the text and without being set apart, when its value is the page's there
+   (`_offsets`: its page index plus an offset that stands on two pages of the series; the
+   same test for the mates below): the
+   foot numbers of one arXiv paper stand 0.4 to 0.8 of a line from the last line of the text,
+   so a clear space of one line (`SHAPE_CLEAR`) cannot be asked of them (measured 2026-12-10, the
+   10 foot numbers it adds, in lines from the nearest line that stays: 0.4, 0.8 x 4, 2.3, 2.7,
+   3.5, 3.6, 3.7). The number at the start or end of
+   the line of a head taken by place counts up too, in the zones where the numbers beside
+   heads count up (`mate_numbers`, `_mate_zones`): it goes with its head, and only a row that
+   place or the text repeat took makes a mate, so the number of a cell next to a row of words
+   stays. A number that does not count up is a score, not the page's.
+
+   A head or foot that no other page repeats (a one-page file, a
    page cut from a journal) is found by its shape (`_MarginFilter.by_shape`, since
    2026-11-19): at an edge of the page, up to 4 lines that stand together in the outer 12 %
    (each less than a line from the one before) and then a line's height clear of the rest of
    the page, none set as a heading (1.15 x body or bold), one of them with a page number at
    its start or end (digits, or `Page 3 of 9`; a bare year is not one). A page number alone on
    its line is taken on a file of any length (a number 90 % of the way down an A4 page is
-   outside the 7 % band); the lines with words, only when the reference holds one page, since
+   outside the 7 % band; one that counts up with the pages is taken without a clear space, above); the lines with words, only when the reference holds one page, since
    on a longer file their words repeat and the repeat rule has them, and only with a number
    that says it is a page's (`Page 3`, `Page 3 of 9`, `3 of 9`) or with every word of the
    stack set at least 0.5 pt smaller than the body text, as a running head is: the name line
@@ -224,7 +264,34 @@ reader, neither to find them nor as a second opinion
    under it a line away, so it never stands clear. What goes is counted as `furniture` left
    out, as on a longer file. Counted on real documents, 2026-11-24 (404 files, 76 of one page, 20
    of them private): the shape rule took no line of words on any one-page file, so no small-print
-   line that ends in a separate number is lost, and the rule is not changed. The
+   line that ends in a separate number is lost, and the rule is not changed. Counted on real
+   documents, 2026-12-10, the repeat and series rules above against 0.5.29: the 52 pages of the
+   12 arXiv excerpts lose 28 elements (5 heads, 19 page numbers, 4 paragraphs that were cut
+   at a page break by a head between them and are joined) and no word of text; 2 of the 73 recorded
+   corpus uploads change (both private; the layout loses heads and their numbers, and one
+   paragraph is joined across a page); of the 400 census files, 2 do not read (before and
+   after), and of the 398 the 18 that change (the 20 that changed before the fixes of review 164
+   and all 159 other files of at most 4 pages were run again, and two of the 20 no longer
+   change) lose 211 elements: 98 page numbers, 69 heads and feet whose words repeat, 16
+   paragraphs joined across a page, and 28 other elements (heads whose words are not
+   repeated, a section title with its page number, and elements of slides that were cut
+   again: the first paragraph of a page that now continues the last of the one before, and
+   equations and figures regrouped); 29 appear (the same cuts, the other way). Of the 383
+   words main has and this does not, 374 sit in lines within 14 % of an edge and 9 (6 of them
+   one character) are in figures and equations of slides that were cut again. By file length,
+   4 of the 211 (page numbers) are in files of at most 4 pages and 207 in longer ones; by kind,
+   123 are in slide decks, 65 in notes and 23 in handouts. The longer files that did not
+   change before the fixes were not run again: each fix only narrows what the place rules take.
+   Known costs: a 2-page file that repeats a small or italic line (an instruction like "Show
+   all work for full credit") at the same height 10 to 14 % from an edge loses it on both
+   pages, as one file of 3 or 4 pages that repeats it on half of them does: two repeats are all
+   the evidence a file with so few pages has, and the policy of an exact repeat in the outer
+   7 % (`drops`) reaches twice as far. The census shows none of it (the 4 removals in files of
+   at most 4 pages are page numbers). A caption under a blank drawn as a path (an exam's
+   fill-in, `f0191`, 3 pages) was a head to the rules, because the blank is no row of text;
+   the drawn blank is now one of the lines to fill in (`_blanks`), measured on the 20 and
+   the 159 short files with nothing else moved by it. A blank drawn thicker than 1 pt or
+   as long as half the page (a box to write in) is not one. The
    reference pages are the analyzed pages plus their neighbors, up to 24 pages, so
    analyzing one page of a long PDF still recognizes its header. Bare page numbers (`7`,
    `Page 3 of 9`, `iv`, `- 12 -`) in the band are always dropped from the text (the page markers of
