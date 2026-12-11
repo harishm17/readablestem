@@ -48,7 +48,7 @@ from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
-from readablestem.pipeline.validate import check_alt, clean_alt
+from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
@@ -74,6 +74,10 @@ NOT_ENOUGH_CHECK = "page_reader.not_enough"
 NOT_ENOUGH_CODE = "description_not_enough"
 # A list item's marker in the stored text, and an ordered list's ("1. ", "2. ").
 LIST_MARK = "\u2022 "
+# Program code in a transcription: the lines between two lines of three backticks, kept as
+# printed (the spaces that start each line included) and written as `<pre><code>`.
+CODE_FENCE = "```"
+CODE_WIDE_CHARS = 24  # a code line this long makes the block a tab stop (`assemble` shares it)
 # Alt-text checks that also disqualify a long description (length is judged above, a
 # leading "Image of" or a caption copy only waste words).
 _LONG_ERROR_CODES = frozenset({"empty", "filename", "url_or_markup", "placeholder", "bidi_control"})
@@ -116,9 +120,36 @@ _FIGURE_LABEL = re.compile(
 
 def clean_long_description(text: str) -> str:
     """One paragraph per line, each as `validate.clean_alt` stores alt text (invisible
-    format characters and bidi controls removed, spaces collapsed); blank lines dropped."""
-    lines = (clean_alt(line) for line in text.replace("\r\n", "\n").split("\n"))
-    return "\n".join(line for line in lines if line)
+    format characters and bidi controls removed, spaces collapsed); blank lines dropped.
+    Lines between two fence lines (`CODE_FENCE`) are program code and are kept as written, the
+    spaces that start a line included (invisible characters removed, tabs as four spaces, no
+    trailing space); a fence left open is closed, and an empty one is dropped."""
+    out: list[str] = []
+    code: list[str] | None = None
+    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = strip_invisible(raw)
+        if code is None:
+            if line.strip().startswith(CODE_FENCE):
+                code = []
+            elif cleaned := clean_alt(line):
+                out.append(cleaned)
+        elif line.strip() == CODE_FENCE:
+            out += _code_lines(code)
+            code = None
+        else:
+            code.append(line.expandtabs(4).rstrip())
+    if code is not None:
+        out += _code_lines(code)
+    return "\n".join(out)
+
+
+def _code_lines(lines: list[str]) -> list[str]:
+    """A block of code between its fences, blank lines at its ends dropped; nothing for none."""
+    while lines and not lines[0]:
+        lines = lines[1:]
+    while lines and not lines[-1]:
+        lines = lines[:-1]
+    return [CODE_FENCE, *lines, CODE_FENCE] if lines else []
 
 
 def long_description_ok(text: str) -> bool:
@@ -276,10 +307,12 @@ def values_offered(figure: FigureFix | None) -> bool:
 
 def summary_text(figure: FigureFix, caption: str | None) -> str:
     """The `<summary>` of the details after a figure: says what is inside and which
-    figure it belongs to ("Description of Figure 2.3")."""
+    figure it belongs to ("Description of Figure 2.3"; "Text of Figure 2.3" when the
+    figure is a picture of writing and the text is what it says, `FigureFix.transcribed`)."""
     name = figure_name(caption)
-    described = paragraphs(figure.long_description) or facts_shown(figure)
-    return f"Description of {name}" if described else f"Data for {name}"
+    if paragraphs(figure.long_description):
+        return f"Text of {name}" if figure.transcribed else f"Description of {name}"
+    return f"Description of {name}" if facts_shown(figure) else f"Data for {name}"
 
 
 def table_caption(figure: FigureFix, caption: str | None) -> str:
@@ -351,13 +384,39 @@ def rich_text(text: str, *, math_alttext: bool = False) -> str:
     return "".join(out)
 
 
+def _lines_and_code(text: str | None) -> list[tuple[bool, str]]:
+    """The stored text's lines as (is code, line): the lines between two fence lines are code
+    (blank ones kept), the fences themselves are not lines; outside code, blank lines go."""
+    out: list[tuple[bool, str]] = []
+    in_code = False
+    for line in (text or "").split("\n"):
+        if line.strip().startswith(CODE_FENCE) and (not in_code or line.strip() == CODE_FENCE):
+            in_code = not in_code
+        elif in_code:
+            out.append((True, line))
+        elif line.strip():
+            out.append((False, line))
+    return out
+
+
+def has_code(text: str | None) -> bool:
+    return any(is_code for is_code, _ in _lines_and_code(text))
+
+
 def _blocks(text: str | None) -> list[tuple[str, list[str]]]:
-    """A long description as blocks, in order: ("p", [line]), ("ul", items) and ("ol", items).
-    A line starting "• " is a list item; two or more lines numbered "1. ", "2. " in a row are an
-    ordered list; any other line is a paragraph."""
+    """A long description as blocks, in order: ("p", [line]), ("ul", items), ("ol", items) and
+    ("code", lines). A line starting "• " is a list item; two or more lines numbered "1. ",
+    "2. " in a row are an ordered list; lines between two fence lines (`CODE_FENCE`) are one
+    code block; any other line is a paragraph."""
     blocks: list[tuple[str, list[str]]] = []
-    for line in paragraphs(text):
+    for is_code, line in _lines_and_code(text):
         last = blocks[-1] if blocks else None
+        if is_code:
+            if last is not None and last[0] == "code":
+                last[1].append(line)
+            else:
+                blocks.append(("code", [line]))
+            continue
         number = _NUMBERED.match(line)
         if line.startswith(LIST_MARK):
             item = line[len(LIST_MARK) :].strip()
@@ -388,7 +447,11 @@ def long_description_html(text: str | None, *, math_alttext: bool = False) -> st
 
     parts: list[str] = []
     for kind, items in _blocks(text):
-        if kind == "p":
+        if kind == "code":
+            wide = max(len(line) for line in items) > CODE_WIDE_CHARS
+            stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
+            parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(items))}</code></pre>")
+        elif kind == "p":
             parts.append(f"<p>{words(items[0])}</p>")
         else:
             parts.append(f"<{kind}>{''.join(f'<li>{words(i)}</li>' for i in items)}</{kind}>")

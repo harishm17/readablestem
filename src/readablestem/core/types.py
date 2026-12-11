@@ -615,6 +615,11 @@ class FigureFix(BaseModel):
     # starts with "• " is a list item and lines numbered "1. ", "2. " ... are an ordered
     # list; maths is `\\( \\)` LaTeX, written as MathML. None when the figure needs none.
     long_description: str | None = None
+    # The long description is the text the picture shows (a picture of writing: `text_image`
+    # or `table_image`), copied or written by a reviewer, not a description of it. The details
+    # say "Text of Figure N" and the "writing not written out" notice stays away. Left out of
+    # the stored result when false, so a 0.5.30 reader still reads the file.
+    transcribed: bool = Field(default=False, exclude_if=lambda v: not v)
     # Every label, entity, relation and value the figure shows, as a list after the
     # long description.
     facts: list[Fact] = Field(default_factory=list, exclude_if=lambda v: not v)
@@ -1391,13 +1396,13 @@ NOTICE_CODES = frozenset(
         "scripts_flattened",  # raised or lowered text (an exponent, a charge) written flat
         "table_header_missing",  # a continued table with no header row, none to carry over
         "table_header_carried",  # a continued table written with the header of the part before
+        # pages whose reading differs from the PDF's own text: a note for the reviewer, or a restore
+        "layer_words_noted",
         "struck_text",  # text the page shows struck through, kept and marked as deleted
         "struck_not_kept",  # struck text in a table or a display equation, which carry no runs
         "form_fields",  # a fillable PDF form: its fields are read as text, not as live inputs
         "annotations_read",  # comments in the PDF's annotations, included as paragraphs
         "attachments_not_converted",  # files attached to the PDF, not converted
-        # pages whose reading differs from the PDF's own text: a note for the reviewer, or a restore
-        "layer_words_noted",
         "option_labels",  # answer options (A, B, C) that run together in one paragraph or item
         "rtl_text",  # right-to-left words, in the order the PDF gives them
         "text_not_on_page",  # a paragraph or list item whose words the finished page lacks

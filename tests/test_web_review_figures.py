@@ -138,6 +138,38 @@ def test_a_chart_left_without_one_offers_an_empty_field_to_write_it(tmp_path):
         assert "Description of Figure 1</summary>" in download(env)
 
 
+def writing_output() -> ConversionOutput:
+    """A picture of writing the step did not transcribe (the notice
+    `picture_writing_not_transcribed`)."""
+    output = review_output()
+    fix = output.result.fix_for("p1-e6")
+    assert fix is not None
+    fix.figure = FigureFix(role="text-image", alt="A photo of handwritten working.")
+    return output
+
+
+def test_a_reviewers_text_for_a_picture_of_writing_is_recorded_as_its_text(tmp_path):
+    env = WebEnv(tmp_path)
+    env.converter.output = writing_output()
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        alt = "A photo of handwritten working."
+        # an edit of the alt text alone is not a transcription
+        assert post(env, "p1-e6", action="edit", alt=alt + " Two lines.").status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.figure is not None and not fix.figure.transcribed
+        # the text of the writing is
+        response = post(env, "p1-e6", action="edit", alt=alt, long_description="x = 4")
+        assert response.status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.figure is not None and fix.figure.transcribed
+        assert "Text of Figure 1</summary>" in download(env)
+
+
 # ---------------------------------------------------------------------- decisions
 
 

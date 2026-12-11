@@ -1787,6 +1787,8 @@ class _Renderer:
             # The long description and data table follow the figure, folded (W3C WAI
             # complex images: a short alt plus a long description next to the image).
             self.add_style("figure_description", student_sheet.FIGURE_DESCRIPTION)
+            if figure_details.has_code(proposal.long_description):
+                self.add_style("code", student_sheet.CODE)
             table_id = assemble_tables.id_prefix(element.id) + "-data"
             if figure_details.data_table_shown(proposal):
                 if self.claim_id(f"{table_id}-caption") is None:
@@ -2201,7 +2203,7 @@ def _contact_sentence(contact: str | None, title: str = "") -> str:
 # A line longer than this is a tab stop. Measured in Chromium at 320 px: a block first scrolls
 # at 30 characters, and at 25 with WCAG 1.4.12 text spacing, so 24 leaves no scrolling block
 # without one (it was 36, F-448).
-CODE_WIDE_CHARS = 24
+CODE_WIDE_CHARS = figure_details.CODE_WIDE_CHARS
 
 # Where the medium of the page's content changes in reading order (`Element.medium`), as a
 # sighted student sees print turn to handwriting: one sentence in the tool's own words, before

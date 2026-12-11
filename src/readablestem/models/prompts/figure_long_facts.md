@@ -71,7 +71,11 @@ the data table is null:
   they are in: "Acid: HCl; pKa: -7; Strength: strong". Titles and captions printed with the
   table come before its rows, notes printed under it after them.
 - Write mathematics as LaTeX between `\(` and `\)`, for example `\(x^2 + 1\)`. Write
-  everything else as plain text, and keep code and web addresses exactly as printed.
+  everything else as plain text, and keep web addresses exactly as printed.
+- Program code goes between two lines that hold only three backticks (```), one line of
+  the picture for each line of code, with the spaces at the start of each line as printed,
+  so that its indentation is kept. Keep it exactly as printed, and never write the
+  backticks anywhere else.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set
   `long_description_unsure` to true.
 - A sketch, plot or diagram inside the picture is not transcribed: give it one short line

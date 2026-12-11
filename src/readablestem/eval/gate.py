@@ -544,6 +544,7 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     "readablestem.pipeline.figure_details": {
         "LONG_REVIEW_MAX_CHARS": _SAFETY_LIMIT,
         "MAX_FORMULAS": _SAFETY_LIMIT,
+        "CODE_WIDE_CHARS": "geometry of a code block in the student file (when it is a tab stop)",
     },
     "readablestem.pipeline.page_reader": {
         "MAX_PICTURE_BYTES": _SAFETY_LIMIT,
