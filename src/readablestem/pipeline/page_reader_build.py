@@ -1142,21 +1142,27 @@ class _Walker:
 
     # -- lists ------------------------------------------------------------------------
 
-    def list_block(self, node: Node, ctx: _Ctx, *, ordered: bool) -> None:
+    def list_block(self, node: Node, ctx: _Ctx, *, ordered: bool, lead: str = "") -> None:
+        """A list. `lead`: the printed label of an outer item that held nothing but this list;
+        it goes in front of the first item's own marker ("1. (i)"), so it is not lost."""
         deeper = _Ctx(ctx.medium, ctx.level + 1, ctx.role)
         index = 0
         for child in node.children:
             if isinstance(child, Node) and child.tag == "li":
                 index += 1
-                self.list_item(child, deeper, ordered=ordered, index=index)
+                self.list_item(child, deeper, ordered=ordered, index=index, lead=lead)
+                lead = ""
             elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
-                self.list_block(child, deeper, ordered=child.tag == "ol")
+                self.list_block(child, deeper, ordered=child.tag == "ol", lead=lead)
+                lead = ""
             elif isinstance(child, Node):  # no item: a note in it is the previous block's
                 found: list[tuple[str, str]] = []
                 self.notes_in(child, found)
                 self._hang(found)
 
-    def list_item(self, node: Node, ctx: _Ctx, *, ordered: bool, index: int) -> None:
+    def list_item(
+        self, node: Node, ctx: _Ctx, *, ordered: bool, index: int, lead: str = ""
+    ) -> None:
         medium = node.attrs.get("data-medium") or ctx.medium
         ctx = _Ctx(medium, max(1, ctx.level), ctx.role)
         words: list[Node | str] = []
@@ -1170,14 +1176,22 @@ class _Walker:
                 words.append(child)
         label = image_page._clean_literal(node.attrs.get("data-label", ""))
         marker = label or (f"{index}." if ordered else "•")
+        if lead:
+            marker = f"{lead} {marker}"
         extra: dict[str, object] = {
             "list_marker": marker,
             "list_ordered": ordered,
             "list_level": min(4, max(1, ctx.level)),
         }
-        self.text_block(node, Kind.LIST_ITEM, ctx, extra=extra, children=words)
+        element = self.text_block(node, Kind.LIST_ITEM, ctx, extra=extra, children=words)
+        # An item with no words of its own (only a nested list) writes no element, so its
+        # printed label goes on the first item of the nested list, as printed: "1. (i)".
+        carry = "" if element is not None or not label else marker
         for child in nested:
-            self.list_block(child, _Ctx(ctx.medium, ctx.level, ctx.role), ordered=child.tag == "ol")
+            self.list_block(
+                child, _Ctx(ctx.medium, ctx.level, ctx.role), ordered=child.tag == "ol", lead=carry
+            )
+            carry = ""
 
     def definitions(self, node: Node, ctx: _Ctx) -> None:
         """A definition list: each term with its definition as one paragraph (a glossary

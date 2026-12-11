@@ -1038,7 +1038,8 @@ def _add_text_block(
     block: Block,
     builder: _Builder,
     verdict: second.Verdict | None = None,
-) -> None:
+) -> bool:
+    """Add the block's element; False when it holds nothing to write (no element, no id)."""
     kind = {
         "heading": Kind.HEADING,
         "paragraph": Kind.PARAGRAPH,
@@ -1049,7 +1050,7 @@ def _add_text_block(
     text, inline, invalid = _runs_text(block, builder, element_id, box)
     if not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", text)):
         builder.next_index -= 1  # nothing to write (so no formula either): give the id back
-        return
+        return False
     illegible = count_illegible(text)
     builder.illegible += illegible
     builder.low_confidence += block.confidence != "high"
@@ -1080,6 +1081,7 @@ def _add_text_block(
         builder.add(eq)
     if kind is not Kind.HEADING:  # a heading's fix comes from the heading step
         builder.fixes[element_id] = _prose_fix(element, block, illegible, invalid, verdict)
+    return True
 
 
 def lone_formula(block: Block) -> Block | None:
@@ -1514,9 +1516,13 @@ def build(
         builder.add(element.model_copy(update={"id": builder.new_id()}))
     by_kind: dict[str, int] = {}
     page_reader = Reader(model, fallback)
+    held_marker = ""  # a marker-only list item's marker, put before the next item's own
     for index, block in enumerate(output.blocks[:MAX_BLOCKS]):
         before = len(builder.elements)
         made = set(builder.fixes)
+        if held_marker and block.kind == "list_item":
+            block = block.model_copy(update={"marker": f"{held_marker} {block.marker}".strip()})
+        held_marker = ""
         reader = readers[index] if readers is not None and index < len(readers) else page_reader
         builder.model, builder.fallback = reader.model, reader.fallback
         lone = lone_formula(block)
@@ -1524,7 +1530,9 @@ def build(
             _add_equation(lone, builder, skip_marker=bool(block.marker.strip()))
             block = lone
         elif block.kind in {"heading", "paragraph", "list_item"}:
-            _add_text_block(block, builder, (verdicts or {}).get(index))
+            made_text = _add_text_block(block, builder, (verdicts or {}).get(index))
+            if not made_text and block.kind == "list_item":
+                held_marker = _clean_literal(block.marker)  # "1." over "(i)": kept as "1. (i)"
         elif block.kind == "equation":
             _add_equation(block, builder)
         elif block.kind == "table":
