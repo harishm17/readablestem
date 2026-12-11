@@ -162,9 +162,10 @@ DECORATIVE_ACCEPT_CONFIDENCE = 0.95
 MAX_OUTPUT_TOKENS = 1024
 # A long description and a table are up to ~1,000 tokens more, plus reasoning: an answer
 # cut off by the limit fails the schema and is billed anyway. A transcription of a picture
-# of writing is the longest answer: `TRANSCRIPTION_MAX_CHARS` (6,000) characters of LaTeX
-# escaped inside JSON are ~7,000 characters, ~4,700 tokens at 1.5 characters a token (maths
-# and code are token-dense), and the other fields ~200, so the limit leaves room for it.
+# of writing is the longest answer: a dense typed page, ~6,000 characters of LaTeX escaped
+# inside JSON, is ~7,000 characters, ~4,700 tokens at 1.5 characters a token (maths and code
+# are token-dense), and the other fields ~200, so the limit leaves room for it (the longest
+# of 84 measured transcriptions was 2,853 characters). A longer one is cut off (`_cut_off`).
 # `models.pricing.RESERVATIONS` holds a figure call at this size (a reservation of the step
 # is one number for every figure call, short or long).
 LONG_MAX_OUTPUT_TOKENS = 6144
@@ -645,8 +646,9 @@ ALT_ONLY = """
 
 ## This answer
 
-An earlier answer for this picture was too long to finish. This answer has no
-`long_description` field: give the other fields only. A person will copy the writing.
+An earlier answer for this picture was too long to finish. The answer format this time has
+no `long_description` field, so the rules above for copying the writing do not apply: give
+the other fields only. A person will copy the writing.
 """
 
 

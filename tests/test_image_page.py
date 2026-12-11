@@ -7,6 +7,7 @@ generated (a scan is a page rendered to a JPEG and set in a PDF with nothing els
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from image_page_support import block, cell, math, scan_pdf, text
@@ -19,6 +20,7 @@ from readablestem.core.types import (
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import heading_step, image_page, layout
+from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.image_page import ImagePageOutput
 
 BOX = (0.0, 0.0, 612.0, 792.0)
@@ -114,4 +116,8 @@ def test_a_list_item_holding_only_a_nested_list_keeps_its_label() -> None:
         block("list_item", marker="(i)", level=2, runs=[text("First part words here.")]),
         block("list_item", marker="(ii)", level=2, runs=[text("Second part words here.")]),
     )
-    assert [e.list_marker for e in by_kind(built, Kind.LIST_ITEM)] == ["1. (i)", "(ii)"]
+    page = render_html(title="T", lang="en", elements=built.elements, fixes=[], crops={})
+    lists = re.findall(r"<(?:ol|ul)\b[^>]*><li id=.*?</(?:ol|ul)>", page, flags=re.S)
+    assert len(lists) == 1 and 'class="printed-markers"' in lists[0]
+    markers = re.findall(r'<span class="list-marker">([^<]*)</span>', lists[0])
+    assert markers == ["1. (i)", "(ii)"]

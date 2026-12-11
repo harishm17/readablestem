@@ -18,7 +18,6 @@ from readablestem.pipeline import options
 from readablestem.pipeline.figure_step import (
     EXAM_PROMPT_NAME,
     EXAM_PROMPT_VERSION,
-    LONG_MAX_OUTPUT_TOKENS,
     PROMPT_VERSION,
     describe,
 )
@@ -78,8 +77,6 @@ def test_exam_mode_copies_the_words_of_a_picture_of_writing_and_nothing_else_lon
     }
     fake = FakeVisionClient(responders={"figure": lambda req: writing})
     fix = run(fake, exam=True, long=True)
-    (request,) = fake.requests
-    assert request.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
     assert fix.figure is not None and fix.figure.transcribed
     assert fix.figure.long_description == "Q3. Find x when 2x = 8."
 

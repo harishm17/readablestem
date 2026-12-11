@@ -20,7 +20,11 @@ your alt text, and then reads the caption separately.
 - `alt`: the alt text, following the rules below. An empty string when `decorative` is
   true.
 - `confidence`: your probability, from 0 to 1, that the alt text is accurate and gives a
-  student the information the figure carries.
+  student the information the figure carries. For a `text_image` or a `table_image` it is
+  your probability that both the alt text and the copy in `long_description` are right,
+  every word and symbol, so a copy you are unsure of lowers it however plain the alt text
+  is. Keep it at 0.5 or more while you can read most of the picture: a lower one means
+  you cannot read it.
 - `long_description`: for a `text_image` or a `table_image` only, the words printed in the
   picture, copied as the rules below say. An empty string for every other figure type.
 - `long_description_unsure`: true when part of the writing could not be read clearly, so a
@@ -55,13 +59,16 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
 
 - Write every word and symbol in the order a reader would read the picture: top to bottom,
   and column by column when there are columns, including titles, captions, questions,
-  footnotes and credit lines printed inside it. Do not summarize, shorten or add.
+  footnotes and credit lines printed inside it. Do not summarize, shorten or add. The only
+  things you add are the notes these rules ask for, each in brackets: what a colour, box
+  or crossing-out marks, `[unclear]`, and "[Drawn: …]" for a drawing.
 - One line for each paragraph, heading, line of an equation or line of code. A bulleted
   list is lines that start with "• ", and a numbered list is lines that start with "1. ",
   "2. " and so on.
-- A table is read row by row, one line for each row, and each cell starts with its column
-  heading: "Acid: HCl; pKa: -7". Titles and captions printed with the table come before
-  its rows, notes printed under it after them.
+- A table is read row by row, one line for each row. When the table prints column
+  headings, each cell starts with its column heading: "Acid: HCl; pKa: -7". When it prints
+  none, the cells are separated by "; " and no heading is made up. Titles and captions
+  printed with the table come before its rows, notes printed under it after them.
 - Write mathematics as LaTeX between `\(` and `\)`. Write everything else as plain text,
   and keep web addresses exactly as printed.
 - Keep every mark on a symbol as printed or written: a prime (\(S'_1\)), a bar, a hat, a
@@ -73,32 +80,41 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
   and never by a name for what that part is: "(NH2 and COOH printed in blue)", "(the x and
   the 2 boxed)", "(crossed out: \(\int_{S_3} p\,dA\))".
 - Program code goes between two lines that hold only three backticks (```), one line of
-  the picture for each line of code, with the spaces at the start of each line as printed.
+  the picture for each line of code, with the spaces at the start of each line as printed,
+  so that its indentation is kept. Keep it exactly as printed, and never write the
+  backticks anywhere else.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set
   `long_description_unsure` to true.
-- A drawn chemical structure or reaction inside the picture is written out as a condensed
-  formula of exactly what is drawn, left to right, with every atom, charge and bond the
-  drawing shows, such as "CH3–C(=O)–OH + HO–CH2–CH3 ⇌ CH3–C(=O)–O–CH2–CH3 + H2O".
-  Give every arrow drawn, straight or curved, with where it starts and where it points:
-  as →, ←, ⇌ in the formula, or in words when it points up or down or curves ("a curved
-  arrow from the N to the C of C=O"), with any words or symbols printed on it in
-  brackets after it; never say what an arrow means unless that is printed. A ring is
-  given as its atoms in order around it and what is joined to each. A ring drawn as a
-  shape without its atoms is described as drawn, never as a formula the drawing does not
-  print: its number of corners, the double bonds or circle drawn inside it, and the corner
-  each group is joined at, such as "a six-membered ring with a circle drawn inside, NO2
-  at one corner and Cl at the next corner". Never name what is drawn (a molecule, a
-  group, a reaction) unless the name is printed: in an exam the name can be the answer.
-- Any other sketch, plot or diagram inside the picture is described where it appears, in
-  as few sentences as let a student rebuild it: its parts, how they are arranged and
-  joined, every arrow with where it starts and points, and where each printed label sits,
-  such as "A sketch: a block on a slope rising to the right at 30°; an arrow labelled F
-  points up the slope from the block; m is printed on the block." A chain or structure
+- A drawn chemical structure or reaction inside the picture is written in brackets that
+  start "[Drawn:", as a condensed formula of exactly what is drawn, left to right, with
+  every atom, charge and bond the drawing shows, such as "[Drawn: CH3–C(=O)–OH +
+  HO–CH2–CH3 ⇌ CH3–C(=O)–O–CH2–CH3 + H2O]". Give every arrow drawn, straight or curved,
+  with where it starts and where it points: as →, ←, ⇌ in the formula, or in words when it
+  points up or down or curves ("a curved arrow from the N to the C of C=O"), with any
+  words or symbols printed on it in brackets after it; never say what an arrow means
+  unless that is printed. A ring is given as its atoms in order around it and what is
+  joined to each. A part drawn as lines
+  without its atoms, such as a ring drawn as a shape or a zig-zag chain, is described as
+  drawn, never as atoms the drawing does not print: its corners and lines, the double
+  bonds or circle drawn inside it, any wedge or dashed bond, and the corner each printed
+  group is joined at, such as "[Drawn: a six-membered ring with a circle drawn inside, NO2
+  at one corner and Cl at the next corner]" or "[Drawn: a zig-zag of four lines, OH at the
+  right end and a wedge bond to CH3 at the second corner]". Never name what is drawn (a
+  molecule, a group, a reaction) unless the name is printed: in an exam the name can be
+  the answer.
+- Any other sketch or diagram inside the picture is described in brackets where it
+  appears, in as few sentences as let a student rebuild it: its parts, how they are
+  arranged and joined, every arrow with where it starts and points, and where each printed
+  label sits, such as "[Drawn: a block on a slope rising to the right at 30°; an arrow
+  labelled F points up the slope from the block; m is printed on the block.]" A structure
   drawn with atoms is written as a formula, as above, whatever else is drawn around it
   (boxes, arrows, labels). Never name what the whole drawing shows (a molecule, a
-  circuit, a curve) unless the name is printed, and never state a result.
-- At most 6000 characters. When the writing is longer, leave `long_description` empty and
-  set `long_description_unsure` to true.
+  circuit) unless the name is printed, and never state a result.
+- A graph or plot inside the picture is given in brackets as rule 2 of the alt text rules
+  below gives a chart: its type, the quantity and unit on each axis, the range, the labels
+  printed on it and what is drawn ("a straight line", "two curves labelled A and B"). Never
+  its trend, shape, maximum, minimum, slope, intercept, crossings or a value read off it
+  unless that value is printed.
 
 ## Alt text rules (exam mode)
 

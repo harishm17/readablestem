@@ -15,9 +15,9 @@ forward.
   the fix is stored as role `text-image` (`figure_type` `other`), which is now one of
   `INFORMATIVE_ROLES`, so it is never decorative. With long descriptions on, the long
   description of a `text_image` or `table_image` is the transcription (every word in reading order,
-  one line each, maths in `\( \)`, `[unclear]` with `long_description_unsure`), kept up to
-  `figure_details.TRANSCRIPTION_MAX_CHARS` (6,000, provisional); over it, or empty, nothing is kept and
-  the figure has the notice below. A `table_image` is transcribed the same way, row by row with each
+  one line each, maths in `\( \)`, `[unclear]` with `long_description_unsure`). An empty one, or
+  one over `figure_details.TRANSCRIPTION_MAX_CHARS` (20,000, above what the output limit can hold:
+  only a runaway), is not kept, and the figure has the notice below. A `table_image` is transcribed the same way, row by row with each
   cell led by its column heading (its printed grid is not made a `data_table`: `data_grid` needs
   numeric cells and `printed` is checked against PDF text a raster table lacks). Prompt versions
   change with the text, so every recorded and cached figure answer is asked again; the eval guard
@@ -46,8 +46,9 @@ forward.
   description of a `text_image` or `table_image` only, verbatim and never solved, explained,
   finished or corrected (schema `FigureTextOutput`); any other long description in an exam answer is
   dropped. Before, an exam gave no transcription at all.
-- `LONG_MAX_OUTPUT_TOKENS` is 6,144 (was 4,096): 6,000 characters of LaTeX inside JSON are about
-  4,700 tokens. The figure reservations are raised with it (`models.pricing.RESERVATIONS`: opus
+- `LONG_MAX_OUTPUT_TOKENS` is 6,144 (was 4,096): a dense typed page, about 6,000 characters of
+  LaTeX inside JSON, is about 4,700 tokens; the longest of 84 measured transcriptions was 2,853
+  characters. The figure reservations are raised with it (`models.pricing.RESERVATIONS`: opus
   0.065 to 0.13, haiku 0.0015 to 0.003 dollars). A long answer cut off at its limit is asked again
   once with the short prompt, so the figure keeps its alt text and gets the notice
   (`figure_step._cut_off`); both calls are billed and recorded. An exam answer cut off the same way
@@ -60,30 +61,27 @@ forward.
 - Review: an emptied box is sent as empty, so emptying a figure's longer description removes it, as
   the screen says. FastAPI gives a field sent empty its default (None), which the review route
   read as "not sent" and answered "Nothing changed" (`deps.form_fields`).
-- The schema's `long_description` text now agrees with the transcription rule.
-- The transcription prompts keep every mark on a symbol (a prime, a bar, a hat), and in an exam a
-  drawing inside a picture of writing is given only as the labels printed on it, never named: a
-  blind check of a re-test found an exam page whose drawn structures were named (a hint) and primes
-  dropped from handwritten surface names.
-- A drawn chemical structure or reaction inside a picture of writing is written out as a condensed
-  formula of what is drawn, arrows as drawn, named only if the name is printed: a blind re-check
-  found a structure given as loose atom labels, which a reader cannot rebuild.
-- The transcription prompts say in brackets what colour, a box, shading, a circle or a line
-  through marks, naming the exact part; an arrow that points up, down or curves is given in
-  words, never with its meaning unless printed; a ring drawn without its atoms is "a six-membered
-  ring", never a formula the drawing does not print. From a blind check of the re-test: the
-  structures could be rebuilt, but highlights were left out, a ring's formula was added and a
-  crossed-out term was ambiguous.
-  A second check: a colour note named what the marked part is (a hint in an exam), so a marked
-  part is given by its printed symbols only; a ring drawn without atoms is described as drawn
-  (corners, the circle or double bonds inside, where each group joins); every arrow, straight or
-  curved, is given with where it starts and points.
-- Any other drawing inside a picture of writing is described where it appears, enough to rebuild
-  it: its parts, how they are arranged, its arrows and where each printed label sits (in an exam,
-  never what the whole shows, never a result). Before, a course page gave it one short line and an
-  exam a list of its labels, which a third blind check found a reader cannot rebuild (a boxed
-  chain drawn with atoms was given as loose labels); a chain drawn with atoms is a formula
-  whatever is drawn around it.
+- What a transcription holds (the four long and exam prompts, all with the same rules): every mark
+  on a symbol as printed (a prime, a bar, a hat); in brackets, what a colour, box, shading, circle
+  or line through marks, the part given by its printed symbols and never by a name for it; and a
+  drawing inside the picture as a "[Drawn: …]" note. A structure drawn with its atoms is a condensed
+  formula of what is drawn; a part drawn as lines without atoms (a ring as a shape, a zig-zag
+  chain) is described as drawn (corners, lines, the circle or double bonds inside, wedge and dashed
+  bonds, where each printed group joins), never as atoms it does not print; every arrow is given
+  with where it starts and points, never with a meaning unless printed; any other sketch is
+  described enough to rebuild it. Nothing is named unless the name is printed. In an exam a graph
+  inside the picture is given as an exam alt text gives a chart (axes, range, labels, what is
+  drawn), never its trend, extremes or a value read off it. A table with no printed headings is
+  read with its cells separated, no heading made up. These rules come from four blind-checked
+  re-tests of hard pages (an exam page of drawn structures, a handwritten course page): names
+  given to drawn structures (a hint in an exam), dropped primes, structures as loose labels, an
+  added ring formula, unmarked highlights.
+- For a picture of writing, the answer's `confidence` covers the copy as well as the alt text, so
+  a transcription the model is unsure of is a decision for a reviewer like any uncertain figure
+  (before, the alt text alone set it, and a one-line alt text is easy to get right). The prompt
+  keeps it at 0.5 or more while most of the picture can be read, so an unsure copy is proposed,
+  never abstained.
+- The schema's `long_description` text agrees with the transcription rule.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
@@ -118,11 +116,13 @@ forward.
 
 ### Fix 3: a nested list's label is kept
 
-- A reader list whose first item holds an outer label before its own ("1. (i)", then "(ii)") keeps
-  both; the student file writes the two items as one list with their printed markers (before, two
-  lists of one item each). A list with an outer label ("1. a.", then "b.") is printed with its
-  markers, never numbered by the browser, and a label that is not itself a marker ("Step 1.")
-  makes the marker one printed as it is.
+- A list item that holds nothing but a nested list ("1." over "(i)", "(ii)") gives its label to the
+  first nested item ("1. (i)"), in the page reader's pages and the image-page pass alike; the
+  student file writes the nested items as one list with their printed markers (before, the
+  outer label was lost and the reader's items were two lists of one item each).
+- An item's list is decided by its own marker, the last word: "1. (i)" goes with "(ii)", "Q1 (a)"
+  with "(b)", and "2. •" with the bullets after it. A list with an outer label is printed with its
+  markers, never numbered or bulleted by the browser ("1. a." then "b."; "2. •" then "•").
 
 ## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
 

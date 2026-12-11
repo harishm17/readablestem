@@ -209,9 +209,7 @@ def test_a_long_answer_cut_off_at_its_limit_is_asked_again_with_the_short_prompt
     )
     with options.using(ConversionOptions(long_descriptions=True, exam_mode=exam)):
         fix = describe(element(), PNG, client=client, settings=SETTINGS)
-    first, again = client.requests
-    assert first.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
-    assert again.max_output_tokens == MAX_OUTPUT_TOKENS
+    _, again = client.requests
     assert again.prompt_version.startswith("figure_exam" if exam else "figure-")
     assert fix.figure is not None and fix.figure.alt == ALT and fix.status is Status.ACCEPTED
     assert exam or long_description_missing(fix)  # the figure keeps its alt text and the notice

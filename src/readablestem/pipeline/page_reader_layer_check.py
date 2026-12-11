@@ -6,8 +6,8 @@ page whose text layer is visible and decodes cleanly has those words in it, so t
 compared with them without a model. This runs on the pages the reader built (`run`, after the
 pass and before the steps), and only on a page where the layer is the page's own words. That
 is every page the reader built, whichever pass built it: a page of the reader's route and a page
-of the image-page pass (`image_page` / ADR 0007) are both checked, the image-page pages for
-notes only (they have no `data-src` lines to restore into):
+of the image-page pass (`image_page` / ADR 0007) are both checked, the image-page pages only
+counted (`layer_unrestored`: they have no `data-src` lines to restore into):
 
 - Scope. Not a page with hidden, covered or unseen text (`PageTypeResult.text.left_out`), not a
   turned or /Rotate'd page, not one whose text layer has too many characters it cannot name, and

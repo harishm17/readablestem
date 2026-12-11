@@ -1062,7 +1062,8 @@ def _add_text_block(
         marker = _clean_literal(block.marker)
         extra = {
             "list_marker": marker or "•",
-            "list_ordered": _is_ordered(marker) if marker else False,
+            # By the item's own marker, the last word: "1. (i)" carries an outer label.
+            "list_ordered": _is_ordered(marker.split()[-1]) if marker else False,
             "list_level": min(4, max(1, block.level or 1)),
         }
     element = Element(

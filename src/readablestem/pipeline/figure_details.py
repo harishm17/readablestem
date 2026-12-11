@@ -52,12 +52,14 @@ from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
-# The longest transcription of a picture of writing (role `text-image`) that is kept: about a
-# dense typed page, 6,000 characters. A longer one is dropped, not cut: a transcription that stops
-# half way reads as if it were complete (the figure then has the notice
-# `picture_writing_not_transcribed`). Provisional until the prototype
-# (`briefs/wave-17/op46/fix1_prototype.py`) has measured the longest transcription.
-TRANSCRIPTION_MAX_CHARS = 6000
+# The longest transcription of a picture of writing (role `text-image`) that is kept. An answer
+# cut off at the output limit is already caught (`figure_step`: asked again, alt text only), so
+# this only stops a runaway: it is above what the long answer's output limit can hold (6,144
+# tokens, about 9,000 characters of LaTeX inside JSON; the longest of 84 measured
+# transcriptions was 2,853 characters). A longer one is dropped, not cut: a transcription that
+# stops half way reads as if it were complete (the figure then has the notice
+# `picture_writing_not_transcribed`).
+TRANSCRIPTION_MAX_CHARS = 20_000
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
 LONG_REVIEW_MAX_CHARS = 20_000

@@ -14,7 +14,8 @@ MATHML = '<math display="inline"><mi>x</mi><mo>=</mo><mn>5</mn></math>'
 
 
 def item(index: int, marker: str, text: str, *, level: int = 1, ordered=None) -> Element:
-    is_ordered = ordered if ordered is not None else marker not in ("\u2022", "\u2013", "\u25b6")
+    own = marker.split()[-1]
+    is_ordered = ordered if ordered is not None else own not in ("\u2022", "\u2013", "\u25b6")
     return Element(
         id=f"p1-e{index}",
         kind=Kind.LIST_ITEM,
@@ -104,17 +105,19 @@ def test_regular_ordered_markers_use_the_browser_numbering(markers, open_tag):
 
 
 @pytest.mark.parametrize(
-    "markers",
+    ("markers", "tag"),
     [
-        ["(a)", "(b)", "(c)"],  # the browser cannot print brackets
-        ["1. (i)", "(ii)"],  # an outer label kept before the first part's own: still one list
-        ["1. a.", "b.", "c."],  # the outer label is printed, not numbered away by the browser
+        (["(a)", "(b)", "(c)"], "ol"),  # the browser cannot print brackets
+        (["1. (i)", "(ii)"], "ol"),  # an outer label kept before the first part's own: one list
+        (["1. a.", "b.", "c."], "ol"),  # the outer label is printed, not numbered away
+        (["Q1 (a)", "(b)"], "ol"),  # an outer label that is not a marker itself
+        (["2. \u2022", "\u2022"], "ul"),  # an outer label over bullets is not drawn as one
     ],
 )
-def test_irregular_markers_are_printed_in_a_list_without_its_own_markers(markers):
+def test_irregular_markers_are_printed_in_a_list_without_its_own_markers(markers, tag):
     html = body([item(i, m, f"Item {i}") for i, m in enumerate(markers)])
-    assert html.startswith('<ol class="printed-markers" role="list">')
-    assert html.count("<ol") == 1
+    assert html.startswith(f'<{tag} class="printed-markers" role="list">')
+    assert html.count("<ol") + html.count("<ul") == 1
     for marker in markers:
         assert f'<span class="list-marker">{marker}</span> ' in html
 

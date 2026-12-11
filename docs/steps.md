@@ -235,7 +235,7 @@ result). Chart paths stay withheld. Off, every request is what it was.
 
 | Field on `FigureFix` | Stored when | Check and tier |
 |---|---|---|
-| `long_description` | the answer is usable after cleaning (one paragraph per line, invisible characters removed): 40-2,000 characters, at most 12 lines, no URL, markup, file name or placeholder (the alt-text rules of those codes); for a `text_image` or a `table_image` it is the transcription and the rules are `figure_details.transcription_ok` (some letter or digit, at most `TRANSCRIPTION_MAX_CHARS` = 6,000 characters, not thousands of formulas; a web address, a `<tag>` or a LaTeX command is the picture's own content there). Anything else is dropped, never shown (a transcription over the cap is dropped whole, not cut) | `figure.long_description` passes; `long_description_unsure` (warning, a note: `core.triage.REASONS`) when the model said part of the figure was hard to read: review "optional". A chart or diagram left without one gets the notice `long_description_missing` (optional; `figure_step.long_description_missing(fix)` says when); a picture of writing without a transcription gets `picture_writing_not_transcribed` (below) |
+| `long_description` | the answer is usable after cleaning (one paragraph per line, invisible characters removed): at least `LONG_MIN_CHARS` (40) characters, not thousands of formulas, no URL, markup, file name or placeholder (the alt-text rules of those codes); for a `text_image` or a `table_image` it is the transcription and the rules are `figure_details.transcription_ok` (some letter or digit, at most `TRANSCRIPTION_MAX_CHARS` = 20,000 characters, a guard against a runaway only, not thousands of formulas; a web address, a `<tag>` or a LaTeX command is the picture's own content there). Anything else is dropped, never shown (a transcription over the cap is dropped whole, not cut) | `figure.long_description` passes; `long_description_unsure` (warning, a note: `core.triage.REASONS`) when the model said part of the figure was hard to read: review "optional". A chart or diagram left without one gets the notice `long_description_missing` (optional; `figure_step.long_description_missing(fix)` says when); a picture of writing without a transcription gets `picture_writing_not_transcribed` (below) |
 | `data_table` | charts only, when the rows are rectangular, at most 60 rows and 12 columns, no cell over 120 characters, and the body has at least one number: a `TableGrid` (source "model", the header row as column headers, the first column as row headers) | `figure.data_values` passes when `data_values_from_text` |
 | `data_values_from_text` | with a data table | True only when the model says every value is printed in the figure **and** every number in the table appears in the PDF's own text in the figure region (`Element.text`). Numbers are read the same way on both sides: minus signs (U+2212, en dash, figure dash) become "-", but only where they cannot be a dash between two numbers or words; thousands separators (",", thin and no-break spaces before a group of three) are removed; "0.50" equals "0.5" and ".5"; subscripts are not numbers, and a run of superscripts is a number of its own (10²⁴ is 10 and 24, as "10^24" is), so an exponent is compared too. Otherwise False: the warning `values_from_image` fails, a note (`core.triage.REASONS`): the figure keeps the tier its alt text earns (ACCEPTED, review "optional", when that clears the bar), and the table is an optional extra kept on the fix, offered on the review screen ("Add the data table") and written only once a reviewer adds it (`FigureFix.data_table_added`, `figure_details.data_table_shown`). Additive extras never add a required decision (decided 2026-10-09). A raster chart has no PDF text, so its table is always offered, never written as it is |
 | `colour_only` | the model says the figure tells things apart by color alone | none: the status and tier do not change; the job page lists the notice `colour_only` |
@@ -258,9 +258,13 @@ decorative-conflict check treats it like a chart) and not in `COMPLEX_ROLES`.
 With long descriptions on, the long description of a `text_image` or a `table_image` is the
 transcription: every word in reading order, titles, captions and notes printed in the picture
 included and nothing added, one line for each paragraph, heading, equation or line of code, maths in
-`\(` `\)`, `[unclear]` (with `long_description_unsure`) where it cannot be read, one short line
-for a sketch, a table read row by row with each cell led by its column heading, a data table of
-`null`. The alt text says what kind of writing it is. Program code (a screenshot of code, or
+`\(` `\)`, `[unclear]` (with `long_description_unsure`) where it cannot be read, a "[Drawn: …]"
+note for a drawing inside the picture (a structure drawn with its atoms as a formula of what is
+drawn, anything drawn without atoms or any other sketch described enough to rebuild it, never
+named unless the name is printed), a table read row by row with each cell led by its column
+heading when the table prints headings, a data table of `null`. For such a picture the answer's
+`confidence` covers the copy too, kept at 0.5 or more while most of it can be read, so an unsure
+copy is a decision for a reviewer, never abstained. The alt text says what kind of writing it is. Program code (a screenshot of code, or
 code a `text_image` holds) is written between two lines of three backticks with its lines and
 the spaces that start them as printed; `figure_details.clean_long_description` keeps those
 lines as they are (invisible characters removed, tabs as four spaces) and the page writes them
@@ -270,12 +274,13 @@ picture's text (`FigureFix.transcribed`, optional, left out when false), and the
 "Text of Figure N" instead of "Description of Figure N".
 
 The output limit of a long answer is `LONG_MAX_OUTPUT_TOKENS` (6,144, with the thinking
-allowance on top): a transcription of the cap, 6,000 characters of LaTeX inside JSON, is about
+allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JSON, is about
 4,700 tokens. A long answer the model's limit cut off fails the schema (outcome
 `invalid_output`, billed in full); the step then asks again once with the short prompt, so the
 figure keeps its alt text and gets the notice `long_description_missing` or
-`picture_writing_not_transcribed`. An exam answer has no such second try (the short prompt would
-describe results) and fails like any invalid answer.
+`picture_writing_not_transcribed`. An exam answer cut off the same way is asked again with the
+exam prompt for the short fields only (`figure_step._alt_only`: the short prompt would describe
+results). Neither cut-off answer goes to the fallback model too.
 
 The notice `picture_writing_not_transcribed` (optional, never a decision, counted on the job
 page; `figure_step.picture_writing_untranscribed(fix)` says when) is made for any figure whose
