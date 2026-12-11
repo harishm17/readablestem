@@ -3770,14 +3770,15 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back or found words missing. Those notes are the reviewer's: the split view shows them on
+word back (other stretches it cannot settle are only counted). Those notes are the reviewer's:
+the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file
-(`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only), because a note that words may be
-missing is not yet checked by anyone. The job page says how many pages have one (notice
+(`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only): they are for checking the
+reading against the PDF, not part of the page. The job page says how many pages have one (notice
 `layer_words_noted`, optional, never a decision, derived from the stored result by
 `notices.from_layer_notes`, so a job converted before the notice shows it too). The note prints
-the page's text for the stretch with powers and subscripts as plain `x^2` and never as LaTeX.
+the words put back with powers and subscripts as plain `x^2` and never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)
 

@@ -133,8 +133,7 @@ ROWS: tuple[CheckLine, ...] = (
     _page(
         "layer_words_noted",
         "optional",
-        "pages where the reading was compared with the PDF's own text: words may be missing, or "
-        "one was put back",
+        "pages where words the reading had left out were put back from the PDF's own text",
     ),
     _page("struck_text", "optional", "words the page strikes through, kept and marked"),
     _page(

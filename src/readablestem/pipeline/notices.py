@@ -26,9 +26,8 @@ written by the steps (the figure and table work only set their fix fields):
   (`from_medium`): derived from `Element.medium` and the `handwritten` runs, one line each for
   the document, so a converted handwritten page has its notice too;
 - `layer_words_noted` (optional): the pages that have a note of kind "layer" (`from_layer_notes`),
-  one line for the document with the first page and how many: the reading's words may be
-  missing or one was put back from the page's own text, noted for the reviewer, never for the
-  student;
+  one line for the document with the first page and how many: words the reading had left out
+  were put back from the page's own text, noted for the reviewer, never for the student;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -344,8 +343,8 @@ def from_runs(elements: Iterable[Element]) -> list[Notice]:
 
 
 def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
-    """`layer_words_noted` for the pages with a note of kind "layer" (words that may be missing
-    from the reading of the page, or one put back from the page's own text): "Worth a look",
+    """`layer_words_noted` for the pages with a note of kind "layer" (words the reading had
+    left out, put back from the page's own text): "Worth a look",
     never a decision, one line for the document with the first page and how many pages. The
     notes are the reviewer's, so this line is how an instructor finds them."""
     pages = sorted({e.page for e in elements if any(n.kind == "layer" for n in e.notes)})

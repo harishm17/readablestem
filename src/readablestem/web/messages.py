@@ -627,11 +627,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "that do not depend on seeing the color.",
     "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
     "could not be kept and is written on the line, so look at whether it reads right.",
-    "layer_words_noted": "Pages where the reading did not match the PDF's own text everywhere: "
-    "{count}. Where words may be missing, the review page has a note that prints the PDF's own "
-    "line; where a word was left out and the PDF's text had it, the word was put back and is "
-    "noted too. Students do not see these notes, so compare each page with the PDF and fix "
-    "what is missing.",
+    "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
+    "has: {count}. The words were put back, and the review page notes each place. Students do "
+    "not see these notes; compare each place with the PDF.",
     "struck_text": "Text struck through on the page is kept, shown struck through and read "
     "out as deleted: if students no longer need it, take it out with the page tools.",
     "struck_not_kept": "Something in this table or equation is struck through on the page. The "

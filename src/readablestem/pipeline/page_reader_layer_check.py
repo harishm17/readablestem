@@ -39,17 +39,19 @@ notes only (they have no `data-src` lines to restore into):
   that line, with no run boundary, note, link, colour or script run between them. The restored
   words are the layer's own characters (sliced from the line, never from the letter stream) and
   every offset after them is moved.
-- 2b, notice. Every other flag is a note of kind "layer" at the block the gap is in: the page's
-  own line, printed (a power or subscript as `x^2`, never the LaTeX braces). A restore makes a
-  note too (the words put back). The notes are the reviewer's: they are on the review screen
-  and never in the student's file (`inline_text.STUDENT_NOTE_KINDS` is the "look" kind only), and
-  the job page says how many pages have one (`notices.LAYER_WORDS_NOTED`). A restore never
-  takes a slice with a character drawn as a maths letter or digit. More than `NOTICE_CAP` lines
-  on one page become one page-level note.
+  A restore never takes a slice with a character drawn as a maths letter or digit. A restore
+  makes a note of kind "layer" (the words put back, a power or subscript as `x^2`, never the
+  LaTeX braces). The notes are the reviewer's: they are on the review screen and never in the
+  student's file (`inline_text.STUDENT_NOTE_KINDS` is the "look" kind only), and the job page
+  says how many pages have one (`notices.LAYER_WORDS_NOTED`).
+- 2b, every other flag is counted (`layer_unrestored`) and not noted. In a blind check of the
+  notes on census pages (2026-12-11) 1 of 12 was a real loss; the rest were words the reader
+  wrote in another block (a margin note, a table read row by row), running heads outside the
+  margin band and pieces of equations.
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
-compared, flags, restored, noticed, a page-level notice, the skip code, milliseconds. Never a
-word of the document: the notes carry the page's own line to the reviewer's screen only.
+compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
+document: a restore's note carries the words put back to the reviewer's screen only.
 """
 
 from __future__ import annotations
@@ -77,11 +79,9 @@ log = logging.getLogger(__name__)
 
 LETTERS_MIN: Final = 3  # a stretch with no partner shorter than this is not a flag (a digit is)
 MOVED_MIN: Final = 20  # a stretch this long found whole elsewhere in the document was moved
-NOTICE_CAP: Final = 3  # lines noticed one by one on a page; past it one note for the page
 UNDECODED_SHARE: Final = 0.05  # share of the layer's characters it cannot name: not a clean layer
 MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not aligned
 FIGURE_SHARE: Final = 0.8  # a figure box this much of the page is the page's picture: not a figure
-NOTE_MAX: Final = 600  # characters of the page's own text one note prints
 
 _TOKEN = re.compile(r"[^\W_]+")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
@@ -440,21 +440,6 @@ def _printed(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("⟨", "").replace("⟩", "")).strip()
 
 
-def _line_note(lines: Sequence[str]) -> str:
-    """The note for a gap: the page's own lines it touches, as printed (cut at `NOTE_MAX`)."""
-    printed = " / ".join(_printed(line) for line in lines)
-    if len(printed) > NOTE_MAX:
-        printed = printed[:NOTE_MAX].rstrip() + "…"
-    return f"Words may be missing above. The page's own text has: {printed}"
-
-
-def _page_note(count: int) -> str:
-    return (
-        f"Words may be missing on this page. The page's own text has {count} places "
-        "that the reading may not hold in full."
-    )
-
-
 def _restored_note(words: str) -> str:
     return f"Restored from the page's own text, which the reading had left out: {_printed(words)}"
 
@@ -532,30 +517,11 @@ def _compare(
                 at=at + len(words),
             )
             counts["layer_restored"] += 1
-    # one notice per flag: the page's own lines it touches (a line is noted once)
-    notices: list[tuple[int, list[int]]] = []
-    noted: set[int] = set()
-    for flag in unrestored:
-        lines = list(dict.fromkeys(layer.words[k].owner for k in range(flag.first, flag.stop)))
-        lines = [line for line in lines if line not in noted]
-        if lines:
-            noted.update(lines)
-            notices.append((_owner(out, flag.at), lines))
-    hosts = [i for i, e in enumerate(elements) if e.kind is not Kind.FIGURE]
-    if len(notices) > NOTICE_CAP:
-        if hosts:
-            elements[hosts[0]] = _noted(elements[hosts[0]], _page_note(len(notices)))
-            counts["layer_page_notice"] += 1
-        else:
-            counts["layer_notice_unplaced"] += len(notices)
-    else:
-        for index, lines in notices:
-            target = index if index in hosts else (hosts[0] if hosts else None)
-            if target is None:
-                counts["layer_notice_unplaced"] += 1
-                continue
-            elements[target] = _noted(elements[target], _line_note([layer.lines[n] for n in lines]))
-            counts["layer_noticed"] += 1
+    # A flag that is not restored is counted, not noted: in a blind check of the notes on
+    # census pages (2026-12-11) 1 of 12 was a real loss, the rest words written in another
+    # block, running heads and pieces of equations. Only a restore, which puts the page's own
+    # words back between two words that align, is noted.
+    counts["layer_unrestored"] += len(unrestored)
     built.elements[:] = elements
 
 

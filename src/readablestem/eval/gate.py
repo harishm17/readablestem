@@ -469,11 +469,9 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.pipeline.page_reader_layer_check": (
         "LETTERS_MIN",
         "MOVED_MIN",
-        "NOTICE_CAP",
         "UNDECODED_SHARE",
         "MAX_TOKENS",
         "FIGURE_SHARE",
-        "NOTE_MAX",
         "PAGE_NUMBER_BAND",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),

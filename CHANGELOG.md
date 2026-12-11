@@ -63,12 +63,15 @@ forward.
 - `pipeline/page_reader_layer_check.py` compares the words of a reader page with the PDF's text
   layer, after the reader pass and before the steps, on pages whose layer is visible and decodes
   cleanly. A word the reader dropped between two words that both sides share is put back from the
-  layer's own characters; any other stretch missing is a note (docs/page-reader.md). It runs on the
-  pages of the image-page pass too, where it can only note.
-- The notes (kind "layer") are the reviewer's: the review screen shows them under "Checked against
-  the page's own text", the student file does not (`inline_text.STUDENT_NOTE_KINDS` is `look`
-  only), and the job page counts the pages that have one in the new notice `layer_words_noted`
-  (optional). A restore makes a note too. A note prints a power or subscript as `x^2`, never as
+  layer's own characters; any other stretch missing is counted (`layer_unrestored`), not noted
+  (docs/page-reader.md). It runs on the pages of the image-page pass too, where it can only count.
+- A restore makes a note (kind "layer"), which is the reviewer's: the review screen shows it under
+  "Checked against the page's own text", the student file does not (`inline_text.STUDENT_NOTE_KINDS`
+  is `look` only), and the job page counts the pages that have one in the new notice
+  `layer_words_noted` (optional). Unrestored stretches were notes too until a blind check of them
+  on 8 census pages: 1 of 12 was a real loss, the rest words the reader wrote in another block,
+  running heads outside the margin band and pieces of equations; the 3 restores all matched the
+  printed page. A note prints a power or subscript as `x^2`, never as
   LaTeX. A restore takes no slice with a maths letter or digit, and checks that the word at its
   offset is the word it aligned (offsets of the words between two inline equations count from the
   start of the text).

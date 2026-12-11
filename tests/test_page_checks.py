@@ -8,6 +8,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Fix, Kind, Status
+from readablestem.pipeline import notices
 from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_check_maths import run_checks
 from readablestem.pipeline.page_reader_answer import parse_answer
@@ -189,7 +190,9 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
     ]
     counts = layer_check_page(doc.tobytes(), 0, built, "", None)
     assert [e.text for e in built.elements if e.text] == [FEED, WATER]
-    assert counts["layer_restored"] == 1 and counts["layer_noticed"] == 0
+    assert counts["layer_restored"] == 1 and counts["layer_unrestored"] == 0
+    # the restore is noted for the reviewer and counted on the job page
+    assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
 
 
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
