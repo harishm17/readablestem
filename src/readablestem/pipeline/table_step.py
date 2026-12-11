@@ -418,9 +418,17 @@ def squeezed(text: str | None) -> str:
 _TEXT_ONLY = re.compile(r"\\text\{[^{}]*\}|\\[%,;:! ]")
 
 
+# A sign that makes a line of LaTeX a statement or a sum, so a cell `< 0.17` or `a = b` is maths
+# without a command: a relation, a plus or a times. Not `-`, `/` or `%` (`6.0e-4`, `10-20`,
+# `1/2 s` and `12\%` are printed as they stand).
+_MATHS_SIGN = "<>=\u2264\u2265\u2248\u00b1\u00d7+*"
+
+
 def is_maths(latex: str) -> bool:
-    """Does this LaTeX need maths markup (a command, a script) rather than plain text?"""
-    return bool(re.search(r"[\\^_]", _TEXT_ONLY.sub("", latex)))
+    """Does this LaTeX need maths markup (a command, a script, a relation or an operator sign)
+    rather than plain text?"""
+    left = _TEXT_ONLY.sub("", latex)
+    return bool(re.search(r"[\\^_]", left)) or any(sign in left for sign in _MATHS_SIGN)
 
 
 _TEXT_COMMAND = re.compile(r"\\text\{([^{}]*)\}")
@@ -447,11 +455,16 @@ _AS_HYPHEN = str.maketrans(dict.fromkeys("\u2212\u2013\u2012\ufe63\uff0d", "-"))
 def _misses_part(own: str, plain: str) -> bool:
     """`own` (the model's text of a cell) is empty or a strict part of `plain` (its LaTeX's
     printed text), leaving spacing and the kind of dash aside: LaTeX writes a printed minus as
-    `-`. Text that prints differently (`H\u2082O` for `H2O`, `about 0.5 g` for `0.5`) is the model's
+    `-`. A part is any of its characters in order, not only a run: the words of a cell whose
+    LaTeX has a letter or a number between them are a part too (`w w` of `\\text{w } a \\text{ w}`).
+    Text that prints differently (`H\u2082O` for `H2O`, `about 0.5 g` for `0.5`) is the model's
     reading of the cell, and is kept."""
     mine = "".join(own.translate(_AS_HYPHEN).split())
     theirs = "".join(plain.translate(_AS_HYPHEN).split())
-    return mine != theirs and mine in theirs
+    if mine == theirs:
+        return False
+    rest = iter(theirs)
+    return all(char in rest for char in mine)
 
 
 def to_mathml(latex: str) -> str | None:
