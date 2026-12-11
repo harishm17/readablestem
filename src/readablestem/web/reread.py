@@ -56,6 +56,7 @@ from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
 from readablestem.core.types import (
     IMAGE_PAGE_READER_PROPOSAL_REASON,
     IMAGE_PAGE_READER_REREAD_REASON,
+    IMAGE_PAGE_REASON,
     Element,
     Fix,
     ModelCall,
@@ -329,6 +330,8 @@ def read_equation(
     element: Element,
     png: bytes,
     context_text: str | None = None,
+    *,
+    served: str | None = None,
 ) -> tuple[Fix, bool]:
     """Read the crop `png` of `element` (an equation) with the equation step. Returns its
     fix (possibly FAILED or ABSTAINED: the reviewer decides) and whether the model was asked
@@ -342,19 +345,29 @@ def read_equation(
 
     The step reads with the main model first, as in the pipeline, drawn from the same caps and
     the same count. The reviewer asked for a new look, so the page reader's reading is not
-    the proposal here (`IMAGE_PAGE_READER_PROPOSAL_REASON` becomes `IMAGE_PAGE_READER_REREAD_REASON`
-    on the element the step reads): the fresh crop reading is, and where it differs the reader's
-    reading is offered as the other one."""
+    the proposal here: the fresh crop reading is, and where it differs the reader's reading is
+    offered as the other one, so a read never loses the reading the item served. That holds for
+    every display of an image page whose served LaTeX (`served`, the stored fix's) is the
+    reader's (`Element.page_latex`): the reader's proposal (`IMAGE_PAGE_READER_PROPOSAL_REASON`),
+    a page with a text layer whose reading needed no crop call, and a reading served because
+    the crop's failed. Each is read with `IMAGE_PAGE_READER_REREAD_REASON` in place of the
+    proposal reason."""
     from readablestem.pipeline import equation_step
     from readablestem.pipeline.run import _PageAnswers
 
     ctx = get_ctx(request)
     job_id = job.id
-    if IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons:
+    readers = (
+        IMAGE_PAGE_REASON in element.reasons
+        and element.page_latex is not None
+        and served == element.page_latex
+    )
+    if IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons or readers:
+        marks = (IMAGE_PAGE_READER_PROPOSAL_REASON, IMAGE_PAGE_READER_REREAD_REASON)
         element = element.model_copy(
             update={
                 "reasons": [
-                    *(r for r in element.reasons if r != IMAGE_PAGE_READER_PROPOSAL_REASON),
+                    *(r for r in element.reasons if r not in marks),
                     IMAGE_PAGE_READER_REREAD_REASON,
                 ]
             }
