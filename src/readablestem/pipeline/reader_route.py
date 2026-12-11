@@ -28,7 +28,7 @@ and is not routed.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from readablestem.core.types import Element, Kind, PageRoute, ReaderReason, ReaderRoute
@@ -90,18 +90,33 @@ def layer_untrusted(gap_share: float | None) -> bool:
 @dataclass(frozen=True)
 class Takes:
     """Which of the routed pages the reader is asked to read in this job (the setting is on):
-    an R2 page always, an R1 page and a mixed page with the job's image-pages option, as the
-    image pages do. A page with an R1 reason that also holds maths (`PageRoute.also`) is R2's
-    whatever the option says."""
+    an R2 page always (a page with an R1 reason that also holds maths, `PageRoute.also`, is R2's
+    whatever the options say); an R1 page and a mixed page only with `scans`
+    (`Settings.page_reader_scans`) and the job's image-pages option, as the image pages do.
+    With `scans` off every page that is not R2's is read by the image-page pass, as with the
+    reader off. This is the one rule: layout, the image-page pass and `run` all ask it."""
 
     image_pages: bool = False
+    scans: bool = True
 
     def takes(self, route: PageRoute) -> bool:
         return (
-            self.image_pages
-            or route.route == R2
+            route.route == R2
             or any(ROUTES[reason] == R2 for reason in route.also)
+            or (self.scans and self.image_pages)
         )
+
+    def split(
+        self, routes: Iterable[PageRoute], to_read: Sequence[int]
+    ) -> tuple[list[int], list[int]]:
+        """The pages the reader reads, from the routes and the pages the image-page pass reads
+        (`image_page.kept_reads`, empty without the job's option): the image-page pass's pages
+        that it takes (all of them with `scans`, as the reader took every one before the setting;
+        with it off, only those holding maths) and the pages only it reads (not in `to_read`).
+        Every other page of `to_read` is the image-page pass's alone."""
+        taken = {r.page for r in routes if self.takes(r)}
+        kept = [n for n in to_read if self.scans or n in taken]
+        return kept, [n for n in sorted(taken) if n not in to_read]
 
 
 @dataclass(frozen=True)

@@ -279,6 +279,7 @@ def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
 
 def settings(**kw: Any) -> Settings:
     kw.setdefault("model_provider", "anthropic")  # the reader runs on Claude only (Settings)
+    kw.setdefault("page_reader_scans", True)  # (most tests here read a scan with the reader)
     return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
 
 
@@ -606,6 +607,44 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert (failed.image_pages.fell_back, failed.image_pages.left_typed) == (0, 1)  # type: ignore[union-attr]
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
     assert failed.html == off.html
+
+
+def test_the_reader_takes_only_typed_maths_pages_unless_it_is_told_to_take_scans():
+    """With the reader on and `page_reader_scans` off, a scanned page of a job that asked for
+    scanned pages is read by the image-page pass as with the reader off, and the maths page
+    beside it is still the reader's."""
+    both = pymupdf.open()
+    both.insert_pdf(pymupdf.open(stream=maths_pdf()))
+    both.insert_pdf(pymupdf.open(stream=scan_pdf()))
+    pdf = both.tobytes()
+
+    def convert_both(**kw: Any) -> tuple[Any, FakeVisionClient]:
+        budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+        fake = FakeVisionClient(
+            budget=budget,
+            text_responders={"page_reader": lambda request: MATHS_ANSWER},
+            responders={
+                "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]}
+            },
+        )
+        return run.convert_pdf(pdf, settings=settings(**kw), client=fake).result, fake
+
+    def routes(result: Any) -> dict[int, tuple[str, str]]:
+        return {r.page: (r.route, r.outcome) for r in result.image_pages.per_page}
+
+    off, _ = convert_both(page_reader_scans=False)
+    typed_only, fake = convert_both(feature_page_reader=True, page_reader_scans=False)
+    assert routes(typed_only) == {0: ("page_reader", "converted"), 1: ("", "converted")}
+    assert [r.step for r in fake.requests].count("page_reader") == 1  # not the scan too
+    assert any(r.step == "image_page" for r in fake.requests)
+    assert routes(off) == {1: ("", "converted")}  # (the image-page path's record has no route)
+    scan_page = [(e.kind, e.text) for e in typed_only.elements if e.page == 1]
+    assert scan_page == [(e.kind, e.text) for e in off.elements if e.page == 1]  # as reader-off
+    assert (Kind.PARAGRAPH, "Hi") in scan_page
+
+    everything, fake = convert_both(feature_page_reader=True, page_reader_scans=True)
+    assert routes(everything)[1][0] == "page_reader"
+    assert [r.step for r in fake.requests].count("page_reader") == 2
 
 
 def paragraphs_across_pages_pdf() -> bytes:

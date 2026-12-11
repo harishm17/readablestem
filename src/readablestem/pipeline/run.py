@@ -2226,7 +2226,9 @@ def layout_switches(settings: Settings) -> dict[str, Any]:
     if settings.feature_page_reader:
         # The page reader's pages are decided inside layout, before it joins paragraphs over page
         # breaks (`reader_route`): a page the reader takes joins with nothing on either side.
-        switches["reader_takes"] = reader_route.Takes(image_pages=run_options.current().image_pages)
+        switches["reader_takes"] = reader_route.Takes(
+            image_pages=run_options.current().image_pages, scans=settings.page_reader_scans
+        )
     if settings.table_search_unlimited:
         switches["table_search_limited"] = False
     return switches
@@ -2497,12 +2499,15 @@ def _image_pages_pass(
     stage_progress: StageProgressFn | None = None,
     scanned: frozenset[int] = frozenset(),
     exam: bool = False,
+    reader_kept: Sequence[int] = (),
     reader_only: Sequence[int] = (),
 ) -> tuple[dict[int, image_page.Built], ImagePagesSummary | None]:
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007).
-    `reader_only`: pages the page reader takes that the image-page path never read (maths pages,
-    mixed pages, over-cap pages with typed text: `reader_route`); with `feature_page_reader` off
-    there are none. A page the reader gave no usable answer for stays as layout read it.
+    `reader_kept`: those of `pages` the page reader reads first (`reader_route.Takes.split`; the
+    others go the image-page way alone); `reader_only`: pages the page reader takes that the
+    image-page path never read (maths pages, mixed pages, over-cap pages with typed text:
+    `reader_route`); with `feature_page_reader` off there are none of either.
+    A page the reader gave no usable answer for stays as layout read it.
 
     Returns what was built for the pages that were read, and the summary (None when there
     was no page to read). A page not in the first result stays a kept page. Fails safe: a
@@ -2519,12 +2524,12 @@ def _image_pages_pass(
         # With the page reader on, it reads the pages first; a page whose answer could not be
         # used is read the image-page way below, with the reader's calls kept on its record.
         reader_outcomes: dict[int, page_reader_pass.ReaderOutcome] = {}
-        if settings.feature_page_reader:
+        if settings.feature_page_reader and (reader_kept or reader_only):
             reader_outcomes = page_reader_pass.read_pages(
                 recording,
                 settings,
                 pdf_bytes,
-                [*pages, *reader_only],
+                [*reader_kept, *reader_only],
                 boxes,
                 box_default=LETTER_BOX,
                 exam=exam,
@@ -2823,12 +2828,15 @@ def _convert(
                     log.warning("page reader routing failed: %s", type(exc).__name__)
                     routes = []
             to_read = image_page.kept_reads(kept, page_types) if options.image_pages else []
-            # (the image-page path's own pages are never also reader-only pages)
-            takes = reader_route.Takes(image_pages=options.image_pages)
-            reader_only = (
-                [r.page for r in routes if r.page not in to_read and takes.takes(r)]
-                if settings.feature_page_reader
-                else []
+            # The reader's pages among them (`reader_kept`), and those only it reads
+            # (`reader_only`, never also image-page pages). The rest of `to_read` is the
+            # image-page pass's alone: with `page_reader_scans` off, every page but a typed one
+            # with maths.
+            takes = reader_route.Takes(
+                image_pages=options.image_pages, scans=settings.page_reader_scans
+            )
+            reader_kept, reader_only = (
+                takes.split(routes, to_read) if settings.feature_page_reader else ([], [])
             )
             # Every page that is read or kept as a picture gets its own box, whatever its route
             # (the reader builds the page, and draws its figures, in that frame); with the reader
@@ -2867,6 +2875,7 @@ def _convert(
                     stage_progress=stage_progress,
                     scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
                     exam=options.exam_mode,
+                    reader_kept=reader_kept,
                     reader_only=reader_only,
                 )
                 watch.stage("layout")

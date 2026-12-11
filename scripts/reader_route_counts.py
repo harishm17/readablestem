@@ -150,7 +150,7 @@ def facts_of(out: Any) -> list[dict[str, Any]]:
 
 def decision_before_joins(pdf: bytes, settings: Settings, options: ConversionOptions) -> list[Any]:
     """The pages layout decides on before it joins paragraphs, with the setting's switch on."""
-    on = settings.model_copy(update={"feature_page_reader": True})
+    on = settings.model_copy(update={"feature_page_reader": True, "page_reader_scans": True})
     with run_options.using(options):
         doc = layout.analyze(pdf, max_pages=settings.max_pages_per_job, **run.layout_switches(on))
     return list(doc.reader_routes or [])

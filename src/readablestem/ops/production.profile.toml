@@ -206,6 +206,7 @@ FEATURE_CLASS_LINK = { value = false, source = "not stated; code default, off un
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
 FEATURE_PAGE_READER = { value = false, source = "not stated; code default: 0.5.29 ships the page reader off", reason = "The page reader is not yet measured on the acceptance set; it stays off until it is.", eval = "none" }
+PAGE_READER_SCANS = { value = false, source = "not stated; code default", reason = "The reader drops lines on scanned pages without saying so (OP-45); scanned pages stay on the image-page path.", eval = "none" }
 PAGE_READER_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }
 IMAGE_PAGES_OMISSION_CHECK = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }

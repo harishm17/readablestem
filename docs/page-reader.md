@@ -29,7 +29,10 @@ the decision on the result (`page_routes`):
   page, a scan with one typed line, vector ink, a page with more drawings than the cap, a typed
   page with handwriting regions or something painted that nothing was read from, text turned
   into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
-  when the job asked to convert scanned or handwritten pages.
+  with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
+  With `PAGE_READER_SCANS` off (the default), the reader never reads an R1 page: the
+  image-page pass reads it, or leaves it as layout did, exactly as with the reader off. Only
+  an R1-reason page that also holds maths is read, as an R2 page.
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
@@ -87,6 +90,11 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 ## The flag
 
 `FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
+`PAGE_READER_SCANS` (default off) lets the reader take R1 pages too. It is off because a blind-
+graded test showed the reader is much better than the image-page path on typed pages with
+maths but drops lines on scanned pages without saying so (OP-45), so the reader goes live for
+typed pages only. It matters only when `FEATURE_PAGE_READER` is on. The rule is
+`reader_route.Takes` (`scans`); layout, the image-page pass and `run` all use it.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
