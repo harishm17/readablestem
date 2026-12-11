@@ -106,3 +106,12 @@ def test_a_cell_with_a_span_of_zero_does_not_cost_the_page():
     fix = built.fixes[by_kind(built, Kind.TABLE)[0].id]
     assert fix.table is not None and fix.table.grid.cells
     assert all(c.row_span >= 1 and c.col_span >= 1 for c in fix.table.grid.cells)
+
+
+def test_a_list_item_holding_only_a_nested_list_keeps_its_label() -> None:
+    built = build(
+        block("list_item", marker="1.", level=1, y0=100, y1=120),
+        block("list_item", marker="(i)", level=2, runs=[text("First part words here.")]),
+        block("list_item", marker="(ii)", level=2, runs=[text("Second part words here.")]),
+    )
+    assert [e.list_marker for e in by_kind(built, Kind.LIST_ITEM)] == ["1. (i)", "(ii)"]

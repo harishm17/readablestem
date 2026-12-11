@@ -813,7 +813,10 @@ class Run(_Span):
 # What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups
 # parts, a box or rule, writing over a sketch, a question that goes on from another page);
 # "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
-NoteKind = Literal["slip", "look"]
+# "layer": made by the tool, not the reader (`page_reader_layer_check`): the page's own text has a
+# line whose words the reading may not hold in full, and the note prints that line. The reader's
+# prompt never offers it, so an answer's `data-kind` never gives it.
+NoteKind = Literal["slip", "look", "layer"]
 
 
 class Note(BaseModel):

@@ -76,6 +76,20 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count. Every other kind of flag stays in the log.
+- **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
+  $0 on each reader page that has a visible, cleanly decoding text layer (not rotated, under 5%
+  undecoded characters, no hidden, covered or unseen text). It aligns the page's words with the
+  words of the blocks the reader wrote (word level first, then letters inside the gaps; digits
+  count), leaving out the margin band, the pictures' own text and maths runs. A stretch the
+  reader left out is put back (`layer_restored`) only when the layer's own words stand on both
+  sides in one line, in one plain paragraph or list item that cites that line, so nothing is
+  moved; every later offset in that element moves with it. Any other stretch gets a "layer"
+  transcriber's note with the page's own text for it (`layer_noticed`); more than three on a
+  page become one page-level note (`layer_page_notice`). A note that has no block to sit on is
+  counted (`layer_notice_unplaced`). The check reports and repairs only: a page it cannot judge
+  is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
+  record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
+  time in ms (`layer_ms`).
 
 ## What it sends, and to whom
 

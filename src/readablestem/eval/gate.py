@@ -464,6 +464,16 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
     "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT",),
+    # the text-layer check: what it compares, restores and notes on the reader's page
+    "readablestem.pipeline.page_reader_layer_check": (
+        "LETTERS_MIN",
+        "MOVED_MIN",
+        "NOTICE_CAP",
+        "UNDECODED_SHARE",
+        "MAX_TOKENS",
+        "FIGURE_SHARE",
+        "NOTE_MAX",
+    ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
     "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
@@ -538,6 +548,9 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
         "TIMEOUT_S": _WAIT,
     },
     "readablestem.pipeline.page_reader_figures": {"TIMEOUT_S": _WAIT},
+    "readablestem.pipeline.page_reader_layer_check": {
+        "MARGIN_BAND": "imported from `layout.furniture`, where the band is defined",
+    },
     "readablestem.pipeline.page_reader_answer": {
         "MAX_DEPTH": _SAFETY_LIMIT,
         "MAX_NODES": _SAFETY_LIMIT,
