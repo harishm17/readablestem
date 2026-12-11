@@ -990,7 +990,7 @@ class _Walker:
         image_page._add_equation(
             _carrier(units, kind="equation", latex=clean, label=label or tagged),
             self.builder,
-            reader_reading=typed,
+            mode="typed" if typed else "untyped",
         )
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):

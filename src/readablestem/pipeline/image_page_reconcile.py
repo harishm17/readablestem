@@ -47,6 +47,7 @@ from readablestem.core import triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
+    IMAGE_PAGE_READER_PROPOSAL_REASON,
     IMAGE_PAGE_REASON,
     Check,
     Element,
@@ -274,6 +275,9 @@ def _compare(element: Element, fix: Fix, other: str, summary: Summary) -> None:
     _check(fix, NOTE, DIFFERS)
     summary.differed += 1
     found = reading_alternatives.from_reading(ours, other, "block")
-    if found is not None:
+    # (a display the reader proposed keeps the reader's own doubts: they describe the served
+    # reading, which is not the one the second reader was compared with)
+    kept = IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons and element.alternatives is not None
+    if found is not None and not kept:
         element.alternatives = found
         summary.with_choices += 1

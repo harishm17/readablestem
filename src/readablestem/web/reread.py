@@ -53,7 +53,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
-from readablestem.core.types import Element, Fix, ModelCall
+from readablestem.core.types import IMAGE_PAGE_READER_PROPOSAL_REASON, Element, Fix, ModelCall
 from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.web import access, notation, strings
 from readablestem.web.database import rowcount, utc_today
@@ -335,12 +335,20 @@ def read_equation(
     The caller holds no database lock.
 
     The step reads with the main model first, as in the pipeline, drawn from the same caps and
-    the same count."""
+    the same count. The reviewer asked for a new look, so the page reader's reading is not
+    the proposal here (`IMAGE_PAGE_READER_PROPOSAL_REASON` is dropped from the element the step
+    reads): the fresh crop reading is, and the reader's reading checks it."""
     from readablestem.pipeline import equation_step
     from readablestem.pipeline.run import _PageAnswers
 
     ctx = get_ctx(request)
     job_id = job.id
+    if IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons:
+        element = element.model_copy(
+            update={
+                "reasons": [r for r in element.reasons if r != IMAGE_PAGE_READER_PROPOSAL_REASON]
+            }
+        )
     GATE.enter(user_id)
     sending: _CountsWhenSent | None = None
     kept = False

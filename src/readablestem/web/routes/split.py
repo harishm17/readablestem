@@ -112,6 +112,7 @@ from readablestem.web.reading_chips import (
     doubt_notes,
     other_reading_for,
     slip_notes,
+    sources_on,
 )
 from readablestem.web.review import (
     GROUP_KINDS,
@@ -439,8 +440,9 @@ class Panel:
     # A second reader's other readings of a doubtful symbol, as one-click choices
     # (`web.reading_chips`); None when there are none, so nothing changes without them.
     chips: Chips | None = None
-    # The other reading of a typed equation the page witness read differently, beside the
-    # proposal (`web.reading_chips.other_reading_for`); None without it (and with the flag off).
+    # The other reading of an equation (the page witness's or the crop's, whichever is not the
+    # proposal) beside the proposal (`web.reading_chips.other_reading_for`); None without it
+    # (and with its flag off).
     other: OtherReading | None = None
     # What the reader said it was unsure how to write about this block, which the student's
     # page does not carry (`web.reading_chips.slip_notes`).
@@ -952,9 +954,7 @@ class SplitBuilder:
             compare = compare_equation(element, fix)
             panel.compare = compare
             panel.chips = chips_for(element, fix)
-            panel.other = other_reading_for(
-                fix, enabled=get_ctx(self.request).settings.feature_page_witness
-            )
+            panel.other = other_reading_for(fix, sources=sources_on(get_ctx(self.request).settings))
             if fix.pending and compare.meaning:
                 panel.changes_meaning = True
                 panel.suggestion = suggest_fix(element, fix, compare)

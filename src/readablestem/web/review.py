@@ -518,14 +518,18 @@ def field_id(prefix: str, element_id: str) -> str:
 
 
 def offered_latex(
-    element: Element | None, fix: Fix, origin: str = CHOICE_ORIGIN, *, witness: bool = True
+    element: Element | None,
+    fix: Fix,
+    origin: str = CHOICE_ORIGIN,
+    *,
+    sources: frozenset[str] = reading_chips.ALL_SOURCES,
 ) -> set[str]:
     """The whole LaTeX each choice on the card would give for the form's `origin`: a second
     reader's (none unless the choices are for the fix's current reading:
-    `ReadingAlternatives.latex`) or the page witness's other reading (`witness`: the page
-    witness is on)."""
+    `ReadingAlternatives.latex`) or the other reading of the fix (`sources`: the
+    `other_source`s that are on, `reading_chips.sources_on`)."""
     if origin == WITNESS_ORIGIN:
-        return reading_chips.offered_witness_latex(fix, enabled=witness)
+        return reading_chips.offered_witness_latex(fix, sources=sources)
     reading = element.alternatives if element is not None else None
     if reading is None or fix.equation is None or fix.equation.latex != reading.latex:
         return set()
@@ -543,7 +547,7 @@ def apply_review(
     form: Mapping[str, str],
     *,
     anyway: bool = False,
-    witness: bool = False,
+    other_sources: frozenset[str] = frozenset(),
     through: bool = True,
     keep_open: bool = False,
 ) -> ReviewChange:
@@ -553,8 +557,9 @@ def apply_review(
     later"): the same edit and checks as "Save and accept", but an item still waiting keeps
     waiting, so the reviewer can come back and accept it.
 
-    `witness`: the page witness is on (`FEATURE_PAGE_WITNESS`), so an edit that is its other
-    reading can be recorded as a choice of it.
+    `other_sources`: the sources of an other reading that are on (`reading_chips.sources_on`:
+    the page witness with `FEATURE_PAGE_WITNESS`, the crop with `FEATURE_PAGE_READER`), so an
+    edit that is that other reading can be recorded as a choice of it.
 
     `anyway`: the reviewer chose "Use my edit anyway" for LaTeX that differs from the
     PDF's text where it changes the meaning (`web.edit_check`); the failed checks stay
@@ -584,7 +589,7 @@ def apply_review(
     before = snapshot(fix)
     origin = form.get("origin", "")
     offered = (
-        offered_latex(element, fix, origin, witness=witness)
+        offered_latex(element, fix, origin, sources=other_sources)
         if action == "edit" and origin in CHOICE_ORIGINS
         else set()
     )

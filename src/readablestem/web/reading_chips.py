@@ -12,13 +12,14 @@ The words of a button say what the choice means, from its kind and the way the s
 spoken ("capital X", "Greek rho", "the digit 1"), because a screen reader user chooses by what
 is heard. Below the button, how the whole equation would then be read aloud.
 
-A typed equation whose page witness read it differently (`EquationFix.other_latex`,
-`pipeline.witness_reconcile`) gets the same machinery: `other_reading_for` shows the other
-reading (rendered, and how it is said) with one button for the whole of it, and the symbols in
-which it differs (`reading_alternatives.from_reading` on the proposal and `other_latex`) as the
-same chips. Typed and handwritten cards therefore behave alike: nothing chosen for the person,
-each choice an ordinary edit, shown only while the decision is open and for the proposal the
-other reading was made against.
+An equation whose two readings differ (`EquationFix.other_latex`: the page witness's against the
+crop's, `pipeline.witness_reconcile`; or the page reader's against the crop's on a page without a
+text layer, `pipeline.equation_step._serve_reader_reading`) gets the same machinery:
+`other_reading_for` shows the other reading (rendered, and how it is said) with one button for
+the whole of it, and the symbols in which it differs (`reading_alternatives.from_reading` on the
+proposal and `other_latex`) as the same chips. Typed and handwritten cards therefore behave
+alike: nothing chosen for the person, each choice an ordinary edit, shown only while the
+decision is open and for the proposal the other reading was made against.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from typing import Literal
 
 from markupsafe import Markup
 
+from readablestem.config import Settings
 from readablestem.core.types import Element, Fix, ReadingAlternatives, SymbolAlternative
 from readablestem.pipeline import reading_alternatives
 from readablestem.pipeline.speech import CAP, in_full_words
@@ -166,14 +168,35 @@ def _why(fix: Fix, source: str) -> str:
     return lead + " Look at the picture, then choose."
 
 
-def other_reading_for(fix: Fix, *, enabled: bool = True) -> OtherReading | None:
-    """The other reading of a typed equation to show on its card, or None: the page witness is
-    off (`enabled`), nothing is waiting, there is no other reading, or it is the proposal's own
-    LaTeX or does not convert (a button that would be refused is no choice). The other reading
-    is stored with the proposal it was made against, so after an edit (which replaces the
-    equation) or an Undo to another reading it is not shown."""
+ALL_SOURCES: frozenset[str] = frozenset({"crop", "page_witness"})
+
+
+def sources_on(settings: Settings) -> frozenset[str]:
+    """The `EquationFix.other_source`s whose reading the card shows and whose one-click choice
+    is accepted: "page_witness" with `FEATURE_PAGE_WITNESS`; "crop" with `FEATURE_PAGE_READER`
+    (the reader's reading is the proposal and the crop's is the other) and also with the witness
+    (it settles a disagreement with the crop's reading as the other one, too)."""
+    on: set[str] = set()
+    if settings.feature_page_witness:
+        on |= ALL_SOURCES
+    if settings.feature_page_reader:
+        on.add("crop")
+    return frozenset(on)
+
+
+def other_reading_for(fix: Fix, *, sources: frozenset[str] = ALL_SOURCES) -> OtherReading | None:
+    """The other reading of an equation to show on its card, or None: its source is not among
+    the `sources` that are on (`sources_on`), nothing is waiting, there is no other reading, or
+    it is the proposal's own LaTeX or does not convert (a button that would be refused is no
+    choice). The other reading is stored with the proposal it was made against, so after an edit
+    (which replaces the equation) or an Undo to another reading it is not shown."""
     equation = fix.equation
-    if not enabled or not fix.pending or equation is None or not equation.other_latex:
+    if (
+        not fix.pending
+        or equation is None
+        or not equation.other_latex
+        or (equation.other_source or "page_witness") not in sources
+    ):
         return None
     other = equation.other_latex
     if other.strip() == equation.latex.strip():
@@ -202,10 +225,10 @@ def other_reading_for(fix: Fix, *, enabled: bool = True) -> OtherReading | None:
     )
 
 
-def offered_witness_latex(fix: Fix, *, enabled: bool = True) -> set[str]:
+def offered_witness_latex(fix: Fix, *, sources: frozenset[str] = ALL_SOURCES) -> set[str]:
     """The whole LaTeX each choice of the other reading would give: the reading itself and
     each chip. What `web.review` checks before it records an edit as such a choice."""
-    other = other_reading_for(fix, enabled=enabled)
+    other = other_reading_for(fix, sources=sources)
     if other is None:
         return set()
     return {

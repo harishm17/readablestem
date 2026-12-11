@@ -122,6 +122,11 @@ IMAGE_PAGE_REASON = "image page"
 IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
+# A display equation of a page the page reader built whose page has no text layer and whose box
+# is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
+# proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
+# Without this reason the crop is the proposal. A "Read again" drops it (`web.reread`).
+IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
 # Every element read from an image page whose last reader was not the configured page model
 # (the router's fallback answered): nothing else read the page, so what was made of it asks
 # (`fallback_not_reread`).
@@ -288,9 +293,14 @@ class EquationFix(BaseModel):
     # unless a person wrote it (a negative version), which is never replaced.
     speech_version: int = Field(default=0, exclude_if=lambda v: v == 0)
     display: Literal["block", "inline"] = "block"
-    # The other reading of this formula when the crop's and the page witness's readings
-    # differ (`pipeline.witness_reconcile`): `latex` is the one the glyphs favour (or the
-    # crop's, on a tie) and this is the one that was not chosen. None: no disagreement.
+    # The other reading of this formula when two readings differ; `latex` is the proposal and this
+    # is the one that was not chosen (`other_source` says whose it is). Two roles:
+    #  - the page witness's and the crop's readings (`pipeline.witness_reconcile`): `latex` is the
+    #    one the glyphs favour (or the crop's, on a tie);
+    #  - the page reader's reading and the crop's, on a display of a page without a text layer
+    #    (`IMAGE_PAGE_READER_PROPOSAL_REASON`): `latex` is the reader's and this is the crop's
+    #    ("crop").
+    # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     other_source: Literal["crop", "page_witness"] | None = Field(
         default=None, exclude_if=lambda v: v is None
@@ -856,9 +866,11 @@ class ReadingAlternatives(BaseModel):
 
     `latex` is the reading the offsets belong to: the page reader's LaTeX as stored (after
     `\\ce` is written out and the wrappers are removed). It is the element's `Fix.equation.latex`
-    for an inline equation and `Element.page_latex` for a display equation, whose final reading
-    may come from the crop and then differ: a consumer offers the choices only for the string
-    they belong to, never for another one. `symbols` are in reading order and do not overlap, and
+    for an inline equation and `Element.page_latex` for a display equation. The served reading of
+    a display is `page_latex` on a page the reader built whose display is the reader's proposal
+    (`IMAGE_PAGE_READER_PROPOSAL_REASON`, or a typed page); on any other it may come from the crop
+    and then differ: a consumer offers the choices only for the string they belong to, never for
+    another one. `symbols` are in reading order and do not overlap, and
     each `symbol` is `latex[start:end]` (enforced), so a stored value is always consistent."""
 
     latex: str

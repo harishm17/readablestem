@@ -110,6 +110,7 @@ from readablestem.core.mathchars import (
 )
 from readablestem.core.types import (
     DRAWN_TYPED,
+    IMAGE_PAGE_READER_PROPOSAL_REASON,
     Check,
     Element,
     EquationFix,
@@ -175,6 +176,9 @@ FILE_PROMPT_NAME = "equation_file"
 # answer would otherwise be owed (`_owes_main_reading`), but only when the page pass's reading was
 # made by another model than the fallback's (`Element.page_model`): by default the page pass is
 # the cheap model too, and the cheap model agreeing with itself is no check.
+# On a display of a page the page reader built that has no text layer
+# (`IMAGE_PAGE_READER_PROPOSAL_REASON`) the roles are swapped: the reader's reading is the
+# proposal and the crop's reading checks it (`_serve_reader_reading`).
 PAGE_AGREE_CONFIDENCE = 0.9
 PAGE_READING = "equation.page_reading"
 PAGE_READING_CODE = "page_reading_mismatch"
@@ -1568,6 +1572,71 @@ def _compare_readings(candidate: _Candidate, page: list[str], *, lift: bool = Tr
     )
 
 
+def _serve_reader_reading(
+    element: Element,
+    crop: _Candidate,
+    display: Display,
+    *,
+    lift: bool,
+    course_bold: frozenset[str],
+    spoken: dict[str, str] | None,
+    reconcile: bool,
+) -> tuple[_Candidate, tuple[str, Literal["crop", "page_witness"]] | None] | None:
+    """The page reader's reading as the proposal, the crop's as its check, for a display the
+    reader's build marked (`IMAGE_PAGE_READER_PROPOSAL_REASON`: a page without a text layer).
+
+    The reader's candidate is built as `_settle_witness` builds its rival, from
+    `Element.page_latex`, which stays the served LaTeX exactly (the reader's doubt chips are
+    offered only for that string). It keeps the crop's calls and the model's own confidence of
+    the crop. Agreement (`_agrees`, the symbol streams) adds the passed `equation.page_reading`
+    note and the lift; a disagreement adds the failed one (a required decision) and returns the
+    crop's reading as the second part, `(latex, "crop")`, for `EquationFix.other_latex`. The
+    checks of the crop reading itself (a fallback model's answer) are not carried;
+    `equation.no_text_layer`, which says nothing in the PDF confirms the reading, describes the
+    served one too, so it is.
+
+    None, and the crop stays the proposal (today's path, `_compare_readings`), when the element
+    is not marked, the crop is not a usable equation (`image_page.rescued` then serves the
+    reader's reading), or the reader's LaTeX is not usable."""
+    page = _page_stream(element)
+    if (
+        IMAGE_PAGE_READER_PROPOSAL_REASON not in element.reasons
+        or page is None
+        or element.page_latex is None
+        or crop.output is None
+        or not crop.output.is_equation
+        or not crop.usable
+        or crop.mathml is None
+    ):
+        return None
+    agrees = _agrees(crop, page)
+    if agrees is None:  # (no symbol stream to compare: the crop's path says nothing either)
+        return None
+    reader = _evaluate(
+        EquationOutput(
+            is_equation=True, latex=element.page_latex, confidence=crop.output.confidence
+        ),
+        crop.calls,
+        element,
+        display,
+        course_bold=course_bold,
+        spoken=spoken,
+        reconcile=reconcile,
+    )
+    if not reader.usable or reader.mathml is None or reader.latex != element.page_latex:
+        return None
+    reader.checks.extend(c for c in crop.checks if c.name == "equation.no_text_layer")
+    if agrees:
+        if lift:
+            _lift(reader)
+        reader.checks.append(Check(name=PAGE_READING, passed=True))
+        return reader, None
+    reader.checks.append(
+        Check(name=PAGE_READING, passed=False, severity="warning", code=PAGE_READING_CODE)
+    )
+    return reader, (crop.latex, "crop")
+
+
 def _settle_witness(
     element: Element,
     candidate: _Candidate,
@@ -1826,11 +1895,24 @@ def transcribe(
                 code=NO_TEXT_LAYER_CODE,
             )
         )
-    if page is not None:
-        _compare_readings(candidate, page, lift=settings.page_math_agreement_lift)
     other: tuple[str, Literal["crop", "page_witness"]] | None = None
+    served = _serve_reader_reading(
+        element,
+        candidate,
+        display,
+        lift=settings.page_math_agreement_lift,
+        course_bold=course_bold,
+        spoken=spoken,
+        reconcile=settings.equation_glyph_reconcile,
+    )
+    if served is not None:  # (the reader's reading is the proposal, the crop's the check)
+        candidate, other = served
+    elif page is not None:
+        _compare_readings(candidate, page, lift=settings.page_math_agreement_lift)
     if element.witness_latex is not None or element.witness_status is not None:
-        candidate, other = _settle_witness(
+        # (the witness does not run on a page without a text layer, where the reader's reading
+        # is the proposal; if both made an `other`, the witness's wins)
+        candidate, witness_other = _settle_witness(
             element,
             candidate,
             display,
@@ -1838,6 +1920,7 @@ def transcribe(
             spoken=spoken,
             reconcile=settings.equation_glyph_reconcile,
         )
+        other = witness_other or other
     if layout.REASON_HALF_FRACTION in element.reasons:
         candidate.checks.append(
             Check(

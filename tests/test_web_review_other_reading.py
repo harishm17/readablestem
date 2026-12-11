@@ -13,15 +13,20 @@ import pytest
 from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
-from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
+from fixtures.web.support import ALICE, WebEnv, fetch, job_id_from, login, token, upload
+from image_page_support import block, scan_pdf, text
+from readablestem.config import Settings
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Check, EquationFix, Status
-from readablestem.pipeline import equation_step
+from readablestem.models.fake import FakeVisionClient
+from readablestem.pipeline import equation_step, page_reader, page_reader_figures, run
 from readablestem.web import record
 from readablestem.web.db import ReviewEdit, session_scope
 from readablestem.web.review import CHOICE_KEY, WITNESS_KEY, WITNESS_ORIGIN
 from test_web_review_split import screen, section, stored
 
 ID = "p2-e2"
+CROP = {"is_equation": True, "latex": "a + b = d", "confidence": 0.9}
 PROPOSAL = "x + y = 2"
 
 
@@ -146,3 +151,66 @@ def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_th
         assert "Use my edit anyway" in refused.text  # the usual way on, with the LaTeX in the box
         fix = stored(env).fix_for(ID)
         assert fix is not None and fix.status is Status.NEEDS_REVIEW  # nothing was saved
+
+
+def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_to_choose(
+    tmp_path, monkeypatch
+):
+    """On a page without a text layer the page reader's reading of a display is what the student
+    gets (the struck term kept), and where the crop's reading differs the reviewer sees it and
+    can take it, with the reader on and the page witness off."""
+    for module in (page_reader, page_reader_figures):  # (this prompt is the measured one here)
+        pair = ("claude-sonnet-5-5", module.PROMPT_VERSION)
+        monkeypatch.setattr(module, "MEASURED", frozenset({pair}))
+    answer = (
+        "<page_html>"
+        '<p data-src="box:100,100,500,160">So \\[\\cancel{a} + b = c\\] holds.</p>'
+        '</page_html><page_report>{"left_out": [], "unreadable": []}</page_report>'
+    )
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(
+        budget=budget,
+        text_responders={"page_reader": lambda request: answer},
+        responders={
+            "equation": lambda request: CROP,
+            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]},
+        },
+    )  # fmt: skip
+    config = {
+        "model_provider": "anthropic",
+        "feature_image_pages": True,
+        "feature_page_reader": True,
+    }
+    output = run.convert_pdf(scan_pdf(), settings=Settings(_env_file=None, **config), client=fake)  # type: ignore[call-arg]
+    env = WebEnv(tmp_path, **config)
+    env.converter.output = output
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, scan_pdf(), image_pages=True))
+        env.run_worker()
+        student = fetch(client, f"/jobs/{env.job_id}/download").text
+        assert "<menclose" in student  # the reader's struck term, which the crop's reading lacks
+        [fix] = [f for f in stored(env).fixes if f.equation and f.equation.other_latex]
+        assert fix.equation.latex == r"\cancel{a} + b = c"  # type: ignore[union-attr]
+        assert fix.equation.other_latex == "a + b = d"  # type: ignore[union-attr]
+        card_html = section(
+            screen(env, f"?item={fix.element_id}"), 'id="decision"', 'class="optional-area"'
+        )
+        assert "Use the other reading" in other(card_html)
+        version = re.search(r'name="version" value="(\d+)"', screen(env)).group(1)  # type: ignore[union-attr]
+        taken = env.browser.post(
+            f"/jobs/{env.job_id}/review/{fix.element_id}",
+            data={
+                "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
+                "view": "split",
+                "version": version,
+                "action": "edit",
+                "origin": WITNESS_ORIGIN,
+                "latex": "a + b = d",
+            },
+        )
+        taken_fix = stored(env).fix_for(fix.element_id)
+        assert taken.status_code in (200, 303)
+        assert taken_fix is not None and taken_fix.status is Status.EDITED
