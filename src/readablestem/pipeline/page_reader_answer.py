@@ -30,8 +30,10 @@ output like every other text. Markup the vocabulary has no place for cannot reac
   marker) or a paragraph (its text's start or its equation's number) as a block of its own;
   anywhere else (an option's number on a table cell or on a paragraph in one, a figure's
   number) it is put back as words where the page prints it and counted
-  (`Answer.labels_as_text`): it is kept wherever the build keeps its element's words, and
-  lost with them where the build drops them (`_Labels`, `FLOW_READERS`);
+  (`Answer.labels_as_text`; an unwrapped tag's where the tag stood). Where the build drops
+  the element's words (a figure's part it does not read, a list's, table's or row's child
+  that is no item, row or cell, a caption outside its table) the label goes with them and
+  is counted as a dropped `data-label` (`_Labels`, `FLOW_READERS`);
 - an attribute or class the vocabulary does not allow on that element, or with a value it
   does not allow, is dropped and counted by name (`Answer.dropped`). `href`, `src` and
   `on*` are no part of the vocabulary, so they are always dropped;
@@ -402,6 +404,7 @@ class _Tree(HTMLParser):
         vocabulary = self._vocabulary
         if tag in vocabulary.unwrapped:
             self._answer.unwrapped[tag] += 1
+            self._label_here(attrs)
             return None  # its words stay in the parent; there is no node for it
         if tag in ALIASES:
             self._answer.unwrapped[tag] += 1
@@ -413,6 +416,7 @@ class _Tree(HTMLParser):
             return self._open_script(tag)
         elif tag not in vocabulary.elements:
             self._unwrap(tag)
+            self._label_here(attrs)
             return None
         self._count += 1
         if self._count > MAX_NODES or len(self._stack) > MAX_DEPTH:
@@ -426,6 +430,17 @@ class _Tree(HTMLParser):
             return None
         self._stack.append(node)
         return node
+
+    def _label_here(self, attrs: list[tuple[str, str | None]]) -> None:
+        """An unwrapped tag's printed label: words where the tag stood (`_Labels`)."""
+        label = next((v for k, v in attrs if k.lower() == "data-label" and v), None)
+        if label is None:
+            return
+        if self._stack[-1] is self._root:  # (loose words there are dropped, as its own are)
+            self._answer.dropped["attr:data-label"] += 1
+        else:
+            self._stack[-1].children.append(f"{label} ")
+            self._answer.labels_as_text += 1
 
     def _drop_element(self, tag: str, *, closed: bool) -> None:
         """Tier 2: the element and what it holds go. Content a reader would have had (`LOSSY`)
@@ -559,16 +574,21 @@ _OBJECT_LISTS = ("logical_pages", "left_out", "unreadable", "too_dense")
 
 class _Labels:
     """Every printed label the build has no field for, put back as words where the page
-    prints it (`FLOW_READERS`), so it is kept wherever the build keeps its element's words:
-    on a heading, paragraph, cell, item or other holder of words its first words, after any
-    note (a `pre`'s first line; before a doubt mark rather than inside it; after a `br`); a
-    table's in its caption and a figure's in its figcaption (one is made when there is none);
-    a row's in its first cell; a list's in its first item when it is inside a list or an item,
-    else a paragraph of its own before it, as for a holder that starts with a table, figure,
-    `pre`, list or a block with a label of its own. Counted (`Answer.labels_as_text`)."""
+    prints it (`FLOW_READERS`): on a heading, paragraph, cell, item, note or other holder of
+    words its first words, after any note (a `pre`'s first line; beside a `br`, doubt mark,
+    blank or checkbox, never inside it); a table's in its caption, or in its figure's
+    figcaption when it is in a figure, and a figure's in its figcaption (made when there is
+    none); a table group's in the caption when it is the first, else its first row's words;
+    a list's in its first item when it is in a list, an item or a figure's facts, else a
+    paragraph of its own before it, as for a holder that starts with a table, figure, `pre`,
+    list or a block with a label of its own. Counted (`Answer.labels_as_text`). Where the
+    build drops the element's words (`_lost`) the label goes with them, counted as a dropped
+    `data-label`."""
 
     def __init__(self, answer: Answer) -> None:
         self._answer = answer
+        self._worded: dict[int, bool] = {}  # (by `id`: whether a node holds words)
+        self._parent: dict[int, Node] = {}
 
     def walk(self, node: Node, *, flow: bool, long_list: bool = False) -> None:
         """Children first: a label still on a child after its walk is a field."""
@@ -576,12 +596,18 @@ class _Labels:
         for at, child in enumerate(list(node.children)):
             if not isinstance(child, Node):
                 continue
+            self._parent[id(child)] = node
             inner = flow and (
                 node.tag in FLOW_READERS
                 or (node.tag in {"ul", "ol"} and child.tag in {"li", "ul", "ol"})
                 or (node.tag == "li" and child.tag in {"ul", "ol"})
             )
-            in_long = node.tag == "div" and "long" in node.classes and child.tag in {"ul", "ol"}
+            in_long = (  # (a figure's long description: its lists' items read their labels)
+                node.tag == "div"
+                and "long" in node.classes
+                and self._parent.get(id(node), node).tag == "figure"
+                and child.tag in {"ul", "ol"}
+            )
             self.walk(child, flow=inner, long_list=in_long)
             label = child.attrs.get("data-label", "")
             field = (child.tag in {"p", "li"} and inner and "tn" not in child.classes) or (
@@ -590,13 +616,18 @@ class _Labels:
             if not label or field:
                 continue
             del child.attrs["data-label"]
+            added = None if _lost(node, child) else self._put(node, at + shift, child, label)
+            if added is None:
+                self._answer.dropped["attr:data-label"] += 1
+                continue
             self._answer.labels_as_text += 1
-            shift += self._put(node, at + shift, child, label)
+            shift += added
 
-    def _put(self, parent: Node, at: int, node: Node, label: str) -> int:
+    def _put(self, parent: Node, at: int, node: Node, label: str) -> int | None:
         """`label` put back for `node` (at `at` in `parent`); how many children it added to
-        `parent`."""
-        if node.tag in VOID or node.tag == "mark":  # (beside it in its parent)
+        `parent` (a caption it makes goes last, moving nothing), None when there is nowhere
+        the build reads."""
+        if node.tag in VOID or node.tag == "mark" or _drawn(node):  # (beside it)
             words: str | Node = f" {label} " if node.tag in VOID else f"{label} "
             if parent.tag == "#root":  # (loose words on the page itself are not read: an
                 words = Node("span", children=[f"{label} "])  # inline run with it is)
@@ -606,54 +637,119 @@ class _Labels:
             node.children.insert(0, f"{label}\n")
             return 0
         if node.tag in {"figure", "table"} or (
-            node.tag in {"thead", "tbody"} and parent.tag == "table"
+            node.tag in {"thead", "tbody"}
+            and parent.tag == "table"
+            and next(c for c in parent.children if _group(c)) is node
         ):
-            held = node if node.tag in {"figure", "table"} else parent
+            table = parent if node.tag in {"thead", "tbody"} else node
+            held = table
+            outer = self._parent.get(id(table))
+            if table.tag == "table" and outer is not None and outer.tag == "figure":
+                # (the build reads the figure's caption for a table in a figure, unless it
+                # lifts the table out with a caption of its own: `_Walker._lift_tables`)
+                lifted = (
+                    outer.attrs.get("data-role") == "table-image" or "data" not in table.classes
+                )
+                own = any(isinstance(c, Node) and c.tag == "caption" for c in table.children)
+                held = table if lifted and own else outer
             kind = "figcaption" if held.tag == "figure" else "caption"
             caption = next(
                 (c for c in held.children if isinstance(c, Node) and c.tag == kind), None
             )
             if caption is None:
                 caption = Node(kind)
-                held.children.insert(0, caption)
+                held.children.append(caption)
             self._put(held, _index(held, caption), caption, label)
-            return int(held is parent)
+            return 0
         if node.tag in {"ul", "ol", "dl"}:
-            if parent.tag in {"ul", "ol", "li"}:  # (in a list or an item: its first item's)
-                first = next((c for c in node.children if isinstance(c, Node)), None)
+            if parent.tag in {"ul", "ol", "li", "figure"}:  # (its first item's)
+                items = {"li"} if node.tag != "dl" else {"dt", "dd"}
+                first = next(
+                    (c for c in node.children if isinstance(c, Node) and c.tag in items), None
+                )
                 if first is not None:
-                    self._put(node, _index(node, first), first, label)
-                    return 0
+                    return None if self._put(node, _index(node, first), first, label) is None else 0
+                if parent.tag != "li":  # (a list there with no item: no words are read)
+                    return None
             parent.children.insert(at, Node("p", children=[f"{label} "]))
             return 1
         found = next(
             (
                 (k, c)
                 for k, c in enumerate(node.children)
-                if not (isinstance(c, Node) and "tn" in c.classes) and _has_words(c)
+                if not (isinstance(c, Node) and "tn" in c.classes) and self._has_words(c)
             ),
             None,
         )
         if found is None:  # (only notes, or nothing: the label is its words)
-            if node.tag != "tr":
-                node.children.append(f"{label} ")
+            if node.tag == "tr":  # (a row's words are its cells')
+                cell = next(
+                    (c for c in node.children if isinstance(c, Node) and c.tag in {"td", "th"}),
+                    None,
+                )
+                return None if cell is None else self._put(node, _index(node, cell), cell, label)
+            node.children.append(f"{label} ")
+            self._worded[id(node)] = True
             return 0
         k, first = found
         if isinstance(first, Node) and first.tag not in _INLINE_TAGS:
             if first.tag in _OWN_PLACE or first.attrs.get("data-label"):
                 node.children.insert(k, Node("p", children=[f"{label} "]))
-            else:  # (a heading, paragraph, cell or other holder of words: its first words)
-                self._put(node, k, first, label)
-            return 0
-        if node.tag != "tr":
-            node.children.insert(k, f"{label} ")
+                return 0
+            # (a heading, paragraph, cell or other holder of words: its first words)
+            return None if self._put(node, k, first, label) is None else 0
+        if node.tag == "tr":
+            return None
+        node.children.insert(k, f"{label} ")  # (before a doubt mark, blank or checkbox too)
         return 0
 
+    def _has_words(self, child: Node | str) -> bool:
+        """Whether `child` holds words the build reads (a blank or checkbox is drawn)."""
+        if isinstance(child, str):
+            return bool(child.strip())
+        known = self._worded.get(id(child))
+        if known is None:
+            known = _drawn(child) or any(self._has_words(c) for c in child.children)
+            self._worded[id(child)] = known
+        return known
 
-def _has_words(child: Node | str) -> bool:
-    if isinstance(child, str):
-        return bool(child.strip())
-    return any(_has_words(c) for c in child.children)
+
+def _drawn(node: Node) -> bool:
+    return node.tag == "span" and bool({"blank", "checkbox"} & set(node.classes))
+
+
+def _group(child: Node | str) -> bool:
+    """Whether `child` of a table is one of its rows or row groups."""
+    return isinstance(child, Node) and child.tag in {"thead", "tbody", "tr"}
+
+
+def _lost(parent: Node, child: Node) -> bool:
+    """Whether the build drops `child`'s words where it stands in `parent` (`_Walker`: what a
+    figure, list, definition list, table, group and row read; a caption out of its holder)."""
+    if child.tag in {"span", "p"} and "tn" in child.classes:
+        return False  # (a note is read wherever it is)
+    if child.tag == "caption" and parent.tag != "table":
+        return True
+    if child.tag == "figcaption" and parent.tag != "figure":
+        return True
+    reads: dict[str, set[str]] = {
+        "ul": {"li", "ul", "ol"},
+        "ol": {"li", "ul", "ol"},
+        "dl": {"dt", "dd"},
+        "table": {"caption", "thead", "tbody", "tr"},
+        "thead": {"tr"},
+        "tbody": {"tr"},
+        "tr": {"td", "th"},
+        "figure": {"figcaption", "p", "table", "div", "ul"},
+    }
+    if parent.tag not in reads:
+        return False
+    if child.tag not in reads[parent.tag]:
+        return True
+    return parent.tag == "figure" and (
+        (child.tag == "div" and "long" not in child.classes)
+        or (child.tag == "ul" and "facts" not in child.classes)
+    )
 
 
 def _index(parent: Node, child: Node) -> int:

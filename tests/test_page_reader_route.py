@@ -59,7 +59,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         '<ol><li data-label="(a)">First part</li><li>Second <u>part</u></li></ol>'
         '<table><tr><td data-label="1.">Release</td></tr>'
         '<tr><td><p data-label="(3)">Hold</p></td></tr>'
-        '<tr><td data-label="(4)"><p class="tn">faint</p>Set</td></tr></table>'
+        '<tr><td data-label="(4)"><p class="tn">faint</p>Set</td></tr>'
+        '<tr><td><span class="checkbox" data-label="B."></span> Keep</td></tr></table>'
         "</page_html><page_report>{}</page_report>"
     )
     text = [n.text() for n in answer.nodes]
@@ -91,7 +92,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     ]  # a printed label kept, the other counted
     assert [e.text for e in items][1] == "Second part"
     cells = [c.text for f in built.fixes.values() if f.table for c in f.table.grid.cells]
-    assert cells == ["1. Release", "(3) Hold", "(4) Set"] and reader["labels_as_text"] == 3
+    assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep"]
+    assert reader["labels_as_text"] == 4
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 

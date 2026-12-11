@@ -1793,6 +1793,8 @@ def build_page(
             if kind != "tag":
                 known = word in VOCABULARY.attributes or word in VOCABULARY.classes
                 counts[f"dropped_{kind}_{word if known else 'other'}"] += n
+        # (as `unwrapped` is: a label both the page's answer and a close-up's carry is
+        # counted in each)
         counts["labels_as_text"] += piece.answer.labels_as_text + sum(
             look.labels_as_text for look in piece.looks.values() if look.fresh is not None
         )
