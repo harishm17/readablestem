@@ -197,8 +197,6 @@
     "pipeline.page_reader_layer_check.LETTERS_MIN": 3,
     "pipeline.page_reader_layer_check.MAX_TOKENS": 4000,
     "pipeline.page_reader_layer_check.MOVED_MIN": 20,
-    "pipeline.page_reader_layer_check.NOTE_MAX": 600,
-    "pipeline.page_reader_layer_check.NOTICE_CAP": 3,
     "pipeline.page_reader_layer_check.PAGE_NUMBER_BAND": 0.15,
     "pipeline.page_reader_layer_check.UNDECODED_SHARE": 0.05,
     "pipeline.page_witness.DEFAULT_EFFORT": "medium",
@@ -225,7 +223,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "fa73d32b0a151c051ea48fbf60168a3fe674a512",
+    "commit": "90b2662c8638c9e32adc42c1400c2e6f0c276e35",
     "clean": true,
     "pipeline_version": "0.5.31",
     "render_version": 13,
@@ -472,8 +470,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4181.0,
-    "p95": 10708.199999999984,
+    "p50": 4328.0,
+    "p95": 10905.799999999985,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
