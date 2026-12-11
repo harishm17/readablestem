@@ -720,9 +720,15 @@ def _analyze_document(
     apart = {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])}
     reader_routes: list[PageRoute] | None = None
     if document.reader_takes is not None:
-        reader_routes = _reader_routes(
-            doc, pages, ctx, document, kept, types, paths, margins, guard, set(selected)
-        )
+        # A fault in the decision leaves every page to today's path (an empty list, not None:
+        # None makes `run.py` decide again after the join); it never fails the conversion.
+        try:
+            reader_routes = _reader_routes(
+                doc, pages, ctx, document, kept, types, paths, margins, guard, set(selected)
+            )
+        except Exception as exc:  # the decision is optional
+            log.warning("page reader routing failed: %s", type(exc).__name__)
+            reader_routes = []
         apart |= {r.page for r in reader_routes if document.reader_takes.takes(r)}
     _join_page_splits(pages, ctx, apart)
     block_ids: dict[int, str] = {}

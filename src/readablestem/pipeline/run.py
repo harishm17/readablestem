@@ -2866,12 +2866,14 @@ def _convert(
                 ledgers = getattr(doc, "glyphs", None) or {}
                 if (
                     settings.feature_page_reader
-                ):  # report-only: nothing a student sees depends on it
+                ):  # report-only: nothing a student sees depends on it (but one reviewer note)
                     checked_pages = page_check_maths.run_checks(
                         pdf_bytes,
                         {n: b.readings for n, b in image_built.items() if b.readings},
                         ledgers,
                     )
+                    # the one kind of flag that is a decision: words left out of a page
+                    page_reader_build.add_omitted_words_notes(checked_pages, image_built)
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [

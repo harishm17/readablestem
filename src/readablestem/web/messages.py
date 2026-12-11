@@ -240,6 +240,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "The reader was not sure of something here: what it was unsure of is listed with the "
     "other way it may read. Look at the original page and correct the words or the formula if "
     "it is wrong.",
+    ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
+    "missing from the reading. This note is about the whole page, not this paragraph: compare "
+    "the converted page with the original and add what is missing.",
     ("page_reader.not_enough", "description_not_enough"): "The reader says a description cannot "
     "give a student what this picture is for. Look at the original page: add what is missing, "
     "or ask for a tactile or data version.",

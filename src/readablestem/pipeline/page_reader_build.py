@@ -53,7 +53,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
@@ -73,6 +73,7 @@ from readablestem.core.types import (
     Kind,
     ModelCall,
     Note,
+    PageChecks,
     ReaderDoubt,
     ReadingAlternatives,
     Run,
@@ -99,6 +100,10 @@ from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 DOUBT_REASON = "page_reader_doubt"
 DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
+# The page check's one flag that is a decision (S3: "omitted (words)" met the bar on both sets;
+# every other kind stays in the log): a note on the page, optional tier, never a required one.
+OMITTED_WORDS_CHECK = "page_reader.omitted_words"
+OMITTED_WORDS_CODE = "words_omitted"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_SOURCE_HINT = 120
@@ -1795,6 +1800,40 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
             fix.status = Status.NEEDS_REVIEW
         triage.ask_if_checked(fix)
     return raised
+
+
+def add_omitted_words_notes(checked: Sequence[PageChecks], built: Mapping[int, Built]) -> int:
+    """One optional-tier note for each page the page checks found words left out of (an
+    "omitted" flag whose part is the words), reader-on only. The flag's `element` is a block of
+    the answer ("b4"), not an element of the page, and the flag's line has no box that maps to
+    an element exactly, so the decision is the page's: it sits on the page's first paragraph
+    or list item (the first of the page in reading order that has a fix at build) and its
+    message says the page. Every other kind of flag stays report-only in the log. Returns the
+    notes made."""
+    asked = 0
+    for page in checked:
+        if not any(f.kind == "omitted" and f.part == "words" for f in page.flags):
+            continue
+        made = built.get(page.page)
+        if made is None:
+            continue
+        for element in made.elements:
+            fix = made.fixes.get(element.id)
+            if fix is None or fix.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
+                continue
+            if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
+                fix.checks = [
+                    *fix.checks,
+                    Check(
+                        name=OMITTED_WORDS_CHECK,
+                        passed=False,
+                        severity="warning",
+                        code=OMITTED_WORDS_CODE,
+                    ),
+                ]
+                asked += 1
+            break
+    return asked
 
 
 def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:

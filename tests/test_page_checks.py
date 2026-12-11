@@ -10,6 +10,12 @@ import pytest
 from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_check_maths import run_checks
 from readablestem.pipeline.page_reader_answer import parse_answer
+from readablestem.pipeline.page_reader_build import (
+    OMITTED_WORDS_CHECK,
+    Piece,
+    add_omitted_words_notes,
+    build_page,
+)
 
 HEAD = "The area of the square garden bed is given by"
 TAIL = "and the ratio of water per day is"
@@ -90,3 +96,29 @@ def test_a_page_without_a_text_layer_is_recorded_and_not_checked() -> None:
     readings = {0: [Reading(parse_answer(_answer()).nodes)]}
     (record,) = run_checks(doc.tobytes(), readings)
     assert record.no_text_layer and record.flags == []
+
+
+def _notes(answer: str) -> list[str]:
+    """The notes `add_omitted_words_notes` leaves on the page the answer builds, as the check
+    names of its fixes that failed a warning (the page's decision, if any)."""
+    readings = {0: [Reading(parse_answer(answer).nodes)]}
+    checked = run_checks(_page(), readings)
+    built = build_page(
+        0,
+        [Piece(parse_answer(answer), None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    add_omitted_words_notes(checked, {0: built})
+    return [c.name for f in built.fixes.values() for c in f.checks if c.name == OMITTED_WORDS_CHECK]
+
+
+def test_words_left_out_of_a_page_leave_one_optional_note_and_a_style_flag_alone_leaves_none() -> (
+    None
+):
+    dropped = _answer().replace(f"<p>{FEED}</p>", "").replace(f"<p>{WATER}</p>", "")
+    assert _notes(dropped) == [OMITTED_WORDS_CHECK]  # two lines left out: still one note a page
+    assert _notes(_answer(area=r"A = \mathbf{s}^{2}")) == []  # a style flag stays in the log
+    assert _notes(_answer()) == []

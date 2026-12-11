@@ -60,10 +60,13 @@ PROMPT_VERSION: Final = PROMPT.version  # "page_reader-30bfbe08": the first 8 he
 # a830f4b036). The recorded answers carry it (`prompt_sha`); a changed prompt is held back by
 # `MEASURED`.
 PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
-# The (model, prompt version) pairs the reader was measured on (P4 to S3: every recording was
-# made on Sonnet 5.5 with v7). v8 joins only if S4 passes. `config.Settings` refuses to start
-# with the reader on for any other pair; add a pair only with the measurement that earns it.
-MEASURED: Final = frozenset({("claude-sonnet-5-5", "page_reader-a830f4b0")})
+# The (model, prompt version) pairs the reader was measured on: v7 by P4 to S3 (every recording
+# was made on Sonnet 5.5), v8 by the S4 graded run (briefs/wave-17/s4-report.md, which passed
+# its gate). `config.Settings` refuses to start with the reader on for any other pair; add a
+# pair only with the measurement that earns it.
+MEASURED: Final = frozenset(
+    {("claude-sonnet-5-5", "page_reader-a830f4b0"), ("claude-sonnet-5-5", "page_reader-30bfbe08")}
+)
 
 STEP: Final = "page_reader"
 DPI: Final = 200

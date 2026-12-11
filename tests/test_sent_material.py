@@ -58,7 +58,9 @@ def places(env: WebEnv) -> dict[str, str]:
     return {name: html_text(page) for name, page in pages.items()}
 
 
-@pytest.mark.parametrize("switch", ["feature_tables", "math_reader_openai_enabled"])
+@pytest.mark.parametrize(
+    "switch", ["feature_tables", "math_reader_openai_enabled", "feature_page_reader"]
+)
 def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     base_env = WebEnv(tmp_path / "base", model_provider="anthropic")
     on_env = WebEnv(tmp_path / "on", model_provider="anthropic", **{switch: True})
