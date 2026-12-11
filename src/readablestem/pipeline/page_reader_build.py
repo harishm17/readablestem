@@ -164,10 +164,9 @@ def _span(cell: Node, name: str, room: int) -> int:
     return max(1, min(int(value[:9]), room))
 
 
-def _row_count(table: Node) -> int:
-    """How many rows `_Walker._rows` makes of the table (a `tr` that holds a cell): the room a
-    rowspan has."""
-    count = 0
+def _table_rows(table: Node) -> list[list[Node]]:
+    """The cells of each row `_Walker._rows` makes of the table, in order."""
+    rows: list[list[Node]] = []
     for child in table.children:
         if not isinstance(child, Node) or child.tag == "caption":
             continue
@@ -175,8 +174,42 @@ def _row_count(table: Node) -> int:
             [child] if child.tag in {"thead", "tbody"} else [Node("tbody", children=[child])]
         ):
             for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
-                count += any(isinstance(c, Node) and c.tag in {"td", "th"} for c in row.children)
-    return count
+                cells = [c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}]
+                if cells:
+                    rows.append(cells)
+    return rows
+
+
+def _reach(rows: list[list[Node]], room: int | None) -> int:
+    """The furthest column the table's cells reach, rowspans holding their slots: every cell one
+    column wide when `room` is None, else each colspan cut to `room` columns from its start."""
+    limit = table_step.MAX_TABLE_COLS
+    taken: set[tuple[int, int]] = set()
+    width = 1
+    for r, cells in enumerate(rows):
+        col = 0
+        for cell in cells:
+            while (r, col) in taken:
+                col += 1
+            if col >= limit:
+                break
+            row_span = _span(cell, "rowspan", len(rows) - r)
+            col_span = 1 if room is None else _span(cell, "colspan", max(1, room - col))
+            taken.update(
+                (rr, cc) for rr in range(r, r + row_span) for cc in range(col, col + col_span)
+            )
+            col += col_span
+            width = max(width, col)
+    return min(width, limit)
+
+
+def _table_width(rows: list[list[Node]]) -> int:
+    """How many columns the table has, the room a colspan has: the widest row counted cell by
+    cell, then widened by the spans that fit within it (`A` over two columns then `B` makes
+    three). A span past that width is the "all the way across" habit (`colspan="100"` on a
+    title row) and spans the table's columns: it never widens the table or empties its cells.
+    At most `table_step.MAX_TABLE_COLS`."""
+    return _reach(rows, _reach(rows, None))
 
 
 def _holds_notes(element: Element) -> bool:
@@ -1264,7 +1297,9 @@ class _Walker:
         rows: list[image_page.Row] = []
         cell_notes: dict[tuple[int, int], _CellMarks] = {}
         taken: set[tuple[int, int]] = set()  # (row, column) slots a span holds
-        total = _row_count(table)  # (a span is cut at the table's last row)
+        listed = _table_rows(table)
+        total = len(listed)  # (a span is cut at the table's last row)
+        width = _table_width(listed)  # (and at the table's last column)
         for child in table.children:
             if not isinstance(child, Node):
                 continue
@@ -1293,7 +1328,7 @@ class _Walker:
                         while (r, col) in taken:
                             col += 1
                         row_span = _span(cell, "rowspan", total - r)
-                        col_span = _span(cell, "colspan", max(1, table_step.MAX_TABLE_COLS - col))
+                        col_span = _span(cell, "colspan", max(1, width - col))
                         taken.update(
                             (rr, cc)
                             for rr in range(r, r + row_span)
