@@ -208,8 +208,15 @@ def _table_width(rows: list[list[Node]]) -> int:
     cell, then widened by the spans that fit within it (`A` over two columns then `B` makes
     three). A span past that width is the "all the way across" habit (`colspan="100"` on a
     title row) and spans the table's columns: it never widens the table or empties its cells.
-    At most `table_step.MAX_TABLE_COLS`."""
-    return _reach(rows, _reach(rows, None))
+    A table where no row is all single cells (two headers over three cells, each two wide) is
+    as wide as the stated spans of its rows of more than one cell add up to, when two such rows
+    agree. At most `table_step.MAX_TABLE_COLS`."""
+    limit = table_step.MAX_TABLE_COLS
+    stated = Counter(
+        sum(_span(cell, "colspan", limit) for cell in cells) for cells in rows if len(cells) > 1
+    )
+    agreed = (width for width, count in stated.items() if count > 1 and width <= limit)
+    return max([_reach(rows, _reach(rows, None)), *agreed])
 
 
 def _holds_notes(element: Element) -> bool:
@@ -816,9 +823,10 @@ class _Walker:
     def _caption_latex(self, node: Node) -> str | None:
         r"""A table's caption with its formulas kept: one line of LaTeX, the words in `\text{}`
         and each formula as the reader wrote it (`TableGrid.caption_latex`, as a cell's is);
-        None when it has no formula or one does not convert (the caption's speech stands, as
-        before). The caption's own reading (`plain`) has already counted its formulas, doubts
-        and notes, so this second reading counts none of them."""
+        None when it has no formula, one does not convert, or its words print a character
+        `\text{}` cannot carry (`~ { } ^ \`): the caption's speech stands, as before. The
+        caption's own reading (`plain`) has already counted its formulas, doubts and notes, so
+        this second reading counts none of them."""
         found: list[str | None] = []
         saved = Counter(self.counts)
         self._caption_maths = found
@@ -836,8 +844,9 @@ class _Walker:
             if at % 2:
                 parts.append(found[int(piece)] or "")
             elif piece.strip():
-                words = re.sub(r"[\\{}^~]", " ", " ".join(piece.split()))
-                words = re.sub(r"([%#&_$])", r"\\\1", words)
+                if re.search(r"[\\{}^~]", piece):
+                    return None  # (printed words `\text{}` cannot carry: the speech keeps them)
+                words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
                 lead = " " if piece[:1].isspace() else ""
                 trail = " " if piece[-1:].isspace() else ""
                 parts.append(f"\\text{{{lead}{words}{trail}}}")

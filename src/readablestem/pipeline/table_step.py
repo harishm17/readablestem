@@ -425,12 +425,15 @@ _MATHS_SIGN = "<>=\u2264\u2265\u2248\u00b1\u00d7+*"
 # A run of `*` or `+` that ends the cell right after a number or a letter is a mark, not an
 # operator: a footnote or significance star (`0.03*`, `p*`), a grade (`A+`), "or more" (`10+`).
 _TRAILING_MARK = re.compile(r"(?<=[0-9A-Za-z])[*+]+\s*$")
+# A plus that is a number's sign, printed as a minus is: one that opens the cell before a number
+# or stands alone (`+0.3`, `+`), and an exponent's (`1.2e+03`).
+_SIGN_PLUS = re.compile(r"^\s*\+(?=\s*[0-9.]|\s*$)|(?<=[0-9][eE])\+(?=[0-9])")
 
 
 def is_maths(latex: str) -> bool:
     """Does this LaTeX need maths markup (a command, a script, a relation or an operator sign)
     rather than plain text?"""
-    left = _TRAILING_MARK.sub("", _TEXT_ONLY.sub("", latex))
+    left = _SIGN_PLUS.sub("", _TRAILING_MARK.sub("", _TEXT_ONLY.sub("", latex)))
     return bool(re.search(r"[\\^_]", left)) or any(sign in left for sign in _MATHS_SIGN)
 
 
@@ -458,16 +461,17 @@ _AS_HYPHEN = str.maketrans(dict.fromkeys("\u2212\u2013\u2012\ufe63\uff0d", "-"))
 def _misses_part(own: str, plain: str) -> bool:
     """`own` (the model's text of a cell) is empty or a strict part of `plain` (its LaTeX's
     printed text), leaving spacing and the kind of dash aside: LaTeX writes a printed minus as
-    `-`. A part is any of its characters in order, not only a run: the words of a cell whose
-    LaTeX has a letter or a number between them are a part too (`w w` of `\\text{w } a \\text{ w}`).
-    Text that prints differently (`H\u2082O` for `H2O`, `about 0.5 g` for `0.5`) is the model's
-    reading of the cell, and is kept."""
-    mine = "".join(own.translate(_AS_HYPHEN).split())
-    theirs = "".join(plain.translate(_AS_HYPHEN).split())
-    if mine == theirs:
+    `-`. A part is a run of its characters, or whole words of it in order: the words of a cell
+    whose LaTeX has a word between them are a part too (`w w` of `\\text{w } a \\text{ w}`), while
+    a number missing a character is not (`12` of `1.2`). Text that prints differently
+    (`H\u2082O` for `H2O`, `about 0.5 g` for `0.5`) is the model's reading of the cell, and is
+    kept."""
+    mine = own.translate(_AS_HYPHEN).split()
+    theirs = plain.translate(_AS_HYPHEN).split()
+    if "".join(mine) == "".join(theirs):
         return False
     rest = iter(theirs)
-    return all(char in rest for char in mine)
+    return "".join(mine) in "".join(theirs) or all(word in rest for word in mine)
 
 
 def to_mathml(latex: str) -> str | None:

@@ -64,8 +64,8 @@ PROMPT_VERSION: Final = PROMPT.version  # "page_reader_figure-e19c4f6f"
 # ae32c3ab47).
 PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
 # The (model, prompt version) pairs the close-up was measured on (P5: Sonnet 5.5, the
-# ae32c3ab prompt; v8 by the S4 graded run, briefs/wave-17/s4-report.md, which passed its
-# gate); `config.Settings` refuses to start with the reader on for any other pair.
+# ae32c3ab prompt; v8 by the S4 graded run, docs/page-reader.md "What was measured",
+# which passed its gate); `config.Settings` refuses to start with the reader on for any other pair.
 MEASURED: Final = frozenset(
     {
         ("claude-sonnet-5-5", "page_reader_figure-ae32c3ab"),

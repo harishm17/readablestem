@@ -331,7 +331,7 @@ def read_equation(
     png: bytes,
     context_text: str | None = None,
     *,
-    served: str | None = None,
+    held: tuple[str | None, ...] = (),
 ) -> tuple[Fix, bool]:
     """Read the crop `png` of `element` (an equation) with the equation step. Returns its
     fix (possibly FAILED or ABSTAINED: the reviewer decides) and whether the model was asked
@@ -347,11 +347,12 @@ def read_equation(
     the same count. The reviewer asked for a new look, so the page reader's reading is not
     the proposal here: the fresh crop reading is, and where it differs the reader's reading is
     offered as the other one, so a read never loses the reading the item served. That holds for
-    every display of an image page whose served LaTeX (`served`, the stored fix's) is the
-    reader's (`Element.page_latex`): the reader's proposal (`IMAGE_PAGE_READER_PROPOSAL_REASON`),
-    a page with a text layer whose reading needed no crop call, and a reading served because
-    the crop's failed. Each is read with `IMAGE_PAGE_READER_REREAD_REASON` in place of the
-    proposal reason."""
+    every display of an image page whose stored fix holds the reader's reading
+    (`Element.page_latex`) in `held` (its served LaTeX and its other reading): the reader's
+    proposal (`IMAGE_PAGE_READER_PROPOSAL_REASON`), a page with a text layer whose reading
+    needed no crop call, a reading served because the crop's failed, and a display already
+    read again, whose other reading is the reader's. Each is read with
+    `IMAGE_PAGE_READER_REREAD_REASON` in place of the proposal reason."""
     from readablestem.pipeline import equation_step
     from readablestem.pipeline.run import _PageAnswers
 
@@ -360,7 +361,7 @@ def read_equation(
     readers = (
         IMAGE_PAGE_REASON in element.reasons
         and element.page_latex is not None
-        and served == element.page_latex
+        and element.page_latex in held
     )
     if IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons or readers:
         marks = (IMAGE_PAGE_READER_PROPOSAL_REASON, IMAGE_PAGE_READER_REREAD_REASON)

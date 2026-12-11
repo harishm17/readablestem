@@ -661,7 +661,7 @@ def _undo(env):
 def test_read_again_keeps_the_page_readers_served_reading_as_the_other_one(web):
     """An image page's display that serves the page reader's own reading (a page with a text
     layer reads no crop) is read again from its crop; where the crop differs, the reader's
-    reading is still there to choose, not lost."""
+    reading is still there to choose, not lost, and a second read keeps it too."""
     from sqlalchemy.orm.attributes import flag_modified
 
     from readablestem.core.types import IMAGE_PAGE_REASON
@@ -689,6 +689,10 @@ def test_read_again_keeps_the_page_readers_served_reading_as_the_other_one(web):
     assert read is not None and read.pending and read.equation is not None
     assert read.equation.latex == "x^2 + 1"
     assert (read.equation.other_latex, read.equation.other_source) == ("x + 1", "page_reader")
+    assert post(web, "p1-e3", action="reread").status_code == 303
+    again = result(web).fix_for("p1-e3")
+    assert again is not None and again.equation is not None
+    assert (again.equation.other_latex, again.equation.other_source) == ("x + 1", "page_reader")
 
 
 def test_an_equation_with_no_proposal_has_three_choices_each_stored_and_undone(web):

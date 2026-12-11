@@ -61,9 +61,9 @@ PROMPT_VERSION: Final = PROMPT.version  # "page_reader-30bfbe08": the first 8 he
 # `MEASURED`.
 PROMPT_SHA10: Final = hashlib.sha256(PROMPT.text.encode()).hexdigest()[:10]
 # The (model, prompt version) pairs the reader was measured on: v7 by P4 to S3 (every recording
-# was made on Sonnet 5.5), v8 by the S4 graded run (briefs/wave-17/s4-report.md, which passed
-# its gate). `config.Settings` refuses to start with the reader on for any other pair; add a
-# pair only with the measurement that earns it.
+# was made on Sonnet 5.5), v8 by the S4 graded run (docs/page-reader.md, "What was
+# measured"; it passed its gate). `config.Settings` refuses to start with the reader on for any
+# other pair; add a pair only with the measurement that earns it.
 MEASURED: Final = frozenset(
     {("claude-sonnet-5-5", "page_reader-a830f4b0"), ("claude-sonnet-5-5", "page_reader-30bfbe08")}
 )

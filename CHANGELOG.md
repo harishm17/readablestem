@@ -23,7 +23,11 @@
   on the recorded table answers of the development material that may be read here (145 unique
   tables, 1,013 cells with LaTeX), 63 cells in 18 tables go from plain text to maths (57 hold a
   relation sign, 6 a sum or product); no cell with a trailing `*` or `+` after a number or a
-  letter (`0.03*`, `A+`, `10+`) is maths: those are footnote or grade marks and stay text.
+  letter (`0.03*`, `A+`, `10+`) is maths: those are footnote or grade marks and stay text, and a
+  number's own plus stays text as a minus does (`+0.3`, a lone `+`, `1.2e+03`). A cell whose text
+  is the words of its LaTeX without the formula between them takes the LaTeX's printed text; a
+  number missing a character (`12` for `1.2`) keeps the model's text, as before. Neither of
+  these last two changes a cell of those 145 tables.
 - Eval at 0.5.30: every headings and tables-local score is the same as at 0.5.29; the decisions
   record asks for the same decisions on every upload it measured at 0.5.29.
 - With the reader on (still off in production): a display equation of a page with no text layer
@@ -31,14 +35,19 @@
   card is a required decision showing both (`reader_crop_mismatch`; `page_reading_mismatch` is the
   one-reading case again), and the choice is recorded by source (`replaced_crop`,
   `replaced_reader`). A table cell's
-  `rowspan` and `colspan` reach the grid, cut to the room the table has. A page the page checks
+  `rowspan` and `colspan` reach the grid, cut to the room the table has (where no row is all
+  single cells, two rows whose stated spans agree give the width). A page the page checks
   found words left out of always gets its one note (on a paragraph, else a table or figure, else a
   heading or display once its card exists, where it is listed even when that card is clean) and
-  the page's record counts it. A table caption keeps its maths as MathML.
+  the page's record counts it. A table caption keeps its maths as MathML, unless its words print
+  `~ { } ^ \`, which then keep the spoken caption.
 - "Read again" on any display of an image page whose served reading is the whole page's (the
   reader's proposal, a typed page's reading, or the image-page pass's reading the crop agreed
-  with) keeps that reading as the other one to choose; before, it was lost unless Undo brought it
-  back. This reaches the image-page path with the reader off too.
+  with) keeps that reading as the other one to choose, and so does every later "Read again";
+  before, it was lost unless Undo brought it back. This reaches the image-page path with the
+  reader off too.
+- `eval burden --out` does not write over a record when this replay could not run uploads the
+  record measured or owes answers for (their files not fetched here); it names them.
 - The one-reading `page_reading_mismatch` message no longer says a second look at the crop
   agreed with neither: no second look is made.
 - Privacy: the page reader's row (what it sends, and to whom) is stated, and `ops/launch.py`

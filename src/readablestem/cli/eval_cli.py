@@ -1089,13 +1089,28 @@ def _cmd_speed(args: argparse.Namespace) -> int:
     return 1 if verdict.judged else 2
 
 
+def _dropped_uploads(path: Path | None, metrics: dict[str, Any]) -> list[str]:
+    """The uploads the burden record at `path` measured or owes answers for that this replay
+    could not run (a file this machine has not fetched): writing over it would silently measure
+    fewer, so it is not written."""
+    if path is None or not path.is_file():
+        return []
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))["metrics"]
+        had = {row["upload"] for row in kept["documents"]} | set(kept["uploads"]["answers_missing"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return sorted(had & set(metrics["uploads"]["not_measured"]))
+
+
 def _cmd_burden(args: argparse.Namespace) -> int:
     """`eval burden`: decisions a page asks of a reviewer, by page kind, by what is decided
     and by why it was asked, from a replay of the corpus under the production profile, and
     the bar against an earlier record (`eval.burden`). Spends nothing. Exit code 0: the bar
     is met or none was asked; 1: a page kind asks for more than before (with `--same`: an
     upload asks for other decisions than the record has); 2: the two records cannot be
-    compared."""
+    compared, or `--out` was not written over a record because this replay could not run
+    uploads it measured."""
     from readablestem.eval import burden, measure
 
     before = None
@@ -1110,6 +1125,12 @@ def _cmd_burden(args: argparse.Namespace) -> int:
     (run,), settings, source = measured[0][:1], measured[1], measured[2]
     metrics = burden.report(run)
     record = measure.record(run, settings, metrics, source=source)
+    if dropped := _dropped_uploads(args.out, metrics):
+        return _error(
+            f"{args.out} not written: {len(dropped)} upload(s) it measured or owes answers for "
+            f"could not be replayed here ({', '.join(dropped)}); fetch their files or point "
+            "CORPUS_CACHE at a folder that holds them"
+        )
     _write_record(args.out, record)
     verdict = (
         None

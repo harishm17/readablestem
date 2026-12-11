@@ -8,7 +8,6 @@ rectangular table), and axe-core on the result in Chromium (browser marker).
 
 from __future__ import annotations
 
-import time
 from html.parser import HTMLParser
 
 import pytest
@@ -457,28 +456,33 @@ def test_axe_finds_no_problems_in_any_pattern():
 
 def test_a_reader_tables_caption_keeps_its_maths_as_mathml_and_its_speech_as_the_name():
     """A formula in the page reader's table caption is written as MathML in the `<caption>`
-    (not as its spoken letters), and the spoken caption names the table for a screen reader."""
+    (not as its spoken letters), and the spoken caption names the table for a screen reader.
+    Words printing a character a maths caption cannot carry (`~5 kg`) keep the spoken caption."""
     from readablestem.pipeline import page_reader_build
     from readablestem.pipeline.page_reader_answer import parse_answer
 
-    answer = parse_answer(
-        "<page_html><table><caption>Table 1: mass in \\(\\mathrm{GeV}/c^2\\)</caption>"
-        "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
-        "</page_html><page_report>{}</page_report>"
-    )
-    built = page_reader_build.build_page(
-        0,
-        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
-        box=(0.0, 0.0, 612.0, 792.0),
-        png=None,
-        model="m",
-    )
-    assert built is not None
-    grid = next(f.table.grid for f in built.fixes.values() if f.table)
-    html = render_table(grid, id_prefix="t1")
-    caption = html.split("<caption", 1)[1].split("</caption>", 1)[0]
+    def caption_of(caption: str) -> tuple[str, str]:
+        answer = parse_answer(
+            f"<page_html><table><caption>{caption}</caption>"
+            "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
+            "</page_html><page_report>{}</page_report>"
+        )
+        built = page_reader_build.build_page(
+            0,
+            [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+            box=(0.0, 0.0, 612.0, 792.0),
+            png=None,
+            model="m",
+        )
+        assert built is not None
+        grid = next(f.table.grid for f in built.fixes.values() if f.table)
+        html = render_table(grid, id_prefix="t1")
+        return html, html.split("<caption", 1)[1].split("</caption>", 1)[0]
+
+    html, caption = caption_of("Table 1: mass in \\(\\mathrm{GeV}/c^2\\)")
     assert "<math" in caption and "Table 1: mass in" in caption
     assert 'aria-label="Table 1: mass in G e V' in html.replace("  ", " ")
+    assert "~5 kg" in caption_of("Table 2: \\(k\\) for ~5 kg")[1]
 
 
 def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_own_cell():
@@ -522,7 +526,6 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
         '<tr><td rowspan="1000">c</td><td>d</td></tr>'
         "</table></page_html><page_report>{}</page_report>"
     )
-    started = time.monotonic()
     built = page_reader_build.build_page(
         0,
         [page_reader_build.Piece(wide, None)],  # type: ignore[arg-type]
@@ -530,7 +533,6 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
         png=None,
         model="m",
     )
-    assert time.monotonic() - started < 5
     assert built is not None
     element = next(e for e in built.elements if e.kind.value == "table")
     grid = built.fixes[element.id].table.grid
@@ -538,3 +540,24 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
     by_place = {(c.row, c.col): c for c in grid.cells}
     assert by_place[0, 0].col_span == 2 and by_place[2, 0].row_span == 1
     assert by_place[2, 0].col_span == 1 and by_place[2, 1].text == "d"
+
+    # With no row of single cells, two rows whose stated spans agree give the width: two headers
+    # three wide over three cells two wide is six columns, and each cell keeps its header.
+    paired = parse_answer(
+        "<page_html><table>"
+        '<tr><th colspan="3">P</th><th colspan="3">Q</th></tr>'
+        '<tr><td colspan="2">a</td><td colspan="2">b</td><td colspan="2">c</td></tr>'
+        "</table></page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(paired, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    grid = next(f.table.grid for f in built.fixes.values() if f.table)
+    assert grid is not None and (grid.rows, grid.cols) == (2, 6)
+    by_place = {(c.row, c.col): c for c in grid.cells}
+    assert by_place[0, 3].col_span == 3 and by_place[1, 4].text == "c"

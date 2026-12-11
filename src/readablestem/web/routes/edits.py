@@ -694,10 +694,8 @@ def read_again(
     placed = sorted(result.elements, key=lambda e: e.order)
     context = pipeline_run.context_texts(placed).get(element_id)
     try:
-        served = fix.equation.latex if fix.equation is not None else None
-        read, asked = read_equation(
-            request, job, user.id, reading, bytes(png), context, served=served
-        )
+        held = (fix.equation.latex, fix.equation.other_latex) if fix.equation is not None else ()
+        read, asked = read_equation(request, job, user.id, reading, bytes(png), context, held=held)
     except ReadRefused as exc:
         return _item_refusal(request, job_id, user, view, element_id, exc.message)
     if is_empty(read):
