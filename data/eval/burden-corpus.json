@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.29",
- "commit": "fcceb0024f28da0015592b8ca0780b3a05bc7b24",
+ "pipeline_version": "0.5.30",
+ "commit": "3024b53f3054996b636b282eaa96530b6968300d+changes",
  "provenance": {
-  "commit": "fcceb0024f28da0015592b8ca0780b3a05bc7b24",
-  "clean": true,
-  "pipeline_version": "0.5.29",
+  "commit": "3024b53f3054996b636b282eaa96530b6968300d",
+  "clean": false,
+  "pipeline_version": "0.5.30",
   "render_version": 12,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -36,76 +36,78 @@
  "not_finished": [],
  "metrics": {
   "uploads": {
-   "measured": 47,
-   "answers_missing": {
-    "r01_syllabus_16851": 20,
-    "r02_syllabus_21l704": 4,
-    "r03_syllabus_21l708": 8,
-    "r04_grading_5310": 8,
-    "r05_labmanual_5310_lab1": 58,
-    "r06_labsafety_5310": 10,
-    "r07_labnotebook_5310": 16,
-    "r08_labhandout_2996": 2,
-    "r09_handout_14451": 10,
-    "r10_handout_4241": 2,
-    "r11_recitation_2003sc": 12,
-    "r12_exam_900sc": 12,
-    "r13_exam_3044": 20,
-    "r14_exam_513": 6,
-    "w_exam_5111": 186,
-    "w_exam_5111+exam": 186,
-    "w_handwritten_6006+image_pages": 2,
-    "w_lecture_5111": 104,
-    "w_lecture_560": 70,
-    "w_mixed_slides+image_pages": 24,
-    "w_notes_6042_ch2": 684,
-    "w_pset_801": 130,
-    "w_scan_slides+image_pages": 12,
-    "w_slides_60001_lec1": 98,
-    "w_slides_60001_lec10": 123,
-    "w_solutions_1802": 1072
-   },
-   "not_recorded": 2879,
-   "not_measured": []
+   "measured": 45,
+   "answers_missing": {},
+   "not_recorded": 0,
+   "not_measured": [
+    "r01_syllabus_16851",
+    "r02_syllabus_21l704",
+    "r03_syllabus_21l708",
+    "r04_grading_5310",
+    "r05_labmanual_5310_lab1",
+    "r06_labsafety_5310",
+    "r07_labnotebook_5310",
+    "r08_labhandout_2996",
+    "r09_handout_14451",
+    "r10_handout_4241",
+    "r11_recitation_2003sc",
+    "r12_exam_900sc",
+    "r13_exam_3044",
+    "r14_exam_513",
+    "r17_arxiv_ligo",
+    "r18_arxiv_opt",
+    "w_exam_5111",
+    "w_exam_5111+exam",
+    "w_handwritten_6006+image_pages",
+    "w_lecture_5111",
+    "w_lecture_560",
+    "w_mixed_slides+image_pages",
+    "w_notes_6042_ch2",
+    "w_pset_801",
+    "w_scan_slides+image_pages",
+    "w_slides_60001_lec1",
+    "w_slides_60001_lec10",
+    "w_solutions_1802"
+   ]
   },
-  "pages": 114,
-  "decisions": 69,
-  "per_page": 0.6053,
+  "pages": 100,
+  "decisions": 48,
+  "per_page": 0.48,
   "document": {
    "p50": 0.0,
    "p95": 3.5,
-   "mean": 0.6479,
+   "mean": 0.6119,
    "max": 8.0
   },
   "page": {
    "p50": 0,
-   "p95": 4,
-   "mean": 0.6053,
+   "p95": 3,
+   "mean": 0.48,
    "max": 8,
-   "none": 0.7368
+   "none": 0.79
   },
   "kinds": {
    "dense_math": {
-    "pages": 8,
-    "documents": 5,
-    "decisions": 17,
-    "per_page": 2.125,
+    "pages": 5,
+    "documents": 3,
+    "decisions": 8,
+    "per_page": 1.6,
     "page": {
      "p50": 1,
      "p95": 6,
-     "mean": 2.125,
+     "mean": 1.6,
      "max": 6
     }
    },
    "figure": {
-    "pages": 25,
-    "documents": 9,
-    "decisions": 17,
-    "per_page": 0.68,
+    "pages": 19,
+    "documents": 7,
+    "decisions": 12,
+    "per_page": 0.6316,
     "page": {
      "p50": 0,
-     "p95": 3,
-     "mean": 0.68,
+     "p95": 4,
+     "mean": 0.6316,
      "max": 4
     }
    },
@@ -134,142 +136,118 @@
     }
    },
    "table": {
-    "pages": 21,
-    "documents": 17,
-    "decisions": 7,
-    "per_page": 0.3333,
+    "pages": 20,
+    "documents": 16,
+    "decisions": 6,
+    "per_page": 0.3,
     "page": {
      "p50": 0,
      "p95": 1,
-     "mean": 0.3333,
+     "mean": 0.3,
      "max": 3
     }
    },
    "typical": {
-    "pages": 52,
-    "documents": 31,
-    "decisions": 16,
-    "per_page": 0.3077,
+    "pages": 48,
+    "documents": 29,
+    "decisions": 10,
+    "per_page": 0.2083,
     "page": {
      "p50": 0,
-     "p95": 3,
-     "mean": 0.3077,
+     "p95": 1,
+     "mean": 0.2083,
      "max": 5
     }
    }
   },
   "items": {
-   "equation": 29,
-   "figure": 24,
+   "figure": 22,
+   "equation": 11,
    "list_item": 6,
    "paragraph": 5,
-   "table": 5
+   "table": 4
   },
   "reasons": {
    "symbol_mismatch": {
-    "decisions": 11,
-    "per_100_pages": 9.65
-   },
-   "sign_mismatch": {
-    "decisions": 10,
-    "per_100_pages": 8.77
-   },
-   "below_accept": {
     "decisions": 8,
-    "per_100_pages": 7.02
+    "per_100_pages": 8.0
    },
    "text.rtl_order": {
     "decisions": 8,
-    "per_100_pages": 7.02
+    "per_100_pages": 8.0
+   },
+   "below_accept": {
+    "decisions": 7,
+    "per_100_pages": 7.0
    },
    "decoration_unproven": {
     "decisions": 6,
-    "per_100_pages": 5.26
+    "per_100_pages": 6.0
    },
    "long_description_unsure": {
     "decisions": 4,
-    "per_100_pages": 3.51
-   },
-   "not_equation": {
-    "decisions": 4,
-    "per_100_pages": 3.51
+    "per_100_pages": 4.0
    },
    "numbers_not_a_table": {
     "decisions": 3,
-    "per_100_pages": 2.63
+    "per_100_pages": 3.0
    },
    "text.option_labels": {
     "decisions": 3,
-    "per_100_pages": 2.63
-   },
-   "accent_mismatch": {
-    "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 3.0
    },
    "empty": {
     "decisions": 2,
-    "per_100_pages": 1.75
-   },
-   "half_fraction": {
-    "decisions": 2,
-    "per_100_pages": 1.75
-   },
-   "handwriting_on_page": {
-    "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 2.0
    },
    "invalid_latex": {
     "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 2.0
    },
    "low_confidence": {
     "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 2.0
    },
    "no_headers": {
     "decisions": 2,
-    "per_100_pages": 1.75
-   },
-   "text_layer_mismatch": {
-    "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 2.0
    },
    "unknown_command": {
     "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 2.0
    },
    "unread_page": {
     "decisions": 2,
-    "per_100_pages": 1.75
+    "per_100_pages": 2.0
    },
    "case_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.88
+    "per_100_pages": 1.0
    },
    "grid_size_differs": {
     "decisions": 1,
-    "per_100_pages": 0.88
+    "per_100_pages": 1.0
+   },
+   "handwriting_on_page": {
+    "decisions": 1,
+    "per_100_pages": 1.0
    },
    "mark_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.88
+    "per_100_pages": 1.0
    },
-   "number_mismatch": {
+   "sign_mismatch": {
     "decisions": 1,
-    "per_100_pages": 0.88
-   },
-   "spans_differ": {
-    "decisions": 1,
-    "per_100_pages": 0.88
+    "per_100_pages": 1.0
    },
    "too_long": {
     "decisions": 1,
-    "per_100_pages": 0.88
+    "per_100_pages": 1.0
    }
   },
   "not_compared": {
-   "equations": 218,
-   "tables_with_math": 3,
+   "equations": 152,
+   "tables_with_math": 1,
    "causes": {
     "equation.not_compared:no_characters": 2,
     "equation.not_compared:no_usable_characters": 2
@@ -461,87 +439,6 @@
     ]
    },
    {
-    "upload": "r17_arxiv_ligo",
-    "pages": 8,
-    "decisions": 14,
-    "per_page": 1.75,
-    "asked": [
-     [
-      "p1-e0",
-      1
-     ],
-     [
-      "p1-e13",
-      4
-     ],
-     [
-      "p3-e2",
-      2
-     ],
-     [
-      "p3-e9",
-      2
-     ],
-     [
-      "p3-e10",
-      2
-     ],
-     [
-      "p5-e1",
-      2
-     ],
-     [
-      "p6-e3",
-      2
-     ],
-     [
-      "p7-e10",
-      2
-     ],
-     [
-      "p7-e11",
-      2
-     ],
-     [
-      "p7-e12",
-      2
-     ],
-     [
-      "p7-e28",
-      2
-     ],
-     [
-      "p8-e1",
-      2
-     ],
-     [
-      "p8-e4",
-      2
-     ],
-     [
-      "p8-e6",
-      2
-     ]
-    ],
-    "optional": [
-     "p1-e10",
-     "p2-e0",
-     "p2-e2",
-     "p3-e6",
-     "p3-e8",
-     "p4-e0",
-     "p5-e3",
-     "p5-e7",
-     "p6-e0",
-     "p6-e14",
-     "p7-e1",
-     "p7-e24",
-     "p8-e11",
-     "p8-e13",
-     "p8-e9"
-    ]
-   },
-   {
     "upload": "d1_scripts",
     "pages": 2,
     "decisions": 3,
@@ -562,53 +459,6 @@
     ],
     "optional": [
      "p2-e6"
-    ]
-   },
-   {
-    "upload": "r18_arxiv_opt",
-    "pages": 6,
-    "decisions": 7,
-    "per_page": 1.1667,
-    "asked": [
-     [
-      "p1-e15",
-      1
-     ],
-     [
-      "p1-e17",
-      1
-     ],
-     [
-      "p2-e16",
-      1
-     ],
-     [
-      "p2-e17",
-      2
-     ],
-     [
-      "p2-e24",
-      1
-     ],
-     [
-      "p2-e26",
-      2
-     ],
-     [
-      "p6-e0",
-      2
-     ]
-    ],
-    "optional": [
-     "p1-e7",
-     "p1-e9",
-     "p2-e11",
-     "p3-e7",
-     "p3-e8",
-     "p4-e0",
-     "p4-e7",
-     "p4-e9",
-     "p5-e5"
     ]
    },
    {
