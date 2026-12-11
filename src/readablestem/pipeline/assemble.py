@@ -829,8 +829,13 @@ class _ListStyle:
 
 
 def _marker_parts(marker: str) -> tuple[str, str] | None:
-    """("{}." | "{})" | "({})", body) of an ordered marker, or None."""
-    match = _ORDERED_MARKER.fullmatch(marker.strip())
+    """("{}." | "{})" | "({})", body) of an ordered marker, or None. A marker that holds an
+    outer label before its own ("1. (i)": the reader's outer item whose first part is "(i)",
+    kept as printed) counts by its own, the last: it shares a list with "(ii)", and the list
+    prints its markers as they are."""
+    match = (
+        _ORDERED_MARKER.fullmatch(marker.strip().rsplit(None, 1)[-1]) if marker.strip() else None
+    )
     if not match:
         return None
     if match["inner"] is not None:

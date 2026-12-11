@@ -107,11 +107,13 @@ def test_regular_ordered_markers_use_the_browser_numbering(markers, open_tag):
     "markers",
     [
         ["(a)", "(b)", "(c)"],  # the browser cannot print brackets
+        ["1. (i)", "(ii)"],  # an outer label kept before the first part's own: still one list
     ],
 )
 def test_irregular_markers_are_printed_in_a_list_without_its_own_markers(markers):
     html = body([item(i, m, f"Item {i}") for i, m in enumerate(markers)])
     assert html.startswith('<ol class="printed-markers" role="list">')
+    assert html.count("<ol") == 1
     for marker in markers:
         assert f'<span class="list-marker">{marker}</span> ' in html
 
