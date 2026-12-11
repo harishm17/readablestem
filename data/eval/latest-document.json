@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "task": "document",
-  "date": "2026-12-08",
-  "pipeline_version": "0.5.28",
+  "date": "2026-12-11",
+  "pipeline_version": "0.5.31",
   "profile": {
     "name": "development settings",
-    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "sha256": "478d9d81173e01605b6b1336cc3172bbb1f931b5076759a2b407d22b6dac906a",
     "confirmed": false,
     "differs": [
       "DECISIONS_EQUATION_SHADOW",
@@ -64,6 +64,7 @@
     "FEATURE_LONG_DESCRIPTIONS": false,
     "FEATURE_NOTATION_MEMORY": false,
     "FEATURE_PAGE_MATH": false,
+    "FEATURE_PAGE_READER": false,
     "FEATURE_PAGE_WITNESS": false,
     "FEATURE_TABLES": false,
     "FIGURE_LABELS_ALWAYS": false,
@@ -96,6 +97,8 @@
     "PAGE_MATH_MODEL": null,
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
+    "PAGE_READER_MODEL": "claude-sonnet-5-5",
+    "PAGE_READER_SCANS": false,
     "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
     "PAGE_WITNESS_MODEL": "claude-opus-5-5",
     "REGION_TREE": "off",
@@ -123,8 +126,13 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LONG_MIN_CHARS": 40,
+    "pipeline.figure_details.MAX_CELL_CHARS": 120,
+    "pipeline.figure_details.MAX_DATA_COLS": 12,
+    "pipeline.figure_details.MAX_DATA_ROWS": 60,
+    "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
-    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 4096,
+    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
@@ -171,6 +179,22 @@
     "pipeline.page_order.EQUATION_CHARS": 200,
     "pipeline.page_order.FURNITURE_CHARS": 200,
     "pipeline.page_order.FURNITURE_SHARE": 0.08,
+    "pipeline.page_reader.DPI": 200,
+    "pipeline.page_reader.HALF_WINDOW": 0.15,
+    "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
+    "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
+    "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
+    "pipeline.page_reader_figures.DPI": 400,
+    "pipeline.page_reader_figures.MARGIN_PX": 10,
+    "pipeline.page_reader_figures.MAX_OUTPUT_TOKENS": 6000,
+    "pipeline.page_reader_figures.PAD": 0.04,
+    "pipeline.page_reader_layer_check.FIGURE_SHARE": 0.8,
+    "pipeline.page_reader_layer_check.LETTERS_MIN": 3,
+    "pipeline.page_reader_layer_check.MAX_TOKENS": 4000,
+    "pipeline.page_reader_layer_check.MOVED_MIN": 20,
+    "pipeline.page_reader_layer_check.PAGE_NUMBER_BAND": 0.15,
+    "pipeline.page_reader_layer_check.UNDECODED_SHARE": 0.05,
     "pipeline.page_witness.DEFAULT_EFFORT": "medium",
     "pipeline.page_witness.IMAGE_DPI": 200,
     "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
@@ -195,10 +219,10 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "3bd6bc02e537897fd788e6d7ff743f4fa174d7a5",
+    "commit": "bd3700db674f04a82dfe5c7f2c8ff2be04a64ade",
     "clean": true,
-    "pipeline_version": "0.5.28",
-    "render_version": 11,
+    "pipeline_version": "0.5.31",
+    "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -208,7 +232,7 @@
   },
   "prompt_versions": {
     "equation": "equation-66136423",
-    "figure": "figure-ac51f42d",
+    "figure": "figure-eb6c82b7",
     "table": "table-4d4861d0"
   },
   "models": {
@@ -295,10 +319,11 @@
     "review_load": {
       "required_decisions": 0,
       "required_fixes": 0,
-      "optional": 28,
-      "none": 167,
+      "optional": 29,
+      "none": 166,
       "required_by_kind": {},
       "optional_by_kind": {
+        "figure": 1,
         "heading": 28
       },
       "required_by_reason": {},
@@ -306,13 +331,14 @@
       "required_by_source": {},
       "required_by_class": {},
       "optional_by_reason": {
-        "heading.weak_evidence": 28
+        "heading.weak_evidence": 28,
+        "too_long": 1
       },
       "sections": 3,
       "pdf_pages": 43,
       "required_per_section": 0.0,
       "required_per_pdf_page": 0.0,
-      "optional_per_pdf_page": 0.6512,
+      "optional_per_pdf_page": 0.6744,
       "equation_flags": {
         "units": 30,
         "required_units": 0,
@@ -393,7 +419,7 @@
           "review": "none",
           "reasons": [],
           "scorer_gap": true,
-          "pred_latex": "\\begin{array}{rcl} \\mathbf{v}_\\text{avg} & = & \\frac{\\Delta\\mathbf{d}}{\\Delta t} \\\\ \\Delta\\mathbf{d} & = & \\mathbf{v}_{avg}\\Delta t \\\\ & = & (2.4\\ \\text{m/s})(46\\ \\text{s}) \\\\ & = & 1.1\\times 10^{2}\\ \\text{m east} \\end{array}"
+          "pred_latex": "\\begin{array}{rcl} \\mathbf{v}_\\text{avg} & = & \\frac{\\Delta \\mathbf{d}}{\\Delta t} \\\\ \\Delta \\mathbf{d} & = & \\mathbf{v}_{avg} \\Delta t \\\\ & = & (2.4\\ \\text{m/s})(46\\ \\text{s}) \\\\ & = & 1.1 \\times 10^{2}\\ \\text{m east} \\end{array}"
         },
         {
           "page": "physics/2-3-position-vs-time-graphs",
@@ -839,24 +865,24 @@
     }
   },
   "cost": {
-    "total_usd": 0.19951539999999998,
-    "pipeline_usd": 0.19951539999999998,
-    "per_item_usd": 0.06650513333333333,
+    "total_usd": 0.24376420000000001,
+    "pipeline_usd": 0.24376420000000001,
+    "per_item_usd": 0.08125473333333334,
     "per_item_unit": "section",
     "model_calls": 57,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
     "pdf_pages": 43,
-    "per_pdf_page_usd": 0.004639893023255814,
+    "per_pdf_page_usd": 0.00566893488372093,
     "verifier_per_pdf_page_usd": 0.0,
-    "budget_spent_usd": 0.19951539999999995,
+    "budget_spent_usd": 0.2437642,
     "budget_calls": 57,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 17931.0,
-    "p95": 18733.8,
+    "p50": 11909.0,
+    "p95": 12944.0,
     "n": 3,
     "basis": "wall-clock conversion of each section's PDF (layout, crops, model calls and assembly; DocumentStats.latency_ms)"
   },
@@ -864,37 +890,38 @@
     "by_step": {
       "figure/claude-opus-5-5": {
         "calls": 16.0,
-        "input": 41027.0,
-        "cached": 23616.0,
+        "input": 47539.0,
+        "cached": 30128.0,
         "written": 0.0,
-        "output": 1313.0,
-        "usd": 0.100627,
-        "steady_usd": 0.100627
+        "output": 1317.0,
+        "usd": 0.10201,
+        "steady_usd": 0.10201
       },
       "equation/claude-opus-5-5": {
         "calls": 41.0,
         "input": 127232.0,
-        "cached": 122221.0,
-        "written": 0.0,
-        "output": 2720.0,
-        "usd": 0.098888,
-        "steady_usd": 0.098888
+        "cached": 113278.0,
+        "written": 8943.0,
+        "output": 2717.0,
+        "usd": 0.141755,
+        "steady_usd": 0.098828
       }
     },
-    "steady_cost_usd": 0.199515,
+    "steady_cost_usd": 0.200838,
     "answers_file_hits": 0,
     "answers_file_misses": 57,
-    "live_cost_usd": 0.199515,
+    "live_cost_usd": 0.243764,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
-      "no answer recorded for this picture": 53,
-      "no answer recorded for this step": 4
+      "no answer recorded for this picture": 50,
+      "no answer recorded for this step": 7
     }
   },
   "recording": {
-    "run": "gold/runs/20261208T200736Z",
-    "sha": "3bd6bc02e537897fd788e6d7ff743f4fa174d7a5",
+    "run": "gold/runs/20261211T183415Z",
+    "sha": "bd3700db674f04a82dfe5c7f2c8ff2be04a64ade",
     "files": [
+      "answers.jsonl",
       "items.jsonl",
       "report.json",
       "run.json"
