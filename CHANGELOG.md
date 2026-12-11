@@ -74,6 +74,10 @@ forward.
   ring", never a formula the drawing does not print. From a blind check of the re-test: the
   structures could be rebuilt, but highlights were left out, a ring's formula was added and a
   crossed-out term was ambiguous.
+  A second check: a colour note named what the marked part is (a hint in an exam), so a marked
+  part is given by its printed symbols only; a ring drawn without atoms is described as drawn
+  (corners, the circle or double bonds inside, where each group joins); every arrow, straight or
+  curved, is given with where it starts and points.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the

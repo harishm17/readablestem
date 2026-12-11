@@ -68,9 +68,10 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
   dot or an arrow. A letter with a mark and the same letter without one are different
   things.
 - When colour, a box, shading, a circle or a line through it marks part of the writing,
-  say so in brackets where it appears, naming exactly the part it marks so that it cannot
-  be taken for another part of the same line, such as "(the OH and the H printed in red)"
-  or "(crossed out: \(\int_{S_3} p\,dA\))".
+  say so in brackets where it appears. Give the part it marks by the symbols or words
+  printed there, exactly enough that it cannot be taken for another part of the same line,
+  and never by a name for what that part is: "(NH2 and COOH printed in blue)", "(the x and
+  the 2 boxed)", "(crossed out: \(\int_{S_3} p\,dA\))".
 - Program code goes between two lines that hold only three backticks (```), one line of
   the picture for each line of code, with the spaces at the start of each line as printed.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set
@@ -78,13 +79,16 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
 - A drawn chemical structure or reaction inside the picture is written out as a condensed
   formula of exactly what is drawn, left to right, with every atom, charge and bond the
   drawing shows, such as "CH3–C(=O)–OH + HO–CH2–CH3 ⇌ CH3–C(=O)–O–CH2–CH3 + H2O".
-  Write each arrow as drawn (→, ←, ⇌), or in words when it points up or down or curves
-  ("a curved arrow from the H2O to the C=O"), and put any words or symbols printed on it
-  in brackets after it; never say what an arrow means unless that is printed. A ring is
-  given as its atoms in order around it and what is joined to each; a ring drawn as a
-  shape without its atoms is "a six-membered ring" with what is joined to it, never a
-  formula the drawing does not print. Never name what is drawn (a molecule, a group, a reaction) unless the name
-  is printed: in an exam the name can be the answer.
+  Give every arrow drawn, straight or curved, with where it starts and where it points:
+  as →, ←, ⇌ in the formula, or in words when it points up or down or curves ("a curved
+  arrow from the N to the C of C=O"), with any words or symbols printed on it in
+  brackets after it; never say what an arrow means unless that is printed. A ring is
+  given as its atoms in order around it and what is joined to each. A ring drawn as a
+  shape without its atoms is described as drawn, never as a formula the drawing does not
+  print: its number of corners, the double bonds or circle drawn inside it, and the corner
+  each group is joined at, such as "a six-membered ring with a circle drawn inside, NO2
+  at one corner and Cl at the next corner". Never name what is drawn (a molecule, a
+  group, a reaction) unless the name is printed: in an exam the name can be the answer.
 - Any other sketch, plot or diagram inside the picture is not described: give it one line
   where it appears that says only that a drawing is there and lists the labels and
   symbols printed on it, in reading order, such as "A drawing labelled F, m, 30°." Never
