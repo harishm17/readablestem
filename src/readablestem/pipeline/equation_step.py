@@ -1596,11 +1596,11 @@ def _serve_reader_reading(
 
     The reader's candidate is built as `_settle_witness` builds its rival, from
     `Element.page_latex`, which stays the served LaTeX exactly (the reader's doubt chips are
-    offered only for that string). It keeps the crop's calls and the model's own confidence of
-    the crop. Agreement (`_agrees`, the symbol streams) adds the passed `equation.page_reading`
-    note and the lift; a disagreement adds the failed one (`READER_CROP_CODE`, a required
-    decision) and returns the crop's reading as the second part, `(latex, "crop")`, for
-    `EquationFix.other_latex`. The
+    offered only for that string). It keeps the crop's calls and takes the lower of the reader
+    block's confidence (`Element.image_confidence`) and the crop model's own. Agreement
+    (`_agrees`, the symbol streams) adds the passed `equation.page_reading` note and the lift; a
+    disagreement adds the failed one (`READER_CROP_CODE`, a required decision) and returns the
+    crop's reading as the second part, `(latex, "crop")`, for `EquationFix.other_latex`. The
     checks of the crop reading itself (a fallback model's answer) are not carried;
     `equation.no_text_layer`, which says nothing in the PDF confirms the reading, describes the
     served one too, so it is.
@@ -1622,10 +1622,15 @@ def _serve_reader_reading(
     agrees = _agrees(crop, page)
     if agrees is None:  # (no symbol stream to compare: the crop's path says nothing either)
         return None
+    from readablestem.pipeline.image_page import CONFIDENCE_VALUE
+
+    # The reader's reading is as sure as the reader was of the block, and no surer than the crop
+    # (the lower of the two), so a card never shows the crop's confidence for the reader's reading.
+    confidence = crop.output.confidence
+    if element.image_confidence is not None:
+        confidence = min(confidence, CONFIDENCE_VALUE[element.image_confidence])
     reader = _evaluate(
-        EquationOutput(
-            is_equation=True, latex=element.page_latex, confidence=crop.output.confidence
-        ),
+        EquationOutput(is_equation=True, latex=element.page_latex, confidence=confidence),
         crop.calls,
         element,
         display,

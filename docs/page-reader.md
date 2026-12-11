@@ -56,7 +56,9 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 - **Two readings of a display on a page with no text layer.** The reader's reading of a display
   equation is the one served; the equation step still reads the crop, and the crop's reading is
   the second reading. When the two agree the equation carries a passed note; when they differ it
-  is a required decision that shows both, and one action picks the crop's. On a typed page the
+  is a required decision that shows both (`reader_crop_mismatch`; `page_reading_mismatch` is the
+  case with one reading shown), and one action picks the crop's. "Read again" makes the new crop
+  reading the proposal and offers the reader's as the other one. On a typed page the
   reader's reading is served with no crop call. (Before wave 17's S5 the crop's reading was the
   one served on pages with no text layer; "What was measured" says why that changed.)
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
