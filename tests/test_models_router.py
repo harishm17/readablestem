@@ -130,3 +130,24 @@ def test_a_page_step_asks_once_more_after_a_service_error_or_a_refusal(step, fir
     client = Scripted([first, "refused"])
     failed, calls = step(client)
     assert failed == "refused" and len(calls) == 2 and len(client.requests) == 2
+
+
+def test_an_answer_cut_off_at_its_output_limit_is_not_sent_to_the_other_model():
+    # The same request with the same limit is cut off on the other model too: one call, no
+    # fallback. An invalid answer that stopped short of the limit still falls back.
+    from readablestem.models.pricing import output_token_limit
+
+    for short, sent in [(0, 1), (100, 2)]:
+        client = fake({MAIN_MODEL: "invalid_output"})
+        run = client.run
+
+        def stopped(request, schema, *, is_fallback=False, run=run, short=short):
+            parsed, call = run(request, schema, is_fallback=is_fallback)
+            if call.outcome != "invalid_output":
+                return parsed, call
+            tokens = output_token_limit(request.model, request.max_output_tokens) - short
+            return parsed, call.model_copy(update={"output_tokens": tokens})
+
+        client.run = stopped  # type: ignore[method-assign]
+        _parsed, calls = call_with_fallback(client, make_request(), Out, settings=SETTINGS)
+        assert len(client.requests) == len(calls) == sent

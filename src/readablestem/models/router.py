@@ -27,6 +27,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
 from readablestem.models.base import T, VisionClient, VisionRequest
+from readablestem.models.pricing import output_token_limit
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ def call_with_fallback(
     parsed, first = client.run(request, schema)
     calls = [_numbered(first, 1)]
     fallback_model = settings.fallback_for.get(request.model)
-    if first.outcome not in retry_on or fallback_model is None:
+    if first.outcome not in retry_on or fallback_model is None or cut_off(first, request):
         return parsed, calls
 
     log.info(
@@ -95,6 +96,16 @@ def call_with_fallback(
         raise FallbackBudgetExceeded(exc, calls) from exc
     calls.append(_numbered(second, 2))
     return parsed, calls
+
+
+def cut_off(call: ModelCall, request: VisionRequest) -> bool:
+    """The call's answer was not valid because it stopped at its output limit. The other
+    model, asked the same thing with the same limit, is cut off the same way, so it is not
+    asked; a step that can do better asks again its own way (`figure_step.describe` with the
+    short prompt, `page_witness` by splitting the page)."""
+    return call.outcome == "invalid_output" and call.output_tokens >= output_token_limit(
+        call.model, request.max_output_tokens
+    )
 
 
 def _numbered(call: ModelCall, attempt: int) -> ModelCall:

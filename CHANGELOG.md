@@ -47,6 +47,8 @@ forward.
   0.065 to 0.13, haiku 0.0015 to 0.003 dollars). A long answer cut off at its limit is asked again
   once with the short prompt, so the figure keeps its alt text and gets the notice
   (`figure_step._cut_off`); both calls are billed and recorded. An exam answer has no such second try.
+  The router no longer sends an answer cut off at its output limit to the other model with the
+  same limit (`router.cut_off`): it would be cut off the same way, and was billed for nothing.
 - The schema's `long_description` text now agrees with the transcription rule.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
