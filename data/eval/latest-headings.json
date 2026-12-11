@@ -133,7 +133,7 @@
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
     "pipeline.figure_details.MAX_DATA_ROWS": 60,
-    "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 6000,
+    "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
@@ -222,8 +222,8 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "90b2662c8638c9e32adc42c1400c2e6f0c276e35",
-    "clean": true,
+    "commit": "7c5a38ec566425981b5463b44e7f6852c04aa7bc",
+    "clean": false,
     "pipeline_version": "0.5.31",
     "render_version": 13,
     "tools": {
