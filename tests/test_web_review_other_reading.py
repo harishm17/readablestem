@@ -176,6 +176,7 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         "model_provider": "anthropic",
         "feature_image_pages": True,
         "feature_page_reader": True,
+        "page_reader_scans": True,  # (the page is a scan)
     }
     output = run.convert_pdf(scan_pdf(), settings=Settings(_env_file=None, **config), client=fake)  # type: ignore[call-arg]
     env = WebEnv(tmp_path, **config)

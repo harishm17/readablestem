@@ -2,11 +2,11 @@
   "schema_version": 1,
   "task": "tables",
   "mode": "local",
-  "date": "2026-12-10",
+  "date": "2026-12-11",
   "pipeline_version": "0.5.30",
   "profile": {
     "name": "development settings",
-    "sha256": "b2509cb7cb45f5afd2e0a82eb57cda590992fa2c5e2c4207ff50a5da8ac46a31",
+    "sha256": "478d9d81173e01605b6b1336cc3172bbb1f931b5076759a2b407d22b6dac906a",
     "confirmed": false,
     "differs": [
       "CHEAP_MODEL",
@@ -102,6 +102,7 @@
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
     "PAGE_READER_MODEL": "claude-sonnet-5-5",
+    "PAGE_READER_SCANS": false,
     "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
     "PAGE_WITNESS_MODEL": "claude-opus-5-5",
     "REGION_TREE": "off",
@@ -215,8 +216,8 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "f167c238805a34f4312c6e41e4d2a680486d5257",
-    "clean": true,
+    "commit": "157e96d9555468eb6db7f0b1c49a208059efe86f",
+    "clean": false,
     "pipeline_version": "0.5.30",
     "render_version": 12,
     "tools": {
@@ -462,8 +463,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4261.0,
-    "p95": 10650.199999999983,
+    "p50": 4224.0,
+    "p95": 10851.799999999983,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }

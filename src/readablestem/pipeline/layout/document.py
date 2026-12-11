@@ -209,7 +209,8 @@ def analyze(
     paragraph cut at the break: whether the pass read a page is known only after layout.
 
     `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
-    `reader_route` decides on, and what it builds replaces what layout read there, so a paragraph
+    `reader_route` decides on and `Takes` lets it read (R2 pages; R1 ones only with
+    `page_reader_scans`), and what it builds replaces what layout read there, so a paragraph
     does not go on over a page break from or onto one of them, as for an image page. Which pages
     those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
     page's own blocks, and the decision reads the elements the blocks make (which a paragraph's

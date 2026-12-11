@@ -210,11 +210,10 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="page_reader",
         switches=("feature_page_reader",),
-        what="A picture of each page the page reader takes, with the page's own text, to read "
-        "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
-        "It takes scanned and handwritten pages when you ask for them to be converted, and also "
-        "typed pages that hold math or something the text cannot explain, whether or not you "
-        "ask for scans.",
+        what="A picture of each typed page that holds math, with the page's own text, for the "
+        "page reader to read the page, also when the page has handwriting or a picture on it; "
+        "and, for a figure that needs a closer look, a larger picture of that figure. Scanned "
+        "and handwritten pages are sent only when you ask for them to be converted.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
@@ -227,6 +226,24 @@ MATERIALS: tuple[Material, ...] = (
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 11),
         starts=date(2026, 12, 12),
+        whole_pages=True,
+    ),
+    Material(
+        key="page_reader_scans",
+        switches=("page_reader_scans",),
+        what="If you check “Convert scanned or handwritten pages”, the page reader also takes "
+        "each scanned or handwritten page and each typed page with something its text cannot "
+        "explain: a picture of the whole page, with the page's own text, and a larger picture "
+        "of a figure that needs a closer look, to read it.",
+        stored="The page as read is kept with the document, and what it read that needs your "
+        "decision is shown to you to decide.",
+        short="page pictures",
+        label="Pictures of scanned, handwritten and other pages the page reader takes when you "
+        "ask for scans",
+        vendor=(("also", "pictures of the pages the page reader takes when you ask for scans"),),
+        # Never stated in public: a production start with PAGE_READER_SCANS on is refused until
+        # this is the day its sentence went live (OP-46 keeps it off).
+        stated=None,
         whole_pages=True,
     ),
     Material(

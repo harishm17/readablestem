@@ -144,6 +144,7 @@ def main() -> int:
         _env_file=None,
         model_provider="anthropic",
         feature_page_reader=True,
+        page_reader_scans=True,  # the replays read scans too
         page_reader_model=MODEL,
     )
     args.out.mkdir(parents=True, exist_ok=True)
