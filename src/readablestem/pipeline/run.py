@@ -2896,6 +2896,7 @@ def _convert(
                         image_built,
                         (e for e in elements if e.page not in image_built),
                         page_types,
+                        ledgers,
                     )
                     # report-only: nothing a student sees depends on it (but one reviewer note)
                     checked_pages = page_check_maths.run_checks(

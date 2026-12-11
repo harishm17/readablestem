@@ -127,9 +127,10 @@ NOTE_CLASS = "transcriber-note"
 # the reader's judgment that the author slipped ("as printed"): it waits in the review chips
 # until it has passed its bar on notes graders judged (plan 2.6), so the student's page is
 # written without it. A "layer" note is the tool's own: the page's printed line that the reading
-# may not hold in full. It is shown because a student who cannot see the page has no other way to
-# learn that words may be missing.
-STUDENT_NOTE_KINDS = frozenset({"look", "layer"})
+# may not hold in full, or a word it put back. Its false-flag share is not known yet, so it is
+# the reviewer's (`web.reading_chips.layer_notes`) and the job page counts the pages that have
+# one (`notices.from_layer_notes`); it moves to the student's page once that share is measured.
+STUDENT_NOTE_KINDS = frozenset({"look"})
 # An element id a link may point at ("p3-e12"), as the assembler writes ids.
 LINK_TARGET = re.compile(r"[A-Za-z0-9_.:\-]{1,64}")
 

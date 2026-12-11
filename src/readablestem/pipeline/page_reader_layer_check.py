@@ -4,24 +4,35 @@ The reader is told to reproduce a typed page and sometimes leaves words out with
 (OP-46: four words of an author's grammar slips on one page, in a run of 36 typed pages). A
 page whose text layer is visible and decodes cleanly has those words in it, so the answer can be
 compared with them without a model. This runs on the pages the reader built (`run`, after the
-pass and before the steps), and only on a page where the layer is the page's own words:
+pass and before the steps), and only on a page where the layer is the page's own words. That
+is every page the reader built, whichever pass built it: a page of the reader's route and a page
+of the image-page pass (`image_page` / ADR 0007) are both checked, the image-page pages for
+notes only (they have no `data-src` lines to restore into):
 
 - Scope. Not a page with hidden, covered or unseen text (`PageTypeResult.text.left_out`), not a
   turned or /Rotate'd page, not one whose text layer has too many characters it cannot name, and
   not a page too long to align in a moment. Each skip has a code in the page's counts.
 - What is compared. The layer's lines as the reader was shown them (`page_reader.layer_lines`,
   so the numbers are the ones a `data-src` cites), minus lines that rules independent of the
-  model leave out: the running-head and footer strips (`layout.furniture.MARGIN_BAND`), lines
-  inside layout's own figure and picture boxes, lines holding a character the layer cannot name,
-  and maths-font runs. A line the reader listed in `left_out` as not on the page is compared like
-  any other: a visible, cleanly decoded line is on the page.
+  model leave out: page furniture (the lines layout's own ledger let go of as running heads,
+  footers and page numbers, `PageLedger.lost["furniture"]`, matched by their glyph ids; and, as a
+  fallback, a line of page digits in the top or bottom `PAGE_NUMBER_BAND` of the page, as
+  `layout.furniture` finds them), the running-head and footer strips
+  (`layout.furniture.MARGIN_BAND`), lines inside layout's own figure and picture boxes, lines
+  holding a character the layer cannot name, and maths-font runs. A line the reader listed in
+  `left_out` as not on the page is compared like any other: a visible, cleanly decoded line is
+  on the page.
 - How. The layer's words (letters and digits) are aligned with the words of everything the page
   built (text, list markers, equation LaTeX with its commands taken out, table cells) as
   sequences of words; only inside a stretch the words do not settle (a ligature or a hyphen split
   a word, MathML splits maths into one-letter tokens) are the letters aligned. A stretch of 3 or
-  more layer characters (or any digit) with no partner is a flag, unless every line it touches
-  stands whole in the page's output (the line moved), or the stretch is 20 or more characters
-  found whole elsewhere in the document (a caption or footnote moved to another page).
+  more layer characters (or any digit) with no partner is a flag, unless:
+  every line it touches has `MOVED_MIN` or more letters and appears in the page's output as a
+  run of the same words (the line moved: a short line such as "Figure 2" is not enough, so a
+  dropped short line is never excused by an equal-looking one elsewhere); or the stretch has
+  `MOVED_MIN` or more letters and the same run of words is found elsewhere in the document (a
+  caption or footnote moved to another page); or every word of the stretch is among the words
+  of the page's output that have no layer partner anywhere on the page (moved within the page).
 - 2a, restore. Only when a flag is whole words missing between two words that align, all of one
   layer line without a maths, raised or lowered run, and those two aligning words are next to
   each other, one space apart, in the text of one paragraph or list item whose `data-src` cites
@@ -29,13 +40,16 @@ pass and before the steps), and only on a page where the layer is the page's own
   words are the layer's own characters (sliced from the line, never from the letter stream) and
   every offset after them is moved.
 - 2b, notice. Every other flag is a note of kind "layer" at the block the gap is in: the page's
-  own line, printed. It reaches the student (`inline_text.STUDENT_NOTE_KINDS`) because a student
-  who cannot see the page has no other way to learn that words may be missing. More than
-  `NOTICE_CAP` lines on one page become one page-level note.
+  own line, printed (a power or subscript as `x^2`, never the LaTeX braces). A restore makes a
+  note too (the words put back). The notes are the reviewer's: they are on the review screen
+  and never in the student's file (`inline_text.STUDENT_NOTE_KINDS` is the "look" kind only), and
+  the job page says how many pages have one (`notices.LAYER_WORDS_NOTED`). A restore never
+  takes a slice with a character drawn as a maths letter or digit. More than `NOTICE_CAP` lines
+  on one page become one page-level note.
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
 compared, flags, restored, noticed, a page-level notice, the skip code, milliseconds. Never a
-word of the document: the notes carry the page's own line to the student's page only.
+word of the document: the notes carry the page's own line to the reviewer's screen only.
 """
 
 from __future__ import annotations
@@ -46,7 +60,7 @@ import re
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -54,7 +68,8 @@ from readablestem.core.types import INLINE_MARKER_RE, Element, Fix, Kind, Note
 from readablestem.pipeline import layout, page_reader
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import access
-from readablestem.pipeline.layout.furniture import MARGIN_BAND
+from readablestem.pipeline.layout.furniture import MARGIN_BAND, _box_zone, _is_page_digits
+from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.page_align import unknown
 from readablestem.pipeline.page_type import PageTypeResult
 
@@ -112,8 +127,28 @@ def _cites(hint: str | None) -> set[int]:
     return found
 
 
-def _layer(pdf_bytes: bytes, page: int) -> _Layer:
-    """The compared words of a page's text layer, or why it is not compared."""
+PAGE_NUMBER_BAND: Final = 0.15  # a page number alone on its line this near the edge is furniture
+
+
+def _furniture_boxes(check: layout.CheckPage, furniture: Collection[int]) -> list[tuple]:
+    """The boxes of the page's rows that layout let go of as furniture (a running head or foot,
+    a page number, a watermark: `layout.furniture._MarginFilter`, the ledger's "furniture"
+    glyphs), and of a page number alone in the head or foot band (the rule the alignment of the
+    answer uses too, `page_align.PageUnits`)."""
+    boxes = []
+    for row in check.rows:
+        ink = [c for c in row.chars if not c.blank and c.gid >= 0]
+        number = _is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
+            _box_zone(row.bbox, check.height, PAGE_NUMBER_BAND)
+        )
+        if number or (ink and all(c.gid in furniture for c in ink)):
+            boxes.append(row.bbox)
+    return boxes
+
+
+def _layer(pdf_bytes: bytes, page: int, furniture: Collection[int] = ()) -> _Layer:
+    """The compared words of a page's text layer, or why it is not compared. `furniture`: the
+    page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`)."""
     check = layout.check_page(pdf_bytes, page)
     if check is None:
         return _Layer({}, [], "no_page")
@@ -124,6 +159,7 @@ def _layer(pdf_bytes: bytes, page: int) -> _Layer:
         return _Layer({}, [], "no_layer")
     page_area = check.width * check.height
     figures = [b for b in check.figures if (b[2] - b[0]) * (b[3] - b[1]) < FIGURE_SHARE * page_area]
+    furnished = _furniture_boxes(check, furniture)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(1 for line in lines for ch in line.text if unknown(ch))
     if total and undecoded / total > UNDECODED_SHARE:
@@ -136,6 +172,8 @@ def _layer(pdf_bytes: bytes, page: int) -> _Layer:
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         if any(a <= cx <= c and b <= cy <= d for a, b, c, d in figures):
             continue  # the figure's own text
+        if any(a <= cx <= c and b <= cy <= d for a, b, c, d in furnished):
+            continue  # a running head or foot, a page number, a watermark
         if any(unknown(ch) for ch in line.text):
             continue
         prose = _MATHRUN.sub(lambda m: " " * len(m.group()), line.text)
@@ -206,11 +244,13 @@ def _output(built: Built) -> list[_Word]:
 
 
 def letters(elements: Iterable[Element]) -> str:
-    """The words of the elements' own text joined into one stream (the document's, for the
-    "moved elsewhere" rule); formulas and tables are not in it."""
-    return "".join(
+    """The words of the elements' own text, one space between and around them (the document's,
+    for the "moved elsewhere" rule, which matches a run of whole words); formulas and tables
+    are not in it."""
+    words = [
         w.folded for e in elements if e.kind is not Kind.FIGURE for w in _words(e.text or "", 0)
-    )
+    ]
+    return f" {' '.join(words)} " if words else " "
 
 
 # --------------------------------------------------------------------------- the alignment
@@ -227,31 +267,51 @@ class Flag:
     stretch: str
 
 
+def _run(words: Sequence[str]) -> str:
+    """Whole words as one string a run of whole words can be looked for in."""
+    return f" {' '.join(words)} "
+
+
 def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
-    ostream = "".join(w.folded for w in out)
-    by_line: dict[int, str] = {}
+    ostream = _run([w.folded for w in out])
+    by_line: dict[int, list[str]] = {}
     for w in layer:
-        by_line[w.owner] = by_line.get(w.owner, "") + w.folded
+        by_line.setdefault(w.owner, []).append(w.folded)
     lf = [w.folded for w in layer]
     of = [w.folded for w in out]
     flags: list[Flag] = []
     matcher = difflib.SequenceMatcher(None, lf, of, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    opcodes = matcher.get_opcodes()
+    # The output's words that have no partner among the layer's, page-wide (a block, a table's
+    # cell or a figure's caption anywhere on the page): a stretch the layer has that these hold
+    # was moved or written elsewhere, not left out.
+    spare: Counter[str] = Counter()
+    for tag, _i1, _i2, j1, j2 in opcodes:
+        if tag in ("insert", "replace"):
+            spare.update(of[j1:j2])
+    for tag, i1, i2, j1, j2 in opcodes:
         if tag == "delete":
             runs = [(i1, i2, j1, True)]
         elif tag == "replace":
             runs = [(a, b, j1, False) for a, b in _letter_gaps(lf[i1:i2], of[j1:j2], i1)]
         else:
             continue
+        here = Counter(of[j1:j2])
         for a, b, at, pure in runs:
             stretch = "".join(lf[a:b])
             if len(stretch) < LETTERS_MIN and not any(c.isdigit() for c in stretch):
                 continue
             touched = {layer[k].owner for k in range(a, b)}
-            if all(by_line[t] in ostream for t in touched):
+            if all(
+                sum(map(len, by_line[t])) >= MOVED_MIN and _run(by_line[t]) in ostream
+                for t in touched
+            ):
                 continue  # every line it touches stands whole on the page: moved
-            if len(stretch) >= MOVED_MIN and stretch in elsewhere:
+            if len(stretch) >= MOVED_MIN and _run(lf[a:b]) in elsewhere:
                 continue  # found whole elsewhere in the document: moved
+            need = Counter(lf[a:b])
+            if all(spare[w] - here[w] >= n for w, n in need.items()):
+                continue  # the page has these words elsewhere, with no partner there
             flags.append(Flag(a, b, at, pure, stretch))
     return flags
 
@@ -330,7 +390,10 @@ def _restorable(
     # either word would be cut in two)
     if any(left.start < n.at < left.end or right.start < n.at < right.end for n in element.notes):
         return None
-    return left.owner, right.start, text[layer[i1].start : layer[i2 - 1].end]
+    words = text[layer[i1].start : layer[i2 - 1].end]
+    if _MATH_ALNUM.search(words):  # a maths symbol set in a text font, between the words
+        return None
+    return left.owner, right.start, words
 
 
 def _owner(out: list[_Word], at: int) -> int:
@@ -364,8 +427,15 @@ def _insert(element: Element, at: int, words: str) -> Element:
 # ------------------------------------------------------------------------------- the notice
 
 
+def _script(match: re.Match[str]) -> str:
+    inner = match.group(2)
+    return f"{match.group(1)}{inner}" if len(inner) == 1 else f"{match.group(1)}({inner})"
+
+
 def _printed(text: str) -> str:
-    """A layer line as printed text for a note: the maths marks taken off."""
+    """A layer line as printed text for a note: the maths marks taken off, and a raised or
+    lowered run written as `^2`, `_i` or `^(n+1)`, never with the layer's braces."""
+    text = re.sub(r"([\^_])\{([^}]*)\}", _script, text)
     return re.sub(r"\s+", " ", text.replace("⟨", "").replace("⟩", "")).strip()
 
 
@@ -384,8 +454,12 @@ def _page_note(count: int) -> str:
     )
 
 
-def _noted(element: Element, text: str) -> Element:
-    note = Note(at=len(element.text or ""), text=text, kind="layer")
+def _restored_note(words: str) -> str:
+    return f"Restored from the page's own text, which the reading had left out: {_printed(words)}"
+
+
+def _noted(element: Element, text: str, at: int | None = None) -> Element:
+    note = Note(at=len(element.text or "") if at is None else at, text=text, kind="layer")
     return element.model_copy(update={"notes": [*element.notes, note]})
 
 
@@ -393,14 +467,19 @@ def _noted(element: Element, text: str) -> Element:
 
 
 def check_page(
-    pdf_bytes: bytes, page: int, built: Built, elsewhere: str, page_type: PageTypeResult | None
+    pdf_bytes: bytes,
+    page: int,
+    built: Built,
+    elsewhere: str,
+    page_type: PageTypeResult | None,
+    furniture: Collection[int] = (),
 ) -> Counter[str]:
     """Compare one built page with its text layer and repair or note what it finds, in place.
     Returns the page's counts."""
     counts: Counter[str] = Counter()
     started = time.perf_counter()
     try:
-        _compare(pdf_bytes, page, built, elsewhere, page_type, counts)
+        _compare(pdf_bytes, page, built, elsewhere, page_type, furniture, counts)
     except Exception as exc:  # report and repair only: a page it cannot judge is left as built
         log.warning("layer check failed on page %d: %s", page, type(exc).__name__)
         counts["layer_skipped_failed"] += 1
@@ -414,6 +493,7 @@ def _compare(
     built: Built,
     elsewhere: str,
     page_type: PageTypeResult | None,
+    furniture: Collection[int],
     counts: Counter[str],
 ) -> None:
     if page_type is not None and (page_type.text.left_out or page_type.turn):
@@ -421,7 +501,7 @@ def _compare(
             "layer_skipped_hidden_text" if page_type.text.left_out else "layer_skipped_turned"
         ] += 1
         return
-    layer = _layer(pdf_bytes, page)
+    layer = _layer(pdf_bytes, page, furniture)
     if layer.skipped:
         counts[f"layer_skipped_{layer.skipped}"] += 1
         return
@@ -445,7 +525,11 @@ def _compare(
             restores.setdefault(found[0], []).append((found[1], found[2]))
     for index, places in restores.items():
         for at, words in sorted(places, reverse=True):  # right to left: earlier offsets stand
-            elements[index] = _insert(elements[index], at, words)
+            elements[index] = _noted(
+                _insert(elements[index], at, words),
+                _restored_note(words),
+                at=at + len(words),
+            )
             counts["layer_restored"] += 1
     # one notice per flag: the page's own lines it touches (a line is noted once)
     notices: list[tuple[int, list[int]]] = []
@@ -479,16 +563,24 @@ def check_pages(
     built: Mapping[int, Built],
     others: Iterable[Element],
     page_types: Mapping[int, PageTypeResult],
+    ledgers: Mapping[int, PageLedger] | None = None,
 ) -> dict[int, Counter[str]]:
     """`check_page` on every page the reader built. `others`: the elements of the document's
     pages the reader did not build (with the other built pages' own text, they are "elsewhere"
-    for the moved rule). Returns the counts by page, for `record_counts`."""
+    for the moved rule). `ledgers`: what layout let go of on each page (`PageLedger`), whose
+    furniture the check leaves out. Returns the counts by page, for `record_counts`."""
     rest = letters(others)
     streams = {n: letters(b.elements) for n, b in built.items()}
     out: dict[int, Counter[str]] = {}
     for number in sorted(built):
-        elsewhere = rest + "".join(s for n, s in streams.items() if n != number)
+        elsewhere = rest + " ".join(s for n, s in streams.items() if n != number)
+        ledger = (ledgers or {}).get(number)
         out[number] = check_page(
-            pdf_bytes, number, built[number], elsewhere, page_types.get(number)
+            pdf_bytes,
+            number,
+            built[number],
+            elsewhere,
+            page_types.get(number),
+            ledger.lost.get("furniture", ()) if ledger is not None else (),
         )
     return out

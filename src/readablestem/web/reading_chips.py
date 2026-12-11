@@ -253,3 +253,11 @@ def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:
     if fix is not None and fix.table is not None:
         notes += [n for cell in fix.table.grid.cells for n in cell.notes]
     return [n.text for n in notes if n.kind == "slip"]
+
+
+def layer_notes(element: Element | None) -> list[str]:
+    """The tool's own notes of kind "layer" on a block: a line of the page's own text that the
+    reading may not hold in full, or a word it put back from that text. The student's page shows
+    none of them (`inline_text.STUDENT_NOTE_KINDS`): the reviewer checks each against the
+    picture."""
+    return [n.text for n in element.notes if n.kind == "layer"] if element is not None else []

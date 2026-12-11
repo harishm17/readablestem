@@ -20,7 +20,7 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import DocumentResult, Kind, ModelCall
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import page_reader_build, page_reader_pass, run
+from readablestem.pipeline import notices, page_reader_build, page_reader_pass, run
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.page_reader import ReaderPage
@@ -594,9 +594,12 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
     assert "Reader words only." in words and "Cart number" not in words  # replaced, not doubled
-    # the page's own words come only in the text-layer check's notes, as it found them missing
-    unnoted = re.sub(r'<span class="transcriber-note.*?</span>', "", on.html)
-    assert "Cart number" not in unnoted and record.reader["layer_noticed"] >= 1
+    # the page's own words come only in the text-layer check's notes, which are the reviewer's
+    # (stored on the page, never in the student's file) and show as one notice on the job page
+    assert "Cart number" not in on.html and record.reader["layer_noticed"] >= 1
+    layer_notes = [n for e in on.elements for n in e.notes if n.kind == "layer"]
+    assert any("Cart number" in n.text for n in layer_notes)
+    assert [n.code for n in notices.from_layer_notes(on.elements)] == ["layer_words_noted"]
 
     # No usable answer: the page is what layout made of it, and the record says so.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)

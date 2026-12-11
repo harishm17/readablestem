@@ -110,6 +110,7 @@ from readablestem.web.reading_chips import (
     OtherReading,
     chips_for,
     doubt_notes,
+    layer_notes,
     other_reading_for,
     slip_notes,
 )
@@ -248,6 +249,8 @@ class PageView:
     # panel: neither is in the student's page.
     reader_notes: list[str] = field(default_factory=list)
     slips: list[PageSlip] = field(default_factory=list)
+    # The tool's own notes of kind "layer" on its blocks (`web.reading_chips.layer_notes`).
+    layers: list[PageSlip] = field(default_factory=list)
 
     @property
     def placed(self) -> bool:
@@ -446,6 +449,9 @@ class Panel:
     # What the reader said it was unsure how to write about this block, which the student's
     # page does not carry (`web.reading_chips.slip_notes`).
     slips: list[str] = field(default_factory=list)
+    # What the check against the page's own text noted on the block, which the student's page
+    # does not carry (`web.reading_chips.layer_notes`).
+    layers: list[str] = field(default_factory=list)
     # What it was unsure of in the block, with the other reading (`web.reading_chips.doubt_notes`).
     doubts: list[str] = field(default_factory=list)
     region_url: str | None = None  # the item with the page around it
@@ -943,6 +949,7 @@ class SplitBuilder:
         panel.checks = item.checks
         panel.reason_code = fix.reason
         panel.slips = slip_notes(element, fix)
+        panel.layers = layer_notes(element)
         panel.doubts = doubt_notes(element)
         if page:
             panel.show_on_page = self.url(
@@ -1175,9 +1182,12 @@ class SplitBuilder:
         key = decision.key if decision is not None and decision.open else fix.element_id
         return self.url(item=key, page=number, anchor="decision-title")
 
-    def _page_slips(self, number: int, decision_of: dict[str, Any]) -> list[PageSlip]:
-        """The slip notes on the blocks of page `number`, in reading order, each with its
-        block: a link to the panel for a block that has one, its name for one that has none."""
+    def _page_slips(
+        self, number: int, decision_of: dict[str, Any], *, layer: bool = False
+    ) -> list[PageSlip]:
+        """The slip notes (with `layer`, the layer notes) on the blocks of page `number`, in
+        reading order, each with its block: a link to the panel for a block that has one, its
+        name for one that has none."""
         found: list[PageSlip] = []
         on_page = sorted(
             (e for e in self.result.elements if e.page == number - 1 and e.display != "inline"),
@@ -1185,7 +1195,7 @@ class SplitBuilder:
         )
         for element in on_page:
             fix = self.first_fix.get(element.id)
-            texts = slip_notes(element, fix)
+            texts = layer_notes(element) if layer else slip_notes(element, fix)
             if not texts:
                 continue
             has_panel = fix is not None and fix.kind in REVIEW_KINDS
@@ -1308,6 +1318,7 @@ class SplitBuilder:
             omitted=index in self.omitted,
             reader_notes=list(self.result.reader_notes.get(index, [])),
             slips=self._page_slips(number, decision_of),
+            layers=self._page_slips(number, decision_of, layer=True),
         )
 
     def page_tools(

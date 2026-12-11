@@ -25,6 +25,10 @@ written by the steps (the figure and table work only set their fix fields):
 - `handwritten_page` and `handwriting_on_page` (optional) for a page the page reader converted
   (`from_medium`): derived from `Element.medium` and the `handwritten` runs, one line each for
   the document, so a converted handwritten page has its notice too;
+- `layer_words_noted` (optional): the pages that have a note of kind "layer" (`from_layer_notes`),
+  one line for the document with the first page and how many: the reading's words may be
+  missing or one was put back from the page's own text, noted for the reviewer, never for the
+  student;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -80,6 +84,7 @@ COLOUR_ONLY = "colour_only"
 LONG_DESCRIPTION_MISSING = "long_description_missing"
 PICTURE_WRITING_NOT_TRANSCRIBED = "picture_writing_not_transcribed"
 STRUCK_TEXT = "struck_text"
+LAYER_WORDS_NOTED = "layer_words_noted"
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
 # Text decisions layout raises on a paragraph or list item (`Element.reasons`), WS2.4a and
@@ -127,6 +132,7 @@ DERIVED_CODES = frozenset(
         LONG_DESCRIPTION_MISSING,
         PICTURE_WRITING_NOT_TRANSCRIBED,
         STRUCK_TEXT,
+        LAYER_WORDS_NOTED,
         TABLE_HEADER_MISSING,
         TABLE_HEADER_CARRIED,
         *TEXT_CODES,
@@ -297,6 +303,7 @@ def current(result: DocumentResult) -> list[Notice]:
     derived = [
         *from_fixes(result.elements, result.fixes, long_descriptions=True),
         *from_runs(result.elements),
+        *from_layer_notes(result.elements),
         *from_medium(result.elements),
         *from_reasons(result.elements, result.fixes),
     ]
@@ -334,6 +341,17 @@ def from_runs(elements: Iterable[Element]) -> list[Notice]:
         for e in elements
         if (n := sum(1 for r in e.runs if r.kind == "deleted"))
     ]
+
+
+def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
+    """`layer_words_noted` for the pages with a note of kind "layer" (words that may be missing
+    from the reading of the page, or one put back from the page's own text): "Worth a look",
+    never a decision, one line for the document with the first page and how many pages. The
+    notes are the reviewer's, so this line is how an instructor finds them."""
+    pages = sorted({e.page for e in elements if any(n.kind == "layer" for n in e.notes)})
+    if not pages:
+        return []
+    return [make(LAYER_WORDS_NOTED, page=pages[0], count=len(pages))]
 
 
 def from_medium(elements: Iterable[Element]) -> list[Notice]:

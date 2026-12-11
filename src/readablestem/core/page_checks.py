@@ -130,6 +130,12 @@ ROWS: tuple[CheckLine, ...] = (
         "optional",
         "a picture of writing (text or table image) with no transcription",
     ),
+    _page(
+        "layer_words_noted",
+        "optional",
+        "pages where the reading was compared with the PDF's own text: words may be missing, or "
+        "one was put back",
+    ),
     _page("struck_text", "optional", "words the page strikes through, kept and marked"),
     _page(
         "struck_not_kept",

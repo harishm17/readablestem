@@ -814,8 +814,10 @@ class Run(_Span):
 # parts, a box or rule, writing over a sketch, a question that goes on from another page);
 # "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
 # "layer": made by the tool, not the reader (`page_reader_layer_check`): the page's own text has a
-# line whose words the reading may not hold in full, and the note prints that line. The reader's
-# prompt never offers it, so an answer's `data-kind` never gives it.
+# line whose words the reading may not hold in full, and the note prints that line; or the tool
+# put a word back from the page's own text, and the note says which. It is the reviewer's, never
+# the student's. The reader's prompt never offers it, so an answer's `data-kind` never gives it.
+# (0.5.30 does not know the kind: a result stored with one does not load there.)
 NoteKind = Literal["slip", "look", "layer"]
 
 
@@ -1394,6 +1396,8 @@ NOTICE_CODES = frozenset(
         "form_fields",  # a fillable PDF form: its fields are read as text, not as live inputs
         "annotations_read",  # comments in the PDF's annotations, included as paragraphs
         "attachments_not_converted",  # files attached to the PDF, not converted
+        # pages whose reading differs from the PDF's own text: a note for the reviewer, or a restore
+        "layer_words_noted",
         "option_labels",  # answer options (A, B, C) that run together in one paragraph or item
         "rtl_text",  # right-to-left words, in the order the PDF gives them
         "text_not_on_page",  # a paragraph or list item whose words the finished page lacks
