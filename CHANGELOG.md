@@ -23,8 +23,9 @@
   on the recorded table answers of the development material that may be read here (145 unique
   tables, 1,013 cells with LaTeX), 63 cells in 18 tables go from plain text to maths (57 hold a
   relation sign, 6 a sum or product); no cell with a trailing `*` or `+` after a number or a
-  letter (`0.03*`, `A+`, `10+`) is maths: those are footnote or grade marks and stay text. The
-  replays and eval reports that hold table cells are to be made again at the next version.
+  letter (`0.03*`, `A+`, `10+`) is maths: those are footnote or grade marks and stay text.
+- Eval at 0.5.30: every headings and tables-local score is the same as at 0.5.29; the decisions
+  record asks for the same decisions on every upload it measured at 0.5.29.
 - With the reader on (still off in production): a display equation of a page with no text layer
   is the reader's reading, and the equation step's crop reading is the check. Where they differ the
   card is a required decision showing both (`reader_crop_mismatch`; `page_reading_mismatch` is the
