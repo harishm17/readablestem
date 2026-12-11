@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.29",
- "commit": "fcceb0024f28da0015592b8ca0780b3a05bc7b24",
+ "pipeline_version": "0.5.30",
+ "commit": "9d5f07480d37954ae8aa3691686b22603a517cf6",
  "provenance": {
-  "commit": "fcceb0024f28da0015592b8ca0780b3a05bc7b24",
+  "commit": "9d5f07480d37954ae8aa3691686b22603a517cf6",
   "clean": true,
-  "pipeline_version": "0.5.29",
+  "pipeline_version": "0.5.30",
   "render_version": 12,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -59,13 +59,13 @@
     "w_lecture_560": 70,
     "w_mixed_slides+image_pages": 24,
     "w_notes_6042_ch2": 684,
-    "w_pset_801": 130,
+    "w_pset_801": 136,
     "w_scan_slides+image_pages": 12,
     "w_slides_60001_lec1": 98,
     "w_slides_60001_lec10": 123,
     "w_solutions_1802": 1072
    },
-   "not_recorded": 2879,
+   "not_recorded": 2885,
    "not_measured": []
   },
   "pages": 114,

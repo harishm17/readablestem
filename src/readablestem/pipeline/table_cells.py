@@ -187,3 +187,13 @@ def cell_pieces(latex: str | None) -> list[Piece] | None:
     if not any(p.kind == "math" for p in out):
         return None
     return out
+
+
+def words_only(latex: str | None) -> str | None:
+    """The words of a line of LaTeX that `cell_pieces` cuts, without its formulas; None when it
+    is not cut (what a table's caption says in words, `TableGrid.caption_latex`, when its
+    formulas are written as MathML and so carry no words of their own on the page)."""
+    pieces = cell_pieces(latex)
+    if pieces is None:
+        return None
+    return " ".join(p.value for p in pieces if p.kind == "text")

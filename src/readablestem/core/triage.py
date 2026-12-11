@@ -213,6 +213,7 @@ REASONS: tuple[Reason, ...] = (
         READERS,
         _E,
         "page_reading_mismatch",
+        "reader_crop_mismatch",  # the page reader's reading and the crop's, both shown
         "witness_mismatch",
         "witness_extent_differs",
         "witness_added",
@@ -351,7 +352,12 @@ REASONS: tuple[Reason, ...] = (
         "second_reading_agrees",
         "second_reading_agrees_unsure",
         "maths_checked",
+        # the page check found words of the page's text left out of the reading (S3): a note on
+        # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
+        "words_omitted",
     ),
+    # (the same note where the page has no paragraph to hold it: a table, a figure or an equation)
+    *_rows(NOTE, _T | _F | _E, "words_omitted"),
     # a second reading of the block that differs: two readers (a setting that is off by default)
     *_rows(READERS, _P, "second_reading_differs"),
     # an image page the main model could not read: the fallback model's reading stands unread

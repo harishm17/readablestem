@@ -1590,7 +1590,7 @@ def _toc(grid: _Grid, min_lines: int = 4) -> bool:
     for s in titles:
         longest[s.line] = max(longest.get(s.line, 0), len(s.text))
     mean_len = statistics.mean(longest.values())
-    values = [int(s.text) for s in sorted(numbers, key=lambda s: s.y0) if s.text.isdigit()]
+    values = [int(s.text) for s in sorted(numbers, key=lambda s: s.y0) if s.text.isdecimal()]
     ascending = len(values) >= 3 and all(a <= b for a, b in pairwise(values))
     return ascending and mean_len >= 15 and letters >= 0.6 * sum(len(s.text) for s in titles)
 

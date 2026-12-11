@@ -441,6 +441,7 @@ class Checked:
             out.flags.append(
                 PageCheckFlag(
                     kind=f.kind,
+                    part=f.part,
                     line=None if f.line is None else f"L{f.line}",
                     span=f.span.id if f.span else None,
                     element=f.block.id if f.block else None,

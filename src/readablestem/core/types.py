@@ -122,6 +122,19 @@ IMAGE_PAGE_REASON = "image page"
 IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
+# A display equation of a page the page reader built whose page has no text layer and whose box
+# is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
+# proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
+# Without this reason the crop is the proposal. A "Read again" replaces it with the next reason.
+IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
+# The same element read again at the reviewer's request (`web.reread`): the fresh crop reading is
+# the proposal, and where it differs from the reader's reading, that is the other one to choose
+# (`EquationFix.other_source` "page_reader", `equation_step.transcribe`).
+IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
+# Whose reading `EquationFix.other_latex` is: the page witness's, the crop's (the reader's reading
+# or the witness's is the proposal), or the page reader's (the crop's reading is the proposal, after
+# "Read again").
+OtherSource = Literal["crop", "page_witness", "page_reader"]
 # Every element read from an image page whose last reader was not the configured page model
 # (the router's fallback answered): nothing else read the page, so what was made of it asks
 # (`fallback_not_reread`).
@@ -288,13 +301,17 @@ class EquationFix(BaseModel):
     # unless a person wrote it (a negative version), which is never replaced.
     speech_version: int = Field(default=0, exclude_if=lambda v: v == 0)
     display: Literal["block", "inline"] = "block"
-    # The other reading of this formula when the crop's and the page witness's readings
-    # differ (`pipeline.witness_reconcile`): `latex` is the one the glyphs favour (or the
-    # crop's, on a tie) and this is the one that was not chosen. None: no disagreement.
+    # The other reading of this formula when two readings differ; `latex` is the proposal and this
+    # is the one that was not chosen (`other_source` says whose it is). Two roles:
+    #  - the page witness's and the crop's readings (`pipeline.witness_reconcile`): `latex` is the
+    #    one the glyphs favour (or the crop's, on a tie);
+    #  - the page reader's reading and the crop's, on a display of a page without a text layer
+    #    (`IMAGE_PAGE_READER_PROPOSAL_REASON`): `latex` is the reader's and this is the crop's
+    #    ("crop"); after "Read again" the roles turn: `latex` is the new crop reading and this
+    #    is the reader's ("page_reader").
+    # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    other_source: Literal["crop", "page_witness"] | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
+    other_source: OtherSource | None = Field(default=None, exclude_if=lambda v: v is None)
     # `EQUATION_GLYPH_RECONCILE`: the model's reading before the equation step corrected it from
     # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
     # says which rule). `latex` is the corrected reading. None: nothing was corrected.
@@ -395,6 +412,13 @@ class TableGrid(BaseModel):
     header_rows: int = Field(default=0, ge=0)
     header_cols: int = Field(default=0, ge=0)
     caption: str | None = None
+    # The caption as one line of LaTeX when it holds maths (the page reader's table captions):
+    # its words in `\text{}` and each formula as LaTeX, as `TableCell.latex` is for a cell.
+    # `caption` stays the caption's words with each formula said in words (the review card, the
+    # checks and the accessible name read it); the page writes the formulas as MathML
+    # (`table_html._caption_html`). None: the caption has no maths, or this is a grid that
+    # is not the reader's.
+    caption_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `caption` that link to a web address or to a place in the document (a Word or
     # LaTeX table's caption; offsets into `caption`). A PDF's captions have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
@@ -856,9 +880,11 @@ class ReadingAlternatives(BaseModel):
 
     `latex` is the reading the offsets belong to: the page reader's LaTeX as stored (after
     `\\ce` is written out and the wrappers are removed). It is the element's `Fix.equation.latex`
-    for an inline equation and `Element.page_latex` for a display equation, whose final reading
-    may come from the crop and then differ: a consumer offers the choices only for the string
-    they belong to, never for another one. `symbols` are in reading order and do not overlap, and
+    for an inline equation and `Element.page_latex` for a display equation. The served reading of
+    a display is `page_latex` on a page the reader built whose display is the reader's proposal
+    (`IMAGE_PAGE_READER_PROPOSAL_REASON`, or a typed page); on any other it may come from the crop
+    and then differ: a consumer offers the choices only for the string they belong to, never for
+    another one. `symbols` are in reading order and do not overlap, and
     each `symbol` is `latex[start:end]` (enforced), so a stored value is always consistent."""
 
     latex: str
@@ -1756,9 +1782,15 @@ PageCheckKind = Literal[
 ]
 
 
+# What a flag is about (`page_align.Flag.part`): the words of the page, or one structure of its
+# maths.
+PageCheckPart = Literal["words", "maths", "scripts", "fractions", "style", "overline", "src"]
+
+
 class PageCheckFlag(BaseModel):
     """One thing a page check found. Content-free: where it is, never what the words are.
 
+    - `part`: what it is about (`PageCheckPart`); None in a result stored before it was kept;
     - `line`: the layout line it points at ("L3", numbered as `page_math.PageRow` numbers rows:
       one per text line, rotated and empty lines not counted), when it points at one;
     - `span`: the maths span ("m2") it points at, when it is a maths flag;
@@ -1766,6 +1798,7 @@ class PageCheckFlag(BaseModel):
       and `host`, the tag of that block ("p", "li", "td"); None for a line no block accounts for."""
 
     kind: PageCheckKind
+    part: PageCheckPart | None = Field(default=None, exclude_if=lambda v: v is None)
     line: str | None = Field(default=None, exclude_if=lambda v: v is None)
     span: str | None = Field(default=None, exclude_if=lambda v: v is None)
     element: str | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -1773,9 +1806,11 @@ class PageCheckFlag(BaseModel):
 
 
 class PageChecks(BaseModel):
-    """What the report-only checks found on one page the page reader read (S1e). They raise no
-    decision and change nothing a student sees; S3 measures them against the bar in the plan
-    (precision at least 0.5, at most 0.2 false flags a page) before any of them does.
+    """What the report-only checks found on one page the page reader read (S1e). They change
+    nothing a student sees. S3 measured them against the bar in the plan (precision at least
+    0.5, at most 0.2 false flags a page): only "omitted" with part "words" met it, so that one
+    leaves an optional note on the page (`page_reader_build.add_omitted_words_notes`) and
+    every other kind stays in the log.
 
     - `lines`: layout lines on the page; `lines_accounted`: those a block of the answer accounts
       for, or a declared record or furniture covers;

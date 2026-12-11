@@ -436,7 +436,7 @@ def state_of(
 def _version_key(version: str | None) -> tuple[int, ...] | None:
     """ "0.5.11" as (0, 5, 11); None for a version that is not dotted numbers."""
     parts = (version or "").strip().split(".")
-    return tuple(int(p) for p in parts) if parts and all(p.isdigit() for p in parts) else None
+    return tuple(int(p) for p in parts) if parts and all(p.isdecimal() for p in parts) else None
 
 
 def rerun_step(job: Facts) -> Step | None:

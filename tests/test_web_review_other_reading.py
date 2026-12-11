@@ -2,7 +2,7 @@
 T8): the other reading beside the proposal (rendered, and how it is said), why the item is
 asked, one button for the whole of it and chips for the symbols that differ. They are ordinary
 edits (checked, audited with their origin, undoable), nothing is chosen for the person, and
-nothing shows while `FEATURE_PAGE_WITNESS` is off or after the LaTeX changed.
+nothing shows after the LaTeX changed.
 """
 
 from __future__ import annotations
@@ -13,15 +13,20 @@ import pytest
 from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
-from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
+from fixtures.web.support import ALICE, WebEnv, fetch, job_id_from, login, token, upload
+from image_page_support import block, scan_pdf, text
+from readablestem.config import Settings
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Check, EquationFix, Status
-from readablestem.pipeline import equation_step
+from readablestem.models.fake import FakeVisionClient
+from readablestem.pipeline import equation_step, run
 from readablestem.web import record
-from readablestem.web.db import ReviewEdit, session_scope
+from readablestem.web.db import Event, ReviewEdit, session_scope
 from readablestem.web.review import CHOICE_KEY, WITNESS_KEY, WITNESS_ORIGIN
 from test_web_review_split import screen, section, stored
 
 ID = "p2-e2"
+CROP = {"is_equation": True, "latex": "a + b = d", "confidence": 0.9}
 PROPOSAL = "x + y = 2"
 
 
@@ -146,3 +151,69 @@ def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_th
         assert "Use my edit anyway" in refused.text  # the usual way on, with the LaTeX in the box
         fix = stored(env).fix_for(ID)
         assert fix is not None and fix.status is Status.NEEDS_REVIEW  # nothing was saved
+
+
+def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_to_choose(tmp_path):
+    """On a page without a text layer the page reader's reading of a display is what the student
+    gets (the struck term kept), and where the crop's reading differs the reviewer sees it and
+    can take it, with the reader on and the page witness off; the record says it was the choice
+    of the other reading, and the outcome says whose it was."""
+    answer = (
+        "<page_html>"
+        '<p data-src="box:100,100,500,160">So \\[\\cancel{a} + b = c\\] holds.</p>'
+        '</page_html><page_report>{"left_out": [], "unreadable": []}</page_report>'
+    )
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(
+        budget=budget,
+        text_responders={"page_reader": lambda request: answer},
+        responders={
+            "equation": lambda request: CROP,
+            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]},
+        },
+    )  # fmt: skip
+    config = {
+        "model_provider": "anthropic",
+        "feature_image_pages": True,
+        "feature_page_reader": True,
+    }
+    output = run.convert_pdf(scan_pdf(), settings=Settings(_env_file=None, **config), client=fake)  # type: ignore[call-arg]
+    env = WebEnv(tmp_path, **config)
+    env.converter.output = output
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, scan_pdf(), image_pages=True))
+        env.run_worker()
+        student = fetch(client, f"/jobs/{env.job_id}/download").text
+        assert "<menclose" in student  # the reader's struck term, which the crop's reading lacks
+        [fix] = [f for f in stored(env).fixes if f.equation and f.equation.other_latex]
+        card_html = section(
+            screen(env, f"?item={fix.element_id}"), 'id="decision"', 'class="optional-area"'
+        )
+        assert "Use the other reading" in other(card_html)
+        assert "a + b = d" in other(card_html)  # (the crop's reading; the proposal is the reader's)
+        version = re.search(r'name="version" value="(\d+)"', screen(env)).group(1)  # type: ignore[union-attr]
+        taken = env.browser.post(
+            f"/jobs/{env.job_id}/review/{fix.element_id}",
+            data={
+                "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
+                "view": "split",
+                "version": version,
+                "action": "edit",
+                "origin": WITNESS_ORIGIN,
+                "latex": "a + b = d",
+            },
+        )
+        assert taken.status_code in (200, 303)
+        # The record page says the other reading was chosen (an unoffered edit would say only
+        # "Edited"), and the outcome is the crop's.
+        assert record.WITNESS_WORDS in fetch(client, f"/jobs/{env.job_id}/record").text
+        with session_scope(env.ctx.factory) as session:
+            outcomes = [
+                e.outcome
+                for e in session.scalars(select(Event)).all()
+                if e.name == "decision_outcome"
+            ]
+        assert outcomes == ["replaced_crop"]

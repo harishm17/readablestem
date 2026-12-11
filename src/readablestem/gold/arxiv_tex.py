@@ -257,7 +257,7 @@ class MacroTable:
         if (opt := read_bracket(text, i)) is not None:
             if kind == "DeclareMathOperator":
                 return None
-            nargs = int(opt[0]) if opt[0].strip().isdigit() else 0
+            nargs = int(opt[0]) if opt[0].strip().isdecimal() else 0
             i = _skip_ws(text, opt[1])
             if (dflt := read_bracket(text, i)) is not None:
                 default, i = dflt

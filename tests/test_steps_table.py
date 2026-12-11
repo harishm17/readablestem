@@ -309,6 +309,19 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
         cell_of("H\u2082O", "H2O"),
         cell_of("about 0.5 g", "0.5"),
         cell_of("Total cost", r"\text{Total}"),
+        cell_of("12", "1.2"),
+        # A sign without a command makes maths (`< 0.17`); `-`, `/` and `%` do not (`10-20`).
+        cell_of("", "< 0.17"),
+        cell_of("", "10-20"),
+        # A number's plus is its sign, as a minus is (`+0.3`, `1.2e+03`).
+        cell_of("", "+0.3"),
+        cell_of("", "1.2e+03"),
+        # A trailing `*` or `+` is a mark (a footnote star, a grade), not an operator.
+        cell_of("", "0.03*"),
+        cell_of("A", "A+"),
+        # A formula between words is not lost: the words alone are a part of what is printed.
+        cell_of("w w", r"\text{w } a < b \text{ w}"),
+        cell_of("w w", r"\text{w } a \text{ w}"),
     ]
     output = TableOutput.model_validate(
         {
@@ -330,8 +343,19 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
         "H\u2082O",
         "about 0.5 g",
         "Total cost",
+        "12",
+        "",
+        "10-20",
+        "+0.3",
+        "1.2e+03",
+        "0.03*",
+        "A+",
+        "w w",
+        "w a w",
     ]
-    assert all(c.latex is None or "text" not in c.latex for c in body)
+    maths = [c.mathml is not None for c in body]
+    assert maths[-8:] == [True, False, False, False, False, False, True, False]
+    assert all(c.latex is None or "text" not in c.latex for c in body[:-2])
 
 
 def test_a_ce_formula_in_a_cell_is_written_out_and_converted():

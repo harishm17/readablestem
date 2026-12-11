@@ -41,7 +41,7 @@ from functools import lru_cache
 import defusedxml.ElementTree as DET
 
 from readablestem.core.mathchars import base_char
-from readablestem.core.types import BBox, PageCheckKind
+from readablestem.core.types import BBox, PageCheckKind, PageCheckPart
 from readablestem.pipeline import validate
 from readablestem.pipeline.drawn_marks import _FOLD
 from readablestem.pipeline.equation_step import read_latex
@@ -632,7 +632,7 @@ class Flag:
     the answer: it stays in memory for a measurement script and is never recorded."""
 
     kind: PageCheckKind
-    part: str  # "words" | "maths" | "scripts" | "fractions" | "style" | "overline" | "src"
+    part: PageCheckPart
     block: Block | None = None
     span: Span | None = None
     units: list[int] = field(default_factory=list)
@@ -720,7 +720,7 @@ class Alignment:
     def flag(
         self,
         kind: PageCheckKind,
-        part: str,
+        part: PageCheckPart,
         b: Block | None,
         span: Span | None = None,
         units: Iterable[int] = (),

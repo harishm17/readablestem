@@ -30,6 +30,8 @@ output like every other text. Markup the vocabulary has no place for cannot reac
   `on*` are no part of the vocabulary, so they are always dropped;
 - a raw `<` inside a formula (`\\(a<b\\)`) is less-than, not markup: it is written `&lt;` before
   the parser reads the answer (`escape_lt_in_maths`), so the formula is one piece of text;
+  elsewhere a `<` that begins no tag (`if a<b:` in code) is written `&lt;` too
+  (`escape_stray_lt`);
 - the wrappers must be there and closed: no `<page_html>` or one never closed is
   "no_page_html" / "unclosed"; text outside the two wrappers is dropped and counted;
 - `<page_report>` is JSON; a report that is not a JSON object is empty and counted
@@ -180,7 +182,8 @@ def parse_answer(text: str, vocabulary: Vocabulary = VOCABULARY) -> Answer:
         opened = re.search(r"<page_html\s*>", text, re.IGNORECASE)
         raise AnswerRefused("unclosed" if opened else "no_page_html")
     answer = Answer(nodes=[], report=Report(), outside_chars=outside)
-    answer.nodes = _Tree(vocabulary, answer).read(escape_lt_in_maths(parts["page_html"]))
+    html = escape_stray_lt(escape_lt_in_maths(parts["page_html"]))
+    answer.nodes = _Tree(vocabulary, answer).read(html)
     if "page_report" in parts:
         answer.report = _report(parts["page_report"], answer, vocabulary)
     else:
@@ -195,6 +198,34 @@ _BLOCK_END: Final = re.compile(
     r"|h[1-6])\s*>",
     re.IGNORECASE,
 )
+
+
+# A `<` that begins a tag: a name, then attributes (a name, optionally `=` and a quoted or bare
+# value), then `>` or `/>`. Code such as `i<n;` or `a<b && c>d` is not one.
+_TAG_START: Final = re.compile(
+    r"</?[A-Za-z][A-Za-z0-9-]*"
+    r"(?:\s+[A-Za-z_:][-\w:.]*(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'<>=`]+))?)*"
+    r"\s*/?>"
+)
+
+
+def escape_stray_lt(html: str) -> str:
+    """`html` with each `<` that does not begin a tag written as `&lt;`, outside maths as
+    `escape_lt_in_maths` does inside it. `HTMLParser` reads `if a<b: x` in a `pre` as a tag
+    `b:`, which swallows the rest of the code and nests the next block inside it; the
+    less-than reads back as `<`."""
+    if "<" not in html:
+        return html
+    pieces: list[str] = []
+    at = 0
+    for found in re.finditer("<", html):
+        if _TAG_START.match(html, found.start()):
+            continue
+        pieces.append(html[at : found.start()])
+        pieces.append("&lt;")
+        at = found.end()
+    pieces.append(html[at:])
+    return "".join(pieces)
 
 
 def escape_lt_in_maths(html: str) -> str:

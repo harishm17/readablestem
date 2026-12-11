@@ -71,7 +71,7 @@ from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree as ET
 
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
-from readablestem.pipeline import output_chars, say_once
+from readablestem.pipeline import output_chars, say_once, table_cells
 from readablestem.pipeline.export_canvas import _Node, _parse
 from readablestem.pipeline.html_checks import has_hole
 
@@ -986,6 +986,11 @@ def wanted_words(element: Element) -> Counter[str]:
         if element.table is not None:
             parts += [cell.text for cell in element.table.cells]
             parts.append(element.table.caption or "")
+            # A caption with maths is written with MathML (`TableGrid.caption_latex`): the page
+            # shows its words only, so only they are wanted, not the spoken formula.
+            said = table_cells.words_only(element.table.caption_latex)
+            if said is not None:
+                parts = [said, *parts[1:-1]]
     elif element.kind != Kind.FIGURE:
         parts.append(element.text or "")
     return Counter(say_once.fold(INLINE_MARKER_RE.sub(" ", " ".join(parts))))

@@ -161,8 +161,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "only where it does not change the meaning (a bold subscript or digit, or a style such "
     "as double-struck that the PDF's text cannot show), so this was accepted as it is.",
     ("equation.page_reading", "page_reading_mismatch"): "Reading the crop and reading the "
-    "whole page gave different answers, and a second look at the crop agreed with neither, so "
-    "compare this equation with the page symbol by symbol.",
+    "whole page gave different answers, so compare this equation with the page symbol by symbol.",
+    ("equation.page_reading", "reader_crop_mismatch"): "Reading the whole page and "
+    "reading a close-up of this equation's box gave different answers, so compare each with "
+    "the picture symbol by symbol and pick the one that is right.",
     ("equation.witness_added", "witness_added"): "A second reading of the page found a "
     "formula here that was not read before, so look at whether it is a formula and is read "
     "correctly.",
@@ -240,6 +242,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "The reader was not sure of something here: what it was unsure of is listed with the "
     "other way it may read. Look at the original page and correct the words or the formula if "
     "it is wrong.",
+    ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
+    "missing from the reading. This note is about the whole page, not this item: compare "
+    "the converted page with the original and add what is missing.",
     ("page_reader.not_enough", "description_not_enough"): "The reader says a description cannot "
     "give a student what this picture is for. Look at the original page: add what is missing, "
     "or ask for a tactile or data version.",

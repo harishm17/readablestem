@@ -875,6 +875,8 @@ always and then compares the two readings as symbol streams (letter weight left 
   (`fallback_not_reread`);
 - they disagree: nobody is left to ask, so the fix is a required decision
   (`equation.page_reading` / `page_reading_mismatch`);
+  (on a page the page reader built, with no text layer, the reader's reading is the proposal and the
+  crop's the second reading shown beside it: `equation.page_reading` / `reader_crop_mismatch`);
 - layout found the span and the page pass did not: unchanged (the confidence is not lowered for it).
 
 Agreement never overrides a text-layer check. The pass fails open: a page it cannot answer is

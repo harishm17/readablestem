@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
-from readablestem.core.types import Element, Status
+from readablestem.core.types import IMAGE_PAGE_READER_REREAD_REASON, Element, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step
 from readablestem.pipeline.equation_step import transcribe
@@ -100,3 +100,16 @@ def test_a_reading_the_page_contradicts_is_a_required_decision_with_no_one_left_
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert page_checks(fix) == {equation_step.PAGE_READING: False}
     assert equation_step.PAGE_READING_CODE in {c.code for c in fix.failed_checks}
+
+
+def test_a_reread_of_a_readers_display_offers_the_readers_reading_as_the_other_one():
+    """ "Read again" of a display the page reader proposed: the fresh crop reading is the
+    proposal, and where the reader's differs it is shown beside it, for the reviewer to pick."""
+    client = by_model(main=out("x = 5", 0.97))
+    reread = element(display="block", page_latex="x = 7", text=None)
+    reread = reread.model_copy(update={"reasons": [IMAGE_PAGE_READER_REREAD_REASON]})
+    fix = run(client, reread)
+    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
+    assert fix.equation is not None and fix.equation.latex == "x = 5"
+    assert (fix.equation.other_latex, fix.equation.other_source) == ("x = 7", "page_reader")
+    assert equation_step.READER_CROP_CODE in {c.code for c in fix.failed_checks}

@@ -2006,7 +2006,6 @@ def _already_saved(
                 action,
                 form,
                 anyway=anyway,
-                witness=ctx.settings.feature_page_witness,
                 keep_open=keep_open,
             )
             if any(c.before != c.after for c in change.every):
@@ -2214,7 +2213,6 @@ def review_action(
                 action,
                 form,
                 anyway=anyway,
-                witness=ctx.settings.feature_page_witness,
                 keep_open=keep_open,
             )
             output.output_changed(job, output.DECISION)  # the file is made again when asked for

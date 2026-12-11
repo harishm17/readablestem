@@ -53,7 +53,14 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
-from readablestem.core.types import Element, Fix, ModelCall
+from readablestem.core.types import (
+    IMAGE_PAGE_READER_PROPOSAL_REASON,
+    IMAGE_PAGE_READER_REREAD_REASON,
+    IMAGE_PAGE_REASON,
+    Element,
+    Fix,
+    ModelCall,
+)
 from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.web import access, notation, strings
 from readablestem.web.database import rowcount, utc_today
@@ -323,6 +330,8 @@ def read_equation(
     element: Element,
     png: bytes,
     context_text: str | None = None,
+    *,
+    held: tuple[str | None, ...] = (),
 ) -> tuple[Fix, bool]:
     """Read the crop `png` of `element` (an equation) with the equation step. Returns its
     fix (possibly FAILED or ABSTAINED: the reviewer decides) and whether the model was asked
@@ -335,12 +344,35 @@ def read_equation(
     The caller holds no database lock.
 
     The step reads with the main model first, as in the pipeline, drawn from the same caps and
-    the same count."""
+    the same count. The reviewer asked for a new look, so the page reader's reading is not
+    the proposal here: the fresh crop reading is, and where it differs the reader's reading is
+    offered as the other one, so a read never loses the reading the item served. That holds for
+    every display of an image page whose stored fix holds the reader's reading
+    (`Element.page_latex`) in `held` (its served LaTeX and its other reading): the reader's
+    proposal (`IMAGE_PAGE_READER_PROPOSAL_REASON`), a page with a text layer whose reading
+    needed no crop call, a reading served because the crop's failed, and a display already
+    read again, whose other reading is the reader's. Each is read with
+    `IMAGE_PAGE_READER_REREAD_REASON` in place of the proposal reason."""
     from readablestem.pipeline import equation_step
     from readablestem.pipeline.run import _PageAnswers
 
     ctx = get_ctx(request)
     job_id = job.id
+    readers = (
+        IMAGE_PAGE_REASON in element.reasons
+        and element.page_latex is not None
+        and element.page_latex in held
+    )
+    if IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons or readers:
+        marks = (IMAGE_PAGE_READER_PROPOSAL_REASON, IMAGE_PAGE_READER_REREAD_REASON)
+        element = element.model_copy(
+            update={
+                "reasons": [
+                    *(r for r in element.reasons if r not in marks),
+                    IMAGE_PAGE_READER_REREAD_REASON,
+                ]
+            }
+        )
     GATE.enter(user_id)
     sending: _CountsWhenSent | None = None
     kept = False

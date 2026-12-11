@@ -53,7 +53,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
@@ -73,6 +73,7 @@ from readablestem.core.types import (
     Kind,
     ModelCall,
     Note,
+    PageChecks,
     ReaderDoubt,
     ReadingAlternatives,
     Run,
@@ -99,9 +100,20 @@ from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 DOUBT_REASON = "page_reader_doubt"
 DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
+# The page check's one flag that is a decision (S3: "omitted (words)" met the bar on both sets;
+# every other kind stays in the log): a note on the page, optional tier, never a required one.
+OMITTED_WORDS_CHECK = "page_reader.omitted_words"
+OMITTED_WORDS_CODE = "words_omitted"
+# On a block of the page that has no fix at build (a heading, a display equation) while its page
+# holds no other place for the note: `add_omitted_words_checks` makes it once the steps have.
+OMITTED_WORDS_REASON = "page_reader_omitted_words"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_SOURCE_HINT = 120
+# Stands for a formula in a table caption's words while its LaTeX is cut out of them
+# (`_Walker._caption_latex`); `scrub` takes the character out of every word of the page.
+_MARK = "\x00"
+_MARKED = re.compile(f"{_MARK}(\\d+){_MARK}")
 
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
@@ -139,6 +151,72 @@ class PageReport:
     continues_from_previous: bool = False
     continues_to_next: bool = False
     reviewer_notes: list[str] = field(default_factory=list)
+
+
+def _span(cell: Node, name: str, room: int) -> int:
+    """A cell's `rowspan` or `colspan` as the answer wrote it: a whole number from 1 up, and 1
+    when it is missing or is not one. A span that overshoots is cut to `room` (the columns left
+    in the grid, the rows left in the table), as HTML cuts it: it never costs the table."""
+    value = cell.attrs.get(name, "")
+    if not (value.isascii() and value.isdigit()):
+        return 1
+    # (only the leading digits are read: a longer number is cut to `room` all the same)
+    return max(1, min(int(value[:9]), room))
+
+
+def _table_rows(table: Node) -> list[list[Node]]:
+    """The cells of each row `_Walker._rows` makes of the table, in order."""
+    rows: list[list[Node]] = []
+    for child in table.children:
+        if not isinstance(child, Node) or child.tag == "caption":
+            continue
+        for group in (
+            [child] if child.tag in {"thead", "tbody"} else [Node("tbody", children=[child])]
+        ):
+            for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
+                cells = [c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}]
+                if cells:
+                    rows.append(cells)
+    return rows
+
+
+def _reach(rows: list[list[Node]], room: int | None) -> int:
+    """The furthest column the table's cells reach, rowspans holding their slots: every cell one
+    column wide when `room` is None, else each colspan cut to `room` columns from its start."""
+    limit = table_step.MAX_TABLE_COLS
+    taken: set[tuple[int, int]] = set()
+    width = 1
+    for r, cells in enumerate(rows):
+        col = 0
+        for cell in cells:
+            while (r, col) in taken:
+                col += 1
+            if col >= limit:
+                break
+            row_span = _span(cell, "rowspan", len(rows) - r)
+            col_span = 1 if room is None else _span(cell, "colspan", max(1, room - col))
+            taken.update(
+                (rr, cc) for rr in range(r, r + row_span) for cc in range(col, col + col_span)
+            )
+            col += col_span
+            width = max(width, col)
+    return min(width, limit)
+
+
+def _table_width(rows: list[list[Node]]) -> int:
+    """How many columns the table has, the room a colspan has: the widest row counted cell by
+    cell, then widened by the spans that fit within it (`A` over two columns then `B` makes
+    three). A span past that width is the "all the way across" habit (`colspan="100"` on a
+    title row) and spans the table's columns: it never widens the table or empties its cells.
+    A table where no row is all single cells (two headers over three cells, each two wide) is
+    as wide as the stated spans of its rows of more than one cell add up to, when two such rows
+    agree. At most `table_step.MAX_TABLE_COLS`."""
+    limit = table_step.MAX_TABLE_COLS
+    stated = Counter(
+        sum(_span(cell, "colspan", limit) for cell in cells) for cells in rows if len(cells) > 1
+    )
+    agreed = (width for width, count in stated.items() if count > 1 and width <= limit)
+    return max([_reach(rows, _reach(rows, None)), *agreed])
 
 
 def _holds_notes(element: Element) -> bool:
@@ -449,6 +527,9 @@ class _Walker:
         # While a figure's caption is read for its maths (`_marked_caption`): the figure, its
         # box and the inline equations found, so `_spoken` puts a marker where each goes.
         self._marking: tuple[str, BBox, list[Element]] | None = None
+        # While a table's caption is read a second time for its LaTeX (`_caption_latex`): each
+        # formula's LaTeX (None: one that does not convert).
+        self._caption_maths: list[str | None] | None = None
 
     # -- inline -----------------------------------------------------------------------
 
@@ -702,12 +783,20 @@ class _Walker:
         pieces: list[str] = []
         at = 0
         marking = self._marking
+        maths = self._caption_maths
         for found in formulas(text):
             before = text[at : found.start]
-            pieces.append(image_page.scrub(before) if marking else before)
+            pieces.append(image_page.scrub(before) if marking or maths is not None else before)
             latex = found.latex
             latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
+            if maths is not None:  # a caption read for its LaTeX: a mark stands for the formula
+                cleaned = equation_step.read_latex(clean)
+                ok = clean.strip() and equation_step._convert(cleaned, "inline")[0] is not None
+                maths.append(cleaned if ok else None)
+                pieces.append(f"{_MARK}{len(maths) - 1}{_MARK} {self._tag_words(labels)}")
+                at = found.end
+                continue
             if marking is not None and clean.strip():  # a formula of a caption: an equation
                 parent, box, found_equations = marking
                 element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
@@ -728,8 +817,40 @@ class _Walker:
                 f" {speech or image_page._clean_literal(clean)} {self._tag_words(labels)}"
             )
             at = found.end
-        pieces.append(image_page.scrub(text[at:]) if marking else text[at:])
+        pieces.append(image_page.scrub(text[at:]) if marking or maths is not None else text[at:])
         return "".join(pieces)
+
+    def _caption_latex(self, node: Node) -> str | None:
+        r"""A table's caption with its formulas kept: one line of LaTeX, the words in `\text{}`
+        and each formula as the reader wrote it (`TableGrid.caption_latex`, as a cell's is);
+        None when it has no formula, one does not convert, or its words print a character
+        `\text{}` cannot carry (`~ { } ^ \`): the caption's speech stands, as before. The
+        caption's own reading (`plain`) has already counted its formulas, doubts and notes, so
+        this second reading counts none of them."""
+        found: list[str | None] = []
+        saved = Counter(self.counts)
+        self._caption_maths = found
+        try:
+            with self._holding([]):
+                text = self.plain(node, [])
+        finally:
+            self._caption_maths = None
+            self.counts.clear()
+            self.counts.update(saved)
+        if not found or None in found:
+            return None
+        parts: list[str] = []
+        for at, piece in enumerate(_MARKED.split(text)):
+            if at % 2:
+                parts.append(found[int(piece)] or "")
+            elif piece.strip():
+                if re.search(r"[\\{}^~]", piece):
+                    return None  # (printed words `\text{}` cannot carry: the speech keeps them)
+                words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
+                lead = " " if piece[:1].isspace() else ""
+                trail = " " if piece[-1:].isspace() else ""
+                parts.append(f"\\text{{{lead}{words}{trail}}}")
+        return " ".join(parts)
 
     def _marked_caption(
         self, node: Node, parent: str, box: BBox
@@ -990,7 +1111,7 @@ class _Walker:
         image_page._add_equation(
             _carrier(units, kind="equation", latex=clean, label=label or tagged),
             self.builder,
-            reader_reading=typed,
+            mode="typed" if typed else "untyped",
         )
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):
@@ -1176,18 +1297,24 @@ class _Walker:
 
     def _rows(
         self, table: Node, held: list[tuple[str, str]], medium: str | None
-    ) -> tuple[list[image_page.Row], str | None, dict[tuple[int, int], _CellMarks]]:
-        """The table's rows, its caption and the notes and runs of its cells by (row, column).
-        A note anywhere else in it (the caption, between rows) goes onto `held`: the table's
-        own."""
+    ) -> tuple[list[image_page.Row], str | None, str | None, dict[tuple[int, int], _CellMarks]]:
+        """The table's rows, its caption (in words, and with its formulas as LaTeX when it has
+        any) and the notes and runs of its cells by (row, column). A note anywhere else in it
+        (the caption, between rows) goes onto `held`: the table's own."""
         caption: str | None = None
+        caption_latex: str | None = None
         rows: list[image_page.Row] = []
         cell_notes: dict[tuple[int, int], _CellMarks] = {}
+        taken: set[tuple[int, int]] = set()  # (row, column) slots a span holds
+        listed = _table_rows(table)
+        total = len(listed)  # (a span is cut at the table's last row)
+        width = _table_width(listed)  # (and at the table's last column)
         for child in table.children:
             if not isinstance(child, Node):
                 continue
             if child.tag == "caption":
                 caption = image_page._clean_literal(self.plain(child, held)) or None
+                caption_latex = self._caption_latex(child) if caption else None
                 continue
             groups = [child] if child.tag in {"thead", "tbody"} else []
             for group in groups or [Node("tbody", children=[child])]:
@@ -1195,6 +1322,7 @@ class _Walker:
                     self.notes_in(other, held)
                 for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
                     cells: list[image_page.Cell] = []
+                    r, col = len(rows), 0
                     for other in (
                         c for c in row.children if isinstance(c, Node) and c.tag not in {"td", "th"}
                     ):
@@ -1203,36 +1331,59 @@ class _Walker:
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
                         text, latex, noted, runs = self._cell(cell, medium)
+                        # The column the grid gives the cell (`table_step.grid_from_output`:
+                        # the next one no cell of an earlier row's span holds); the spans are
+                        # cut to the room there is before any slot is counted.
+                        while (r, col) in taken:
+                            col += 1
+                        row_span = _span(cell, "rowspan", total - r)
+                        col_span = _span(cell, "colspan", max(1, width - col))
+                        taken.update(
+                            (rr, cc)
+                            for rr in range(r, r + row_span)
+                            for cc in range(col, col + col_span)
+                        )
                         if noted or runs:
-                            cell_notes[(len(rows), len(cells))] = _CellMarks(noted, runs)
+                            cell_notes[(r, col)] = _CellMarks(noted, runs)
+                        col += col_span
                         header: Literal["col", "row", "none"] = "none"
                         if cell.tag == "th":
                             header = "col" if group.tag == "thead" or not rows else "row"
                         cells.append(
                             image_page.Cell(
-                                text=text, latex=latex, header=header, row_span=1, col_span=1
+                                text=text,
+                                latex=latex,
+                                header=header,
+                                row_span=row_span,
+                                col_span=col_span,
                             )
                         )
                     if cells:
                         rows.append(image_page.Row(cells=cells))
-        return rows, caption, cell_notes
+        return rows, caption, caption_latex, cell_notes
 
     def table(
         self,
         node: Node,
         ctx: _Ctx,
         *,
-        outer: tuple[str | None, list[tuple[str, str]], list[ReaderDoubt], list[ModelCall]]
+        outer: tuple[
+            tuple[str | None, str | None],
+            list[tuple[str, str]],
+            list[ReaderDoubt],
+            list[ModelCall],
+        ]
         | None = None,
     ) -> None:
         """A table. `outer` is a figure's part in it when the table was lifted out of the
         figure (`_lift_tables`): the figure's caption, notes, doubts and close-up calls."""
-        given, held, doubts, calls = outer or (None, [], [], [])
+        (given, given_latex), held, doubts, calls = outer or ((None, None), [], [], [])
         # (held: the table's own notes: its caption's, and any lost; doubts: everything
         # doubtful in it, in its cells and caption)
         with self._holding(doubts):
-            rows, caption, cell_notes = self._rows(node, held, ctx.medium)
-        caption = caption or given
+            rows, caption, caption_latex, cell_notes = self._rows(node, held, ctx.medium)
+        if not caption:
+            caption, caption_latex = given, given_latex
         if not rows:
             self.counts["table_empty"] += 1
             self._adopt(doubts)
@@ -1243,7 +1394,9 @@ class _Walker:
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
         before = len(self.builder.elements)
         image_page._add_table(
-            _carrier(units, kind="table", caption=caption or "", rows=rows), self.builder
+            _carrier(units, kind="table", caption=caption or "", rows=rows),
+            self.builder,
+            caption_latex=caption_latex,
         )
         element = self.builder.elements[before]
         fix = self.builder.fixes.get(element.id)
@@ -1321,7 +1474,7 @@ class _Walker:
                             )
                         )
             elif child.tag == "table":
-                rows, _, noted_cells = self._rows(child, held, None)
+                rows, _, _, noted_cells = self._rows(child, held, None)
                 for marks in noted_cells.values():
                     held.extend((n.kind, n.text) for n in marks.notes)
                 if rows:
@@ -1415,12 +1568,14 @@ class _Walker:
         held: list[tuple[str, str]] = []
         doubts: list[ReaderDoubt] = []
         caption: str | None = None
+        caption_latex: str | None = None
         with self._holding(doubts):
             for child in node.children:
                 if not isinstance(child, Node) or any(child is t for t in tables):
                     continue
                 if child.tag == "figcaption":
                     caption = image_page._clean_literal(self.plain(child, held)) or None
+                    caption_latex = self._caption_latex(child) if caption else None
                 else:
                     self.notes_in(child, held)  # (the summary and the rest of it: not a table's)
         look = self.piece.looks.get(id(node))
@@ -1429,7 +1584,9 @@ class _Walker:
         self.counts["figure_tables_lifted"] += len(tables)
         for at, child in enumerate(tables):
             outer = (
-                (caption, held, doubts, look.calls if look is not None else []) if not at else None
+                ((caption, caption_latex), held, doubts, look.calls if look is not None else [])
+                if not at
+                else None
             )
             self.table(child, ctx, outer=outer)
         return True
@@ -1707,6 +1864,100 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
             fix.status = Status.NEEDS_REVIEW
         triage.ask_if_checked(fix)
     return raised
+
+
+def _put_omitted_note(fix: Fix) -> None:
+    """The omitted-words note on `fix`, once. A fix that lists no card (a clean inline or display
+    equation is tier "none") is raised to optional so the note shows; a failed fix holds its card
+    as at build and takes the note all the same."""
+    if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
+        fix.checks = [
+            *fix.checks,
+            Check(
+                name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
+            ),
+        ]
+    if fix.review == "none":
+        fix.review = "optional"
+
+
+def add_omitted_words_notes(
+    checked: Sequence[PageChecks], built: Mapping[int, Built]
+) -> dict[int, Counter[str]]:
+    """One optional-tier note for each page the page checks found words left out of (an
+    "omitted" flag whose part is the words), reader-on only. The flag's `element` is a block of
+    the answer ("b4"), not an element of the page, and the flag's line has no box that maps to
+    an element exactly, so the decision is the page's. It sits on the page's first paragraph or
+    list item that has a fix at build; a page with none of those has it on its first fixed
+    element of any kind (a table, a figure); a page whose blocks are headings and display
+    equations (their fixes are made by later steps) carries `OMITTED_WORDS_REASON` on its first
+    such block for `add_omitted_words_checks`. Every other kind of flag stays report-only in the
+    log. Returns, by page, the counts for its record: "omitted_note_placed",
+    "omitted_note_deferred", and "omitted_note_unplaced" (the page holds no block)."""
+    counts: dict[int, Counter[str]] = {}
+    for page in checked:
+        if not any(f.kind == "omitted" and f.part == "words" for f in page.flags):
+            continue
+        made = built.get(page.page)
+        if made is None:
+            continue
+        found = counts.setdefault(page.page, Counter())
+        fixed = [(e, made.fixes[e.id]) for e in made.elements if e.id in made.fixes]
+        text = [(e, f) for e, f in fixed if f.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)]
+        host = (text or fixed or [None])[0]
+        if host is not None:
+            _put_omitted_note(host[1])
+            found["omitted_note_placed"] += 1
+            continue
+        for i, element in enumerate(made.elements):
+            if _holds_notes(element):
+                if OMITTED_WORDS_REASON not in element.reasons:
+                    made.elements[i] = element.model_copy(
+                        update={"reasons": [*element.reasons, OMITTED_WORDS_REASON]}
+                    )
+                found["omitted_note_deferred"] += 1
+                break
+        else:
+            found["omitted_note_unplaced"] += 1
+    return counts
+
+
+def add_omitted_words_checks(
+    elements: Sequence[Element], fixes: dict[str, Fix]
+) -> dict[int, Counter[str]]:
+    """After the steps have made their fixes: the omitted-words note of a page whose first block
+    had no fix at build (a heading, a display equation: `OMITTED_WORDS_REASON`) goes on it now.
+    Returns, by page, the notes that could not be placed (the block has no fix): each moves from
+    "omitted_note_deferred" to "omitted_note_unplaced" in the page's record."""
+    lost: dict[int, Counter[str]] = {}
+    for element in elements:
+        if OMITTED_WORDS_REASON not in element.reasons:
+            continue
+        fix = fixes.get(element.id)
+        if fix is None:
+            lost.setdefault(element.page, Counter())["omitted_note_unplaced"] += 1
+            continue
+        _put_omitted_note(fix)
+    return lost
+
+
+def add_to_records(records: Sequence[ImagePageRecord], counts: Mapping[int, Counter[str]]) -> None:
+    """Put the omitted-words note counts of `add_omitted_words_notes` and
+    `add_omitted_words_checks` into the page records' reader counts, in place. A note that was
+    deferred and then could not be placed (`omitted_note_unplaced` from the second step) leaves
+    the deferred count."""
+    for record in records:
+        found = counts.get(record.page)
+        if not found:
+            continue
+        reader = dict(record.reader)
+        for key, number in found.items():
+            reader[key] = reader.get(key, 0) + number
+        if found["omitted_note_unplaced"] and reader.get("omitted_note_deferred"):
+            reader["omitted_note_deferred"] = max(
+                0, reader["omitted_note_deferred"] - found["omitted_note_unplaced"]
+            )
+        record.reader = dict(sorted((k, v) for k, v in reader.items() if v))
 
 
 def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:

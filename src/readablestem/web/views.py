@@ -904,7 +904,7 @@ def part_links(session: Session, job: Job, context: states.Context | None = None
     ).all()
 
     def first_page(label: str | None) -> int:
-        digits = "".join(ch if ch.isdigit() else " " for ch in (label or "")).split()
+        digits = "".join(ch if ch.isdecimal() else " " for ch in (label or "")).split()
         return int(digits[0]) if digits else 0
 
     ordered = sorted(rows, key=lambda r: (first_page(r.part_label), r.created_at))

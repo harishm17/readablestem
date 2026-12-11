@@ -136,8 +136,9 @@ class Material:
 # Senders (grep the callers of `VisionClient.run`): equation_step, figure_step and the second
 # check (models.verifier, models.claude_verifier) send the cut-outs; table_step the tables;
 # notation_memory adds to the equation request; image_page and image_page_check the scanned
-# pages; page_witness and page_math whole typed pages; models.math_readers the close-ups;
-# web.reread the regions and cells read from the review screen.
+# pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
+# 400 dpi figure close-ups; page_witness and page_math whole typed pages; models.math_readers
+# the close-ups; web.reread the regions and cells read from the review screen.
 MATERIALS: tuple[Material, ...] = (
     Material(
         key="cutouts",
@@ -204,6 +205,28 @@ MATERIALS: tuple[Material, ...] = (
         # f47e0ecc, deployed 2026-11-27).
         stated=date(2026, 11, 27),
         starts=date(2026, 11, 28),
+        whole_pages=True,
+    ),
+    Material(
+        key="page_reader",
+        switches=("feature_page_reader",),
+        what="A picture of each page the page reader takes, with the page's own text, to read "
+        "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
+        "It takes scanned and handwritten pages when you ask for them to be converted, and also "
+        "typed pages that hold math or something the text cannot explain, whether or not you "
+        "ask for scans.",
+        stored="The page as read, its text, its equations, tables and figure descriptions, is "
+        "kept with the document, and what it read that needs your decision is shown to you "
+        "to decide.",
+        short="page pictures",
+        label="Pictures of whole pages the page reader takes, with their text, and of figures",
+        vendor=(
+            ("also", "pictures of whole pages, and of figures on them, that the page reader reads"),
+        ),
+        # Stated in public as a coming change on 2026-12-11, a day before the switch goes on in
+        # production (privacy.html, "Changes to this notice": before it takes effect).
+        stated=date(2026, 12, 11),
+        starts=date(2026, 12, 12),
         whole_pages=True,
     ),
     Material(

@@ -20,7 +20,7 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import DocumentResult, Kind, ModelCall
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import figure_details, page_reader_build, page_reader_pass, run
+from readablestem.pipeline import page_reader_build, page_reader_pass, run
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.page_reader import ReaderPage
@@ -44,29 +44,6 @@ PAGE_HTML = (
 CLEAN = PAGE_HTML.replace(LINK, "")
 
 
-def test_an_answer_becomes_one_page_of_elements_and_decisions_with_the_vocabulary_enforced():
-    answer = parse_answer("<page_report> a stray opening before the answer\n" + CLEAN)
-    built = page_reader_build.build_page(
-        0,
-        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
-        box=(0.0, 0.0, 612.0, 792.0),
-        png=None,
-        model="m",
-    )
-    assert built is not None
-    kinds = [e.kind for e in built.elements]
-    assert Kind.HEADING in kinds and Kind.TABLE in kinds and kinds.count(Kind.LIST_ITEM) == 2
-    markers = [e.list_marker for e in built.elements if e.kind is Kind.LIST_ITEM]
-    assert markers == ["(a)", "2."]  # a printed label is kept, the other is counted
-    assert built.record.route == "page_reader"
-    assert built.record.reader["doubts"] == 1  # the reader's own mark is the only doubt source
-    assert built.record.reader["attrs_dropped"] >= 1  # colspan is not in the vocabulary
-    assert built.record.reader["tags_unwrapped"] == 1  # <u>: the words stay
-
-    with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
-        parse_answer(PAGE_HTML.replace("</page_html>", ""))
-
-
 def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_losing_it_costs():
     """Raised text is rewritten into maths when its base is unambiguous and otherwise kept under
     a decision (unwrapped, 10<sup>5</sup> would read "105"); scripts go with their bodies, a
@@ -78,6 +55,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         "<p>A note<sup>1</sup> in prose.</p>"
         "<p>Gone<script>var a = 1 < 2;</script> and<math><mi>q</mi></math> more.</p>"
         "<p>Before<blockquote>quoted words</blockquote>"
+        '<ol><li data-label="(a)">First part</li><li>Second <u>part</u></li></ol>'
         "</page_html><page_report>{}</page_report>"
     )
     text = [n.text() for n in answer.nodes]
@@ -87,6 +65,9 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert text[3:5] == ["Before", "quoted words"]  # the quote does not merge into the paragraph
     assert answer.marked == 2
     assert answer.unwrapped["sup"] == 2 and answer.unwrapped["blockquote"] == 1
+    assert answer.unwrapped["u"] == 1  # <u>: the words stay
+    with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
+        parse_answer(PAGE_HTML.replace("</page_html>", ""))
     assert answer.dropped["tag:script"] == 1 and answer.dropped["tag:math"] == 1
 
     built = page_reader_build.build_page(
@@ -99,20 +80,30 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert built is not None
     reader = built.record.reader
     assert (reader["unwrapped_sup"], reader["unwrapped_i"], reader["tags_dropped"]) == (2, 1, 2)
+    items = [e for e in built.elements if e.kind is Kind.LIST_ITEM]
+    assert [e.list_marker for e in items] == [
+        "(a)",
+        "2.",
+    ]  # a printed label kept, the other counted
+    assert [e.text for e in items][1] == "Second part"
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 
 
-def test_a_less_than_sign_inside_maths_does_not_open_a_tag():
+def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
     """`HTMLParser` reads `<b\\)` as a tag and `<y_1\\) z</p>` swallows the closing `</p>`; a `<`
-    inside a formula is less-than, whether or not a letter follows it."""
+    inside a formula is less-than, whether or not a letter follows it. In code or text, a `<`
+    that does not begin a tag is less-than too (`if a<b:` once cut the code short)."""
     answer = parse_answer(
         "<page_html><p>If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds.</p>"
-        "<p>Next \\[u < v\\] and <em>kept</em> markup.</p></page_html><page_report>{}</page_report>"
+        "<p>Next \\[u < v\\] and <em>kept</em> markup.</p>"
+        '<pre data-kind="program">if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}</pre>'
+        "<p>after</p></page_html><page_report>{}</page_report>"
     )
-    assert [n.tag for n in answer.nodes] == ["p", "p"]
+    assert [n.tag for n in answer.nodes] == ["p", "p", "pre", "p"]
     assert answer.nodes[0].text() == "If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds."
     assert answer.nodes[1].text() == "Next \\[u < v\\] and kept markup."
+    assert answer.nodes[2].text() == "if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}"
     assert not answer.unwrapped and not answer.dropped
 
 
@@ -171,43 +162,6 @@ def test_a_display_with_several_numbers_has_no_invented_label_and_keeps_them_as_
     assert len(shown[0].doubts) == 1 and not shown[1].doubts
     words = [e.text for e in built.elements if e.kind is Kind.PARAGRAPH and e.text]
     assert "(1) (2)" in words
-
-
-def test_a_figure_keeps_its_role_needs_enough_facts_basis_and_maths_as_fields():
-    answer = parse_answer(
-        "<page_html>"
-        '<figure data-role="plot" data-enough="no" data-needs="read the slope off the line">'
-        '<p class="summary">A straight line rising.</p>'
-        '<div class="long">It starts at \\(0\\) and rises.<ul><li>first \\(x^2\\)</li>'
-        "<li>second</li></ul></div>"
-        '<ul class="facts"><li data-kind="label" data-basis="printed">axis t</li>'
-        '<li data-kind="value" data-basis="estimated">about 3 at the end</li></ul>'
-        "</figure></page_html><page_report>{}</page_report>"
-    )
-    built = page_reader_build.build_page(
-        0,
-        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
-        box=(0.0, 0.0, 612.0, 792.0),
-        png=None,
-        model="m",
-    )
-    assert built is not None
-    fix = next(f for f in built.fixes.values() if f.figure is not None)
-    figure = fix.figure
-    assert figure is not None
-    assert (figure.role, figure.figure_type, figure.enough) == ("plot", "chart", False)
-    assert figure.needs == "read the slope off the line"
-    assert [(f.kind, f.basis) for f in figure.facts] == [
-        ("label", "printed"),
-        ("value", "estimated"),
-    ]
-    assert figure.long_description is not None
-    assert figure.long_description.splitlines()[1:] == ["\u2022 first \\(x^2\\)", "\u2022 second"]
-    assert "\\(0\\)" in figure.long_description  # maths stays maths, not its speech
-    assert built.record.reader.get("unconverted", 0) == 0 and fix.review == "required"
-    # Only the printed fact reaches the student; the estimated one waits for a reviewer.
-    shown = figure_details.facts_shown(figure)
-    assert [f.text for f in shown] == ["axis t"]
 
 
 def test_a_figure_captions_maths_is_maths_and_a_plain_table_in_a_figure_is_a_table():
@@ -824,7 +778,8 @@ MATRIX_ANSWER = (
     '<figcaption>Fig 1 Steam <span class="blank">___</span> capword</figcaption>'
     '<p class="summary">A rising line.</p>'
     '<div class="long">It rises from zero.</div>'
-    '<ul class="facts"><li data-kind="label" data-basis="printed">axis t</li></ul></figure>'
+    '<ul class="facts"><li data-kind="label" data-basis="printed">axis t</li>'
+    '<li data-kind="value" data-basis="estimated">about 3 at the end</li></ul></figure>'
     '<pre data-kind="algorithm">for x in xs do\n  y = x\nend for</pre>'
     '<pre data-kind="program">x = 1\nprint(x)</pre>'
     "<aside>Footnote words.</aside>"
@@ -852,7 +807,11 @@ def figure_fields(result: DocumentResult) -> str | None:
         "read the slope",
         False,
     )
-    return None if ok else "the figure's role, need and enough on its decision"
+    if not ok:
+        return "the figure's role, need and enough on its decision"
+    # A fact the reader only estimated waits for a reviewer: the student's page has the printed
+    # one only.
+    return "an estimated fact is on the page" if "about 3 at the end" in result.html else None
 
 
 def raised_doubt(result: DocumentResult) -> str | None:

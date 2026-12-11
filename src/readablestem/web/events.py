@@ -120,9 +120,22 @@ NAMES = (
 # whole page (a page left out); the other kinds are `core.types.Kind`.
 OUTCOME_KINDS = ("heading", "paragraph", "equation", "figure", "list_item", "table", "page")
 # kept: the proposal stood as the tool had it (a flag that was false). edited, replaced (the
-# other reading was taken), rejected (the original stays), removed: a flag that was true, or,
-# with the reason "none", a correction nobody was asked for. added: content put in by hand.
-OUTCOMES = ("kept", "edited", "replaced", "rejected", "removed", "added")
+# other reading was taken: the page witness's, or a typed choice of another reader's),
+# replaced_crop and replaced_reader (the crop's reading, or the page reader's after "Read again",
+# was taken, `REPLACED_BY_SOURCE`), rejected (the original stays), removed: a flag that was true,
+# or, with the reason "none", a correction nobody was asked for. added: content put in by hand.
+OUTCOMES = (
+    "kept",
+    "edited",
+    "replaced",
+    "replaced_crop",
+    "replaced_reader",
+    "rejected",
+    "removed",
+    "added",
+)
+# `EquationFix.other_source` -> the outcome of taking that other reading.
+REPLACED_BY_SOURCE = {"crop": "replaced_crop", "page_reader": "replaced_reader"}
 ORIGINS = ("page", "source")  # read from a page (a PDF), or from a LaTeX source
 # What put the thing in front of the reviewer: a flag the pipeline raised, or nothing (the
 # reviewer found it). The flags' names are the rows of `core.triage.SOURCES`, so a row added
@@ -667,7 +680,9 @@ MIN_ACCOUNTS = 5
 MIN_DOCUMENTS = 10
 MAX_SHARE = 0.5
 ALL_LANES = "all"
-TRUE_OUTCOMES = frozenset({"edited", "replaced", "rejected", "removed", "added"})
+TRUE_OUTCOMES = frozenset(
+    {"edited", "replaced", "replaced_crop", "replaced_reader", "rejected", "removed", "added"}
+)
 # What a flag's source is, by source name (decision A16.4): a "doubt" flag is one a check or a
 # reader raised because readings disagreed, and counts in false flags per true flag; a "rule"
 # flag is a look a rule asks for whatever the readers say, and is counted on its own line,

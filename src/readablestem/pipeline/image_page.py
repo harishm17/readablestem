@@ -23,7 +23,11 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   lifts the confidence on agreement and asks the main model once on disagreement; a reading that
   fails a check on the list (a differing second reading, a stroke check of handwriting) is a
   required decision. Without a usable box the page reader's own reading is the proposal,
-  accepted with its notes (no second reading was possible).
+  accepted with its notes (no second reading was possible). That is this module's own pass.
+  When the page reader built the page (`page_reader_build`, `_add_equation`'s modes) the roles
+  are the other way round on a page without a text layer: the reader's LaTeX is the proposal
+  (`READER_PROPOSAL_REASON`) and the crop reading checks it, so a disagreement is a required
+  decision that shows both (`EquationFix.other_latex`, source "crop").
 - A table's grid goes through the table step's grid constructor and structure checks; the fix
   is required when one of them asks. A grid that is not a grid is kept as the table's image
   (FAILED `invalid_table`), required, as it is today.
@@ -137,6 +141,7 @@ ORIGINAL_REASON = types.IMAGE_PAGE_ORIGINAL_REASON
 NO_BOX_REASON = types.IMAGE_PAGE_NO_BOX_REASON
 NO_CROP_REASON = types.IMAGE_PAGE_NO_CROP_REASON
 FALLBACK_REASON = types.IMAGE_PAGE_FALLBACK_REASON
+READER_PROPOSAL_REASON = types.IMAGE_PAGE_READER_PROPOSAL_REASON
 FALLBACK_CHECK = "image_page.fallback_reading"
 FALLBACK_CODE = "fallback_not_reread"
 ILLEGIBLE = "[illegible]"
@@ -944,8 +949,9 @@ def caption_maths(
 
 
 def spoken_caption(text: str) -> str | None:
-    r"""A table's caption with each `\( \)` formula said in words: a table's caption has no
-    place for maths (`table_html`, `assemble_tables`), so it is written as its speech."""
+    r"""A table's caption with each `\( \)` formula said in words: on the legacy image-page path
+    a table's caption has no place for maths, so it is written as its speech. (The page reader's
+    build keeps the formulas beside it, `TableGrid.caption_latex`, and this is its fallback.)"""
     pieces: list[str] = []
     at = 0
     for found in formulas(text):
@@ -1108,13 +1114,25 @@ READER_READING_CODE = "reader_reading"
 SINGLE_READING_READER_CODE = "single_reading_reader"
 
 
+EquationMode = Literal["legacy", "typed", "untyped"]
+
+
 def _add_equation(
-    block: Block, builder: _Builder, *, skip_marker: bool = False, reader_reading: bool = False
+    block: Block, builder: _Builder, *, skip_marker: bool = False, mode: EquationMode = "legacy"
 ) -> None:
-    """A display equation. `reader_reading` (only the page reader's build passes it, for a
-    typed page: the PDF has its text layer, which the reader quoted from): the reader's LaTeX
-    is the equation's reading, made now, with no crop call and no judge of a crop; a LaTeX that
-    does not validate or convert keeps the fallback, the crop read by the equation step."""
+    """A display equation, in one of three modes:
+
+    - "legacy" (this module's own pass, the default; `build` passes nothing): the crop of the box
+      is read by the equation step and is the proposal; the reader's LaTeX (`Element.page_latex`)
+      only checks it. Without a usable box the page reader's reading is the proposal.
+    - "typed" (the page reader's build, a page with a text layer, which the reader quoted from):
+      the reader's LaTeX is the equation's reading, made now, with no crop call and no judge of a
+      crop; a LaTeX that does not validate or convert keeps the fallback, the crop read by the
+      equation step.
+    - "untyped" (the page reader's build, a page without a text layer): the reader's LaTeX is the
+      proposal and the crop is read as the check. The element carries `READER_PROPOSAL_REASON`,
+      which the equation step reads (`equation_step._serve_reader_reading`). Without a usable box,
+      or with a LaTeX that does not convert, it is the legacy path."""
     latex = equation_step.read_latex(block.latex)
     if not latex.strip():
         return
@@ -1125,6 +1143,8 @@ def _add_equation(
     reasons = [equation_images.REASON, IMAGE_PAGE_REASON]
     if not usable:
         reasons.append(NO_BOX_REASON)
+    elif mode == "untyped" and reading:
+        reasons.append(READER_PROPOSAL_REASON)
     element = Element(
         id=element_id,
         kind=Kind.EQUATION,
@@ -1141,6 +1161,7 @@ def _add_equation(
     )
     builder.add(element)
     builder.low_confidence += block.confidence != "high"
+    reader_reading = mode == "typed"
     if usable and not (reader_reading and reading):
         return  # the equation step reads the crop of the box
     # No box, no crop to read: the page reader's own reading is the proposal, to be checked.
@@ -1227,13 +1248,19 @@ def _grid_rows(rows: list[Row]) -> list[table_step.RowOutput]:
     ]
 
 
-def _add_table(block: Block, builder: _Builder) -> None:
+def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = None) -> None:
+    """A table. `caption_latex` (only the page reader's build passes it): the caption with its
+    formulas kept as LaTeX (`TableGrid.caption_latex`); `block.caption` is then already the
+    caption said in words. The legacy pass says every formula of its captions in words
+    (`spoken_caption`): its output is unchanged."""
     box, _ = builder.bbox(block)
     caption = spoken_caption(block.caption)
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
     grid = table_step.grid_from_output(output, caption=caption)
+    if grid is not None and caption and caption_latex:
+        grid.caption_latex = caption_latex
     element_id = builder.new_id()
     element = Element(
         id=element_id,

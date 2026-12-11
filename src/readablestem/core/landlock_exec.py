@@ -317,7 +317,7 @@ def kill_group() -> None:
         return
     with contextlib.suppress(OSError):
         for name in os.listdir("/proc"):
-            if name.isdigit() and int(name) != me:
+            if name.isdecimal() and int(name) != me:
                 with contextlib.suppress(OSError, ValueError, IndexError):
                     with open(f"/proc/{name}/stat") as handle:
                         line = handle.read()

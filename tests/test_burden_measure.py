@@ -62,6 +62,12 @@ def test_a_conversion_that_asks_for_more_fails_the_bar(tmp_path, capsys):
     # The scan did not change, and the same record against itself meets the bar.
     assert "scan: 1.000" not in said
     assert burden("--from", more, "--against", after) == 0
+    # A replay that could not run an upload the record measured (its file not fetched here)
+    # does not write over the record: it would measure fewer uploads and say nothing.
+    kept = after.read_text()
+    unfetched = [measured()[0], Converted("w_scan_slides+image_pages", error="not_fetched")]
+    assert burden("--from", records(tmp_path, "c", unfetched), "--out", after) == 2
+    assert after.read_text() == kept and "w_scan_slides+image_pages" in capsys.readouterr().err
 
 
 def test_a_report_made_from_kept_records_is_stamped_with_the_state_they_were_measured_on(

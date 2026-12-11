@@ -658,6 +658,43 @@ def _undo(env):
     return env.browser.post(f"/jobs/{env.job_id}/undo", data=data)
 
 
+def test_read_again_keeps_the_page_readers_served_reading_as_the_other_one(web):
+    """An image page's display that serves the page reader's own reading (a page with a text
+    layer reads no crop) is read again from its crop; where the crop differs, the reader's
+    reading is still there to choose, not lost, and a second read keeps it too."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from readablestem.core.types import IMAGE_PAGE_REASON
+    from readablestem.models.fake import FakeVisionClient
+
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, web.job_id)
+        assert job is not None
+        data = DocumentResult.model_validate(job.result_json)
+        element = next(e for e in data.elements if e.id == "p1-e3")
+        element.reasons = [IMAGE_PAGE_REASON]
+        element.page_latex, element.page_status = "x + 1", "span"
+        fix = data.fix_for("p1-e3")
+        assert fix is not None and fix.equation is not None
+        fix.equation.latex = "x + 1"
+        job.result_json = data.model_dump(mode="json")
+        flag_modified(job, "result_json")
+    web.ctx.client_factory = lambda settings, budget: FakeVisionClient(
+        budget=budget,
+        defaults={"equation": {"is_equation": True, "latex": "x^2 + 1", "confidence": 0.99}},
+    )
+    settled(web)
+    assert post(web, "p1-e3", action="reread").status_code == 303
+    read = result(web).fix_for("p1-e3")
+    assert read is not None and read.pending and read.equation is not None
+    assert read.equation.latex == "x^2 + 1"
+    assert (read.equation.other_latex, read.equation.other_source) == ("x + 1", "page_reader")
+    assert post(web, "p1-e3", action="reread").status_code == 303
+    again = result(web).fix_for("p1-e3")
+    assert again is not None and again.equation is not None
+    assert (again.equation.other_latex, again.equation.other_source) == ("x + 1", "page_reader")
+
+
 def test_an_equation_with_no_proposal_has_three_choices_each_stored_and_undone(web):
     """An abstained equation's card offers a new model reading, a picture with the reviewer's
     description and Not an equation. Each stores its own decision, the rendered output says

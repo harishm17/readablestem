@@ -241,7 +241,7 @@ async def read_upload_form(
     total = max_bytes if max_total_bytes is None else max(max_total_bytes, max_bytes)
     limit = total + FORM_OVERHEAD_BYTES
     declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > limit:
+    if declared is not None and declared.isdecimal() and int(declared) > limit:
         raise UploadRejected("too_large")
     content_type = request.headers.get("content-type", "")
     if not content_type.startswith("multipart/form-data"):

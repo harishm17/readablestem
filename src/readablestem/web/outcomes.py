@@ -43,6 +43,7 @@ from readablestem.web.page_edits import StructureChange
 from readablestem.web.review import (
     CHOICE_KEY,
     NOT_A_TABLE_NOTE,
+    OTHER_SOURCE_KEY,
     STRUCTURE_KEY,
     USE_LOCAL_NOTE,
     WITNESS_KEY,
@@ -185,7 +186,10 @@ def _outcome(
         outcome = "edited"
         other_reading = change.after.get(CHOICE_KEY) or change.after.get(WITNESS_KEY)
         if other_reading or change.note == USE_LOCAL_NOTE:
-            outcome = "replaced"
+            # (by whose reading was taken: the witness's keeps its old code, the others' say it)
+            outcome = events.REPLACED_BY_SOURCE.get(
+                str(change.after.get(OTHER_SOURCE_KEY)), "replaced"
+            )
         elif change.note == NOT_A_TABLE_NOTE:
             outcome = "removed"
     else:
