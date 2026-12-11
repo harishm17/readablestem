@@ -222,8 +222,8 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "7c5a38ec566425981b5463b44e7f6852c04aa7bc",
-    "clean": false,
+    "commit": "67586c4fee0c41d8363660f08c82f607679b6c0c",
+    "clean": true,
     "pipeline_version": "0.5.31",
     "render_version": 13,
     "tools": {
