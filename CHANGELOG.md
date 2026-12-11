@@ -1,31 +1,83 @@
 # Changelog
 
-## Unreleased: pictures of writing are transcribed on the figure (OP-46, Fix 1)
+## Pipeline 0.5.31, render 13 (2026-12-11): OP-46 step 2, three fixes for what the page reader leaves out
+
+`PIPELINE_VERSION` is 0.5.31 and `RENDER_VERSION` is 13 (a stored page is made again). The result
+gains optional fields only, and one note kind, "layer", which 0.5.30 does not know: roll back to
+0.5.30 only before the first reader page with a layer note (docs/deploy.md); after that, fix
+forward.
+
+### Fix 1: pictures of writing are transcribed on the figure
 
 - All six figure prompts (`figure.md`, `figure_facts.md`, `figure_exam.md`, `figure_exam_facts.md`,
   `figure_long.md`, `figure_long_facts.md`) can answer the type `text_image`: a photographed or
   scanned page of writing, a picture of typed text or code. It is a type of the step's answer only:
   the fix is stored as role `text-image` (`figure_type` `other`), which is now one of
   `INFORMATIVE_ROLES`, so it is never decorative. With long descriptions on, the long
-  description of a `text_image` or `table_image` is the transcription (every word in reading order, one line each,
-  maths in `\( \)`, `[unclear]` with `long_description_unsure`), kept up to
+  description of a `text_image` or `table_image` is the transcription (every word in reading order,
+  one line each, maths in `\( \)`, `[unclear]` with `long_description_unsure`), kept up to
   `figure_details.TRANSCRIPTION_MAX_CHARS` (6,000, provisional); over it, or empty, nothing is kept and
-  the figure has the notice below. Prompt versions change with the text, so every recorded and
-  cached figure answer is asked again; the eval guard asks for new `latest-figures.json` and
-  `latest-document.json` reports. `PIPELINE_VERSION` is not changed here.
+  the figure has the notice below. A `table_image` is transcribed the same way, row by row with each
+  cell led by its column heading (its printed grid is not made a `data_table`: `data_grid` needs
+  numeric cells and `printed` is checked against PDF text a raster table lacks). Prompt versions
+  change with the text, so every recorded and cached figure answer is asked again; the eval guard
+  asks for new `latest-figures.json` and `latest-document.json` reports.
+- The fix records that its long description is the picture's text: `FigureFix.transcribed`
+  (optional, left out of the stored result when false, so 0.5.30 reads the file). The step sets it
+  for a `text_image` or `table_image` answer whose transcription was kept (long or exam prompt); a
+  reviewer who writes or changes the long text of a figure of role `text-image` or `table-image` sets
+  it, and saving only the alt text does not. The details after such a figure say "Text of Figure
+  N", not "Description of Figure N".
 - New notice `picture_writing_not_transcribed` (optional, never a decision, PDFs only): a figure
-  of role `text-image` or `table-image`, from the figure step or the page reader, with no
-  transcription (long descriptions off, the exam prompt, a capped transcription, or a long text the
-  page reader wrote, which is a description). The review screen offers the long-description box for
-  it; a reviewer's own text clears it, and so does a data table shown. Rows added to
-  `core.page_checks`, `NOTICE_CODES`, `web.messages.NOTICE_MESSAGES` and `web.notice_places`.
+  of role `text-image` or `table-image`, from the figure step or the page reader, that is not
+  `transcribed` and has no shown data table (long descriptions off, a capped, cut-off or failed
+  transcription, or a long text the page reader wrote, which is a description). The review screen
+  offers the long-description box for it. Rows added to `core.page_checks`, `NOTICE_CODES`,
+  `web.messages.NOTICE_MESSAGES` and `web.notice_places`.
+- Program code in a transcription keeps its lines and their indentation: the long prompts ask for
+  it between two lines of three backticks, `figure_details.clean_long_description` keeps those lines
+  as written (invisible characters removed, tabs as four spaces) and the student file writes them as
+  `<pre><code>` (a block with a line over `CODE_WIDE_CHARS` is a tab stop, as every code block).
+- Exam mode transcribes printed words: `figure_exam.md` and `figure_exam_facts.md` ask for the long
+  description of a `text_image` or `table_image` only, verbatim and never solved, explained,
+  finished or corrected (schema `FigureTextOutput`); any other long description in an exam answer is
+  dropped. Before, an exam gave no transcription at all.
+- `LONG_MAX_OUTPUT_TOKENS` is 6,144 (was 4,096): 6,000 characters of LaTeX inside JSON are about
+  4,700 tokens. The figure reservations are raised with it (`models.pricing.RESERVATIONS`: opus
+  0.065 to 0.13, haiku 0.0015 to 0.003 dollars). A long answer cut off at its limit is asked again
+  once with the short prompt, so the figure keeps its alt text and gets the notice
+  (`figure_step._cut_off`); both calls are billed and recorded. An exam answer has no such second try.
+- The schema's `long_description` text now agrees with the transcription rule.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
-  A `table_image` is transcribed the same way, row by row with each cell led by its column
-  heading (its printed grid is not made a `data_table`: `data_grid` needs numeric cells and
-  `printed` is checked against PDF text a raster table lacks).
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
   answer is longer.
+
+### Fix 2: the page's own text checks what the reader wrote, at no cost
+
+- `pipeline/page_reader_layer_check.py` compares the words of a reader page with the PDF's text
+  layer, after the reader pass and before the steps, on pages whose layer is visible and decodes
+  cleanly. A word the reader dropped between two words that both sides share is put back from the
+  layer's own characters; any other stretch missing is a note (docs/page-reader.md). It runs on the
+  pages of the image-page pass too, where it can only note.
+- The notes (kind "layer") are the reviewer's: the review screen shows them under "Checked against
+  the page's own text", the student file does not (`inline_text.STUDENT_NOTE_KINDS` is `look`
+  only), and the job page counts the pages that have one in the new notice `layer_words_noted`
+  (optional). A restore makes a note too. A note prints a power or subscript as `x^2`, never as
+  LaTeX. A restore takes no slice with a maths letter or digit, and checks that the word at its
+  offset is the word it aligned (offsets of the words between two inline equations count from the
+  start of the text).
+- What is compared leaves out page furniture the way layout does (`PageLedger.lost["furniture"]`
+  glyph ids, then a line of page digits within `PAGE_NUMBER_BAND` of the page's edge); a stretch
+  missing from one line but present elsewhere on the page is not a flag; a moved line needs
+  `MOVED_MIN` letters and a run of the same words. On the replay of 27 recorded pages the flags
+  fell from 16 to the count in the step 2 report.
+
+### Fix 3: a nested list's label is kept
+
+- A reader list whose first item holds an outer label before its own ("1. (i)", then "(ii)") keeps
+  both; the student file writes the two items as one list with their printed markers (before, two
+  lists of one item each).
 
 ## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
 

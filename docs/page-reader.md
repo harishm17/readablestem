@@ -77,14 +77,25 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count. Every other kind of flag stays in the log.
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
-  $0 on each reader page that has a visible, cleanly decoding text layer (not rotated, under 5%
-  undecoded characters, no hidden, covered or unseen text). It aligns the page's words with the
-  words of the blocks the reader wrote (word level first, then letters inside the gaps; digits
-  count), leaving out the margin band, the pictures' own text and maths runs. A stretch the
+  $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
+  under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
+  of the image-page pass (`image_built`), where it can only note, never restore: those pages cite
+  no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
+  level first, then letters inside the gaps; digits count), leaving out page furniture (the
+  lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
+  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
+  with no partner is not a flag when its words are among the page's leftover output words (it
+  moved within the page), when every line it touches is a line of `MOVED_MIN` or more letters
+  found whole in the output (a moved line; a short one never counts), or when it is found as
+  a run of words elsewhere in the document. A stretch the
   reader left out is put back (`layer_restored`) only when the layer's own words stand on both
-  sides in one line, in one plain paragraph or list item that cites that line, so nothing is
-  moved; every later offset in that element moves with it. Any other stretch gets a "layer"
-  transcriber's note with the page's own text for it (`layer_noticed`); more than three on a
+  sides in one line, in one plain paragraph or list item that cites that line, with the aligned
+  word at the offset being that word and no maths letter in the slice, so nothing is
+  moved; every later offset in that element moves with it. A restore and any other stretch get a
+  "layer" note, which is the reviewer's: it is on the review screen ("Checked against the page's
+  own text") and never in the student's file, and the job page counts the pages that have one
+  (`layer_words_noted`, optional). The note prints the page's own text for the stretch, a power
+  as `x^2` and never as LaTeX (`layer_noticed`); more than three on a
   page become one page-level note (`layer_page_notice`). A note that has no block to sit on is
   counted (`layer_notice_unplaced`). The check reports and repairs only: a page it cannot judge
   is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
