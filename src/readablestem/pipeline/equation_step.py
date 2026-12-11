@@ -111,12 +111,14 @@ from readablestem.core.mathchars import (
 from readablestem.core.types import (
     DRAWN_TYPED,
     IMAGE_PAGE_READER_PROPOSAL_REASON,
+    IMAGE_PAGE_READER_REREAD_REASON,
     Check,
     Element,
     EquationFix,
     Fix,
     Kind,
     ModelCall,
+    OtherSource,
     Status,
 )
 from readablestem.models import router
@@ -1558,21 +1560,25 @@ def _lift(candidate: _Candidate) -> None:
         candidate.confidence = PAGE_AGREE_CONFIDENCE
 
 
-def _compare_readings(candidate: _Candidate, page: list[str], *, lift: bool = True) -> None:
+def _compare_readings(
+    candidate: _Candidate, page: list[str], *, lift: bool = True, both_shown: bool = False
+) -> bool | None:
     """Record how the reading stands against the page pass's, and flag it when the two do not
     meet (module constants). `lift`: agreement raises the confidence
-    (`Settings.page_math_agreement_lift`)."""
+    (`Settings.page_math_agreement_lift`). `both_shown`: the page reading is offered beside it
+    (a "Read again" of a reader's display), so the flag is `READER_CROP_CODE`. Returns whether the
+    two agree (None: nothing to compare)."""
     agrees = _agrees(candidate, page)
     if agrees is None:
-        return
+        return None
     if agrees:
         if lift:
             _lift(candidate)
         candidate.checks.append(Check(name=PAGE_READING, passed=True))
-        return
-    candidate.checks.append(
-        Check(name=PAGE_READING, passed=False, severity="warning", code=PAGE_READING_CODE)
-    )
+        return True
+    code = READER_CROP_CODE if both_shown else PAGE_READING_CODE
+    candidate.checks.append(Check(name=PAGE_READING, passed=False, severity="warning", code=code))
+    return False
 
 
 def _serve_reader_reading(
@@ -1584,7 +1590,7 @@ def _serve_reader_reading(
     course_bold: frozenset[str],
     spoken: dict[str, str] | None,
     reconcile: bool,
-) -> tuple[_Candidate, tuple[str, Literal["crop", "page_witness"]] | None] | None:
+) -> tuple[_Candidate, tuple[str, OtherSource] | None] | None:
     """The page reader's reading as the proposal, the crop's as its check, for a display the
     reader's build marked (`IMAGE_PAGE_READER_PROPOSAL_REASON`: a page without a text layer).
 
@@ -1649,13 +1655,13 @@ def _settle_witness(
     course_bold: frozenset[str],
     spoken: dict[str, str] | None,
     reconcile: bool = False,
-) -> tuple[_Candidate, tuple[str, Literal["crop", "page_witness"]] | None]:
+) -> tuple[_Candidate, tuple[str, OtherSource] | None]:
     """Record how the final reading stands against the page witness's, and settle a
     disagreement: the candidate whose symbols are closer to the glyphs of the extent is the
     proposal, the other is returned as `(latex, source)` for `EquationFix.other_latex`, and
     the fix is a required decision (a failed warning). Agreement adds a passed note."""
     witness = witness_reconcile.reading(element)
-    other: tuple[str, Literal["crop", "page_witness"]] | None = None
+    other: tuple[str, OtherSource] | None = None
     usable = (
         candidate.usable
         and candidate.mathml is not None
@@ -1899,7 +1905,7 @@ def transcribe(
                 code=NO_TEXT_LAYER_CODE,
             )
         )
-    other: tuple[str, Literal["crop", "page_witness"]] | None = None
+    other: tuple[str, OtherSource] | None = None
     served = _serve_reader_reading(
         element,
         candidate,
@@ -1912,7 +1918,12 @@ def transcribe(
     if served is not None:  # (the reader's reading is the proposal, the crop's the check)
         candidate, other = served
     elif page is not None:
-        _compare_readings(candidate, page, lift=settings.page_math_agreement_lift)
+        rereading = IMAGE_PAGE_READER_REREAD_REASON in element.reasons
+        agrees = _compare_readings(
+            candidate, page, lift=settings.page_math_agreement_lift, both_shown=rereading
+        )
+        if rereading and agrees is False and element.page_latex:
+            other = (element.page_latex, "page_reader")  # (the reader's reading, still offered)
     if element.witness_latex is not None or element.witness_status is not None:
         # (the witness does not run on a page without a text layer, where the reader's reading
         # is the proposal; if both made an `other`, the witness's wins)

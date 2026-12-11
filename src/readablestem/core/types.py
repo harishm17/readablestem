@@ -125,8 +125,16 @@ IMAGE_PAGE_NO_CROP_REASON = "image page inline"
 # A display equation of a page the page reader built whose page has no text layer and whose box
 # is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
 # proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
-# Without this reason the crop is the proposal. A "Read again" drops it (`web.reread`).
+# Without this reason the crop is the proposal. A "Read again" replaces it with the next reason.
 IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
+# The same element read again at the reviewer's request (`web.reread`): the fresh crop reading is
+# the proposal, and where it differs from the reader's reading, that is the other one to choose
+# (`EquationFix.other_source` "page_reader", `equation_step.transcribe`).
+IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
+# Whose reading `EquationFix.other_latex` is: the page witness's, the crop's (the reader's reading
+# or the witness's is the proposal), or the page reader's (the crop's reading is the proposal, after
+# "Read again").
+OtherSource = Literal["crop", "page_witness", "page_reader"]
 # Every element read from an image page whose last reader was not the configured page model
 # (the router's fallback answered): nothing else read the page, so what was made of it asks
 # (`fallback_not_reread`).
@@ -299,12 +307,11 @@ class EquationFix(BaseModel):
     #    one the glyphs favour (or the crop's, on a tie);
     #  - the page reader's reading and the crop's, on a display of a page without a text layer
     #    (`IMAGE_PAGE_READER_PROPOSAL_REASON`): `latex` is the reader's and this is the crop's
-    #    ("crop").
+    #    ("crop"); after "Read again" the roles turn: `latex` is the new crop reading and this
+    #    is the reader's ("page_reader").
     # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
-    other_source: Literal["crop", "page_witness"] | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
+    other_source: OtherSource | None = Field(default=None, exclude_if=lambda v: v is None)
     # `EQUATION_GLYPH_RECONCILE`: the model's reading before the equation step corrected it from
     # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
     # says which rule). `latex` is the corrected reading. None: nothing was corrected.

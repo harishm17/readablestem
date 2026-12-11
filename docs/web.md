@@ -1701,7 +1701,7 @@ so production can count false flags per true flag, corrections nobody was asked 
 100 pages, and decisions per page, per release. It has no code; eight short columns, each
 checked against a closed list by `events.make`, hold the element kind, the reason code
 that put it in front of the reviewer (or `none`), the outcome (`kept`, `edited`,
-`replaced`, `rejected`, `removed`, `added`), the origin (`page` or `source`), what raised
+`replaced`, `replaced_crop` and `replaced_reader` (the crop's or the page reader's other reading was taken), `rejected`, `removed`, `added`), the origin (`page` or `source`), what raised
 it (a source of `core.triage.SOURCES`, or `browsing`), `single` or `group`, the write mode (`single`, `group`,
 `structure`) and the release (the output's `pipeline_version`). The value is the signed
 count. `web/outcomes.py` works out the rows from a write (the rules are in its docstring)

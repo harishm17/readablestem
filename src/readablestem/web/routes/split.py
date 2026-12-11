@@ -112,7 +112,6 @@ from readablestem.web.reading_chips import (
     doubt_notes,
     other_reading_for,
     slip_notes,
-    sources_on,
 )
 from readablestem.web.review import (
     GROUP_KINDS,
@@ -954,7 +953,7 @@ class SplitBuilder:
             compare = compare_equation(element, fix)
             panel.compare = compare
             panel.chips = chips_for(element, fix)
-            panel.other = other_reading_for(fix, sources=sources_on(get_ctx(self.request).settings))
+            panel.other = other_reading_for(fix)
             if fix.pending and compare.meaning:
                 panel.changes_meaning = True
                 panel.suggestion = suggest_fix(element, fix, compare)

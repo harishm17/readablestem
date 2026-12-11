@@ -25,12 +25,16 @@ decision is open and for the proposal the other reading was made against.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
 from markupsafe import Markup
 
-from readablestem.config import Settings
-from readablestem.core.types import Element, Fix, ReadingAlternatives, SymbolAlternative
+from readablestem.core.types import (
+    Element,
+    Fix,
+    OtherSource,
+    ReadingAlternatives,
+    SymbolAlternative,
+)
 from readablestem.pipeline import reading_alternatives
 from readablestem.pipeline.speech import CAP, in_full_words
 from readablestem.pipeline.validate import has_errors
@@ -138,20 +142,26 @@ class OtherReading:
     """The reading the proposal was not chosen over, for the card: its LaTeX (posted as an
     edit by "Use the other reading"), the rendered formula, how it is said, where it came from
     ("page_witness": the reading of the whole page; "crop": the reading of the picture of the
-    formula), why the item is asked, and the symbols in which it differs as chips (None when
-    it differs in too much for single symbols, or in one symbol only: then the button for the
-    whole reading is the same choice)."""
+    formula; "page_reader": the page reader's reading, after "Read again"), why the item is
+    asked, and the symbols in which it differs as chips (None when it differs in too much for
+    single symbols, or in one symbol only: then the button for the whole reading is the same
+    choice)."""
 
     latex: str
     mathml: Markup
     speech: str
-    source: Literal["crop", "page_witness"]
+    source: OtherSource
     why: str
     chips: Chips | None
 
 
 def _why(fix: Fix, source: str) -> str:
-    if source == "crop" and any(c.code == READER_CROP_CODE and not c.passed for c in fix.checks):
+    if source == "page_reader":
+        lead = (
+            "The proposal above is the reading of the picture of the formula, read again. "
+            "This is the page reader's reading of the whole page."
+        )
+    elif source == "crop" and any(c.code == READER_CROP_CODE and not c.passed for c in fix.checks):
         lead = (
             "The proposal above is the reading of the whole page. A close-up of this "
             "formula's box was read too and differs; this is the close-up's reading."
@@ -174,35 +184,14 @@ def _why(fix: Fix, source: str) -> str:
     return lead + " Look at the picture, then choose."
 
 
-ALL_SOURCES: frozenset[str] = frozenset({"crop", "page_witness"})
-
-
-def sources_on(settings: Settings) -> frozenset[str]:
-    """The `EquationFix.other_source`s whose reading the card shows and whose one-click choice
-    is accepted: "page_witness" with `FEATURE_PAGE_WITNESS`; "crop" with `FEATURE_PAGE_READER`
-    (the reader's reading is the proposal and the crop's is the other) and also with the witness
-    (it settles a disagreement with the crop's reading as the other one, too)."""
-    on: set[str] = set()
-    if settings.feature_page_witness:
-        on |= ALL_SOURCES
-    if settings.feature_page_reader:
-        on.add("crop")
-    return frozenset(on)
-
-
-def other_reading_for(fix: Fix, *, sources: frozenset[str] = ALL_SOURCES) -> OtherReading | None:
-    """The other reading of an equation to show on its card, or None: its source is not among
-    the `sources` that are on (`sources_on`), nothing is waiting, there is no other reading, or
-    it is the proposal's own LaTeX or does not convert (a button that would be refused is no
-    choice). The other reading is stored with the proposal it was made against, so after an edit
-    (which replaces the equation) or an Undo to another reading it is not shown."""
+def other_reading_for(fix: Fix) -> OtherReading | None:
+    """The other reading of an equation to show on its card, or None: nothing is waiting, there
+    is no other reading, or it is the proposal's own LaTeX or does not convert (a button that
+    would be refused is no choice). It is shown whatever the settings are now: it was stored with
+    the decision. The other reading is stored with the proposal it was made against, so after an
+    edit (which replaces the equation) or an Undo to another reading it is not shown."""
     equation = fix.equation
-    if (
-        not fix.pending
-        or equation is None
-        or not equation.other_latex
-        or (equation.other_source or "page_witness") not in sources
-    ):
+    if not fix.pending or equation is None or not equation.other_latex:
         return None
     other = equation.other_latex
     if other.strip() == equation.latex.strip():
@@ -231,10 +220,10 @@ def other_reading_for(fix: Fix, *, sources: frozenset[str] = ALL_SOURCES) -> Oth
     )
 
 
-def offered_witness_latex(fix: Fix, *, sources: frozenset[str] = ALL_SOURCES) -> set[str]:
+def offered_witness_latex(fix: Fix) -> set[str]:
     """The whole LaTeX each choice of the other reading would give: the reading itself and
     each chip. What `web.review` checks before it records an edit as such a choice."""
-    other = other_reading_for(fix, sources=sources)
+    other = other_reading_for(fix)
     if other is None:
         return set()
     return {

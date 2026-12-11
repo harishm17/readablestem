@@ -492,10 +492,14 @@ MODEL_READ_KEY = "model_read"
 # offered, so the mark is a fact about the edit and not a label a form can put on any text.
 CHOICE_KEY = "second_reader_choice"
 CHOICE_ORIGIN = "second_reader_choice"
-# The same for the other reading of a typed equation (`EquationFix.other_latex`, the page
-# witness): the whole reading or one of its symbols, offered by `reading_chips.other_reading_for`.
+# The same for the other reading of an equation (`EquationFix.other_latex`: the page witness's,
+# the crop's or the page reader's): the whole reading or one of its symbols, offered by
+# `reading_chips.other_reading_for`. (The names say "witness" for the stored rows' sake.)
 WITNESS_KEY = "page_witness_choice"
 WITNESS_ORIGIN = "page_witness_choice"
+# Whose reading it was (`EquationFix.other_source`), in `after` beside `WITNESS_KEY`: the choice of
+# the reader's reading over the crop's is told from the witness's by this, not by the key.
+OTHER_SOURCE_KEY = "other_source"
 # A symbol changed in many equations at once from the Symbols screen (`web.inventory`): the
 # ReviewEdit's action, and the mark in its `after` (what was changed to what, in how many
 # equations) that lets the record show the write as one row.
@@ -521,15 +525,12 @@ def offered_latex(
     element: Element | None,
     fix: Fix,
     origin: str = CHOICE_ORIGIN,
-    *,
-    sources: frozenset[str] = reading_chips.ALL_SOURCES,
 ) -> set[str]:
     """The whole LaTeX each choice on the card would give for the form's `origin`: a second
     reader's (none unless the choices are for the fix's current reading:
-    `ReadingAlternatives.latex`) or the other reading of the fix (`sources`: the
-    `other_source`s that are on, `reading_chips.sources_on`)."""
+    `ReadingAlternatives.latex`) or the other reading of the fix."""
     if origin == WITNESS_ORIGIN:
-        return reading_chips.offered_witness_latex(fix, sources=sources)
+        return reading_chips.offered_witness_latex(fix)
     reading = element.alternatives if element is not None else None
     if reading is None or fix.equation is None or fix.equation.latex != reading.latex:
         return set()
@@ -547,7 +548,6 @@ def apply_review(
     form: Mapping[str, str],
     *,
     anyway: bool = False,
-    other_sources: frozenset[str] = frozenset(),
     through: bool = True,
     keep_open: bool = False,
 ) -> ReviewChange:
@@ -556,10 +556,6 @@ def apply_review(
     `keep_open`: a figure's alt text saved without deciding (the figure form's "Save, decide
     later"): the same edit and checks as "Save and accept", but an item still waiting keeps
     waiting, so the reviewer can come back and accept it.
-
-    `other_sources`: the sources of an other reading that are on (`reading_chips.sources_on`:
-    the page witness with `FEATURE_PAGE_WITNESS`, the crop with `FEATURE_PAGE_READER`), so an
-    edit that is that other reading can be recorded as a choice of it.
 
     `anyway`: the reviewer chose "Use my edit anyway" for LaTeX that differs from the
     PDF's text where it changes the meaning (`web.edit_check`); the failed checks stay
@@ -587,9 +583,10 @@ def apply_review(
         # Not offered on the card; a stored or hand-made form is refused the same way.
         raise ReviewInvalid([FieldError(field_id("actions", element_id), NOTHING_TO_KEEP)])
     before = snapshot(fix)
+    chosen_from = (fix.equation.other_source or "page_witness") if fix.equation else None
     origin = form.get("origin", "")
     offered = (
-        offered_latex(element, fix, origin, sources=other_sources)
+        offered_latex(element, fix, origin)
         if action == "edit" and origin in CHOICE_ORIGINS
         else set()
     )
@@ -644,6 +641,8 @@ def apply_review(
         after[ANYWAY_KEY] = True  # the ReviewEdit records the explicit choice
     if offered and fix.equation is not None and fix.equation.latex in offered:
         after[CHOICE_ORIGINS[origin]] = True
+        if origin == WITNESS_ORIGIN and chosen_from is not None:
+            after[OTHER_SOURCE_KEY] = chosen_from
     made = ReviewChange(
         fix=fix,
         action=action,
