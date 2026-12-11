@@ -1857,10 +1857,19 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
     return raised
 
 
-def _omitted_check() -> Check:
-    return Check(
-        name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
-    )
+def _put_omitted_note(fix: Fix) -> None:
+    """The omitted-words note on `fix`, once. A fix that lists no card (a clean inline or display
+    equation is tier "none") is raised to optional so the note shows; a failed fix holds its card
+    as at build and takes the note all the same."""
+    if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
+        fix.checks = [
+            *fix.checks,
+            Check(
+                name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
+            ),
+        ]
+    if fix.review == "none":
+        fix.review = "optional"
 
 
 def add_omitted_words_notes(
@@ -1888,9 +1897,7 @@ def add_omitted_words_notes(
         text = [(e, f) for e, f in fixed if f.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)]
         host = (text or fixed or [None])[0]
         if host is not None:
-            fix = host[1]
-            if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
-                fix.checks = [*fix.checks, _omitted_check()]
+            _put_omitted_note(host[1])
             found["omitted_note_placed"] += 1
             continue
         for i, element in enumerate(made.elements):
@@ -1918,11 +1925,10 @@ def add_omitted_words_checks(
         if OMITTED_WORDS_REASON not in element.reasons:
             continue
         fix = fixes.get(element.id)
-        if fix is None or fix.status is Status.FAILED:
+        if fix is None:
             lost.setdefault(element.page, Counter())["omitted_note_unplaced"] += 1
             continue
-        if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
-            fix.checks = [*fix.checks, _omitted_check()]
+        _put_omitted_note(fix)
     return lost
 
 

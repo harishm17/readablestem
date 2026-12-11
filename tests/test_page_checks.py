@@ -7,6 +7,7 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
+from readablestem.core.types import Fix, Kind, Status
 from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_check_maths import run_checks
 from readablestem.pipeline.page_reader_answer import parse_answer
@@ -14,6 +15,7 @@ from readablestem.pipeline.page_reader_build import (
     OMITTED_WORDS_CHECK,
     OMITTED_WORDS_REASON,
     Piece,
+    add_omitted_words_checks,
     add_omitted_words_notes,
     build_page,
 )
@@ -106,7 +108,8 @@ def _notes(answer: str) -> list[str]:
 
 
 def _made(answer: str):
-    """`_notes`, and the page's counts and the elements the note is deferred on."""
+    """`_notes`, the page's counts, the kinds of the elements the note is deferred on, and the
+    page's elements."""
     readings = {0: [Reading(parse_answer(answer).nodes)]}
     checked = run_checks(_page(), readings)
     built = build_page(
@@ -122,7 +125,7 @@ def _made(answer: str):
         c.name for f in built.fixes.values() for c in f.checks if c.name == OMITTED_WORDS_CHECK
     ]
     deferred = [e.kind.value for e in built.elements if OMITTED_WORDS_REASON in e.reasons]
-    return names, dict(counts.get(0, {})), deferred
+    return names, dict(counts.get(0, {})), deferred, built.elements
 
 
 def test_words_left_out_of_a_page_leave_one_optional_note_and_a_style_flag_alone_leaves_none() -> (
@@ -136,9 +139,14 @@ def test_words_left_out_of_a_page_leave_one_optional_note_and_a_style_flag_alone
 
 def test_the_note_is_never_lost_on_a_page_with_no_paragraph() -> None:
     """A table takes the note; a page of only a heading carries it as a reason until the heading's
-    fix exists; both are counted in the page's record."""
+    fix exists, where it shows even when that fix is clean; both are counted in the page's
+    record."""
     table = "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
-    names, counts, deferred = _made(f"<page_html>{table}</page_html>")
+    names, counts, _, _ = _made(f"<page_html>{table}</page_html>")
     assert names == [OMITTED_WORDS_CHECK] and counts == {"omitted_note_placed": 1}
-    names, counts, deferred = _made("<page_html><h1>Garden notes</h1></page_html>")
+    names, counts, deferred, elements = _made("<page_html><h1>Garden notes</h1></page_html>")
     assert names == [] and counts == {"omitted_note_deferred": 1} and deferred == ["heading"]
+    held = next(e for e in elements if OMITTED_WORDS_REASON in e.reasons)
+    clean = Fix(element_id=held.id, kind=Kind.HEADING, status=Status.ACCEPTED)
+    assert add_omitted_words_checks(elements, {clean.element_id: clean}) == {}
+    assert clean.optional_note  # a clean fix lists no card unless the note raises its tier
