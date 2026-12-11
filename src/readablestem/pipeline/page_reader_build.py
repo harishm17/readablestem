@@ -102,6 +102,10 @@ DOUBT_CODE = "reader_doubt"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_SOURCE_HINT = 120
+# Stands for a formula in a table caption's words while its LaTeX is cut out of them
+# (`_Walker._caption_latex`); `scrub` takes the character out of every word of the page.
+_MARK = "\x00"
+_MARKED = re.compile(f"{_MARK}(\\d+){_MARK}")
 
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
@@ -449,6 +453,9 @@ class _Walker:
         # While a figure's caption is read for its maths (`_marked_caption`): the figure, its
         # box and the inline equations found, so `_spoken` puts a marker where each goes.
         self._marking: tuple[str, BBox, list[Element]] | None = None
+        # While a table's caption is read a second time for its LaTeX (`_caption_latex`): each
+        # formula's LaTeX (None: one that does not convert).
+        self._caption_maths: list[str | None] | None = None
 
     # -- inline -----------------------------------------------------------------------
 
@@ -702,12 +709,20 @@ class _Walker:
         pieces: list[str] = []
         at = 0
         marking = self._marking
+        maths = self._caption_maths
         for found in formulas(text):
             before = text[at : found.start]
-            pieces.append(image_page.scrub(before) if marking else before)
+            pieces.append(image_page.scrub(before) if marking or maths is not None else before)
             latex = found.latex
             latex, labels = split_tags(latex)
             clean, doubts = strip_unsure(latex)
+            if maths is not None:  # a caption read for its LaTeX: a mark stands for the formula
+                cleaned = equation_step.read_latex(clean)
+                ok = clean.strip() and equation_step._convert(cleaned, "inline")[0] is not None
+                maths.append(cleaned if ok else None)
+                pieces.append(f"{_MARK}{len(maths) - 1}{_MARK} {self._tag_words(labels)}")
+                at = found.end
+                continue
             if marking is not None and clean.strip():  # a formula of a caption: an equation
                 parent, box, found_equations = marking
                 element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
@@ -728,8 +743,38 @@ class _Walker:
                 f" {speech or image_page._clean_literal(clean)} {self._tag_words(labels)}"
             )
             at = found.end
-        pieces.append(image_page.scrub(text[at:]) if marking else text[at:])
+        pieces.append(image_page.scrub(text[at:]) if marking or maths is not None else text[at:])
         return "".join(pieces)
+
+    def _caption_latex(self, node: Node) -> str | None:
+        r"""A table's caption with its formulas kept: one line of LaTeX, the words in `\text{}`
+        and each formula as the reader wrote it (`TableGrid.caption_latex`, as a cell's is);
+        None when it has no formula or one does not convert (the caption's speech stands, as
+        before). The caption's own reading (`plain`) has already counted its formulas, doubts
+        and notes, so this second reading counts none of them."""
+        found: list[str | None] = []
+        saved = Counter(self.counts)
+        self._caption_maths = found
+        try:
+            with self._holding([]):
+                text = self.plain(node, [])
+        finally:
+            self._caption_maths = None
+            self.counts.clear()
+            self.counts.update(saved)
+        if not found or None in found:
+            return None
+        parts: list[str] = []
+        for at, piece in enumerate(_MARKED.split(text)):
+            if at % 2:
+                parts.append(found[int(piece)] or "")
+            elif piece.strip():
+                words = re.sub(r"[\\{}^~]", " ", " ".join(piece.split()))
+                words = re.sub(r"([%#&_$])", r"\\\1", words)
+                lead = " " if piece[:1].isspace() else ""
+                trail = " " if piece[-1:].isspace() else ""
+                parts.append(f"\\text{{{lead}{words}{trail}}}")
+        return " ".join(parts)
 
     def _marked_caption(
         self, node: Node, parent: str, box: BBox
@@ -1176,11 +1221,12 @@ class _Walker:
 
     def _rows(
         self, table: Node, held: list[tuple[str, str]], medium: str | None
-    ) -> tuple[list[image_page.Row], str | None, dict[tuple[int, int], _CellMarks]]:
-        """The table's rows, its caption and the notes and runs of its cells by (row, column).
-        A note anywhere else in it (the caption, between rows) goes onto `held`: the table's
-        own."""
+    ) -> tuple[list[image_page.Row], str | None, str | None, dict[tuple[int, int], _CellMarks]]:
+        """The table's rows, its caption (in words, and with its formulas as LaTeX when it has
+        any) and the notes and runs of its cells by (row, column). A note anywhere else in it
+        (the caption, between rows) goes onto `held`: the table's own."""
         caption: str | None = None
+        caption_latex: str | None = None
         rows: list[image_page.Row] = []
         cell_notes: dict[tuple[int, int], _CellMarks] = {}
         for child in table.children:
@@ -1188,6 +1234,7 @@ class _Walker:
                 continue
             if child.tag == "caption":
                 caption = image_page._clean_literal(self.plain(child, held)) or None
+                caption_latex = self._caption_latex(child) if caption else None
                 continue
             groups = [child] if child.tag in {"thead", "tbody"} else []
             for group in groups or [Node("tbody", children=[child])]:
@@ -1215,24 +1262,30 @@ class _Walker:
                         )
                     if cells:
                         rows.append(image_page.Row(cells=cells))
-        return rows, caption, cell_notes
+        return rows, caption, caption_latex, cell_notes
 
     def table(
         self,
         node: Node,
         ctx: _Ctx,
         *,
-        outer: tuple[str | None, list[tuple[str, str]], list[ReaderDoubt], list[ModelCall]]
+        outer: tuple[
+            tuple[str | None, str | None],
+            list[tuple[str, str]],
+            list[ReaderDoubt],
+            list[ModelCall],
+        ]
         | None = None,
     ) -> None:
         """A table. `outer` is a figure's part in it when the table was lifted out of the
         figure (`_lift_tables`): the figure's caption, notes, doubts and close-up calls."""
-        given, held, doubts, calls = outer or (None, [], [], [])
+        (given, given_latex), held, doubts, calls = outer or ((None, None), [], [], [])
         # (held: the table's own notes: its caption's, and any lost; doubts: everything
         # doubtful in it, in its cells and caption)
         with self._holding(doubts):
-            rows, caption, cell_notes = self._rows(node, held, ctx.medium)
-        caption = caption or given
+            rows, caption, caption_latex, cell_notes = self._rows(node, held, ctx.medium)
+        if not caption:
+            caption, caption_latex = given, given_latex
         if not rows:
             self.counts["table_empty"] += 1
             self._adopt(doubts)
@@ -1243,7 +1296,9 @@ class _Walker:
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
         before = len(self.builder.elements)
         image_page._add_table(
-            _carrier(units, kind="table", caption=caption or "", rows=rows), self.builder
+            _carrier(units, kind="table", caption=caption or "", rows=rows),
+            self.builder,
+            caption_latex=caption_latex,
         )
         element = self.builder.elements[before]
         fix = self.builder.fixes.get(element.id)
@@ -1321,7 +1376,7 @@ class _Walker:
                             )
                         )
             elif child.tag == "table":
-                rows, _, noted_cells = self._rows(child, held, None)
+                rows, _, _, noted_cells = self._rows(child, held, None)
                 for marks in noted_cells.values():
                     held.extend((n.kind, n.text) for n in marks.notes)
                 if rows:
@@ -1415,12 +1470,14 @@ class _Walker:
         held: list[tuple[str, str]] = []
         doubts: list[ReaderDoubt] = []
         caption: str | None = None
+        caption_latex: str | None = None
         with self._holding(doubts):
             for child in node.children:
                 if not isinstance(child, Node) or any(child is t for t in tables):
                     continue
                 if child.tag == "figcaption":
                     caption = image_page._clean_literal(self.plain(child, held)) or None
+                    caption_latex = self._caption_latex(child) if caption else None
                 else:
                     self.notes_in(child, held)  # (the summary and the rest of it: not a table's)
         look = self.piece.looks.get(id(node))
@@ -1429,7 +1486,9 @@ class _Walker:
         self.counts["figure_tables_lifted"] += len(tables)
         for at, child in enumerate(tables):
             outer = (
-                (caption, held, doubts, look.calls if look is not None else []) if not at else None
+                ((caption, caption_latex), held, doubts, look.calls if look is not None else [])
+                if not at
+                else None
             )
             self.table(child, ctx, outer=outer)
         return True

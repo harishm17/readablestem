@@ -29,7 +29,10 @@ not changed: the header rows are added when the page is written.
 
 A table's caption (`Element.caption`, copied to `TableGrid.caption`) and its cells are
 plain text: layout puts no inline-equation markers in them (maths in a cell is
-`TableCell.latex`/`mathml`), so both are written escaped.
+`TableCell.latex`/`mathml`), so both are written escaped. The page reader's captions keep their
+formulas (`TableGrid.caption_latex`): they are written as MathML, as a cell's are, and the
+table and its scroll box are named by the caption's words, said (`aria-label`), not by the
+caption element.
 
 Rendering depends on the stored element and fix only, never on `ConversionOptions`: the
 review screen re-renders a stored result without them (web/review.py `rerender_html`).
@@ -54,7 +57,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import inline_text, student_sheet
 from readablestem.pipeline.safe_html import escape_text
-from readablestem.pipeline.table_html import render_table
+from readablestem.pipeline.table_html import caption_has_maths, render_table
 from readablestem.pipeline.tables import REASON_CONTINUED
 
 _NOT_ID = re.compile(r"[^A-Za-z0-9_.:\-]")
@@ -249,11 +252,14 @@ def _scroll_attrs(grid: TableGrid, prefix: str) -> str:
     """
     if estimate_min_width_em(grid) < WIDE_TABLE_EM:
         return ""
-    name = (
-        f'aria-labelledby="{prefix}-caption"'
-        if grid.caption and grid.caption.strip()
-        else 'aria-label="Table"'
-    )
+    if grid.caption and grid.caption.strip():
+        name = (
+            f'aria-label="{escape_text(" ".join(grid.caption.split()))}"'
+            if caption_has_maths(grid)
+            else f'aria-labelledby="{prefix}-caption"'
+        )
+    else:
+        name = 'aria-label="Table"'
     return f' role="group" {name} tabindex="0"'
 
 

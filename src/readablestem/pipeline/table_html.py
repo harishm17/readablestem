@@ -3,7 +3,11 @@
 Follows the W3C WAI tables tutorial (https://www.w3.org/WAI/tutorials/tables/):
 
 - `<caption>` only when the grid has one (a "Table N" caption found in the PDF; never
-  invented). It gets the id `{id_prefix}-caption` so a wrapper can be named by it.
+  invented). It gets the id `{id_prefix}-caption` so a wrapper can be named by it. A caption
+  with maths (`TableGrid.caption_latex`, the page reader's) is written as its words and a
+  `<math>` for each formula, as a cell's are; the `<table>` then also gets the caption's
+  words, said, as its `aria-label` (and so does the scroll wrapper, `assemble_tables`),
+  because browsers do not dependably name a table from MathML.
 - The first `header_rows` rows go in `<thead>`, the rest in `<tbody>`.
 - Maths in a cell is written as maths in the text is (`assemble.converted_mathml`): the
   sanitized `<math display="inline">`, with the reading as its `alttext` when the page writes
@@ -218,9 +222,11 @@ def render_table(
     writer = _Writer(
         layout, id_prefix, math_display, math_alttext, ids=_needs_ids(layout), marked=marked
     )
-    parts = ["<table>"]
-    if grid.caption and grid.caption.strip():
-        caption = _caption_html(grid)
+    caption = _caption_html(grid, writer) if grid.caption and grid.caption.strip() else None
+    named = caption is not None and "<math" in caption
+    label = f' aria-label="{escape_text(" ".join((grid.caption or "").split()))}"' if named else ""
+    parts = [f"<table{label}>"]
+    if caption is not None:
         parts.append(f'<caption id="{id_prefix}-caption">{caption}</caption>')
     if layout.colgroup_headers():
         for group in layout.top_groups():
@@ -236,10 +242,25 @@ def render_table(
     return "".join(parts)
 
 
-def _caption_html(grid: TableGrid) -> str:
-    """The table's caption as HTML: its words on one line, with the links of a Word or LaTeX
-    source's caption (offsets into `caption`, so only while the words are as the reader made
-    them)."""
+def caption_has_maths(grid: TableGrid) -> bool:
+    """Is the caption written with MathML (`render_table`)? Then the table and its scroll box
+    are named by the caption's words, said (`assemble_tables._scroll_attrs`)."""
+    if not grid.caption_latex or not (grid.caption and grid.caption.strip()):
+        return False
+    writer = _Writer(_Layout.of(grid), "", "inline", False, ids=False)
+    mixed = writer.words_and_maths_of(grid.caption_latex)
+    return mixed is not None and "<math" in mixed
+
+
+def _caption_html(grid: TableGrid, writer: _Writer) -> str:
+    """The table's caption as HTML: with maths (`TableGrid.caption_latex`), its words and a
+    `<math>` for each formula; otherwise its words on one line, with the links of a Word or
+    LaTeX source's caption (offsets into `caption`, so only while the words are as the reader
+    made them). A caption whose formulas do not all convert is written as its words, said."""
+    if grid.caption_latex:
+        mixed = writer.words_and_maths_of(grid.caption_latex)
+        if mixed is not None and "<math" in mixed:
+            return mixed
     words = " ".join((grid.caption or "").split())
     if grid.caption_links and words == grid.caption:
         from readablestem.pipeline.inline_text import render_linked_words  # it imports us
@@ -354,7 +375,12 @@ class _Writer:
         """A cell of words with formulas in it as its words and a `<math>` for each formula
         (`table_cells.cell_pieces`), or None: a cell that is only maths, or only words, or one
         of whose formulas does not convert, is written whole."""
-        pieces = cell_pieces(cell.latex)
+        return self.words_and_maths_of(cell.latex)
+
+    def words_and_maths_of(self, latex: str | None) -> str | None:
+        """`words_and_maths` for one line of LaTeX with its words in `\\text{}` (a cell's, or a
+        caption's: `TableGrid.caption_latex`)."""
+        pieces = cell_pieces(latex)
         if pieces is None:
             return None
         parts: list[str] = []

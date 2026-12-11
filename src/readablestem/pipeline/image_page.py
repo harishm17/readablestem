@@ -949,8 +949,9 @@ def caption_maths(
 
 
 def spoken_caption(text: str) -> str | None:
-    r"""A table's caption with each `\( \)` formula said in words: a table's caption has no
-    place for maths (`table_html`, `assemble_tables`), so it is written as its speech."""
+    r"""A table's caption with each `\( \)` formula said in words: on the legacy image-page path
+    a table's caption has no place for maths, so it is written as its speech. (The page reader's
+    build keeps the formulas beside it, `TableGrid.caption_latex`, and this is its fallback.)"""
     pieces: list[str] = []
     at = 0
     for found in formulas(text):
@@ -1247,13 +1248,19 @@ def _grid_rows(rows: list[Row]) -> list[table_step.RowOutput]:
     ]
 
 
-def _add_table(block: Block, builder: _Builder) -> None:
+def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = None) -> None:
+    """A table. `caption_latex` (only the page reader's build passes it): the caption with its
+    formulas kept as LaTeX (`TableGrid.caption_latex`); `block.caption` is then already the
+    caption said in words. The legacy pass says every formula of its captions in words
+    (`spoken_caption`): its output is unchanged."""
     box, _ = builder.bbox(block)
     caption = spoken_caption(block.caption)
     output = table_step.TableOutput(
         is_data_table=True, caption=caption or "", rows=_grid_rows(block.rows)
     )
     grid = table_step.grid_from_output(output, caption=caption)
+    if grid is not None and caption and caption_latex:
+        grid.caption_latex = caption_latex
     element_id = builder.new_id()
     element = Element(
         id=element_id,

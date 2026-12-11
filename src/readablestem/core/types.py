@@ -405,6 +405,13 @@ class TableGrid(BaseModel):
     header_rows: int = Field(default=0, ge=0)
     header_cols: int = Field(default=0, ge=0)
     caption: str | None = None
+    # The caption as one line of LaTeX when it holds maths (the page reader's table captions):
+    # its words in `\text{}` and each formula as LaTeX, as `TableCell.latex` is for a cell.
+    # `caption` stays the caption's words with each formula said in words (the review card, the
+    # checks and the accessible name read it); the page writes the formulas as MathML
+    # (`table_html._caption_html`). None: the caption has no maths, or this is a grid that
+    # is not the reader's.
+    caption_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `caption` that link to a web address or to a place in the document (a Word or
     # LaTeX table's caption; offsets into `caption`). A PDF's captions have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)

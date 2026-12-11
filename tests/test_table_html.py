@@ -452,3 +452,29 @@ def test_axe_finds_no_problems_in_any_pattern():
     if checks == [html_checks.AXE_SKIPPED]:
         pytest.skip("Chromium for Playwright is not installed")
     assert checks == [html_checks.Check(name="axe", passed=True)]
+
+
+def test_a_reader_tables_caption_keeps_its_maths_as_mathml_and_its_speech_as_the_name():
+    """A formula in the page reader's table caption is written as MathML in the `<caption>`
+    (not as its spoken letters), and the spoken caption names the table for a screen reader."""
+    from readablestem.pipeline import page_reader_build
+    from readablestem.pipeline.page_reader_answer import parse_answer
+
+    answer = parse_answer(
+        "<page_html><table><caption>Table 1: mass in \\(\\mathrm{GeV}/c^2\\)</caption>"
+        "<tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(answer, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    grid = next(f.table.grid for f in built.fixes.values() if f.table)
+    html = render_table(grid, id_prefix="t1")
+    caption = html.split("<caption", 1)[1].split("</caption>", 1)[0]
+    assert "<math" in caption and "Table 1: mass in" in caption
+    assert 'aria-label="Table 1: mass in G e V' in html.replace("  ", " ")
