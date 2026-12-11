@@ -1592,8 +1592,9 @@ def _serve_reader_reading(
     `Element.page_latex`, which stays the served LaTeX exactly (the reader's doubt chips are
     offered only for that string). It keeps the crop's calls and the model's own confidence of
     the crop. Agreement (`_agrees`, the symbol streams) adds the passed `equation.page_reading`
-    note and the lift; a disagreement adds the failed one (`READER_CROP_CODE`, a required decision) and returns the
-    crop's reading as the second part, `(latex, "crop")`, for `EquationFix.other_latex`. The
+    note and the lift; a disagreement adds the failed one (`READER_CROP_CODE`, a required
+    decision) and returns the crop's reading as the second part, `(latex, "crop")`, for
+    `EquationFix.other_latex`. The
     checks of the crop reading itself (a fallback model's answer) are not carried;
     `equation.no_text_layer`, which says nothing in the PDF confirms the reading, describes the
     served one too, so it is.
