@@ -24,8 +24,9 @@ table are placed right after the figure, folded, for students who want the detai
   student the information the figure carries. For a `text_image` or a `table_image` it is
   your probability that both the alt text and the copy in `long_description` are right,
   every word and symbol, so a copy you are unsure of lowers it however plain the alt text
-  is. Keep it at 0.5 or more while you can read most of the picture: a lower one means
-  you cannot read it.
+  is. Keep it at 0.5 or more whenever you can say what kind of writing or table it is:
+  copy what you can, with `[unclear]` for the rest. Go below 0.3 only as alt text rule
+  8 says.
 - `long_description`: the longer description, following the rules below, or an empty
   string when the figure needs none.
 - `long_description_unsure`: true when part of the figure could not be read clearly

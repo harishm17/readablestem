@@ -79,8 +79,10 @@ forward.
 - For a picture of writing, the answer's `confidence` covers the copy as well as the alt text, so
   a transcription the model is unsure of is a decision for a reviewer like any uncertain figure
   (before, the alt text alone set it, and a one-line alt text is easy to get right). The prompt
-  keeps it at 0.5 or more while most of the picture can be read, so an unsure copy is proposed,
-  never abstained.
+  and the answer format both say so (`FigureTextOutput` has its own `confidence` text; the short
+  figure answer's is unchanged). The prompt keeps it at 0.5 or more whenever the model can say
+  what kind of writing or table it is, copying what it can with `[unclear]` for the rest, so an
+  unsure copy is proposed; only a picture the model cannot read at all is abstained.
 - The schema's `long_description` text agrees with the transcription rule.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.

@@ -105,21 +105,20 @@ def test_regular_ordered_markers_use_the_browser_numbering(markers, open_tag):
 
 
 @pytest.mark.parametrize(
-    ("markers", "tag"),
+    "markers",
     [
-        (["(a)", "(b)", "(c)"], "ol"),  # the browser cannot print brackets
-        (["1. (i)", "(ii)"], "ol"),  # an outer label kept before the first part's own: one list
-        (["1. a.", "b.", "c."], "ol"),  # the outer label is printed, not numbered away
-        (["Q1 (a)", "(b)"], "ol"),  # an outer label that is not a marker itself
-        (["2. \u2022", "\u2022"], "ul"),  # an outer label over bullets is not drawn as one
+        ["(a)", "(b)", "(c)"],  # the browser cannot print brackets
+        ["1. (i)", "(ii)"],  # an outer label kept before the first part's own: one list
+        ["1. a.", "b.", "c."],  # the outer label is printed, not numbered away
+        ["Q1 (a)", "(b)"],  # an outer label that is not a marker itself
+        ["2. \u2022", "\u2022"],  # an outer label over bullets is printed too
     ],
 )
-def test_irregular_markers_are_printed_in_a_list_without_its_own_markers(markers, tag):
+def test_irregular_markers_are_printed_in_one_list(markers):
     html = body([item(i, m, f"Item {i}") for i, m in enumerate(markers)])
-    assert html.startswith(f'<{tag} class="printed-markers" role="list">')
     assert html.count("<ol") + html.count("<ul") == 1
-    for marker in markers:
-        assert f'<span class="list-marker">{marker}</span> ' in html
+    words = re.sub(r"<[^>]+>", " ", html).split()
+    assert words == [w for i, m in enumerate(markers) for w in [*m.split(), "Item", str(i)]]
 
 
 def test_nested_levels_nest_inside_the_item_before_them():

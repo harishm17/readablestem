@@ -23,8 +23,9 @@ your alt text, and then reads the caption separately.
   student the information the figure carries. For a `text_image` or a `table_image` it is
   your probability that both the alt text and the copy in `long_description` are right,
   every word and symbol, so a copy you are unsure of lowers it however plain the alt text
-  is. Keep it at 0.5 or more while you can read most of the picture: a lower one means
-  you cannot read it.
+  is. Keep it at 0.5 or more whenever you can say what kind of writing or table it is:
+  copy what you can, with `[unclear]` for the rest. Go below 0.3 only as alt text rule
+  9 says.
 - `long_description`: for a `text_image` or a `table_image` only, the words printed in the
   picture, copied as the rules below say. An empty string for every other figure type.
 - `long_description_unsure`: true when part of the writing could not be read clearly, so a
@@ -113,8 +114,8 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
 - A graph or plot inside the picture is given in brackets as rule 2 of the alt text rules
   below gives a chart: its type, the quantity and unit on each axis, the range, the labels
   printed on it and what is drawn ("a straight line", "two curves labelled A and B"). Never
-  its trend, shape, maximum, minimum, slope, intercept, crossings or a value read off it
-  unless that value is printed.
+  its trend, its shape beyond the kind of line or curve drawn, its maximum, minimum,
+  slope, intercept or crossings, or a value read off it unless that value is printed.
 
 ## Alt text rules (exam mode)
 

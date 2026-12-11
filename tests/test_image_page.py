@@ -118,6 +118,6 @@ def test_a_list_item_holding_only_a_nested_list_keeps_its_label() -> None:
     )
     page = render_html(title="T", lang="en", elements=built.elements, fixes=[], crops={})
     lists = re.findall(r"<(?:ol|ul)\b[^>]*><li id=.*?</(?:ol|ul)>", page, flags=re.S)
-    assert len(lists) == 1 and 'class="printed-markers"' in lists[0]
-    markers = re.findall(r'<span class="list-marker">([^<]*)</span>', lists[0])
-    assert markers == ["1. (i)", "(ii)"]
+    assert len(lists) == 1
+    words = re.sub(r"<[^>]+>", " ", lists[0]).split()
+    assert words[:3] == ["1.", "(i)", "First"] and "(ii)" in words

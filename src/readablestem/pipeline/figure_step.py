@@ -224,8 +224,18 @@ class DataTableOutput(BaseModel):
 
 class FigureTextOutput(FigureOutput):
     """`FigureOutput` plus the long description (the exam prompt `figure_exam.md`: the words of
-    a picture of writing, copied; nothing else gets one)."""
+    a picture of writing, copied; nothing else gets one). Its `confidence` covers the copy too,
+    as the long and exam prompts say; `FigureOutput` keeps its own text, which is part of every
+    short figure question's key."""
 
+    confidence: float = Field(
+        ge=0,
+        le=1,
+        description=(
+            "Probability that the alt text, and for a picture of writing or of a table the copy "
+            "in long_description, is right."
+        ),
+    )
     long_description: str = Field(
         description=(
             "For a picture of writing or of a table (text_image, table_image): its words, "
