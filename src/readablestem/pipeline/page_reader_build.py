@@ -61,6 +61,7 @@ from typing import Literal
 
 from readablestem.core import triage
 from readablestem.core.types import (
+    MAX_TABLE_COLS,
     TYPE_OF_ROLE,
     BBox,
     Check,
@@ -107,8 +108,8 @@ OMITTED_WORDS_CODE = "words_omitted"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_SOURCE_HINT = 120
-# The most a cell's span is read as: a larger number is a typing slip, and the grid's own limits
-# (`table_step.MAX_TABLE_COLS`) refuse the table before this matters.
+# The most a cell's span is read as. `_rows` cuts it to the room the table has (the same rule as
+# `table_step.grid_from_output`), so this only bounds the number before that.
 MAX_SPAN = 1000
 # Stands for a formula in a table caption's words while its LaTeX is cut out of them
 # (`_Walker._caption_latex`); `scrub` takes the character out of every word of the page.
@@ -153,13 +154,29 @@ class PageReport:
     reviewer_notes: list[str] = field(default_factory=list)
 
 
-def _span(cell: Node, name: str) -> int:
+def _span(cell: Node, name: str, room: int) -> int:
     """A cell's `rowspan` or `colspan` as the answer wrote it: a whole number from 1 up, and 1
-    when it is missing or is not one (the table step cuts a span the grid has no room for)."""
+    when it is missing or is not one. A span that overshoots is cut to `room` (the columns left
+    in the grid, the rows left in the table), as HTML cuts it: it never costs the table."""
     value = cell.attrs.get(name, "")
     if not (value.isascii() and value.isdigit()):
         return 1
-    return max(1, min(int(value), MAX_SPAN))
+    return max(1, min(int(value), MAX_SPAN, room))
+
+
+def _row_count(table: Node) -> int:
+    """How many rows `_Walker._rows` makes of the table (a `tr` that holds a cell): the room a
+    rowspan has."""
+    count = 0
+    for child in table.children:
+        if not isinstance(child, Node) or child.tag == "caption":
+            continue
+        for group in (
+            [child] if child.tag in {"thead", "tbody"} else [Node("tbody", children=[child])]
+        ):
+            for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
+                count += any(isinstance(c, Node) and c.tag in {"td", "th"} for c in row.children)
+    return count
 
 
 def _holds_notes(element: Element) -> bool:
@@ -1247,6 +1264,7 @@ class _Walker:
         rows: list[image_page.Row] = []
         cell_notes: dict[tuple[int, int], _CellMarks] = {}
         taken: set[tuple[int, int]] = set()  # (row, column) slots a span holds
+        total = _row_count(table)  # (a span is cut at the table's last row)
         for child in table.children:
             if not isinstance(child, Node):
                 continue
@@ -1269,11 +1287,13 @@ class _Walker:
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
                         text, latex, noted, runs = self._cell(cell, medium)
-                        row_span, col_span = _span(cell, "rowspan"), _span(cell, "colspan")
                         # The column the grid gives the cell (`table_step.grid_from_output`:
-                        # the next one no cell of an earlier row's span holds).
+                        # the next one no cell of an earlier row's span holds); the spans are
+                        # cut to the room there is before any slot is counted.
                         while (r, col) in taken:
                             col += 1
+                        row_span = _span(cell, "rowspan", total - r)
+                        col_span = _span(cell, "colspan", max(1, MAX_TABLE_COLS - col))
                         taken.update(
                             (rr, cc)
                             for rr in range(r, r + row_span)

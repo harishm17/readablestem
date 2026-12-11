@@ -8,6 +8,7 @@ rectangular table), and axe-core on the result in Chromium (browser marker).
 
 from __future__ import annotations
 
+import time
 from html.parser import HTMLParser
 
 import pytest
@@ -510,3 +511,27 @@ def test_a_reader_tables_spans_are_kept_and_a_note_after_a_rowspan_lands_on_its_
     assert not element.notes  # (none of the cell's notes fell to the table)
     html = render_table(grid, id_prefix="t1")
     assert 'colspan="2"' in html and 'rowspan="2"' in html
+
+    # A span that overshoots is cut to the room there is: a huge one builds at once, and
+    # `colspan="100"` (a habit for "all the way across") keeps its table.
+    wide = parse_answer(
+        "<page_html><table>"
+        '<tr><th colspan="100">Group</th></tr>'
+        '<tr><td rowspan="1000" colspan="1000">a</td></tr>'
+        "</table></page_html><page_report>{}</page_report>"
+    )
+    started = time.monotonic()
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(wide, None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert time.monotonic() - started < 5
+    assert built is not None
+    element = next(e for e in built.elements if e.kind.value == "table")
+    grid = built.fixes[element.id].table.grid
+    assert grid is not None and (grid.rows, grid.cols) == (2, 60)
+    by_place = {(c.row, c.col): c for c in grid.cells}
+    assert by_place[0, 0].col_span == 60 and by_place[1, 0].row_span == 1
