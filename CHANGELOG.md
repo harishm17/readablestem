@@ -68,6 +68,12 @@ forward.
 - A drawn chemical structure or reaction inside a picture of writing is written out as a condensed
   formula of what is drawn, arrows as drawn, named only if the name is printed: a blind re-check
   found a structure given as loose atom labels, which a reader cannot rebuild.
+- The transcription prompts say in brackets what colour, a box, shading, a circle or a line
+  through marks, naming the exact part; an arrow that points up, down or curves is given in
+  words, never with its meaning unless printed; a ring drawn without its atoms is "a six-membered
+  ring", never a formula the drawing does not print. From a blind check of the re-test: the
+  structures could be rebuilt, but highlights were left out, a ring's formula was added and a
+  crossed-out term was ambiguous.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
