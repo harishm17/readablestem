@@ -123,14 +123,6 @@ def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox)
     assert models(client) == [MAIN_MODEL]  # a figure is always asked of the main model
 
 
-def test_a_picture_of_writing_is_stored_as_the_text_image_role_and_the_old_type():
-    """`text_image` is the model's word only: the fix keeps `FigureType` "other", so a stored
-    job still reads on the release before, and the role is what the notices key on."""
-    fix = run(by_model(main=out("Handwritten working for problem 3.", figure_type="text_image")))
-    assert fix.status == Status.ACCEPTED and fix.figure is not None
-    assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
-
-
 # --------------------------------------------------------------------------- routing
 
 

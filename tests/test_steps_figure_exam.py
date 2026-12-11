@@ -18,6 +18,7 @@ from readablestem.pipeline import options
 from readablestem.pipeline.figure_step import (
     EXAM_PROMPT_NAME,
     EXAM_PROMPT_VERSION,
+    LONG_MAX_OUTPUT_TOKENS,
     PROMPT_VERSION,
     describe,
 )
@@ -34,7 +35,14 @@ def _router(monkeypatch):
 
 
 def answer(alt: str = EXAM_ALT) -> dict:
-    return {"figure_type": "chart", "decorative": False, "alt": alt, "confidence": 0.93}
+    return {
+        "figure_type": "chart",
+        "decorative": False,
+        "alt": alt,
+        "confidence": 0.93,
+        "long_description": "",
+        "long_description_unsure": False,
+    }
 
 
 def client() -> FakeVisionClient:
@@ -57,3 +65,25 @@ def test_exam_mode_sends_the_exam_prompt_and_records_its_version():
     assert fix.status is Status.ACCEPTED and fix.figure is not None
     assert fix.figure.alt == EXAM_ALT and fix.figure.long_description is None
     assert [c.prompt_version for c in fix.calls] == [EXAM_PROMPT_VERSION]
+
+
+def test_exam_mode_copies_the_words_of_a_picture_of_writing_and_nothing_else_long():
+    """The printed words of a question are not a result: a `text_image` keeps its
+    transcription (recorded as such, at the long output limit); a chart's long description is
+    dropped even if the model wrote one."""
+    writing = {
+        **answer("A typed exam question."),
+        "figure_type": "text_image",
+        "long_description": "Q3. Find x when 2x = 8.",
+    }
+    fake = FakeVisionClient(responders={"figure": lambda req: writing})
+    fix = run(fake, exam=True, long=True)
+    (request,) = fake.requests
+    assert request.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
+    assert fix.figure is not None and fix.figure.transcribed
+    assert fix.figure.long_description == "Q3. Find x when 2x = 8."
+
+    chart = {**answer(), "long_description": "The line rises, so speed is constant."}
+    fix = run(FakeVisionClient(responders={"figure": lambda req: chart}), exam=True)
+    assert fix.figure is not None and fix.figure.long_description is None
+    assert not fix.figure.transcribed

@@ -14,11 +14,13 @@ import pytest
 from readablestem.config import MAIN_MODEL
 from readablestem.core.types import ConversionOptions, Element, Fix, Kind, Status, grid_problems
 from readablestem.models.fake import FakeVisionClient
+from readablestem.models.pricing import output_token_limit
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import figure_details, options
 from readablestem.pipeline.figure_step import (
     LONG_MAX_OUTPUT_TOKENS,
     LONG_PROMPT_VERSION,
+    MAX_OUTPUT_TOKENS,
     PROMPT_VERSION,
     describe,
     long_description_missing,
@@ -163,9 +165,47 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_
     assert fix.figure is not None and fix.status is Status.ACCEPTED
     assert (fix.figure.role, fix.figure.figure_type) == stored
     assert (fix.figure.long_description == TRANSCRIPT) is long_descriptions
+    assert fix.figure.transcribed is long_descriptions  # recorded on the figure
     found = from_fixes([element()], [fix], long_descriptions=long_descriptions)
     expected = [] if long_descriptions else ["picture_writing_not_transcribed"]
     assert [n.code for n in found] == expected
+
+
+def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
+    code = "```\n  for i in range(3):\n      print(i)\n```"
+    answer = long(
+        figure_type="text_image",
+        alt="A screenshot of a loop.",
+        long_description=f"The loop:\n{code}\n",
+        data_table=None,
+    )
+    fix, _ = run(answer)
+    assert fix.figure is not None and fix.figure.transcribed
+    assert fix.figure.long_description == f"The loop:\n{code}"
+    html = figure_details.render_details(
+        fix.figure, "Figure 1 A loop.", table_id=None, authored_class="a"
+    )
+    assert "<summary" in html and ">Text of Figure 1</summary>" in html
+    assert "<pre><code>  for i in range(3):\n      print(i)</code></pre>" in html
+
+
+def test_a_long_answer_cut_off_at_its_limit_is_asked_again_with_the_short_prompt(long_on):
+    limit = output_token_limit(MAIN_MODEL, LONG_MAX_OUTPUT_TOKENS)
+    client = FakeVisionClient(
+        responders={
+            # the long answer is cut off (invalid), the short one is whole
+            "figure": lambda request: (
+                short() if request.max_output_tokens == MAX_OUTPUT_TOKENS else {"cut": "off"}
+            )
+        },
+        output_tokens=limit,
+    )
+    fix = describe(element(), PNG, client=client, settings=SETTINGS)
+    long_prompt = [r for r in client.requests if r.max_output_tokens == LONG_MAX_OUTPUT_TOKENS]
+    assert long_prompt and client.requests[-1].max_output_tokens == MAX_OUTPUT_TOKENS
+    assert fix.figure is not None and fix.figure.alt == ALT and fix.status is Status.ACCEPTED
+    assert long_description_missing(fix)  # the figure keeps its alt text and the notice
+    assert {c.outcome for c in fix.calls} == {"invalid_output", "ok"}
 
 
 def test_a_transcription_over_the_cap_is_dropped_and_noted(long_on):

@@ -21,6 +21,10 @@ your alt text, and then reads the caption separately.
   true.
 - `confidence`: your probability, from 0 to 1, that the alt text is accurate and gives a
   student the information the figure carries.
+- `long_description`: for a `text_image` or a `table_image` only, the words printed in the
+  picture, copied as the rules below say. An empty string for every other figure type.
+- `long_description_unsure`: true when part of the writing could not be read clearly, so a
+  person should check the copy. False when `long_description` is empty.
 
 ### Pictures of writing (`text_image`)
 
@@ -39,6 +43,35 @@ needs.
 
 The alt text of a `text_image` says only what kind of writing it is, such as "Handwritten
 working with a small sketch." It never says what the writing concludes or what it answers.
+
+### Copying the writing of a `text_image` or a `table_image`
+
+In an exam a picture of writing is often the question itself, pasted in as a picture. A
+student who cannot see the picture would not get the question unless the words are read
+out, so `long_description` holds the words and symbols printed in the picture, as a
+student who sees it reads them. This is copying, not helping: never solve, explain, finish,
+correct or comment on the writing, and never write a conclusion that is not printed. A
+blank, an unfinished equation or a wrong step stays as it stands. The rules:
+
+- Write every word and symbol in the order a reader would read the picture: top to bottom,
+  and column by column when there are columns, including titles, captions, questions,
+  footnotes and credit lines printed inside it. Do not summarize, shorten or add.
+- One line for each paragraph, heading, line of an equation or line of code. A bulleted
+  list is lines that start with "• ", and a numbered list is lines that start with "1. ",
+  "2. " and so on.
+- A table is read row by row, one line for each row, and each cell starts with its column
+  heading: "Acid: HCl; pKa: -7". Titles and captions printed with the table come before
+  its rows, notes printed under it after them.
+- Write mathematics as LaTeX between `\(` and `\)`. Write everything else as plain text,
+  and keep web addresses exactly as printed.
+- Program code goes between two lines that hold only three backticks (```), one line of
+  the picture for each line of code, with the spaces at the start of each line as printed.
+- When you cannot read a word with confidence, write `[unclear]` in its place and set
+  `long_description_unsure` to true.
+- A sketch, plot or diagram inside the picture is not copied: give it one short line where
+  it appears, such as "A sketch follows."
+- At most 6000 characters. When the writing is longer, leave `long_description` empty and
+  set `long_description_unsure` to true.
 
 ## Alt text rules (exam mode)
 
