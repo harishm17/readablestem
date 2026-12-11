@@ -161,8 +161,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "only where it does not change the meaning (a bold subscript or digit, or a style such "
     "as double-struck that the PDF's text cannot show), so this was accepted as it is.",
     ("equation.page_reading", "page_reading_mismatch"): "Reading the crop and reading the "
-    "whole page gave different answers, and a second look at the crop agreed with neither, so "
-    "compare this equation with the page symbol by symbol.",
+    "whole page gave different answers, so compare this equation with the page symbol by symbol.",
     ("equation.page_reading", "reader_crop_mismatch"): "Reading the whole page and "
     "reading a close-up of this equation's box gave different answers, so compare each with "
     "the picture symbol by symbol and pick the one that is right.",
