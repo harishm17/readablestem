@@ -17,8 +17,8 @@ Flags (`Flag`):
   one firm token aligned, or when it is exempt: a glyph layout let go of as furniture
   (`PageGlyphs`), a list number or bullet the answer draws as markup, figure text, a declared
   record (`left_out`, `page_label`, a printed label kept as a field: `data-label` on a list
-  item or paragraph; the parser makes every other label words of its element, aligned as
-  words, `page_reader_answer._Labels`), text nobody sees;
+  item or paragraph; the parser puts every other label back as words where the page prints
+  it, aligned as words, `page_reader_answer._Labels`), text nobody sees;
 - `unsupported`: an answer word with no glyph in its window (inserted, changed or invented);
 - `src-contradicted`: a block cites text layer lines (`data-src="L3-L7"`) and the alignment
   puts its words somewhere else.

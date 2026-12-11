@@ -30,7 +30,8 @@ output like every other text. Markup the vocabulary has no place for cannot reac
   marker) or a paragraph (its text's start or its equation's number) as a block of its own;
   anywhere else (an option's number on a table cell or on a paragraph in one, a figure's
   number) it is put back as words where the page prints it and counted
-  (`Answer.labels_as_text`), so the build never loses one (`_Labels`, `FLOW_READERS`);
+  (`Answer.labels_as_text`): it is kept wherever the build keeps its element's words, and
+  lost with them where the build drops them (`_Labels`, `FLOW_READERS`);
 - an attribute or class the vocabulary does not allow on that element, or with a value it
   does not allow, is dropped and counted by name (`Answer.dropped`). `href`, `src` and
   `on*` are no part of the vocabulary, so they are always dropped;
@@ -103,17 +104,19 @@ _SCRIPT_PREFIX: Final = "#"  # the stand-in node of an open `sup` / `sub` on the
 # Where a printed label (`data-label`) is a field and where it is words (`_Labels`). The build
 # reads a paragraph or a list item as a block of its own only in the page's flow: the children
 # of the page and of what `page_reader_build._Walker.blocks` walks (`FLOW_READERS`, when they
-# are in the flow themselves), a list's items and lists there, and an item's own lists. There a
-# paragraph's label is its text's start or its display equation's number and an item's is its
-# marker, as is an item's of a list in a figure's long description (`_Walker._lines`). Anywhere
-# else (a cell, a figure's parts, a caption, a paragraph inside an item) the build reads only
-# the words, so the label becomes the first of them.
+# are in the flow themselves), a list's items and lists there, an item's own lists, and an
+# item read alone in the flow (`_Walker.block`'s `li`). There a paragraph's label is its text's
+# start or its display equation's number and an item's is its marker, as is an item's of a list
+# in a figure's long description (`_Walker._lines`). Anywhere else (a cell, a figure's parts, a
+# caption, a paragraph inside an item, a transcriber's note `tn`, which is read as a note) the
+# build reads only the words, so the label becomes words where the page prints it.
 FLOW_READERS: Final = frozenset(
     {"#root", "div", "details", "aside", "summary", "thead", "tbody", "tr", "td", "th"}
     | {"dd", "dt"}
 )
 _INLINE_TAGS: Final = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
-_TABLE_PARTS: Final = frozenset({"table", "thead", "tbody", "tr"})
+# A block whose own words never start with a label handed to it (`_Labels._put`)
+_OWN_PLACE: Final = frozenset({"table", "figure", "pre", "dl", "ul", "ol"})
 
 
 class AnswerRefused(ValueError):
@@ -556,12 +559,13 @@ _OBJECT_LISTS = ("logical_pages", "left_out", "unreadable", "too_dense")
 
 class _Labels:
     """Every printed label the build has no field for, put back as words where the page
-    prints it (`FLOW_READERS`): on a word-holding element its first words (a `pre`'s first
-    line, before a doubt mark rather than inside it, after a `br`); a table's or row's in its
-    caption or first cell; a figure's in its caption (one is made when it has none, never the
-    summary, a note or a data cell); a list's as a paragraph of its own before it; an element
-    that starts with a block hands it to that block, or to a paragraph of its own before it
-    when that block keeps a label of its own as a field. Counted (`Answer.labels_as_text`)."""
+    prints it (`FLOW_READERS`), so it is kept wherever the build keeps its element's words:
+    on a heading, paragraph, cell, item or other holder of words its first words, after any
+    note (a `pre`'s first line; before a doubt mark rather than inside it; after a `br`); a
+    table's in its caption and a figure's in its figcaption (one is made when there is none);
+    a row's in its first cell; a list's in its first item when it is inside a list or an item,
+    else a paragraph of its own before it, as for a holder that starts with a table, figure,
+    `pre`, list or a block with a label of its own. Counted (`Answer.labels_as_text`)."""
 
     def __init__(self, answer: Answer) -> None:
         self._answer = answer
@@ -580,8 +584,8 @@ class _Labels:
             in_long = node.tag == "div" and "long" in node.classes and child.tag in {"ul", "ol"}
             self.walk(child, flow=inner, long_list=in_long)
             label = child.attrs.get("data-label", "")
-            field = (child.tag == "p" and inner) or (
-                child.tag == "li" and node.tag in {"ul", "ol"} and (inner or long_list)
+            field = (child.tag in {"p", "li"} and inner and "tn" not in child.classes) or (
+                child.tag == "li" and node.tag in {"ul", "ol"} and long_list
             )
             if not label or field:
                 continue
@@ -592,46 +596,64 @@ class _Labels:
     def _put(self, parent: Node, at: int, node: Node, label: str) -> int:
         """`label` put back for `node` (at `at` in `parent`); how many children it added to
         `parent`."""
-        if node.tag in VOID:
-            parent.children.insert(at + 1, f" {label} ")
-            return 1
-        if node.tag == "mark":
-            parent.children.insert(at, f"{label} ")
+        if node.tag in VOID or node.tag == "mark":  # (beside it in its parent)
+            words: str | Node = f" {label} " if node.tag in VOID else f"{label} "
+            if parent.tag == "#root":  # (loose words on the page itself are not read: an
+                words = Node("span", children=[f"{label} "])  # inline run with it is)
+            parent.children.insert(at + 1 if node.tag in VOID else at, words)
             return 1
         if node.tag == "pre":
             node.children.insert(0, f"{label}\n")
             return 0
-        if node.tag == "figure":
+        if node.tag in {"figure", "table"} or (
+            node.tag in {"thead", "tbody"} and parent.tag == "table"
+        ):
+            held = node if node.tag in {"figure", "table"} else parent
+            kind = "figcaption" if held.tag == "figure" else "caption"
             caption = next(
-                (c for c in node.children if isinstance(c, Node) and c.tag == "figcaption"), None
+                (c for c in held.children if isinstance(c, Node) and c.tag == kind), None
             )
             if caption is None:
-                caption = Node("figcaption")
-                node.children.insert(0, caption)
-            self._put(node, _index(node, caption), caption, label)
-            return 0
+                caption = Node(kind)
+                held.children.insert(0, caption)
+            self._put(held, _index(held, caption), caption, label)
+            return int(held is parent)
         if node.tag in {"ul", "ol", "dl"}:
-            if parent.tag in {"ul", "ol"}:  # (a list's children are items: the first item's)
+            if parent.tag in {"ul", "ol", "li"}:  # (in a list or an item: its first item's)
                 first = next((c for c in node.children if isinstance(c, Node)), None)
                 if first is not None:
                     self._put(node, _index(node, first), first, label)
                     return 0
-            parent.children.insert(at, Node("p", children=[label]))
+            parent.children.insert(at, Node("p", children=[f"{label} "]))
             return 1
         found = next(
-            ((k, c) for k, c in enumerate(node.children) if not isinstance(c, str) or c.strip()),
+            (
+                (k, c)
+                for k, c in enumerate(node.children)
+                if not (isinstance(c, Node) and "tn" in c.classes) and _has_words(c)
+            ),
             None,
         )
-        k, first = found if found is not None else (0, None)
+        if found is None:  # (only notes, or nothing: the label is its words)
+            if node.tag != "tr":
+                node.children.append(f"{label} ")
+            return 0
+        k, first = found
         if isinstance(first, Node) and first.tag not in _INLINE_TAGS:
-            if first.attrs.get("data-label") and node.tag not in _TABLE_PARTS:
-                node.children.insert(k, Node("p", children=[label]))  # (it has its own field)
-            else:
+            if first.tag in _OWN_PLACE or first.attrs.get("data-label"):
+                node.children.insert(k, Node("p", children=[f"{label} "]))
+            else:  # (a heading, paragraph, cell or other holder of words: its first words)
                 self._put(node, k, first, label)
             return 0
-        if node.tag not in _TABLE_PARTS:
-            node.children.insert(0, f"{label} ")
+        if node.tag != "tr":
+            node.children.insert(k, f"{label} ")
         return 0
+
+
+def _has_words(child: Node | str) -> bool:
+    if isinstance(child, str):
+        return bool(child.strip())
+    return any(_has_words(c) for c in child.children)
 
 
 def _index(parent: Node, child: Node) -> int:
