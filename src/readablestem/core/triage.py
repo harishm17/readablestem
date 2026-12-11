@@ -213,6 +213,7 @@ REASONS: tuple[Reason, ...] = (
         READERS,
         _E,
         "page_reading_mismatch",
+        "reader_crop_mismatch",  # the page reader's reading and the crop's, both shown
         "witness_mismatch",
         "witness_extent_differs",
         "witness_added",

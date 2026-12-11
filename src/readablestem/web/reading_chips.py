@@ -38,6 +38,7 @@ from readablestem.web.mathml import try_sanitize_mathml
 
 # The check that says the witness also read the formula's start and end differently.
 WITNESS_EXTENT_CODE = "witness_extent_differs"
+READER_CROP_CODE = "reader_crop_mismatch"
 
 
 @dataclass(frozen=True)
@@ -150,7 +151,12 @@ class OtherReading:
 
 
 def _why(fix: Fix, source: str) -> str:
-    if source == "crop":
+    if source == "crop" and any(c.code == READER_CROP_CODE and not c.passed for c in fix.checks):
+        lead = (
+            "The proposal above is the reading of the whole page. A close-up of this "
+            "formula's box was read too and differs; this is the close-up's reading."
+        )
+    elif source == "crop":
         lead = (
             "A second reading, of the whole page, read this formula differently, and it is the "
             "proposal above. This is the reading from the picture of the formula."

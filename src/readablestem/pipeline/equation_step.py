@@ -182,6 +182,9 @@ FILE_PROMPT_NAME = "equation_file"
 PAGE_AGREE_CONFIDENCE = 0.9
 PAGE_READING = "equation.page_reading"
 PAGE_READING_CODE = "page_reading_mismatch"
+# The same check where the page reader's reading is the proposal and the crop's reading disagrees
+# with it (`_serve_reader_reading`): both readings are shown, so the reviewer picks one.
+READER_CROP_CODE = "reader_crop_mismatch"
 # The page witness's reading (`pipeline.witness_reconcile`, `FEATURE_PAGE_WITNESS`). Agreement
 # of a usable fallback answer with it (equal after notation folding, extents within one glyph)
 # spares the main reading it would otherwise be owed (`_owes_main_reading`) only when the
@@ -1589,7 +1592,7 @@ def _serve_reader_reading(
     `Element.page_latex`, which stays the served LaTeX exactly (the reader's doubt chips are
     offered only for that string). It keeps the crop's calls and the model's own confidence of
     the crop. Agreement (`_agrees`, the symbol streams) adds the passed `equation.page_reading`
-    note and the lift; a disagreement adds the failed one (a required decision) and returns the
+    note and the lift; a disagreement adds the failed one (`READER_CROP_CODE`, a required decision) and returns the
     crop's reading as the second part, `(latex, "crop")`, for `EquationFix.other_latex`. The
     checks of the crop reading itself (a fallback model's answer) are not carried;
     `equation.no_text_layer`, which says nothing in the PDF confirms the reading, describes the
@@ -1632,7 +1635,7 @@ def _serve_reader_reading(
         reader.checks.append(Check(name=PAGE_READING, passed=True))
         return reader, None
     reader.checks.append(
-        Check(name=PAGE_READING, passed=False, severity="warning", code=PAGE_READING_CODE)
+        Check(name=PAGE_READING, passed=False, severity="warning", code=READER_CROP_CODE)
     )
     return reader, (crop.latex, "crop")
 
