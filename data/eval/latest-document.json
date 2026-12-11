@@ -219,7 +219,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "bd3700db674f04a82dfe5c7f2c8ff2be04a64ade",
+    "commit": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
     "clean": true,
     "pipeline_version": "0.5.31",
     "render_version": 13,
@@ -272,7 +272,7 @@
       }
     },
     "matched_exact_lenient": 0.7666666666666667,
-    "matched_mean_teds": 0.8671047046106055,
+    "matched_mean_teds": 0.8697279160573463,
     "end_to_end_exact_lenient": 0.7666666666666667,
     "unmatched_predicted": 11,
     "unmatched_by_reason": {
@@ -292,19 +292,19 @@
     "split_gold_equations": 0,
     "secondary_stream_v2": {
       "label": "stream v2 (secondary; the primary scorer is exact_lenient)",
-      "matched_exact": 0.9666666666666667,
-      "matched_mean_similarity": 0.9994535519125682,
-      "end_to_end_exact": 0.9666666666666667,
-      "end_to_end_exact_with_credit": 0.9666666666666667,
+      "matched_exact": 0.9333333333333333,
+      "matched_mean_similarity": 0.9979610145991356,
+      "end_to_end_exact": 0.9333333333333333,
+      "end_to_end_exact_with_credit": 0.9333333333333333,
       "credited_split": 0,
       "credited_merged": 0
     },
     "secondary_symbols": {
       "label": "symbols (secondary; tables flattened; the primary scorer is exact_lenient)",
-      "matched_exact": 0.9666666666666667,
-      "matched_mean_similarity": 0.9990990990990991,
-      "end_to_end_exact": 0.9666666666666667,
-      "end_to_end_exact_with_credit": 0.9666666666666667,
+      "matched_exact": 0.9333333333333333,
+      "matched_mean_similarity": 0.9975606375606375,
+      "end_to_end_exact": 0.9333333333333333,
+      "end_to_end_exact_with_credit": 0.9333333333333333,
       "credited_split": 0,
       "credited_merged": 0
     },
@@ -319,10 +319,11 @@
     "review_load": {
       "required_decisions": 0,
       "required_fixes": 0,
-      "optional": 29,
-      "none": 166,
+      "optional": 30,
+      "none": 165,
       "required_by_kind": {},
       "optional_by_kind": {
+        "equation": 1,
         "figure": 1,
         "heading": 28
       },
@@ -332,13 +333,14 @@
       "required_by_class": {},
       "optional_by_reason": {
         "heading.weak_evidence": 28,
+        "style_cosmetic": 1,
         "too_long": 1
       },
       "sections": 3,
       "pdf_pages": 43,
       "required_per_section": 0.0,
       "required_per_pdf_page": 0.0,
-      "optional_per_pdf_page": 0.6744,
+      "optional_per_pdf_page": 0.6977,
       "equation_flags": {
         "units": 30,
         "required_units": 0,
@@ -407,10 +409,12 @@
           "page": "physics/2-2-speed-and-velocity",
           "kind": "equation",
           "gold_id": "openstax/physics/2-2-speed-and-velocity/eq-007",
-          "review": "none",
-          "reasons": [],
+          "review": "optional",
+          "reasons": [
+            "style_cosmetic"
+          ],
           "scorer_gap": false,
-          "pred_latex": "\\mathbf{v}_{\\mathbf{avg}} = \\frac{\\text{displacement}}{\\text{time}} = \\frac{\\Delta \\mathbf{d}}{\\Delta t} = \\frac{\\mathbf{d}_\\text{f} - \\mathbf{d}_0}{t_\\text{f} - t_0}"
+          "pred_latex": "\\mathbf{v}_\\text{avg} = \\frac{\\text{displacement}}{\\text{time}} = \\frac{\\Delta \\mathbf{d}}{\\Delta t} = \\frac{\\mathbf{d}_\\text{f} - \\mathbf{d}_0}{t_\\text{f} - t_0}"
         },
         {
           "page": "physics/2-2-speed-and-velocity",
@@ -876,13 +880,13 @@
     "pdf_pages": 43,
     "per_pdf_page_usd": 0.00566893488372093,
     "verifier_per_pdf_page_usd": 0.0,
-    "budget_spent_usd": 0.2437642,
+    "budget_spent_usd": 0.24376420000000001,
     "budget_calls": 57,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 11909.0,
-    "p95": 12944.0,
+    "p50": 11594.0,
+    "p95": 13007.0,
     "n": 3,
     "basis": "wall-clock conversion of each section's PDF (layout, crops, model calls and assembly; DocumentStats.latency_ms)"
   },
@@ -893,18 +897,18 @@
         "input": 47539.0,
         "cached": 30128.0,
         "written": 0.0,
-        "output": 1317.0,
-        "usd": 0.10201,
-        "steady_usd": 0.10201
+        "output": 1320.0,
+        "usd": 0.10207,
+        "steady_usd": 0.10207
       },
       "equation/claude-opus-5-5": {
         "calls": 41.0,
         "input": 127232.0,
         "cached": 113278.0,
         "written": 8943.0,
-        "output": 2717.0,
-        "usd": 0.141755,
-        "steady_usd": 0.098828
+        "output": 2714.0,
+        "usd": 0.141695,
+        "steady_usd": 0.098768
       }
     },
     "steady_cost_usd": 0.200838,
@@ -918,8 +922,8 @@
     }
   },
   "recording": {
-    "run": "gold/runs/20261211T183415Z",
-    "sha": "bd3700db674f04a82dfe5c7f2c8ff2be04a64ade",
+    "run": "gold/runs/20261211T190012Z",
+    "sha": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
     "files": [
       "answers.jsonl",
       "items.jsonl",

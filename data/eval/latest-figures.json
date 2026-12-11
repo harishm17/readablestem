@@ -219,7 +219,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "bd3700db674f04a82dfe5c7f2c8ff2be04a64ade",
+    "commit": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
     "clean": true,
     "pipeline_version": "0.5.31",
     "render_version": 13,
@@ -307,22 +307,22 @@
     }
   },
   "cost": {
-    "total_usd": 0.104492,
-    "pipeline_usd": 0.0528702,
-    "per_item_usd": 0.004066938461538461,
+    "total_usd": 0.103608,
+    "pipeline_usd": 0.052950199999999996,
+    "per_item_usd": 0.004073092307692308,
     "per_item_unit": "figure",
     "model_calls": 26,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
-    "judge_usd": 0.0516218,
-    "budget_spent_usd": 0.10449200000000002,
+    "judge_usd": 0.0506578,
+    "budget_spent_usd": 0.103608,
     "budget_calls": 26,
-    "dropped_usd": 1.3877787807814457e-17
+    "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 1533.0,
-    "p95": 2195.2000000000003,
+    "p50": 1429.0,
+    "p95": 1816.4,
     "n": 13,
     "basis": "sum of model-call latencies per item (excludes rendering)"
   },
@@ -337,15 +337,15 @@
         "input": 28898.0,
         "cached": 22596.0,
         "written": 1883.0,
-        "output": 1063.0,
-        "usd": 0.05287,
-        "steady_usd": 0.043832
+        "output": 1067.0,
+        "usd": 0.05295,
+        "steady_usd": 0.043912
       }
     },
-    "steady_cost_usd": 0.043832,
+    "steady_cost_usd": 0.043912,
     "answers_file_hits": 0,
     "answers_file_misses": 13,
-    "live_cost_usd": 0.05287,
+    "live_cost_usd": 0.05295,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
       "no answer recorded for this picture": 12,
@@ -353,8 +353,8 @@
     }
   },
   "recording": {
-    "run": "gold/runs/20261211T183333Z",
-    "sha": "bd3700db674f04a82dfe5c7f2c8ff2be04a64ade",
+    "run": "gold/runs/20261211T185933Z",
+    "sha": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
     "files": [
       "answers.jsonl",
       "items.jsonl",

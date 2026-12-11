@@ -84,6 +84,16 @@ forward.
   what kind of writing or table it is, copying what it can with `[unclear]` for the rest, so an
   unsure copy is proposed; only a picture the model cannot read at all is abstained.
 - The schema's `long_description` text agrees with the transcription rule.
+- Measured on the recorded corpus answers ($0): of 21 `text_image` answers, 14 copies the model
+  marked unsure all sit below the accept bar (lowest 0.4, none abstained) and go to a reviewer as
+  `long_description_unsure`; the 7 sure copies are accepted. The decisions record
+  (`data/eval/burden-corpus.json`, 47 uploads, 114 pages) has 65 required decisions where 0.5.30
+  had 69: figure decisions 24 to 20 (`long_description_unsure` 4 to 10, `below_accept` 8 to 0,
+  `low_confidence` 2 to 0, `empty` 2 to 0, `decoration_unproven` 6 to 4). The figure report:
+  judge pass 13 of 13 (exact 95% interval 0.772-1.000), mean score 4.77. The document report:
+  equation accuracy unchanged on 30 matched equations except one secondary-symbol reading (29 to
+  28 of 30, a re-read that varies run to run; the equation prompts are unchanged), one optional
+  note more.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
