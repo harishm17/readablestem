@@ -38,6 +38,10 @@ forward.
   it between two lines of three backticks, `figure_details.clean_long_description` keeps those lines
   as written (invisible characters removed, tabs as four spaces) and the student file writes them as
   `<pre><code>` (a block with a line over `CODE_WIDE_CHARS` is a tab stop, as every code block).
+  Only a line that is a fence alone (or with a language's name) opens a block; a line with its
+  code between fences on it is a block of that one line, so a snippet written inline is neither
+  lost nor turns the words after it into code. A `\(` inside code is not counted as maths, so a
+  reviewer can save a transcription of regex or LaTeX source.
 - Exam mode transcribes printed words: `figure_exam.md` and `figure_exam_facts.md` ask for the long
   description of a `text_image` or `table_image` only, verbatim and never solved, explained,
   finished or corrected (schema `FigureTextOutput`); any other long description in an exam answer is
@@ -46,9 +50,13 @@ forward.
   4,700 tokens. The figure reservations are raised with it (`models.pricing.RESERVATIONS`: opus
   0.065 to 0.13, haiku 0.0015 to 0.003 dollars). A long answer cut off at its limit is asked again
   once with the short prompt, so the figure keeps its alt text and gets the notice
-  (`figure_step._cut_off`); both calls are billed and recorded. An exam answer has no such second try.
-  The router no longer sends an answer cut off at its output limit to the other model with the
-  same limit (`router.cut_off`): it would be cut off the same way, and was billed for nothing.
+  (`figure_step._cut_off`); both calls are billed and recorded. An exam answer cut off the same way
+  is asked again with the exam prompt for the short fields only (`figure_step._alt_only`), so it
+  too keeps its alt text. Such a cut-off answer is not also sent to the other model
+  (`call_with_fallback(asks_again_if_cut_off=True)`); every other step keeps the fallback for a
+  cut-off answer, where the other model, at its own effort, may think less and finish.
+- The exam schema's `long_description` asks for nothing but the words of a picture of writing
+  (before, it also asked for a description of other complex figures, which the exam drops).
 - Review: an emptied box is sent as empty, so emptying a figure's longer description removes it, as
   the screen says. FastAPI gives a field sent empty its default (None), which the review route
   read as "not sent" and answered "Nothing changed" (`deps.form_fields`).
@@ -96,7 +104,9 @@ forward.
 
 - A reader list whose first item holds an outer label before its own ("1. (i)", then "(ii)") keeps
   both; the student file writes the two items as one list with their printed markers (before, two
-  lists of one item each).
+  lists of one item each). A list with an outer label ("1. a.", then "b.") is printed with its
+  markers, never numbered by the browser, and a label that is not itself a marker ("Step 1.")
+  makes the marker one printed as it is.
 
 ## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
 

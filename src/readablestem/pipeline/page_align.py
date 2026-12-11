@@ -45,7 +45,7 @@ from readablestem.core.types import BBox, PageCheckKind, PageCheckPart
 from readablestem.pipeline import validate
 from readablestem.pipeline.drawn_marks import _FOLD
 from readablestem.pipeline.equation_step import read_latex
-from readablestem.pipeline.layout.furniture import _box_zone, _is_page_digits
+from readablestem.pipeline.layout.furniture import box_zone, is_page_digits
 from readablestem.pipeline.layout.rows import CheckPage
 from readablestem.pipeline.math_canonical import repair_converter_gaps
 from readablestem.pipeline.maths_marks import formulas
@@ -184,8 +184,8 @@ class PageUnits:
             line = len(lines)
             newline = True
             began = False
-            furn = _is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
-                _box_zone(row.bbox, page.height, 0.15)
+            furn = is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
+                box_zone(row.bbox, page.height, 0.15)
             )
             for c in row.chars:
                 if c.blank or c.size < 1:

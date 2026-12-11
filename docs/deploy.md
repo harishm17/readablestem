@@ -854,8 +854,10 @@ for everything else. From 0.5.30, roll back to 0.5.29 only before the first "Rea
 scanned page's display and the first page the page reader reads: either can store an other
 reading by "page_reader", which 0.5.29 refuses. From 0.5.31, roll back to 0.5.30 only before the
 first reader page with a layer note (the text-layer check's note, a new note kind that 0.5.30
-refuses; it is made on a page the page reader or the image-page pass built); after that, fix
-forward.
+refuses; it is made when the check puts words back on a page the page reader built); after that,
+fix forward. A roll-back to 0.5.30 shows a transcription's program code as plain paragraphs, its
+fences as written and its indentation lost, in any page or export it makes again: readable, not
+laid out as code.
 
 If data has to come back, restore a backup (this overwrites the instance's current
 data):

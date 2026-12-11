@@ -108,6 +108,7 @@ def test_regular_ordered_markers_use_the_browser_numbering(markers, open_tag):
     [
         ["(a)", "(b)", "(c)"],  # the browser cannot print brackets
         ["1. (i)", "(ii)"],  # an outer label kept before the first part's own: still one list
+        ["1. a.", "b.", "c."],  # the outer label is printed, not numbered away by the browser
     ],
 )
 def test_irregular_markers_are_printed_in_a_list_without_its_own_markers(markers):

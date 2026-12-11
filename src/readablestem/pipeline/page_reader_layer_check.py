@@ -31,8 +31,9 @@ notes only (they have no `data-src` lines to restore into):
   run of the same words (the line moved: a short line such as "Figure 2" is not enough, so a
   dropped short line is never excused by an equal-looking one elsewhere); or the stretch has
   `MOVED_MIN` or more letters and the same run of words is found elsewhere in the document (a
-  caption or footnote moved to another page); or every word of the stretch is among the words
-  of the page's output that have no layer partner anywhere on the page (moved within the page).
+  caption or footnote moved to another page); or the stretch has `MOVED_MIN` or more letters
+  and stands as a run of the same words in one stretch of the page's output that has no layer
+  partner either (moved within the page).
 - 2a, restore. Only when a flag is whole words missing between two words that align, all of one
   layer line without a maths, raised or lowered run, and those two aligning words are next to
   each other, one space apart, in the text of one paragraph or list item whose `data-src` cites
@@ -70,7 +71,7 @@ from readablestem.core.types import INLINE_MARKER_RE, Element, Fix, Kind, Note
 from readablestem.pipeline import layout, page_reader
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import access
-from readablestem.pipeline.layout.furniture import MARGIN_BAND, _box_zone, _is_page_digits
+from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_page_digits
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.page_align import unknown
 from readablestem.pipeline.page_type import PageTypeResult
@@ -138,8 +139,8 @@ def _furniture_boxes(check: layout.CheckPage, furniture: Collection[int]) -> lis
     boxes = []
     for row in check.rows:
         ink = [c for c in row.chars if not c.blank and c.gid >= 0]
-        number = _is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
-            _box_zone(row.bbox, check.height, PAGE_NUMBER_BAND)
+        number = is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
+            box_zone(row.bbox, check.height, PAGE_NUMBER_BAND)
         )
         if number or (ink and all(c.gid in furniture for c in ink)):
             boxes.append(row.bbox)

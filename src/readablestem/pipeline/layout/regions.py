@@ -36,7 +36,7 @@ from readablestem.core.types import BBox
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout import figures as _figures
 from readablestem.pipeline.layout.context import _Document
-from readablestem.pipeline.layout.furniture import _box_zone, _margin_zone
+from readablestem.pipeline.layout.furniture import _margin_zone, box_zone
 from readablestem.pipeline.layout.order import (
     FULL_LINE,
     _ColumnExtent,
@@ -1082,7 +1082,7 @@ def _pictures(page: pymupdf.Page, height: float) -> list[Item]:
             w >= PICTURE_MIN_PT
             and h >= PICTURE_MIN_PT
             and w * h < PICTURE_MAX_SHARE * page.rect.width * height
-            and _box_zone(box, height) is None
+            and box_zone(box, height) is None
         ):
             out.append((box, ""))
     return out

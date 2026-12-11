@@ -61,6 +61,7 @@ def call_with_fallback(
     *,
     settings: Settings,
     retry_on: frozenset[str] | set[str] = RETRYABLE,
+    asks_again_if_cut_off: bool = False,
 ) -> tuple[T | None, list[ModelCall]]:
     """Try request.model; on an outcome in `retry_on` (RETRYABLE) try
     settings.fallback_for[model] once.
@@ -69,6 +70,11 @@ def call_with_fallback(
     the first reservation propagates unchanged; if the fallback reservation is refused, a
     `FallbackBudgetExceeded` (a BudgetExceeded) carrying the first call is raised instead.
     A model with no configured fallback gets one attempt.
+
+    `asks_again_if_cut_off`: the caller asks again its own way when the answer stopped at its
+    output limit (`figure_step.describe`, with the short prompt), so a cut-off answer is not
+    sent to the other model as well. Every other step keeps the fallback for it: there the
+    other model, at its own effort, may think less and finish.
 
     A free-text request (`VisionRequest.free_text`) is refused with a `ValueError`: it has no
     schema, and the page reader (the only caller that sends one) answers a failed read by
@@ -79,7 +85,8 @@ def call_with_fallback(
     parsed, first = client.run(request, schema)
     calls = [_numbered(first, 1)]
     fallback_model = settings.fallback_for.get(request.model)
-    if first.outcome not in retry_on or fallback_model is None or cut_off(first, request):
+    cut = asks_again_if_cut_off and cut_off(first, request)
+    if first.outcome not in retry_on or fallback_model is None or cut:
         return parsed, calls
 
     log.info(
@@ -99,10 +106,7 @@ def call_with_fallback(
 
 
 def cut_off(call: ModelCall, request: VisionRequest) -> bool:
-    """The call's answer was not valid because it stopped at its output limit. The other
-    model, asked the same thing with the same limit, is cut off the same way, so it is not
-    asked; a step that can do better asks again its own way (`figure_step.describe` with the
-    short prompt, `page_witness` by splitting the page)."""
+    """The call's answer was not valid because it stopped at its output limit."""
     return call.outcome == "invalid_output" and call.output_tokens >= output_token_limit(
         call.model, request.max_output_tokens
     )

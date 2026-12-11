@@ -228,8 +228,7 @@ class FigureTextOutput(FigureOutput):
     long_description: str = Field(
         description=(
             "For a picture of writing or of a table (text_image, table_image): its words, "
-            "copied as printed. For other complex figures: a plain-text description. "
-            "Empty when not needed."
+            "copied as printed. Empty for every other figure."
         )
     )
     long_description_unsure: bool = Field(
@@ -238,7 +237,16 @@ class FigureTextOutput(FigureOutput):
 
 
 class FigureLongOutput(FigureTextOutput):
-    """`FigureTextOutput` plus the table and colour fields (prompt `figure_long.md`)."""
+    """`FigureTextOutput` plus the table and colour fields (prompt `figure_long.md`), and a
+    description for the other complex figures."""
+
+    long_description: str = Field(
+        description=(
+            "For a picture of writing or of a table (text_image, table_image): its words, "
+            "copied as printed. For other complex figures: a plain-text description. "
+            "Empty when not needed."
+        )
+    )
 
     data_table: DataTableOutput | None = Field(
         description="Charts only: the values that can be read, else null."
@@ -252,11 +260,19 @@ class FigureLongOutput(FigureTextOutput):
 
 
 def _call(
-    client: VisionClient, request: VisionRequest, schema: type[T], settings: Settings
+    client: VisionClient,
+    request: VisionRequest,
+    schema: type[T],
+    settings: Settings,
+    *,
+    asks_again_if_cut_off: bool = False,
 ) -> tuple[T | None, list[ModelCall]]:
     """One routed call (model, then its fallback). Looked up on the module at call time
-    so tests can substitute the router."""
-    return router.call_with_fallback(client, request, schema, settings=settings)
+    so tests can substitute the router. `asks_again_if_cut_off`: `describe` asks again with
+    a short answer when this one stops at its output limit (`router.call_with_fallback`)."""
+    return router.call_with_fallback(
+        client, request, schema, settings=settings, asks_again_if_cut_off=asks_again_if_cut_off
+    )
 
 
 def is_tiny(element: Element) -> bool:
@@ -570,6 +586,7 @@ def describe(
     def attempt(
         model: str, text: Prompt = prompt, answer: type[FigureOutput] = schema, tokens: int = limit
     ) -> _Candidate:
+        asks_again = tokens == LONG_MAX_OUTPUT_TOKENS
         request = VisionRequest(
             step="figure",
             model=model,
@@ -581,18 +598,22 @@ def describe(
             image_detail="low" if tiny else "high",
             effort=settings.anthropic_effort_figure,
         )
-        output, calls = _call(client, request, answer, settings)
+        output, calls = _call(client, request, answer, settings, asks_again_if_cut_off=asks_again)
         return _evaluate(output, calls, element)
 
     candidate = attempt(settings.main_model)
-    if long and _cut_off(candidate, limit):
+    if (long or exam) and _cut_off(candidate, limit):
         # The long answer ran into its output limit (a table or transcription longer than the
-        # limit allows): both calls are billed and kept in the record, and the figure is
-        # asked again with the short prompt, so it still gets its alt text (and the notice
-        # `long_description_missing`, or `picture_writing_not_transcribed`). An exam has no
-        # short prompt that is safe for it (the plain one would describe results), so a
-        # cut-off exam answer fails as any invalid answer does.
-        short = load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if always else PROMPT_NAME)
+        # limit allows): the call is billed and kept in the record, and the figure is asked
+        # again for a short answer, so it still gets its alt text (and the notice
+        # `long_description_missing`, or `picture_writing_not_transcribed`). An exam keeps
+        # its own prompt (the plain one would describe results) and is told to leave the
+        # writing out.
+        short = (
+            _alt_only(prompt)
+            if exam
+            else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if always else PROMPT_NAME)
+        )
         again = attempt(settings.main_model, short, FigureOutput, MAX_OUTPUT_TOKENS)
         again.calls = [*candidate.calls, *again.calls]
         candidate = again
@@ -618,6 +639,22 @@ def describe(
 
 
 # --------------------------------------------------------------------------- notices
+
+
+ALT_ONLY = """
+
+## This answer
+
+An earlier answer for this picture was too long to finish. This answer has no
+`long_description` field: give the other fields only. A person will copy the writing.
+"""
+
+
+def _alt_only(prompt: Prompt) -> Prompt:
+    """The exam prompt asked again after a cut-off answer, for the fields of `FigureOutput`."""
+    return Prompt(
+        name=prompt.name, version=f"{prompt.version}-alt-only", text=prompt.text + ALT_ONLY
+    )
 
 
 def _cut_off(candidate: _Candidate, limit: int) -> bool:

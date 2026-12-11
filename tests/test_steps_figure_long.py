@@ -6,6 +6,7 @@ image: a required decision; colour only: no change)."""
 
 from __future__ import annotations
 
+import re
 import time
 from decimal import Decimal
 
@@ -172,24 +173,30 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_
 
 
 def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
-    code = "```\n  for i in range(3):\n      print(i)\n```"
+    # A block (its fence may name the language), and a one-line block written inline: the
+    # words after it stay words, with their maths.
+    code = '```python\n  for i in range(3):\n      print(i)\nm = re.match(r"\\(\\d\\)", s)\n```'
     answer = long(
         figure_type="text_image",
         alt="A screenshot of a loop.",
-        long_description=f"The loop:\n{code}\n",
+        long_description=f"The call:\n```print(1)```\nThe loop:\n{code}\nAfter it, \\(x^2\\).",
         data_table=None,
     )
     fix, _ = run(answer)
     assert fix.figure is not None and fix.figure.transcribed
-    assert fix.figure.long_description == f"The loop:\n{code}"
     html = figure_details.render_details(
         fix.figure, "Figure 1 A loop.", table_id=None, authored_class="a"
     )
-    assert "<summary" in html and ">Text of Figure 1</summary>" in html
-    assert "<pre><code>  for i in range(3):\n      print(i)</code></pre>" in html
+    blocks = re.findall(r"<pre[^>]*>(.*?)</pre>", html, re.S)
+    assert len(blocks) == 2
+    assert "print(1)" in blocks[0] and "  for i in range(3):\n      print(i)" in blocks[1]
+    assert html.rindex("</pre>") < html.index("After it") < html.index("<math")
+    assert figure_details.unconverted_maths(fix.figure.long_description) == 0  # code is not maths
 
 
-def test_a_long_answer_cut_off_at_its_limit_is_asked_again_with_the_short_prompt(long_on):
+@pytest.mark.parametrize("exam", [False, True])
+def test_a_long_answer_cut_off_at_its_limit_is_asked_again_with_the_short_prompt(exam):
+    # Asked again once, not also sent to the fallback model. An exam keeps its own prompt.
     limit = output_token_limit(MAIN_MODEL, LONG_MAX_OUTPUT_TOKENS)
     client = FakeVisionClient(
         responders={
@@ -200,11 +207,14 @@ def test_a_long_answer_cut_off_at_its_limit_is_asked_again_with_the_short_prompt
         },
         output_tokens=limit,
     )
-    fix = describe(element(), PNG, client=client, settings=SETTINGS)
-    long_prompt = [r for r in client.requests if r.max_output_tokens == LONG_MAX_OUTPUT_TOKENS]
-    assert long_prompt and client.requests[-1].max_output_tokens == MAX_OUTPUT_TOKENS
+    with options.using(ConversionOptions(long_descriptions=True, exam_mode=exam)):
+        fix = describe(element(), PNG, client=client, settings=SETTINGS)
+    first, again = client.requests
+    assert first.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
+    assert again.max_output_tokens == MAX_OUTPUT_TOKENS
+    assert again.prompt_version.startswith("figure_exam" if exam else "figure-")
     assert fix.figure is not None and fix.figure.alt == ALT and fix.status is Status.ACCEPTED
-    assert long_description_missing(fix)  # the figure keeps its alt text and the notice
+    assert exam or long_description_missing(fix)  # the figure keeps its alt text and the notice
     assert {c.outcome for c in fix.calls} == {"invalid_output", "ok"}
 
 

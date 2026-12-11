@@ -835,11 +835,11 @@ def _marker_parts(marker: str) -> tuple[str, str] | None:
     """("{}." | "{})" | "({})", body) of an ordered marker, or None. A marker that holds an
     outer label before its own ("1. (i)": the reader's outer item whose first part is "(i)",
     kept as printed) counts by its own, the last: it shares a list with "(ii)", and the list
-    prints its markers as they are."""
-    match = (
-        _ORDERED_MARKER.fullmatch(marker.strip().rsplit(None, 1)[-1]) if marker.strip() else None
-    )
-    if not match:
+    prints its markers as they are. A label before it that is not itself a marker ("Step 1.")
+    makes the marker irregular (None)."""
+    words = marker.split()
+    match = _ORDERED_MARKER.fullmatch(words[-1]) if words else None
+    if not match or not all(_ORDERED_MARKER.fullmatch(word) for word in words[:-1]):
         return None
     if match["inner"] is not None:
         return "({})", match["inner"]
@@ -890,8 +890,10 @@ def _list_style(items: list[Element]) -> _ListStyle:
     parts = [_marker_parts(item.list_marker or "") for item in items]
     bodies = [p[1] for p in parts if p is not None]
     sequence = _sequence(bodies) if len(bodies) == len(items) else None
-    if sequence is None or family[1] != "{}.":
-        return _ListStyle("ol", family, printed=True)  # "(a)", "3)", or a broken sequence
+    # An outer label ("1. a.") is printed with the marker; the browser would number "a." only.
+    outer = any(len((item.list_marker or "").split()) > 1 for item in items)
+    if sequence is None or family[1] != "{}." or outer:
+        return _ListStyle("ol", family, printed=True)  # "(a)", "3)", "1. a.", or a broken sequence
     kind, first = sequence
     return _ListStyle("ol", family, type=kind, start=first if first != 1 else None)
 

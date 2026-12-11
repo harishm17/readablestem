@@ -79,13 +79,14 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 - **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
   $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
   under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
-  of the image-page pass (`image_built`), where it can only note, never restore: those pages cite
-  no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
+  of the image-page pass (`image_built`), where it can only count, never restore: those pages
+  cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
   page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
-  with no partner is not a flag when its words are among the page's leftover output words (it
-  moved within the page), when every line it touches is a line of `MOVED_MIN` or more letters
+  with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
+  the same words in one stretch of the output that has no layer partner either (it moved within
+  the page), when every line it touches is a line of `MOVED_MIN` or more letters
   found whole in the output (a moved line; a short one never counts), or when it is found as
   a run of words elsewhere in the document. A stretch the
   reader left out is put back (`layer_restored`) only when the layer's own words stand on both

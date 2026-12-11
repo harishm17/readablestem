@@ -818,9 +818,8 @@ class Run(_Span):
 # What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups
 # parts, a box or rule, writing over a sketch, a question that goes on from another page);
 # "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
-# "layer": made by the tool, not the reader (`page_reader_layer_check`): the page's own text has a
-# line whose words the reading may not hold in full, and the note prints that line; or the tool
-# put a word back from the page's own text, and the note says which. It is the reviewer's, never
+# "layer": made by the tool, not the reader (`page_reader_layer_check`): the tool put words back
+# from the page's own text, and the note says which. It is the reviewer's, never
 # the student's. The reader's prompt never offers it, so an answer's `data-kind` never gives it.
 # (0.5.30 does not know the kind: a result stored with one does not load there.)
 NoteKind = Literal["slip", "look", "layer"]

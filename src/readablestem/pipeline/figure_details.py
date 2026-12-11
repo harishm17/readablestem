@@ -77,6 +77,10 @@ LIST_MARK = "\u2022 "
 # Program code in a transcription: the lines between two lines of three backticks, kept as
 # printed (the spaces that start each line included) and written as `<pre><code>`.
 CODE_FENCE = "```"
+# A line that opens a block: the fence alone, or with the language's name ("```python").
+# A line with code between fences on it ("```print(1)```") is a block of that one line.
+_FENCE_LINE = re.compile(r"```[\w+#.-]*")
+_ONE_LINE_CODE = re.compile(r"```(?P<code>[^`]*[^`\s][^`]*)```")
 CODE_WIDE_CHARS = 24  # a code line this long makes the block a tab stop (`assemble` shares it)
 # Alt-text checks that also disqualify a long description (length is judged above, a
 # leading "Image of" or a caption copy only waste words).
@@ -123,14 +127,18 @@ def clean_long_description(text: str) -> str:
     format characters and bidi controls removed, spaces collapsed); blank lines dropped.
     Lines between two fence lines (`CODE_FENCE`) are program code and are kept as written, the
     spaces that start a line included (invisible characters removed, tabs as four spaces, no
-    trailing space); a fence left open is closed, and an empty one is dropped."""
+    trailing space); a fence left open is closed, and an empty one is dropped. A line with
+    its code between fences on it is a block of that one line; any other line holding backticks
+    is words."""
     out: list[str] = []
     code: list[str] | None = None
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = strip_invisible(raw)
         if code is None:
-            if line.strip().startswith(CODE_FENCE):
+            if _FENCE_LINE.fullmatch(line.strip()):
                 code = []
+            elif one := _ONE_LINE_CODE.fullmatch(line.strip()):
+                out += _code_lines([one["code"].strip()])
             elif cleaned := clean_alt(line):
                 out.append(cleaned)
         elif line.strip() == CODE_FENCE:
@@ -344,7 +352,10 @@ _NUMBERED = re.compile(r"(\d{1,3})\. ")
 
 
 def maths_in(text: str | None) -> list[str]:
-    """The LaTeX of every formula in a description or a fact."""
+    """The LaTeX of every formula in a description or a fact, program code left out (a `\\(`
+    in code is code)."""
+    if CODE_FENCE in (text or ""):
+        text = "\n".join(line for is_code, line in _lines_and_code(text) if not is_code)
     return [found.latex for found in formulas(text or "")]
 
 
@@ -390,7 +401,7 @@ def _lines_and_code(text: str | None) -> list[tuple[bool, str]]:
     out: list[tuple[bool, str]] = []
     in_code = False
     for line in (text or "").split("\n"):
-        if line.strip().startswith(CODE_FENCE) and (not in_code or line.strip() == CODE_FENCE):
+        if (line.strip() == CODE_FENCE) if in_code else _FENCE_LINE.fullmatch(line.strip()):
             in_code = not in_code
         elif in_code:
             out.append((True, line))
