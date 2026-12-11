@@ -351,6 +351,9 @@ REASONS: tuple[Reason, ...] = (
         "second_reading_agrees",
         "second_reading_agrees_unsure",
         "maths_checked",
+        # the page check found words of the page's text left out of the reading (S3): a note on
+        # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
+        "words_omitted",
     ),
     # a second reading of the block that differs: two readers (a setting that is off by default)
     *_rows(READERS, _P, "second_reading_differs"),

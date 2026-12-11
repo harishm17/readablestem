@@ -1756,9 +1756,15 @@ PageCheckKind = Literal[
 ]
 
 
+# What a flag is about (`page_align.Flag.part`): the words of the page, or one structure of its
+# maths.
+PageCheckPart = Literal["words", "maths", "scripts", "fractions", "style", "overline", "src"]
+
+
 class PageCheckFlag(BaseModel):
     """One thing a page check found. Content-free: where it is, never what the words are.
 
+    - `part`: what it is about (`PageCheckPart`); None in a result stored before it was kept;
     - `line`: the layout line it points at ("L3", numbered as `page_math.PageRow` numbers rows:
       one per text line, rotated and empty lines not counted), when it points at one;
     - `span`: the maths span ("m2") it points at, when it is a maths flag;
@@ -1766,6 +1772,7 @@ class PageCheckFlag(BaseModel):
       and `host`, the tag of that block ("p", "li", "td"); None for a line no block accounts for."""
 
     kind: PageCheckKind
+    part: PageCheckPart | None = Field(default=None, exclude_if=lambda v: v is None)
     line: str | None = Field(default=None, exclude_if=lambda v: v is None)
     span: str | None = Field(default=None, exclude_if=lambda v: v is None)
     element: str | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -1773,9 +1780,11 @@ class PageCheckFlag(BaseModel):
 
 
 class PageChecks(BaseModel):
-    """What the report-only checks found on one page the page reader read (S1e). They raise no
-    decision and change nothing a student sees; S3 measures them against the bar in the plan
-    (precision at least 0.5, at most 0.2 false flags a page) before any of them does.
+    """What the report-only checks found on one page the page reader read (S1e). They change
+    nothing a student sees. S3 measured them against the bar in the plan (precision at least
+    0.5, at most 0.2 false flags a page): only "omitted" with part "words" met it, so that one
+    leaves an optional note on the page (`page_reader_build.add_omitted_words_notes`) and
+    every other kind stays in the log.
 
     - `lines`: layout lines on the page; `lines_accounted`: those a block of the answer accounts
       for, or a declared record or furniture covers;
