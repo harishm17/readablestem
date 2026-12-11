@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased: pictures of writing are transcribed on the figure (OP-46, Fix 1)
+
+- All six figure prompts (`figure.md`, `figure_facts.md`, `figure_exam.md`, `figure_exam_facts.md`,
+  `figure_long.md`, `figure_long_facts.md`) can answer the type `text_image`: a photographed or
+  scanned page of writing, a picture of typed text or code. It is a type of the step's answer only:
+  the fix is stored as role `text-image` (`figure_type` `other`), which is now one of
+  `INFORMATIVE_ROLES`, so it is never decorative. With long descriptions on, the long
+  description of a `text_image` is the transcription (every word in reading order, one line each,
+  maths in `\( \)`, `[unclear]` with `long_description_unsure`), kept up to
+  `figure_details.TRANSCRIPTION_MAX_CHARS` (6,000, provisional); over it, or empty, nothing is kept and
+  the figure has the notice below. Prompt versions change with the text, so every recorded and
+  cached figure answer is asked again; the eval guard asks for new `latest-figures.json` and
+  `latest-document.json` reports. `PIPELINE_VERSION` is not changed here.
+- New notice `picture_writing_not_transcribed` (optional, never a decision, PDFs only): a figure
+  of role `text-image` or `table-image`, from the figure step or the page reader, with no
+  transcription (long descriptions off, the exam prompt, a capped transcription, or a long text the
+  page reader wrote, which is a description). The review screen offers the long-description box for
+  it; a reviewer's own text clears it, and so does a data table shown. Rows added to
+  `core.page_checks`, `NOTICE_CODES`, `web.messages.NOTICE_MESSAGES` and `web.notice_places`.
+- The figure eval reports the by-type counts with `text_image` as its own type
+  (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
+  A `table_image`'s printed grid is not made a `data_table` (`data_grid` needs numeric cells and
+  `printed` is checked against PDF text a raster table lacks): it gets the notice.
+- Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
+  answer is longer.
+
 ## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
 
 - New setting `PAGE_READER_SCANS` (off by default). With the page reader on and this off, the

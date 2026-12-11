@@ -12,6 +12,10 @@ share them:
   description that is markup, a URL, a placeholder or too short is dropped rather than
   shown (the figure then has a notice, `long_description_missing`, never a decision of
   its own). There is no upper bound: a long description is as long as the figure needs;
+- `transcription_ok`: the same for a picture of writing (`text_image`), whose long description
+  is the transcription: it keeps a web address, a tag or a LaTeX command as the picture's own
+  content, and is dropped, whole, only when empty, over `TRANSCRIPTION_MAX_CHARS` or a list of
+  thousands of formulas (the figure then has the notice `picture_writing_not_transcribed`);
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
   usable table of a chart's values (ragged rows, too big, no number in it);

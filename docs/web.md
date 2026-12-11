@@ -3017,13 +3017,14 @@ image itself without script).
   or added) is shown as students get it. Then the long description in its own field
   ("Longer description for figure 1"; empty to remove it) and, for a table in the file,
   a **Remove the data table (keep the descriptions)** box, both saved with Save edit. The long description is cleaned
-  and checked like the model's (`figure_details`: no URL or markup, 40-2,000
-  characters, at most 12 lines); the table cannot be edited, only removed. Accept with
+  and checked for length (at most `figure_details.LONG_REVIEW_MAX_CHARS`, 20,000 characters),
+  a count of formulas and unconverted maths; the table cannot be edited, only removed. Accept with
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
   figure has a long description or a table in the file, and, empty, for a chart or
   diagram described with long descriptions on but left without one (the notice
-  `long_description_missing`), so the reviewer can write it; the remove box only with a
+  `long_description_missing`), and for a picture of writing without a transcription (the notice
+  `picture_writing_not_transcribed`), so the reviewer can write it; the remove box only with a
   table in the file. A form without these fields (the list view) keeps both, and
   marking a figure decorative drops both. The list view shows the longer description
   and the data table (as students get it, or as the optional extra with its own **Add
