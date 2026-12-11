@@ -275,9 +275,13 @@ def _compare(element: Element, fix: Fix, other: str, summary: Summary) -> None:
     _check(fix, NOTE, DIFFERS)
     summary.differed += 1
     found = reading_alternatives.from_reading(ours, other, "block")
-    # (a display the reader proposed keeps the reader's own doubts: they describe the served
-    # reading, which is not the one the second reader was compared with)
-    kept = IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons and element.alternatives is not None
+    # (a display the reader proposed keeps the reader's own doubts only while the reader's reading
+    # is the one served: they describe it, and the card shows chips only for the served LaTeX)
+    kept = (
+        IMAGE_PAGE_READER_PROPOSAL_REASON in element.reasons
+        and element.alternatives is not None
+        and element.alternatives.latex == ours
+    )
     if found is not None and not kept:
         element.alternatives = found
         summary.with_choices += 1
