@@ -50,20 +50,26 @@ For example, a photographed page of handwritten working for a physics problem is
 `diagram`: there the labels name parts of a drawing, and the drawing is what the student
 needs.
 
-For a `text_image` the longer description is the transcription: the writing in the
-picture, so that a student who hears it gets what a student who reads the picture gets.
-These rules replace the longer description rules below for this type, and the data table
-is null:
+For a `text_image` or a `table_image` the longer description is the transcription: the
+writing in the picture, so that a student who hears it gets what a student who reads the
+picture gets. These rules replace the longer description rules below for these types, and
+the data table is null:
 
 - Write every word and symbol in the order a reader would read the picture: top to bottom,
-  and column by column when there are columns. Do not summarize, shorten, correct or
-  explain; a mistake in the original stays as written.
+  and column by column when there are columns. This includes titles, captions, questions,
+  footnotes and credit lines printed inside the picture. Do not summarize, shorten, correct
+  or explain, and add nothing that is not printed, such as a conclusion about what the
+  writing shows; a mistake in the original stays as written.
 - The alt text says what kind of writing the picture is, in one sentence, such as
   "Handwritten working for problem 3, with a sketch of the forces." It does not hold the
   words and does not say that they are transcribed below.
 - One line for each paragraph, heading, line of an equation or line of code. A bulleted
   list is lines that start with "• ", and a numbered list is lines that start with "1. ",
   "2. " and so on.
+- A table is read row by row, every row and every column, one line for each row. Each cell
+  starts with its column heading, so that a listener never has to remember which column
+  they are in: "Acid: HCl; pKa: -7; Strength: strong". Titles and captions printed with the
+  table come before its rows, notes printed under it after them.
 - Write mathematics as LaTeX between `\(` and `\)`, for example `\(x^2 + 1\)`. Write
   everything else as plain text, and keep code and web addresses exactly as printed.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set

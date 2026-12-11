@@ -31,8 +31,9 @@ Pictures of writing. All six figure prompts also offer the type `text_image` (a 
 scan or photo of text, handwriting, equations or code that a student must read word for
 word). It is a literal of this step's output model only: the fix gets the role `text-image`
 and the type "other" (`FigureType` and `TYPE_OF_ROLE` do not change, so a stored job reads on
-the release before). With long descriptions on, the long description of a `text_image` is the
-transcription (`figure_details.transcription_ok`; capped at `TRANSCRIPTION_MAX_CHARS`, over it
+the release before). With long descriptions on, the long description of a `text_image` or a
+`table_image` is the transcription (a table read row by row, each cell with its column heading;
+`figure_details.transcription_ok`; capped at `TRANSCRIPTION_MAX_CHARS`, over it
 the transcription is dropped). A figure of role `text-image` or `table-image` without a
 transcription (long descriptions off, an exam, a capped or failed transcription, or one the
 page reader described) gets the notice `picture_writing_not_transcribed`
@@ -173,6 +174,8 @@ OutputType = Literal[
     "chart", "diagram", "photo", "illustration", "table_image", "text_image", "other"
 ]
 TEXT_IMAGE = "text_image"
+# the answer types whose long description is the transcription of the writing in the picture
+TRANSCRIBED_TYPES = frozenset({TEXT_IMAGE, "table_image"})
 
 
 def _identity(output_type: OutputType) -> tuple[FigureRole, FigureType]:
@@ -330,8 +333,8 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
     extra)."""
     checks: list[Check] = []
     text = figure_details.clean_long_description(output.long_description)
-    if output.figure_type == TEXT_IMAGE:
-        # the transcription of a picture of writing: its URLs, tags and LaTeX are content
+    if output.figure_type in TRANSCRIBED_TYPES:
+        # a transcription of writing or of a table: its URLs, tags and LaTeX are content
         long_description = text if figure_details.transcription_ok(text) else None
     else:
         long_description = text if text and figure_details.long_description_ok(text) else None
@@ -576,9 +579,9 @@ def picture_writing_untranscribed(fix: Fix) -> bool:
     transcription, so the figure holds writing that is described and not transcribed. The
     notice `picture_writing_not_transcribed` (optional, never a decision).
 
-    Transcribed means: a `text-image` figure whose long description is the transcription the
-    long prompt asked for (this step's answer, or a reviewer's own text), or a table image whose
-    grid is shown. The page reader's long text of a figure is a description, so a figure it
+    Transcribed means: a figure whose long description is the transcription the long prompt
+    asked for (this step's answer, or a reviewer's own text), or a table image whose grid is
+    shown. The page reader's long text of a figure is a description, so a figure it
     made always has the notice. A figure kept as its original (failed, abstained, rejected) has
     a decision already; a decorative one holds no writing."""
     figure = fix.figure
@@ -594,7 +597,7 @@ def picture_writing_untranscribed(fix: Fix) -> bool:
         return False
     written = bool(figure_details.paragraphs(figure.long_description))
     by_hand = fix.status is Status.EDITED
-    from_long_prompt = figure.role == "text-image" and described_with_long_prompt(fix)
+    from_long_prompt = described_with_long_prompt(fix)
     return not (written and (by_hand or from_long_prompt))
 
 

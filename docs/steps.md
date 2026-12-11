@@ -255,10 +255,12 @@ only (`figure_step.OutputType`); the fix stores role `text-image` with `figure_t
 unchanged. The role is in `INFORMATIVE_ROLES` (a picture of writing is never decorative; the
 decorative-conflict check treats it like a chart) and not in `COMPLEX_ROLES`.
 
-With long descriptions on, the long description of a `text_image` is the transcription: every
-word in reading order, one line for each paragraph, heading, equation or line of code, maths in
+With long descriptions on, the long description of a `text_image` or a `table_image` is the
+transcription: every word in reading order, titles, captions and notes printed in the picture
+included and nothing added, one line for each paragraph, heading, equation or line of code, maths in
 `\(` `\)`, `[unclear]` (with `long_description_unsure`) where it cannot be read, one short line
-for a sketch, a data table of `null`. The alt text says what kind of writing it is. The page
+for a sketch, a table read row by row with each cell led by its column heading, a data table of
+`null`. The alt text says what kind of writing it is. The page
 shows it as the long description, escaped, with its maths rebuilt from the allowlist.
 
 The notice `picture_writing_not_transcribed` (optional, never a decision, counted on the job
@@ -268,9 +270,9 @@ transcription: long descriptions off, the exam prompt, a transcription over the 
 failed the check, or a figure the page reader made (its long text is a description). A table
 image whose printed grid is in the file as a data table does not get it, and a reviewer's own
 long description clears it. The review screen offers the long-description box for these figures.
-The printed grid of a `table_image` is not made a `data_table` with `data_basis` `printed` here:
+The printed grid of a `table_image` is not made a `data_table` with `data_basis` `printed`:
 `data_grid` needs numeric body cells and `printed` is proved against the PDF's own text, which a
-raster table has none of.
+raster table has none of. Its transcription is the long description instead.
 
 ## Text-layer cross-check (equations)
 

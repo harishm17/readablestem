@@ -7,7 +7,7 @@
   scanned page of writing, a picture of typed text or code. It is a type of the step's answer only:
   the fix is stored as role `text-image` (`figure_type` `other`), which is now one of
   `INFORMATIVE_ROLES`, so it is never decorative. With long descriptions on, the long
-  description of a `text_image` is the transcription (every word in reading order, one line each,
+  description of a `text_image` or `table_image` is the transcription (every word in reading order, one line each,
   maths in `\( \)`, `[unclear]` with `long_description_unsure`), kept up to
   `figure_details.TRANSCRIPTION_MAX_CHARS` (6,000, provisional); over it, or empty, nothing is kept and
   the figure has the notice below. Prompt versions change with the text, so every recorded and
@@ -21,8 +21,9 @@
   `core.page_checks`, `NOTICE_CODES`, `web.messages.NOTICE_MESSAGES` and `web.notice_places`.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
-  A `table_image`'s printed grid is not made a `data_table` (`data_grid` needs numeric cells and
-  `printed` is checked against PDF text a raster table lacks): it gets the notice.
+  A `table_image` is transcribed the same way, row by row with each cell led by its column
+  heading (its printed grid is not made a `data_table`: `data_grid` needs numeric cells and
+  `printed` is checked against PDF text a raster table lacks).
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
   answer is longer.
 

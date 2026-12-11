@@ -142,13 +142,17 @@ TRANSCRIPT = (
 )
 
 
+@pytest.mark.parametrize(
+    ("answer_type", "stored"),
+    [("text_image", ("text-image", "other")), ("table_image", ("table-image", "table_image"))],
+)
 @pytest.mark.parametrize("long_descriptions", [True, False], ids=["long-on", "long-off"])
-def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
-    """With long descriptions on, a `text_image` gets its transcription as the long
-    description (a web address, a tag and a LaTeX command are its content, not markup) and no
-    notice; with them off there is no transcription, and the figure has the notice (never a
+def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_type, stored):
+    """With long descriptions on, a `text_image` or `table_image` gets its transcription as the
+    long description (a web address, a tag and a LaTeX command are its content, not markup) and
+    no notice; with them off there is no transcription, and the figure has the notice (never a
     decision)."""
-    fields = {"figure_type": "text_image", "alt": "Handwritten working for problem 3."}
+    fields = {"figure_type": answer_type, "alt": "Handwritten working for problem 3."}
     answer = (
         long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False)
         if long_descriptions
@@ -157,7 +161,7 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
     with options.using(ConversionOptions(long_descriptions=long_descriptions)):
         fix, _ = run(answer)
     assert fix.figure is not None and fix.status is Status.ACCEPTED
-    assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
+    assert (fix.figure.role, fix.figure.figure_type) == stored
     assert (fix.figure.long_description == TRANSCRIPT) is long_descriptions
     found = from_fixes([element()], [fix], long_descriptions=long_descriptions)
     expected = [] if long_descriptions else ["picture_writing_not_transcribed"]
