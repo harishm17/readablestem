@@ -92,7 +92,7 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 `FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
 `PAGE_READER_SCANS` (default off) lets the reader take R1 pages too. It is off because a blind-
 graded test showed the reader is much better than the image-page path on typed pages with
-maths but drops lines on scanned pages without saying so (OP-45), so the reader goes live for
+maths but drops lines on scanned pages without saying so (OP-46), so the reader goes live for
 typed pages only. It matters only when `FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout, the image-page pass and `run` all use it.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start

@@ -615,7 +615,7 @@ class Settings(BaseSettings):
     # Which pages the page reader takes besides typed pages with maths (route R2). Off (the
     # default): only those; every scanned, handwritten, picture or mixed page is read by the
     # image-page pass exactly as with the reader off, because the reader drops lines on scanned
-    # pages without saying so (OP-45). On: the reader also takes the pages the image-page pass
+    # pages without saying so (OP-46). On: the reader also takes the pages the image-page pass
     # would read. It matters only when `feature_page_reader` is on.
     page_reader_scans: bool = False
     # The model the page reader and its figure close-up use, not `main_model`: every

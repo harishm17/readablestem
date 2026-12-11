@@ -8,7 +8,7 @@
   image-page pass exactly as with the reader off. One rule decides it (`reader_route.Takes`)
   for layout, the image-page pass and the reader. Reason: on a blind-graded run over real course
   PDFs the reader was much better on typed pages, but on scanned pages it dropped lines
-  without saying so (OP-45), and nothing checks coverage on a page with no text layer. Output
+  without saying so (OP-46), and nothing checks coverage on a page with no text layer. Output
   with the reader off does not change.
 
 ## Pipeline 0.5.30, render 12 (2026-12-10)
