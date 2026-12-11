@@ -312,6 +312,9 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
         # A sign without a command makes maths (`< 0.17`); `-`, `/` and `%` do not (`10-20`).
         cell_of("", "< 0.17"),
         cell_of("", "10-20"),
+        # A trailing `*` or `+` is a mark (a footnote star, a grade), not an operator.
+        cell_of("", "0.03*"),
+        cell_of("A", "A+"),
         # A formula between words is not lost: the words alone are a part of what is printed.
         cell_of("w w", r"\text{w } a < b \text{ w}"),
         cell_of("w w", r"\text{w } a \text{ w}"),
@@ -338,11 +341,13 @@ def test_a_cell_whose_latex_is_only_text_keeps_every_printed_character():
         "Total cost",
         "",
         "10-20",
+        "0.03*",
+        "A+",
         "w w",
         "w a w",
     ]
     maths = [c.mathml is not None for c in body]
-    assert maths[-4:] == [True, False, True, False]
+    assert maths[-6:] == [True, False, False, False, True, False]  # (0.03*, A+ stay plain)
     assert all(c.latex is None or "text" not in c.latex for c in body[:-2])
 
 

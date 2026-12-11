@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased: the page reader's maths on scans, table cells with a relation sign
+
+- A table cell whose LaTeX has a relation or an operator sign but no command (`< 0.17`, `a = b`,
+  `a + b`) is written as maths, and the words between formulas in a cell are no longer dropped.
+  This changes output with the page reader **off**, on the typed-PDF path and the image-page path:
+  on the recorded table answers of the development material that may be read here (145 unique
+  tables, 1,013 cells with LaTeX), 63 cells in 18 tables go from plain text to maths (57 hold a
+  relation sign, 6 a sum or product); no cell with a trailing `*` or `+` after a number or a
+  letter (`0.03*`, `A+`, `10+`) is maths: those are footnote or grade marks and stay text. The
+  replays and eval reports that hold table cells are to be made again at the next version.
+- With the reader on (still off in production): a display equation of a page with no text layer
+  is the reader's reading, and the equation step's crop reading is the check. Where they differ the
+  card is a required decision showing both (`reader_crop_mismatch`; `page_reading_mismatch` is the
+  one-reading case again), and the choice is recorded by source (`replaced_crop`,
+  `replaced_reader`). "Read again" offers the reader's reading as the other one. A table cell's
+  `rowspan` and `colspan` reach the grid, cut to the room the table has. A page the page checks
+  found words left out of always gets its one note (on a paragraph, else a table or figure, else a
+  heading or display once its card exists) and the page's record counts it. A table caption keeps
+  its maths as MathML.
+
 ## Pipeline 0.5.29, render 12 (2026-12-09)
 
 - `PIPELINE_VERSION` is 0.5.29 and `RENDER_VERSION` is 12. In this release: a `\big`-family

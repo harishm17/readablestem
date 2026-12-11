@@ -422,12 +422,15 @@ _TEXT_ONLY = re.compile(r"\\text\{[^{}]*\}|\\[%,;:! ]")
 # without a command: a relation, a plus or a times. Not `-`, `/` or `%` (`6.0e-4`, `10-20`,
 # `1/2 s` and `12\%` are printed as they stand).
 _MATHS_SIGN = "<>=\u2264\u2265\u2248\u00b1\u00d7+*"
+# A run of `*` or `+` that ends the cell right after a number or a letter is a mark, not an
+# operator: a footnote or significance star (`0.03*`, `p*`), a grade (`A+`), "or more" (`10+`).
+_TRAILING_MARK = re.compile(r"(?<=[0-9A-Za-z])[*+]+\s*$")
 
 
 def is_maths(latex: str) -> bool:
     """Does this LaTeX need maths markup (a command, a script, a relation or an operator sign)
     rather than plain text?"""
-    left = _TEXT_ONLY.sub("", latex)
+    left = _TRAILING_MARK.sub("", _TEXT_ONLY.sub("", latex))
     return bool(re.search(r"[\\^_]", left)) or any(sign in left for sign in _MATHS_SIGN)
 
 
