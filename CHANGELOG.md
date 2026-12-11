@@ -1,5 +1,149 @@
 # Changelog
 
+## Pipeline 0.5.31, render 13 (2026-12-11): OP-46 step 2, three fixes for what the page reader leaves out
+
+`PIPELINE_VERSION` is 0.5.31 and `RENDER_VERSION` is 13 (a stored page is made again). The result
+gains optional fields only, and one note kind, "layer", which 0.5.30 does not know: roll back to
+0.5.30 only before the first reader page with a layer note (docs/deploy.md); after that, fix
+forward.
+
+### Fix 1: pictures of writing are transcribed on the figure
+
+- All six figure prompts (`figure.md`, `figure_facts.md`, `figure_exam.md`, `figure_exam_facts.md`,
+  `figure_long.md`, `figure_long_facts.md`) can answer the type `text_image`: a photographed or
+  scanned page of writing, a picture of typed text or code. It is a type of the step's answer only:
+  the fix is stored as role `text-image` (`figure_type` `other`), which is now one of
+  `INFORMATIVE_ROLES`, so it is never decorative. With long descriptions on, the long
+  description of a `text_image` or `table_image` is the transcription (every word in reading order,
+  one line each, maths in `\( \)`, `[unclear]` with `long_description_unsure`). An empty one, or
+  one over `figure_details.TRANSCRIPTION_MAX_CHARS` (20,000, above what the output limit can hold:
+  only a runaway), is not kept, and the figure has the notice below. A `table_image` is transcribed the same way, row by row with each
+  cell led by its column heading (its printed grid is not made a `data_table`: `data_grid` needs
+  numeric cells and `printed` is checked against PDF text a raster table lacks). Prompt versions
+  change with the text, so every recorded and cached figure answer is asked again; the eval guard
+  asks for new `latest-figures.json` and `latest-document.json` reports.
+- The fix records that its long description is the picture's text: `FigureFix.transcribed`
+  (optional, left out of the stored result when false, so 0.5.30 reads the file). The step sets it
+  for a `text_image` or `table_image` answer whose transcription was kept (long or exam prompt); a
+  reviewer who writes or changes the long text of a figure of role `text-image` or `table-image` sets
+  it, and saving only the alt text does not. The details after such a figure say "Text of Figure
+  N", not "Description of Figure N".
+- New notice `picture_writing_not_transcribed` (optional, never a decision, PDFs only): a figure
+  of role `text-image` or `table-image`, from the figure step or the page reader, that is not
+  `transcribed` and has no shown data table (long descriptions off, a capped, cut-off or failed
+  transcription, or a long text the page reader wrote, which is a description). The review screen
+  offers the long-description box for it. Rows added to `core.page_checks`, `NOTICE_CODES`,
+  `web.messages.NOTICE_MESSAGES` and `web.notice_places`.
+- Program code in a transcription keeps its lines and their indentation: the long prompts ask for
+  it between two lines of three backticks, `figure_details.clean_long_description` keeps those lines
+  as written (invisible characters removed, tabs as four spaces) and the student file writes them as
+  `<pre><code>` (a block with a line over `CODE_WIDE_CHARS` is a tab stop, as every code block).
+  Only a line that is a fence alone (or with a language's name) opens a block; a line with its
+  code between fences on it is a block of that one line, so a snippet written inline is neither
+  lost nor turns the words after it into code. A `\(` inside code is not counted as maths, so a
+  reviewer can save a transcription of regex or LaTeX source.
+- Exam mode transcribes printed words: `figure_exam.md` and `figure_exam_facts.md` ask for the long
+  description of a `text_image` or `table_image` only, verbatim and never solved, explained,
+  finished or corrected (schema `FigureTextOutput`); any other long description in an exam answer is
+  dropped. Before, an exam gave no transcription at all.
+- `LONG_MAX_OUTPUT_TOKENS` is 6,144 (was 4,096): a dense typed page, about 6,000 characters of
+  LaTeX inside JSON, is about 4,700 tokens; the longest of 84 measured transcriptions was 2,853
+  characters. The figure reservations are raised with it (`models.pricing.RESERVATIONS`: opus
+  0.065 to 0.13, haiku 0.0015 to 0.003 dollars). A long answer cut off at its limit is asked again
+  once with the short prompt, so the figure keeps its alt text and gets the notice
+  (`figure_step._cut_off`); both calls are billed and recorded. An exam answer cut off the same way
+  is asked again with the exam prompt for the short fields only (`figure_step._alt_only`), so it
+  too keeps its alt text. Such a cut-off answer is not also sent to the other model
+  (`call_with_fallback(asks_again_if_cut_off=True)`); every other step keeps the fallback for a
+  cut-off answer, where the other model, at its own effort, may think less and finish.
+- The exam schema's `long_description` asks for nothing but the words of a picture of writing
+  (before, it also asked for a description of other complex figures, which the exam drops).
+- Review: an emptied box is sent as empty, so emptying a figure's longer description removes it, as
+  the screen says. FastAPI gives a field sent empty its default (None), which the review route
+  read as "not sent" and answered "Nothing changed" (`deps.form_fields`).
+- What a transcription holds (the four long and exam prompts, all with the same rules): every mark
+  on a symbol as printed (a prime, a bar, a hat); in brackets, what a colour, box, shading, circle
+  or line through marks, the part given by its printed symbols and never by a name for it; and a
+  drawing inside the picture as a "[Drawn: …]" note. A structure drawn with its atoms is a condensed
+  formula of what is drawn; a part drawn as lines without atoms (a ring as a shape, a zig-zag
+  chain) is described as drawn (corners, lines, the circle or double bonds inside, wedge and dashed
+  bonds, where each printed group joins), never as atoms it does not print; every arrow is given
+  with where it starts and points, never with a meaning unless printed; any other sketch is
+  described enough to rebuild it. Nothing is named unless the name is printed. In an exam a graph
+  inside the picture is given as an exam alt text gives a chart (axes, range, labels, what is
+  drawn), never its trend, extremes or a value read off it. A table with no printed headings is
+  read with its cells separated, no heading made up. These rules come from four blind-checked
+  re-tests of hard pages (an exam page of drawn structures, a handwritten course page): names
+  given to drawn structures (a hint in an exam), dropped primes, structures as loose labels, an
+  added ring formula, unmarked highlights.
+- For a picture of writing, the answer's `confidence` covers the copy as well as the alt text, so
+  a transcription the model is unsure of is a decision for a reviewer like any uncertain figure
+  (before, the alt text alone set it, and a one-line alt text is easy to get right). The prompt
+  and the answer format both say so (`FigureTextOutput` has its own `confidence` text; the short
+  figure answer's is unchanged). The prompt asks for 0.5 or more whenever the model can say
+  what kind of writing or table it is, copying what it can with `[unclear]` for the rest. The
+  step does not rely on that number: a figure whose copy was kept and whose alt text is not empty
+  is never abstained; under `abstain_confidence` it is NEEDS_REVIEW `low_confidence` with its
+  proposal (`figure_step._fix`). Only a picture with no copy kept is abstained on its confidence.
+  The exam retry for a cut-off answer (no copy asked) tells the model its confidence covers the
+  alt text only.
+- The schema's `long_description` text agrees with the transcription rule.
+- Measured on the recorded corpus answers ($0): of 21 `text_image` answers, 14 copies the model
+  marked unsure all sit below the accept bar (lowest 0.4, none abstained) and go to a reviewer as
+  `long_description_unsure`; the 7 sure copies are accepted. The decisions record
+  (`data/eval/burden-corpus.json`, 47 uploads, 114 pages) has 65 required decisions where 0.5.30
+  had 69: figure decisions 24 to 20 (`long_description_unsure` 4 to 10, `below_accept` 8 to 0,
+  `low_confidence` 2 to 0, `empty` 2 to 0, `decoration_unproven` 6 to 4, `too_long` 1 to 2,
+  `values_from_image` 0 to 1). Every upload is replayed: the 26 kept-out uploads owe 3,140
+  answers (2,885 at 0.5.30), because every figure prompt changed and a kept-out file is never
+  sent to a model. The figure report: judge pass 13 of 13 (exact 95% interval 0.772-1.000), mean
+  score 4.77; it runs the short prompt `figure.md` with long descriptions off on 13 charts,
+  diagrams, illustrations and photos, so it does not measure the transcription or the confidence
+  change. The document report: equation accuracy unchanged on 30 matched equations except one
+  secondary-symbol reading (29 to 28 of 30, in both secondary scores, a re-read that varies run
+  to run; the equation prompts are unchanged), mean TEDS 0.867 to 0.870, one optional note more.
+- The figure eval reports the by-type counts with `text_image` as its own type
+  (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
+- Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the
+  answer is longer.
+
+### Fix 2: the page's own text checks what the reader wrote, at no cost
+
+- `pipeline/page_reader_layer_check.py` compares the words of a reader page with the PDF's text
+  layer, after the reader pass and before the steps, on pages whose layer is visible and decodes
+  cleanly. A word the reader dropped between two words that both sides share is put back from the
+  layer's own characters; any other stretch missing is counted (`layer_unrestored`), not noted
+  (docs/page-reader.md). It runs on the pages of the image-page pass too, where it can only count.
+- A restore makes a note (kind "layer"), which is the reviewer's: the review screen shows it under
+  "Checked against the page's own text", the student file does not (`inline_text.STUDENT_NOTE_KINDS`
+  is `look` only), and the job page counts the pages that have one in the new notice
+  `layer_words_noted` (optional). Unrestored stretches were notes too until a blind check of them
+  on 8 census pages: 1 of 12 was a real loss, the rest words the reader wrote in another block,
+  running heads outside the margin band and pieces of equations; the 3 restores all matched the
+  printed page. A note prints a power or subscript as `x^2`, never as
+  LaTeX. A restore takes no slice with a maths letter or digit, and checks that the word at its
+  offset is the word it aligned (offsets of the words between two inline equations count from the
+  start of the text).
+- What is compared leaves out page furniture the way layout does (`PageLedger.lost["furniture"]`
+  glyph ids, then a line of page digits within `PAGE_NUMBER_BAND` of the page's edge). A stretch is
+  excused as moved only by `MOVED_MIN` or more letters and a run of the same words: a line of the
+  page's output, the same words elsewhere in the document, or a block of the page's output that has
+  no partner in the layer. Before, any run of letters found anywhere excused a stretch, which hid
+  short lines by chance and let a dropped word through whenever it was written elsewhere. On the
+  replay of 27 recorded pages (docs/page-reader.md): 16 flags and 3 restores before, 21 flags and 3
+  restores after. Two pages lose their running head's flag; short lines and tick labels of plots
+  that layout does not box as figures, which the old rule excused by chance, are now flagged.
+
+### Fix 3: a nested list's label is kept
+
+- A list item that holds nothing but a nested list ("1." over "(i)", "(ii)") gives its label to the
+  first nested item ("1. (i)"), in the page reader's pages and the image-page pass alike; the
+  student file writes the nested items as one list with their printed markers (before, the
+  outer label was lost and the reader's items were two lists of one item each).
+- An item's list is decided by its own marker, the last word: "1. (i)" goes with "(ii)", "Q1 (a)"
+  with "(b)", and "2. •" with the bullets after it. A list with an outer label is printed with its
+  markers, never numbered or bulleted by the browser ("1. a." then "b."; "2. •" then "•").
+
 ## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
 
 - New setting `PAGE_READER_SCANS` (off by default). With the page reader on and this off, the

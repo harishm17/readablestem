@@ -132,7 +132,10 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # description writes its "• " and numbered lines as lists and its maths as MathML, and is never
 # cut; a figure's facts are a list after it; a transcriber's note and a handwritten run are said
 # where they are.
-RENDER_VERSION = 12
+# 13: a list whose first item keeps an outer label before its own ("1. (i)", "(ii)") is one
+# list, not two; a figure's long description writes program code in a code block and its summary
+# of a picture of writing's text says "Text of Figure N".
+RENDER_VERSION = 13
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -829,8 +832,13 @@ class _ListStyle:
 
 
 def _marker_parts(marker: str) -> tuple[str, str] | None:
-    """("{}." | "{})" | "({})", body) of an ordered marker, or None."""
-    match = _ORDERED_MARKER.fullmatch(marker.strip())
+    """("{}." | "{})" | "({})", body) of an ordered marker, or None. A marker that holds an
+    outer label before its own ("1. (i)", "Q1 (a)", "Step 1."; the builders keep the label of
+    an outer item that holds only a nested list in front of the first nested item's marker)
+    counts by its own, the last word: "1. (i)" shares a list with "(ii)". A list with such a
+    label prints its markers as they are (`_list_style`)."""
+    words = marker.split()
+    match = _ORDERED_MARKER.fullmatch(words[-1]) if words else None
     if not match:
         return None
     if match["inner"] is not None:
@@ -877,13 +885,16 @@ def _counts_up(values: list[int]) -> bool:
 
 def _list_style(items: list[Element]) -> _ListStyle:
     family = _family(items[0])
+    # An outer label ("1. a.", "2. •") is printed with the marker; the browser would
+    # number "a." only, or draw a bullet in place of "2.".
+    outer = any(len((item.list_marker or "").split()) > 1 for item in items)
     if family == ("bullet",):
-        return _ListStyle("ul", family)
+        return _ListStyle("ul", family, printed=outer)
     parts = [_marker_parts(item.list_marker or "") for item in items]
     bodies = [p[1] for p in parts if p is not None]
     sequence = _sequence(bodies) if len(bodies) == len(items) else None
-    if sequence is None or family[1] != "{}.":
-        return _ListStyle("ol", family, printed=True)  # "(a)", "3)", or a broken sequence
+    if sequence is None or family[1] != "{}." or outer:
+        return _ListStyle("ol", family, printed=True)  # "(a)", "3)", "1. a.", or a broken sequence
     kind, first = sequence
     return _ListStyle("ol", family, type=kind, start=first if first != 1 else None)
 
@@ -1787,6 +1798,8 @@ class _Renderer:
             # The long description and data table follow the figure, folded (W3C WAI
             # complex images: a short alt plus a long description next to the image).
             self.add_style("figure_description", student_sheet.FIGURE_DESCRIPTION)
+            if figure_details.has_code(proposal.long_description):
+                self.add_style("code", student_sheet.CODE)
             table_id = assemble_tables.id_prefix(element.id) + "-data"
             if figure_details.data_table_shown(proposal):
                 if self.claim_id(f"{table_id}-caption") is None:
@@ -2201,7 +2214,7 @@ def _contact_sentence(contact: str | None, title: str = "") -> str:
 # A line longer than this is a tab stop. Measured in Chromium at 320 px: a block first scrolls
 # at 30 characters, and at 25 with WCAG 1.4.12 text spacing, so 24 leaves no scrolling block
 # without one (it was 36, F-448).
-CODE_WIDE_CHARS = 24
+CODE_WIDE_CHARS = figure_details.CODE_WIDE_CHARS
 
 # Where the medium of the page's content changes in reading order (`Element.medium`), as a
 # sighted student sees print turn to handwriting: one sentence in the tool's own words, before

@@ -166,6 +166,7 @@ from readablestem.pipeline import (
     page_math_reconcile,
     page_order,
     page_reader_build,
+    page_reader_layer_check,
     page_reader_pass,
     page_type,
     page_witness,
@@ -513,7 +514,16 @@ log = logging.getLogger(__name__)
 # after that, fix forward. Results from 0.5.10 to 0.5.29 load unchanged
 # (`assemble.RENDER_VERSION` stays 12: the render change, a caption's formulas, reaches only
 # the reader's captions).
-PIPELINE_VERSION = "0.5.30"
+# 0.5.31 (2026-12-11): one raise for OP-46 step 2 (CHANGELOG.md has each change). A picture of
+# writing is typed `text_image`, stored as role `text-image` and transcribed in the long
+# description (`FigureFix.transcribed`, optional and left out when false, so 0.5.30 reads it);
+# program code in a transcription is a code block; the text-layer check restores and notes
+# words the page reader or the image-page pass left out, at $0. The check's notes are a new
+# note kind, "layer", which 0.5.30 does not know: a result with one does not load there. So roll
+# back to 0.5.30 only before the first reader page with a layer note; after that, fix forward.
+# Results from 0.5.10 to 0.5.30 load unchanged (`assemble.RENDER_VERSION` 13: a stored page is
+# made again, a list whose first item keeps an outer label ("1. (i)") is one list).
+PIPELINE_VERSION = "0.5.31"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -2886,9 +2896,18 @@ def _convert(
                 # would hold that text twice.
                 deck_pages = getattr(doc, "deck_pages", None) or {}
                 ledgers = getattr(doc, "glyphs", None) or {}
-                if (
-                    settings.feature_page_reader
-                ):  # report-only: nothing a student sees depends on it (but one reviewer note)
+                if settings.feature_page_reader:
+                    # The reader's words against the page's own text layer: words it left out
+                    # are put back or noted (`page_reader_layer_check`), before anything reads
+                    # the page's text.
+                    layer_counts = page_reader_layer_check.check_pages(
+                        pdf_bytes,
+                        image_built,
+                        (e for e in elements if e.page not in image_built),
+                        page_types,
+                        ledgers,
+                    )
+                    # report-only: nothing a student sees depends on it (but one reviewer note)
                     checked_pages = page_check_maths.run_checks(
                         pdf_bytes,
                         {n: b.readings for n, b in image_built.items() if b.readings},
@@ -2898,6 +2917,8 @@ def _convert(
                     omitted_notes = page_reader_build.add_omitted_words_notes(
                         checked_pages, image_built
                     )
+                    for number, found in layer_counts.items():
+                        omitted_notes.setdefault(number, Counter()).update(found)
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [

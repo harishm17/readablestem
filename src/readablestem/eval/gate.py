@@ -450,6 +450,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     # what is kept of a figure's description and data table, whoever wrote it
     "readablestem.pipeline.figure_details": (
         "LONG_MIN_CHARS",
+        "TRANSCRIPTION_MAX_CHARS",
         "MAX_DATA_ROWS",
         "MAX_DATA_COLS",
         "MAX_CELL_CHARS",
@@ -464,6 +465,15 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     ),
     "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
     "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT",),
+    # the text-layer check: what it compares, restores and notes on the reader's page
+    "readablestem.pipeline.page_reader_layer_check": (
+        "LETTERS_MIN",
+        "MOVED_MIN",
+        "UNDECODED_SHARE",
+        "MAX_TOKENS",
+        "FIGURE_SHARE",
+        "PAGE_NUMBER_BAND",
+    ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
     "readablestem.models.pricing": ("THINKING_ALLOWANCE_TOKENS",),
     "readablestem.models.anthropic_client": ("FALLBACK_MODELS", "FALLBACK_BETA"),
@@ -532,12 +542,16 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     "readablestem.pipeline.figure_details": {
         "LONG_REVIEW_MAX_CHARS": _SAFETY_LIMIT,
         "MAX_FORMULAS": _SAFETY_LIMIT,
+        "CODE_WIDE_CHARS": "geometry of a code block in the student file (when it is a tab stop)",
     },
     "readablestem.pipeline.page_reader": {
         "MAX_PICTURE_BYTES": _SAFETY_LIMIT,
         "TIMEOUT_S": _WAIT,
     },
     "readablestem.pipeline.page_reader_figures": {"TIMEOUT_S": _WAIT},
+    "readablestem.pipeline.page_reader_layer_check": {
+        "MARGIN_BAND": "imported from `layout.furniture`, where the band is defined",
+    },
     "readablestem.pipeline.page_reader_answer": {
         "MAX_DEPTH": _SAFETY_LIMIT,
         "MAX_NODES": _SAFETY_LIMIT,

@@ -594,7 +594,8 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
     assert "Reader words only." in words and "Cart number" not in words  # replaced, not doubled
-    assert "Cart number" not in on.html
+    # whole lines the reader did not write are counted by the text-layer check, not put back
+    assert "Cart number" not in on.html and record.reader["layer_unrestored"] >= 1
 
     # No usable answer: the page is what layout made of it, and the record says so.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)

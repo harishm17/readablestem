@@ -12,6 +12,10 @@ share them:
   description that is markup, a URL, a placeholder or too short is dropped rather than
   shown (the figure then has a notice, `long_description_missing`, never a decision of
   its own). There is no upper bound: a long description is as long as the figure needs;
+- `transcription_ok`: the same for a picture of writing (`text_image`), whose long description
+  is the transcription: it keeps a web address, a tag or a LaTeX command as the picture's own
+  content, and is dropped, whole, only when empty, over `TRANSCRIPTION_MAX_CHARS` or a list of
+  thousands of formulas (the figure then has the notice `picture_writing_not_transcribed`);
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
   usable table of a chart's values (ragged rows, too big, no number in it);
@@ -44,10 +48,18 @@ from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
-from readablestem.pipeline.validate import check_alt, clean_alt
+from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
+# The longest transcription of a picture of writing (role `text-image`) that is kept. An answer
+# cut off at the output limit is already caught (`figure_step`: asked again, alt text only), so
+# this only stops a runaway: it is above what the long answer's output limit can hold (6,144
+# tokens, about 9,000 characters of LaTeX inside JSON; the longest of 84 measured
+# transcriptions was 2,853 characters). A longer one is dropped, not cut: a transcription that
+# stops half way reads as if it were complete (the figure then has the notice
+# `picture_writing_not_transcribed`).
+TRANSCRIPTION_MAX_CHARS = 20_000
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
 LONG_REVIEW_MAX_CHARS = 20_000
@@ -64,6 +76,14 @@ NOT_ENOUGH_CHECK = "page_reader.not_enough"
 NOT_ENOUGH_CODE = "description_not_enough"
 # A list item's marker in the stored text, and an ordered list's ("1. ", "2. ").
 LIST_MARK = "\u2022 "
+# Program code in a transcription: the lines between two lines of three backticks, kept as
+# printed (the spaces that start each line included) and written as `<pre><code>`.
+CODE_FENCE = "```"
+# A line that opens a block: the fence alone, or with the language's name ("```python").
+# A line with code between fences on it ("```print(1)```") is a block of that one line.
+_FENCE_LINE = re.compile(r"```[\w+#.-]*")
+_ONE_LINE_CODE = re.compile(r"```(?P<code>[^`]*[^`\s][^`]*)```")
+CODE_WIDE_CHARS = 24  # a code line this long makes the block a tab stop (`assemble` shares it)
 # Alt-text checks that also disqualify a long description (length is judged above, a
 # leading "Image of" or a caption copy only waste words).
 _LONG_ERROR_CODES = frozenset({"empty", "filename", "url_or_markup", "placeholder", "bidi_control"})
@@ -106,9 +126,40 @@ _FIGURE_LABEL = re.compile(
 
 def clean_long_description(text: str) -> str:
     """One paragraph per line, each as `validate.clean_alt` stores alt text (invisible
-    format characters and bidi controls removed, spaces collapsed); blank lines dropped."""
-    lines = (clean_alt(line) for line in text.replace("\r\n", "\n").split("\n"))
-    return "\n".join(line for line in lines if line)
+    format characters and bidi controls removed, spaces collapsed); blank lines dropped.
+    Lines between two fence lines (`CODE_FENCE`) are program code and are kept as written, the
+    spaces that start a line included (invisible characters removed, tabs as four spaces, no
+    trailing space); a fence left open is closed, and an empty one is dropped. A line with
+    its code between fences on it is a block of that one line; any other line holding backticks
+    is words."""
+    out: list[str] = []
+    code: list[str] | None = None
+    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = strip_invisible(raw)
+        if code is None:
+            if _FENCE_LINE.fullmatch(line.strip()):
+                code = []
+            elif one := _ONE_LINE_CODE.fullmatch(line.strip()):
+                out += _code_lines([one["code"].strip()])
+            elif cleaned := clean_alt(line):
+                out.append(cleaned)
+        elif line.strip() == CODE_FENCE:
+            out += _code_lines(code)
+            code = None
+        else:
+            code.append(line.expandtabs(4).rstrip())
+    if code is not None:
+        out += _code_lines(code)
+    return "\n".join(out)
+
+
+def _code_lines(lines: list[str]) -> list[str]:
+    """A block of code between its fences, blank lines at its ends dropped; nothing for none."""
+    while lines and not lines[0]:
+        lines = lines[1:]
+    while lines and not lines[-1]:
+        lines = lines[:-1]
+    return [CODE_FENCE, *lines, CODE_FENCE] if lines else []
 
 
 def long_description_ok(text: str) -> bool:
@@ -120,6 +171,17 @@ def long_description_ok(text: str) -> bool:
         return False
     failed = {c.code for c in check_alt(" ".join(lines), decorative=False) if not c.passed}
     return not failed & _LONG_ERROR_CODES
+
+
+def transcription_ok(text: str) -> bool:
+    """A cleaned transcription of a picture of writing worth keeping: some letter or digit in
+    it, not over `TRANSCRIPTION_MAX_CHARS`, not thousands of formulas. A web address, a
+    `<tag>` or a LaTeX command is the picture's own content here, not markup (the page writes
+    every line escaped, its maths rebuilt from an allowlist), so `long_description_ok`'s
+    markup and length rules do not apply."""
+    if not text or len(text) > TRANSCRIPTION_MAX_CHARS or too_many_formulas(text):
+        return False
+    return any(ch.isalnum() for ch in text)
 
 
 def paragraphs(text: str | None) -> list[str]:
@@ -255,10 +317,12 @@ def values_offered(figure: FigureFix | None) -> bool:
 
 def summary_text(figure: FigureFix, caption: str | None) -> str:
     """The `<summary>` of the details after a figure: says what is inside and which
-    figure it belongs to ("Description of Figure 2.3")."""
+    figure it belongs to ("Description of Figure 2.3"; "Text of Figure 2.3" when the
+    figure is a picture of writing and the text is what it says, `FigureFix.transcribed`)."""
     name = figure_name(caption)
-    described = paragraphs(figure.long_description) or facts_shown(figure)
-    return f"Description of {name}" if described else f"Data for {name}"
+    if paragraphs(figure.long_description):
+        return f"Text of {name}" if figure.transcribed else f"Description of {name}"
+    return f"Description of {name}" if facts_shown(figure) else f"Data for {name}"
 
 
 def table_caption(figure: FigureFix, caption: str | None) -> str:
@@ -290,7 +354,10 @@ _NUMBERED = re.compile(r"(\d{1,3})\. ")
 
 
 def maths_in(text: str | None) -> list[str]:
-    """The LaTeX of every formula in a description or a fact."""
+    """The LaTeX of every formula in a description or a fact, program code left out (a `\\(`
+    in code is code)."""
+    if CODE_FENCE in (text or ""):
+        text = "\n".join(line for is_code, line in _lines_and_code(text) if not is_code)
     return [found.latex for found in formulas(text or "")]
 
 
@@ -330,13 +397,39 @@ def rich_text(text: str, *, math_alttext: bool = False) -> str:
     return "".join(out)
 
 
+def _lines_and_code(text: str | None) -> list[tuple[bool, str]]:
+    """The stored text's lines as (is code, line): the lines between two fence lines are code
+    (blank ones kept), the fences themselves are not lines; outside code, blank lines go."""
+    out: list[tuple[bool, str]] = []
+    in_code = False
+    for line in (text or "").split("\n"):
+        if (line.strip() == CODE_FENCE) if in_code else _FENCE_LINE.fullmatch(line.strip()):
+            in_code = not in_code
+        elif in_code:
+            out.append((True, line))
+        elif line.strip():
+            out.append((False, line))
+    return out
+
+
+def has_code(text: str | None) -> bool:
+    return any(is_code for is_code, _ in _lines_and_code(text))
+
+
 def _blocks(text: str | None) -> list[tuple[str, list[str]]]:
-    """A long description as blocks, in order: ("p", [line]), ("ul", items) and ("ol", items).
-    A line starting "• " is a list item; two or more lines numbered "1. ", "2. " in a row are an
-    ordered list; any other line is a paragraph."""
+    """A long description as blocks, in order: ("p", [line]), ("ul", items), ("ol", items) and
+    ("code", lines). A line starting "• " is a list item; two or more lines numbered "1. ",
+    "2. " in a row are an ordered list; lines between two fence lines (`CODE_FENCE`) are one
+    code block; any other line is a paragraph."""
     blocks: list[tuple[str, list[str]]] = []
-    for line in paragraphs(text):
+    for is_code, line in _lines_and_code(text):
         last = blocks[-1] if blocks else None
+        if is_code:
+            if last is not None and last[0] == "code":
+                last[1].append(line)
+            else:
+                blocks.append(("code", [line]))
+            continue
         number = _NUMBERED.match(line)
         if line.startswith(LIST_MARK):
             item = line[len(LIST_MARK) :].strip()
@@ -367,7 +460,11 @@ def long_description_html(text: str | None, *, math_alttext: bool = False) -> st
 
     parts: list[str] = []
     for kind, items in _blocks(text):
-        if kind == "p":
+        if kind == "code":
+            wide = max(len(line) for line in items) > CODE_WIDE_CHARS
+            stop = ' tabindex="0" role="group" aria-label="Program code"' if wide else ""
+            parts.append(f"<pre{stop}><code>{escape_text(chr(10).join(items))}</code></pre>")
+        elif kind == "p":
             parts.append(f"<p>{words(items[0])}</p>")
         else:
             parts.append(f"<{kind}>{''.join(f'<li>{words(i)}</li>' for i in items)}</{kind}>")

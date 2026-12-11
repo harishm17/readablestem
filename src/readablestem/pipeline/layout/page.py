@@ -95,13 +95,13 @@ from readablestem.pipeline.layout.figures import (
 from readablestem.pipeline.layout.formula_lines import lines_of
 from readablestem.pipeline.layout.furniture import (
     _blanks,
-    _box_zone,
     _clip_box,
     _is_page_number,
     _margin_zone,
     _MarginFilter,
     _norm_margin,
     _rotated_key,
+    box_zone,
 )
 from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char, _union
 from readablestem.pipeline.layout.inline_runs import (
@@ -1996,7 +1996,7 @@ def _loose_strokes(
         stroke
         for stroke in strokes
         if _centre_inside(stroke, (0.0, 0.0, width, height))
-        and (margins or _box_zone(stroke, height) is None)
+        and (margins or box_zone(stroke, height) is None)
         and not any(_centre_inside(stroke, box) for box in grown)
     ]
 

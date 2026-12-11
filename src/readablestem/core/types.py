@@ -538,7 +538,7 @@ TYPE_OF_ROLE: dict[str, FigureType] = {
 }
 # Roles that carry information by definition ("decorative" contradicts them), and roles whose
 # picture needs a long description of its own (the notice `long_description_missing`).
-INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image"})
+INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image", "text-image"})
 COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
 # Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
 # is content. "estimated": read off gridlines or positions; it waits for a reviewer.
@@ -615,6 +615,11 @@ class FigureFix(BaseModel):
     # starts with "• " is a list item and lines numbered "1. ", "2. " ... are an ordered
     # list; maths is `\\( \\)` LaTeX, written as MathML. None when the figure needs none.
     long_description: str | None = None
+    # The long description is the text the picture shows (a picture of writing: `text_image`
+    # or `table_image`), copied or written by a reviewer, not a description of it. The details
+    # say "Text of Figure N" and the "writing not written out" notice stays away. Left out of
+    # the stored result when false, so a 0.5.30 reader still reads the file.
+    transcribed: bool = Field(default=False, exclude_if=lambda v: not v)
     # Every label, entity, relation and value the figure shows, as a list after the
     # long description.
     facts: list[Fact] = Field(default_factory=list, exclude_if=lambda v: not v)
@@ -813,7 +818,11 @@ class Run(_Span):
 # What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups
 # parts, a box or rule, writing over a sketch, a question that goes on from another page);
 # "slip": a slip the page itself shows, kept as printed ("as printed", "as written").
-NoteKind = Literal["slip", "look"]
+# "layer": made by the tool, not the reader (`page_reader_layer_check`): the tool put words back
+# from the page's own text, and the note says which. It is the reviewer's, never
+# the student's. The reader's prompt never offers it, so an answer's `data-kind` never gives it.
+# (0.5.30 does not know the kind: a result stored with one does not load there.)
+NoteKind = Literal["slip", "look", "layer"]
 
 
 class Note(BaseModel):
@@ -1381,9 +1390,13 @@ NOTICE_CODES = frozenset(
         "lang_assumed",  # no language chosen or found in the text, and the file's own does not fit
         "lang_mixed",  # no one language holds most of the text: the largest is the document's
         "long_description_missing",  # a complex figure without a long description
+        # a picture of writing (text or table image) described, not transcribed
+        "picture_writing_not_transcribed",
         "scripts_flattened",  # raised or lowered text (an exponent, a charge) written flat
         "table_header_missing",  # a continued table with no header row, none to carry over
         "table_header_carried",  # a continued table written with the header of the part before
+        # pages whose reading differs from the PDF's own text: a note for the reviewer, or a restore
+        "layer_words_noted",
         "struck_text",  # text the page shows struck through, kept and marked as deleted
         "struck_not_kept",  # struck text in a table or a display equation, which carry no runs
         "form_fields",  # a fillable PDF form: its fields are read as text, not as live inputs

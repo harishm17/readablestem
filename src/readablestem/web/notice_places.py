@@ -42,6 +42,7 @@ NAMES_LEAD = {
     "link_text_unclear": "The link text",
     "colour_only": "The figure",
     "long_description_missing": "The figure",
+    "picture_writing_not_transcribed": "The figure",
     "table_not_rebuilt": "The table",
     "struck_text": "The struck text",
     "attachments_not_converted": "The files",

@@ -70,6 +70,7 @@ from readablestem.core.types import (
     ConversionOptions,
     Element,
     EquationFix,
+    FigureFix,
     Fix,
     Kind,
     ModelCall,
@@ -1198,7 +1199,7 @@ def figure_item(record: dict, fix: Fix, judgement: judge_mod.Judgement | None) -
         "reason": fix.reason,
         "has_proposal": proposal is not None,
         "candidate_alt": proposal.alt if proposal is not None else None,
-        "figure_type": proposal.figure_type if proposal is not None else None,
+        "figure_type": _reported_type(proposal),
         "decorative": proposal.decorative if proposal is not None else None,
         "checks_passed": proposal is not None and not _failed_codes(fix.checks),
         "failed_checks": _failed_codes(fix.checks),
@@ -1215,6 +1216,14 @@ def figure_item(record: dict, fix: Fix, judgement: judge_mod.Judgement | None) -
         # Second automated check (ADR 0005; eval.verifier_metrics).
         **vm.figure_fields(fix),
     }
+
+
+def _reported_type(figure: FigureFix | None) -> str | None:
+    """The type the figure step answered: a picture of writing is stored as the role
+    "text-image" and the type "other", and reported as `text_image`, as the model wrote it."""
+    if figure is None:
+        return None
+    return "text_image" if figure.role == "text-image" else figure.figure_type
 
 
 def figure_metrics(items: Sequence[dict]) -> dict:
@@ -2185,7 +2194,7 @@ def document_figures(result: Any) -> list[dict]:
                 "caption": element.caption if element is not None else None,
                 "status": fix.status.value,
                 "confidence": fix.confidence,
-                "figure_type": fix.figure.figure_type if fix.figure else None,
+                "figure_type": _reported_type(fix.figure),
                 "decorative": fix.figure.decorative if fix.figure else None,
                 "alt": fix.figure.alt if fix.figure else None,
             }

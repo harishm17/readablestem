@@ -1129,7 +1129,7 @@ def _edited_details(
     removed; when it stays, so does its `figure.data_values` check (where its values came from
     is still true), and a figure the reader said a description cannot be enough for keeps
     that decision."""
-    from readablestem.pipeline import figure_details
+    from readablestem.pipeline import figure_details, figure_step
 
     old = fix.figure
     if old is None:
@@ -1139,6 +1139,7 @@ def _edited_details(
             "needs": None,
             "enough": True,
             "long_description": None,
+            "transcribed": False,
             "facts": [],
             "data_table": None,
             "data_basis": None,
@@ -1157,6 +1158,11 @@ def _edited_details(
         if figure_details.unconverted_maths(text):
             raise ReviewInvalid([FieldError(fid, LONG_BAD_MATHS)], values)
         update["long_description"] = text or None
+        if text != (old.long_description or ""):
+            # A reviewer's own text for a picture of writing is its text (what the page's
+            # figure notice asks for); emptied, there is none. An alt-only edit leaves it as
+            # it was, so a description the page reader wrote stays one.
+            update["transcribed"] = bool(text) and old.role in figure_step.WRITING_ROLES
     if "facts" in form:
         fid = field_id("facts", fix.element_id)
         if len(form["facts"]) > figure_details.LONG_REVIEW_MAX_CHARS:

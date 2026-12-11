@@ -63,6 +63,14 @@
   <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
+{% if p.layers %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="layers-title-{{ eid }}">
+  <h3 id="layers-title-{{ eid }}" class="part-label">Checked against the page's own text</h3>
+  <p class="hint">The PDF's own text was compared with the reading. {{ "This note is" if p.layers|length == 1 else "These notes are" }} not in the student's page: look at the picture, and fix the words if the page is missing any. A restored word is already in the student's text.</p>
+  <ul>{% for note in p.layers %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% endmacro %}
 
 {# One form of choices, for a second reader's chips and for the page witness's reading: each
@@ -854,6 +862,15 @@
         <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
       </ul>
       {% endif %}
+    </section>
+    {% endif %}
+    {% if page.layers %}
+    <section class="chips reader-notes page-layer-notes" aria-labelledby="page-layer-notes-title">
+      <h3 id="page-layer-notes-title" class="part-label">Checked against the page's own text, page {{ page.number }}</h3>
+      <p class="hint">The PDF's own text was compared with the reading of this page. Students do not see these notes. Check each one against the picture, and fix the words if the page is missing any. A word that was put back is already in the student's text.</p>
+      <ul class="reader-notes-blocks">{% for s in page.layers %}
+        <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
+      </ul>
     </section>
     {% endif %}
   </section>

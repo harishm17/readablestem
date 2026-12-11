@@ -64,7 +64,7 @@ def _norm_margin(text: str) -> str:
     return re.sub(r"\d+", "#", " ".join(text.lower().split()))
 
 
-def _box_zone(box: BBox, height: float, band: float = MARGIN_BAND) -> str | None:
+def box_zone(box: BBox, height: float, band: float = MARGIN_BAND) -> str | None:
     centre = (box[1] + box[3]) / 2
     if centre <= height * band:
         return "top"
@@ -74,14 +74,14 @@ def _box_zone(box: BBox, height: float, band: float = MARGIN_BAND) -> str | None
 
 
 def _margin_zone(row: _Row, height: float) -> str | None:
-    return _box_zone(row.bbox, height)
+    return box_zone(row.bbox, height)
 
 
 def _is_page_number(text: str) -> bool:
     return bool(PAGE_NUMBER.match(text.strip(" -\u2013\u2014|")))
 
 
-def _is_page_digits(text: str) -> bool:
+def is_page_digits(text: str) -> bool:
     """A page's number in digits, or "Page 3 of 9": not a roman numeral, which may be a word,
     and not a bare year, which is a date in a table or a foot."""
     text = text.strip(" -\u2013\u2014|")
@@ -92,7 +92,7 @@ def _is_page_digits(text: str) -> bool:
 
 def _page_value(text: str) -> int:
     """The number a page-number row says: its first, "3" in "3 of 9". Only for a row that
-    `_is_page_digits` accepted."""
+    `is_page_digits` accepted."""
     return int(re.findall(r"\d+", text)[0])
 
 
@@ -139,7 +139,7 @@ def _blanks(paths: Sequence[_Path], rect: pymupdf.Rect) -> list[BBox]:
         if p.kind == "hrule"
         and p.bbox[3] - p.bbox[1] <= BLANK_THICKNESS
         and p.bbox[2] - p.bbox[0] <= BLANK_WIDTH * rect.width
-        and _box_zone(p.bbox, rect.height, MARGIN_PLACE_BAND) is not None
+        and box_zone(p.bbox, rect.height, MARGIN_PLACE_BAND) is not None
     ]
 
 
@@ -190,7 +190,7 @@ def _alone_rows(rows: Sequence[_Row]) -> set[int]:
 def _alone_on_line(line: Sequence[_Row]) -> bool:
     """Is the line one row of words (a page number beside it is allowed)? A head or foot is
     one row on its line: a line of body text broken into rows is not."""
-    return sum(1 for row in line if not _is_page_digits(row.clean)) <= 1
+    return sum(1 for row in line if not is_page_digits(row.clean)) <= 1
 
 
 def _lines_of(rows: Sequence[_Row]) -> list[list[_Row]]:
@@ -211,7 +211,7 @@ def _lines_of(rows: Sequence[_Row]) -> list[list[_Row]]:
 def _ends_in_number(line: Sequence[_Row], *, worded: bool = False) -> bool:
     """Does the line hold one page number, at its start or its end? `worded`: one that says
     it is a page's ("Page 3 of 9"), which a bare number does not."""
-    numbers = [r for r in line if _is_page_digits(r.clean)]
+    numbers = [r for r in line if is_page_digits(r.clean)]
     if len(numbers) != 1 or not (numbers[0] is line[0] or numbers[0] is line[-1]):
         return False
     return not worded or bool(_PAGE_WORDS.match(numbers[0].clean.strip(" -\u2013\u2014|")))
@@ -364,7 +364,7 @@ class _MarginFilter:
         found: dict[int, tuple[_Row, _Place]] = {}
         for row in rows:
             if id(row) not in gone and self.furniture_look(row):
-                zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
+                zone = box_zone(row.bbox, height, MARGIN_PLACE_BAND)
                 for place in self.places:
                     if (
                         zone is not None
@@ -382,7 +382,7 @@ class _MarginFilter:
             for i, (row, place) in found.items()
             if (place.parity is not None or i in alone)
             and not (
-                (place.parity is None or _box_zone(row.bbox, height, MARGIN_PLACE_CORE) is None)
+                (place.parity is None or box_zone(row.bbox, height, MARGIN_PLACE_CORE) is None)
                 and (_is_fill_in(row, blanks) or _heads_column(row, rows, row.y1 < height / 2))
             )
         }
@@ -411,14 +411,14 @@ class _MarginFilter:
         edge = [
             r
             for r in rows
-            if not r.vertical and _box_zone(r.bbox, height, MARGIN_PLACE_BAND) is not None
+            if not r.vertical and box_zone(r.bbox, height, MARGIN_PLACE_BAND) is not None
         ]
         found: list[tuple[_Row, str]] = []
         for line in _lines_of(edge):
-            if any(id(r) in placed and not _is_page_digits(r.clean) for r in line):
+            if any(id(r) in placed and not is_page_digits(r.clean) for r in line):
                 for row in (line[0], line[-1]):
-                    zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
-                    if _is_page_digits(row.clean) and not self.prominent(row) and zone:
+                    zone = box_zone(row.bbox, height, MARGIN_PLACE_BAND)
+                    if is_page_digits(row.clean) and not self.prominent(row) and zone:
                         found.append((row, zone))
         return found
 
@@ -485,7 +485,7 @@ class _MarginFilter:
         50" at its foot end in a number too, in the type of the body."""
         if not any(_ends_in_number(line) for line in stack):
             return False
-        words = [r for line in stack for r in line if not _is_page_digits(r.clean)]
+        words = [r for line in stack for r in line if not is_page_digits(r.clean)]
         if words and (
             self.pages > SHAPE_PAGES
             or not (
@@ -518,13 +518,13 @@ class _MarginFilter:
         return key in self.repeated and key not in self.fixed
 
     def drops_figure(self, box: BBox, height: float) -> bool:
-        zone = _box_zone(box, height)
+        zone = box_zone(box, height)
         return zone is not None and (zone, _box_key(box)) in self.figures
 
     def drops_mark(self, box: BBox, height: float) -> bool:
         """A drawing or image in the header or footer band that repeats there (part of a
         logo or of the template), or that a repeated band figure holds."""
-        zone = _box_zone(box, height)
+        zone = box_zone(box, height)
         if zone is None:
             return False
         if (zone, _box_key(box)) in self.marks:
@@ -560,13 +560,13 @@ def _band_figures(
 ) -> set[tuple[str, tuple]]:
     """(zone, rounded box) of the figures a page has in its header/footer band."""
     rect, height = page.rect, page.rect.height
-    band_paths = [p for p in paths if _box_zone(p.bbox, height) is not None]
+    band_paths = [p for p in paths if box_zone(p.bbox, height) is not None]
     figures = _merge_figures(
         _raster_figures(page, rect) + _vector_figures(band_paths, [], rect, document=document)
     )
     keys = set()
     for figure in figures:
-        zone = _box_zone(figure.bbox, height)
+        zone = box_zone(figure.bbox, height)
         if zone is not None:
             keys.add((zone, _box_key(figure.bbox)))
     return keys
@@ -577,7 +577,7 @@ def _band_marks(page: pymupdf.Page, paths: list[_Path]) -> set[tuple[str, tuple]
     height = page.rect.height
     display = _Display.of(page)
     boxes = [p.bbox for p in paths] + [display.box(i["bbox"]) for i in page.get_image_info()]
-    return {(zone, _box_key(b)) for b in boxes if (zone := _box_zone(b, height)) is not None}
+    return {(zone, _box_key(b)) for b in boxes if (zone := box_zone(b, height)) is not None}
 
 
 def _page_pictures(page: pymupdf.Page) -> list[int]:
@@ -639,7 +639,7 @@ def _margin_filter(
                 if row.vertical:
                     seen.add(("rotated", _rotated_key(row)))
                     continue
-                place_zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
+                place_zone = box_zone(row.bbox, height, MARGIN_PLACE_BAND)
                 if place_zone:
                     band_rows.append((number, place_zone, (row.y0 + row.y1) / 2, row.size, row))
                 zone = _margin_zone(row, height)
@@ -752,7 +752,7 @@ def _mate_zones(
                 continue
             mates = {id(r) for r, _ in margins.mate_rows(rows, taken, height)}
             for row in rows:
-                zone = _box_zone(row.bbox, height, MARGIN_PLACE_BAND)
+                zone = box_zone(row.bbox, height, MARGIN_PLACE_BAND)
                 if zone is None:
                     continue
                 if id(row) in mates:
@@ -868,7 +868,7 @@ def _repeats(rows: dict[int, list[_Row]], pages: int) -> tuple[bool, frozenset[s
 def _edge_number(edge: list[list[_Row]], height: float, top: bool) -> _Row | None:
     """The bare page number alone on the outermost line of an edge (`edge`: the page's lines,
     outermost first) within `MARGIN_SHAPE_BAND` of it, with other lines on the page."""
-    if len(edge) < 2 or len(edge[0]) != 1 or not _is_page_digits(edge[0][0].clean):
+    if len(edge) < 2 or len(edge[0]) != 1 or not is_page_digits(edge[0][0].clean):
         return None
     _, y0, _, y1 = _line_box(edge[0])
     return edge[0][0] if (y0 if top else height - y1) <= MARGIN_SHAPE_BAND * height else None

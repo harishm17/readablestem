@@ -109,7 +109,7 @@ def test_decorative_alt_is_forced_empty_and_the_contradiction_reviewed():
     assert codes(fix) == {"decorative_conflict"} and fix.status == Status.NEEDS_REVIEW
 
 
-@pytest.mark.parametrize("figure_type", ["chart", "diagram", "table_image"])
+@pytest.mark.parametrize("figure_type", ["chart", "diagram", "table_image", "text_image"])
 @pytest.mark.parametrize("bbox", [None, TINY], ids=["normal", "tiny"])
 def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox):
     """Decorative hides the figure from screen-reader users; a chart, diagram or table

@@ -30,10 +30,12 @@ def fallback_router(
     *,
     settings: Settings,
     retry_on: frozenset[str] | set[str] = router.RETRYABLE,
+    asks_again_if_cut_off: bool = False,
 ) -> tuple[T | None, list[ModelCall]]:
     parsed, call = client.run(request, schema)
     calls = [call]
-    if parsed is None and call.outcome in retry_on:
+    cut = asks_again_if_cut_off and router.cut_off(call, request)
+    if parsed is None and call.outcome in retry_on and not cut:
         fallback = dataclasses.replace(request, model=settings.fallback_for[request.model])
         parsed, call = client.run(fallback, schema, is_fallback=True)
         call.attempt = 2

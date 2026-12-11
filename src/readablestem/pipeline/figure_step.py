@@ -27,12 +27,30 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   tier (the job page lists it as the notice `colour_only`).
 The alt text and the status rules below are the same either way.
 
+Pictures of writing. All six figure prompts also offer the type `text_image` (a screenshot,
+scan or photo of text, handwriting, equations or code that a student must read word for
+word). It is a literal of this step's output model only: the fix gets the role `text-image`
+and the type "other" (`FigureType` and `TYPE_OF_ROLE` do not change, so a stored job reads on
+the release before). With long descriptions on, the long description of a `text_image` or a
+`table_image` is the transcription (a table read row by row, each cell with its column heading;
+`figure_details.transcription_ok`; capped at `TRANSCRIPTION_MAX_CHARS`, over it
+the transcription is dropped). The fix records it as `FigureFix.transcribed` (the details say
+"Text of Figure N"); a reviewer's own text for such a figure sets it too. Program code in a
+transcription keeps its lines and their indentation, written between two lines of three
+backticks and shown as `<pre><code>` (`figure_details.clean_long_description`). A figure of
+role `text-image` or `table-image` that is not `transcribed` (long descriptions off, a capped,
+cut-off or failed transcription, or one the page reader described) gets the notice
+`picture_writing_not_transcribed` (`picture_writing_untranscribed`; optional, never a
+decision). A long answer cut off at its output limit is asked again with the short prompt.
+
 Exam mode (`ConversionOptions.exam_mode`; a per-job choice, off by default). The step sends
-`figure_exam.md` with the schema `FigureOutput`: the alt text describes what the figure
+`figure_exam.md` with the schema `FigureTextOutput`: the alt text describes what the figure
 shows and never the result (no trend, extreme, total, net quantity or value read off a
 graph that is not printed in it). Long descriptions and data tables are not asked for in
 an exam even when they are on, because a description of a trend or a table of values is a
-result. Everything else, the status rules included, is as above.
+result; the one exception is a `text_image` or `table_image`, whose long description is
+the words it prints, copied (the printed words are the question, not a result), at the
+long output limit. Everything else, the status rules included, is as above.
 
 Routing: figures go to the main model, tiny ones (no side longer than one inch on the page:
 icons, bullets, small logos) with a low-detail image. Nothing on the closed list can hold a
@@ -47,7 +65,10 @@ fences as untrusted data; the instructions are the constant prompt.
 Status rules, in order:
 1. no parsed output -> FAILED, reason "model_<outcome>";
 2. confidence < settings.abstain_confidence -> ABSTAINED "low_confidence" (the prompt
-   asks the model to abstain this way when it cannot read the figure);
+   asks the model to abstain this way when it cannot read the figure), except a picture
+   of writing whose copy was kept and whose alt text is not empty: that one is
+   NEEDS_REVIEW "low_confidence" with its proposal (after rule 3), because its
+   confidence covers every word of the copy;
 3. non-decorative alt text failing an error-level check -> FAILED "invalid_alt";
 4. ACCEPTED when confidence clears the bar and no check failed other than a note
    (`core.triage.REASONS`: alt text a little long, a redundant "image of"); the bar is
@@ -86,7 +107,7 @@ CLAUDE_SECOND_CHECK=enforce gives the note above, from the same threshold.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -95,10 +116,12 @@ from readablestem.core import triage
 from readablestem.core.types import (
     COMPLEX_ROLES,
     INFORMATIVE_ROLES,
+    KEPT_ORIGINAL_STATUSES,
     ROLE_OF_TYPE,
     Check,
     Element,
     FigureFix,
+    FigureRole,
     FigureType,
     Fix,
     Kind,
@@ -110,7 +133,8 @@ from readablestem.core.types import (
 from readablestem.models import router
 from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.images import shrink_png
-from readablestem.models.prompts import load_prompt
+from readablestem.models.pricing import output_token_limit
+from readablestem.models.prompts import Prompt, load_prompt
 from readablestem.models.verifier import figure_check_mode, figure_score, verifier_of
 from readablestem.pipeline import figure_details
 from readablestem.pipeline import options as run_options
@@ -134,12 +158,20 @@ FACTS_PROMPT_NAMES = {
     EXAM_PROMPT_NAME: "figure_exam_facts",
 }
 
+# The roles of a picture of writing (the notice `picture_writing_not_transcribed`).
+WRITING_ROLES = frozenset({"text-image", "table-image"})
 TINY_FIGURE_MAX_SIDE_PT = 72.0  # one inch on the page
 DECORATIVE_ACCEPT_CONFIDENCE = 0.95
 MAX_OUTPUT_TOKENS = 1024
 # A long description and a table are up to ~1,000 tokens more, plus reasoning: an answer
-# cut off by the limit fails the schema and is billed anyway.
-LONG_MAX_OUTPUT_TOKENS = 4096
+# cut off by the limit fails the schema and is billed anyway. A transcription of a picture
+# of writing is the longest answer: a dense typed page, ~6,000 characters of LaTeX escaped
+# inside JSON, is ~7,000 characters, ~4,700 tokens at 1.5 characters a token (maths and code
+# are token-dense), and the other fields ~200, so the limit leaves room for it (the longest
+# of 84 measured transcriptions was 2,853 characters). A longer one is cut off (`_cut_off`).
+# `models.pricing.RESERVATIONS` holds a figure call at this size (a reservation of the step
+# is one number for every figure call, short or long).
+LONG_MAX_OUTPUT_TOKENS = 6144
 # (The roles that carry information by definition, "decorative" contradicting them, and the
 # roles that need a long description, the notice `long_description_missing`, are
 # `core.types.INFORMATIVE_ROLES` and `COMPLEX_ROLES`: the notices key on the role.)
@@ -151,12 +183,30 @@ LONG_MAX_OUTPUT_TOKENS = 4096
 # A caption copy is not a note: it describes nothing.
 
 
+# The types the model may answer: the figure types and `text_image`, writing shown as a picture.
+# `text_image` stays local to this step's output; the fix stores it as the role "text-image"
+# (`_identity`), so `FigureType` and the stored results do not change.
+OutputType = Literal[
+    "chart", "diagram", "photo", "illustration", "table_image", "text_image", "other"
+]
+TEXT_IMAGE = "text_image"
+# the answer types whose long description is the transcription of the writing in the picture
+TRANSCRIBED_TYPES = frozenset({TEXT_IMAGE, "table_image"})
+
+
+def _identity(output_type: OutputType) -> tuple[FigureRole, FigureType]:
+    """The role and the type a fix stores for the model's `figure_type`."""
+    if output_type == "text_image":
+        return "text-image", "other"
+    return ROLE_OF_TYPE[output_type], output_type
+
+
 class FigureOutput(BaseModel):
     """Structured output the model must return (strict: no coercion, no extra keys)."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    figure_type: FigureType = Field(description="What kind of figure this is.")
+    figure_type: OutputType = Field(description="What kind of figure this is.")
     decorative: bool = Field(description="True only if the image adds no information.")
     alt: str = Field(
         description="Alt text, at most 150 characters; empty when decorative or unreadable."
@@ -175,15 +225,43 @@ class DataTableOutput(BaseModel):
     rows: list[list[str]] = Field(description="One row per point, one cell per column.")
 
 
-class FigureLongOutput(FigureOutput):
-    """`FigureOutput` plus the long-description fields (prompt `figure_long.md`)."""
+class FigureTextOutput(FigureOutput):
+    """`FigureOutput` plus the long description (the exam prompt `figure_exam.md`: the words of
+    a picture of writing, copied; nothing else gets one). Its `confidence` covers the copy too,
+    as the long and exam prompts say; `FigureOutput` keeps its own text, which is part of every
+    short figure question's key."""
 
+    confidence: float = Field(
+        ge=0,
+        le=1,
+        description=(
+            "Probability that the alt text, and for a picture of writing or of a table the copy "
+            "in long_description, is right."
+        ),
+    )
     long_description: str = Field(
-        description="Plain-text long description for complex figures; empty when not needed."
+        description=(
+            "For a picture of writing or of a table (text_image, table_image): its words, "
+            "copied as printed. Empty for every other figure."
+        )
     )
     long_description_unsure: bool = Field(
         description="True when part of the figure could not be read clearly."
     )
+
+
+class FigureLongOutput(FigureTextOutput):
+    """`FigureTextOutput` plus the table and colour fields (prompt `figure_long.md`), and a
+    description for the other complex figures."""
+
+    long_description: str = Field(
+        description=(
+            "For a picture of writing or of a table (text_image, table_image): its words, "
+            "copied as printed. For other complex figures: a plain-text description. "
+            "Empty when not needed."
+        )
+    )
+
     data_table: DataTableOutput | None = Field(
         description="Charts only: the values that can be read, else null."
     )
@@ -196,11 +274,19 @@ class FigureLongOutput(FigureOutput):
 
 
 def _call(
-    client: VisionClient, request: VisionRequest, schema: type[T], settings: Settings
+    client: VisionClient,
+    request: VisionRequest,
+    schema: type[T],
+    settings: Settings,
+    *,
+    asks_again_if_cut_off: bool = False,
 ) -> tuple[T | None, list[ModelCall]]:
     """One routed call (model, then its fallback). Looked up on the module at call time
-    so tests can substitute the router."""
-    return router.call_with_fallback(client, request, schema, settings=settings)
+    so tests can substitute the router. `asks_again_if_cut_off`: `describe` asks again with
+    a short answer when this one stops at its output limit (`router.call_with_fallback`)."""
+    return router.call_with_fallback(
+        client, request, schema, settings=settings, asks_again_if_cut_off=asks_again_if_cut_off
+    )
 
 
 def is_tiny(element: Element) -> bool:
@@ -244,6 +330,7 @@ class _Details:
     data_table: TableGrid | None = None
     data_basis: ValueBasis | None = None
     colour_only: bool = False
+    transcribed: bool = False  # the long description is the writing of the picture
 
 
 @dataclass
@@ -266,7 +353,7 @@ class _Candidate:
 def _decorative_conflict(output: FigureOutput, element: Element) -> bool:
     """A decorative answer that its own fields (or the page) contradict."""
     return (
-        ROLE_OF_TYPE[output.figure_type] in INFORMATIVE_ROLES
+        _identity(output.figure_type)[0] in INFORMATIVE_ROLES
         or bool((element.caption or "").strip())
         or bool(output.alt.strip())
     )
@@ -286,20 +373,28 @@ def _evaluate(output: FigureOutput | None, calls: list[ModelCall], element: Elem
         return _Candidate(output, calls, "", [*check_alt("", decorative=True), consistency])
     alt = clean_alt(output.alt)  # stored as validated: no bidi controls or invisible marks
     checks = check_alt(alt, decorative=False, caption=element.caption)
-    if not isinstance(output, FigureLongOutput):
+    if not isinstance(output, FigureTextOutput):
         return _Candidate(output, calls, alt, checks)
     details, detail_checks = _details(output, element)
     return _Candidate(output, calls, alt, [*checks, *detail_checks], details)
 
 
-def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list[Check]]:
+def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list[Check]]:
     """The long description, data table and colour flag of a (non-decorative) answer, and
     their checks: `figure.long_description` (a note when the model was unsure) and
     `figure.data_values` (values read from the image: a note, the table an optional
-    extra)."""
+    extra). An exam answer (`FigureTextOutput`) keeps a long description only when it is a
+    transcription: a description of any other figure would be a result."""
     checks: list[Check] = []
     text = figure_details.clean_long_description(output.long_description)
-    long_description = text if text and figure_details.long_description_ok(text) else None
+    transcribed = output.figure_type in TRANSCRIBED_TYPES
+    if transcribed:
+        # a transcription of writing or of a table: its URLs, tags and LaTeX are content
+        long_description = text if figure_details.transcription_ok(text) else None
+    elif not isinstance(output, FigureLongOutput):
+        long_description = None
+    else:
+        long_description = text if text and figure_details.long_description_ok(text) else None
     if long_description is not None:
         unsure = output.long_description_unsure
         checks.append(
@@ -311,6 +406,8 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
             )
         )
     grid = None
+    if not isinstance(output, FigureLongOutput):
+        return _Details(long_description, transcribed=long_description is not None), checks
     if output.data_table is not None and output.figure_type == "chart":
         grid = figure_details.data_grid(output.data_table.header, output.data_table.rows)
     basis: ValueBasis | None = None
@@ -325,7 +422,13 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
                 code=None if from_text else "values_from_image",
             )
         )
-    details = _Details(long_description, grid, basis, output.colour_only)
+    details = _Details(
+        long_description,
+        grid,
+        basis,
+        output.colour_only,
+        transcribed=transcribed and long_description is not None,
+    )
     return details, checks
 
 
@@ -375,14 +478,17 @@ def _fix(
         figure = None
         if proposal and candidate.output is not None:
             details = candidate.details
+            role, figure_type = _identity(candidate.output.figure_type)
             figure = FigureFix(
-                figure_type=candidate.output.figure_type,
+                role=role,
+                figure_type=figure_type,
                 alt=candidate.alt,
                 decorative=candidate.output.decorative,
                 long_description=details.long_description,
                 data_table=details.data_table,
                 data_basis=details.data_basis,
                 colour_only=details.colour_only,
+                transcribed=details.transcribed,
             )
         return Fix(
             element_id=element.id,
@@ -400,7 +506,11 @@ def _fix(
     if output is None:
         outcome = calls[-1].outcome if calls else "skipped"
         return _tagged_proposal(element, calls) or make(Status.FAILED, f"model_{outcome}")
-    if output.confidence < settings.abstain_confidence:
+    doubted = output.confidence < settings.abstain_confidence
+    # A kept copy of a picture of writing is never thrown away on its confidence: the
+    # number covers every word of the copy, so a low one means a person checks it.
+    kept_copy = candidate.details.transcribed and bool(candidate.alt.strip())
+    if doubted and not kept_copy:
         return _tagged_proposal(element, calls, candidate.confidence) or make(
             Status.ABSTAINED, "low_confidence"
         )
@@ -408,6 +518,8 @@ def _fix(
         return _tagged_proposal(element, calls, candidate.confidence) or make(
             Status.FAILED, "invalid_alt"
         )
+    if doubted:
+        return make(Status.NEEDS_REVIEW, "low_confidence", proposal=True)
     failed = [c for c in candidate.checks if not c.passed]
     notes_only = not any(triage.asks_check(Kind.FIGURE, c, element_id=element.id) for c in failed)
     if output.confidence >= _accept_bar(candidate, settings) and notes_only:
@@ -480,29 +592,51 @@ def describe(
     name = EXAM_PROMPT_NAME if exam else LONG_PROMPT_NAME if long else PROMPT_NAME
     always = settings.figure_labels_always or labels
     prompt = load_prompt(FACTS_PROMPT_NAMES[name] if always else name)
-    schema: type[FigureOutput] = FigureLongOutput if long else FigureOutput
+    schema: type[FigureOutput] = (
+        FigureLongOutput if long else FigureTextOutput if exam else FigureOutput
+    )
+    # An exam asks for the transcription of a picture of writing and nothing else long.
+    limit = LONG_MAX_OUTPUT_TOKENS if long or exam else MAX_OUTPUT_TOKENS
     tiny = is_tiny(element)
     context = figure_context(element, context_text, labels=long or always)
     # The model reads a reduced copy when `figure_model_max_edge_px` is set; `png` itself is
     # what the second check and everything a person sees keep using.
     sent = shrink_png(png, settings.figure_model_max_edge_px)
 
-    def attempt(model: str) -> _Candidate:
+    def attempt(
+        model: str, text: Prompt = prompt, answer: type[FigureOutput] = schema, tokens: int = limit
+    ) -> _Candidate:
+        asks_again = tokens == LONG_MAX_OUTPUT_TOKENS
         request = VisionRequest(
             step="figure",
             model=model,
-            prompt_version=prompt.version,
-            instructions=prompt.text,
+            prompt_version=text.version,
+            instructions=text.text,
             images=[sent],
             context_text=context,
-            max_output_tokens=LONG_MAX_OUTPUT_TOKENS if long else MAX_OUTPUT_TOKENS,
+            max_output_tokens=tokens,
             image_detail="low" if tiny else "high",
             effort=settings.anthropic_effort_figure,
         )
-        output, calls = _call(client, request, schema, settings)
+        output, calls = _call(client, request, answer, settings, asks_again_if_cut_off=asks_again)
         return _evaluate(output, calls, element)
 
     candidate = attempt(settings.main_model)
+    if (long or exam) and _cut_off(candidate, limit):
+        # The long answer ran into its output limit (a table or transcription longer than the
+        # limit allows): the call is billed and kept in the record, and the figure is asked
+        # again for a short answer, so it still gets its alt text (and the notice
+        # `long_description_missing`, or `picture_writing_not_transcribed`). An exam keeps
+        # its own prompt (the plain one would describe results) and is told to leave the
+        # writing out.
+        short = (
+            _alt_only(prompt)
+            if exam
+            else load_prompt(FACTS_PROMPT_NAMES[PROMPT_NAME] if always else PROMPT_NAME)
+        )
+        again = attempt(settings.main_model, short, FigureOutput, MAX_OUTPUT_TOKENS)
+        again.calls = [*candidate.calls, *again.calls]
+        candidate = again
     calls = list(candidate.calls)
     if (
         candidate.output is not None
@@ -527,10 +661,65 @@ def describe(
 # --------------------------------------------------------------------------- notices
 
 
+ALT_ONLY = """
+
+## This answer
+
+An earlier answer for this picture was too long to finish. The answer format this time has
+no `long_description` field, so the rules above for copying the writing do not apply: give
+the other fields only, and your `confidence` this time covers the alt text only. A person
+will copy the writing.
+"""
+
+
+def _alt_only(prompt: Prompt) -> Prompt:
+    """The exam prompt asked again after a cut-off answer, for the fields of `FigureOutput`."""
+    return Prompt(
+        name=prompt.name, version=f"{prompt.version}-alt-only", text=prompt.text + ALT_ONLY
+    )
+
+
+def _cut_off(candidate: _Candidate, limit: int) -> bool:
+    """No answer, and a call stopped at its output limit: an answer cut off at `max_tokens`
+    fails the schema, so the call records `invalid_output` and the tokens it was billed,
+    `models.pricing.output_token_limit` of them at the limit."""
+    return candidate.output is None and any(
+        call.outcome == "invalid_output"
+        and call.output_tokens >= output_token_limit(call.model, limit)
+        for call in candidate.calls
+    )
+
+
 def described_with_long_prompt(fix: Fix) -> bool:
     """The fix's proposal came from the long-description prompt (the option was on)."""
     names = (LONG_PROMPT_NAME, FACTS_PROMPT_NAMES[LONG_PROMPT_NAME])
     return any(call.prompt_version.startswith(tuple(f"{n}-" for n in names)) for call in fix.calls)
+
+
+def picture_writing_untranscribed(fix: Fix) -> bool:
+    """For the job page's notices (`pipeline.notices`): a picture of writing (role `text-image`
+    or `table-image`, whoever made the figure: this step or the page reader) that has no
+    transcription, so the figure holds writing that is described and not transcribed. The
+    notice `picture_writing_not_transcribed` (optional, never a decision).
+
+    Transcribed means: a figure whose long description is recorded as the picture's text
+    (`FigureFix.transcribed`: this step's answer to the long or exam prompt, or the text a
+    reviewer wrote), or a table image whose grid is shown. The page reader's long text of a
+    figure is a description, so a figure it made always has the notice. A figure kept as its
+    original (failed, abstained, rejected) has a decision already;
+    a decorative one holds no writing."""
+    figure = fix.figure
+    if (
+        fix.kind is not Kind.FIGURE
+        or figure is None
+        or figure.decorative
+        or figure.role not in WRITING_ROLES
+        or fix.status in KEPT_ORIGINAL_STATUSES
+    ):
+        return False
+    if figure_details.data_table_shown(figure):
+        return False
+    return not (figure.transcribed and figure_details.paragraphs(figure.long_description))
 
 
 def long_description_missing(fix: Fix) -> bool:

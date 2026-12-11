@@ -7,6 +7,7 @@ generated (a scan is a page rendered to a JPEG and set in a PDF with nothing els
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from image_page_support import block, cell, math, scan_pdf, text
@@ -19,6 +20,7 @@ from readablestem.core.types import (
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import heading_step, image_page, layout
+from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.image_page import ImagePageOutput
 
 BOX = (0.0, 0.0, 612.0, 792.0)
@@ -106,3 +108,16 @@ def test_a_cell_with_a_span_of_zero_does_not_cost_the_page():
     fix = built.fixes[by_kind(built, Kind.TABLE)[0].id]
     assert fix.table is not None and fix.table.grid.cells
     assert all(c.row_span >= 1 and c.col_span >= 1 for c in fix.table.grid.cells)
+
+
+def test_a_list_item_holding_only_a_nested_list_keeps_its_label() -> None:
+    built = build(
+        block("list_item", marker="1.", level=1, y0=100, y1=120),
+        block("list_item", marker="(i)", level=2, runs=[text("First part words here.")]),
+        block("list_item", marker="(ii)", level=2, runs=[text("Second part words here.")]),
+    )
+    page = render_html(title="T", lang="en", elements=built.elements, fixes=[], crops={})
+    lists = re.findall(r"<(?:ol|ul)\b[^>]*><li id=.*?</(?:ol|ul)>", page, flags=re.S)
+    assert len(lists) == 1
+    words = re.sub(r"<[^>]+>", " ", lists[0]).split()
+    assert words[:3] == ["1.", "(i)", "First"] and "(ii)" in words

@@ -3017,13 +3017,16 @@ image itself without script).
   or added) is shown as students get it. Then the long description in its own field
   ("Longer description for figure 1"; empty to remove it) and, for a table in the file,
   a **Remove the data table (keep the descriptions)** box, both saved with Save edit. The long description is cleaned
-  and checked like the model's (`figure_details`: no URL or markup, 40-2,000
-  characters, at most 12 lines); the table cannot be edited, only removed. Accept with
+  and checked for length (at most `figure_details.LONG_REVIEW_MAX_CHARS`, 20,000 characters),
+  a count of formulas and unconverted maths; the table cannot be edited, only removed. Accept with
   either changed is refused like a changed alt text ("You changed the longer
   description. Choose Save edit ..."). The long description field is shown when the
   figure has a long description or a table in the file, and, empty, for a chart or
   diagram described with long descriptions on but left without one (the notice
-  `long_description_missing`), so the reviewer can write it; the remove box only with a
+  `long_description_missing`), and for a picture of writing without a transcription (the notice
+  `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
+  changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
+  "Text of Figure N"); the remove box only with a
   table in the file. A form without these fields (the list view) keeps both, and
   marking a figure decorative drops both. The list view shows the longer description
   and the data table (as students get it, or as the optional extra with its own **Add
@@ -3762,6 +3765,20 @@ minutes (`abuse.RULES["reread"]`) and to one at a time for each person, and is m
 transaction open (it takes seconds). A refusal (a cap, the model not answering) is a sentence on
 the same page with the form kept ("type it yourself"), never an error page; the money of a read
 whose write was then refused as stale is spent.
+
+#### Notes from the text-layer check (`layer` notes)
+
+`pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
+reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
+word back (other stretches it cannot settle are only counted). Those notes are the reviewer's:
+the split view shows them on
+the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
+`PageView.layers`), and they are never written in the student's file
+(`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only): they are for checking the
+reading against the PDF, not part of the page. The job page says how many pages have one (notice
+`layer_words_noted`, optional, never a decision, derived from the stored result by
+`notices.from_layer_notes`, so a job converted before the notice shows it too). The note prints
+the words put back with powers and subscripts as plain `x^2` and never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)
 

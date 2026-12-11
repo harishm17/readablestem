@@ -65,10 +65,10 @@ from readablestem.pipeline.layout.figures import (
     _plain_image,
 )
 from readablestem.pipeline.layout.furniture import (
-    _box_zone,
     _margin_filter,
     _MarginFilter,
     _page_pictures,
+    box_zone,
 )
 from readablestem.pipeline.layout.glyphs import _clean
 from readablestem.pipeline.layout.joins import (
@@ -520,7 +520,7 @@ def _analyze_document(
                 # margin filter, before this page is dropped): a page of tens of thousands of
                 # strokes must not stay in memory as objects.
                 height = doc[number].rect.height
-                drawn = [p for p in drawn if _box_zone(p.bbox, height) is not None]
+                drawn = [p for p in drawn if box_zone(p.bbox, height) is not None]
             frags[number], paths[number], types[number] = rows, drawn, kind
     guard.settle()
     deck = _read_deck(doc, guard.live(selected), frags, types, paths, guard)

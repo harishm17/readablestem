@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "task": "document",
-  "date": "2026-12-08",
-  "pipeline_version": "0.5.28",
+  "date": "2026-12-11",
+  "pipeline_version": "0.5.31",
   "profile": {
     "name": "development settings",
-    "sha256": "bdaef40d4816d8155dfe7dbed2e9ea9f3ab5cab71c3a7c6f1fb3ab3578f9b030",
+    "sha256": "478d9d81173e01605b6b1336cc3172bbb1f931b5076759a2b407d22b6dac906a",
     "confirmed": false,
     "differs": [
       "DECISIONS_EQUATION_SHADOW",
@@ -64,6 +64,7 @@
     "FEATURE_LONG_DESCRIPTIONS": false,
     "FEATURE_NOTATION_MEMORY": false,
     "FEATURE_PAGE_MATH": false,
+    "FEATURE_PAGE_READER": false,
     "FEATURE_PAGE_WITNESS": false,
     "FEATURE_TABLES": false,
     "FIGURE_LABELS_ALWAYS": false,
@@ -96,6 +97,8 @@
     "PAGE_MATH_MODEL": null,
     "PAGE_ORDER_MAX_OUTPUT_TOKENS": 16000,
     "PAGE_ORDER_MODEL": null,
+    "PAGE_READER_MODEL": "claude-sonnet-5-5",
+    "PAGE_READER_SCANS": false,
     "PAGE_WITNESS_MAX_OUTPUT_TOKENS": 12288,
     "PAGE_WITNESS_MODEL": "claude-opus-5-5",
     "REGION_TREE": "off",
@@ -123,8 +126,13 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LONG_MIN_CHARS": 40,
+    "pipeline.figure_details.MAX_CELL_CHARS": 120,
+    "pipeline.figure_details.MAX_DATA_COLS": 12,
+    "pipeline.figure_details.MAX_DATA_ROWS": 60,
+    "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
-    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 4096,
+    "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
@@ -171,6 +179,22 @@
     "pipeline.page_order.EQUATION_CHARS": 200,
     "pipeline.page_order.FURNITURE_CHARS": 200,
     "pipeline.page_order.FURNITURE_SHARE": 0.08,
+    "pipeline.page_reader.DPI": 200,
+    "pipeline.page_reader.HALF_WINDOW": 0.15,
+    "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
+    "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
+    "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
+    "pipeline.page_reader_figures.DPI": 400,
+    "pipeline.page_reader_figures.MARGIN_PX": 10,
+    "pipeline.page_reader_figures.MAX_OUTPUT_TOKENS": 6000,
+    "pipeline.page_reader_figures.PAD": 0.04,
+    "pipeline.page_reader_layer_check.FIGURE_SHARE": 0.8,
+    "pipeline.page_reader_layer_check.LETTERS_MIN": 3,
+    "pipeline.page_reader_layer_check.MAX_TOKENS": 4000,
+    "pipeline.page_reader_layer_check.MOVED_MIN": 20,
+    "pipeline.page_reader_layer_check.PAGE_NUMBER_BAND": 0.15,
+    "pipeline.page_reader_layer_check.UNDECODED_SHARE": 0.05,
     "pipeline.page_witness.DEFAULT_EFFORT": "medium",
     "pipeline.page_witness.IMAGE_DPI": 200,
     "pipeline.page_witness.IMAGE_MAX_SIDE_PX": 2576,
@@ -195,10 +219,10 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "3bd6bc02e537897fd788e6d7ff743f4fa174d7a5",
+    "commit": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
     "clean": true,
-    "pipeline_version": "0.5.28",
-    "render_version": 11,
+    "pipeline_version": "0.5.31",
+    "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
       "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -208,7 +232,7 @@
   },
   "prompt_versions": {
     "equation": "equation-66136423",
-    "figure": "figure-ac51f42d",
+    "figure": "figure-eb6c82b7",
     "table": "table-4d4861d0"
   },
   "models": {
@@ -248,7 +272,7 @@
       }
     },
     "matched_exact_lenient": 0.7666666666666667,
-    "matched_mean_teds": 0.8671047046106055,
+    "matched_mean_teds": 0.8697279160573463,
     "end_to_end_exact_lenient": 0.7666666666666667,
     "unmatched_predicted": 11,
     "unmatched_by_reason": {
@@ -268,19 +292,19 @@
     "split_gold_equations": 0,
     "secondary_stream_v2": {
       "label": "stream v2 (secondary; the primary scorer is exact_lenient)",
-      "matched_exact": 0.9666666666666667,
-      "matched_mean_similarity": 0.9994535519125682,
-      "end_to_end_exact": 0.9666666666666667,
-      "end_to_end_exact_with_credit": 0.9666666666666667,
+      "matched_exact": 0.9333333333333333,
+      "matched_mean_similarity": 0.9979610145991356,
+      "end_to_end_exact": 0.9333333333333333,
+      "end_to_end_exact_with_credit": 0.9333333333333333,
       "credited_split": 0,
       "credited_merged": 0
     },
     "secondary_symbols": {
       "label": "symbols (secondary; tables flattened; the primary scorer is exact_lenient)",
-      "matched_exact": 0.9666666666666667,
-      "matched_mean_similarity": 0.9990990990990991,
-      "end_to_end_exact": 0.9666666666666667,
-      "end_to_end_exact_with_credit": 0.9666666666666667,
+      "matched_exact": 0.9333333333333333,
+      "matched_mean_similarity": 0.9975606375606375,
+      "end_to_end_exact": 0.9333333333333333,
+      "end_to_end_exact_with_credit": 0.9333333333333333,
       "credited_split": 0,
       "credited_merged": 0
     },
@@ -295,10 +319,12 @@
     "review_load": {
       "required_decisions": 0,
       "required_fixes": 0,
-      "optional": 28,
-      "none": 167,
+      "optional": 30,
+      "none": 165,
       "required_by_kind": {},
       "optional_by_kind": {
+        "equation": 1,
+        "figure": 1,
         "heading": 28
       },
       "required_by_reason": {},
@@ -306,13 +332,15 @@
       "required_by_source": {},
       "required_by_class": {},
       "optional_by_reason": {
-        "heading.weak_evidence": 28
+        "heading.weak_evidence": 28,
+        "style_cosmetic": 1,
+        "too_long": 1
       },
       "sections": 3,
       "pdf_pages": 43,
       "required_per_section": 0.0,
       "required_per_pdf_page": 0.0,
-      "optional_per_pdf_page": 0.6512,
+      "optional_per_pdf_page": 0.6977,
       "equation_flags": {
         "units": 30,
         "required_units": 0,
@@ -381,10 +409,12 @@
           "page": "physics/2-2-speed-and-velocity",
           "kind": "equation",
           "gold_id": "openstax/physics/2-2-speed-and-velocity/eq-007",
-          "review": "none",
-          "reasons": [],
+          "review": "optional",
+          "reasons": [
+            "style_cosmetic"
+          ],
           "scorer_gap": false,
-          "pred_latex": "\\mathbf{v}_{\\mathbf{avg}} = \\frac{\\text{displacement}}{\\text{time}} = \\frac{\\Delta \\mathbf{d}}{\\Delta t} = \\frac{\\mathbf{d}_\\text{f} - \\mathbf{d}_0}{t_\\text{f} - t_0}"
+          "pred_latex": "\\mathbf{v}_\\text{avg} = \\frac{\\text{displacement}}{\\text{time}} = \\frac{\\Delta \\mathbf{d}}{\\Delta t} = \\frac{\\mathbf{d}_\\text{f} - \\mathbf{d}_0}{t_\\text{f} - t_0}"
         },
         {
           "page": "physics/2-2-speed-and-velocity",
@@ -393,7 +423,7 @@
           "review": "none",
           "reasons": [],
           "scorer_gap": true,
-          "pred_latex": "\\begin{array}{rcl} \\mathbf{v}_\\text{avg} & = & \\frac{\\Delta\\mathbf{d}}{\\Delta t} \\\\ \\Delta\\mathbf{d} & = & \\mathbf{v}_{avg}\\Delta t \\\\ & = & (2.4\\ \\text{m/s})(46\\ \\text{s}) \\\\ & = & 1.1\\times 10^{2}\\ \\text{m east} \\end{array}"
+          "pred_latex": "\\begin{array}{rcl} \\mathbf{v}_\\text{avg} & = & \\frac{\\Delta \\mathbf{d}}{\\Delta t} \\\\ \\Delta \\mathbf{d} & = & \\mathbf{v}_{avg} \\Delta t \\\\ & = & (2.4\\ \\text{m/s})(46\\ \\text{s}) \\\\ & = & 1.1 \\times 10^{2}\\ \\text{m east} \\end{array}"
         },
         {
           "page": "physics/2-3-position-vs-time-graphs",
@@ -839,24 +869,24 @@
     }
   },
   "cost": {
-    "total_usd": 0.19951539999999998,
-    "pipeline_usd": 0.19951539999999998,
-    "per_item_usd": 0.06650513333333333,
+    "total_usd": 0.24376420000000001,
+    "pipeline_usd": 0.24376420000000001,
+    "per_item_usd": 0.08125473333333334,
     "per_item_unit": "section",
     "model_calls": 57,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
     "pdf_pages": 43,
-    "per_pdf_page_usd": 0.004639893023255814,
+    "per_pdf_page_usd": 0.00566893488372093,
     "verifier_per_pdf_page_usd": 0.0,
-    "budget_spent_usd": 0.19951539999999995,
+    "budget_spent_usd": 0.24376420000000001,
     "budget_calls": 57,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 17931.0,
-    "p95": 18733.8,
+    "p50": 11594.0,
+    "p95": 13007.0,
     "n": 3,
     "basis": "wall-clock conversion of each section's PDF (layout, crops, model calls and assembly; DocumentStats.latency_ms)"
   },
@@ -864,37 +894,38 @@
     "by_step": {
       "figure/claude-opus-5-5": {
         "calls": 16.0,
-        "input": 41027.0,
-        "cached": 23616.0,
+        "input": 47539.0,
+        "cached": 30128.0,
         "written": 0.0,
-        "output": 1313.0,
-        "usd": 0.100627,
-        "steady_usd": 0.100627
+        "output": 1320.0,
+        "usd": 0.10207,
+        "steady_usd": 0.10207
       },
       "equation/claude-opus-5-5": {
         "calls": 41.0,
         "input": 127232.0,
-        "cached": 122221.0,
-        "written": 0.0,
-        "output": 2720.0,
-        "usd": 0.098888,
-        "steady_usd": 0.098888
+        "cached": 113278.0,
+        "written": 8943.0,
+        "output": 2714.0,
+        "usd": 0.141695,
+        "steady_usd": 0.098768
       }
     },
-    "steady_cost_usd": 0.199515,
+    "steady_cost_usd": 0.200838,
     "answers_file_hits": 0,
     "answers_file_misses": 57,
-    "live_cost_usd": 0.199515,
+    "live_cost_usd": 0.243764,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
-      "no answer recorded for this picture": 53,
-      "no answer recorded for this step": 4
+      "no answer recorded for this picture": 50,
+      "no answer recorded for this step": 7
     }
   },
   "recording": {
-    "run": "gold/runs/20261208T200736Z",
-    "sha": "3bd6bc02e537897fd788e6d7ff743f4fa174d7a5",
+    "run": "gold/runs/20261211T190012Z",
+    "sha": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
     "files": [
+      "answers.jsonl",
       "items.jsonl",
       "report.json",
       "run.json"

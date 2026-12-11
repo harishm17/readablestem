@@ -343,8 +343,13 @@ RESERVATIONS_MEASURED = "2026-11-18"
 RESERVATIONS: dict[tuple[str, str], float] = {
     ("equation", "claude-haiku-5-5"): 0.0015,  # dearest of 685: $0.0007
     ("equation", "claude-opus-5-5"): 0.046,  # 440: $0.023
-    ("figure", "claude-haiku-5-5"): 0.0015,  # 41: $0.0007
-    ("figure", "claude-opus-5-5"): 0.065,  # 156: $0.0325
+    # A figure call with the long prompt can write ~4,900 tokens of transcription (the output
+    # limit `figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144, is the cap): ~$0.11 on opus with the
+    # page's image, so the row holds that, not twice the dearest short call. Raised 2026-12-11
+    # by arithmetic from the prices and the limit; the recorded calls (41 and 156, dearest
+    # $0.0007 and $0.0325) all fit under it. A call over it is settled at what it cost.
+    ("figure", "claude-haiku-5-5"): 0.003,
+    ("figure", "claude-opus-5-5"): 0.13,
     ("image_page", "claude-opus-5-5"): 0.142,  # 14: $0.0707
     ("table", "claude-haiku-5-5"): 0.012,  # 27: $0.0059
     ("table", "claude-opus-5-5"): 0.12,  # 12: $0.060

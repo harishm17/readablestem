@@ -27,6 +27,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ModelCall
 from readablestem.models.base import T, VisionClient, VisionRequest
+from readablestem.models.pricing import output_token_limit
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ def call_with_fallback(
     *,
     settings: Settings,
     retry_on: frozenset[str] | set[str] = RETRYABLE,
+    asks_again_if_cut_off: bool = False,
 ) -> tuple[T | None, list[ModelCall]]:
     """Try request.model; on an outcome in `retry_on` (RETRYABLE) try
     settings.fallback_for[model] once.
@@ -68,6 +70,11 @@ def call_with_fallback(
     the first reservation propagates unchanged; if the fallback reservation is refused, a
     `FallbackBudgetExceeded` (a BudgetExceeded) carrying the first call is raised instead.
     A model with no configured fallback gets one attempt.
+
+    `asks_again_if_cut_off`: the caller asks again its own way when the answer stopped at its
+    output limit (`figure_step.describe`, with the short prompt), so a cut-off answer is not
+    sent to the other model as well. Every other step keeps the fallback for it: there the
+    other model, at its own effort, may think less and finish.
 
     A free-text request (`VisionRequest.free_text`) is refused with a `ValueError`: it has no
     schema, and the page reader (the only caller that sends one) answers a failed read by
@@ -78,7 +85,8 @@ def call_with_fallback(
     parsed, first = client.run(request, schema)
     calls = [_numbered(first, 1)]
     fallback_model = settings.fallback_for.get(request.model)
-    if first.outcome not in retry_on or fallback_model is None:
+    cut = asks_again_if_cut_off and cut_off(first, request)
+    if first.outcome not in retry_on or fallback_model is None or cut:
         return parsed, calls
 
     log.info(
@@ -95,6 +103,13 @@ def call_with_fallback(
         raise FallbackBudgetExceeded(exc, calls) from exc
     calls.append(_numbered(second, 2))
     return parsed, calls
+
+
+def cut_off(call: ModelCall, request: VisionRequest) -> bool:
+    """The call's answer was not valid because it stopped at its output limit."""
+    return call.outcome == "invalid_output" and call.output_tokens >= output_token_limit(
+        call.model, request.max_output_tokens
+    )
 
 
 def _numbered(call: ModelCall, attempt: int) -> ModelCall:

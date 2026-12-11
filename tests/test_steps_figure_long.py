@@ -6,6 +6,7 @@ image: a required decision; colour only: no change)."""
 
 from __future__ import annotations
 
+import re
 import time
 from decimal import Decimal
 
@@ -14,15 +15,18 @@ import pytest
 from readablestem.config import MAIN_MODEL
 from readablestem.core.types import ConversionOptions, Element, Fix, Kind, Status, grid_problems
 from readablestem.models.fake import FakeVisionClient
+from readablestem.models.pricing import output_token_limit
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import figure_details, options
 from readablestem.pipeline.figure_step import (
     LONG_MAX_OUTPUT_TOKENS,
     LONG_PROMPT_VERSION,
+    MAX_OUTPUT_TOKENS,
     PROMPT_VERSION,
     describe,
     long_description_missing,
 )
+from readablestem.pipeline.notices import from_fixes
 from test_steps_support import make_settings, use_fallback_router
 
 PNG = b"\x89PNG figure crop"
@@ -132,6 +136,112 @@ def test_an_unusable_long_description_is_dropped_without_a_decision(long_on, tex
     assert fix.figure is not None and fix.figure.long_description is None
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert long_description_missing(fix)  # the job page's notice, not a decision
+
+
+TRANSCRIPT = (
+    "Problem 3. Solve \\(\\alpha x^2 = 4\\) for x.\n"
+    "• see https://example.com/notes and the <b> tag\n"
+    "1. Divide by \\(\\alpha\\)."
+)
+
+
+@pytest.mark.parametrize(
+    ("answer_type", "stored"),
+    [("text_image", ("text-image", "other")), ("table_image", ("table-image", "table_image"))],
+)
+@pytest.mark.parametrize("long_descriptions", [True, False], ids=["long-on", "long-off"])
+def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_type, stored):
+    """With long descriptions on, a `text_image` or `table_image` gets its transcription as the
+    long description (a web address, a tag and a LaTeX command are its content, not markup) and
+    no notice; with them off there is no transcription, and the figure has the notice (never a
+    decision)."""
+    fields = {"figure_type": answer_type, "alt": "Handwritten working for problem 3."}
+    answer = (
+        long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False)
+        if long_descriptions
+        else short(**fields)  # the short prompt's schema has no long-description fields
+    )
+    with options.using(ConversionOptions(long_descriptions=long_descriptions)):
+        fix, _ = run(answer)
+    assert fix.figure is not None and fix.status is Status.ACCEPTED
+    assert (fix.figure.role, fix.figure.figure_type) == stored
+    assert (fix.figure.long_description == TRANSCRIPT) is long_descriptions
+    assert fix.figure.transcribed is long_descriptions  # recorded on the figure
+    found = from_fixes([element()], [fix], long_descriptions=long_descriptions)
+    expected = [] if long_descriptions else ["picture_writing_not_transcribed"]
+    assert [n.code for n in found] == expected
+
+
+def test_a_doubted_copy_of_writing_goes_to_a_reviewer_not_dropped(long_on):
+    answer = long(
+        figure_type="text_image",
+        alt="Handwritten working for problem 3.",
+        confidence=0.2,
+        long_description=TRANSCRIPT,
+        long_description_unsure=True,
+        data_table=None,
+        values_printed=False,
+    )
+    fix, _ = run(answer)
+    assert fix.status is Status.NEEDS_REVIEW and fix.figure is not None
+    assert fix.figure.long_description == TRANSCRIPT and fix.figure.transcribed
+
+
+def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
+    # A block (its fence may name the language), and a one-line block written inline: the
+    # words after it stay words, with their maths.
+    code = '```python\n  for i in range(3):\n      print(i)\nm = re.match(r"\\(\\d\\)", s)\n```'
+    answer = long(
+        figure_type="text_image",
+        alt="A screenshot of a loop.",
+        long_description=f"The call:\n```print(1)```\nThe loop:\n{code}\nAfter it, \\(x^2\\).",
+        data_table=None,
+    )
+    fix, _ = run(answer)
+    assert fix.figure is not None and fix.figure.transcribed
+    html = figure_details.render_details(
+        fix.figure, "Figure 1 A loop.", table_id=None, authored_class="a"
+    )
+    blocks = re.findall(r"<pre[^>]*>(.*?)</pre>", html, re.S)
+    assert len(blocks) == 2
+    assert "print(1)" in blocks[0] and "  for i in range(3):\n      print(i)" in blocks[1]
+    assert html.rindex("</pre>") < html.index("After it") < html.index("<math")
+    assert figure_details.unconverted_maths(fix.figure.long_description) == 0  # code is not maths
+
+
+@pytest.mark.parametrize("exam", [False, True])
+def test_a_long_answer_cut_off_at_its_limit_is_asked_again_with_the_short_prompt(exam):
+    # Asked again once, not also sent to the fallback model. An exam keeps its own prompt.
+    limit = output_token_limit(MAIN_MODEL, LONG_MAX_OUTPUT_TOKENS)
+    client = FakeVisionClient(
+        responders={
+            # the long answer is cut off (invalid), the short one is whole
+            "figure": lambda request: (
+                short() if request.max_output_tokens == MAX_OUTPUT_TOKENS else {"cut": "off"}
+            )
+        },
+        output_tokens=limit,
+    )
+    with options.using(ConversionOptions(long_descriptions=True, exam_mode=exam)):
+        fix = describe(element(), PNG, client=client, settings=SETTINGS)
+    _, again = client.requests
+    assert again.prompt_version.startswith("figure_exam" if exam else "figure-")
+    assert fix.figure is not None and fix.figure.alt == ALT and fix.status is Status.ACCEPTED
+    assert exam or long_description_missing(fix)  # the figure keeps its alt text and the notice
+    assert {c.outcome for c in fix.calls} == {"invalid_output", "ok"}
+
+
+def test_a_transcription_over_the_cap_is_dropped_and_noted(long_on):
+    answer = long(
+        figure_type="text_image",
+        alt="Typed page of notes.",
+        long_description="word " * (figure_details.TRANSCRIPTION_MAX_CHARS // 4),
+        data_table=None,
+    )
+    fix, _ = run(answer)
+    assert fix.figure is not None and fix.figure.long_description is None
+    codes_ = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
+    assert codes_ == ["picture_writing_not_transcribed"]
 
 
 def test_unclosed_formula_marks_cost_time_in_line_with_the_text(long_on):

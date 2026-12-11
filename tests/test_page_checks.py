@@ -8,6 +8,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Fix, Kind, Status
+from readablestem.pipeline import notices
 from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_check_maths import run_checks
 from readablestem.pipeline.page_reader_answer import parse_answer
@@ -19,6 +20,7 @@ from readablestem.pipeline.page_reader_build import (
     add_omitted_words_notes,
     build_page,
 )
+from readablestem.pipeline.page_reader_layer_check import check_page as layer_check_page
 
 HEAD = "The area of the square garden bed is given by"
 TAIL = "and the ratio of water per day is"
@@ -150,3 +152,58 @@ def test_the_note_is_never_lost_on_a_page_with_no_paragraph() -> None:
     clean = Fix(element_id=held.id, kind=Kind.HEADING, status=Status.ACCEPTED)
     assert add_omitted_words_checks(elements, {clean.element_id: clean}) == {}
     assert clean.optional_note  # a clean fix lists no card unless the note raises its tier
+
+
+def _built(answer: str):
+    built = build_page(
+        0,
+        [Piece(parse_answer(answer), None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    return built
+
+
+def test_a_list_item_that_holds_only_a_nested_list_keeps_its_printed_label() -> None:
+    answer = (
+        '<page_html><ol><li data-label="1."><ol><li data-label="(i)">First part words here.</li>'
+        '<li data-label="(ii)">Second part words here.</li></ol></li></ol></page_html>'
+    )
+    items = [e.list_marker for e in _built(answer).elements if e.kind is Kind.LIST_ITEM]
+    assert items == ["1. (i)", "(ii)"]
+
+
+def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
+    """The reader's paragraph misses "soil"; the text layer has it on the line the paragraph
+    cites, between two words both sides share, so it is put back (and the count is kept)."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 200), FEED, fontsize=11)
+    page.insert_text((72, 240), WATER, fontsize=11)
+    short = WATER.replace("the soil moist", "the moist")
+    built = _built(f"<page_html><p>{FEED}</p><p>{short}</p></page_html>")
+    built.elements[:] = [
+        e.model_copy(update={"source_hint": "L1" if (e.text or "").startswith("Fert") else "L2"})
+        for e in built.elements
+    ]
+    counts = layer_check_page(doc.tobytes(), 0, built, "", None)
+    assert [e.text for e in built.elements if e.text] == [FEED, WATER]
+    assert counts["layer_restored"] == 1 and counts["layer_unrestored"] == 0
+    # the restore is noted for the reviewer and counted on the job page
+    assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
+
+
+def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
+    """Words between two inline equations are offset from the start of the paragraph's text, so
+    the dropped word goes between its own neighbours and not at another space."""
+    line = "As x we see it is really true for y here."
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 200), line, fontsize=11)
+    built = _built(r"<page_html><p>As \(x\) we see it is true for \(y\) here.</p></page_html>")
+    built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
+    counts = layer_check_page(doc.tobytes(), 0, built, "", None)
+    (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
+    assert " it is really true for " in (paragraph.text or "")
+    assert counts["layer_restored"] == 1

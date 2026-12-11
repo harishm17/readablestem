@@ -1274,13 +1274,18 @@ def clean_alt(alt: str) -> str:
     return _visible(alt)
 
 
+def strip_invisible(text: str) -> str:
+    """Text without invisible format characters (zero-width space, invisible separators,
+    BOM, bidi marks: category Cf) or filler characters; spaces and line breaks stay."""
+    return "".join(
+        ch for ch in text if unicodedata.category(ch) != "Cf" and ch not in _INVISIBLE_FILLERS
+    )
+
+
 def _visible(text: str) -> str:
     """Text without invisible format characters (zero-width space, invisible separators,
     BOM, bidi marks: category Cf) or filler characters, whitespace collapsed."""
-    text = "".join(
-        ch for ch in text if unicodedata.category(ch) != "Cf" and ch not in _INVISIBLE_FILLERS
-    )
-    return " ".join(text.split())
+    return " ".join(strip_invisible(text).split())
 
 
 def _plain(text: str) -> str:

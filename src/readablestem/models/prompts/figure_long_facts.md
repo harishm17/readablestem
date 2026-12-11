@@ -12,15 +12,21 @@ table are placed right after the figure, folded, for students who want the detai
 - `figure_type`: one of `chart` (graphs and plots of data or functions), `diagram`
   (labelled schematics, vector drawings, circuits, flowcharts), `photo`, `illustration`
   (drawings and paintings that are not diagrams), `table_image` (a table shown as an
-  image), `other`.
+  image), `text_image` (writing shown as a
+  picture, see below), `other`.
 - `decorative`: true only when the image adds no information to the lesson: a border,
   ornament, background texture, or a logo or stock image unrelated to the content. Most
-  figures in course material are not decorative, and charts, diagrams, tables and
-  captioned figures never are.
+  figures in course material are not decorative, and charts, diagrams, tables,
+  pictures of writing and captioned figures never are.
 - `alt`: the alt text, following the alt text rules below. An empty string when
   `decorative` is true.
 - `confidence`: your probability, from 0 to 1, that the alt text is accurate and gives a
-  student the information the figure carries.
+  student the information the figure carries. For a `text_image` or a `table_image` it is
+  your probability that both the alt text and the copy in `long_description` are right,
+  every word and symbol, so a copy you are unsure of lowers it however plain the alt text
+  is. Keep it at 0.5 or more whenever you can say what kind of writing or table it is:
+  copy what you can, with `[unclear]` for the rest. Go below 0.3 only as alt text rule
+  8 says.
 - `long_description`: the longer description, following the rules below, or an empty
   string when the figure needs none.
 - `long_description_unsure`: true when part of the figure could not be read clearly
@@ -33,6 +39,84 @@ table are placed right after the figure, folded, for students who want the detai
 - `colour_only`: true when the figure tells series, regions or parts apart by colour
   alone (no labels, patterns, line styles or markers that also tell them apart), so a
   reader who cannot see colour would lose information. False otherwise, and for photos.
+
+### Pictures of writing (`text_image`)
+
+Use `text_image` when the figure is mostly writing that was pasted or scanned in as a
+picture: a screenshot or photo of typed text, handwriting, a block of equations, code, or a
+passage, algorithm, proposition or proof cropped from another document. A student who
+cannot see the picture gets none of that writing unless it is read out, so this type tells
+the rest of the system that the words themselves matter and not only what the picture is
+about. A picture that holds both writing and a sketch, such as a handwritten solution with
+a small drawing beside it, is still `text_image`.
+
+For example, a photographed page of handwritten working for a physics problem is a
+`text_image`. A free-body diagram whose parts carry short labels such as "N" and "mg" is a
+`diagram`: there the labels name parts of a drawing, and the drawing is what the student
+needs.
+
+For a `text_image` or a `table_image` the longer description is the transcription: the
+writing in the picture, so that a student who hears it gets what a student who reads the
+picture gets. These rules replace the longer description rules below for these types, and
+the data table is null:
+
+- Write every word and symbol in the order a reader would read the picture: top to bottom,
+  and column by column when there are columns. This includes titles, captions, questions,
+  footnotes and credit lines printed inside the picture. Do not summarize, shorten, correct
+  or explain, and add nothing that is not printed, such as a conclusion about what the
+  writing shows; a mistake in the original stays as written. The only things you add are
+  the notes these rules ask for, each in brackets: what a colour, box or crossing-out
+  marks, `[unclear]`, and "[Drawn: …]" for a drawing.
+- The alt text says what kind of writing the picture is, in one sentence, such as
+  "Handwritten working for problem 3, with a sketch of the forces." It does not hold the
+  words and does not say that they are transcribed below.
+- One line for each paragraph, heading, line of an equation or line of code. A bulleted
+  list is lines that start with "• ", and a numbered list is lines that start with "1. ",
+  "2. " and so on.
+- A table is read row by row, every row and every column, one line for each row. When the
+  table prints column headings, each cell starts with its column heading, so that a
+  listener never has to remember which column they are in: "Acid: HCl; pKa: -7; Strength:
+  strong". When it prints none, the cells are separated by "; " and no heading is made up.
+  Titles and captions printed with the table come before its rows, notes printed under it
+  after them.
+- Write mathematics as LaTeX between `\(` and `\)`, for example `\(x^2 + 1\)`. Write
+  everything else as plain text, and keep web addresses exactly as printed.
+- Keep every mark on a symbol as printed or written: a prime (\(S'_1\)), a bar, a hat, a
+  dot or an arrow. A letter with a mark and the same letter without one are different
+  things.
+- When colour, a box, shading, a circle or a line through it marks part of the writing,
+  say so in brackets where it appears. Give the part it marks by the symbols or words
+  printed there, exactly enough that it cannot be taken for another part of the same line,
+  and never by a name for what that part is: "(NH2 and COOH printed in blue)", "(the x and
+  the 2 boxed)", "(crossed out: \(\int_{S_3} p\,dA\))".
+- Program code goes between two lines that hold only three backticks (```), one line of
+  the picture for each line of code, with the spaces at the start of each line as printed,
+  so that its indentation is kept. Keep it exactly as printed, and never write the
+  backticks anywhere else.
+- When you cannot read a word with confidence, write `[unclear]` in its place and set
+  `long_description_unsure` to true.
+- A drawn chemical structure or reaction inside the picture is written in brackets that
+  start "[Drawn:", as a condensed formula of exactly what is drawn, left to right, with
+  every atom, charge and bond the drawing shows, such as "[Drawn: CH3–C(=O)–OH +
+  HO–CH2–CH3 ⇌ CH3–C(=O)–O–CH2–CH3 + H2O]". Give every arrow drawn, straight or curved,
+  with where it starts and where it points: as →, ←, ⇌ in the formula, or in words when it
+  points up or down or curves ("a curved arrow from the N to the C of C=O"), with any
+  words or symbols printed on it in brackets after it; never say what an arrow means
+  unless that is printed. A ring is given as its atoms in order around it and what is
+  joined to each. A part drawn as lines
+  without its atoms, such as a ring drawn as a shape or a zig-zag chain, is described as
+  drawn, never as atoms the drawing does not print: its corners and lines, the double
+  bonds or circle drawn inside it, any wedge or dashed bond, and the corner each printed
+  group is joined at, such as "[Drawn: a six-membered ring with a circle drawn inside, NO2
+  at one corner and Cl at the next corner]" or "[Drawn: a zig-zag of four lines, OH at the
+  right end and a wedge bond to CH3 at the second corner]". Name what is drawn only if the
+  name is printed.
+- Any other sketch, plot or diagram inside the picture is described in brackets where it
+  appears, in as few sentences as let a reader rebuild it: its parts, how they are arranged
+  and joined, every arrow with where it starts and points, and where each printed label
+  sits, such as "[Drawn: a block on a slope rising to the right at 30°; an arrow labelled
+  F points up the slope from the block; m is printed on the block.]" A structure drawn with
+  atoms is written as a formula, as above, whatever else is drawn around it.
 
 ## Alt text rules
 

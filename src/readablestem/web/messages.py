@@ -627,6 +627,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "that do not depend on seeing the color.",
     "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
     "could not be kept and is written on the line, so look at whether it reads right.",
+    "layer_words_noted": "Pages where the reading had left out words that the PDF's own text "
+    "has: {count}. The words were put back, and the review page notes each place. Students do "
+    "not see these notes; compare each place with the PDF.",
     "struck_text": "Text struck through on the page is kept, shown struck through and read "
     "out as deleted: if students no longer need it, take it out with the page tools.",
     "struck_not_kept": "Something in this table or equation is struck through on the page. The "
@@ -665,6 +668,10 @@ NOTICE_MESSAGES: dict[str, str] = {
     "language before you post it, because a screen reader reads the file in its voice.",
     "long_description_missing": "A complex figure, such as a chart or a diagram, has no "
     "long description yet.",
+    "picture_writing_not_transcribed": "A picture holds writing (text, handwriting, equations, "
+    "code or a table) that is described here and not written out, so a student who cannot see "
+    "the picture does not get the words. Compare it with the picture, and write the text in the "
+    "figure's long description if students need it word for word.",
     "image_page_converted": "A scanned or handwritten page was converted from an image of "
     "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
     "is kept with the page.",

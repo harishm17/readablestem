@@ -379,6 +379,22 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
             pymupdf.TOOLS.reset_mupdf_warnings()
 
 
+def page_rotation(pdf_bytes: bytes, page: int) -> int:
+    """The page's /Rotate in degrees (0 for a page the file does not have). The boxes of
+    `page_blocks` are in unrotated page coordinates, so a check that compares them with
+    boxes in display coordinates (`layout.check_page`) can only do so on a page with 0."""
+    with _LOCK:
+        _quiet_mupdf()
+        try:
+            key, doc = _CACHE.document(pdf_bytes)
+            if not 0 <= page < doc.page_count:
+                return 0
+            _ensure_probed(pdf_bytes, key, [page])
+            return int(_CACHE.page(key, page).rotation) % 360
+        finally:
+            pymupdf.TOOLS.reset_mupdf_warnings()
+
+
 def page_words(pdf_bytes: bytes, page: int) -> list[str]:
     """The words of the page's own text layer, visible or not (a scan's OCR layer is
     invisible or painted under the picture), in the file's order. Same document cache and
