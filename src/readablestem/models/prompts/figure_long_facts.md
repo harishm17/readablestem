@@ -98,8 +98,12 @@ the data table is null:
   print: its number of corners, the double bonds or circle drawn inside it, and the corner
   each group is joined at, such as "a six-membered ring with a circle drawn inside, NO2
   at one corner and Cl at the next corner". Name what is drawn only if the name is printed.
-- Any other sketch, plot or diagram inside the picture is not transcribed: give it one
-  short line where it appears, such as "A sketch of the forces on the block follows."
+- Any other sketch, plot or diagram inside the picture is described where it appears, in
+  as few sentences as let a reader rebuild it: its parts, how they are arranged and joined,
+  every arrow with where it starts and points, and where each printed label sits, such as
+  "A sketch: a block on a slope rising to the right at 30°; an arrow labelled F points up
+  the slope from the block; m is printed on the block." A chain or structure drawn with
+  atoms is written as a formula, as above, whatever else is drawn around it.
 - At most 6000 characters. When the writing is longer, leave `long_description` empty and
   set `long_description_unsure` to true: a transcription that stops half way would read as
   if it were complete.

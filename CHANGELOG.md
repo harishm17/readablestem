@@ -78,6 +78,12 @@ forward.
   part is given by its printed symbols only; a ring drawn without atoms is described as drawn
   (corners, the circle or double bonds inside, where each group joins); every arrow, straight or
   curved, is given with where it starts and points.
+- Any other drawing inside a picture of writing is described where it appears, enough to rebuild
+  it: its parts, how they are arranged, its arrows and where each printed label sits (in an exam,
+  never what the whole shows, never a result). Before, a course page gave it one short line and an
+  exam a list of its labels, which a third blind check found a reader cannot rebuild (a boxed
+  chain drawn with atoms was given as loose labels); a chain drawn with atoms is a formula
+  whatever is drawn around it.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the

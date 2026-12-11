@@ -89,10 +89,14 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
   each group is joined at, such as "a six-membered ring with a circle drawn inside, NO2
   at one corner and Cl at the next corner". Never name what is drawn (a molecule, a
   group, a reaction) unless the name is printed: in an exam the name can be the answer.
-- Any other sketch, plot or diagram inside the picture is not described: give it one line
-  where it appears that says only that a drawing is there and lists the labels and
-  symbols printed on it, in reading order, such as "A drawing labelled F, m, 30°." Never
-  name what a drawing shows (a shape, a circuit, a curve) unless the name is printed.
+- Any other sketch, plot or diagram inside the picture is described where it appears, in
+  as few sentences as let a student rebuild it: its parts, how they are arranged and
+  joined, every arrow with where it starts and points, and where each printed label sits,
+  such as "A sketch: a block on a slope rising to the right at 30°; an arrow labelled F
+  points up the slope from the block; m is printed on the block." A chain or structure
+  drawn with atoms is written as a formula, as above, whatever else is drawn around it
+  (boxes, arrows, labels). Never name what the whole drawing shows (a molecule, a
+  circuit, a curve) unless the name is printed, and never state a result.
 - At most 6000 characters. When the writing is longer, leave `long_description` empty and
   set `long_description_unsure` to true.
 
