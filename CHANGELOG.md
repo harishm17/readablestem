@@ -28,8 +28,11 @@
   is the words of its LaTeX without the formula between them takes the LaTeX's printed text; a
   number missing a character (`12` for `1.2`) keeps the model's text, as before. Neither of
   these last two changes a cell of those 145 tables.
-- Eval at 0.5.30: every headings and tables-local score is the same as at 0.5.29; the decisions
-  record asks for the same decisions on every upload it measured at 0.5.29.
+- Eval at 0.5.30: every headings and tables-local score is the same as at 0.5.29. The decisions
+  record, made again with every upload replayed (the kept-out ones too, with no key), asks the
+  same 69 decisions on the same 114 pages of the 47 measured uploads; of the 26 kept-out uploads
+  that owe answers, `w_pset_801` owes 136 where it owed 130: the running heads it no longer keeps
+  change the text sent with two of its figures (six figure requests the recording does not hold).
 - With the reader on (still off in production): a display equation of a page with no text layer
   is the reader's reading, and the equation step's crop reading is the check. Where they differ the
   card is a required decision showing both (`reader_crop_mismatch`; `page_reading_mismatch` is the

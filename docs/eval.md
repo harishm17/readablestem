@@ -69,7 +69,7 @@ wrote as text and one is another kind, all held by the text layer: 0.968 without
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
 Made again at 0.5.30 (2026-12-10): every headings score and every tables-local score is
-the same as at 0.5.29. Made again at 0.5.29 (2026-12-09): every headings score and every
+the same as at 0.5.29 (the review-172 cell fixes change no cell of the recorded tables). Made again at 0.5.29 (2026-12-09): every headings score and every
 tables-local score is the same as at 0.5.28. Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
 same as at 0.5.27 (F1 0.850, 96 of 121); the review load is not. Weak evidence for a heading is
 an optional note now and no longer a decision (CHANGELOG 0.5.28, "What asks a person to decide"),
@@ -4322,9 +4322,15 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-09 at pipeline 0.5.29
-by `eval burden --out` on a no-key replay at `fcceb002`, production profile: the same decisions on
-the same pages as at 0.5.28, which made it as follows): 47 uploads, 114
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-11 at pipeline 0.5.30
+by `eval burden --out` on a no-key replay at `9d5f0748`, production profile, with `CORPUS_CACHE`
+on a folder that holds the kept-out files so every upload is replayed: the same decisions on the
+same pages as at 0.5.29 and 0.5.28). The 26 kept-out uploads owe 2,885 answers where they owed
+2,879: `w_pset_801` makes 136 requests the recording does not hold where it made 130, six figure
+requests on two of its pages whose sent text changed with the running heads it no longer keeps
+(the running-heads change alone, at `b94098b3`, gives 136; 0.5.29 gives 130 on the same machine).
+A kept-out file is never sent to a model, so they stay owed. `eval burden --same` against 0.5.29's
+record fails on that upload alone; against this one it passes. At 0.5.28 it was as follows: 47 uploads, 114
 pages, 69 required decisions, 0.605 a page; a document asks 0.00 a page at the median, 3.50
 at p95 and 8.00 at the most (`r21_infographic_orcid`), and 74% of pages ask nothing. The
 recording was made again for 0.5.28 (CHANGELOG, "The corpus recording, its refresh, and the
