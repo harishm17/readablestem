@@ -502,6 +502,9 @@ VOCABULARY: Final = Vocabulary(
         # the printed number or letter of a list item, answer option or equation
         "data-label": (None, _BLOCKS | {"caption", "figcaption"}),
         "data-medium": (frozenset({"handwritten", "image"}), None),
+        # how many rows or columns a table cell covers (read as a whole number from 1 up)
+        "rowspan": (None, frozenset({"td", "th"})),
+        "colspan": (None, frozenset({"td", "th"})),
         "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
         "data-kind": (
             # on pre: program | algorithm; on a facts li: label | entity | relation | value;

@@ -60,7 +60,7 @@ def test_an_answer_becomes_one_page_of_elements_and_decisions_with_the_vocabular
     assert markers == ["(a)", "2."]  # a printed label is kept, the other is counted
     assert built.record.route == "page_reader"
     assert built.record.reader["doubts"] == 1  # the reader's own mark is the only doubt source
-    assert built.record.reader["attrs_dropped"] >= 1  # colspan is not in the vocabulary
+    assert built.record.reader["attrs_dropped"] == 0  # colspan is in the vocabulary (spans)
     assert built.record.reader["tags_unwrapped"] == 1  # <u>: the words stay
 
     with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page

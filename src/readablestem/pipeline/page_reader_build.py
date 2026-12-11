@@ -102,6 +102,9 @@ DOUBT_CODE = "reader_doubt"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_SOURCE_HINT = 120
+# The most a cell's span is read as: a larger number is a typing slip, and the grid's own limits
+# (`table_step.MAX_TABLE_COLS`) refuse the table before this matters.
+MAX_SPAN = 1000
 # Stands for a formula in a table caption's words while its LaTeX is cut out of them
 # (`_Walker._caption_latex`); `scrub` takes the character out of every word of the page.
 _MARK = "\x00"
@@ -143,6 +146,15 @@ class PageReport:
     continues_from_previous: bool = False
     continues_to_next: bool = False
     reviewer_notes: list[str] = field(default_factory=list)
+
+
+def _span(cell: Node, name: str) -> int:
+    """A cell's `rowspan` or `colspan` as the answer wrote it: a whole number from 1 up, and 1
+    when it is missing or is not one (the table step cuts a span the grid has no room for)."""
+    value = cell.attrs.get(name, "")
+    if not (value.isascii() and value.isdigit()):
+        return 1
+    return max(1, min(int(value), MAX_SPAN))
 
 
 def _holds_notes(element: Element) -> bool:
@@ -1229,6 +1241,7 @@ class _Walker:
         caption_latex: str | None = None
         rows: list[image_page.Row] = []
         cell_notes: dict[tuple[int, int], _CellMarks] = {}
+        taken: set[tuple[int, int]] = set()  # (row, column) slots a span holds
         for child in table.children:
             if not isinstance(child, Node):
                 continue
@@ -1242,6 +1255,7 @@ class _Walker:
                     self.notes_in(other, held)
                 for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
                     cells: list[image_page.Cell] = []
+                    r, col = len(rows), 0
                     for other in (
                         c for c in row.children if isinstance(c, Node) and c.tag not in {"td", "th"}
                     ):
@@ -1250,14 +1264,29 @@ class _Walker:
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
                         text, latex, noted, runs = self._cell(cell, medium)
+                        row_span, col_span = _span(cell, "rowspan"), _span(cell, "colspan")
+                        # The column the grid gives the cell (`table_step.grid_from_output`:
+                        # the next one no cell of an earlier row's span holds).
+                        while (r, col) in taken:
+                            col += 1
+                        taken.update(
+                            (rr, cc)
+                            for rr in range(r, r + row_span)
+                            for cc in range(col, col + col_span)
+                        )
                         if noted or runs:
-                            cell_notes[(len(rows), len(cells))] = _CellMarks(noted, runs)
+                            cell_notes[(r, col)] = _CellMarks(noted, runs)
+                        col += col_span
                         header: Literal["col", "row", "none"] = "none"
                         if cell.tag == "th":
                             header = "col" if group.tag == "thead" or not rows else "row"
                         cells.append(
                             image_page.Cell(
-                                text=text, latex=latex, header=header, row_span=1, col_span=1
+                                text=text,
+                                latex=latex,
+                                header=header,
+                                row_span=row_span,
+                                col_span=col_span,
                             )
                         )
                     if cells:
