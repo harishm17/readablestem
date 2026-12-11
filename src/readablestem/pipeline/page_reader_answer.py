@@ -26,10 +26,11 @@ output like every other text. Markup the vocabulary has no place for cannot reac
   `[a-z0-9_-]{1,20}`, else "other" (the model chose it). The marks are the product's own
   words, never added to the model's `reviewer_notes`. `u` is unwrapped as before
   (`Vocabulary.unwrapped`);
-- a printed label (`data-label`) is a field only of a list item (its marker) and a paragraph
-  (its equation's number); on any other element (an option's number in a table cell, a
-  figure's number) it is put back at the start of the words the element holds and counted
-  (`Answer.labels_as_text`), so a label is never lost with an element that has no field for it;
+- a printed label (`data-label`) is a field only where the build reads a list item (its
+  marker) or a paragraph (its text's start or its equation's number) as a block of its own;
+  anywhere else (an option's number on a table cell or on a paragraph in one, a figure's
+  number) it is put back as words where the page prints it and counted
+  (`Answer.labels_as_text`), so the build never loses one (`_Labels`, `FLOW_READERS`);
 - an attribute or class the vocabulary does not allow on that element, or with a value it
   does not allow, is dropped and counted by name (`Answer.dropped`). `href`, `src` and
   `on*` are no part of the vocabulary, so they are always dropped;
@@ -99,11 +100,20 @@ _BASE_LETTER: Final = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]$")
 _BRACKET_TEXT: Final = re.compile(r"[A-Za-z0-9+\-*/=., ]{1,30}")
 _PAIRS: Final = {")": "(", "]": "["}
 _SCRIPT_PREFIX: Final = "#"  # the stand-in node of an open `sup` / `sub` on the stack
-# The elements whose `data-label` the build keeps as a field (a list item's marker, a
-# paragraph's equation number); any other element's label is words (`_label_as_words`).
-LABEL_FIELDS: Final = frozenset({"li", "p"})
-# Elements whose own words the build does not read: a label on one goes to its first element.
-_WORDLESS: Final = frozenset({"table", "thead", "tbody", "tr", "ul", "ol", "dl", "figure"})
+# Where a printed label (`data-label`) is a field and where it is words (`_Labels`). The build
+# reads a paragraph or a list item as a block of its own only in the page's flow: the children
+# of the page and of what `page_reader_build._Walker.blocks` walks (`FLOW_READERS`, when they
+# are in the flow themselves), a list's items and lists there, and an item's own lists. There a
+# paragraph's label is its text's start or its display equation's number and an item's is its
+# marker, as is an item's of a list in a figure's long description (`_Walker._lines`). Anywhere
+# else (a cell, a figure's parts, a caption, a paragraph inside an item) the build reads only
+# the words, so the label becomes the first of them.
+FLOW_READERS: Final = frozenset(
+    {"#root", "div", "details", "aside", "summary", "thead", "tbody", "tr", "td", "th"}
+    | {"dd", "dt"}
+)
+_INLINE_TAGS: Final = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
+_TABLE_PARTS: Final = frozenset({"table", "thead", "tbody", "tr"})
 
 
 class AnswerRefused(ValueError):
@@ -153,7 +163,9 @@ class Answer:
     report: Report
     # Counts of what the parser saw and did, by name (content-free).
     seen: Counter[str] = field(default_factory=Counter)  # tag name -> how many
-    dropped: Counter[str] = field(default_factory=Counter)  # "attr:x", "class:x", "value:x"
+    # "tag:x", "attr:x", "class:x", "value:x" (an allowed attribute with a value it may not
+    # take) and "report:x"
+    dropped: Counter[str] = field(default_factory=Counter)
     # tag name -> how many: an alias, a `sup` / `sub` (rewritten or kept) or an unwrapped tag,
     # by the tag the model wrote (`[a-z0-9_-]{1,20}`, else "other")
     unwrapped: Counter[str] = field(default_factory=Counter)
@@ -332,7 +344,7 @@ class _Tree(HTMLParser):
         self.feed(html)
         self.close()
         self._pop_to(1)  # an open `sup` / `sub` is read as if it were closed
-        self._label_as_words(self._root)
+        _Labels(self._answer).walk(self._root, flow=True)
         for child in self._root.children:
             if isinstance(child, str):  # words between blocks belong to no block: counted
                 self._answer.outside_chars += len(child.strip())
@@ -494,31 +506,6 @@ class _Tree(HTMLParser):
 
     # -- the rules ------------------------------------------------------------------------
 
-    def _label_as_words(self, node: Node) -> None:
-        """Every `data-label` outside `LABEL_FIELDS` put back as the first words of what its
-        element holds: an element whose own words are not read (`_WORDLESS`) hands it to its
-        first element, and a `br` to the words after it."""
-        for at, child in enumerate(list(node.children)):
-            if not isinstance(child, Node):
-                continue
-            self._label_as_words(child)
-            label = child.attrs.get("data-label", "")
-            if child.tag in LABEL_FIELDS or not label:
-                continue
-            del child.attrs["data-label"]
-            self._answer.labels_as_text += 1
-            if child.tag in VOID:
-                where = node.children.index(child, at)
-                node.children.insert(where + 1, f" {label} ")
-                continue
-            host = child
-            while host.tag in _WORDLESS:
-                first = next((c for c in host.children if isinstance(c, Node)), None)
-                if first is None or first.tag in VOID:
-                    break
-                host = first
-            host.children.insert(0, f"{label} ")
-
     def _close_open_for(self, tag: str) -> None:
         """HTML's implied end tags for the few the model leaves out."""
         top = self._stack[-1]
@@ -565,6 +552,91 @@ class _Tree(HTMLParser):
 
 _STR_LIST = ("reviewer_notes",)
 _OBJECT_LISTS = ("logical_pages", "left_out", "unreadable", "too_dense")
+
+
+class _Labels:
+    """Every printed label the build has no field for, put back as words where the page
+    prints it (`FLOW_READERS`): on a word-holding element its first words (a `pre`'s first
+    line, before a doubt mark rather than inside it, after a `br`); a table's or row's in its
+    caption or first cell; a figure's in its caption (one is made when it has none, never the
+    summary, a note or a data cell); a list's as a paragraph of its own before it; an element
+    that starts with a block hands it to that block, or to a paragraph of its own before it
+    when that block keeps a label of its own as a field. Counted (`Answer.labels_as_text`)."""
+
+    def __init__(self, answer: Answer) -> None:
+        self._answer = answer
+
+    def walk(self, node: Node, *, flow: bool, long_list: bool = False) -> None:
+        """Children first: a label still on a child after its walk is a field."""
+        shift = 0  # what was put in `node.children` so far moves the later children
+        for at, child in enumerate(list(node.children)):
+            if not isinstance(child, Node):
+                continue
+            inner = flow and (
+                node.tag in FLOW_READERS
+                or (node.tag in {"ul", "ol"} and child.tag in {"li", "ul", "ol"})
+                or (node.tag == "li" and child.tag in {"ul", "ol"})
+            )
+            in_long = node.tag == "div" and "long" in node.classes and child.tag in {"ul", "ol"}
+            self.walk(child, flow=inner, long_list=in_long)
+            label = child.attrs.get("data-label", "")
+            field = (child.tag == "p" and inner) or (
+                child.tag == "li" and node.tag in {"ul", "ol"} and (inner or long_list)
+            )
+            if not label or field:
+                continue
+            del child.attrs["data-label"]
+            self._answer.labels_as_text += 1
+            shift += self._put(node, at + shift, child, label)
+
+    def _put(self, parent: Node, at: int, node: Node, label: str) -> int:
+        """`label` put back for `node` (at `at` in `parent`); how many children it added to
+        `parent`."""
+        if node.tag in VOID:
+            parent.children.insert(at + 1, f" {label} ")
+            return 1
+        if node.tag == "mark":
+            parent.children.insert(at, f"{label} ")
+            return 1
+        if node.tag == "pre":
+            node.children.insert(0, f"{label}\n")
+            return 0
+        if node.tag == "figure":
+            caption = next(
+                (c for c in node.children if isinstance(c, Node) and c.tag == "figcaption"), None
+            )
+            if caption is None:
+                caption = Node("figcaption")
+                node.children.insert(0, caption)
+            self._put(node, _index(node, caption), caption, label)
+            return 0
+        if node.tag in {"ul", "ol", "dl"}:
+            if parent.tag in {"ul", "ol"}:  # (a list's children are items: the first item's)
+                first = next((c for c in node.children if isinstance(c, Node)), None)
+                if first is not None:
+                    self._put(node, _index(node, first), first, label)
+                    return 0
+            parent.children.insert(at, Node("p", children=[label]))
+            return 1
+        found = next(
+            ((k, c) for k, c in enumerate(node.children) if not isinstance(c, str) or c.strip()),
+            None,
+        )
+        k, first = found if found is not None else (0, None)
+        if isinstance(first, Node) and first.tag not in _INLINE_TAGS:
+            if first.attrs.get("data-label") and node.tag not in _TABLE_PARTS:
+                node.children.insert(k, Node("p", children=[label]))  # (it has its own field)
+            else:
+                self._put(node, k, first, label)
+            return 0
+        if node.tag not in _TABLE_PARTS:
+            node.children.insert(0, f"{label} ")
+        return 0
+
+
+def _index(parent: Node, child: Node) -> int:
+    """Where `child` is in `parent` (by identity: two nodes may be equal)."""
+    return next(k for k, c in enumerate(parent.children) if c is child)
 
 
 def _entry(value: Any) -> dict[str, str]:

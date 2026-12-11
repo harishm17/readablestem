@@ -6,9 +6,11 @@ everything after it (the equation step reading each display equation's crop, the
 step, the review) is unchanged:
 
 - headings, paragraphs and list items become elements with the image-page tier
-  (`image_page._prose_fix`); a list item's printed marker (`data-label`) is its `list_marker`,
-  a paragraph's is put back at the start of its text (or is its display equation's number),
-  and the parser has made any other element's the first of its words; `pre` is a preformatted
+  (`image_page._prose_fix`); a printed label (`data-label`) is a field only where the page's
+  flow reads a list item or paragraph as a block of its own: an item's is its `list_marker`
+  (also in a figure's long description), a paragraph's the start of its text or its display
+  equation's number; the parser has put every other label back as words where the page
+  prints it (`page_reader_answer._Labels`); `pre` is a preformatted
   paragraph; `aside` a paragraph with the role "aside"; a theorem, definition or proof block
   is its own paragraphs (its label is in their text);
 - maths is converted by the existing path (`equation_step`): `\\( \\)` is an inline equation
@@ -93,8 +95,8 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.image_page import Block, Built, _Builder
 from readablestem.pipeline.maths_marks import formulas
-from readablestem.pipeline.page_reader import LayerLine, ReaderPage
-from readablestem.pipeline.page_reader_answer import Answer, Node, Report
+from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
+from readablestem.pipeline.page_reader_answer import FLOW_READERS, Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 
@@ -945,7 +947,7 @@ class _Walker:
             self.figure(node, inner)
         elif tag == "dl":
             self.definitions(node, inner)
-        elif tag in {"div", "details", "thead", "tbody", "tr", "td", "th", "dd", "dt", "summary"}:
+        elif tag in FLOW_READERS:  # (the parser's list: where a label is a field, `_Labels`)
             self.blocks(node.children, inner)
         else:  # (`caption` and `figcaption` outside what holds them, and every other tag, hold
             # no block; a note in one is the note of the block before it)
@@ -1674,21 +1676,24 @@ class _Walker:
 
     def _lines(self, node: Node, held: list[tuple[str, str]]) -> str:
         """A description's words, a paragraph or a list item to a line, its maths kept as
-        maths: a bulleted item starts "• " and a numbered one "1. ", so the structure is
-        stored with the words (`figure_details`); its notes onto `held`."""
+        maths: an item starts with its printed label, else a bulleted one with "• " and a
+        numbered one with "1. ", so the structure is stored with the words (`figure_details`);
+        its notes onto `held`."""
         lines: list[str] = []
         loose: list[str] = []
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
                 items = [
-                    t
+                    (image_page._clean_literal(li.attrs.get("data-label", "")), t)
                     for li in child.find("li")
                     if (t := image_page._clean_literal(self.plain(li, held, maths=True)))
                 ]
-                if child.tag == "ol" and len(items) > 1:
-                    lines.extend(f"{n}. {t}" for n, t in enumerate(items, start=1))
-                else:
-                    lines.extend(f"{figure_details.LIST_MARK}{t}" for t in items)
+                numbered = child.tag == "ol" and len(items) > 1
+                for n, (label, t) in enumerate(items, start=1):
+                    if label:
+                        lines.append(f"{label} {t}")
+                    else:
+                        lines.append(f"{n}. {t}" if numbered else f"{figure_details.LIST_MARK}{t}")
             else:
                 loose.append(self.plain(child, held, maths=True))
         head = image_page._clean_literal("".join(loose))
@@ -1781,10 +1786,16 @@ def build_page(
         counts["attrs_dropped"] += sum(
             n for name, n in dropped.items() if not name.startswith("tag:")
         )
-        for name, n in dropped.items():  # ("attr:x" as "dropped_attr_x"; names are bounded)
-            if not name.startswith("tag:"):
-                counts["dropped_" + name.replace(":", "_", 1)] += n
-        counts["labels_as_text"] += piece.answer.labels_as_text
+        for name, n in dropped.items():  # ("attr:x" as "dropped_attr_x"): only the
+            # vocabulary's own words are named, the model's own are "other" (they may be words
+            # of the page)
+            kind, _, word = name.partition(":")
+            if kind != "tag":
+                known = word in VOCABULARY.attributes or word in VOCABULARY.classes
+                counts[f"dropped_{kind}_{word if known else 'other'}"] += n
+        counts["labels_as_text"] += piece.answer.labels_as_text + sum(
+            look.labels_as_text for look in piece.looks.values() if look.fresh is not None
+        )
         if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
             counts["tags_dropped"] += tags
         # (the tags of a figure the close-up replaced count as the tags of the page's)
