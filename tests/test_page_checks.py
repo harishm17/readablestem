@@ -12,6 +12,7 @@ from readablestem.pipeline.page_check_maths import run_checks
 from readablestem.pipeline.page_reader_answer import parse_answer
 from readablestem.pipeline.page_reader_build import (
     OMITTED_WORDS_CHECK,
+    OMITTED_WORDS_REASON,
     Piece,
     add_omitted_words_notes,
     build_page,
@@ -101,6 +102,11 @@ def test_a_page_without_a_text_layer_is_recorded_and_not_checked() -> None:
 def _notes(answer: str) -> list[str]:
     """The notes `add_omitted_words_notes` leaves on the page the answer builds, as the check
     names of its fixes that failed a warning (the page's decision, if any)."""
+    return _made(answer)[0]
+
+
+def _made(answer: str):
+    """`_notes`, and the page's counts and the elements the note is deferred on."""
     readings = {0: [Reading(parse_answer(answer).nodes)]}
     checked = run_checks(_page(), readings)
     built = build_page(
@@ -111,8 +117,12 @@ def _notes(answer: str) -> list[str]:
         model="m",
     )
     assert built is not None
-    add_omitted_words_notes(checked, {0: built})
-    return [c.name for f in built.fixes.values() for c in f.checks if c.name == OMITTED_WORDS_CHECK]
+    counts = add_omitted_words_notes(checked, {0: built})
+    names = [
+        c.name for f in built.fixes.values() for c in f.checks if c.name == OMITTED_WORDS_CHECK
+    ]
+    deferred = [e.kind.value for e in built.elements if OMITTED_WORDS_REASON in e.reasons]
+    return names, dict(counts.get(0, {})), deferred
 
 
 def test_words_left_out_of_a_page_leave_one_optional_note_and_a_style_flag_alone_leaves_none() -> (
@@ -122,3 +132,13 @@ def test_words_left_out_of_a_page_leave_one_optional_note_and_a_style_flag_alone
     assert _notes(dropped) == [OMITTED_WORDS_CHECK]  # two lines left out: still one note a page
     assert _notes(_answer(area=r"A = \mathbf{s}^{2}")) == []  # a style flag stays in the log
     assert _notes(_answer()) == []
+
+
+def test_the_note_is_never_lost_on_a_page_with_no_paragraph() -> None:
+    """A table takes the note; a page of only a heading carries it as a reason until the heading's
+    fix exists; both are counted in the page's record."""
+    table = "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
+    names, counts, deferred = _made(f"<page_html>{table}</page_html>")
+    assert names == [OMITTED_WORDS_CHECK] and counts == {"omitted_note_placed": 1}
+    names, counts, deferred = _made("<page_html><h1>Garden notes</h1></page_html>")
+    assert names == [] and counts == {"omitted_note_deferred": 1} and deferred == ["heading"]

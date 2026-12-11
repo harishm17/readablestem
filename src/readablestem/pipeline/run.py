@@ -2794,6 +2794,7 @@ def _convert(
             image_built: dict[int, image_page.Built] = {}
             checked_pages: list[PageChecks] = []
             image_summary: ImagePagesSummary | None = None
+            omitted_notes: dict[int, Counter[str]] = {}  # (the page reader's omitted-words notes)
             vector_pages: dict[int, image_page_vector.VectorPage] = {}
             # The pages the page reader takes, and why (`reader_route`): decided from what
             # layout found, whatever the setting says; the setting and the job's image-pages
@@ -2873,7 +2874,9 @@ def _convert(
                         ledgers,
                     )
                     # the one kind of flag that is a decision: words left out of a page
-                    page_reader_build.add_omitted_words_notes(checked_pages, image_built)
+                    omitted_notes = page_reader_build.add_omitted_words_notes(
+                        checked_pages, image_built
+                    )
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [
@@ -2976,6 +2979,12 @@ def _convert(
 
         if image_built:  # doubts the page reader marked on a heading or a display equation
             page_reader_build.add_doubt_checks(elements, run.fixes)
+            for page, lost in page_reader_build.add_omitted_words_checks(
+                elements, run.fixes
+            ).items():
+                omitted_notes.setdefault(page, Counter()).update(lost)
+            if image_summary is not None:
+                page_reader_build.add_to_records(image_summary.per_page, omitted_notes)
         if settings.image_pages_vector_checks and vector_pages and image_built:
             image_page_vector.add_checks(elements, run.fixes, vector_pages)
         reading_cost = 0.0

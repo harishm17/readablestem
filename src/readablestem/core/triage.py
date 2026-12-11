@@ -356,6 +356,8 @@ REASONS: tuple[Reason, ...] = (
         # the page's first paragraph, optional tier (`page_reader_build.add_omitted_words_notes`)
         "words_omitted",
     ),
+    # (the same note where the page has no paragraph to hold it: a table, a figure or an equation)
+    *_rows(NOTE, _T | _F | _E, "words_omitted"),
     # a second reading of the block that differs: two readers (a setting that is off by default)
     *_rows(READERS, _P, "second_reading_differs"),
     # an image page the main model could not read: the fallback model's reading stands unread

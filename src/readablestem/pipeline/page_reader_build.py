@@ -61,7 +61,6 @@ from typing import Literal
 
 from readablestem.core import triage
 from readablestem.core.types import (
-    MAX_TABLE_COLS,
     TYPE_OF_ROLE,
     BBox,
     Check,
@@ -105,12 +104,12 @@ DOUBT_CODE = "reader_doubt"
 # every other kind stays in the log): a note on the page, optional tier, never a required one.
 OMITTED_WORDS_CHECK = "page_reader.omitted_words"
 OMITTED_WORDS_CODE = "words_omitted"
+# On a block of the page that has no fix at build (a heading, a display equation) while its page
+# holds no other place for the note: `add_omitted_words_checks` makes it once the steps have.
+OMITTED_WORDS_REASON = "page_reader_omitted_words"
 NOT_ENOUGH_CHECK = figure_details.NOT_ENOUGH_CHECK
 NOT_ENOUGH_CODE = figure_details.NOT_ENOUGH_CODE
 MAX_SOURCE_HINT = 120
-# The most a cell's span is read as. `_rows` cuts it to the room the table has (the same rule as
-# `table_step.grid_from_output`), so this only bounds the number before that.
-MAX_SPAN = 1000
 # Stands for a formula in a table caption's words while its LaTeX is cut out of them
 # (`_Walker._caption_latex`); `scrub` takes the character out of every word of the page.
 _MARK = "\x00"
@@ -161,7 +160,8 @@ def _span(cell: Node, name: str, room: int) -> int:
     value = cell.attrs.get(name, "")
     if not (value.isascii() and value.isdigit()):
         return 1
-    return max(1, min(int(value), MAX_SPAN, room))
+    # (only the leading digits are read: a longer number is cut to `room` all the same)
+    return max(1, min(int(value[:9]), room))
 
 
 def _row_count(table: Node) -> int:
@@ -1293,7 +1293,7 @@ class _Walker:
                         while (r, col) in taken:
                             col += 1
                         row_span = _span(cell, "rowspan", total - r)
-                        col_span = _span(cell, "colspan", max(1, MAX_TABLE_COLS - col))
+                        col_span = _span(cell, "colspan", max(1, table_step.MAX_TABLE_COLS - col))
                         taken.update(
                             (rr, cc)
                             for rr in range(r, r + row_span)
@@ -1822,38 +1822,92 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
     return raised
 
 
-def add_omitted_words_notes(checked: Sequence[PageChecks], built: Mapping[int, Built]) -> int:
+def _omitted_check() -> Check:
+    return Check(
+        name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
+    )
+
+
+def add_omitted_words_notes(
+    checked: Sequence[PageChecks], built: Mapping[int, Built]
+) -> dict[int, Counter[str]]:
     """One optional-tier note for each page the page checks found words left out of (an
     "omitted" flag whose part is the words), reader-on only. The flag's `element` is a block of
     the answer ("b4"), not an element of the page, and the flag's line has no box that maps to
-    an element exactly, so the decision is the page's: it sits on the page's first paragraph
-    or list item (the first of the page in reading order that has a fix at build) and its
-    message says the page. Every other kind of flag stays report-only in the log. Returns the
-    notes made."""
-    asked = 0
+    an element exactly, so the decision is the page's. It sits on the page's first paragraph or
+    list item that has a fix at build; a page with none of those has it on its first fixed
+    element of any kind (a table, a figure); a page whose blocks are headings and display
+    equations (their fixes are made by later steps) carries `OMITTED_WORDS_REASON` on its first
+    such block for `add_omitted_words_checks`. Every other kind of flag stays report-only in the
+    log. Returns, by page, the counts for its record: "omitted_note_placed",
+    "omitted_note_deferred", and "omitted_note_unplaced" (the page holds no block)."""
+    counts: dict[int, Counter[str]] = {}
     for page in checked:
         if not any(f.kind == "omitted" and f.part == "words" for f in page.flags):
             continue
         made = built.get(page.page)
         if made is None:
             continue
-        for element in made.elements:
-            fix = made.fixes.get(element.id)
-            if fix is None or fix.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
-                continue
+        found = counts.setdefault(page.page, Counter())
+        fixed = [(e, made.fixes[e.id]) for e in made.elements if e.id in made.fixes]
+        text = [(e, f) for e, f in fixed if f.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)]
+        host = (text or fixed or [None])[0]
+        if host is not None:
+            fix = host[1]
             if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
-                fix.checks = [
-                    *fix.checks,
-                    Check(
-                        name=OMITTED_WORDS_CHECK,
-                        passed=False,
-                        severity="warning",
-                        code=OMITTED_WORDS_CODE,
-                    ),
-                ]
-                asked += 1
-            break
-    return asked
+                fix.checks = [*fix.checks, _omitted_check()]
+            found["omitted_note_placed"] += 1
+            continue
+        for i, element in enumerate(made.elements):
+            if _holds_notes(element):
+                if OMITTED_WORDS_REASON not in element.reasons:
+                    made.elements[i] = element.model_copy(
+                        update={"reasons": [*element.reasons, OMITTED_WORDS_REASON]}
+                    )
+                found["omitted_note_deferred"] += 1
+                break
+        else:
+            found["omitted_note_unplaced"] += 1
+    return counts
+
+
+def add_omitted_words_checks(
+    elements: Sequence[Element], fixes: dict[str, Fix]
+) -> dict[int, Counter[str]]:
+    """After the steps have made their fixes: the omitted-words note of a page whose first block
+    had no fix at build (a heading, a display equation: `OMITTED_WORDS_REASON`) goes on it now.
+    Returns, by page, the notes that could not be placed (the block has no fix): each moves from
+    "omitted_note_deferred" to "omitted_note_unplaced" in the page's record."""
+    lost: dict[int, Counter[str]] = {}
+    for element in elements:
+        if OMITTED_WORDS_REASON not in element.reasons:
+            continue
+        fix = fixes.get(element.id)
+        if fix is None or fix.status is Status.FAILED:
+            lost.setdefault(element.page, Counter())["omitted_note_unplaced"] += 1
+            continue
+        if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
+            fix.checks = [*fix.checks, _omitted_check()]
+    return lost
+
+
+def add_to_records(records: Sequence[ImagePageRecord], counts: Mapping[int, Counter[str]]) -> None:
+    """Put the omitted-words note counts of `add_omitted_words_notes` and
+    `add_omitted_words_checks` into the page records' reader counts, in place. A note that was
+    deferred and then could not be placed (`omitted_note_unplaced` from the second step) leaves
+    the deferred count."""
+    for record in records:
+        found = counts.get(record.page)
+        if not found:
+            continue
+        reader = dict(record.reader)
+        for key, number in found.items():
+            reader[key] = reader.get(key, 0) + number
+        if found["omitted_note_unplaced"] and reader.get("omitted_note_deferred"):
+            reader["omitted_note_deferred"] = max(
+                0, reader["omitted_note_deferred"] - found["omitted_note_unplaced"]
+            )
+        record.reader = dict(sorted((k, v) for k, v in reader.items() if v))
 
 
 def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:

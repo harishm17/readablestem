@@ -64,8 +64,13 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   needed about a third of the time and cover few of the real trouble spots (see below).
 - **One page note for left-out words.** The report-only page checks compare the answer with the
   page's text layer. Only "words left out" met the bar chosen for it (S3), so a page with at
-  least one such flag gets one optional note on its first paragraph that says the note is about
-  the page. Every other kind of flag stays in the log.
+  least one such flag gets one optional note that says the note is about the page. It sits on
+  the page's first paragraph or list item; a page with none has it on its first table or figure;
+  a page of only headings and display equations has it on the first of them once the steps have
+  made their cards. The page's record counts the notes placed (`omitted_note_placed`), the ones
+  made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
+  a page with no block, or a block whose card was not made), so a flagged page never loses the
+  decision without a count. Every other kind of flag stays in the log.
 
 ## What it sends, and to whom
 
@@ -126,8 +131,7 @@ neither 2, no majority 2.
 The reader's reading alone keeps struck terms and their reasons; the crop readings repeat a
 neighbour's lines where boxes overlap (3 displays). The intervals overlap on every row, so this
 does not show that either reading is more accurate; it is why the reader's reading is the
-served one and the crop's is a second reading that asks when they differ. An earlier typed-page
-measurement (n=197) also had the reader ahead (0.848 against 0.706).
+served one and the crop's is a second reading that asks when they differ.
 
 **Left-out words (S3)**, the page check that became a note: it was right on 15/21 flags
 (0.714, [0.478, 0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
