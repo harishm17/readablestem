@@ -48,7 +48,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     """Raised text is rewritten into maths when its base is unambiguous and otherwise kept under
     a decision (unwrapped, 10<sup>5</sup> would read "105"); scripts go with their bodies, a
     `math` or `img` leaves a decision; any other tag keeps its words, apart from the paragraph
-    before it."""
+    before it. A printed label is never lost with an element that has no field for it (an
+    option's number on a table cell)."""
     answer = parse_answer(
         "<page_html>"
         "<p>Power 10<sup>5</sup> and <i>slanted</i> and <s>struck</s>.</p>"
@@ -56,6 +57,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         "<p>Gone<script>var a = 1 < 2;</script> and<math><mi>q</mi></math> more.</p>"
         "<p>Before<blockquote>quoted words</blockquote>"
         '<ol><li data-label="(a)">First part</li><li>Second <u>part</u></li></ol>'
+        '<table><tr><td data-label="1.">Release</td></tr></table>'
         "</page_html><page_report>{}</page_report>"
     )
     text = [n.text() for n in answer.nodes]
@@ -86,6 +88,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         "2.",
     ]  # a printed label kept, the other counted
     assert [e.text for e in items][1] == "Second part"
+    cells = [c.text for f in built.fixes.values() if f.table for c in f.table.grid.cells]
+    assert cells == ["1. Release"] and reader["labels_as_text"] == 1
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 

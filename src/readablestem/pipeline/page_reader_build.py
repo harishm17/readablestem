@@ -7,7 +7,8 @@ step, the review) is unchanged:
 
 - headings, paragraphs and list items become elements with the image-page tier
   (`image_page._prose_fix`); a list item's printed marker (`data-label`) is its `list_marker`,
-  any other block's `data-label` is put back at the start of its text; `pre` is a preformatted
+  a paragraph's is put back at the start of its text (or is its display equation's number),
+  and the parser has made any other element's the first of its words; `pre` is a preformatted
   paragraph; `aside` a paragraph with the role "aside"; a theorem, definition or proof block
   is its own paragraphs (its label is in their text);
 - maths is converted by the existing path (`equation_step`): `\\( \\)` is an inline equation
@@ -55,7 +56,7 @@ import re
 from collections import Counter
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Literal
 
@@ -945,28 +946,12 @@ class _Walker:
         elif tag == "dl":
             self.definitions(node, inner)
         elif tag in {"div", "details", "thead", "tbody", "tr", "td", "th", "dd", "dt", "summary"}:
-            children = self._labelled(node)
-            self.blocks(children, inner)
+            self.blocks(node.children, inner)
         else:  # (`caption` and `figcaption` outside what holds them, and every other tag, hold
             # no block; a note in one is the note of the block before it)
             standing: list[tuple[str, str]] = []
             self.notes_in(node, standing)
             self._hang(standing)
-
-    def _labelled(self, node: Node) -> list[Node | str]:
-        """The children of a block whose printed label (`data-label`) is put back at the start
-        of its first text."""
-        label = image_page._clean_literal(node.attrs.get("data-label", ""))
-        if not label:
-            return list(node.children)
-        children = list(node.children)
-        for at, child in enumerate(children):
-            if isinstance(child, Node) and child.tag not in _INLINE:
-                # (a copy: the answer's own nodes are read again, by the replay and the first
-                # reading)
-                children[at] = replace(child, children=[f"{label} ", *child.children])
-                return children
-        return [f"{label} ", *children]
 
     # -- text blocks ------------------------------------------------------------------
 
@@ -1796,6 +1781,10 @@ def build_page(
         counts["attrs_dropped"] += sum(
             n for name, n in dropped.items() if not name.startswith("tag:")
         )
+        for name, n in dropped.items():  # ("attr:x" as "dropped_attr_x"; names are bounded)
+            if not name.startswith("tag:"):
+                counts["dropped_" + name.replace(":", "_", 1)] += n
+        counts["labels_as_text"] += piece.answer.labels_as_text
         if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
             counts["tags_dropped"] += tags
         # (the tags of a figure the close-up replaced count as the tags of the page's)

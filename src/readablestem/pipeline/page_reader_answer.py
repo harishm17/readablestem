@@ -22,9 +22,14 @@ output like every other text. Markup the vocabulary has no place for cannot reac
      (`Answer.unwrapped`, by tag). A block-level one closes an open `p` first, as
      `_CLOSES_P` does, and at the top of the page holds its words in a `div` (words there
      belong to no block and would be lost).
-  The tag named in a mark or a count is limited to `[a-z0-9-]{1,20}` (the model chose it). The
-  marks are the product's own words, never added to the model's `reviewer_notes`. `u` is
-  unwrapped as before (`Vocabulary.unwrapped`);
+  A tag, attribute, class or report key named in a mark or a count is limited to
+  `[a-z0-9_-]{1,20}`, else "other" (the model chose it). The marks are the product's own
+  words, never added to the model's `reviewer_notes`. `u` is unwrapped as before
+  (`Vocabulary.unwrapped`);
+- a printed label (`data-label`) is a field only of a list item (its marker) and a paragraph
+  (its equation's number); on any other element (an option's number in a table cell, a
+  figure's number) it is put back at the start of the words the element holds and counted
+  (`Answer.labels_as_text`), so a label is never lost with an element that has no field for it;
 - an attribute or class the vocabulary does not allow on that element, or with a value it
   does not allow, is dropped and counted by name (`Answer.dropped`). `href`, `src` and
   `on*` are no part of the vocabulary, so they are always dropped;
@@ -86,7 +91,7 @@ _BLOCK_UNWRAPPED: Final = frozenset(
     {"blockquote", "section", "article", "header", "footer", "nav", "main", "address"}
     | {"fieldset", "form", "center", "hgroup", "body", "html", "menu", "legend"}
 )
-_TAG_NAME: Final = re.compile(r"[a-z0-9-]{1,20}")
+_TAG_NAME: Final = re.compile(r"[a-z0-9_-]{1,20}")
 # Only a short plain script on a base with no other reading is rewritten into maths.
 _SCRIPT_TEXT: Final = re.compile(r"[+\-−]?\d{1,4}|[A-Za-z][+\-−]?\d?|[+\-−*]")
 _BASE_NUMBER: Final = re.compile(r"(?<![A-Za-z0-9.])\d+(?:\.\d+)?$")
@@ -94,6 +99,11 @@ _BASE_LETTER: Final = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]$")
 _BRACKET_TEXT: Final = re.compile(r"[A-Za-z0-9+\-*/=., ]{1,30}")
 _PAIRS: Final = {")": "(", "]": "["}
 _SCRIPT_PREFIX: Final = "#"  # the stand-in node of an open `sup` / `sub` on the stack
+# The elements whose `data-label` the build keeps as a field (a list item's marker, a
+# paragraph's equation number); any other element's label is words (`_label_as_words`).
+LABEL_FIELDS: Final = frozenset({"li", "p"})
+# Elements whose own words the build does not read: a label on one goes to its first element.
+_WORDLESS: Final = frozenset({"table", "thead", "tbody", "tr", "ul", "ol", "dl", "figure"})
 
 
 class AnswerRefused(ValueError):
@@ -145,13 +155,15 @@ class Answer:
     seen: Counter[str] = field(default_factory=Counter)  # tag name -> how many
     dropped: Counter[str] = field(default_factory=Counter)  # "attr:x", "class:x", "value:x"
     # tag name -> how many: an alias, a `sup` / `sub` (rewritten or kept) or an unwrapped tag,
-    # by the tag the model wrote (`[a-z0-9-]{1,20}`, else "other")
+    # by the tag the model wrote (`[a-z0-9_-]{1,20}`, else "other")
     unwrapped: Counter[str] = field(default_factory=Counter)
     outside_chars: int = 0  # characters outside the two wrappers
     # Doubt marks the parser made (`mark.unsure`): a raised or lowered text kept as words, or
     # the place of dropped content (`LOSSY`). Each is a decision for the reviewer, so a figure
     # close-up that has any may not replace the reader's figure.
     marked: int = 0
+    # printed labels on an element with no field for one, put back as its first words
+    labels_as_text: int = 0
     report_unreadable: bool = False
 
 
@@ -320,6 +332,7 @@ class _Tree(HTMLParser):
         self.feed(html)
         self.close()
         self._pop_to(1)  # an open `sup` / `sub` is read as if it were closed
+        self._label_as_words(self._root)
         for child in self._root.children:
             if isinstance(child, str):  # words between blocks belong to no block: counted
                 self._answer.outside_chars += len(child.strip())
@@ -481,6 +494,31 @@ class _Tree(HTMLParser):
 
     # -- the rules ------------------------------------------------------------------------
 
+    def _label_as_words(self, node: Node) -> None:
+        """Every `data-label` outside `LABEL_FIELDS` put back as the first words of what its
+        element holds: an element whose own words are not read (`_WORDLESS`) hands it to its
+        first element, and a `br` to the words after it."""
+        for at, child in enumerate(list(node.children)):
+            if not isinstance(child, Node):
+                continue
+            self._label_as_words(child)
+            label = child.attrs.get("data-label", "")
+            if child.tag in LABEL_FIELDS or not label:
+                continue
+            del child.attrs["data-label"]
+            self._answer.labels_as_text += 1
+            if child.tag in VOID:
+                where = node.children.index(child, at)
+                node.children.insert(where + 1, f" {label} ")
+                continue
+            host = child
+            while host.tag in _WORDLESS:
+                first = next((c for c in host.children if isinstance(c, Node)), None)
+                if first is None or first.tag in VOID:
+                    break
+                host = first
+            host.children.insert(0, f"{label} ")
+
     def _close_open_for(self, tag: str) -> None:
         """HTML's implied end tags for the few the model leaves out."""
         top = self._stack[-1]
@@ -507,19 +545,19 @@ class _Tree(HTMLParser):
                     if word in vocabulary.classes and (hosts is None or node.tag in hosts):
                         classes.append(word)
                     else:
-                        self._answer.dropped[f"class:{word}"] += 1
+                        self._answer.dropped[f"class:{_safe(word)}"] += 1
                 continue
             rule = vocabulary.attributes.get(name)
             if rule is None:
-                self._answer.dropped[f"attr:{name}"] += 1
+                self._answer.dropped[f"attr:{_safe(name)}"] += 1
                 continue
             values, hosts = rule
             if hosts is not None and node.tag not in hosts:
-                self._answer.dropped[f"attr:{name}"] += 1
+                self._answer.dropped[f"attr:{_safe(name)}"] += 1
             elif (values is not None and value not in values) or (
                 name == "data-kind" and value not in KIND_BY_HOST.get(node.tag, frozenset())
             ):
-                self._answer.dropped[f"value:{name}"] += 1
+                self._answer.dropped[f"value:{_safe(name)}"] += 1
             else:
                 node.attrs[name] = value
         node.classes = tuple(dict.fromkeys(classes))
@@ -545,7 +583,7 @@ def _report(text: str, answer: Answer, vocabulary: Vocabulary) -> Report:
     report = Report()
     for key, value in raw.items():
         if key not in vocabulary.report_keys:
-            answer.dropped[f"report:{key}"] += 1
+            answer.dropped[f"report:{_safe(str(key))}"] += 1
         elif key == "page_label":
             report.page_label = value if isinstance(value, str) and value.strip() else None
         elif key in _OBJECT_LISTS and isinstance(value, list):
