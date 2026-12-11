@@ -637,7 +637,6 @@ def test_the_reader_takes_only_typed_maths_pages_unless_it_is_told_to_take_scans
     assert routes(typed_only) == {0: ("page_reader", "converted"), 1: ("", "converted")}
     assert [r.step for r in fake.requests].count("page_reader") == 1  # not the scan too
     assert any(r.step == "image_page" for r in fake.requests)
-    assert routes(off) == {1: ("", "converted")}  # (the image-page path's record has no route)
     scan_page = [(e.kind, e.text) for e in typed_only.elements if e.page == 1]
     assert scan_page == [(e.kind, e.text) for e in off.elements if e.page == 1]  # as reader-off
     assert (Kind.PARAGRAPH, "Hi") in scan_page

@@ -94,10 +94,11 @@ class Takes:
     whatever the options say); an R1 page and a mixed page only with `scans`
     (`Settings.page_reader_scans`) and the job's image-pages option, as the image pages do.
     With `scans` off every page that is not R2's is read by the image-page pass, as with the
-    reader off. This is the one rule: layout, the image-page pass and `run` all ask it."""
+    reader off. This is the one rule: layout and `run` (which hands the image-page pass its
+    pages) both ask it."""
 
     image_pages: bool = False
-    scans: bool = True
+    scans: bool = False
 
     def takes(self, route: PageRoute) -> bool:
         return (

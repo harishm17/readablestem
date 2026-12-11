@@ -210,11 +210,10 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="page_reader",
         switches=("feature_page_reader",),
-        what="A picture of each page the page reader takes, with the page's own text, to read "
-        "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
-        "It takes scanned and handwritten pages when you ask for them to be converted, and also "
-        "typed pages that hold math or something the text cannot explain, whether or not you "
-        "ask for scans.",
+        what="A picture of each typed page that holds math, with the page's own text, for the "
+        "page reader to read the page, also when the page has handwriting or a picture on it; "
+        "and, for a figure that needs a closer look, a larger picture of that figure. Scanned "
+        "and handwritten pages are sent only when you ask for them to be converted.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
