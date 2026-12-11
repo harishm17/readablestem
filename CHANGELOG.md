@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: the page reader reads typed maths pages only, unless `PAGE_READER_SCANS` is on
+
+- New setting `PAGE_READER_SCANS` (off by default). With the page reader on and this off, the
+  reader reads only pages routed as typed maths (R2, or a page with another route that also
+  has an R2 reason); every other page, scanned, handwritten or picture, goes through the
+  image-page pass exactly as with the reader off. One rule decides it (`reader_route.Takes`)
+  for layout, the image-page pass and the reader. Reason: on a blind-graded run over real course
+  PDFs the reader was much better on typed pages, but on scanned pages it dropped lines
+  without saying so (OP-45), and nothing checks coverage on a page with no text layer. Output
+  with the reader off does not change.
+
 ## Pipeline 0.5.30, render 12 (2026-12-10)
 
 - `PIPELINE_VERSION` is 0.5.30 and `RENDER_VERSION` stays 12. In this release: running heads and
