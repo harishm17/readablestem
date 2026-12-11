@@ -14,7 +14,7 @@ import pymupdf
 import pytest
 from PIL import Image
 
-from image_page_support import block, png_of, scan_pdf, text
+from image_page_support import block, cell, math, png_of, scan_pdf, text
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import DocumentResult, Kind, ModelCall
@@ -24,8 +24,9 @@ from readablestem.pipeline import page_reader_build, page_reader_pass, run
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.page_reader import ReaderPage
-from readablestem.pipeline.page_reader_answer import parse_answer
+from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
+from test_tables_detect import grid_table
 
 LINK = '<p><a href="https://example.test/x">kept words</a></p>'
 PAGE_HTML = (
@@ -54,6 +55,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         "<p>A note<sup>1</sup> in prose.</p>"
         "<p>Gone<script>var a = 1 < 2;</script> and<math><mi>q</mi></math> more.</p>"
         "<p>Before<blockquote>quoted words</blockquote>"
+        '<ol><li data-label="(a)">First part</li><li>Second <u>part</u></li></ol>'
         "</page_html><page_report>{}</page_report>"
     )
     text = [n.text() for n in answer.nodes]
@@ -63,6 +65,9 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert text[3:5] == ["Before", "quoted words"]  # the quote does not merge into the paragraph
     assert answer.marked == 2
     assert answer.unwrapped["sup"] == 2 and answer.unwrapped["blockquote"] == 1
+    assert answer.unwrapped["u"] == 1  # <u>: the words stay
+    with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
+        parse_answer(PAGE_HTML.replace("</page_html>", ""))
     assert answer.dropped["tag:script"] == 1 and answer.dropped["tag:math"] == 1
 
     built = page_reader_build.build_page(
@@ -75,6 +80,12 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert built is not None
     reader = built.record.reader
     assert (reader["unwrapped_sup"], reader["unwrapped_i"], reader["tags_dropped"]) == (2, 1, 2)
+    items = [e for e in built.elements if e.kind is Kind.LIST_ITEM]
+    assert [e.list_marker for e in items] == [
+        "(a)",
+        "2.",
+    ]  # a printed label kept, the other counted
+    assert [e.text for e in items][1] == "Second part"
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 
@@ -731,12 +742,18 @@ def test_a_scanned_page_is_routed_to_the_reader_and_a_typed_page_beside_it_is_no
 
 # ------------------------------------------------------------- what each producer's page keeps
 #
-# The page reader's page, as it is built and as a person's edit leaves it, read four ways: the
-# HTML, the Word file, the EPUB and Listen. Every capability of the reader's answer (a kind of
-# element or a field) must reach every surface. (Layout's and the image-page pass's own pages
-# are read through the exports in `test_export_*` and the workflow tests.)
+# Four things make a page's elements: layout (a typed PDF), the image-page reader, the page
+# reader, and a person's edit. Each is built through `run.convert_pdf` (or the review edit that
+# follows it), and its student page is read four ways: the HTML, the Word file, the EPUB and
+# Listen. A capability is a kind of element or a field; each producer either makes it, and every
+# surface must carry it, or the cell is in `CANNOT` with the reason it has no source there.
 
 SURFACES = ("html", "word", "epub", "listen")
+KINDS = (
+    "paragraph", "heading", "list_item", "equation", "table_cell", "figure", "figure_details",
+    "algorithm", "program", "footnote_glossary",
+)  # fmt: skip
+FIELDS = ("notes", "doubts", "medium", "styles", "struck", "blanks", "page_label")
 
 
 def said(*words: str) -> dict[str, tuple[str, ...]]:
@@ -877,6 +894,68 @@ def matrix_page_reader() -> Any:
     return run.convert_pdf(bars_pdf(3), settings=settings(feature_page_reader=True), client=fake)
 
 
+def matrix_image_page() -> Any:
+    blocks = [
+        block("heading", level=1, runs=[text("Kettle chapter")]),
+        block("paragraph", runs=[text("Plain words with "), math("a = b")]),
+        block("list_item", marker="(a)", runs=[text("First item")]),
+        block("list_item", marker="(b)", runs=[text("Second item")]),
+        block("equation", latex="a = b + c"),
+        block("table", rows=[{"cells": [cell("cup", "col"), cell("count", "col")]},
+                             {"cells": [cell("tea"), cell("cellword")]}]),
+        block("figure", description="A rising line.", caption="Fig 1 Steam"),
+    ]  # fmt: skip
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(
+        budget=budget, responders={"image_page": lambda request: {"blocks": blocks}}
+    )
+    return run.convert_pdf(scan_pdf(3), settings=settings(), client=fake)
+
+
+def matrix_layout() -> Any:
+    def fill(page: pymupdf.Page) -> None:
+        put = page.insert_text
+        put((72, 90), "Kettle chapter", fontsize=20, fontname="hebo")
+        for n, line in enumerate(
+            ("Plain sentence long enough to make a paragraph.", "It goes on for a second line.")
+        ):
+            put((72, 130 + 14 * n), line, fontsize=11, fontname="helv")
+        put((72, 170), "1. First item", fontsize=11, fontname="helv")
+        put((72, 184), "2. Second item", fontsize=11, fontname="helv")
+        put((72, 220), "Algorithm 1 Count cups", fontsize=11, fontname="helv")
+        steps = ["input: a tray", "count = 0", "for x in xs do", " if x is full then",
+                 "  count = count + 1", " end if", "end for", "return count"]  # fmt: skip
+        for n, step in enumerate(steps):
+            indent = len(step) - len(step.lstrip())
+            put((72 + 11 * indent, 234 + 14 * n), step.strip(), fontsize=11, fontname="helv")
+        for n, line in enumerate(("x = 1", "for i in range(3):", "    print(x)")):
+            put((72, 380 + 13 * n), line, fontsize=10, fontname="cour")
+        lead = "Water boils at one hundred degrees"
+        put((72, 520), lead, fontsize=11, fontname="helv")
+        put(
+            (72 + pymupdf.get_text_length(lead, fontname="helv", fontsize=11) + 0.5, 515),
+            "1",
+            fontsize=7,
+        )
+        put(
+            (72 + pymupdf.get_text_length(lead, fontname="helv", fontsize=11) + 5, 520),
+            " at sea level.",
+            fontsize=11,
+        )
+        page.draw_line((72, 720), (200, 720))
+        put((72, 735), "1 Footnote words.", fontsize=8)
+        rows = [["cup", "count", "mark"], ["tea", "cellword", "ok"], ["jug", "two", "no"]]
+        grid_table(page, rows, x0=72.0, y0=560.0)
+
+    doc = pymupdf.open()
+    fill(doc.new_page(width=612, height=792))
+    doc.new_page(width=612, height=792).insert_text((72, 100), "Closing page words.", fontsize=11)
+    doc.set_page_labels([{"startpage": 0, "prefix": "", "style": "D", "firstpagenum": 4}])
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    fake = FakeVisionClient(budget=budget)
+    return run.convert_pdf(doc.tobytes(), settings=settings(feature_tables=True), client=fake)
+
+
 EDITED = (Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM)
 
 
@@ -894,7 +973,39 @@ def matrix_review() -> Any:
     return out
 
 
+# What a producer says where its page's words are not the page reader's.
+WORDS = {"layout": {"footnote_glossary": [said("Footnote words.")]}}
+CANNOT = {
+    "layout": {
+        "equation": "layout finds the box; the reading is the equation step's, a model call",
+        "figure": "layout finds the picture; its description is the figure step's, a model call",
+        "figure_details": "role, needs, facts and long description come only from the page reader",
+        "notes": "a PDF's text layer holds no note of the transcriber's",
+        "doubts": "doubts are the reader's marks on words it could not read",
+        "medium": "a typed PDF has no handwriting; the medium is the reader's word",
+        "styles": "bold, colour and raised runs are layout's own fields, not letter-style runs",
+        "struck": "a text layer has no strike mark",
+        "blanks": "a text layer has no blank or checkbox mark",
+    },
+    "image_page": {
+        "figure_details": "its figure block has a description and a caption, nothing more",
+        "algorithm": "its block kinds are heading, paragraph, list item, equation, figure, table",
+        "program": "its block kinds are heading, paragraph, list item, equation, figure, table",
+        "footnote_glossary": "its block kinds do not include them",
+        "notes": "no note field in its block",
+        "doubts": "its confidence word makes a decision of its own, not a reader's doubt",
+        "medium": "no medium field in its block",
+        "styles": "its runs are text or math only",
+        "struck": "its runs are text or math only",
+        "blanks": "its runs are text or math only",
+        "page_label": "no report beside the blocks, and a scan has no text layer to read it from",
+    },
+    "page_reader": {},
+    "review": {},
+}
 PRODUCERS = {
+    "layout": matrix_layout,
+    "image_page": matrix_image_page,
     "page_reader": matrix_page_reader,
     "review": matrix_review,
 }
@@ -947,6 +1058,10 @@ def missing(result: DocumentResult, probes: list[Any]) -> list[str]:
 
 @pytest.mark.parametrize("producer", list(PRODUCERS))
 def test_every_producer_keeps_what_it_makes_through_html_word_epub_and_listen(producer: str):
+    cannot = CANNOT[producer]
+    assert set(cannot) <= {*KINDS, *FIELDS} and set(READER) == {*KINDS, *FIELDS}
+    expected = {name: probes for name, probes in READER.items() if name not in cannot}
+    expected |= WORDS.get(producer, {})
     result = PRODUCERS[producer]().result
-    lost = {name: found for name, probes in READER.items() if (found := missing(result, probes))}
+    lost = {name: found for name, probes in expected.items() if (found := missing(result, probes))}
     assert not lost, lost
