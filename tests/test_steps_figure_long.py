@@ -172,6 +172,21 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_
     assert [n.code for n in found] == expected
 
 
+def test_a_doubted_copy_of_writing_goes_to_a_reviewer_not_dropped(long_on):
+    answer = long(
+        figure_type="text_image",
+        alt="Handwritten working for problem 3.",
+        confidence=0.2,
+        long_description=TRANSCRIPT,
+        long_description_unsure=True,
+        data_table=None,
+        values_printed=False,
+    )
+    fix, _ = run(answer)
+    assert fix.status is Status.NEEDS_REVIEW and fix.figure is not None
+    assert fix.figure.long_description == TRANSCRIPT and fix.figure.transcribed
+
+
 def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
     # A block (its fence may name the language), and a one-line block written inline: the
     # words after it stay words, with their maths.

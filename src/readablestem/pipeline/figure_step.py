@@ -65,7 +65,10 @@ fences as untrusted data; the instructions are the constant prompt.
 Status rules, in order:
 1. no parsed output -> FAILED, reason "model_<outcome>";
 2. confidence < settings.abstain_confidence -> ABSTAINED "low_confidence" (the prompt
-   asks the model to abstain this way when it cannot read the figure);
+   asks the model to abstain this way when it cannot read the figure), except a picture
+   of writing whose copy was kept and whose alt text is not empty: that one is
+   NEEDS_REVIEW "low_confidence" with its proposal (after rule 3), because its
+   confidence covers every word of the copy;
 3. non-decorative alt text failing an error-level check -> FAILED "invalid_alt";
 4. ACCEPTED when confidence clears the bar and no check failed other than a note
    (`core.triage.REASONS`: alt text a little long, a redundant "image of"); the bar is
@@ -503,7 +506,11 @@ def _fix(
     if output is None:
         outcome = calls[-1].outcome if calls else "skipped"
         return _tagged_proposal(element, calls) or make(Status.FAILED, f"model_{outcome}")
-    if output.confidence < settings.abstain_confidence:
+    doubted = output.confidence < settings.abstain_confidence
+    # A kept copy of a picture of writing is never thrown away on its confidence: the
+    # number covers every word of the copy, so a low one means a person checks it.
+    kept_copy = candidate.details.transcribed and bool(candidate.alt.strip())
+    if doubted and not kept_copy:
         return _tagged_proposal(element, calls, candidate.confidence) or make(
             Status.ABSTAINED, "low_confidence"
         )
@@ -511,6 +518,8 @@ def _fix(
         return _tagged_proposal(element, calls, candidate.confidence) or make(
             Status.FAILED, "invalid_alt"
         )
+    if doubted:
+        return make(Status.NEEDS_REVIEW, "low_confidence", proposal=True)
     failed = [c for c in candidate.checks if not c.passed]
     notes_only = not any(triage.asks_check(Kind.FIGURE, c, element_id=element.id) for c in failed)
     if output.confidence >= _accept_bar(candidate, settings) and notes_only:
@@ -658,7 +667,8 @@ ALT_ONLY = """
 
 An earlier answer for this picture was too long to finish. The answer format this time has
 no `long_description` field, so the rules above for copying the writing do not apply: give
-the other fields only. A person will copy the writing.
+the other fields only, and your `confidence` this time covers the alt text only. A person
+will copy the writing.
 """
 
 
