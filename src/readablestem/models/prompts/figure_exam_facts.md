@@ -64,12 +64,18 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
   its rows, notes printed under it after them.
 - Write mathematics as LaTeX between `\(` and `\)`. Write everything else as plain text,
   and keep web addresses exactly as printed.
+- Keep every mark on a symbol as printed or written: a prime (\(S'_1\)), a bar, a hat, a
+  dot or an arrow. A letter with a mark and the same letter without one are different
+  things.
 - Program code goes between two lines that hold only three backticks (```), one line of
   the picture for each line of code, with the spaces at the start of each line as printed.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set
   `long_description_unsure` to true.
-- A sketch, plot or diagram inside the picture is not copied: give it one short line where
-  it appears, such as "A sketch follows."
+- A sketch, plot, diagram or drawn structure inside the picture is not described: give it
+  one line where it appears that says only that a drawing is there and lists the labels
+  and symbols printed on it, in reading order, such as "A drawing labelled CH2OH, CH3,
+  OH." Never name what a drawing shows (a molecule, a group, a reaction, a shape, a
+  circuit) unless the name is printed: in an exam the name can be the answer.
 - At most 6000 characters. When the writing is longer, leave `long_description` empty and
   set `long_description_unsure` to true.
 

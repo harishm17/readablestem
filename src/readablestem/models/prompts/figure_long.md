@@ -72,6 +72,9 @@ the data table is null:
   table come before its rows, notes printed under it after them.
 - Write mathematics as LaTeX between `\(` and `\)`, for example `\(x^2 + 1\)`. Write
   everything else as plain text, and keep web addresses exactly as printed.
+- Keep every mark on a symbol as printed or written: a prime (\(S'_1\)), a bar, a hat, a
+  dot or an arrow. A letter with a mark and the same letter without one are different
+  things.
 - Program code goes between two lines that hold only three backticks (```), one line of
   the picture for each line of code, with the spaces at the start of each line as printed,
   so that its indentation is kept. Keep it exactly as printed, and never write the
