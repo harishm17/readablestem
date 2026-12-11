@@ -501,7 +501,19 @@ log = logging.getLogger(__name__)
 # "handwritten") that 0.5.28 refuses. Results from 0.5.10 to 0.5.28 load unchanged
 # (`assemble.RENDER_VERSION` 12: a stored page is made again with the render changes above), and
 # the roll-back limit stays at 0.5.12.
-PIPELINE_VERSION = "0.5.29"
+# 0.5.30 (2026-12-10): one raise for wave 17 (CHANGELOG.md has each change). Running heads and
+# page numbers are found by repeating and standing apart, not by a band of the page; a table
+# cell whose LaTeX has a relation or operator sign is maths; the page reader's v8 prompts are
+# the measured pair, and with the reader on a scan's display is the reader's reading with the
+# crop's as its check. The result gains optional fields only (`TableGrid.caption_latex`,
+# `PageCheckFlag.part`), which 0.5.29 ignores, and one value 0.5.29 refuses: `EquationFix.
+# other_source` "page_reader", stored by "Read again" on a display of an image page whose
+# served reading was the whole page's (with the reader off too: the image-page pass). So roll
+# back to 0.5.29 only before the first such "Read again" or the first page the reader reads;
+# after that, fix forward. Results from 0.5.10 to 0.5.29 load unchanged
+# (`assemble.RENDER_VERSION` stays 12: the render change, a caption's formulas, reaches only
+# the reader's captions).
+PIPELINE_VERSION = "0.5.30"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)

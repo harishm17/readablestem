@@ -850,7 +850,9 @@ description. This figure has no text description yet." and not "Not converted. T
 be shown.", so a student's file no longer says that the page is missing. And the record 0.5.15
 writes leaves out the split. So roll back to 0.5.15 only before a document with a page that could
 not be drawn has been converted by 0.5.16; after that, fix forward. The limit of 0.5.12 stands
-for everything else.
+for everything else. From 0.5.30, roll back to 0.5.29 only before the first "Read again" on a
+scanned page's display and the first page the page reader reads: either can store an other
+reading by "page_reader", which 0.5.29 refuses.
 
 If data has to come back, restore a backup (this overwrites the instance's current
 data):

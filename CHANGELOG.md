@@ -1,7 +1,22 @@
 # Changelog
 
-## Unreleased: the page reader's maths on scans, table cells with a relation sign
+## Pipeline 0.5.30, render 12 (2026-12-10)
 
+- `PIPELINE_VERSION` is 0.5.30 and `RENDER_VERSION` stays 12. In this release: running heads and
+  page numbers are found by repeating and standing apart; a table cell with a relation sign is
+  maths; the page reader's v8 prompts are its measured pair (the reader stays **off** in
+  production until its privacy row starts); with the reader on, a scan's display is the
+  reader's reading and the crop's reading checks it.
+- Running heads and page numbers (OP-26): a line is a running head or foot when it repeats and
+  stands apart from the body (smaller, italic or another family); the band of the page only
+  bounds the search (14 % of the height, 10 % before), and a page number counts up across pages,
+  alone at an edge or at the start or end of a head. A blank to fill in and the label of a
+  column are never taken. This changes output with the page reader **off**: 2 of the 73 corpus
+  uploads (both running heads and page numbers), 18 of 398 course-census files (211 elements
+  removed: 98 page numbers, 69 repeated heads and feet, 16 joins across pages, 28 other heads
+  and re-cut slide elements). On layout-dev-1, 210 of 267 pages read right before and after; two
+  paragraphs are now joined across a page. A superscript digit is no longer read as a number
+  where one is parsed (`isdecimal()`).
 - A table cell whose LaTeX has a relation or an operator sign but no command (`< 0.17`, `a = b`,
   `a + b`) is written as maths, and the words between formulas in a cell are no longer dropped.
   This changes output with the page reader **off**, on the typed-PDF path and the image-page path:
@@ -14,11 +29,22 @@
   is the reader's reading, and the equation step's crop reading is the check. Where they differ the
   card is a required decision showing both (`reader_crop_mismatch`; `page_reading_mismatch` is the
   one-reading case again), and the choice is recorded by source (`replaced_crop`,
-  `replaced_reader`). "Read again" offers the reader's reading as the other one. A table cell's
+  `replaced_reader`). A table cell's
   `rowspan` and `colspan` reach the grid, cut to the room the table has. A page the page checks
   found words left out of always gets its one note (on a paragraph, else a table or figure, else a
-  heading or display once its card exists) and the page's record counts it. A table caption keeps
-  its maths as MathML.
+  heading or display once its card exists, where it is listed even when that card is clean) and
+  the page's record counts it. A table caption keeps its maths as MathML.
+- "Read again" on any display of an image page whose served reading is the whole page's (the
+  reader's proposal, a typed page's reading, or the image-page pass's reading the crop agreed
+  with) keeps that reading as the other one to choose; before, it was lost unless Undo brought it
+  back. This reaches the image-page path with the reader off too.
+- The one-reading `page_reading_mismatch` message no longer says a second look at the crop
+  agreed with neither: no second look is made.
+- Privacy: the page reader's row (what it sends, and to whom) is stated, and `ops/launch.py`
+  refuses `FEATURE_PAGE_READER` before the row's start day.
+- Roll back: 0.5.29 refuses a result holding `EquationFix.other_source` "page_reader", which
+  "Read again" above stores. Roll back to 0.5.29 only before the first such "Read again" or the
+  first page the reader reads; after that, fix forward (`pipeline/run.py`, docs/deploy.md).
 
 ## Pipeline 0.5.29, render 12 (2026-12-09)
 
