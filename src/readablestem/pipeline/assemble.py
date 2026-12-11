@@ -132,7 +132,10 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # description writes its "• " and numbered lines as lists and its maths as MathML, and is never
 # cut; a figure's facts are a list after it; a transcriber's note and a handwritten run are said
 # where they are.
-RENDER_VERSION = 12
+# 13: a list whose first item keeps an outer label before its own ("1. (i)", "(ii)") is one
+# list, not two; a figure's long description writes program code in a code block and its summary
+# of a picture of writing's text says "Text of Figure N".
+RENDER_VERSION = 13
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
