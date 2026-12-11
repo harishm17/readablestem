@@ -57,6 +57,9 @@ forward.
   drawing inside a picture of writing is given only as the labels printed on it, never named: a
   blind check of a re-test found an exam page whose drawn structures were named (a hint) and primes
   dropped from handwritten surface names.
+- A drawn chemical structure or reaction inside a picture of writing is written out as a condensed
+  formula of what is drawn, arrows as drawn, named only if the name is printed: a blind re-check
+  found a structure given as loose atom labels, which a reader cannot rebuild.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the

@@ -71,11 +71,17 @@ blank, an unfinished equation or a wrong step stays as it stands. The rules:
   the picture for each line of code, with the spaces at the start of each line as printed.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set
   `long_description_unsure` to true.
-- A sketch, plot, diagram or drawn structure inside the picture is not described: give it
-  one line where it appears that says only that a drawing is there and lists the labels
-  and symbols printed on it, in reading order, such as "A drawing labelled CH2OH, CH3,
-  OH." Never name what a drawing shows (a molecule, a group, a reaction, a shape, a
-  circuit) unless the name is printed: in an exam the name can be the answer.
+- A drawn chemical structure or reaction inside the picture is written out as a condensed
+  formula of exactly what is drawn, left to right, with every atom, charge and bond the
+  drawing shows, such as "CH3–C(=O)–OH + HO–CH2–CH3 ⇌ CH3–C(=O)–O–CH2–CH3 + H2O".
+  Write each arrow as drawn (→, ←, ⇌) and put any words or symbols printed on it in
+  brackets after it. A ring is given as its atoms in order around it and what is joined
+  to each. Never name what is drawn (a molecule, a group, a reaction) unless the name
+  is printed: in an exam the name can be the answer.
+- Any other sketch, plot or diagram inside the picture is not described: give it one line
+  where it appears that says only that a drawing is there and lists the labels and
+  symbols printed on it, in reading order, such as "A drawing labelled F, m, 30°." Never
+  name what a drawing shows (a shape, a circuit, a curve) unless the name is printed.
 - At most 6000 characters. When the writing is longer, leave `long_description` empty and
   set `long_description_unsure` to true.
 

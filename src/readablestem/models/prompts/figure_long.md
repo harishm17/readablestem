@@ -81,8 +81,14 @@ the data table is null:
   backticks anywhere else.
 - When you cannot read a word with confidence, write `[unclear]` in its place and set
   `long_description_unsure` to true.
-- A sketch, plot or diagram inside the picture is not transcribed: give it one short line
-  where it appears, such as "A sketch of the forces on the block follows."
+- A drawn chemical structure or reaction inside the picture is written out as a condensed
+  formula of exactly what is drawn, left to right, with every atom, charge and bond the
+  drawing shows, such as "CH3–C(=O)–OH + HO–CH2–CH3 ⇌ CH3–C(=O)–O–CH2–CH3 + H2O".
+  Write each arrow as drawn (→, ←, ⇌) and put any words or symbols printed on it in
+  brackets after it. A ring is given as its atoms in order around it and what is joined
+  to each. Name what is drawn only if the name is printed.
+- Any other sketch, plot or diagram inside the picture is not transcribed: give it one
+  short line where it appears, such as "A sketch of the forces on the block follows."
 - At most 6000 characters. When the writing is longer, leave `long_description` empty and
   set `long_description_unsure` to true: a transcription that stops half way would read as
   if it were complete.
