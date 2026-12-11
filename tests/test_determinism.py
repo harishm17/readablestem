@@ -72,6 +72,7 @@ CLOCKS = {
     ("pipeline/layout/figures.py", "_plain_image"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_charge"): ENDS_JOB,
     ("pipeline/page_type.py", "InkBudget"): INK,
+    ("pipeline/page_reader_layer_check.py", "check_page"): TIMING,
     ("pipeline/tables.py", "propose"): TABLE_SEARCH,
     ("pipeline/tables.py", "find_continued"): TABLE_SEARCH,
     ("source/convert.py", "_convert"): TIMING,
