@@ -93,6 +93,7 @@ from readablestem.web.deps import (
     JOB_ID,
     CurrentUser,
     PageError,
+    SentFields,
     UserDep,
     flash,
     get_ctx,
@@ -2114,6 +2115,7 @@ def review_action(
     job_id: str,
     element_id: str,
     user: UserDep,
+    fields: SentFields,
     action: Annotated[str, Form()] = "",
     latex: Annotated[str | None, Form()] = None,
     alt: Annotated[str | None, Form()] = None,
@@ -2198,7 +2200,12 @@ def review_action(
         "origin": origin,  # a choice pressed on the card (`review.CHOICE_ORIGINS`)
         "acknowledge": acknowledge,
     }
-    form = {name: value for name, value in sent.items() if value is not None}
+    # An emptied box is sent empty ("remove it"), not left out (`deps.form_fields`).
+    form = {
+        name: "" if value is None else value
+        for name, value in sent.items()
+        if value is not None or name in fields
+    }
     # "Use my edit anyway": an edit the reviewer chose to use although it differs from
     # the PDF's text where that changes the meaning (web.edit_check).
     anyway = action == EDIT_ANYWAY

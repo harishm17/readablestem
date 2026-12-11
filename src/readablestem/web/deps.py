@@ -569,3 +569,13 @@ def render(
     return ctx.templates.TemplateResponse(
         request, template, base | (context or {}), status_code=status_code, headers=headers
     )
+
+
+async def form_fields(request: Request) -> frozenset[str]:
+    """The names of the fields a form sent, an empty one included. FastAPI gives a field sent
+    empty its default (None), as if it was not sent; a route where an emptied box means
+    "remove it" (a figure's long description, a table's cell) asks this which it was."""
+    return frozenset((await request.form()).keys())
+
+
+SentFields = Annotated[frozenset[str], Depends(form_fields)]

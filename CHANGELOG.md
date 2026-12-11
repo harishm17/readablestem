@@ -49,6 +49,9 @@ forward.
   (`figure_step._cut_off`); both calls are billed and recorded. An exam answer has no such second try.
   The router no longer sends an answer cut off at its output limit to the other model with the
   same limit (`router.cut_off`): it would be cut off the same way, and was billed for nothing.
+- Review: an emptied box is sent as empty, so emptying a figure's longer description removes it, as
+  the screen says. FastAPI gives a field sent empty its default (None), which the review route
+  read as "not sent" and answered "Nothing changed" (`deps.form_fields`).
 - The schema's `long_description` text now agrees with the transcription rule.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.

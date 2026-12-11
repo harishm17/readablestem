@@ -168,6 +168,11 @@ def test_a_reviewers_text_for_a_picture_of_writing_is_recorded_as_its_text(tmp_p
         fix = stored(env).fix_for("p1-e6")
         assert fix is not None and fix.figure is not None and fix.figure.transcribed
         assert "Text of Figure 1</summary>" in download(env)
+        # an emptied box removes it (a form sends the box empty, not left out)
+        assert post(env, "p1-e6", action="edit", alt=alt, long_description="").status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.figure is not None
+        assert fix.figure.long_description is None and not fix.figure.transcribed
 
 
 # ---------------------------------------------------------------------- decisions
