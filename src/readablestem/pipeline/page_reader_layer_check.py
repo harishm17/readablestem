@@ -185,7 +185,10 @@ def _output(built: Built) -> list[_Word]:
         text = "" if e.kind is Kind.TABLE else e.text or ""
         at = 0
         for marker in INLINE_MARKER_RE.finditer(text):
-            out += _words(text[at : marker.start()], index)
+            out += [
+                _Word(w.folded, w.start + at, w.end + at, index)
+                for w in _words(text[at : marker.start()], index)
+            ]
             out += _latex_words(equations.get(marker.group(1)), index)
             at = marker.end()
         rest = text[at:]
@@ -308,6 +311,11 @@ def _restorable(
         return None
     body = element.text or ""
     if body[left.end : right.start] != " ":
+        return None
+    # (the offsets are the words' own: refuse if either one is not where the words say it is)
+    if fold(body[left.start : left.end]) != left.folded:
+        return None
+    if fold(body[right.start : right.end]) != right.folded:
         return None
     if (
         text[layer[i1 - 1].end : layer[i1].start] != " "

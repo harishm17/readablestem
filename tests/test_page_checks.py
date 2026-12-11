@@ -190,3 +190,17 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text() -> None:
     counts = layer_check_page(doc.tobytes(), 0, built, "", None)
     assert [e.text for e in built.elements if e.text] == [FEED, WATER]
     assert counts["layer_restored"] == 1 and counts["layer_noticed"] == 0
+
+
+def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
+    """Words between two inline equations are offset from the start of the paragraph's text, so
+    the dropped word goes between its own neighbours and not at another space."""
+    line = "As x we see it is really true for y here."
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 200), line, fontsize=11)
+    built = _built(r"<page_html><p>As \(x\) we see it is true for \(y\) here.</p></page_html>")
+    built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
+    counts = layer_check_page(doc.tobytes(), 0, built, "", None)
+    (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
+    assert " it is really true for " in (paragraph.text or "")
+    assert counts["layer_restored"] == 1
