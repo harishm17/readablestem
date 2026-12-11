@@ -1795,9 +1795,11 @@ def build_page(
                 counts[f"dropped_{kind}_{word if known else 'other'}"] += n
         # (as `unwrapped` is: a label both the page's answer and a close-up's carry is
         # counted in each)
+        fresh = [look for look in piece.looks.values() if look.fresh is not None]
         counts["labels_as_text"] += piece.answer.labels_as_text + sum(
-            look.labels_as_text for look in piece.looks.values() if look.fresh is not None
+            look.labels_as_text for look in fresh
         )
+        counts["labels_lost"] += piece.answer.labels_lost + sum(look.labels_lost for look in fresh)
         if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
             counts["tags_dropped"] += tags
         # (the tags of a figure the close-up replaced count as the tags of the page's)

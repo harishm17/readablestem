@@ -107,6 +107,7 @@ class Look:
     # The tags of the replacing figure the parser did not take as they were (`Answer.unwrapped`).
     unwrapped: Counter[str] = field(default_factory=Counter)
     labels_as_text: int = 0  # and its printed labels put back as words (`Answer.labels_as_text`)
+    labels_lost: int = 0  # or lost with words the build drops (`Answer.labels_lost`)
 
 
 @dataclass(frozen=True)
@@ -223,15 +224,16 @@ def _box_of(node: Node, offset_y: int) -> tuple[float, float, float, float] | No
     return x0, y0 + offset_y, x1, y1 + offset_y
 
 
-def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str], int] | None:
+def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str], int, int] | None:
     """The figure a call's answer is, when it is one the page may use: the answer's first
     `<figure>` read through the closed vocabulary as the only block, with a summary, and not
     decoration; it takes the reader's `data-src`. With the tags of it the parser did not take
     as they were (aliased, rewritten, unwrapped: `Answer.unwrapped`) and its labels put back as
-    words (`Answer.labels_as_text`), which the page counts when the figure replaces the
-    reader's. None otherwise, and also when the answer needed an element
-    dropped or a doubt mark of the parser's (`Answer.dropped` by tag, `Answer.marked`): a
-    close-up that is not clean does not take the place of the reader's figure."""
+    words or lost (`Answer.labels_as_text`, `Answer.labels_lost`), which the page counts when
+    the figure replaces the reader's. None otherwise, and also when the answer needed an
+    element dropped or a doubt mark of the parser's (`Answer.dropped` by tag,
+    `Answer.marked`): a close-up that is not clean does not take the place of the reader's
+    figure."""
     if not text:
         return None
     found = _FIGURE.search(text)
@@ -256,7 +258,7 @@ def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str], i
         for c in node.children
     ):
         return None
-    return _with_status(node, original), answer.unwrapped, answer.labels_as_text
+    return _with_status(node, original), answer.unwrapped, answer.labels_as_text, answer.labels_lost
 
 
 def _with_status(node: Node, original: Node) -> Node:
@@ -314,7 +316,7 @@ def _send(
 
 def _outcome(
     text: str | None, call: ModelCall, original: Node
-) -> tuple[CropOutcome, tuple[Node, Counter[str], int] | None]:
+) -> tuple[CropOutcome, tuple[Node, Counter[str], int, int] | None]:
     if call.outcome == "cut_off":
         return "cut_off", None
     if call.outcome == "refused" or (call.outcome == "ok" and text is None):
@@ -399,7 +401,7 @@ def _read_one(
         log.warning("figure close-up failed: %s", type(exc).__name__)
         return Look("failed", calls)
     outcome, found = _outcome(text, calls[-1], node)
-    fresh, counts, labels = found if found is not None else (None, Counter[str](), 0)
+    fresh, counts, labels, lost = found if found is not None else (None, Counter[str](), 0, 0)
     return Look(
-        outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1], counts, labels
+        outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1], counts, labels, lost
     )
