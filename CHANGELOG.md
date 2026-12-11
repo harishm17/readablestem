@@ -80,20 +80,28 @@ forward.
   a transcription the model is unsure of is a decision for a reviewer like any uncertain figure
   (before, the alt text alone set it, and a one-line alt text is easy to get right). The prompt
   and the answer format both say so (`FigureTextOutput` has its own `confidence` text; the short
-  figure answer's is unchanged). The prompt keeps it at 0.5 or more whenever the model can say
-  what kind of writing or table it is, copying what it can with `[unclear]` for the rest, so an
-  unsure copy is proposed; only a picture the model cannot read at all is abstained.
+  figure answer's is unchanged). The prompt asks for 0.5 or more whenever the model can say
+  what kind of writing or table it is, copying what it can with `[unclear]` for the rest. The
+  step does not rely on that number: a figure whose copy was kept and whose alt text is not empty
+  is never abstained; under `abstain_confidence` it is NEEDS_REVIEW `low_confidence` with its
+  proposal (`figure_step._fix`). Only a picture with no copy kept is abstained on its confidence.
+  The exam retry for a cut-off answer (no copy asked) tells the model its confidence covers the
+  alt text only.
 - The schema's `long_description` text agrees with the transcription rule.
 - Measured on the recorded corpus answers ($0): of 21 `text_image` answers, 14 copies the model
   marked unsure all sit below the accept bar (lowest 0.4, none abstained) and go to a reviewer as
   `long_description_unsure`; the 7 sure copies are accepted. The decisions record
   (`data/eval/burden-corpus.json`, 47 uploads, 114 pages) has 65 required decisions where 0.5.30
   had 69: figure decisions 24 to 20 (`long_description_unsure` 4 to 10, `below_accept` 8 to 0,
-  `low_confidence` 2 to 0, `empty` 2 to 0, `decoration_unproven` 6 to 4). The figure report:
-  judge pass 13 of 13 (exact 95% interval 0.772-1.000), mean score 4.77. The document report:
-  equation accuracy unchanged on 30 matched equations except one secondary-symbol reading (29 to
-  28 of 30, a re-read that varies run to run; the equation prompts are unchanged), one optional
-  note more.
+  `low_confidence` 2 to 0, `empty` 2 to 0, `decoration_unproven` 6 to 4, `too_long` 1 to 2,
+  `values_from_image` 0 to 1). Every upload is replayed: the 26 kept-out uploads owe 3,140
+  answers (2,885 at 0.5.30), because every figure prompt changed and a kept-out file is never
+  sent to a model. The figure report: judge pass 13 of 13 (exact 95% interval 0.772-1.000), mean
+  score 4.77; it runs the short prompt `figure.md` with long descriptions off on 13 charts,
+  diagrams, illustrations and photos, so it does not measure the transcription or the confidence
+  change. The document report: equation accuracy unchanged on 30 matched equations except one
+  secondary-symbol reading (29 to 28 of 30, in both secondary scores, a re-read that varies run
+  to run; the equation prompts are unchanged), mean TEDS 0.867 to 0.870, one optional note more.
 - The figure eval reports the by-type counts with `text_image` as its own type
   (`eval.pipeline_eval._reported_type`); the review screen's alt guidance has a `text_image` entry.
 - Privacy: no new recipient. The crop of a picture of writing already went to the figure model; the

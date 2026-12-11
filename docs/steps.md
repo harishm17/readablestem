@@ -176,8 +176,9 @@ fixes have `equation=None`; the original crop stays in the output, flagged.
 | # | Condition | Status | `reason` |
 |---|---|---|---|
 | 1 | No parsed output | FAILED | `model_<outcome>` |
-| 2 | Confidence < `abstain_confidence` | ABSTAINED | `low_confidence` |
+| 2 | Confidence < `abstain_confidence`, unless the figure's copy of a picture of writing or of a table was kept and its alt text is not empty | ABSTAINED | `low_confidence` |
 | 3 | Not decorative and the alt text fails an error-level check | FAILED | `invalid_alt` |
+| 3a | Confidence < `abstain_confidence` (a kept copy, from rule 2) | NEEDS_REVIEW, with its proposal | `low_confidence` |
 | 4 | Confidence >= the accept bar and no failed check other than a warning note: `too_long` (150-300 characters), `redundant_prefix`, `long_description_unsure` (long descriptions on) | ACCEPTED (review `optional` with notes, else `none`) | |
 | 5 | Otherwise | NEEDS_REVIEW | |
 
@@ -268,7 +269,9 @@ drawn, or value read off it), a table read row by row with each cell led by its 
 when the table prints headings, a data table of `null`. For such a picture the answer's
 `confidence` covers the copy too (prompt and `FigureTextOutput` answer format), kept at 0.5 or
 more whenever the model can say what kind of writing or table it is, so an unsure copy is a
-decision for a reviewer; only a picture it cannot read at all is abstained. The alt text says what kind of writing it is. Program code (a screenshot of code, or
+decision for a reviewer. The step keeps that so whatever the number: a figure whose copy was
+kept and whose alt text is not empty is never abstained, and under `abstain_confidence` it is
+NEEDS_REVIEW `low_confidence` with its proposal; only a picture with no copy kept is abstained. The alt text says what kind of writing it is. Program code (a screenshot of code, or
 code a `text_image` holds) is written between two lines of three backticks with its lines and
 the spaces that start them as printed; `figure_details.clean_long_description` keeps those
 lines as they are (invisible characters removed, tabs as four spaces) and the page writes them

@@ -56,9 +56,9 @@ The committed development-set reports:
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
 | `latest-headings.json`, `latest-tables-local.json` | 2026-12-11 | 0.5.31 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
-| `latest-equations.json`, `latest-document.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), each made on a clean tree. Not gated |
+| `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
+| `latest-document.json`, `latest-figures.json` | 2026-12-11 | 0.5.31 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), each made on a clean tree at `60d1e238`. Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
-| `latest-figures.json` | 2026-10-14 | 0.5.0 | same as the baselines. **Historical record**: not gated |
 
 Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
 replace, one run each): equations `exact_lenient` 0.800 (24 of 30; 0.767 at 0.5.0), mean TEDS 0.871,
@@ -1282,7 +1282,7 @@ the commit the report says made it: `provenance.commit` of a report or record (t
 `clean` is true and git has the commit (`git cat-file -e`). R is that commit whether or not it
 is an ancestor of the head: a commit of the pull request, one on main before the branch, one on
 another branch, or a main commit the branch has not merged; the change from it to the head is what
-counts. A report with no stamp (`latest-figures.json`), a stamp of a tree with changes, or a stamp
+counts. A report with no stamp, a stamp of a tree with changes, or a stamp
 that is no full sha falls back to the last commit of the pull request that changes it, which is the
 commit that brought it in; so does a report that names a clean commit the clone does not have.
 The guard prints which way it judged each report. A report that is missing at the head (deleted) keeps all its reasons. The guard works out
@@ -1319,9 +1319,7 @@ the state in the kept-records file, and `--from` stamps its report with it; reco
 that have none and are stamped as made on a tree with changes (the guard then counts the report
 from the commit that brought it in). `eval parsing-bench --run-dir` that uses pages an earlier run
 made is stamped as having changes unless the run folder (`source.json`, written when a run starts
-in an empty folder and again when it ends) records the same clean state. `latest-figures.json` was written before reports were stamped; its
-writer (`eval pipeline --task figures`) stamps now, but the committed file has no stamp until it
-is re-made.
+in an empty folder and again when it ends) records the same clean state.
 
 **What decides acceptance.** A change to a rule that decides whether a reading is accepted or
 goes to a person needs the replay record, `data/eval/burden-corpus.json` ("The replay
@@ -4322,10 +4320,16 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-11 at pipeline 0.5.30
-by `eval burden --out` on a no-key replay at `9d5f0748`, production profile, with `CORPUS_CACHE`
-on a folder that holds the kept-out files so every upload is replayed: the same decisions on the
-same pages as at 0.5.29 and 0.5.28). The 26 kept-out uploads owe 2,885 answers where they owed
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-11 at pipeline 0.5.31
+by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
+on a folder that holds the kept-out files so every upload is replayed): 47 uploads, 114 pages,
+65 required decisions (0.570 a page) where 0.5.30 had 69 on the same pages. Figure decisions go
+from 24 to 20: a picture of writing's copy now sets its confidence, so a doubted copy is asked
+as `long_description_unsure` (4 to 10) and `below_accept`, `low_confidence` and `empty` go to 0
+(CHANGELOG, 0.5.31, Fix 1). The 26 kept-out uploads owe 3,140 answers where they owed 2,885:
+every figure prompt changed in 0.5.31, and a kept-out file is never sent to a model.
+
+At 0.5.30 (made at `9d5f0748`): the same decisions on the same pages as at 0.5.29 and 0.5.28. The 26 kept-out uploads owe 2,885 answers where they owed
 2,879: `w_pset_801` makes 136 requests the recording does not hold where it made 130, six figure
 requests on two of its pages whose sent text changed with the running heads it no longer keeps
 (the running-heads change alone, at `b94098b3`, gives 136; 0.5.29 gives 130 on the same machine).
