@@ -665,6 +665,10 @@ NOTICE_MESSAGES: dict[str, str] = {
     "language before you post it, because a screen reader reads the file in its voice.",
     "long_description_missing": "A complex figure, such as a chart or a diagram, has no "
     "long description yet.",
+    "picture_writing_not_transcribed": "A picture holds writing (text, handwriting, equations, "
+    "code or a table) that is described here and not written out, so a student who cannot see "
+    "the picture does not get the words. Compare it with the picture, and write the text in the "
+    "figure's long description if students need it word for word.",
     "image_page_converted": "A scanned or handwritten page was converted from an image of "
     "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
     "is kept with the page.",

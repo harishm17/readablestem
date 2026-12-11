@@ -450,6 +450,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     # what is kept of a figure's description and data table, whoever wrote it
     "readablestem.pipeline.figure_details": (
         "LONG_MIN_CHARS",
+        "TRANSCRIPTION_MAX_CHARS",
         "MAX_DATA_ROWS",
         "MAX_DATA_COLS",
         "MAX_CELL_CHARS",

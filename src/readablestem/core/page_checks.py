@@ -125,6 +125,11 @@ ROWS: tuple[CheckLine, ...] = (
     ),
     _page("colour_only", "optional", "a figure that tells things apart by color alone"),
     _page("long_description_missing", "optional", "a chart or diagram without a long description"),
+    _page(
+        "picture_writing_not_transcribed",
+        "optional",
+        "a picture of writing (text or table image) with no transcription",
+    ),
     _page("struck_text", "optional", "words the page strikes through, kept and marked"),
     _page(
         "struck_not_kept",

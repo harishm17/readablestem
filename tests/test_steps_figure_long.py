@@ -23,6 +23,7 @@ from readablestem.pipeline.figure_step import (
     describe,
     long_description_missing,
 )
+from readablestem.pipeline.notices import from_fixes
 from test_steps_support import make_settings, use_fallback_router
 
 PNG = b"\x89PNG figure crop"
@@ -132,6 +133,48 @@ def test_an_unusable_long_description_is_dropped_without_a_decision(long_on, tex
     assert fix.figure is not None and fix.figure.long_description is None
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert long_description_missing(fix)  # the job page's notice, not a decision
+
+
+TRANSCRIPT = (
+    "Problem 3. Solve \\(\\alpha x^2 = 4\\) for x.\n"
+    "• see https://example.com/notes and the <b> tag\n"
+    "1. Divide by \\(\\alpha\\)."
+)
+
+
+@pytest.mark.parametrize("long_descriptions", [True, False], ids=["long-on", "long-off"])
+def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
+    """With long descriptions on, a `text_image` gets its transcription as the long
+    description (a web address, a tag and a LaTeX command are its content, not markup) and no
+    notice; with them off there is no transcription, and the figure has the notice (never a
+    decision)."""
+    fields = {"figure_type": "text_image", "alt": "Handwritten working for problem 3."}
+    answer = (
+        long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False)
+        if long_descriptions
+        else short(**fields)  # the short prompt's schema has no long-description fields
+    )
+    with options.using(ConversionOptions(long_descriptions=long_descriptions)):
+        fix, _ = run(answer)
+    assert fix.figure is not None and fix.status is Status.ACCEPTED
+    assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
+    assert (fix.figure.long_description == TRANSCRIPT) is long_descriptions
+    found = from_fixes([element()], [fix], long_descriptions=long_descriptions)
+    expected = [] if long_descriptions else ["picture_writing_not_transcribed"]
+    assert [n.code for n in found] == expected
+
+
+def test_a_transcription_over_the_cap_is_dropped_and_noted(long_on):
+    answer = long(
+        figure_type="text_image",
+        alt="Typed page of notes.",
+        long_description="word " * (figure_details.TRANSCRIPTION_MAX_CHARS // 4),
+        data_table=None,
+    )
+    fix, _ = run(answer)
+    assert fix.figure is not None and fix.figure.long_description is None
+    codes_ = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
+    assert codes_ == ["picture_writing_not_transcribed"]
 
 
 def test_unclosed_formula_marks_cost_time_in_line_with_the_text(long_on):

@@ -12,11 +12,12 @@ table are placed right after the figure, folded, for students who want the detai
 - `figure_type`: one of `chart` (graphs and plots of data or functions), `diagram`
   (labelled schematics, vector drawings, circuits, flowcharts), `photo`, `illustration`
   (drawings and paintings that are not diagrams), `table_image` (a table shown as an
-  image), `other`.
+  image), `text_image` (writing shown as a
+  picture, see below), `other`.
 - `decorative`: true only when the image adds no information to the lesson: a border,
   ornament, background texture, or a logo or stock image unrelated to the content. Most
-  figures in course material are not decorative, and charts, diagrams, tables and
-  captioned figures never are.
+  figures in course material are not decorative, and charts, diagrams, tables,
+  pictures of writing and captioned figures never are.
 - `alt`: the alt text, following the alt text rules below. An empty string when
   `decorative` is true.
 - `confidence`: your probability, from 0 to 1, that the alt text is accurate and gives a
@@ -33,6 +34,45 @@ table are placed right after the figure, folded, for students who want the detai
 - `colour_only`: true when the figure tells series, regions or parts apart by colour
   alone (no labels, patterns, line styles or markers that also tell them apart), so a
   reader who cannot see colour would lose information. False otherwise, and for photos.
+
+### Pictures of writing (`text_image`)
+
+Use `text_image` when the figure is mostly writing that was pasted or scanned in as a
+picture: a screenshot or photo of typed text, handwriting, a block of equations, code, or a
+passage, algorithm, proposition or proof cropped from another document. A student who
+cannot see the picture gets none of that writing unless it is read out, so this type tells
+the rest of the system that the words themselves matter and not only what the picture is
+about. A picture that holds both writing and a sketch, such as a handwritten solution with
+a small drawing beside it, is still `text_image`.
+
+For example, a photographed page of handwritten working for a physics problem is a
+`text_image`. A free-body diagram whose parts carry short labels such as "N" and "mg" is a
+`diagram`: there the labels name parts of a drawing, and the drawing is what the student
+needs.
+
+For a `text_image` the longer description is the transcription: the writing in the
+picture, so that a student who hears it gets what a student who reads the picture gets.
+These rules replace the longer description rules below for this type, and the data table
+is null:
+
+- Write every word and symbol in the order a reader would read the picture: top to bottom,
+  and column by column when there are columns. Do not summarize, shorten, correct or
+  explain; a mistake in the original stays as written.
+- The alt text says what kind of writing the picture is, in one sentence, such as
+  "Handwritten working for problem 3, with a sketch of the forces." It does not hold the
+  words and does not say that they are transcribed below.
+- One line for each paragraph, heading, line of an equation or line of code. A bulleted
+  list is lines that start with "• ", and a numbered list is lines that start with "1. ",
+  "2. " and so on.
+- Write mathematics as LaTeX between `\(` and `\)`, for example `\(x^2 + 1\)`. Write
+  everything else as plain text, and keep code and web addresses exactly as printed.
+- When you cannot read a word with confidence, write `[unclear]` in its place and set
+  `long_description_unsure` to true.
+- A sketch, plot or diagram inside the picture is not transcribed: give it one short line
+  where it appears, such as "A sketch of the forces on the block follows."
+- At most 6000 characters. When the writing is longer, leave `long_description` empty and
+  set `long_description_unsure` to true: a transcription that stops half way would read as
+  if it were complete.
 
 ## Alt text rules
 

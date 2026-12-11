@@ -48,6 +48,12 @@ from readablestem.pipeline.validate import check_alt, clean_alt
 
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
+# The longest transcription of a picture of writing (role `text-image`) that is kept: about a
+# dense typed page, 6,000 characters. A longer one is dropped, not cut: a transcription that stops
+# half way reads as if it were complete (the figure then has the notice
+# `picture_writing_not_transcribed`). Provisional until the prototype
+# (`briefs/wave-17/op46/fix1_prototype.py`) has measured the longest transcription.
+TRANSCRIPTION_MAX_CHARS = 6000
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
 LONG_REVIEW_MAX_CHARS = 20_000
@@ -120,6 +126,17 @@ def long_description_ok(text: str) -> bool:
         return False
     failed = {c.code for c in check_alt(" ".join(lines), decorative=False) if not c.passed}
     return not failed & _LONG_ERROR_CODES
+
+
+def transcription_ok(text: str) -> bool:
+    """A cleaned transcription of a picture of writing worth keeping: some letter or digit in
+    it, not over `TRANSCRIPTION_MAX_CHARS`, not thousands of formulas. A web address, a
+    `<tag>` or a LaTeX command is the picture's own content here, not markup (the page writes
+    every line escaped, its maths rebuilt from an allowlist), so `long_description_ok`'s
+    markup and length rules do not apply."""
+    if not text or len(text) > TRANSCRIPTION_MAX_CHARS or too_many_formulas(text):
+        return False
+    return any(ch.isalnum() for ch in text)
 
 
 def paragraphs(text: str | None) -> list[str]:

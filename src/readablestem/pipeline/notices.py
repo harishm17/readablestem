@@ -27,7 +27,11 @@ written by the steps (the figure and table work only set their fix fields):
   the document, so a converted handwritten page has its notice too;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
-  description, when long descriptions are on.
+  description, when long descriptions are on;
+- `picture_writing_not_transcribed` (optional): a figure of role `text-image` or `table-image`
+  (the figure step's or the page reader's) with no transcription, so the picture holds writing
+  that is described and not transcribed (`figure_step.picture_writing_untranscribed`). A notice
+  only: never a decision, whatever the long-description option says.
 
 and two follow from layout's reasons on the text: `option_labels` and `rtl_text`
 (required), a paragraph or list item that holds several answer options, or right-to-left
@@ -74,6 +78,7 @@ PAGE_NOT_RENDERED = "page_not_rendered"
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 COLOUR_ONLY = "colour_only"
 LONG_DESCRIPTION_MISSING = "long_description_missing"
+PICTURE_WRITING_NOT_TRANSCRIBED = "picture_writing_not_transcribed"
 STRUCK_TEXT = "struck_text"
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
@@ -120,6 +125,7 @@ DERIVED_CODES = frozenset(
         TABLE_NOT_REBUILT,
         COLOUR_ONLY,
         LONG_DESCRIPTION_MISSING,
+        PICTURE_WRITING_NOT_TRANSCRIBED,
         STRUCK_TEXT,
         TABLE_HEADER_MISSING,
         TABLE_HEADER_CARRIED,
@@ -193,6 +199,13 @@ def _missing_long_description(fix: Fix) -> bool:
     return fix.kind is Kind.FIGURE and figure_step.long_description_missing(fix)
 
 
+def _writing_not_transcribed(fix: Fix) -> bool:
+    """A picture of writing with no transcription (`figure_step.picture_writing_untranscribed`)."""
+    from readablestem.pipeline import figure_step
+
+    return figure_step.picture_writing_untranscribed(fix)
+
+
 def from_fixes(
     elements: Iterable[Element], fixes: Iterable[Fix], *, long_descriptions: bool
 ) -> list[Notice]:
@@ -222,6 +235,8 @@ def from_fixes(
             add(COLOUR_ONLY, fix)
         if long_descriptions and _missing_long_description(fix):
             add(LONG_DESCRIPTION_MISSING, fix)
+        if _writing_not_transcribed(fix):
+            add(PICTURE_WRITING_NOT_TRANSCRIBED, fix)
         if fix.pending and fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF:
             add(TEXT_NOTICE_OF[fix.reason], fix)
     first: dict[str, Fix] = {}

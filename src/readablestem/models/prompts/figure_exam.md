@@ -11,15 +11,34 @@ your alt text, and then reads the caption separately.
 - `figure_type`: one of `chart` (graphs and plots of data or functions), `diagram`
   (labelled schematics, vector drawings, circuits, flowcharts), `photo`, `illustration`
   (drawings and paintings that are not diagrams), `table_image` (a table shown as an
-  image), `other`.
+  image), `text_image` (writing shown as a
+  picture, see below), `other`.
 - `decorative`: true only when the image adds no information to the lesson: a border,
   ornament, background texture, or a logo or stock image unrelated to the content. Most
-  figures in course material are not decorative, and charts, diagrams, tables and
-  captioned figures never are.
+  figures in course material are not decorative, and charts, diagrams, tables,
+  pictures of writing and captioned figures never are.
 - `alt`: the alt text, following the rules below. An empty string when `decorative` is
   true.
 - `confidence`: your probability, from 0 to 1, that the alt text is accurate and gives a
   student the information the figure carries.
+
+### Pictures of writing (`text_image`)
+
+Use `text_image` when the figure is mostly writing that was pasted or scanned in as a
+picture: a screenshot or photo of typed text, handwriting, a block of equations, code, or a
+passage, algorithm, proposition or proof cropped from another document. A student who
+cannot see the picture gets none of that writing unless it is read out, so this type tells
+the rest of the system that the words themselves matter and not only what the picture is
+about. A picture that holds both writing and a sketch, such as a handwritten solution with
+a small drawing beside it, is still `text_image`.
+
+For example, a photographed page of handwritten working for a physics problem is a
+`text_image`. A free-body diagram whose parts carry short labels such as "N" and "mg" is a
+`diagram`: there the labels name parts of a drawing, and the drawing is what the student
+needs.
+
+The alt text of a `text_image` says only what kind of writing it is, such as "Handwritten
+working with a small sketch." It never says what the writing concludes or what it answers.
 
 ## Alt text rules (exam mode)
 

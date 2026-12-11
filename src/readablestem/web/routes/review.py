@@ -1074,7 +1074,10 @@ def _item(
         )
         if describable
         else "",
-        alt_guidance=ALT_GUIDANCE.get(fix.figure.figure_type, ALT_GUIDANCE["other"])
+        alt_guidance=ALT_GUIDANCE.get(
+            "text_image" if fix.figure.role == "text-image" else fix.figure.figure_type,
+            ALT_GUIDANCE["other"],
+        )
         if fix.figure is not None
         else "",
         can_read_again=_own_equation(fix, element, origin, tied) and fix.element_id in crop_ids,
@@ -1107,6 +1110,10 @@ ALT_GUIDANCE = {
     "photo": "Say what matters to this lesson; leave out the rest.",
     "illustration": "Say what it shows and what it teaches.",
     "table_image": "Say what the table holds and shows.",
+    # a picture of writing (role "text-image", whose type is "other"): the words go in the
+    # long description, so the alt text says only what kind of writing it is
+    "text_image": "Say what kind of writing it is and what it is about; put the words in the "
+    "long description.",
     "other": "Say what it shows and why it matters here.",
 }
 
@@ -1126,7 +1133,8 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
     """A figure's long description and data table for its card (figures work). The long
     description field is offered when the figure has one or a data table in the
     document, or when it is a chart or diagram described with long descriptions on but
-    left without one (the notice `long_description_missing`), so the reviewer can write
+    left without one (the notice `long_description_missing`), or a picture of writing without
+    a transcription (the notice `picture_writing_not_transcribed`), so the reviewer can write
     it; "" when empty. A data table read from the image is shown as an optional extra
     (`data_table_offered`) with "Add the data table"."""
     from readablestem.pipeline import assemble_tables, figure_details, figure_step, table_html
@@ -1136,7 +1144,9 @@ def _figure_details(fix: Fix, element: Element | None) -> dict[str, Any]:
         return {}
     long_description = figure.long_description
     if long_description is None and (
-        figure_details.data_table_shown(figure) or figure_step.long_description_missing(fix)
+        figure_details.data_table_shown(figure)
+        or figure_step.long_description_missing(fix)
+        or figure_step.picture_writing_untranscribed(fix)
     ):
         long_description = ""
     shown: dict[str, Any] = {

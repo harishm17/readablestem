@@ -109,7 +109,7 @@ def test_decorative_alt_is_forced_empty_and_the_contradiction_reviewed():
     assert codes(fix) == {"decorative_conflict"} and fix.status == Status.NEEDS_REVIEW
 
 
-@pytest.mark.parametrize("figure_type", ["chart", "diagram", "table_image"])
+@pytest.mark.parametrize("figure_type", ["chart", "diagram", "table_image", "text_image"])
 @pytest.mark.parametrize("bbox", [None, TINY], ids=["normal", "tiny"])
 def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox):
     """Decorative hides the figure from screen-reader users; a chart, diagram or table
@@ -121,6 +121,14 @@ def test_decorative_informative_figure_type_is_never_accepted(figure_type, bbox)
     check = next(c for c in fix.checks if c.name == "figure.decorative_consistency")
     assert check.severity == "warning" and not check.passed
     assert models(client) == [MAIN_MODEL]  # a figure is always asked of the main model
+
+
+def test_a_picture_of_writing_is_stored_as_the_text_image_role_and_the_old_type():
+    """`text_image` is the model's word only: the fix keeps `FigureType` "other", so a stored
+    job still reads on the release before, and the role is what the notices key on."""
+    fix = run(by_model(main=out("Handwritten working for problem 3.", figure_type="text_image")))
+    assert fix.status == Status.ACCEPTED and fix.figure is not None
+    assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
 
 
 # --------------------------------------------------------------------------- routing

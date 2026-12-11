@@ -538,7 +538,7 @@ TYPE_OF_ROLE: dict[str, FigureType] = {
 }
 # Roles that carry information by definition ("decorative" contradicts them), and roles whose
 # picture needs a long description of its own (the notice `long_description_missing`).
-INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image"})
+INFORMATIVE_ROLES = frozenset({"data-graph", "plot", "diagram", "table-image", "text-image"})
 COMPLEX_ROLES = frozenset({"data-graph", "plot", "diagram"})
 # Where a value in a figure comes from. "printed": written on the page, typed or by hand; it
 # is content. "estimated": read off gridlines or positions; it waits for a reviewer.
@@ -1384,6 +1384,8 @@ NOTICE_CODES = frozenset(
         "lang_assumed",  # no language chosen or found in the text, and the file's own does not fit
         "lang_mixed",  # no one language holds most of the text: the largest is the document's
         "long_description_missing",  # a complex figure without a long description
+        # a picture of writing (text or table image) described, not transcribed
+        "picture_writing_not_transcribed",
         "scripts_flattened",  # raised or lowered text (an exponent, a charge) written flat
         "table_header_missing",  # a continued table with no header row, none to carry over
         "table_header_carried",  # a continued table written with the header of the part before

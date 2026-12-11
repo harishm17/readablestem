@@ -27,6 +27,17 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   tier (the job page lists it as the notice `colour_only`).
 The alt text and the status rules below are the same either way.
 
+Pictures of writing. All six figure prompts also offer the type `text_image` (a screenshot,
+scan or photo of text, handwriting, equations or code that a student must read word for
+word). It is a literal of this step's output model only: the fix gets the role `text-image`
+and the type "other" (`FigureType` and `TYPE_OF_ROLE` do not change, so a stored job reads on
+the release before). With long descriptions on, the long description of a `text_image` is the
+transcription (`figure_details.transcription_ok`; capped at `TRANSCRIPTION_MAX_CHARS`, over it
+the transcription is dropped). A figure of role `text-image` or `table-image` without a
+transcription (long descriptions off, an exam, a capped or failed transcription, or one the
+page reader described) gets the notice `picture_writing_not_transcribed`
+(`picture_writing_untranscribed`; optional, never a decision).
+
 Exam mode (`ConversionOptions.exam_mode`; a per-job choice, off by default). The step sends
 `figure_exam.md` with the schema `FigureOutput`: the alt text describes what the figure
 shows and never the result (no trend, extreme, total, net quantity or value read off a
@@ -86,7 +97,7 @@ CLAUDE_SECOND_CHECK=enforce gives the note above, from the same threshold.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -95,10 +106,12 @@ from readablestem.core import triage
 from readablestem.core.types import (
     COMPLEX_ROLES,
     INFORMATIVE_ROLES,
+    KEPT_ORIGINAL_STATUSES,
     ROLE_OF_TYPE,
     Check,
     Element,
     FigureFix,
+    FigureRole,
     FigureType,
     Fix,
     Kind,
@@ -134,6 +147,8 @@ FACTS_PROMPT_NAMES = {
     EXAM_PROMPT_NAME: "figure_exam_facts",
 }
 
+# The roles of a picture of writing (the notice `picture_writing_not_transcribed`).
+WRITING_ROLES = frozenset({"text-image", "table-image"})
 TINY_FIGURE_MAX_SIDE_PT = 72.0  # one inch on the page
 DECORATIVE_ACCEPT_CONFIDENCE = 0.95
 MAX_OUTPUT_TOKENS = 1024
@@ -151,12 +166,28 @@ LONG_MAX_OUTPUT_TOKENS = 4096
 # A caption copy is not a note: it describes nothing.
 
 
+# The types the model may answer: the figure types and `text_image`, writing shown as a picture.
+# `text_image` stays local to this step's output; the fix stores it as the role "text-image"
+# (`_identity`), so `FigureType` and the stored results do not change.
+OutputType = Literal[
+    "chart", "diagram", "photo", "illustration", "table_image", "text_image", "other"
+]
+TEXT_IMAGE = "text_image"
+
+
+def _identity(output_type: OutputType) -> tuple[FigureRole, FigureType]:
+    """The role and the type a fix stores for the model's `figure_type`."""
+    if output_type == "text_image":
+        return "text-image", "other"
+    return ROLE_OF_TYPE[output_type], output_type
+
+
 class FigureOutput(BaseModel):
     """Structured output the model must return (strict: no coercion, no extra keys)."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    figure_type: FigureType = Field(description="What kind of figure this is.")
+    figure_type: OutputType = Field(description="What kind of figure this is.")
     decorative: bool = Field(description="True only if the image adds no information.")
     alt: str = Field(
         description="Alt text, at most 150 characters; empty when decorative or unreadable."
@@ -266,7 +297,7 @@ class _Candidate:
 def _decorative_conflict(output: FigureOutput, element: Element) -> bool:
     """A decorative answer that its own fields (or the page) contradict."""
     return (
-        ROLE_OF_TYPE[output.figure_type] in INFORMATIVE_ROLES
+        _identity(output.figure_type)[0] in INFORMATIVE_ROLES
         or bool((element.caption or "").strip())
         or bool(output.alt.strip())
     )
@@ -299,7 +330,11 @@ def _details(output: FigureLongOutput, element: Element) -> tuple[_Details, list
     extra)."""
     checks: list[Check] = []
     text = figure_details.clean_long_description(output.long_description)
-    long_description = text if text and figure_details.long_description_ok(text) else None
+    if output.figure_type == TEXT_IMAGE:
+        # the transcription of a picture of writing: its URLs, tags and LaTeX are content
+        long_description = text if figure_details.transcription_ok(text) else None
+    else:
+        long_description = text if text and figure_details.long_description_ok(text) else None
     if long_description is not None:
         unsure = output.long_description_unsure
         checks.append(
@@ -375,8 +410,10 @@ def _fix(
         figure = None
         if proposal and candidate.output is not None:
             details = candidate.details
+            role, figure_type = _identity(candidate.output.figure_type)
             figure = FigureFix(
-                figure_type=candidate.output.figure_type,
+                role=role,
+                figure_type=figure_type,
                 alt=candidate.alt,
                 decorative=candidate.output.decorative,
                 long_description=details.long_description,
@@ -531,6 +568,34 @@ def described_with_long_prompt(fix: Fix) -> bool:
     """The fix's proposal came from the long-description prompt (the option was on)."""
     names = (LONG_PROMPT_NAME, FACTS_PROMPT_NAMES[LONG_PROMPT_NAME])
     return any(call.prompt_version.startswith(tuple(f"{n}-" for n in names)) for call in fix.calls)
+
+
+def picture_writing_untranscribed(fix: Fix) -> bool:
+    """For the job page's notices (`pipeline.notices`): a picture of writing (role `text-image`
+    or `table-image`, whoever made the figure: this step or the page reader) that has no
+    transcription, so the figure holds writing that is described and not transcribed. The
+    notice `picture_writing_not_transcribed` (optional, never a decision).
+
+    Transcribed means: a `text-image` figure whose long description is the transcription the
+    long prompt asked for (this step's answer, or a reviewer's own text), or a table image whose
+    grid is shown. The page reader's long text of a figure is a description, so a figure it
+    made always has the notice. A figure kept as its original (failed, abstained, rejected) has
+    a decision already; a decorative one holds no writing."""
+    figure = fix.figure
+    if (
+        fix.kind is not Kind.FIGURE
+        or figure is None
+        or figure.decorative
+        or figure.role not in WRITING_ROLES
+        or fix.status in KEPT_ORIGINAL_STATUSES
+    ):
+        return False
+    if figure_details.data_table_shown(figure):
+        return False
+    written = bool(figure_details.paragraphs(figure.long_description))
+    by_hand = fix.status is Status.EDITED
+    from_long_prompt = figure.role == "text-image" and described_with_long_prompt(fix)
+    return not (written and (by_hand or from_long_prompt))
 
 
 def long_description_missing(fix: Fix) -> bool:
