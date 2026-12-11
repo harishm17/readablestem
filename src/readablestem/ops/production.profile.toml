@@ -205,7 +205,7 @@ FEATURE_WORD_SOURCE = { value = false, source = "not stated; code default", reas
 FEATURE_CLASS_LINK = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the privacy, terms and limits pages say what a link holder can see and a takedown contact exists.", eval = "none" }
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }
 IMAGE_PAGES_MODEL = { value = "unset", source = "not stated; code default", reason = "not stated", eval = "none" }
-FEATURE_PAGE_READER = { value = false, source = "not stated; code default: 0.5.29 ships the page reader off", reason = "The page reader is not yet measured on the acceptance set; it stays off until it is.", eval = "none" }
+FEATURE_PAGE_READER = { value = false, source = "not stated; code default: 0.5.29 ships the page reader off", reason = "Goes on 2026-12-12 UTC, the privacy row page_reader's start (a production start before then is refused), for typed maths pages only: on a blind-graded run over 11 real course PDFs it had a high-severity error on 2 of 45 typed maths pages against 10 of 45 before. This row changes to true that day.", eval = "none" }
 PAGE_READER_SCANS = { value = false, source = "not stated; code default", reason = "The reader drops lines on scanned pages without saying so (OP-46); scanned pages stay on the image-page path.", eval = "none" }
 PAGE_READER_MODEL = { value = "claude-sonnet-5-5", source = "not stated; code default", reason = "not stated", eval = "none" }
 IMAGE_PAGES_DPI = { value = 200, source = "not stated; code default" }

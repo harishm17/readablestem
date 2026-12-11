@@ -229,6 +229,24 @@ MATERIALS: tuple[Material, ...] = (
         whole_pages=True,
     ),
     Material(
+        key="page_reader_scans",
+        switches=("page_reader_scans",),
+        what="If you check “Convert scanned or handwritten pages”, the page reader also takes "
+        "each scanned or handwritten page and each typed page with something its text cannot "
+        "explain: a picture of the whole page, with the page's own text, and a larger picture "
+        "of a figure that needs a closer look, to read it.",
+        stored="The page as read is kept with the document, and what it read that needs your "
+        "decision is shown to you to decide.",
+        short="page pictures",
+        label="Pictures of scanned, handwritten and other pages the page reader takes when you "
+        "ask for scans",
+        vendor=(("also", "pictures of the pages the page reader takes when you ask for scans"),),
+        # Never stated in public: a production start with PAGE_READER_SCANS on is refused until
+        # this is the day its sentence went live (OP-46 keeps it off).
+        stated=None,
+        whole_pages=True,
+    ),
+    Material(
         key="scanned_pages",
         switches=("feature_image_pages",),
         what="If you check “Convert scanned or handwritten pages”, a picture of each scanned "

@@ -96,8 +96,10 @@ maths but drops lines on scanned pages without saying so (OP-46), so the reader 
 typed pages only. It matters only when `FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
 both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths that
-also has handwriting or a picture on it; on those regions it has the same risk of a silently
-dropped line (OP-46).
+also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
+layer; on those it has the same risk of a silently dropped line (OP-46). `PAGE_READER_SCANS` has
+its own privacy row (`page_reader_scans`), never stated yet, so a production start with it on is
+refused.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
