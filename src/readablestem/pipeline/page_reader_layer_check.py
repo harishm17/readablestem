@@ -283,12 +283,11 @@ def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
     matcher = difflib.SequenceMatcher(None, lf, of, autojunk=False)
     opcodes = matcher.get_opcodes()
     # The output's words that have no partner among the layer's, page-wide (a block, a table's
-    # cell or a figure's caption anywhere on the page): a stretch the layer has that these hold
-    # was moved or written elsewhere, not left out.
-    spare: Counter[str] = Counter()
-    for tag, _i1, _i2, j1, j2 in opcodes:
-        if tag in ("insert", "replace"):
-            spare.update(of[j1:j2])
+    # cell or a figure's caption anywhere on the page), as the runs they stand in: a stretch the
+    # layer has that one of these runs holds whole was moved or written elsewhere, not left out.
+    spare: list[tuple[int, str]] = [
+        (j1, _run(of[j1:j2])) for tag, _i1, _i2, j1, j2 in opcodes if tag in ("insert", "replace")
+    ]
     for tag, i1, i2, j1, j2 in opcodes:
         if tag == "delete":
             runs = [(i1, i2, j1, True)]
@@ -296,7 +295,6 @@ def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
             runs = [(a, b, j1, False) for a, b in _letter_gaps(lf[i1:i2], of[j1:j2], i1)]
         else:
             continue
-        here = Counter(of[j1:j2])
         for a, b, at, pure in runs:
             stretch = "".join(lf[a:b])
             if len(stretch) < LETTERS_MIN and not any(c.isdigit() for c in stretch):
@@ -309,9 +307,12 @@ def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
                 continue  # every line it touches stands whole on the page: moved
             if len(stretch) >= MOVED_MIN and _run(lf[a:b]) in elsewhere:
                 continue  # found whole elsewhere in the document: moved
-            need = Counter(lf[a:b])
-            if all(spare[w] - here[w] >= n for w, n in need.items()):
-                continue  # the page has these words elsewhere, with no partner there
+            # (a stretch shorter than MOVED_MIN letters is never excused here: a word of a line the
+            # reader dropped is likely to stand in some other block of the page by chance)
+            if len(stretch) >= MOVED_MIN and any(
+                start != j1 and _run(lf[a:b]) in text for start, text in spare
+            ):
+                continue  # the page has these words as a run elsewhere, with no partner there
             flags.append(Flag(a, b, at, pure, stretch))
     return flags
 

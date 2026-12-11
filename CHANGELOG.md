@@ -68,10 +68,14 @@ forward.
   offset is the word it aligned (offsets of the words between two inline equations count from the
   start of the text).
 - What is compared leaves out page furniture the way layout does (`PageLedger.lost["furniture"]`
-  glyph ids, then a line of page digits within `PAGE_NUMBER_BAND` of the page's edge); a stretch
-  missing from one line but present elsewhere on the page is not a flag; a moved line needs
-  `MOVED_MIN` letters and a run of the same words. On the replay of 27 recorded pages the flags
-  fell from 16 to the count in the step 2 report.
+  glyph ids, then a line of page digits within `PAGE_NUMBER_BAND` of the page's edge). A stretch is
+  excused as moved only by `MOVED_MIN` or more letters and a run of the same words: a line of the
+  page's output, the same words elsewhere in the document, or a block of the page's output that has
+  no partner in the layer. Before, any run of letters found anywhere excused a stretch, which hid
+  short lines by chance and let a dropped word through whenever it was written elsewhere. On the
+  replay of 27 recorded pages (docs/page-reader.md): 16 flags and 3 restores before, 21 flags and 3
+  restores after. Two pages lose their running head's flag; short lines and tick labels of plots
+  that layout does not box as figures, which the old rule excused by chance, are now flagged.
 
 ### Fix 3: a nested list's label is kept
 
