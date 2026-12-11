@@ -1,0 +1,136 @@
+# The page reader
+
+Code: `src/readablestem/pipeline/page_reader*.py` (the request, the answer, the build, the pass),
+`pipeline/reader_route.py` (which pages it takes); tests: `tests/test_page_reader_route.py`,
+`tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is off in production.
+The measurement reports (S3 page checks, S4 graded run, OP-40 display equations) are working
+notes of wave 17 and are not in this repository; this page gives their numbers, each with its
+sample size, and says what they do not show.
+
+## What it does
+
+For a page the text layer cannot explain, the reader sends one model call with a picture of the
+whole page (200 dpi) and the page's own text lines. The model answers with the page as HTML in a
+small closed vocabulary (headings, paragraphs, lists, tables, display and inline maths,
+figures, notes) and a short report (what it left out, what is unreadable, notes for the
+reviewer). The answer is built into the same elements and decisions every other page makes, so
+the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
+at again from a 400 dpi close-up; the close-up replaces the first description only when its
+answer parses. An answer that cannot be used (a refusal, no closed page, a build error) sends
+the page the image-page way, which is today's path; a page whose answer ran out of room is read
+again as two halves.
+
+## When it runs
+
+Layout decides once, before it joins paragraphs over page breaks (`reader_route`), and records
+the decision on the result (`page_routes`):
+
+- **R1**, visible content with no trustworthy reading: a scanned, picture-only or handwritten
+  page, a scan with one typed line, vector ink, a page with more drawings than the cap, a typed
+  page with handwriting regions or something painted that nothing was read from, text turned
+  into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
+  when the job asked to convert scanned or handwritten pages.
+- **R2**, typed maths the equation step would read: a typed page with an equation element
+  (inline or display, except a bold letter in running text). R2 pages are read whenever the
+  setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
+
+With the setting off, the decision is still recorded and nothing is asked. A fault in the
+decision is logged by its error type and leaves every page to today's path.
+
+## What students get
+
+The page as the reader wrote it: its headings, paragraphs, lists, tables and figures, with the
+maths as MathML and the figure descriptions as alt text and long descriptions. The reader keeps
+what the image-page path loses: struck terms and the reasons written beside them, transcriber's
+notes (a margin note, a slip in a question), blanks and checkboxes, and the medium (handwritten
+or printed) of a block. A figure the reader says a description cannot serve (`data-enough="no"`)
+is a decision, and only facts it read as printed reach the student's page; an estimated fact
+waits for a reviewer. The marks it makes where it was unsure are not on the student's page.
+
+## What the reviewer sees
+
+- **Decisions.** Each block that the reader marked unsure asks (`reader_doubt`); so does a
+  figure whose description is not enough, a table or equation the existing steps ask about, and
+  a display number that disagrees with the page's label. Each is an ordinary card with the
+  reading and, where the reader gave one, the other reading.
+- **Two readings of a display on a page with no text layer.** The reader's reading of a display
+  equation is the one served; the equation step still reads the crop, and the crop's reading is
+  the second reading. When the two agree the equation carries a passed note; when they differ it
+  is a required decision that shows both, and one action picks the crop's. On a typed page the
+  reader's reading is served with no crop call. (Before wave 17's S5 the crop's reading was the
+  one served on pages with no text layer; "What was measured" says why that changed.)
+- **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
+  way it may read) go on the reviewer's cards and never on the student's page: they were
+  needed about a third of the time and cover few of the real trouble spots (see below).
+- **One page note for left-out words.** The report-only page checks compare the answer with the
+  page's text layer. Only "words left out" met the bar chosen for it (S3), so a page with at
+  least one such flag gets one optional note on its first paragraph that says the note is about
+  the page. Every other kind of flag stays in the log.
+
+## What it sends, and to whom
+
+A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
+needs one, go to the model provider (Anthropic only: the setting refuses to start with another
+provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, not only scanned
+or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
+row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
+production start with the setting on is refused before that day. `docs/security.md` has the
+table row. Requests carry no file name and no email, and the PDF itself is not sent.
+
+## The flag
+
+`FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
+`PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
+the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
+`page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
+(`page_reader-30bfbe08`, `page_reader_figure-e19c4f6f`), v8 measured by the S4 run below.
+
+## What was measured
+
+All numbers are exact 95% Clopper-Pearson intervals unless marked. The S4 run (v8, 2026-12-10)
+cost $2.85 of a $6.50 cap. Graders were blind model reviewers (Opus for set U; Fable for the
+doubts and set T), three per part. The pages are a small private sample of real course and
+handwritten pages, so the intervals are wide and none of this is a claim about other documents.
+
+**Set U** (15 pages of handwritten, scanned and mixed course pages, reader against today's path):
+
+- The gate (no more regressions than improvements by a margin) passed: regressed 3 pages,
+  improved 6; weighted errors 147 for the reader, 122 for today's path. One page of dense small
+  handwriting (page15) carries 114 of the reader's 147; without it 33 against 64. The gate is a
+  no-regression rule, not a test that the reader is better.
+- Preference, 15 pages: the reader on 14 (0.933, [0.681, 0.998]).
+- Tasks met on the 5 handwritten or mixed pages (55 tasks each): reader 31/55 (0.564,
+  [0.423, 0.697]; pages resampled [0.292, 0.864]); today's path 23/55 (0.418, [0.287, 0.559];
+  [0.096, 0.83]). Neither reaches the 0.80 bar.
+- Cost: reader $0.81 and 446 s for 15 pages; today's path $0.67 and 202 s.
+
+**Set T** (6 handwritten pages, reader alone, 7 checks each): 37/42 met (0.881, [0.744, 0.960];
+pages resampled [0.762, 0.976]). Not met: struck terms kept with their reasons (3 of 6 pages
+failed), and no value copied twice (2 of 6 failed).
+
+**Doubts and notes** (reader only): notes that describe the page 31/36 (0.861, [0.705, 0.953]),
+4 false. Doubts that were needed: 5/16 (0.312, [0.110, 0.587]); the 27 frozen spots covered 5/27
+(0.185, [0.063, 0.381]), 20 of them on page15. That is why the marks stay reviewer-only.
+
+**Display equations on scans and handwriting (OP-40)**: the reader's reading was compared with
+the crop's on the 25 displays that differed in the maths (three blind judges, majority). Reader
+right 11/25 (0.440, [0.244, 0.651]); crop right 8/25 (0.320, [0.149, 0.535]); both right 2,
+neither 2, no majority 2.
+
+| set | n | reader right | crop right |
+|---|---|---|---|
+| T | 19 | 11/19 (0.579, [0.335, 0.797]) | 5/19 (0.263, [0.091, 0.512]) |
+| U | 6 | 0/6 (0.000, [0.000, 0.459]) | 3/6 (0.500, [0.118, 0.882]) |
+| pooled | 25 | 11/25 | 8/25 |
+
+The reader's reading alone keeps struck terms and their reasons; the crop readings repeat a
+neighbour's lines where boxes overlap (3 displays). The intervals overlap on every row, so this
+does not show that either reading is more accurate; it is why the reader's reading is the
+served one and the crop's is a second reading that asks when they differ. An earlier typed-page
+measurement (n=197) also had the reader ahead (0.848 against 0.706).
+
+**Left-out words (S3)**, the page check that became a note: it was right on 15/21 flags
+(0.714, [0.478, 0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
+
+What none of this shows: any document type beyond these samples, whether students read the page
+better for it, or a result against another model.
