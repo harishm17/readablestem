@@ -459,6 +459,9 @@ class Reading:
     page_label: str | None = None
     layer: dict[int, BBox] = field(default_factory=dict)
     frame: Frame = Frame()
+    # The `id` of each node whose printed label (`data-label`) the build lost: it is not
+    # declared, so the page's line that prints it is flagged as left out.
+    unread: Collection[int] = frozenset()
 
 
 class _Reader:
@@ -466,6 +469,7 @@ class _Reader:
 
     def __init__(self, page: PageUnits, reading: Reading, first: int) -> None:
         self.page, self.frame, self.layer = page, reading.frame, reading.layer
+        self.unread = reading.unread
         self.blocks: list[Block] = []
         self.items: list[Word | Span] = []
         self.first = first
@@ -525,7 +529,19 @@ class _Reader:
         tag = node.tag
         classes = set(node.classes)
         if classes & _NOT_PRINTED or node.attrs.get("data-medium"):
-            return  # a note about the page, a blank, a checkbox; handwriting has no glyphs
+            # (a note about the page, a blank, a checkbox; handwriting has no glyphs: only the
+            # words it holds are not the page's. Its printed label is, and the build reads it
+            # where it stands, a note's with the note)
+            if "tn" not in classes and node.attrs.get("data-label", "").strip():
+                if tag in _BLOCK_TAGS:
+                    self.flush(host)
+                self.declared(node)
+                if tag in _BLOCK_TAGS:
+                    was = len(self.blocks)
+                    self.flush(tag, node)
+                    for b in self.blocks[was:]:
+                        b.labelled = id(node) not in self.unread
+            return
         if tag == "figure":
             self.figure(node)
             return
@@ -534,7 +550,7 @@ class _Reader:
         block = tag in _BLOCK_TAGS
         if block:
             self.flush(host)
-        label = node.attrs.get("data-label", "").strip()
+        label = bool(node.attrs.get("data-label", "").strip()) and id(node) not in self.unread
         listed = in_list or tag in ("ol", "ul")
         if label:  # (read where it stands: `page_reader_build._Walker._label`)
             self.declared(node)
@@ -558,7 +574,10 @@ class _Reader:
                     b.labelled = True
 
     def declared(self, node: Node) -> None:
-        """`node`'s printed label (`data-label`), as declared words."""
+        """`node`'s printed label (`data-label`), as declared words: the label the build read
+        (`Reading.unread`: one it lost is not declared, so its line is a line left out)."""
+        if id(node) in self.unread:
+            return
         for w in node.attrs.get("data-label", "").split():
             norm = symbol_seq(w)
             if norm:

@@ -857,7 +857,7 @@ first reader page with a layer note (the text-layer check's note, a new note kin
 refuses; it is made when the check puts words back on a page the page reader built); after that,
 fix forward. A roll-back to 0.5.30 shows a transcription's program code as plain paragraphs, its
 fences as written and its indentation lost, in any page or export it makes again: readable, not
-laid out as code. 0.5.32 stores nothing new: roll back to 0.5.31 freely.
+laid out as code. 0.5.32 and 0.5.33 store nothing new: roll back to 0.5.31 freely.
 
 If data has to come back, restore a backup (this overwrites the instance's current
 data):

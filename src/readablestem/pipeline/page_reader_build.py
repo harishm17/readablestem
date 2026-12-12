@@ -152,6 +152,9 @@ class Piece:
     # What the figure call did for each figure of the answer, by the node that stands in it
     # (`page_reader_figures.refine`).
     looks: dict[int, Look] = field(default_factory=dict)
+    # The `id` of each node whose printed label the build lost (`build_page` sets it), the
+    # reader's own figure's included: the page checks do not declare it (`Reading.unread`).
+    unread: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -556,7 +559,8 @@ class _Walker:
         self.labels_noted: set[int] = set()
         # The flow holders just entered (`div`, `aside`, ...) that carry a label, waiting for
         # the first block in them that has words to start with it (`_flush`).
-        self._waiting: list[Node] = []
+        # (by `id`: a holder asks if its own is still there, for each holder in the answer)
+        self._waiting: dict[int, Node] = {}
 
     # -- printed labels ---------------------------------------------------------------
 
@@ -1008,7 +1012,7 @@ class _Walker:
             pending = []
             self.block(child, ctx)
         carried += self._loose(pending, ctx)
-        if any(n is c for n in self._waiting for c in carried):  # (no block came for them)
+        if any(id(c) in self._waiting for c in carried):  # (no block came for them)
             self._flush(ctx)
 
     def _loose(self, pending: list[Node | str], ctx: _Ctx) -> list[Node]:
@@ -1019,7 +1023,7 @@ class _Walker:
             c for c in pending if isinstance(c, Node) and _bare(c) and "data-label" in c.attrs
         ]
         if labels and all((isinstance(c, str) and not c.strip()) or _bare(c) for c in pending):
-            self._waiting.extend(labels)
+            self._waiting.update((id(c), c) for c in labels)
             return labels
         has_words = any(
             c.strip() if isinstance(c, str) else c.tag != "br" or "data-label" in c.attrs
@@ -1059,9 +1063,9 @@ class _Walker:
         elif holder:  # its label starts the first block in it that has words (`_waiting`)
             inner = _Ctx(medium, ctx.level, "aside") if tag == "aside" else inner
             if image_page._clean_literal(node.attrs.get("data-label", "")):
-                self._waiting.append(node)
+                self._waiting[id(node)] = node
             self.blocks(node.children, inner)
-            if any(n is node for n in self._waiting):  # (it had no words: its label stands)
+            if id(node) in self._waiting:  # (it had no words: its label stands)
                 self._flush(inner)
         else:  # (`caption` and `figcaption` outside what holds them, and every other tag, hold
             # no block; a note in one is the note of the block before it)
@@ -1092,7 +1096,9 @@ class _Walker:
         element_id = self.builder.new_id()
         out = _Text(context=ctx.medium)
         if kind is not Kind.LIST_ITEM:  # (an item's label is its marker: `list_item`)
-            out.add(self._lead(*self._waiting))  # (the labels of the flow holders it starts)
+            out.add(
+                self._lead(*self._waiting.values())
+            )  # (the labels of the flow holders it starts)
             self._waiting.clear()
             # (a paragraph's own label is the start of its text: a field of its own)
             if label := self._label(node, field=node.tag == "p" and kind is Kind.PARAGRAPH):
@@ -1273,7 +1279,7 @@ class _Walker:
         mine: list[Node] = []  # (the nodes whose labels this list put in `head`)
         if _has_label(node) and id(node) not in self.labels_text:
             if flow:
-                self._waiting.append(node)
+                self._waiting[id(node)] = node
                 self._flush(ctx)
             else:
                 head = f"{head}{self._lead(node)}"
@@ -1734,20 +1740,27 @@ class _Walker:
                             )
                 content.facts_read |= read
             elif child.tag == "table":
-                rows, _, _, noted_cells = self._rows(child, held, None, captioned=False)
+                with self._part() as read:
+                    rows, _, _, noted_cells = self._rows(child, held, None, captioned=False)
                 for marks in noted_cells.values():
                     held.extend((n.kind, n.text) for n in marks.notes)
+                grid = None
                 if rows:
-                    labelled.append(child)
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
                     grid = table_step.grid_from_output(output, caption=None)
-                    content.data_table = grid
-                    by_place = {(c.row, c.col): c for c in grid.cells} if grid is not None else {}
-                    for place_at, marks in noted_cells.items():
-                        if place_at in by_place:  # (its notes went onto the figure above)
-                            by_place[place_at].runs = marks.runs
+                if grid is None:  # (no rows, or none that make a grid: nothing of it is kept)
+                    self._drop(read)
+                    continue
+                # (the figure keeps the last data table: an earlier one's words and labels go)
+                self._drop(content.data_read)
+                content.data_table, content.data_read = grid, read
+                labelled[1:] = [child]  # (and only its printed label starts the caption)
+                by_place = {(c.row, c.col): c for c in grid.cells}
+                for place_at, marks in noted_cells.items():
+                    if place_at in by_place:  # (its notes went onto the figure above)
+                        by_place[place_at].runs = marks.runs
             elif child.tag == "p":
                 with self._part() as read:
                     long_parts.append(
@@ -1874,11 +1887,12 @@ class _Walker:
         caption = content.caption
         figure = self._figure_fields(attrs, content)
         # (a part the figure does not keep: its labels go with its words; a decoration writes
-        # no summary, long description or facts: `figure_details.has_details`)
+        # no summary, long description, facts or data table: `figure_details.has_details`)
         for kept, read in (
             (not figure.decorative, content.summary_read),
             (not figure.decorative and figure.long_description is not None, content.long_read),
             (not figure.decorative and bool(figure.facts), content.facts_read),
+            (not figure.decorative and figure.data_table is not None, content.data_read),
         ):
             if not kept:
                 self._drop(read)
@@ -2007,15 +2021,19 @@ def _labelled_nodes(nodes: Sequence[Node | str]) -> Iterator[Node]:
             yield from _labelled_nodes(node.children)
 
 
-def _labels_replaced(first: Node, fresh: Node | None) -> int:
-    """The printed labels of the reader's figure (`first`) that the figure that replaced it
-    (`fresh`) does not carry."""
-
-    def said(node: Node | None) -> Counter[str]:
-        found = _labelled_nodes([node] if node is not None else [])
-        return Counter(image_page._clean_literal(n.attrs["data-label"]) for n in found)
-
-    return (said(first) - said(fresh)).total()
+def _replaced_labels(first: Node, fresh: Node | None) -> tuple[list[Node], list[tuple[Node, Node]]]:
+    """The printed labels of the reader's figure (`first`) set against the figure that replaced
+    it (`fresh`), by their words: the nodes of `first` that `fresh` does not carry, and the
+    (first, fresh) pairs of the labels both carry."""
+    waiting: dict[str, list[Node]] = {}
+    for node in _labelled_nodes([first]):
+        waiting.setdefault(image_page._clean_literal(node.attrs["data-label"]), []).append(node)
+    pairs: list[tuple[Node, Node]] = []
+    for node in _labelled_nodes([fresh] if fresh is not None else []):
+        same = waiting.get(image_page._clean_literal(node.attrs["data-label"]))
+        if same:
+            pairs.append((same.pop(0), node))
+    return [n for nodes in waiting.values() for n in nodes], pairs
 
 
 def _is_note(node: Node) -> bool:
@@ -2065,6 +2083,7 @@ class _FigureContent:
     summary_read: set[int] = field(default_factory=set)
     long_read: set[int] = field(default_factory=set)
     facts_read: set[int] = field(default_factory=set)
+    data_read: set[int] = field(default_factory=set)  # (the data table kept: its labels)
 
 
 @dataclass
@@ -2121,10 +2140,15 @@ def build_page(
         read = walker.labels_text | walker.labels_field
         counts["labels_as_text"] += len((hosts & walker.labels_text) - walker.labels_field)
         counts["labels_lost"] += len(hosts - read)
+        # (the nodes whose label the page checks must not declare: `Piece.unread`)
+        piece.unread = hosts - read
         for look in piece.looks.values():  # (a label of the reader's figure that the
-            # close-up's does not print is lost with it)
+            # close-up's does not print is lost with it, and one the close-up's loses)
             if look.first is not None:
-                counts["labels_lost"] += _labels_replaced(look.first, look.fresh)
+                gone, pairs = _replaced_labels(look.first, look.fresh)
+                counts["labels_lost"] += len(gone)
+                piece.unread.update(id(n) for n in gone)
+                piece.unread.update(id(a) for a, b in pairs if id(b) in piece.unread)
         if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
             counts["tags_dropped"] += tags
         # (the tags of a figure the close-up replaced count as the tags of the page's)

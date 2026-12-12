@@ -416,6 +416,9 @@ class _Tree(HTMLParser):
         """The printed label of an unwrapped tag, which has no node of its own: an empty `span`
         that carries it where the tag stood, read as any other inline element's."""
         if label := _label_of(attrs):
+            self._count += 1  # (a node like any other: the build holds each one)
+            if self._count > MAX_NODES:
+                raise AnswerRefused("too_large")
             self._stack[-1].children.append(Node("span", {"data-label": label}))
 
     def _drop_element(self, tag: str, *, closed: bool) -> None:

@@ -7,7 +7,10 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
+from readablestem.config import Settings
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Fix, Kind, Status
+from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import notices
 from readablestem.pipeline.page_align import Reading
 from readablestem.pipeline.page_check_maths import run_checks
@@ -21,6 +24,7 @@ from readablestem.pipeline.page_reader_build import (
     build_page,
 )
 from readablestem.pipeline.page_reader_layer_check import check_page as layer_check_page
+from readablestem.pipeline.page_reader_pass import read_pages
 
 HEAD = "The area of the square garden bed is given by"
 TAIL = "and the ratio of water per day is"
@@ -69,28 +73,80 @@ def test_an_answer_that_matches_the_page_raises_no_flag() -> None:
     assert kinds == [] and lines == accounted == 6
 
 
+def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
+    """`_kinds` for an answer the reader pass built (the labels it lost are known to the checks)."""
+    client = FakeVisionClient(
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),
+        text_responders={"page_reader": lambda request: f"{answer}<page_report>{{}}</page_report>"},
+    )
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        model_provider="anthropic",
+        feature_image_pages=True,
+        feature_page_reader=True,
+        page_reader_scans=True,
+    )
+    outcome = read_pages(
+        client, settings, pdf, [0], {}, box_default=(0.0, 0.0, 612.0, 792.0), concurrency=1
+    )[0]
+    assert outcome.built is not None
+    (record,) = run_checks(pdf, {0: outcome.built.readings})
+    return [f.kind for f in record.flags], record.lines, record.lines_accounted
+
+
 @pytest.mark.parametrize(
-    "figure",
+    ("printed", "markup", "flags"),
     [
-        '<figure data-label="Figure 3"><figcaption>Growth of the seedlings over time</figcaption>'
-        '<p class="summary">A rising line.</p></figure><p>week 1 week 2</p>',
+        (
+            "Figure 3 Growth of the seedlings over time",
+            '<figure data-label="Figure 3"><figcaption>Growth of the seedlings over time'
+            '</figcaption><p class="summary">A rising line.</p></figure><p>week 1 week 2</p>',
+            [],
+        ),
         # (a table-image figure's table is the page's, whatever its class: the build lifts it)
-        '<figure data-label="Figure 3" data-role="table-image"><table class="data"><caption>'
-        "Growth of the seedlings over time</caption><tr><td>week 1</td><td>week 2</td></tr>"
-        "</table></figure>",
+        (
+            "Figure 3 Growth of the seedlings over time",
+            '<figure data-label="Figure 3" data-role="table-image"><table class="data"><caption>'
+            "Growth of the seedlings over time</caption><tr><td>week 1</td><td>week 2</td></tr>"
+            "</table></figure>",
+            [],
+        ),
+        # (a label on a checkbox or on a handwritten cell is read where the page prints it)
+        (
+            "B. Growth of the seedlings over time",
+            '<table><tr><td><span class="checkbox" data-label="B."></span> Growth of the '
+            "seedlings over time</td></tr></table><p>week 1 week 2</p>",
+            [],
+        ),
+        (
+            "(1)",
+            '<table><tr><td data-medium="handwritten" data-label="(1)">Growth of the seedlings '
+            "over time</td></tr></table>"
+            "<p>week 1 week 2</p>",
+            [],
+        ),
+        # (a label the build lost is not declared: the line that prints it is left out)
+        (
+            "Figure 3 Growth of the seedlings over time",
+            "<p>Growth of the seedlings over time</p><table><tr><td>week 1</td><td>week 2</td></tr>"
+            '<span data-label="Figure 3"></span></table>',
+            ["omitted"],
+        ),
     ],
-    ids=["label", "table-image"],
+    ids=["label", "table-image", "checkbox", "handwritten", "lost"],
 )
-def test_a_figures_printed_label_and_table_are_not_flagged_as_words_left_out(figure: str) -> None:
+def test_a_printed_label_the_build_reads_is_not_flagged_as_words_left_out_and_one_it_loses_is(
+    printed: str, markup: str, flags: list[str]
+) -> None:
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), WATER, fontsize=11)
-    page.insert_text((72, 140), "Figure 3 Growth of the seedlings over time", fontsize=11)
+    page.insert_text((72, 140), printed, fontsize=11)
     page.insert_text((72, 170), "week 1 week 2", fontsize=11)
-    kinds, lines, accounted = _kinds(
-        f"<page_html><p>{WATER}</p>{figure}</page_html>", doc.tobytes()
+    kinds, lines, accounted = _read_kinds(
+        f"<page_html><p>{WATER}</p>{markup}</page_html>", doc.tobytes()
     )
-    assert kinds == [] and lines == accounted == 3
+    assert kinds == flags and lines == 3 and (accounted == 3) == (not flags)
 
 
 def test_words_the_page_does_not_have_and_lines_the_answer_leaves_out_are_flagged() -> None:

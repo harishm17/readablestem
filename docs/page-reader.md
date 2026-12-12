@@ -211,7 +211,7 @@ graders in two rounds (three a page in the second).
 | errors, high / medium / low | 45 / 24 / 38 | 69 / 36 / 42 |
 
 Graders preferred (a) on 20 of the 29 pages they did not tie (0.690, [0.492, 0.847]); (a)
-improved 8 pages and regressed 4. The switch cuts about a third of the high-severity errors, but
+improved 8 pages and regressed 4 (pages whose count of high-severity errors went down, and up). The switch cuts about a third of the high-severity errors, but
 two thirds of scanned pages still carry one: scanned course pages are not yet as good as typed
 ones.
 

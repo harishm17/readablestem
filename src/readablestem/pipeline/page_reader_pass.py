@@ -30,6 +30,7 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from typing import Any
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded
@@ -128,7 +129,7 @@ def _read(
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
-    readings = [_reading(piece) for piece in pieces]
+    copies = [_reading(piece) for piece in pieces]
     try:
         for piece in pieces:  # each figure read once more from a close-up of its box
             page_reader_figures.refine(client, pdf_bytes, number, piece, model=model, exam=exam)
@@ -147,20 +148,28 @@ def _read(
         out.reason = "empty"
         out.calls += _close_up_calls(pieces)
     else:
-        out.built.readings = readings
+        for piece, (reading, copied) in zip(pieces, copies, strict=True):
+            # (a label the build lost is not one the page checks declare)
+            reading.unread = {id(copied[i]) for i in piece.unread if i in copied}
+        out.built.readings = [reading for reading, _ in copies]
     return out
 
 
-def _reading(piece: page_reader_build.Piece) -> Reading:
+def _reading(piece: page_reader_build.Piece) -> tuple[Reading, dict[int, Any]]:
     """A copy of one answer as the model wrote it, with what the page checks need to place it:
-    the numbered lines of the text layer it was shown and where its picture boxes are."""
+    the numbered lines of the text layer it was shown and where its picture boxes are. Also
+    the copy's map from the `id` of each original node to its copy (`Reading.unread`)."""
     request, report = piece.request, piece.answer.report
-    return Reading(
-        copy.deepcopy(piece.answer.nodes),
-        records=[*report.left_out, *report.unreadable, *report.too_dense],
-        page_label=report.page_label,
-        layer={line.number: line.bbox for line in request.layer},
-        frame=Frame(request.whole_size or request.picture_size, request.offset_y),
+    copied: dict[int, Any] = {}
+    return (
+        Reading(
+            copy.deepcopy(piece.answer.nodes, copied),
+            records=[*report.left_out, *report.unreadable, *report.too_dense],
+            page_label=report.page_label,
+            layer={line.number: line.bbox for line in request.layer},
+            frame=Frame(request.whole_size or request.picture_size, request.offset_y),
+        ),
+        copied,
     )
 
 
