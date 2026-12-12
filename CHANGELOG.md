@@ -24,38 +24,47 @@ reviews of the first forms of these changes (reviews 201 and 203).
   cell's text in its first cell and `""` in the cells it covers, maths as `\(...\)` converted by
   the table step's own cell code), about a tenth of the output tokens of a cell as an object
   (3 to 4 against 31 to 36), so a table of 700 cells fits the 6,144-token answer. The table is one
-  answer in either field: rows given in the chart field `data_table` (the first row the headings)
-  go the same way as `table`, which wins when both are given (a live answer for a 71 by 11 printed
-  table used `data_table`). Every grid passes the table step's structure checks (a header cell
-  at least, `no_headers`) and a check that each formula converts; a cell of LaTeX not marked as a
-  formula is never written as words; a failing grid is never written: it is read out row by row
-  in the long description (a formula that does not convert stays as text; a stray `\)` is escaped;
-  a cell with no value is left out, not a heading alone), and when that fails too it is the
-  required decision `picture_writing_lost`. Merged cells are rebuilt as spans where that cannot be
-  read two ways: a `""` after a filled header cell with filled cells under its columns in the next
-  header row is part of its `col_span`, and a `""` under a filled label in the first column of a
-  row with other cells is part of its `row_span`; the checks judge the rebuilt grid. A cell whose
-  words LaTeX cannot hold (`~`, `^`, `\`) writes them as the maths symbol, and one that cannot be
-  LaTeX is plain text: the table is kept either way. Rows written in the long description with no
-  table count as the transcription only when they are clearly the table (at least three lines, the
-  same number of cells in each, most of the description); a title with a source line that holds a
-  "; " is a decision. A chart whose printed values do not fit its data table (over 60 rows or 12
-  columns) is a decision (`picture_writing_lost`) instead of dropping them silently. The caption
-  of a reviewed table picture no longer calls its values approximate, and the `values_from_image`
-  note says a data table was read from the picture, not a chart.
+  answer given at the field level, whatever the figure type (`figure_step._table_answer`): rows in
+  the chart field `data_table` (the first row the headings) go the same way as `table`, which wins
+  when both are given, for a `table_image` and a `text_image` (a live answer for a 71 by 11
+  printed table used `data_table`); printed values in `data_table` of any other figure
+  (`values_printed` and a number in a cell: a chart, a diagram) are its data table when it fits,
+  else they are read out row by row into the long description, and only when that fails too is it
+  the decision `picture_writing_lost`. Every grid passes the table step's structure checks (a
+  header cell at least, `no_headers`) and a check that each formula converts. LaTeX the model did
+  not mark as a formula (`\(...\)`) is never written as words, in a grid or in row text: in a
+  cell's words a `$...$` pair, a backslash (`\alpha`, a stray `\(` or `\)`), a `^` or a subscript
+  `_` is such LaTeX, and so is a delimiter inside a formula. In a grid a cell with it, or with a
+  formula that does not convert, sends the whole table to row text; only a `~` in the words next
+  to a formula is mapped (to `\sim`), and nothing writes `^` as a logical "and". In row text a
+  `$...$` pair is rewritten as `\(...\)`, so its maths is rebuilt and checked like any in a
+  transcription; any other such LaTeX makes the row text fail, and the figure is then the required
+  decision `picture_writing_lost`. A failing grid is read out row by row in the long description
+  (a formula that does not convert stays as text; a cell with no value is left out, not a heading
+  alone). Merged cells are rebuilt as spans where that cannot be read two ways: a `""` after a
+  filled header cell with filled cells under its columns in the next header row is part of its
+  `col_span`, and a `""` under a filled label in the first column of a row with other cells is
+  part of its `row_span` only when that column is a column of row-header labels (different words,
+  no numbers: the header policy's test); a blank in a column of numbers stays an empty cell. The
+  checks judge the rebuilt grid. A `table_image` with no table in either field is the decision
+  `picture_writing_lost`: a long description is never taken for its rows (the guess
+  `reads_as_rows` is removed). The caption of a reviewed table picture no longer calls its values
+  approximate, and the `values_from_image` note says a data table was read from the picture, not a
+  chart.
 - A long answer cut off at its limit is asked again once with three times the limit before the
   short prompt, and the short prompt follows when that gives nothing for any reason. A call that
-  asks for more output than its step's row was sized for holds the row scaled by its ask
-  (`pricing.reservation_usd`: at most its worst case; a 16,384-token table on opus holds $0.24
-  instead of $0.53, the 18,432-token retry $0.39 instead of $0.60), because cost grows with the
-  output; a call that costs more than its hold is settled at what it cost and logged
-  (`model_call_over_reservation`). The retry falls back to the short prompt when the job's budget
-  cannot hold it. `largest_reservation_usd` and `affordable_concurrency` still size by the
+  asks for more output than its step's row was sized for holds the row plus the extra output it
+  asks for at the model's output price (`pricing.reservation_usd`: at most its worst case; a
+  16,384-token table on opus holds $0.28 instead of $0.53, the 18,432-token retry $0.38 instead
+  of $0.60), so the hold covers the extra output; a call that costs more than its hold is settled
+  at what it cost and logged (`model_call_over_reservation`). The retry falls back to the short
+  prompt when the job's budget cannot hold it. `largest_reservation_usd` and
+  `affordable_concurrency` still size by the
   ordinary reservation of each step (a one-page Claude job with long descriptions on keeps seven
   at once at $1.00, as before), and the launch check warns of nothing new. Every measured row of
   `pricing.RESERVATIONS` now has its sized output limit (`RESERVATION_OUTPUT_TOKENS`: equation
   1,024, figure and image page 6,144, table 8,192): a table of more than about 150 cells asks for
-  more than 8,192 and holds more than its row, in proportion, so it does not stop a small job.
+  more than 8,192 and holds its row plus the extra output, so it does not stop a small job.
 - A picture of writing or a table left without its copy is a required decision on the figure
   step. On the page reader's route it is one only when the figure has no long text, no shown
   table and no page element of the reader's that carries words inside its box (30 words or more,

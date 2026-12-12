@@ -294,35 +294,49 @@ words is a column of row headers) and the formulas become MathML through the tab
 cell code (`table_step._cell`: there is no second converter). A grid is written only when it passes
 the table step's own checks (`table_step.structure_checks`: `table.grid` `grid_invalid` and
 `table.headers` `header_problem`, the problems the table step refuses or asks about) and every
-formula converted (or a cell of LaTeX the model did not mark as a formula, `$x^2$` or `\alpha`, which
-is never written as words), and with at least one header cell (`no_headers`, which the table step
-also asks about); a grid with any of those is never written. A merged cell is rebuilt as a
-spanning cell where it cannot be read two ways (`figure_step._merged`): in a header row, the
-`""` cells after a filled header whose columns have a filled cell under them in the next header
-row become its `col_span` ("Density" over "(g/cm3)" and "(kg/m3)"); in the first column of the
-body, the `""` cells directly under a filled label, in rows with other cells, become its
-`row_span` ("Alkali" over "Na" and "K"; a section row covers nothing). Any other empty cell stays
-empty, and `structure_checks` judges the rebuilt grid. A cell with words the cell's LaTeX cannot
-hold (`~`, `^`, `\`) writes them as the maths symbol with the same shape, and a cell that cannot
-be LaTeX even so is plain text; the table is still written. The long
+formula converted, and with at least one header cell (`no_headers`, which the table step
+also asks about); a grid with any of those is never written. LaTeX that the model did not mark as a
+formula (`\(...\)`) is never written as words, in a grid or in row text: in a cell's words
+(outside a formula) a `$...$` pair, a backslash (a command such as `\alpha`, or a stray `\(` or
+`\)`), a `^`, or a subscript `_` (`x_1`, `x_{12}`) is such LaTeX (`figure_step._UNMARKED_LATEX`),
+and so is a delimiter inside a formula. A cell with it, or with a formula that does not convert,
+sends the whole table to row text. The only character mapped is a `~` in the words next to a
+formula, which is written as `\sim` in the cell's LaTeX; nothing writes `^` as a logical "and" or
+`\` as a symbol. A merged cell is rebuilt as a spanning cell where it cannot be read two ways
+(`figure_step._merged`): in a header row, the `""` cells after a filled header whose columns have
+a filled cell under them in the next header row become its `col_span` ("Density" over "(g/cm3)"
+and "(kg/m3)"); in the first column of the body, only when that column is a column of row-header
+labels (its filled cells are different words and not numbers, `table_step.is_label_column`, the
+header policy's own test), the `""` cells directly under a filled label, in rows with other
+cells, become its `row_span` ("Alkali" over "Na" and "K"; a section row covers nothing). A blank in
+a column of numbers or of repeating values stays an empty cell (a missing value is not a merge),
+and so does any other empty cell; `structure_checks` judges the rebuilt grid. The long
 description holds the title and notes printed with the table. The grid is written to the student
 file (`FigureFix.data_basis` "printed", or "reviewed" once a reviewer has checked it; the caption
 of a reviewed table picture does not call its values approximate). A table that cannot be a grid
 (more than the table step's size limits, rows of different lengths, a formula that does not
-convert, a grid or header problem) is read out row by row into the long description instead
-(`figure_step._rows_as_text`, through `clean_long_description`, a `\)` that closes nothing left
-out; each cell led by its column heading when the table has one row of headings, a cell with no
-value left out; the cap and the maths rebuild apply); when that fails too, it is the required
-decision `picture_writing_lost`, never silent. The table is one answer given in either field:
-a `table_image` that gives its rows in the chart field `data_table` (the first row the
-headings) is read as `table` with `header_rows` 1 and goes the same way; `table` wins when both
-are given. A `table_image` whose answer has no table at all counts its long description as the
-transcription only when it is clearly the rows (`figure_details.reads_as_rows`: at least three
-lines whose cells are separated by "; ", a tab or " | ", every one with the same number of
-cells, and those lines most of the description), as an exam's answer does; a title with notes
-(a "; " in a source line) counts as lost. A chart whose `data_table` is dropped (over 60 rows or
-12 columns, a cell too long) while `values_printed` is true and it holds numbers is the same
-decision: values copied from print exist nowhere else.
+convert, LaTeX not marked as maths, a grid or header problem) is read out row by row into the long
+description instead (`figure_step._rows_as_text`, through `clean_long_description`; each cell led
+by its column heading when the table has one row of headings, a cell with no value left out; a
+`$...$` pair is rewritten as `\(...\)` so the transcription's maths rebuild and its
+unconverted-maths check apply; any other LaTeX not marked as maths makes the row text fail; the
+cap applies); when that fails too, it is the required decision `picture_writing_lost`, never
+silent.
+
+The table is one answer given at the field level, whatever the figure type (`figure_step._table_answer`,
+called once by `_details`). It may be given in `table` or in the chart field `data_table` (the
+first row the headings); `table` wins when both are given. The cells of a picture of a table
+(`table`, or `data_table` of a `table_image` or a `text_image`) are read as `table` with
+`header_rows` 1 and go the way above, the figure's long description staying its title and notes.
+Printed values of any other figure (`data_table` with `values_printed` true and a number in a
+cell: a chart, a diagram, anything else) are its data table, kept when it fits
+(`figure_details.data_grid`, at most 60 rows and 12 columns, a cell at most 120 characters); when
+it does not fit they are read out row by row into the long description as its transcription, and
+only when that fails too is it the decision `picture_writing_lost`: values copied from print
+exist nowhere else. A chart's estimated values (`values_printed` false) are an optional extra and
+are dropped when they do not fit. A `table_image` with no table in either field has nothing kept
+and is that decision: a long description is never taken for its rows (the earlier guess,
+`reads_as_rows`, is removed).
 
 The output limit of a long answer is `LONG_MAX_OUTPUT_TOKENS` (6,144, with the thinking
 allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JSON, is about
@@ -330,7 +344,7 @@ allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JS
 `invalid_output`, billed in full); the step then asks again once with the same prompt and
 `LONG_RETRY_MAX_OUTPUT_TOKENS` (three times the limit), and when that gives nothing too (cut off again, refused, invalid, or
 the job's budget cannot hold the retry's hold, which is reserved before anything is
-sent: `pricing.reservation_usd` with the retry's limit, three times the ordinary hold) with the short prompt, so the figure
+sent: `pricing.reservation_usd` with the retry's limit, the row plus the extra output at the model's output price) with the short prompt, so the figure
 keeps its alt text. A picture of writing or a table left without
 its copy that way (or by a copy over the cap or one that failed its check) makes the required
 decision `figure.transcription` / `picture_writing_lost` ("illegible" class, so a reviewer

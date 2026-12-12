@@ -568,11 +568,22 @@ def _plain(cell: TableCell) -> str:
     return " ".join((cell.text or cell.latex or "").split())
 
 
-def is_numeric(cell: TableCell) -> bool:
-    """A number or a measurement ("2019", "-3.5", "1.5 x 10^5", "2 kg"): its first letter
-    or digit is a digit."""
-    first = next((ch for ch in unicodedata.normalize("NFKC", _plain(cell)) if ch.isalnum()), "")
-    return first.isdigit()
+def is_label_column(texts: list[str]) -> bool:
+    """The filled cells of a column (`texts`, empty ones left out) are row-header labels: at
+    least one, all different words, none a number or a measurement ("2019", "-3.5",
+    "1.5 x 10^5", "2 kg": a first letter or digit that is a digit). The one test of a label
+    column, for the header policy and for the spans of a picture of a table
+    (`figure_step._merged`)."""
+    labels = [" ".join(text.split()) for text in texts if text.strip()]
+    firsts = (
+        next((ch for ch in unicodedata.normalize("NFKC", label) if ch.isalnum()), "")
+        for label in labels
+    )
+    return (
+        bool(labels)
+        and not any(first.isdigit() for first in firsts)
+        and len({label.casefold() for label in labels}) == len(labels)
+    )
 
 
 def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int], bool]:
@@ -599,8 +610,7 @@ def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int],
         # Leading columns must be complete; after data cells, at most half empty.
         enough = len(filled) * (2 if after_data else 1) >= len(columns[col])
         marked = bool(filled) and enough and all(c.header == "row" for c in filled)
-        labels = [_plain(c).casefold() for c in filled]
-        if marked and not any(map(is_numeric, filled)) and len(set(labels)) == len(labels):
+        if marked and is_label_column([_plain(c) for c in filled]):
             kept.add(col)
             continue
         if marked and after_data and kept:
