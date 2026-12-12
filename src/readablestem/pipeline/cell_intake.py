@@ -3,24 +3,21 @@ values, a table read out row by row): `intake` turns a cell string into ready co
 with their maths as formulas that convert, or into None, unreadable. Every path calls it, so
 the same cell gets the same answer in a grid, in a values grid and in row text.
 
-The model marks a formula as `\\(...\\)`. What it does not mark is read here, once:
-- a `$...$` pair is a formula when its content has a maths signal (a backslash, `^`, `_`, `{` or
-  a letter) and does not end in a separator; digits and separators alone are money (`$5-$10`,
-  `$3.50/$4.00`) and stay words;
-- a token with no space inside is a formula when it is maths-shaped: it holds a `^` after a base
-  (`n^2`, `O(n^2)`, `10^3`), a subscript (a digit or a braced subscript after any letters or
-  digits: `CO_2`, `Fe_2O_3`, `x_12`, `log_2`, `a_{ij}`; or one letter after one letter: `x_i`),
-  or a backslash command (`\\alpha`). One rule for a whole column: `H_2O` and `CO_2` are both
-  maths;
-- plain words stay plain: an `_` joining words (`max_len`, `v_max`), a `^` with no base (`^C`, a
-  control key) or with spaces around it (`a ^ b`, an operator in code), and a path (`C:\\temp`: a
-  whole token of a capital drive letter, a colon and backslash-separated names). `\\%` and
-  `\\,`, the escaped characters LaTeX gives a text meaning, are read as `%` and a thin space;
-- unreadable is whatever is left: a backslash that is not a command name (`A \\ B`, a stray
-  `\\(`), a command the converter does not know (`\\n`) or a formula, marked or promoted, that
-  does not convert. Nothing is ever written as the model's raw LaTeX.
-
-The conversion is the table step's own cell code (`table_step.cell_from_output`).
+A cell is read in three steps, and nothing is ever written as the model's raw LaTeX:
+1. A formula the model marked (`\\(...\\)`), or a `$...$` pair with maths in it (a backslash,
+   `^`, `_`, `{` or a letter, not ending in a separator: digits and separators alone are money,
+   `$5-$10`), goes through the table step's own cell code (`table_step.cell_from_output`). A
+   formula that converts is maths. One the converter calls "not maths" (`50\\%`, `\\text{N/A}`,
+   `3{,}000`, `1.5\\,\\text{kg}`) is only words, `table_step.plain_text` of it; if a backslash
+   or a brace is left in them, or a formula that is maths does not convert, the cell is
+   unreadable.
+2. In the words, `\\%`, `\\&`, `\\#`, `\\$` and `\\_` are the character, and `\\,` is nothing
+   between two digits (`5\\,000` is `5000`, one number) and a space anywhere else.
+3. Each token of the words (whitespace apart, a trailing `,.;:` aside) is exactly one shape of
+   `_SHAPES`, the first that fits: words, or a path (words unless it also converts as maths, and
+   then a person is asked), or an identifier (`max_len`, `file_1`), or else maths. A maths token
+   has its unbraced scripts braced (`10^-3`, `x^1.5`, `x_12`, `a_ij`) and then converts, or the
+   cell is unreadable.
 """
 
 from __future__ import annotations
@@ -38,27 +35,34 @@ _DELIMITER = re.compile(r"\\[()]")
 _DOLLAR = re.compile(r"\$(?=\S)([^$]*\S)\$")
 _MATHS_SIGNAL = re.compile(r"[\\^_{]")
 _SEPARATOR_END = re.compile("[-/+,.;:" + chr(0x2013) + chr(0x2212) + "]$")  # (en dash, minus)
-# a backslash that does not start a command name
-_NOT_A_COMMAND = re.compile(r"\\(?![A-Za-z])")
-# a subscript: letters or digits, `_`, then a digit or `{...}` (`CO_2`, `Fe_2O_3`, `x_12`,
-# `a_{ij}`); or one letter, `_` and one letter (`x_i`). `max_len` and `v_max` are words, and so
-# is a number grouped with `_` (`10_000`): a base of more than one character holds a letter.
-_SUBSCRIPT = re.compile(
-    r"(?<![A-Za-z0-9_])(?:(?:[A-Za-z0-9]|(?=[0-9]*[A-Za-z])[A-Za-z0-9]+)_(?:\{[^{}\s]*\}|[0-9])"
-    r"|[A-Za-z0-9]_[A-Za-z](?![A-Za-z]))"
+# the text escapes of the words: a character, and `\,` (nothing between digits, else a space)
+_ESCAPED = re.compile(r"\\([%&#])")
+_DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
+# `\$` and `\_` are literal characters: held as placeholders while the `$...$` pairs are found and
+# the tokens read (an escaped `_` is not a subscript), then written as the character in words
+# and as the escape again in a formula
+_LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
+# The shapes of a whitespace token, checked in order; the first that fits the whole token (its
+# trailing `,.;:` aside) decides. A token that fits none is maths.
+_SHAPES: tuple[tuple[Literal["words", "path", "identifier"], re.Pattern[str]], ...] = (
+    ("words", re.compile(r"[^\\^_]*")),  # no backslash, caret or underscore
+    ("words", re.compile(r"\^[A-Z]?")),  # a control key (`^C`), or a lone operator (`a ^ b`)
+    ("path", re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")),  # `C:\temp\notes.txt`
+    ("words", re.compile(r"[0-9]+(?:_[0-9]+)+")),  # a number grouped with `_`
+    ("identifier", re.compile(r"[a-z0-9]{2,}(?:_[^\s_{}\\^]+)+")),  # `max_len`, `x86_64`
 )
-# a power: `^` right after a base (`n^2`, `(a+b)^2`); `^C` has none
-_POWER = re.compile(r"[A-Za-z0-9)\]}]\^")
-# a path, a whole token: a capital drive letter, a colon and a backslash, then names separated by
-# single backslashes, with none of LaTeX's signs (`C:\temp\notes.txt`). `f:\mathbb{R}`, `x:\alpha`
-# and a bare `\\` are not paths: they are maths or unreadable, never written raw.
-_PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
-# an unbraced run of digits after `_` or `^`: LaTeX takes only the first digit as the script
-_DIGIT_RUN = re.compile(r"([_^])([0-9]{2,})")
-# the escaped characters of text: `\%`, and `\,` (a thin space)
-_ESCAPED = re.compile(r"\\([%,])")
-THIN_SPACE = chr(0x2009)
-# The characters of the words around a formula that `\text{}` holds only escaped.
+_COMMAND = re.compile(r"\\[A-Za-z]+")
+# The names that take a subscript (`log_2`): the identifier shape is maths for these and a digit.
+_FUNCTIONS = frozenset({"log", "ln", "lg", "lim", "max", "min", "sup", "inf", "exp", "det"})
+# A script LaTeX would cut short, braced: after `^` or `_` an optional sign and digits with an
+# optional decimal part (`10^-3`, `x^1.5`, `x_12`), a sign and a letter (`e^-x`) or, after `^`,
+# a letter (`e^x`); and, after a single-letter base, a run of letters (`a_ij`, `v_max`).
+_SCRIPT = re.compile(
+    r"([_^])([+\u2212-]?[0-9]+(?:\.[0-9]+)?|[+\u2212-][A-Za-z]|(?<=\^)[A-Za-z])"
+    r"|(?<![A-Za-z0-9])([A-Za-z])_([A-Za-z]{2,})"
+)
+# The words around a formula that `\text{}` holds only escaped.
+_FROM_PLACEHOLDER = str.maketrans({v: k[1] for k, v in _LITERALS.items()})
 _TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
 
 
@@ -71,6 +75,18 @@ class ReadyCell:
     output: table_step.CellOutput
 
 
+def _held(text: str) -> str:
+    for escape, placeholder in _LITERALS.items():
+        text = text.replace(escape, placeholder)
+    return text
+
+
+def _released(text: str) -> str:
+    for escape, placeholder in _LITERALS.items():
+        text = text.replace(placeholder, escape)
+    return text
+
+
 def _is_formula_dollar(content: str) -> bool:
     return bool(
         (_MATHS_SIGNAL.search(content) or any(ch.isalpha() for ch in content))
@@ -78,60 +94,82 @@ def _is_formula_dollar(content: str) -> bool:
     )
 
 
-def _mark(token: str) -> str:
-    """A token as a formula, the punctuation that ends it ("n^2,") left outside, and a run of
-    digits after `_` or `^` braced (`x_12` is x with the subscript 12, as the cell says)."""
+@lru_cache(maxsize=8192)
+def _formula(latex: str) -> tuple[bool, str] | None:
+    r"""One formula as (is maths, its piece of the cell): `\(latex\)` when it converts, its words
+    when the table step says it is not maths, and None when it is unreadable: it holds a
+    delimiter, it is maths that does not convert, or its words keep a backslash or a brace."""
+    if _DELIMITER.search(latex):
+        return None
+    output = table_step.CellOutput(text="", latex=latex, header="none", row_span=1, col_span=1)
+    cell = table_step.cell_from_output(output, 0, 0, 1, 1)
+    if cell.latex:
+        return (True, f"\\({latex}\\)") if cell.mathml else None
+    words = table_step.plain_text(_DIGIT_GROUP.sub("", latex))
+    return None if re.search(r"[\\{}]", words) else (False, words)
+
+
+def _token(token: str) -> str | None:
+    """One whitespace token of the words, as words or as a marked formula; None if unreadable."""
     core = token.rstrip(",.;:")
     if not core:
         return token
-    return "\\(" + _DIGIT_RUN.sub(r"\1{\2}", core) + "\\)" + token[len(core) :]
+    shape = next((name for name, form in _SHAPES if form.fullmatch(core)), "maths")
+    if shape == "identifier":
+        base, rest = core.split("_", 1)
+        shape = "maths" if base in _FUNCTIONS and rest[0].isdigit() else "words"
+    if shape == "words":
+        return token
+    if _DELIMITER.search(core):
+        return None
+    braced = _SCRIPT.sub(lambda m: f"{m[1]}{{{m[2]}}}" if m[1] else f"{m[3]}_{{{m[4]}}}", core)
+    read = _formula(braced)
+    if shape == "path":  # words, unless it also reads as maths: then a person is asked
+        also_maths = (read and read[0]) or any(
+            (command := _formula(name)) and command[0] for name in _COMMAND.findall(core)
+        )
+        return None if also_maths else token
+    return read[1] + token[len(core) :] if read else None
 
 
-def _promote_tokens(words: str) -> str | None:
-    r"""`words` with each maths-shaped token between `\(` and `\)`; None for a token with a
-    backslash that is not a command."""
-    out: list[str] = []
-    for part in re.split(r"(\s+)", words):
-        if not part or part.isspace() or part == "^":
-            out.append(part)
-        elif "\\" in part:
-            if _PATH.fullmatch(part.rstrip(",.;:")):
-                out.append(part)  # a path is words
-            elif _NOT_A_COMMAND.search(part):
-                return None
-            else:
-                out.append(_mark(part))
-        elif _POWER.search(part) or _SUBSCRIPT.search(part):
-            out.append(_mark(part))
-        else:
-            out.append(part)
-    return "".join(out)
+def _words(text: str) -> str | None:
+    """The words between formulas, their escapes read and each token read by its shape; None
+    when a token is unreadable."""
+    text = _ESCAPED.sub(r"\1", _DIGIT_GROUP.sub("", text).replace("\\,", " "))
+    out = []
+    for part in re.split(r"(\s+)", text):
+        read = part if not part or part.isspace() else _token(part)
+        if read is None:
+            return None
+        out.append(read)
+    return "".join(out).translate(_FROM_PLACEHOLDER)
 
 
 def _marked(text: str) -> str | None:
-    """The cell with every formula marked, or None when a formula holds a delimiter or a word
-    holds a backslash that is no command."""
+    """The cell with every formula marked (or turned into its words), or None when it is
+    unreadable."""
     out: list[str] = []
     for i, piece in enumerate(_FORMULA.split(text)):
         if i % 2:
-            if _DELIMITER.search(piece):
+            read = _formula(piece)
+            if read is None:
                 return None
-            out.append(f"\\({piece}\\)")
+            out.append(read[1])
             continue
-        piece = _ESCAPED.sub(lambda found: "%" if found[1] == "%" else THIN_SPACE, piece)
-        buffer: list[str] = []
-        for j, part in enumerate(_DOLLAR.split(piece)):
+        pending: list[str] = []
+        for j, part in enumerate(_DOLLAR.split(_held(piece))):
             if j % 2 == 0:
-                buffer.append(part)
+                pending.append(part)
             elif _is_formula_dollar(part):
-                words = _promote_tokens("".join(buffer))
-                if words is None:
+                words = _words("".join(pending))
+                read = _formula(_released(part))
+                if words is None or read is None:
                     return None
-                out += [words, f"\\({part}\\)"]
-                buffer = []
+                out += [words, read[1]]
+                pending = []
             else:
-                buffer.append(f"${part}$")
-        words = _promote_tokens("".join(buffer))
+                pending.append(f"${part}$")
+        words = _words("".join(pending))
         if words is None:
             return None
         out.append(words)
