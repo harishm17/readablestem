@@ -40,11 +40,7 @@ Each block has these fields. Fields that do not apply to a block's kind are left
     sentences at most: what kind of figure it is and what it shows (axes and what they
     measure, the objects, the labels you can read). Never state a result the figure does not
     show. `caption` is the printed caption, or `""`. Text that is part of the figure (axis
-    labels, component labels) belongs to the description, not to separate blocks. When the
-    figure prints numbers for its values (data labels, labelled points, a table of the
-    plotted values), give those values in `rows` as a table's rows, the heading row first,
-    exactly as printed; never a value read off a gridline, a bar's height or a position. Leave
-    `rows` empty for any other figure.
+    labels, component labels) belongs to the description, not to separate blocks.
   - `table`: a data table. `rows` lists every row from top to bottom, each a list of cells.
 - `bbox`: where the block is on the page, `[x0, y0, x1, y1]` in thousandths of the page's
   width and height, measured from the top-left corner of the picture (0 to 1000, so

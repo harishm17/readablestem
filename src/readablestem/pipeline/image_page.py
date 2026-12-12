@@ -43,8 +43,7 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
 - A figure is a figure element with the model's description as alt text (optional note at
   `high`, required otherwise: a picture's description cannot be held against the file, so the
   reader's confidence stays a reason for it; an alt text that fails an error-level check is
-  required). The values it prints as numbers (`rows` of a figure block) are its data table,
-  "printed" and written (`FigureFix.data_basis`), as the words of the page are.
+  required).
 
 - Ink the blocks leave out (`image_page_omission`): the page picture is compared with the
   regions the blocks' boxes cover, and a stretch of ink no block is near becomes a figure
@@ -228,9 +227,7 @@ class Block(BaseModel):
     label: str = Field(description="An equation's printed number, such as (2.4); else empty.")
     description: str = Field(description="A figure's short description; else empty.")
     caption: str = Field(description="A figure's or table's printed caption; else empty.")
-    rows: list[Row] = Field(
-        description="A table's rows, or the values a figure prints as numbers; else empty."
-    )
+    rows: list[Row] = Field(description="A table's rows; else empty.")
 
 
 class ImagePageOutput(BaseModel):
@@ -1354,27 +1351,12 @@ def _add_figure(block: Block, builder: _Builder) -> None:
     tier, required = _tier_checks(Kind.FIGURE, block.confidence, illegible)
     if has_errors(checks) or not alt:
         required = True
-    # (the values the figure prints as numbers, copied by the reader: content, so "printed"; a value
-    # read off a position is not asked for, `image_page.md`)
-    grid = (
-        table_step.grid_from_output(
-            table_step.TableOutput(is_data_table=True, caption="", rows=_grid_rows(block.rows)),
-            caption=None,
-        )
-        if block.rows
-        else None
-    )
     builder.fixes[element_id] = Fix(
         element_id=element_id,
         kind=Kind.FIGURE,
         status=Status.NEEDS_REVIEW if required else Status.ACCEPTED,
         confidence=CONFIDENCE_VALUE[block.confidence],
-        figure=FigureFix(
-            figure_type="other",
-            alt=alt,
-            data_table=grid,
-            data_basis="printed" if grid is not None else None,
-        ),
+        figure=FigureFix(figure_type="other", alt=alt),
         checks=[*checks, *tier],
         review="required" if required else "optional",
     )
