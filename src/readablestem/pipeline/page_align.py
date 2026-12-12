@@ -617,8 +617,9 @@ class _Reader:
 
     def figure(self, node: Node) -> None:
         """A figure: its box is figure text for the omission count; its caption is printed
-        text; a fact value marked printed is held to the glyphs inside the box; the rest is the
-        reader's own description and is not the page's."""
+        text; a fact value marked printed is held to the glyphs inside the box (a handwritten or
+        image picture, `data-medium`, has none: its facts are not); the rest is the reader's own
+        description and is not the page's, but for its printed labels."""
         self.flush("p")
         box = None
         m = _BOX.search(node.attrs.get("data-src", ""))
@@ -645,7 +646,12 @@ class _Reader:
                 self.node(child, "figcaption", False)
             elif decoration:  # (the build keeps a decoration's label and caption)
                 self.labels_only(child, "figcaption")
-            elif box is not None and child.tag == "ul" and "facts" in classes:
+            elif (
+                box is not None
+                and not node.attrs.get("data-medium")  # (a drawn or pictured one has no glyphs)
+                and child.tag == "ul"
+                and "facts" in classes
+            ):
                 for item in child.find("li"):
                     if item.attrs.get("data-basis") == "printed":
                         self.printed(item, box)
