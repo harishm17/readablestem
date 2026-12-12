@@ -4320,9 +4320,10 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.32
-by `eval burden --out` on a no-key replay at `1ed1e17a`, production profile, with `CORPUS_CACHE`
-as below): 34 uploads, 66 pages, 18 required decisions (0.273 a page). Fewer uploads are
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.33
+by `eval burden --out` on a no-key replay at `22545384`, production profile, with `CORPUS_CACHE`
+as below): 34 uploads, 66 pages, 18 required decisions (0.273 a page), every upload the same as at
+0.5.32 (made at `1ed1e17a`). Fewer uploads are
 measured, not fewer decisions asked: the production profile now has `FEATURE_PAGE_READER` on, so
 13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`, `e2_solutions_rubric`, `f1_notation`,
 `f2_figures`, `f4_matrices`, `r15` to `r18`, `s13_textbook_margin`, `s16_calendar_grid`,
