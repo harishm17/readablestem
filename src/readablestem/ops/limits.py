@@ -87,7 +87,7 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
             ]
             # The ordinary reservation of each step: the roomy second ask of a cut-off long
             # answer (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) and a table asked for more
-            # than its row was sized for each hold their own worst case when they happen,
+            # than its row was sized for each hold the row scaled by their ask when they happen,
             # and are skipped or refused when the budget cannot hold it, so they do not size
             # how many calls of a job run at once.
             if optional_steps and settings.feature_long_descriptions:
@@ -181,7 +181,7 @@ def affordable_concurrency(
     job on Claude has $1.00 and a call holds up to $0.14, so eight at once would be
     refused on the way to a job that costs a few cents; seven fit. That is the ordinary
     reservation of each step (`largest_reservation_usd`). A call that asks for more than
-    its step's row was measured at holds its own worst case when it happens
+    its step's row was measured at holds the row scaled by its ask when it happens
     (`models.pricing.reservation_usd`): the roomy retry of a cut-off figure answer falls
     back to the short prompt when that reservation is refused, and a refused reservation of
     a table asked for more room waits once for a call in flight to settle, so these do not

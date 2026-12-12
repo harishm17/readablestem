@@ -350,7 +350,7 @@ RESERVATIONS: dict[tuple[str, str], float] = {
     # (41 and 156, dearest $0.0007 and $0.0325) all fit under it. A call over it is settled at
     # what it cost. The roomy second ask of a cut-off long answer
     # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) is not one of these calls: it asks for more
-    # output than the row was sized for, so it holds its own worst case (`reservation_usd`).
+    # output than the row was sized for, so it holds the row scaled by its ask (`reservation_usd`).
     ("figure", "claude-haiku-5-5"): 0.003,
     ("figure", "claude-opus-5-5"): 0.13,
     ("image_page", "claude-opus-5-5"): 0.142,  # 14: $0.0707
@@ -361,7 +361,8 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 
 # The output limit the calls of a `RESERVATIONS` row were measured at and the row is sized for,
 # by step (both models of a step ran at the same one). A request that asks for more output than
-# that is not what the row measured, so it holds its own worst case (`reservation_usd`):
+# that is not what the row measured, so it holds the row scaled by how much more it asks for,
+# at most its worst case (`reservation_usd`; cost grows with the output written):
 # - equation: the answer-only limit of a model that thinks within its own allowance
 #   (`equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS`); every recorded call asked for it;
 # - figure: the long-answer limit (`figure_step.LONG_MAX_OUTPUT_TOKENS`), the largest a figure
@@ -370,7 +371,8 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 # - table: the table step asks per table (`table_step.output_tokens`, 4,096 to 16,384). The
 #   recorded calls asked for 4,096 to 6,888, and the dearest of them cost $0.082 on opus, under
 #   its row; a table of more than about 150 cells asks for more room (one recorded ask of
-#   15,688 tokens cost $0.24 on opus for 10,711 tokens written), and that holds its worst case.
+#   15,688 tokens cost $0.24 on opus for 10,711 tokens written), and that holds the row
+#   scaled by its ask ($0.24 on opus at 16,384 tokens), not its worst case ($0.55).
 RESERVATION_OUTPUT_TOKENS: dict[str, int] = {
     "equation": 1024,
     "figure": 6144,
@@ -385,13 +387,16 @@ def reservation_usd(
     """What a call of `step` on `model` holds before it is sent: its worst case, or the
     measured size of the step on that model (`RESERVATIONS`) when that is less. A request
     whose `max_output_tokens` is above the limit the row was measured at
-    (`RESERVATION_OUTPUT_TOKENS`) holds its own worst case: the row says nothing about it."""
+    (`RESERVATION_OUTPUT_TOKENS`) is not what the row measured: it holds the row scaled by how
+    much more it asks for (cost grows with the output written), never more than its worst case.
+    A call that costs more than that is settled at what it cost and logged
+    (`AnthropicVisionClient._send`, `model_call_over_reservation`)."""
     measured = RESERVATIONS.get((step, model))
     if measured is None:
         return worst_case_usd
     sized_for = RESERVATION_OUTPUT_TOKENS.get(step)
     if max_output_tokens is not None and sized_for is not None and max_output_tokens > sized_for:
-        return worst_case_usd
+        measured = measured * max_output_tokens / sized_for
     return min(worst_case_usd, measured)
 
 

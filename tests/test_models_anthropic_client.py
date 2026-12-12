@@ -340,23 +340,25 @@ def test_reservation_covers_the_worst_billable_call(model, n_images):
     ("step", "ordinary", "larger"),
     [("figure", 6144, 18432), ("table", 8192, 16384), ("image_page", 6144, 12288)],
 )
-def test_a_call_asked_for_more_room_than_its_row_was_sized_for_reserves_its_worst_case(
+def test_a_call_asked_for_more_room_than_its_row_was_sized_for_reserves_the_row_scaled_by_its_ask(
     model, step, ordinary, larger
 ):
     """A step's row of the reservation table is sized for the output limit its calls were
     measured at. A call that asks for more (the roomy second ask of a cut-off figure answer,
-    a table of more than about 150 cells) holds its own worst case, so the job budget can
-    refuse it before anything is sent; one at the ordinary limit holds the measured row."""
+    a table of more than about 150 cells) holds the row scaled by its ask, at most its worst
+    case, so a large table does not hold what a small job cannot spare; one at the ordinary
+    limit holds the measured row."""
     client = AnthropicVisionClient(make_settings(), make_budget(), http_client=Wire().client())
 
-    def request(tokens: int) -> VisionRequest:
-        return make_request(step=step, model=model, max_output_tokens=tokens)
+    def hold(tokens: int) -> float:
+        return client.estimate_usd(make_request(step=step, model=model, max_output_tokens=tokens))
 
     def worst(tokens: int) -> float:
         return estimate_max_cost_usd(model, n_images=1, text_chars=0, max_output_tokens=tokens)
 
-    assert client.estimate_usd(request(larger)) == pytest.approx(worst(larger))
-    assert client.estimate_usd(request(ordinary)) < client.estimate_usd(request(larger))
+    row = hold(ordinary)
+    assert row < hold(larger) <= worst(larger)
+    assert hold(larger) == pytest.approx(min(worst(larger), row * larger / ordinary))
 
 
 def test_haiku_switches_rate_card_above_100k_prompt_tokens():
