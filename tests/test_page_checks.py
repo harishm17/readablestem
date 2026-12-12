@@ -69,6 +69,20 @@ def test_an_answer_that_matches_the_page_raises_no_flag() -> None:
     assert kinds == [] and lines == accounted == 6
 
 
+def test_a_figures_printed_label_is_not_flagged_as_words_left_out() -> None:
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), WATER, fontsize=11)
+    page.insert_text((72, 140), "Figure 3 Growth of the seedlings over time", fontsize=11)
+    answer = (
+        f'<page_html><p>{WATER}</p><figure data-label="Figure 3"><figcaption>Growth of the '
+        'seedlings over time</figcaption><p class="summary">A rising line.</p></figure>'
+        "</page_html>"
+    )
+    kinds, lines, accounted = _kinds(answer, doc.tobytes())
+    assert kinds == [] and lines == accounted == 2
+
+
 def test_words_the_page_does_not_have_and_lines_the_answer_leaves_out_are_flagged() -> None:
     changed = _answer(feed="Never overwater the seedlings in July.")
     kinds, lines, accounted = _kinds(changed)

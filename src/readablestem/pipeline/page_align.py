@@ -17,7 +17,8 @@ Flags (`Flag`):
   one firm token aligned, or when it is exempt: a glyph layout let go of as furniture
   (`PageGlyphs`), a list number or bullet the answer draws as markup, figure text, a declared
   record (`left_out`, `page_label`, a printed label: `data-label` on any element, aligned
-  where the build reads it, before the element's words), text nobody sees;
+  where the build reads it: before the element's words, a figure's and its data table's at
+  the start of its caption), text nobody sees;
 - `unsupported`: an answer word with no glyph in its window (inserted, changed or invented);
 - `src-contradicted`: a block cites text layer lines (`data-src="L3-L7"`) and the alignment
   puts its words somewhere else.
@@ -536,10 +537,7 @@ class _Reader:
         label = node.attrs.get("data-label", "").strip()
         listed = in_list or tag in ("ol", "ul")
         if label:  # (read where it stands: `page_reader_build._Walker._label`)
-            for w in label.split():
-                norm = symbol_seq(w)
-                if norm:
-                    self.items.append(Word(w, norm, declared=True))
+            self.declared(node)
         outer = self.row
         if tag == "tr":
             self.rows += 1
@@ -559,6 +557,13 @@ class _Reader:
                 for b in self.blocks[was:]:
                     b.labelled = True
 
+    def declared(self, node: Node) -> None:
+        """`node`'s printed label (`data-label`), as declared words."""
+        for w in node.attrs.get("data-label", "").split():
+            norm = symbol_seq(w)
+            if norm:
+                self.items.append(Word(w, norm, declared=True))
+
     def figure(self, node: Node) -> None:
         """A figure: its box is figure text for the omission count; its caption is printed
         text; a fact value marked printed is held to the glyphs inside the box; the rest is the
@@ -572,6 +577,13 @@ class _Reader:
                 self.boxes.append(box)
         if node.attrs.get("data-role") == "decoration":
             return
+        tables = node.find("table")
+        table_image = node.attrs.get("data-role") == "table-image"
+        lifted = table_image or any("data" not in t.classes for t in tables)
+        # (the figure's printed label and its data table's start its caption, as the build
+        # reads them: `page_reader_build._Walker._figure_content`; a lifted table reads its own)
+        for host in [node, *([] if lifted else [t for t in tables if _has_cells(t)])]:
+            self.declared(host)
         for child in node.children:
             if isinstance(child, str):
                 continue
@@ -582,14 +594,15 @@ class _Reader:
                 for item in child.find("li"):
                     if item.attrs.get("data-basis") == "printed":
                         self.printed(item, box)
+            elif child.tag == "table" and (table_image or "data" not in classes):
+                self.node(child, "p", False)  # a table the page prints, inside its figure
             elif (child.tag in ("div", "ul", "p", "table") and classes & _FIGURE_OWN) or (
                 child.tag == "div" and "long" in classes
             ):
                 continue
-            elif child.tag == "table":  # a table the page prints, inside its figure element
-                self.node(child, "p", False)
             else:
                 self.descend(child)
+        self.flush("figcaption")  # (a label with no caption to start)
 
     def descend(self, node: Node) -> None:
         """The caption of a nested part, if the reader wrote one; nothing else of a figure."""
@@ -611,6 +624,13 @@ class _Reader:
                 self.text(child)
             else:
                 self.node_words(child)
+
+
+def _has_cells(table: Node) -> bool:
+    """Does the table have a cell (a table with none is dropped, its label with it)?"""
+    rows = [g for g in table.children if isinstance(g, Node)]
+    rows += [r for g in rows if g.tag in ("thead", "tbody") for r in g.find("tr")]
+    return any(r.tag == "tr" and (r.find("td") or r.find("th")) for r in rows)
 
 
 def _pieces(data: str) -> Iterator[tuple[str, str | None, bool]]:
