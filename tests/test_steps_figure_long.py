@@ -423,8 +423,10 @@ def tags(page: str, name: str) -> dict[str, str]:
                                   ["index", "x_i"], ["log", "log_2"]], 1, TITLE, "<msub",
          False, False),  # one rule for a column
         ("table_image", "table", column("max_len", "file_1", "test_1_case", "x86_64", "1_000",
-                                        "10_000", "^C", "a ^ b"),
-         1, TITLE, ("max_len", "file_1", "test_1_case", "x86_64", "1_000", "10_000", "^C", "a ^ b"),
+                                        "10_000", "^C", "a ^ b", "f(max_len)", "__init__",
+                                        "MAX_LEN"),
+         1, TITLE, ("max_len", "file_1", "test_1_case", "x86_64", "1_000", "10_000", "^C", "a ^ b",
+                    "f(max_len)", "__init__", "MAX_LEN"),
          False, False),  # words
         ("table_image", "table", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
         ("table_image", "table", [*LARGE[:-1], [*LARGE[-1][:-1], "$5-$10"]], 1, TITLE,

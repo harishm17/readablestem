@@ -15,9 +15,10 @@ A cell is read in three steps, and nothing is ever written as the model's raw La
    between two digits (`5\\,000` is `5000`, one number) and a space anywhere else.
 3. Each token of the words (whitespace apart, a trailing `,.;:` aside) is exactly one shape of
    `_SHAPES`, the first that fits: words, or a path (words unless it also converts as maths, and
-   then a person is asked), or an identifier (`max_len`, `file_1`), or else maths. A maths token
-   has its unbraced scripts braced (`10^-3`, `x^1.5`, `x_12`, `a_ij`) and then converts, or the
-   cell is unreadable.
+   then a person is asked), or words whose `_` runs are all names of code (`max_len`,
+   `f(file_1)`, `__init__`, `MAX_LEN`) or grouped numbers (`10_000`), or else maths. A maths
+   token has its unbraced scripts braced (`10^-3`, `x^1.5`, `x_12`, `a_ij`) and then converts,
+   or the cell is unreadable.
 """
 
 from __future__ import annotations
@@ -44,15 +45,25 @@ _DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
 _LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
 # The shapes of a whitespace token, checked in order; the first that fits the whole token (its
 # trailing `,.;:` aside) decides. A token that fits none is maths.
-_SHAPES: tuple[tuple[Literal["words", "path", "identifier"], re.Pattern[str]], ...] = (
+_SHAPES: tuple[tuple[Literal["words", "path"], re.Pattern[str]], ...] = (
     ("words", re.compile(r"[^\\^_]*")),  # no backslash, caret or underscore
     ("words", re.compile(r"\^[A-Z]?")),  # a control key (`^C`), or a lone operator (`a ^ b`)
     ("path", re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")),  # `C:\temp\notes.txt`
-    ("words", re.compile(r"[0-9]+(?:_[0-9]+)+")),  # a number grouped with `_`
-    ("identifier", re.compile(r"[a-z0-9]{2,}(?:_[^\s_{}\\^]+)+")),  # `max_len`, `x86_64`
 )
+# A run of letters, digits and `_` with an `_` in it, inside a token with no backslash or caret: the
+# token is words when every such run is a name of code or a grouped number, else maths. A name:
+# `_` first (`_private`, `__init__`), or a base of two or more characters joined by `_` to a part,
+# the base lowercase or a digit in it (`max_len`, `file_1`, `x86_64`, `test_1_case`) or a part
+# that starts with a letter (`MAX_LEN`). `CO_2`, `Fe_2O_3`, `x_i` and `a_ij` are not names.
+_UNDERSCORE_RUN = re.compile(r"[A-Za-z0-9_]*_[A-Za-z0-9_]*")
+_NAME = re.compile(
+    r"_+[A-Za-z0-9][A-Za-z0-9_]*"
+    r"|[a-z0-9]*[a-z0-9]{2,}(?:_+[A-Za-z0-9]+)+_*"
+    r"|[A-Za-z0-9]{2,}(?:_+[A-Za-z0-9]+)*_+[A-Za-z][A-Za-z0-9]*(?:_+[A-Za-z0-9]+)*_*"
+)
+_GROUPED_NUMBER = re.compile(r"[0-9]+(?:_[0-9]+)+")
 _COMMAND = re.compile(r"\\[A-Za-z]+")
-# The names that take a subscript (`log_2`): the identifier shape is maths for these and a digit.
+# The names that take a subscript (`log_2`): a name of code is maths for these and a digit.
 _FUNCTIONS = frozenset({"log", "ln", "lg", "lim", "max", "min", "sup", "inf", "exp", "det"})
 # A script LaTeX would cut short, braced: after `^` or `_` an optional sign and digits with an
 # optional decimal part (`10^-3`, `x^1.5`, `x_12`), a sign and a letter (`e^-x`) or, after `^`,
@@ -109,15 +120,29 @@ def _formula(latex: str) -> tuple[bool, str] | None:
     return None if re.search(r"[\\{}]", words) else (False, words)
 
 
+def _code_name(run: str) -> bool:
+    """A run with an `_` that is a name of code or a grouped number (`_NAME`), not a function's
+    subscript (`log_2`, `_FUNCTIONS`)."""
+    if _GROUPED_NUMBER.fullmatch(run):
+        return True
+    if not _NAME.fullmatch(run):
+        return False
+    base, rest = run.split("_", 1)
+    return not (base in _FUNCTIONS and rest[:1].isdigit())
+
+
 def _token(token: str) -> str | None:
     """One whitespace token of the words, as words or as a marked formula; None if unreadable."""
     core = token.rstrip(",.;:")
     if not core:
         return token
     shape = next((name for name, form in _SHAPES if form.fullmatch(core)), "maths")
-    if shape == "identifier":
-        base, rest = core.split("_", 1)
-        shape = "maths" if base in _FUNCTIONS and rest[0].isdigit() else "words"
+    if (
+        shape == "maths"
+        and not re.search(r"[\\^]", core)
+        and all(_code_name(run) for run in _UNDERSCORE_RUN.findall(core))
+    ):
+        shape = "words"
     if shape == "words":
         return token
     if _DELIMITER.search(core):
