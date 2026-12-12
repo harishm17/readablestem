@@ -177,11 +177,14 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
     assert [n.code for n in found] == expected
 
 
-@pytest.mark.parametrize("case", ["maths-fails", "table-not-shown", "stray-numbers"])
+@pytest.mark.parametrize(
+    "case", ["maths-fails", "table-not-shown", "all-disagree", "stray-numbers"]
+)
 def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case):
     """A formula in the model's transcription that cannot be written as maths would reach the
     student as raw LaTeX, and a picture's table that was given and is not shown (the region's
-    text holds some of the table's own numbers but not all) is content nobody has: a person is
+    text holds some of the table's own numbers but not all, or as many numbers as the table and
+    none of them the table's) is content nobody has: a person is
     asked (`picture_writing_lost`), never accepted silently, whatever else was kept, and its
     proposal is the one shape of every lost table: no data table, the rows as the model gave
     them in the long description. Numbers of the region that are not the table's ("Page 12
@@ -198,7 +201,10 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         answer = long(
             figure_type="text_image", long_description=TRANSCRIPT, table=False, picture=counts
         )
-        region = "Page 12 Section 3" if case == "stray-numbers" else "Items 40 and 75, page 12"
+        region = {
+            "stray-numbers": "Page 12 Section 3",
+            "all-disagree": "bolts 41 nuts 76 washers 91",
+        }.get(case, "Items 40 and 75, page 12")
     fix, _ = run(answer, element(text=region))
     if case == "stray-numbers":
         assert fix.status is Status.ACCEPTED and "picture_writing_lost" not in codes(fix)
@@ -207,7 +213,7 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         return
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert "picture_writing_lost" in codes(fix)
-    if case == "table-not-shown":
+    if case in {"table-not-shown", "all-disagree"}:
         assert fix.figure is not None and fix.figure.data_table is None
         assert "washers; Count: 90" in (fix.figure.long_description or "")
 
@@ -406,11 +412,13 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", "table", column(r"\(H_2O\)", r"\(CO_2\)"), 1, TITLE, "<msub", False, False),
         ("table_image", "table", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
         ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
+        ("table_image", "table", note_cell(r"\text{N/A}"), 1, TITLE, "N/A", False, False),
         ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),  # no command
         ("table_image", "table", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
         ("text_image", "table", None, None, "Solve it: [unclear] x = 4 for the speed.",
          "", True, False),  # a marker in a transcription
         ("chart", "table", None, None, f"{LONG} The label is [unclear].", "", True, False),
+        ("chart", "data_table", [HEADER, ["0.50", "[unclear]"]], 1, LONG, "", True, True),
         ("chart", "table", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
         ("table_image", "table", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
         ("table_image", "table", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
@@ -428,8 +436,9 @@ def tags(page: str, name: str) -> dict[str, str]:
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
         "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "marked-escape",
         "digit-group", "price-range", "maths-fails", "unmarked-as-given", "marked-subscripts",
-        "command", "path", "backslash",
+        "command", "path", "unmarked-text", "backslash",
         "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
+        "unclear-in-a-chart-cell",
         "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
         "stray-closer", "title-only", "title-and-notes", "four-lines-of-notes", "big",
         "text-image-data-table", "diagram-data-table", "chart-values-maths", "chart-table-field",

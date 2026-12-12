@@ -581,6 +581,11 @@ def apply_review(
         return add_data_table(result, fix)
     if action not in ACTIONS or (keep_open and (action != "edit" or fix.kind is not Kind.FIGURE)):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), "Choose an action.")])
+    if keep_open and not fix.pending:
+        # "Save, decide later" keeps a waiting figure waiting; a decided one has nothing to keep
+        # open (the card does not offer it), so a stale or hand-made form would leave a decision
+        # open on a fix nobody is asked about (review 210 L1).
+        raise ReviewInvalid([FieldError(field_id("actions", element_id), NOT_WAITING)])
     # Students who use a screen reader get nothing for this figure: say so before it is kept
     # that way (the figure form's tick box; a form without it is refused).
     keeps_bare = action == "reject" and fix.kind is Kind.FIGURE and not is_kept_image(fix)
@@ -619,7 +624,7 @@ def apply_review(
     places = heading_places(result) if fix.kind is Kind.HEADING else {}
     overridden = False
     status = STATUS_FOR_ACTION[action]
-    if keep_open and fix.pending:
+    if keep_open:
         status = fix.status  # saved, and still waiting for its decision
     if action == "edit" and fix.kind is Kind.TABLE:
         warnings, note = edit_table(fix, element, form, anyway=anyway)
@@ -1028,6 +1033,7 @@ TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
 LOST_UNCHANGED = (
     "Nothing changed. Correct the long description, then choose \u201cSave and accept\u201d."
 )
+NOT_WAITING = "This figure is already decided. Choose \u201cSave changes\u201d to change it."
 LOST_NEEDS_TEXT = "The long description is missing from this form: reload the page and try again."
 LOST_UNCLEAR = (
     "Not saved: the long description still has [unclear] in it. Write what the picture says "

@@ -599,11 +599,10 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
                         code="values_printed_unchecked",
                     )
                 )
-    # Everything that would be written: any long description (a chart's too) and a shown grid.
-    shown_grid = grid if basis == "printed" else None
+    # Everything that would be written: any long description (a chart's too). A grid never holds
+    # `[unclear]` (`_table_answer` does not keep one that does).
     if (
-        figure_details.unconverted_maths(long_description) > 0
-        or _unclear(shown_grid, long_description)
+        figure_details.unconverted_maths(long_description) > 0 or _unclear(None, long_description)
     ) and not any(check.name == TRANSCRIPTION_CHECK for check in checks):
         # a copy that was kept but cannot be relied on: a formula that would reach the student as
         # raw LaTeX, or a part the model could not read (`[unclear]`): a person is asked
@@ -644,8 +643,8 @@ def _table_answer(
     was dropped). `region_text`: the PDF's text in the figure's region. For:
     - a picture of a table or of writing (`TRANSCRIBED_TYPES`): the cells are print by what they
       are, kept as the table step's own grid (`picture_grid`) when the grid holds against the
-      region's text (`figure_details.layer_covers`, the picture's case) and has no `[unclear]`
-      cell; else the table is lost (`_lost_answer`);
+      region's text (`figure_details.layer_covers`, the picture's case); else the table is lost
+      (`_lost_answer`);
     - any other figure (a chart, a diagram, another picture): the rows are values. With
       `values_printed` and a number in the body, or for any chart, they are its data table
       (`figure_details.data_grid`), kept when it fits and printed only as the model says
@@ -653,6 +652,8 @@ def _table_answer(
       dropped. Rows of another figure that are neither are no table. Rows in `table` with any
       number of heading rows but one are not a data grid (the chart field's first row is its
       heading, so a `table` must say the same): they are read out.
+    A grid with an `[unclear]` cell is never kept, for any figure: print (a picture's table, or
+    values the model says are printed) is lost, and estimated values are dropped.
     Every cell goes through the one cell rule (`cell_intake`). A table that cannot be kept
     (too big, a cell that is unreadable), whose content is print, is read out row by row into the
     long description after the title and notes (`_rows_as_text`), and that is its transcription;
@@ -674,10 +675,10 @@ def _table_answer(
     grid: TableGrid | None = None
     if picture:
         grid = picture_grid(table)
-        if grid is not None and (
-            figure_details.value_basis(grid, region_text, claims_printed=True, picture=True)
+        if (
+            grid is not None
+            and figure_details.value_basis(grid, region_text, claims_printed=True, picture=True)
             != "printed"
-            or _unclear(grid, None)
         ):
             return _lost_answer(description, table)  # given and not shown
     elif printed or output.figure_type == "chart":
@@ -685,6 +686,11 @@ def _table_answer(
             grid = figure_details.data_grid(cells[0], cells[1:])
     else:
         return _TableAnswer()
+    if grid is not None and _unclear(grid, None):
+        # a cell nobody could read, in any figure's table: never a grid that is shown or offered
+        if picture or printed:
+            return _lost_answer(description, table)  # print, given and not shown
+        return _TableAnswer()  # estimated values with a gap: an extra, dropped
     if grid is not None:
         return _TableAnswer("grid", grid)
     if not (picture or printed):

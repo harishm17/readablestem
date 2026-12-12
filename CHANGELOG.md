@@ -19,8 +19,9 @@ reviews of the first forms of these changes (reviews 201 and 203).
   in it; where it has none, the model's word stands
   and the optional note `values_printed_unchecked` says so. For a picture of a table or of writing
   (`TRANSCRIBED_TYPES`) the layer is another case of the same function (`layer_covers`): its cells
-  are print, so the text is its layer only when it holds at least two of the table's own numbers
-  (a stray "Page 12" is no layer); a chart keeps the rule above. `figure_long.md` and
+  are print, so the text is its layer when it holds at least two of the table's own numbers, or at
+  least as many numbers as the table has (a table whose numbers all disagree is held against it; a
+  stray "Page 12" beside a table of three numbers is no layer); a chart keeps the rule above. `figure_long.md` and
   `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
 - A picture of a table is delivered as the table step's own grid, written to the student file. The
   model gives it in a compact form (`header_rows` and `rows`, rows of cell strings: a merged
@@ -110,7 +111,9 @@ may need the retry. The table is one
   student file holds the figure's long description (`figure_details.writing_lost_open`, used by
   `assemble`); the card says whether the box holds the model's uncorrected reading or nothing was
   copied, and names the buttons. `[unclear]` is checked
-  in every long description that would be written and in a shown grid, not only a kept copy. A
+  in every long description that would be written, not only a kept copy, and no figure's grid holds
+  it: a chart's printed values with an `[unclear]` cell are lost the same way, estimated ones are
+  dropped. A
   picture's own table that was given and is not shown is `lost` whatever else was kept, a
   `text_image` with a transcription included. A long answer that was asked
   and never came back (cut off twice, refused, no budget for the roomy ask) is lost whatever the

@@ -3,7 +3,8 @@ values, a table read out row by row): `intake` turns a cell string into ready co
 with their maths as formulas that convert, or into None, unreadable. Every path calls it, so
 the same cell gets the same answer in a grid, in a values grid and in row text.
 
-A cell is read in three steps, and nothing is ever written as the model's raw LaTeX:
+A cell is read in three steps, and no LaTeX command is ever written as text (a backslash only in
+a path; the `^`, `_` and braces of unmarked notation only as the model gave them):
 1. A formula the model marked (`\\(...\\)`), or a `$...$` pair with maths in it (a backslash,
    `^`, `_`, `{` or a letter, not ending in a separator: digits and separators alone are money,
    `$5-$10`), goes through the table step's own cell code (`table_step.cell_from_output`). A
@@ -18,8 +19,9 @@ A cell is read in three steps, and nothing is ever written as the model's raw La
    `http://a.b/c_d`. Unmarked notation is the model's plain text, read character by character.
    It is never guessed into maths: the characters cannot tell `H_2O` the formula from `max_len`
    the name, and a column reads one way whenever the model marked it one way. A token with a
-   backslash is maths when the whole token converts (`\\alpha`, `T:\\Omega\\to\\Omega`), else
-   words when it is a path (`C:\\temp\\notes.txt`), else unreadable (`A \\ B`, `\\n`).
+   backslash is read as a marked formula is: maths when the whole token converts (`\\alpha`,
+   `T:\\Omega\\to\\Omega`), its words when it is not maths (`\\text{N/A}`), else words when it
+   is a path (`C:\\temp\\notes.txt`), else unreadable (`A \\ B`, `\\n`).
 """
 
 from __future__ import annotations
@@ -102,7 +104,7 @@ def _token(token: str) -> str | None:
     if _DELIMITER.search(core):
         return None
     read = _formula(core)
-    if read and read[0]:
+    if read is not None:  # maths, or words as for a marked formula (`\\text{N/A}`, `50\\%`)
         return read[1] + token[len(core) :]
     return token if _PATH.fullmatch(core) else None
 

@@ -204,7 +204,7 @@ def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(t
     forced Accept is refused, no draft holds them, and "Save, decide later" decides nothing (the
     decision stays open, nothing reaches a draft, an unchanged one is refused). Only "Save and
     accept" closes it, with the long description in the form and no `[unclear]` left in it, and
-    then writes the reviewer's text."""
+    then writes the reviewer's text; once decided, "Save, decide later" is refused."""
     env = WebEnv(tmp_path)
     env.converter.output = lost_table_output()
     with env.running() as client:
@@ -244,6 +244,9 @@ def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(t
         assert fix is not None and fix.status is Status.EDITED and not fix.failed_checks
         assert fix.figure is not None and fix.figure.transcribed
         assert "Count" in download(env)
+        # a decided figure has nothing to keep open: a stale "Save, decide later" is refused
+        later = proposal | {"long_description": "Item: nuts"}
+        assert post(env, "p1-e6", action="save", **later).status_code == 422
 
 
 # ---------------------------------------------------------------------- decisions

@@ -242,9 +242,11 @@ LAYER_MIN_NUMBERS = 2
 def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> bool:
     """The PDF's text inside the figure region is a layer of numbers that the table is held
     against. A table with no numbers has nothing to check. Two cases:
-    - a picture of a table or of writing (`picture`): its cells are print, so only the table's
-      own numbers make the text its layer: the region holds at least `LAYER_MIN_NUMBERS` distinct
-      numbers of the table. A stray "Page 12" or "Table 2" is no layer;
+    - a picture of a table or of writing (`picture`): its cells are print, so the text is its
+      layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or at least
+      as many distinct numbers as the table has (and `LAYER_MIN_NUMBERS`): a table whose numbers
+      disagree with the text is held against it whether or not it matches any (review 210 H1).
+      A stray "Page 12" beside a table of three numbers is no layer;
     - a chart or any other figure: its values may be read off the drawing, which no text holds,
       so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
       is a layer, whether or not they are the table's (review 207 H2)."""
@@ -252,7 +254,11 @@ def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> 
     printed = set(numbers_in(region_text))
     if not wanted:
         return False
-    return len(wanted & printed if picture else printed) >= LAYER_MIN_NUMBERS
+    if picture:
+        return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(printed) >= max(
+            LAYER_MIN_NUMBERS, len(wanted)
+        )
+    return len(printed) >= LAYER_MIN_NUMBERS
 
 
 def value_basis(
