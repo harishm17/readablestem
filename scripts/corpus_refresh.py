@@ -20,8 +20,8 @@ that would pass it is refused and its answer stays missing. A run ends over the 
 what its requests cost above their estimates. Answers already recorded cost nothing and are
 never asked again. `--live` reads `ANTHROPIC_API_KEY` from the environment.
 
-It prints what was read, what was missing and why (so a prompt that changed is named), and
-what was paid. The exit code is the tests' own.
+It prints what was read, what was missing and why (so a prompt that changed is named), what
+a live run recorded, what each file still lacks after it, and what was paid. The exit code is the tests' own.
 """
 
 from __future__ import annotations
@@ -86,9 +86,12 @@ def rows_of(path: Path) -> list[dict]:
 def report(conversions: list[dict], paid_limit: float | None) -> None:
     missed: Counter[str] = Counter()
     lacking: Counter[str] = Counter()
+    answered = 0
     for one in conversions:
         missed.update(one["missed"])
-        lacking[one["entry"]] += sum(one["missed"].values())
+        got = one.get("answered", 0)
+        answered += got
+        lacking[one["entry"]] += sum(one["missed"].values()) - got
     hits = sum(one["hits"] for one in conversions)
     moved = sum(one["moved"] for one in conversions)
     paid = sum(one["paid_usd"] for one in conversions)
@@ -100,6 +103,9 @@ def report(conversions: list[dict], paid_limit: float | None) -> None:
     print(f"answers {word}: {sum(missed.values())}")
     for why, count in missed.most_common():
         print(f"  {count} x {why}")
+    if paid_limit is not None:
+        print(f"answers recorded in this run: {answered}")
+    print(f"answers still missing: {sum(lacking.values())}")
     for entry, count in sorted(lacking.items()):
         if count:
             print(f"  {entry}: {count}")

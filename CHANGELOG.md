@@ -7,8 +7,11 @@ and every eval that passes a live limit to `eval/answers.CachedClient`) now hold
 estimate (the reservation the job budget makes) against the run's limit before the call is sent,
 next to what earlier calls paid and what the calls still out hold. Before, the limit was checked
 only against settled spend, so calls running side by side all started under it: the refresh of
-2026-12-12 paid $1.18 under a $1.00 limit. The corpus now holds the 106 answers that refresh
-recorded, for the typed-maths uploads and the other committable files that lacked them.
+2026-12-12 paid $1.18 under a $1.00 limit; a second refresh under the fix paid $0.72 of $0.80.
+The refresh's report also printed only the answers it asked for, which read as if they were all
+recorded (106 asked, 37 recorded); it now prints what a live run recorded and what each file
+still lacks after it. The corpus holds the 65 answers the two refreshes recorded, for the
+typed-maths uploads and the other committable files that lacked them.
 
 ## Pipeline 0.5.33, render 13 (2026-12-12): the labels the build loses are no longer declared by the page checks
 
