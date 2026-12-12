@@ -4320,8 +4320,19 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-11 at pipeline 0.5.31
-by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.32
+by `eval burden --out` on a no-key replay at `1ed1e17a`, production profile, with `CORPUS_CACHE`
+as below): 34 uploads, 66 pages, 18 required decisions (0.273 a page). Fewer uploads are
+measured, not fewer decisions asked: the production profile now has `FEATURE_PAGE_READER` on, so
+13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`, `e2_solutions_rubric`, `f1_notation`,
+`f2_figures`, `f4_matrices`, `r15` to `r18`, `s13_textbook_margin`, `s16_calendar_grid`,
+`s18_exam_twocol`) send pages to the page reader, whose answers the recording does not hold (81
+answers); they are set apart as owing answers with the 26 kept-out uploads (3,297 answers in all).
+On the 34 uploads measured in both records every upload asks the same decisions as at 0.5.31.
+Measuring the 13 again needs a recorded run with the reader on (a paid run, not yet made), so
+until then this record does not cover typed pages the reader reads.
+
+At 0.5.31 (made 2026-12-11 by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
 on a folder that holds the kept-out files so every upload is replayed): 47 uploads, 114 pages,
 65 required decisions (0.570 a page) where 0.5.30 had 69 on the same pages. Figure decisions go
 from 24 to 20: a picture of writing's copy now sets its confidence, so a doubted copy is asked
