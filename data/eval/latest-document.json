@@ -127,6 +127,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LAYER_COVERS_MIN_NUMBERS": 2,
     "pipeline.figure_details.LAYER_COVERS_SHARE": 0.1,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
@@ -187,6 +188,7 @@
     "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
     "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
     "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.HELD_WRITING_MIN_WORDS": 30,
     "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
     "pipeline.page_reader_figures.DPI": 400,
     "pipeline.page_reader_figures.MARGIN_PX": 10,
@@ -222,7 +224,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "601a89b6cc5ab96370e2df0279a7e9c19dca0a2e",
+    "commit": "2c22b80545f829dc5a84f74c52e42ece88bf0cb8",
     "clean": true,
     "pipeline_version": "0.5.34",
     "render_version": 13,
@@ -322,12 +324,12 @@
     "review_load": {
       "required_decisions": 0,
       "required_fixes": 0,
-      "optional": 33,
-      "none": 162,
+      "optional": 31,
+      "none": 164,
       "required_by_kind": {},
       "optional_by_kind": {
         "equation": 1,
-        "figure": 4,
+        "figure": 2,
         "heading": 28
       },
       "required_by_reason": {},
@@ -337,13 +339,13 @@
       "optional_by_reason": {
         "heading.weak_evidence": 28,
         "style_cosmetic": 1,
-        "too_long": 4
+        "too_long": 2
       },
       "sections": 3,
       "pdf_pages": 43,
       "required_per_section": 0.0,
       "required_per_pdf_page": 0.0,
-      "optional_per_pdf_page": 0.7674,
+      "optional_per_pdf_page": 0.7209,
       "equation_flags": {
         "units": 30,
         "required_units": 0,
@@ -426,7 +428,7 @@
           "review": "none",
           "reasons": [],
           "scorer_gap": true,
-          "pred_latex": "\\begin{array}{rcl} \\mathbf{v}_\\text{avg} & = & \\frac{\\Delta \\mathbf{d}}{\\Delta t} \\\\ \\Delta \\mathbf{d} & = & \\mathbf{v}_{avg} \\Delta t \\\\ & = & (2.4\\ \\text{m/s})(46\\ \\text{s}) \\\\ & = & 1.1 \\times 10^{2}\\ \\text{m east} \\end{array}"
+          "pred_latex": "\\begin{array}{rcl} \\mathbf{v}_\\text{avg} & = & \\frac{\\Delta\\mathbf{d}}{\\Delta t} \\\\ \\Delta\\mathbf{d} & = & \\mathbf{v}_{avg}\\Delta t \\\\ & = & (2.4\\ \\text{m/s})(46\\ \\text{s}) \\\\ & = & 1.1\\times 10^{2}\\ \\text{m east} \\end{array}"
         },
         {
           "page": "physics/2-3-position-vs-time-graphs",
@@ -453,7 +455,7 @@
           "review": "none",
           "reasons": [],
           "scorer_gap": true,
-          "pred_latex": "\\begin{array}{rcl} \\text{slope} & = & v_Q = \\frac{\\Delta d_Q}{\\Delta t_Q} \\\\ & = & \\frac{(3120 - 1300)\\ \\text{m}}{(32 - 19)\\ \\text{s}} \\\\ & = & \\frac{1820\\ \\text{m}}{13\\ \\text{s}} \\\\ & = & 140\\ \\text{m/s} \\end{array}"
+          "pred_latex": "\\begin{array}{rcl} \\text{slope} & = & v_Q = \\frac{\\Delta d_Q}{\\Delta t_Q} \\\\ & = & \\frac{(3120-1300)\\ \\text{m}}{(32-19)\\ \\text{s}} \\\\ & = & \\frac{1820\\ \\text{m}}{13\\ \\text{s}} \\\\ & = & 140\\ \\text{m/s} \\end{array}"
         },
         {
           "page": "physics/2-1-relative-motion-distance-and-displacement",
@@ -872,24 +874,24 @@
     }
   },
   "cost": {
-    "total_usd": 0.24390420000000002,
-    "pipeline_usd": 0.24390420000000002,
-    "per_item_usd": 0.08130140000000001,
+    "total_usd": 0.20089780000000002,
+    "pipeline_usd": 0.20089780000000002,
+    "per_item_usd": 0.06696593333333334,
     "per_item_unit": "section",
     "model_calls": 57,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
     "pdf_pages": 43,
-    "per_pdf_page_usd": 0.005672190697674419,
+    "per_pdf_page_usd": 0.004672041860465117,
     "verifier_per_pdf_page_usd": 0.0,
-    "budget_spent_usd": 0.24390419999999996,
+    "budget_spent_usd": 0.2008978,
     "budget_calls": 57,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 11006.0,
-    "p95": 13098.5,
+    "p50": 11314.0,
+    "p95": 17582.5,
     "n": 3,
     "basis": "wall-clock conversion of each section's PDF (layout, crops, model calls and assembly; DocumentStats.latency_ms)"
   },
@@ -900,24 +902,24 @@
         "input": 47539.0,
         "cached": 30128.0,
         "written": 0.0,
-        "output": 1329.0,
-        "usd": 0.10225,
-        "steady_usd": 0.10225
+        "output": 1325.0,
+        "usd": 0.10217,
+        "steady_usd": 0.10217
       },
       "equation/claude-opus-5-5": {
         "calls": 41.0,
         "input": 127232.0,
-        "cached": 113278.0,
-        "written": 8943.0,
+        "cached": 122221.0,
+        "written": 0.0,
         "output": 2712.0,
-        "usd": 0.141655,
+        "usd": 0.098728,
         "steady_usd": 0.098728
       }
     },
-    "steady_cost_usd": 0.200978,
+    "steady_cost_usd": 0.200898,
     "answers_file_hits": 0,
     "answers_file_misses": 57,
-    "live_cost_usd": 0.243904,
+    "live_cost_usd": 0.200898,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
       "no answer recorded for this picture": 50,
@@ -925,8 +927,8 @@
     }
   },
   "recording": {
-    "run": "gold/runs/20261212T173228Z",
-    "sha": "601a89b6cc5ab96370e2df0279a7e9c19dca0a2e",
+    "run": "gold/runs/20261212T184934Z",
+    "sha": "2c22b80545f829dc5a84f74c52e42ece88bf0cb8",
     "files": [
       "answers.jsonl",
       "items.jsonl",
