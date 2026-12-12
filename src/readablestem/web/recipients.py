@@ -241,9 +241,10 @@ MATERIALS: tuple[Material, ...] = (
         label="Pictures of scanned, handwritten and other pages the page reader takes when you "
         "ask for scans",
         vendor=(("also", "pictures of the pages the page reader takes when you ask for scans"),),
-        # Never stated in public: a production start with PAGE_READER_SCANS on is refused until
-        # this is the day its sentence went live (OP-46 keeps it off).
-        stated=None,
+        # Stated in public as a coming change on 2026-12-12, a day before the switch goes on in
+        # production (privacy.html, "Changes to this notice": before it takes effect).
+        stated=date(2026, 12, 12),
+        starts=date(2026, 12, 13),
         whole_pages=True,
     ),
     Material(

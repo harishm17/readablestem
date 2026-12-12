@@ -1,5 +1,48 @@
 # Changelog
 
+## Pipeline 0.5.32, render 13 (2026-12-12): printed labels kept on any element; the reader takes scans from 2026-12-13
+
+`PIPELINE_VERSION` is 0.5.32 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to
+0.5.31 freely.
+
+### Printed labels
+
+- On a scanned test page the page reader wrote each answer option's printed number as
+  `data-label` on the table cell that held it. The vocabulary allowed `data-label` only on
+  blocks, so all six numbers were dropped without a word to the student. `data-label` is now
+  allowed on any element.
+- The parser leaves the label on its element, and each reader of `page_reader_build._Walker`
+  reads the label of the node it reads, where the page prints it: a list item's is its marker, a
+  paragraph's its start or its display equation's number, a table's and a figure's (and a data
+  table's) the start of the caption, a row's (and its row group's) its first cell, a list's or a
+  flow holder's (`div`, `aside`, ...) its first words, an inline element's before its words, a
+  `sup` or `sub`'s after its script, a label standing between rows, cells or items the next
+  one's. An earlier version moved labels into words in the parser, with its own copy of how the
+  build reads each element; that copy drifted and is gone.
+- The reader record counts `labels_as_text` and `labels_lost`: a label no reader read, one in a
+  part the build drops (a table with no rows, a decoration's summary, long description and facts,
+  a description with too many formulas) and one of the reader's figure that the close-up's figure
+  does not carry is lost. A note's label stays counted: the note is kept.
+- The page checks (`page_align`) align every label as declared words where the build reads it,
+  so a figure's printed label is no longer flagged as words left out; a table in a
+  `table-image` figure is aligned, as the build lifts it.
+- A table reads only its last caption (its figure's figcaption only when it has none of its
+  own) and a figure its last caption and summary; a doubt mark in a caption or summary the build
+  does not show is no longer raised (its words are not on the page).
+- The record names each dropped attribute, class and report key (`dropped_attr_x` ...) only
+  when it is a vocabulary word; the model's own names count as "other".
+
+### The page reader on scanned pages
+
+- `FEATURE_PAGE_READER` is on in production since 2026-12-12 00:22 UTC (typed pages with maths);
+  the production profile now says so.
+- The privacy row `page_reader_scans` is stated from 2026-12-12 and starts 2026-12-13:
+  `PAGE_READER_SCANS` goes on in production that day (a start before it is refused). On the 31
+  scanned and mixed pages of 11 real course PDFs the switch moves, blind graders found a
+  high-severity error on 19 pages with it against 21 without, and preferred it on 20 of the 29
+  pages they did not tie; on 20 hard pages it lost lines with no mark on 3 against 6. Scanned
+  pages are still not as good as typed ones (docs/page-reader.md).
+
 ## Pipeline 0.5.31, render 13 (2026-12-11): OP-46 step 2, three fixes for what the page reader leaves out
 
 `PIPELINE_VERSION` is 0.5.31 and `RENDER_VERSION` is 13 (a stored page is made again). The result

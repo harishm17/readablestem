@@ -523,7 +523,11 @@ log = logging.getLogger(__name__)
 # back to 0.5.30 only before the first reader page with a layer note; after that, fix forward.
 # Results from 0.5.10 to 0.5.30 load unchanged (`assemble.RENDER_VERSION` 13: a stored page is
 # made again, a list whose first item keeps an outer label ("1. (i)") is one list).
-PIPELINE_VERSION = "0.5.31"
+# 0.5.32 (2026-12-12): the page reader keeps a printed label (`data-label`) on any element and
+# the build reads it where the page prints it (an answer option's number in a table cell was
+# dropped); `PAGE_READER_SCANS` is stated for 2026-12-13. Nothing new is stored: roll back to
+# 0.5.31 freely. Results from 0.5.10 to 0.5.31 load unchanged (`assemble.RENDER_VERSION` 13).
+PIPELINE_VERSION = "0.5.32"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
