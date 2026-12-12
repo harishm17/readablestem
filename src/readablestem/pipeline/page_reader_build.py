@@ -2216,7 +2216,7 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
-    ask_for_lost_writing(builder.elements, builder.unplaced, walker.writing)
+    ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -2263,7 +2263,10 @@ HELD_WRITING_MIN_WORDS = 30
 
 
 def ask_for_lost_writing(
-    elements: Sequence[Element], unplaced: set[str], writing: Sequence[tuple[Fix, BBox, bool]]
+    elements: Sequence[Element],
+    fixes: dict[str, Fix],
+    unplaced: set[str],
+    writing: Sequence[tuple[Fix, BBox, bool]],
 ) -> int:
     """A picture of writing or of a table that the reader kept as a described figure holds
     content the file may lack, and a person is asked (`picture_writing_lost`) only when it does:
@@ -2280,7 +2283,7 @@ def ask_for_lost_writing(
             continue
         if usable and (
             sum(
-                len((e.text or "").split())
+                _words_held(e, fixes)
                 for e in elements
                 if e.id != fix.element_id
                 and e.id not in unplaced
@@ -2304,6 +2307,16 @@ def ask_for_lost_writing(
         ]
         asked += triage.ask_if_checked(fix)
     return asked
+
+
+def _words_held(element: Element, fixes: dict[str, Fix]) -> int:
+    """The words an element of the page writes out: its text, or for a table the words of the
+    cells of its grid (a table the reader placed has no text of its own, its grid is on its
+    fix)."""
+    fix = fixes.get(element.id)
+    if element.kind is Kind.TABLE and fix is not None and fix.table is not None:
+        return sum(len((c.text or c.latex or "").split()) for c in fix.table.grid.cells)
+    return len((element.text or "").split())
 
 
 def _centre_in(inner: BBox, box: BBox) -> bool:
