@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "task": "document",
-  "date": "2026-12-11",
-  "pipeline_version": "0.5.31",
+  "date": "2026-12-12",
+  "pipeline_version": "0.5.34",
   "profile": {
     "name": "development settings",
-    "sha256": "478d9d81173e01605b6b1336cc3172bbb1f931b5076759a2b407d22b6dac906a",
+    "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
     "confirmed": false,
     "differs": [
       "DECISIONS_EQUATION_SHADOW",
@@ -18,6 +18,7 @@
       "FEATURE_LAYOUT_MODEL_ORDER",
       "FEATURE_LONG_DESCRIPTIONS",
       "FEATURE_NOTATION_MEMORY",
+      "FEATURE_PAGE_READER",
       "FEATURE_TABLES",
       "LAYOUT_DISPLAY_GROUPING",
       "LAYOUT_FIGURE_ART",
@@ -126,6 +127,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LAYER_COVERS_SHARE": 0.1,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
@@ -133,6 +135,7 @@
     "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS": 18432,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
@@ -219,9 +222,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
+    "commit": "601a89b6cc5ab96370e2df0279a7e9c19dca0a2e",
     "clean": true,
-    "pipeline_version": "0.5.31",
+    "pipeline_version": "0.5.34",
     "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -319,12 +322,12 @@
     "review_load": {
       "required_decisions": 0,
       "required_fixes": 0,
-      "optional": 30,
-      "none": 165,
+      "optional": 33,
+      "none": 162,
       "required_by_kind": {},
       "optional_by_kind": {
         "equation": 1,
-        "figure": 1,
+        "figure": 4,
         "heading": 28
       },
       "required_by_reason": {},
@@ -334,13 +337,13 @@
       "optional_by_reason": {
         "heading.weak_evidence": 28,
         "style_cosmetic": 1,
-        "too_long": 1
+        "too_long": 4
       },
       "sections": 3,
       "pdf_pages": 43,
       "required_per_section": 0.0,
       "required_per_pdf_page": 0.0,
-      "optional_per_pdf_page": 0.6977,
+      "optional_per_pdf_page": 0.7674,
       "equation_flags": {
         "units": 30,
         "required_units": 0,
@@ -869,24 +872,24 @@
     }
   },
   "cost": {
-    "total_usd": 0.24376420000000001,
-    "pipeline_usd": 0.24376420000000001,
-    "per_item_usd": 0.08125473333333334,
+    "total_usd": 0.24390420000000002,
+    "pipeline_usd": 0.24390420000000002,
+    "per_item_usd": 0.08130140000000001,
     "per_item_unit": "section",
     "model_calls": 57,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
     "pdf_pages": 43,
-    "per_pdf_page_usd": 0.00566893488372093,
+    "per_pdf_page_usd": 0.005672190697674419,
     "verifier_per_pdf_page_usd": 0.0,
-    "budget_spent_usd": 0.24376420000000001,
+    "budget_spent_usd": 0.24390419999999996,
     "budget_calls": 57,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 11594.0,
-    "p95": 13007.0,
+    "p50": 11006.0,
+    "p95": 13098.5,
     "n": 3,
     "basis": "wall-clock conversion of each section's PDF (layout, crops, model calls and assembly; DocumentStats.latency_ms)"
   },
@@ -897,24 +900,24 @@
         "input": 47539.0,
         "cached": 30128.0,
         "written": 0.0,
-        "output": 1320.0,
-        "usd": 0.10207,
-        "steady_usd": 0.10207
+        "output": 1329.0,
+        "usd": 0.10225,
+        "steady_usd": 0.10225
       },
       "equation/claude-opus-5-5": {
         "calls": 41.0,
         "input": 127232.0,
         "cached": 113278.0,
         "written": 8943.0,
-        "output": 2714.0,
-        "usd": 0.141695,
-        "steady_usd": 0.098768
+        "output": 2712.0,
+        "usd": 0.141655,
+        "steady_usd": 0.098728
       }
     },
-    "steady_cost_usd": 0.200838,
+    "steady_cost_usd": 0.200978,
     "answers_file_hits": 0,
     "answers_file_misses": 57,
-    "live_cost_usd": 0.243764,
+    "live_cost_usd": 0.243904,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
       "no answer recorded for this picture": 50,
@@ -922,8 +925,8 @@
     }
   },
   "recording": {
-    "run": "gold/runs/20261211T190012Z",
-    "sha": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
+    "run": "gold/runs/20261212T173228Z",
+    "sha": "601a89b6cc5ab96370e2df0279a7e9c19dca0a2e",
     "files": [
       "answers.jsonl",
       "items.jsonl",
