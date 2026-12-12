@@ -291,18 +291,29 @@ characters a cell in compact JSON, at 2.1 to 2.65 characters a token; a cell wit
 10 to 15 by the same density), about a tenth, and 700 cells are about 2,500 tokens of the 6,144. `figure_step.picture_grid` turns the rows into the table step's own cells and
 grid (`table_step.grid_from_output`: the header policy applies, and a first column of different
 words is a column of row headers) and the formulas become MathML through the table step's own
-cell code (`table_step._cell`: there is no second converter). A grid is written only when it passes
+cell code (`table_step.cell_from_output`: there is no second converter). A grid is written only when it passes
 the table step's own checks (`table_step.structure_checks`: `table.grid` `grid_invalid` and
 `table.headers` `header_problem`, the problems the table step refuses or asks about) and every
 formula converted, and with at least one header cell (`no_headers`, which the table step
-also asks about); a grid with any of those is never written. LaTeX that the model did not mark as a
-formula (`\(...\)`) is never written as words, in a grid or in row text: in a cell's words
-(outside a formula) a `$...$` pair, a backslash (a command such as `\alpha`, or a stray `\(` or
-`\)`), a `^`, or a subscript `_` (`x_1`, `x_{12}`) is such LaTeX (`figure_step._UNMARKED_LATEX`),
-and so is a delimiter inside a formula. A cell with it, or with a formula that does not convert,
-sends the whole table to row text. The only character mapped is a `~` in the words next to a
-formula, which is written as `\sim` in the cell's LaTeX; nothing writes `^` as a logical "and" or
-`\` as a symbol. A merged cell is rebuilt as a spanning cell where it cannot be read two ways
+also asks about); a grid with any of those is never written. Every cell of every table a model gives (a grid, a chart's values grid, row text) goes through one
+rule, `cell_intake.intake`, which returns ready content (words, and formulas that convert) or
+"unreadable". The model marks a formula `\(...\)`; what it does not mark is read once: a `$...$`
+pair is a formula when its content has a maths signal (`\`, `^`, `_`, `{` or a letter) and does
+not end in a separator, while digits and separators alone are money (`$5-$10`, `$3.50/$4.00`)
+and stay words; a token with no space inside that is maths-shaped is a formula and must convert:
+a `^` (`n^2`, `O(n^2)`, `10^3`), a subscript on a single letter or digit (`q_0`, `x_i`, `T_1`,
+`H_2O`, `x_{12}`) or a command (`\alpha`); an `_` joining words (`max_len`) and a `^` with
+spaces around it (`a ^ b`, an operator in code) stay words. Unreadable is what is left: a
+backslash that is not a command name (`A \ B`, a stray `\(` or `\)`), a command the converter
+does not know (`\n`, `C:\temp`), or a formula, marked or promoted, that does not convert (the
+table step's own cell code, `table_step.cell_from_output`). A cell in a column of code or paths
+is not told apart: a backslash there is unreadable too. Only a `~` in the words next to a formula
+is mapped (to `\sim`). A grid with an unreadable cell is read out as row text; row text with one
+is the decision `picture_writing_lost`; no path writes raw LaTeX, `\`, or a logical "and" for `^`.
+Because the row text's formulas are converted by another converter than the table step's
+(`equation_step.inline_reading`), `_details` also counts the formulas of the final long
+description that do not convert (`figure_details.unconverted_maths`): any is the decision
+`picture_writing_lost`, for every model transcription. A merged cell is rebuilt as a spanning cell where it cannot be read two ways
 (`figure_step._merged`): in a header row, the `""` cells after a filled header whose columns have
 a filled cell under them in the next header row become its `col_span` ("Density" over "(g/cm3)"
 and "(kg/m3)"); in the first column of the body, only when that column is a column of row-header
@@ -315,26 +326,28 @@ description holds the title and notes printed with the table. The grid is writte
 file (`FigureFix.data_basis` "printed", or "reviewed" once a reviewer has checked it; the caption
 of a reviewed table picture does not call its values approximate). A table that cannot be a grid
 (more than the table step's size limits, rows of different lengths, a formula that does not
-convert, LaTeX not marked as maths, a grid or header problem) is read out row by row into the long
+convert, an unreadable cell, a grid or header problem) is read out row by row into the long
 description instead (`figure_step._rows_as_text`, through `clean_long_description`; each cell led
-by its column heading when the table has one row of headings, a cell with no value left out; a
-`$...$` pair is rewritten as `\(...\)` so the transcription's maths rebuild and its
-unconverted-maths check apply; any other LaTeX not marked as maths makes the row text fail; the
-cap applies); when that fails too, it is the required decision `picture_writing_lost`, never
+by its column heading when the table has one row of headings, a cell with no value left out; the
+cell's maths between `\(` and `\)` as the intake marks it, so the transcription's maths rebuild
+applies; the cap applies); when that fails too, it is the required decision `picture_writing_lost`, never
 silent.
 
-The table is one answer given at the field level, whatever the figure type (`figure_step._table_answer`,
-called once by `_details`). It may be given in `table` or in the chart field `data_table` (the
+The table is one answer, decided by what the figure is and not by which field the model used
+(`figure_step._table_answer`, called once by `_details`). It may be given in `table` or in the chart field `data_table` (the
 first row the headings); `table` wins when both are given. The cells of a picture of a table
-(`table`, or `data_table` of a `table_image` or a `text_image`) are read as `table` with
-`header_rows` 1 and go the way above, the figure's long description staying its title and notes.
-Printed values of any other figure (`data_table` with `values_printed` true and a number in a
-cell: a chart, a diagram, anything else) are its data table, kept when it fits
-(`figure_details.data_grid`, at most 60 rows and 12 columns, a cell at most 120 characters); when
+or of writing (`TRANSCRIBED_TYPES`: a `table_image` or a `text_image`, in either field) go the
+way above, the figure's long description staying its title and notes.
+The rows of any other figure, in either field, are values: with `values_printed` true and a
+number in the body (a chart, a diagram, anything else) they are its data table, kept when it fits
+(`figure_details.data_grid`, at most 60 rows and 12 columns, a cell at most 120 characters, every
+cell through the intake so its maths is MathML), and the model's `values_printed=false` is
+respected, never overridden by the field it used; when
 it does not fit they are read out row by row into the long description as its transcription, and
 only when that fails too is it the decision `picture_writing_lost`: values copied from print
 exist nowhere else. A chart's estimated values (`values_printed` false) are an optional extra and
-are dropped when they do not fit. A `table_image` with no table in either field has nothing kept
+are dropped when they do not fit. A `text_image` with a table keeps its transcription as its transcription (the details say "Text of
+Figure N"). A `table_image` with no table in either field has nothing kept
 and is that decision: a long description is never taken for its rows (the earlier guess,
 `reads_as_rows`, is removed).
 

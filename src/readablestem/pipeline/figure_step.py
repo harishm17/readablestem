@@ -64,16 +64,18 @@ does not convert, a grid or header problem) is read out row by row into the long
 from the same cells (`_rows_as_text`, cleaned like any long description; capped at
 `TRANSCRIPTION_MAX_CHARS`, with its maths rebuilt as in any transcription), and that is then
 its transcription. A table answered in the chart field `data_table` is the same answer (`table`
-wins when both are given), for a `table_image` and a `text_image`; any other figure whose
-`data_table` has printed values (`values_printed`, a number in a cell) is decided the same way
-(`_table_answer`). A `table_image` with no table in either field has nothing kept and is a
-decision: a long description is never taken for its rows. LaTeX that the model did not mark as
-a formula (`\\(...\\)`) is never written as words in a cell, in a grid or in row text: a `\\`
-command, a stray delimiter, a `^` or a subscript `_` in the words of a cell sends a grid to row
-text, and row text with such a cell fails (the figure is then `picture_writing_lost`); a
-`$...$` pair is rewritten as `\\(...\\)` in row text, so its maths is rebuilt and checked like
-any in a transcription. The fix records a transcription as `FigureFix.transcribed` (the details
-say "Text of Figure N"); a reviewer's own text for such a figure sets it too. Program code in a
+wins when both are given), for a `table_image` and a `text_image`; the rows of any other figure,
+in either field, are its values (`_table_answer`), printed only as `values_printed` says. A
+`table_image` with no table in either field has nothing kept and is a decision: a long
+description is never taken for its rows. Every cell goes through one rule
+(`cell_intake.intake`): its maths, marked `\\(...\\)` or promoted (a `$...$` pair with maths in
+it, an unspaced power, subscript or command), must convert; its words stay words; a backslash
+that is no command, or a formula that does not convert, is unreadable. A grid with an
+unreadable cell is read out as row text, and row text with one is `picture_writing_lost`.
+`_details` also counts the formulas of the final long description that do not convert
+(`figure_details.unconverted_maths`): any is the same decision. The fix records a transcription
+as `FigureFix.transcribed` (the details say "Text of Figure N"; a `text_image`'s own transcription
+stays one beside a table); a reviewer's own text for such a figure sets it too. Program code in a
 transcription keeps its lines and their indentation, written between two lines of three
 backticks and shown as `<pre><code>` (`figure_details.clean_long_description`). A long answer
 cut off at its output limit is asked again once with `LONG_RETRY_MAX_OUTPUT_TOKENS`, which holds
@@ -155,7 +157,6 @@ CLAUDE_SECOND_CHECK=enforce gives the note above, from the same threshold.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -187,7 +188,7 @@ from readablestem.models.images import shrink_png
 from readablestem.models.pricing import RESERVATION_OUTPUT_TOKENS, output_token_limit
 from readablestem.models.prompts import Prompt, load_prompt
 from readablestem.models.verifier import figure_check_mode, figure_score, verifier_of
-from readablestem.pipeline import figure_details, table_step
+from readablestem.pipeline import cell_intake, figure_details, table_step
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 
@@ -416,6 +417,9 @@ class _Details:
     # a figure whose printed values the model gave as a table that could neither be kept nor
     # read out (`_table_answer`): content that exists nowhere else, so a decision (`_writing_lost`)
     values_lost: bool = False
+    # a formula in the long description that does not convert to maths (`_details`): the model's
+    # writing would reach the student as raw LaTeX, so a decision (`_writing_lost`)
+    maths_unconverted: bool = False
 
 
 @dataclass
@@ -491,7 +495,14 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
             )
         )
     if not isinstance(output, FigureLongOutput):
-        return _Details(long_description, transcribed=long_description is not None), checks
+        return (
+            _Details(
+                long_description,
+                transcribed=long_description is not None,
+                maths_unconverted=figure_details.unconverted_maths(long_description) > 0,
+            ),
+            checks,
+        )
     answer = _table_answer(output, text)
     grid = answer.grid
     basis: ValueBasis | None = None
@@ -502,7 +513,10 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
     is_transcribed = output.figure_type == TEXT_IMAGE and long_description is not None
     values_lost = False
     if answer.present:
-        is_transcribed = answer.read_out is not None
+        # (a `text_image`'s own transcription stays its transcription beside a table)
+        is_transcribed = answer.read_out is not None or (
+            output.figure_type == TEXT_IMAGE and long_description is not None and not answer.lost
+        )
         values_lost = answer.lost
         if answer.read_out is not None:
             long_description = answer.read_out
@@ -542,6 +556,7 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
         output.colour_only,
         transcribed=is_transcribed,
         values_lost=values_lost,
+        maths_unconverted=figure_details.unconverted_maths(long_description) > 0,
     )
     return details, checks
 
@@ -562,46 +577,43 @@ class _TableAnswer:
 
 
 def _table_answer(output: FigureLongOutput, text: str) -> _TableAnswer:
-    """The table of a non-decorative long answer, decided at the field level, whatever the
-    figure type. The model may give it in either field: `table` (compact rows of cell strings)
-    or `data_table` (the same rows, the first row the headings). `table` wins when both are
-    given. Which it is depends on what the figure is:
-    - the cells of a picture of a table (`table`, or `data_table` of a `table_image` or a
-      `text_image`): print by what they are, kept as the table step's own grid
-      (`picture_grid`);
-    - values printed on a chart, a diagram or another figure (`data_table` with
-      `values_printed` and a number in a cell), or any chart's values: its data table
-      (`figure_details.data_grid`), kept when it fits; a chart's values that are estimated are
-      an optional extra and are dropped when they do not fit.
-    A table that cannot be kept, whose content is print, is read out row by row into the long
-    description after the title and notes (`_rows_as_text`), and that is its transcription;
-    when that fails too nobody has the content and `lost` makes it a decision. No table in
-    either field is no table: a `table_image` then has nothing kept (`_writing_lost`)."""
-    data = output.data_table
-    printed = (
-        data is not None
-        and output.values_printed
-        and any(figure_details.numbers_in(cell) for row in data.rows for cell in row)
-    )
-    rows = output.table
-    from_values = False
-    if rows is None and data is not None:
-        if output.figure_type in TRANSCRIBED_TYPES:
-            rows = TablePictureOutput(header_rows=1, rows=[data.header, *data.rows])
-        elif printed or output.figure_type == "chart":
-            rows = TablePictureOutput(header_rows=1, rows=[data.header, *data.rows])
-            from_values = True
-    if rows is None:
-        return _TableAnswer()
-    if from_values and data is not None:
-        grid = figure_details.data_grid(data.header, data.rows)
+    """The table of a non-decorative long answer, decided by what the figure is and not by which
+    field the model used. The model may give rows in either field: `table` (compact rows of cell
+    strings, `header_rows` of headings) or `data_table` (the first row the headings); `table`
+    wins when both are given. For:
+    - a picture of a table or of writing (`TRANSCRIBED_TYPES`): the cells are print by what they
+      are, kept as the table step's own grid (`picture_grid`);
+    - any other figure (a chart, a diagram, another picture): the rows are values. With
+      `values_printed` and a number in the body, or for any chart, they are its data table
+      (`figure_details.data_grid`), kept when it fits and printed only as the model says
+      (`output.values_printed`); estimated values that do not fit are an optional extra and are
+      dropped. Rows of another figure that are neither are no table.
+    Every cell goes through the one cell rule (`cell_intake`). A table that cannot be kept
+    (too big, a cell that is unreadable), whose content is print, is read out row by row into the
+    long description after the title and notes (`_rows_as_text`), and that is its transcription;
+    when that fails too (a cell is unreadable there as well) nobody has the content and `lost`
+    makes it a decision. No table in either field is no table: a `table_image` then has nothing
+    kept (`_writing_lost`)."""
+    if output.table is not None:
+        header_rows, cells = output.table.header_rows, output.table.rows
+    elif output.data_table is not None:
+        header_rows, cells = 1, [output.data_table.header, *output.data_table.rows]
     else:
-        grid = picture_grid(rows)
-    picture = not from_values
+        return _TableAnswer()
+    picture = output.figure_type in TRANSCRIBED_TYPES
+    printed = output.values_printed and any(
+        figure_details.numbers_in(cell) for row in cells[header_rows:] for cell in row
+    )
+    if picture:
+        grid = picture_grid(TablePictureOutput(header_rows=header_rows, rows=cells))
+    elif printed or output.figure_type == "chart":
+        grid = figure_details.data_grid(cells[0], cells[1:]) if cells else None
+    else:
+        return _TableAnswer()
     if grid is None and (picture or printed):
         # content printed in the picture that the grid cannot hold (too many rows, a cell too
-        # long, a formula that does not convert) is nowhere else on the page: read out, or counted
-        read_out = _rows_as_text(rows)
+        # long, a cell that is unreadable) is nowhere else on the page: read out, or counted
+        read_out = _rows_as_text(TablePictureOutput(header_rows=header_rows, rows=cells))
         joined = figure_details.clean_long_description(
             "\n".join(part for part in (text, read_out) if part)
         )
@@ -609,70 +621,6 @@ def _table_answer(output: FigureLongOutput, text: str) -> _TableAnswer:
             return _TableAnswer(True, None, joined, picture=picture)
         return _TableAnswer(True, lost=True, picture=picture)
     return _TableAnswer(True, grid, picture=picture)
-
-
-_FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
-_DELIMITER = re.compile(r"\\[()]")
-# A `$...$` pair of LaTeX maths (not a price: "$5 to $10", where the closing `$` follows a space).
-_DOLLAR_MATHS = re.compile(r"\$(?=\S)([^$]*\S)\$")
-# LaTeX the model did not mark as a formula (`\(...\)`), in the words of a cell: a `$...$` pair,
-# any backslash (a command, a stray `\(` or `\)`), a `^`, or an `_` that is a subscript (`x_1`,
-# `H_2O`, `x_{12}`). It is never written as words (`_picture_cell`, `_cell_as_text`).
-_UNMARKED_LATEX = re.compile(
-    rf"{_DOLLAR_MATHS.pattern}|\\|\^|(?<=[A-Za-z0-9}}])_(?:\{{|[0-9]|[A-Za-z]\b)"
-)
-# The characters of the words around a formula that `\text{}` holds only escaped.
-_TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
-
-
-def _text_part(word: str) -> str:
-    """The words around a formula, held in `\\text{}` (empty when there are none); a `~`, which
-    LaTeX reads as a space, is the maths symbol `\\sim` between the pieces."""
-    return "\\sim ".join(
-        f"\\text{{{piece.translate(_TEXT_ESCAPES)}}}" if piece.strip() else ""
-        for piece in word.split("~")
-    )
-
-
-def _plain_cell(text: str, header: Literal["col", "row", "none"]) -> table_step.CellOutput:
-    return table_step.CellOutput(
-        text=" ".join(text.split()), latex="", header=header, row_span=1, col_span=1
-    )
-
-
-def _picture_cell(text: str, header: Literal["col", "row", "none"]) -> table_step.CellOutput | None:
-    r"""A cell string of a table picture as the table step's cell: words are the cell's text; a
-    cell that is one formula between `\(` and `\)` is its LaTeX; words with a formula inside
-    (`5 \(\mu\)m`) are the LaTeX with the words in `\text{}`, a `~` of the words as `\sim`. None
-    for a cell with LaTeX that is not a marked formula (`_UNMARKED_LATEX`: a command, `$...$`, a
-    stray delimiter, a `^` or a subscript `_` in its words) or a delimiter inside a formula: it
-    is never written as words, so the table is read out row by row instead, as it is for a
-    formula that does not convert (`picture_grid`)."""
-    pieces = _FORMULA.split(text)  # words, formula, words, formula, ..., words
-    words = pieces[0::2]
-    formulas = [" ".join(f.split()) for f in pieces[1::2]]
-    if any(_UNMARKED_LATEX.search(word) for word in words) or any(
-        _DELIMITER.search(formula) for formula in formulas
-    ):
-        return None
-    plain = " ".join(" ".join(words).split())
-    if not formulas:
-        return _plain_cell(plain, header)
-    if len(formulas) == 1 and not plain:
-        latex = formulas[0]
-    else:
-        latex = "".join(
-            part
-            for word, formula in zip(words, [*formulas, ""], strict=True)
-            for part in (_text_part(word), formula)
-        )
-    return table_step.CellOutput(
-        text=" ".join(" ".join(pieces).split()),
-        latex=latex,
-        header=header,
-        row_span=1,
-        col_span=1,
-    )
 
 
 def _merged(rows: list[list[str]], header_rows: int) -> dict[tuple[int, int], tuple[int, int]]:
@@ -744,56 +692,33 @@ def picture_grid(table: TablePictureOutput) -> TableGrid | None:
             if (r, c) in covered:
                 continue
             header = "col" if r < table.header_rows else "row" if c == 0 else "none"
-            cell = _picture_cell(text, header)
-            if cell is None:
+            ready = cell_intake.intake(text)
+            if ready is None:
                 return None
             row_span, col_span = spans.get((r, c), (1, 1))
-            cells.append(cell.model_copy(update={"row_span": row_span, "col_span": col_span}))
+            cells.append(cell_intake.cell_output(ready, header, row_span, col_span))
         rows.append(table_step.RowOutput(cells=cells))
     grid = table_step.grid_from_output(
         table_step.TableOutput(is_data_table=True, caption="", rows=rows), caption=None
     )
-    if grid is None or any(c.latex and not c.mathml for c in grid.cells):
+    if grid is None:
         return None
     failed = {check.code for check in table_step.structure_checks(grid) if not check.passed}
     return None if failed & {"grid_invalid", "header_problem", "no_headers"} else grid
-
-
-def _cell_as_text(text: str) -> str | None:
-    r"""A cell of a table read out as text, its maths between `\(` and `\)` so the transcription's
-    maths rebuild and its unconverted-maths check apply: a `$...$` pair is rewritten as one. None
-    when the cell holds LaTeX that is not a marked formula (`_UNMARKED_LATEX`: a command, a stray
-    delimiter, a `^` or a subscript `_` in its words) or a delimiter inside a formula, which
-    cannot be written as words or kept as a formula without guessing what it means."""
-    kept = []
-    for i, piece in enumerate(_FORMULA.split(text)):
-        if i % 2:
-            if _DELIMITER.search(piece):
-                return None
-            kept.append(f"\\({piece}\\)")
-            continue
-        for j, part in enumerate(_DOLLAR_MATHS.split(piece)):
-            if j % 2:
-                kept.append(f"\\({part}\\)")
-            elif _UNMARKED_LATEX.search(part):
-                return None
-            else:
-                kept.append(part)
-    return " ".join("".join(kept).split())
 
 
 def _rows_as_text(table: TablePictureOutput) -> str:
     r"""A table read out row by row, one line per row, for a table that cannot be a grid: each
     cell starts with its column heading when the table has one row of headings over rows of
     cells ("Acid: HCl; pKa: -7"), else the cells are separated by "; " and no heading is made
-    up. A cell's maths stays between `\(` and `\)` (`_cell_as_text`); "" when any cell holds
-    LaTeX that is not marked as maths, so nothing is written that reads as something else."""
+    up. A cell's maths stays between `\(` and `\)` (`cell_intake.intake`); "" when any cell is
+    unreadable, so nothing is written that reads as something else."""
     rows = []
     for row in table.rows:
-        cells = [_cell_as_text(text) for text in row]
-        if None in cells:
+        ready = [cell_intake.intake(text) for text in row]
+        if None in ready:
             return ""
-        rows.append([cell for cell in cells if cell is not None])
+        rows.append([cell.marked for cell in ready if cell is not None])
     headed = table.header_rows == 1 and len(rows) > 1 and len({len(row) for row in rows}) == 1
     if headed:
         head = rows[0]
@@ -1100,7 +1025,7 @@ def _writing_lost(candidate: _Candidate) -> bool:
     if output is None or output.decorative:
         return False
     details = candidate.details
-    if details.values_lost:
+    if details.values_lost or details.maths_unconverted:
         return True
     if output.figure_type not in TRANSCRIBED_TYPES:
         return False

@@ -51,7 +51,8 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
-from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid, ValueBasis
+from readablestem.core.types import Fact, FigureFix, TableGrid, ValueBasis
+from readablestem.pipeline import cell_intake, table_step
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
@@ -277,8 +278,9 @@ def data_grid(header: list[str], rows: list[list[str]]) -> TableGrid | None:
     """The model's table as a `TableGrid` (source "model"): the header row as column
     headers, the first column (the horizontal axis or the category) as row headers when
     there is more than one column. None when it is not a usable table of a chart's
-    values: no rows, rows of different lengths, too big, a cell too long, or no number
-    in the body at all."""
+    values: no rows, rows of different lengths, too big, a cell too long, no number in the
+    body at all, or a cell that is unreadable (`cell_intake`: its maths is MathML, as in any
+    model table)."""
     cols = len(header)
     if not 1 <= cols <= MAX_DATA_COLS or not 1 <= len(rows) <= MAX_DATA_ROWS:
         return None
@@ -297,8 +299,12 @@ def data_grid(header: list[str], rows: list[list[str]]) -> TableGrid | None:
             elif c == 0 and cols > 1:
                 kind = "row"
             else:
-                kind = None
-            cells.append(TableCell(row=r, col=c, text=text, header=kind))
+                kind = "none"
+            ready = cell_intake.intake(text)
+            if ready is None:
+                return None  # a cell that is unreadable: the caller reads the table out instead
+            out = cell_intake.cell_output(ready, kind)
+            cells.append(table_step.cell_from_output(out, r, c, 1, 1))
     return TableGrid(
         rows=len(texts),
         cols=cols,

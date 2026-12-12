@@ -177,6 +177,16 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
     assert [n.code for n in found] == expected
 
 
+def test_a_transcription_with_maths_that_does_not_convert_is_a_decision(long_on):
+    """A formula in the model's transcription that cannot be written as maths would reach the
+    student as raw LaTeX: a person is asked (`picture_writing_lost`), never accepted silently.
+    (The description of any other figure holds no LaTeX at all: it is dropped as markup.)"""
+    bad = f"{LONG} The rate is \\(\\frac{{1}}{{3\\) per second."
+    fix, _ = run(long(figure_type="text_image", long_description=bad, data_table=None))
+    assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
+    assert codes(fix) == {"picture_writing_lost"}
+
+
 def test_a_doubted_copy_of_writing_goes_to_a_reviewer_not_dropped(long_on):
     answer = long(
         figure_type="text_image",
@@ -278,7 +288,7 @@ GLOSSARY = [[f"term {c}" for c in range(61)], ["x‮" for _ in range(61)]]
 STRAY_CLOSER = [[f"term {c}" for c in range(61)], ["x\\)" for _ in range(61)]]
 TITLE = "Table 2: Results of the trial"
 NOTES = "Table 3. Densities of common metals; values at 20 °C.\nSource: CRC Handbook; 2019 edition."
-# a formula that does not convert stays as its text in a transcription (the reviewer is told)
+# a formula that does not convert is unreadable: the cell is never written as its LaTeX
 NOT_MATHS = "\\(\\notacommand{x}\\)"
 # four short lines of notes, three of them with the same number of parts: never the table
 BLOCK = (
@@ -301,6 +311,10 @@ ALKALI = [
 # a blank in a column of numbers is a missing value, not a merge with the value above
 BLANK_NUMBER = [["x (m)", "y (m)"], ["1.0", "2.0"], ["", "3.0"], ["2.0", "4.0"]]
 LARGE = [[f"col {c}" for c in range(11)], *[[f"{r}.{c}" for c in range(11)] for r in range(70)]]
+# the same 71 rows with one formula that is never closed: too big for a grid, unreadable as text
+LARGE_UNCLOSED = [*LARGE[:-1], [*LARGE[-1][:-1], r"\(\frac{1}{3\)"]]
+# the values of a chart with maths in them: a marked formula, a power, a command
+MATHS_VALUES = [["t (s)", "rate"], [r"\(\frac{1}{2}\)", "10^3"], ["2", r"\alpha"]]
 SMALL = [["Month", "Colour"], ["May", "red"]]
 NAME_VALUE = [["Name", "Value"], ["mass", "2 kg"]]
 GAP = [[f"term {c}" for c in range(61)], ["", *[f"x{c}" for c in range(1, 61)]]]
@@ -318,49 +332,63 @@ def tags(page: str, name: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(
-    ("figure_type", "field", "rows", "header_rows", "title", "shows", "decision"),
+    ("figure_type", "field", "rows", "header_rows", "title", "shows", "decision", "printed"),
     [
-        ("table_image", "table", HEADED, 2, TITLE, "<math", False),  # two headers, a formula
-        ("table_image", "table", GLOSSARY, 1, TITLE, "term 60: x", False),  # too wide: row by row
-        ("table_image", "table", NAME_VALUE, 2, TITLE, "mass; 2 kg", False),  # headers cover
-        ("table_image", "table", note_cell(NOT_MATHS), 1, TITLE, "Name: mass", False),
-        ("table_image", "table", [["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", False),  # no header
-        ("table_image", "table", note_cell("$x^2$"), 1, TITLE, "<math", False),  # $..$ is maths
-        ("table_image", "table", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False),
-        ("table_image", "table", GAP, 1, TITLE, "term 1: x1", False),  # an empty value is left out
-        ("table_image", "table", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False),
-        ("table_image", "table", SMALL, 1, TITLE, "red", False),
-        ("table_image", "table", LARGE, 1, TITLE, "69.10", False),  # 71 rows
-        ("table_image", "data_table", LARGE, 1, TITLE, "69.10", False),  # the chart field
-        ("table_image", "data_table", None, None, TITLE, "", True),  # a title is not the table
-        ("table_image", "table", None, None, NOTES, "", True),  # nor are a title and notes
-        ("table_image", "table", None, None, BLOCK, "", True),  # nor four lines of notes
-        ("table_image", "table", [["word " * 20] * 61] * 30, 1, "", "", True),  # too big for either
-        ("table_image", "table", STRAY_CLOSER, 1, TITLE, "", True),  # not marked as maths
-        ("table_image", "table", note_cell(r"10^3 \(\Omega\)"), 1, TITLE, "", True),  # a power
-        ("table_image", "table", note_cell(r"\alpha decay \(E\)"), 1, TITLE, "", True),  # command
-        ("table_image", "table", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True),  # never closed
-        ("text_image", "data_table", VALUES, 1, TITLE, "525", False),  # a table in text
-        ("diagram", "data_table", VALUES, 1, LONG, "525", False),  # printed values of a diagram
+        ("table_image", "table", HEADED, 2, TITLE, "<math", False, False),  # two headers, a formula
+        ("table_image", "table", GLOSSARY, 1, TITLE, "term 60: x", False, False),  # row by row
+        ("table_image", "table", NAME_VALUE, 2, TITLE, "mass; 2 kg", False, False),  # headers cover
+        ("table_image", "table", [["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", False, False),
+        ("table_image", "table", note_cell("$x^2$"), 1, TITLE, "<math", False, False),
+        ("table_image", "table", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
+        ("table_image", "table", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
+        ("table_image", "table", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
+        ("table_image", "table", SMALL, 1, TITLE, "red", False, False),
+        ("table_image", "table", LARGE, 1, TITLE, "69.10", False, False),  # 71 rows
+        ("table_image", "data_table", LARGE, 1, TITLE, "69.10", False, False),  # the chart field
+        ("table_image", "table", note_cell("O(n^2)"), 1, TITLE, "<math", False, False),  # a power
+        ("table_image", "table", note_cell("q_0"), 1, TITLE, "<msub", False, False),  # a subscript
+        ("table_image", "table", note_cell("max_len"), 1, TITLE, "max_len", False, False),  # words
+        ("table_image", "table", note_cell("a ^ b"), 1, TITLE, "a ^ b", False, False),  # operator
+        ("table_image", "table", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
+        ("table_image", "table", [*LARGE[:-1], [*LARGE[-1][:-1], "$5-$10"]], 1, TITLE,
+         "$5-$10", False, False),  # a price range is not maths in row text either
+        ("table_image", "table", note_cell(r"\alpha decay \(E\)"), 1, TITLE, "<math", False, False),
+        ("table_image", "table", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
+        ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, "", True, False),  # no command
+        ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),
+        ("table_image", "table", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
+        ("table_image", "table", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
+        ("table_image", "table", STRAY_CLOSER, 1, TITLE, "", True, False),
+        ("table_image", "data_table", None, None, TITLE, "", True, False),  # a title is no table
+        ("table_image", "table", None, None, NOTES, "", True, False),  # nor are title and notes
+        ("table_image", "table", None, None, BLOCK, "", True, False),  # nor four lines of notes
+        ("table_image", "table", [["word " * 20] * 61] * 30, 1, "", "", True, False),  # too big
+        ("text_image", "data_table", VALUES, 1, TITLE, "525", False, False),  # a table in text
+        ("diagram", "data_table", VALUES, 1, LONG, "525", False, True),  # a diagram's values
+        ("chart", "data_table", MATHS_VALUES, 1, LONG, "<math", False, True),  # maths in values
+        ("chart", "table", VALUES, 1, LONG, "", False, False),  # `table` of a chart: its values
     ],
     ids=[
-        "grid", "too-wide", "headers-cover", "maths-fails", "no-headers", "dollar-maths",
-        "dollar-and-formula", "empty-value", "awkward-cell", "small", "large",
-        "large-in-data-table", "title-only", "title-and-notes", "four-lines-of-notes", "big",
-        "stray-closer", "unmarked-power", "unmarked-command", "unclosed-formula",
-        "text-image-data-table", "diagram-data-table",
+        "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
+        "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "power",
+        "subscript", "words-with-underscore", "caret-operator", "price-range", "price-range-text",
+        "command", "maths-fails", "path", "backslash", "unclosed-formula", "unclosed-as-text",
+        "stray-closer", "title-only", "title-and-notes", "four-lines-of-notes", "big",
+        "text-image-data-table", "diagram-data-table", "chart-values-maths", "chart-table-field",
     ],
 )  # fmt: skip
 def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decision(
-    long_on, figure_type, field, rows, header_rows, title, shows, decision
+    long_on, figure_type, field, rows, header_rows, title, shows, decision, printed
 ):
-    """The table of a picture, in either field the model may use and under any figure type, is
-    the table step's own grid in the student file (a formula in a cell is maths, a cell that
-    cannot be maths is its words); when it cannot be a grid it is read out row by row in the
-    long description; LaTeX the model did not mark as a formula is never written as words; and
-    when neither exists a person is asked, never silently."""
+    """The table of a picture, in either field the model may use, is the table step's own grid
+    in the student file; every cell goes through one rule: its maths is maths (marked, `$..$`
+    with maths in it, or an unspaced power, subscript or command), its words are words, and
+    what is neither (a formula that does not convert, a backslash that is no command) is never
+    written raw. A table with such a cell, or too big, is read out row by row in the long
+    description; with such a cell there too a person is asked, never silently. The cells of a
+    chart or a diagram are values, printed only as the model says."""
     answer = long(figure_type=figure_type, table=False, long_description=title)
-    answer["values_printed"] = figure_type == "diagram"
+    answer["values_printed"] = printed
     if rows and field == "table":
         answer["table"] = picture_of_table(rows, header_rows)
     elif rows:  # the chart field's first row is always its heading
@@ -372,8 +400,12 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     page = student_page(fix)
     assert shows in page
     assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
-    unmarked = page.replace(NOT_MATHS, "")
-    assert "∧" not in unmarked and "\\" not in unmarked and "$" not in unmarked  # no raw LaTeX
+    for raw in ("\\", "^", "∧", "$"):
+        assert raw in shows or raw not in page, raw  # no raw LaTeX in the student file (only words)
+    if figure_type in {"chart", "diagram"} and not printed:
+        assert fix.figure.data_basis != "printed"  # the model's `values_printed=false` stands
+    if figure_type == "text_image":
+        assert fix.figure.transcribed  # its writing stays its transcription beside a table
     if figure_type == "table_image":
         notices = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
         assert notices == []  # delivered, or a decision that holds its notice back
@@ -500,8 +532,8 @@ def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_re
 
 
 BIG_VALUES = {"header": HEADER, "rows": [[str(r), str(r * 10)] for r in range(80)]}
-# the same values with one cell that is LaTeX the model did not mark as a formula
-BIG_UNMARKED = {"header": HEADER, "rows": [*BIG_VALUES["rows"][:-1], ["79", "10^3"]]}
+# the same values with one cell that is a backslash and no command: it cannot be written
+BIG_UNMARKED = {"header": HEADER, "rows": [*BIG_VALUES["rows"][:-1], ["79", r"C:\temp"]]}
 
 
 @pytest.mark.parametrize(

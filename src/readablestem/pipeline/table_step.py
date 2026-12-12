@@ -485,7 +485,11 @@ def to_mathml(latex: str) -> str | None:
     return None if has_errors(check_mathml(mathml, latex)) else mathml
 
 
-def _cell(out: CellOutput, row: int, col: int, row_span: int, col_span: int) -> TableCell:
+def cell_from_output(
+    out: CellOutput, row: int, col: int, row_span: int, col_span: int
+) -> TableCell:
+    """One model cell as a `TableCell`: its LaTeX read and converted to MathML (`mathml` is None
+    when it does not convert), its words the cell's text."""
     # `\ce` (mhchem) is written out as plain LaTeX, as for equations: the table prompt does not
     # ask for it, but a model that reads a chemical formula in a cell may use it, and the
     # converter does not know it (a `\ce` outside the converted subset stays and fails the check).
@@ -539,7 +543,7 @@ def _grid_with_policy(output: TableOutput, *, caption: str | None) -> tuple[Tabl
             taken.update(
                 (rr, cc) for rr in range(r, r + row_span) for cc in range(col, col + out.col_span)
             )
-            cells.append(_cell(out, r, col, row_span, out.col_span))
+            cells.append(cell_from_output(out, r, col, row_span, out.col_span))
             col += out.col_span
     cols = max((c.col + c.col_span for c in cells), default=0)
     if cols == 0:

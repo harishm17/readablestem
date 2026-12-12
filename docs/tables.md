@@ -1142,7 +1142,7 @@ papers was labeled, so how many real tables 17 is cannot be said.
    $6.00). The measured cost is $0.0123 a table,
    about 40 times less than the reservation; the caps only have to hold the reservations.
 4. **`\ce` in a table cell: closed without a prompt change.** The table prompt does not teach
-   mhchem, so a model rarely writes it; if one does, `table_step._cell` now writes it out as
+   mhchem, so a model rarely writes it; if one does, `table_step.cell_from_output` now writes it out as
    plain LaTeX with `equation_step.expand_ce` before the checks, as the equation step does, and a
    `\ce` outside the converted subset still fails the LaTeX check and goes to a person
    (`tests/test_steps_table.py`). Nothing recorded changes (the prompt hash is the same,

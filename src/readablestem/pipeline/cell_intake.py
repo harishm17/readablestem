@@ -1,0 +1,173 @@
+"""The one rule for the cells of every table a model gives (a picture of a table, a chart's
+values, a table read out row by row): `intake` turns a cell string into ready content, words
+with their maths as formulas that convert, or into None, unreadable. Every path calls it, so
+the same cell gets the same answer in a grid, in a values grid and in row text.
+
+The model marks a formula as `\\(...\\)`. What it does not mark is read here, once:
+- a `$...$` pair is a formula when its content has a maths signal (a backslash, `^`, `_`, `{` or
+  a letter) and does not end in a separator; digits and separators alone are money (`$5-$10`,
+  `$3.50/$4.00`) and stay words;
+- a token with no space inside is a formula when it is maths-shaped: it holds a `^` (`n^2`,
+  `O(n^2)`, `10^3`), a subscript on a single letter or digit (`q_0`, `x_i`, `H_2O`, `x_{12}`), or
+  a backslash command (`\\alpha`);
+- plain words stay plain: an `_` joining words (`max_len`), and a `^` with spaces around it
+  (`a ^ b`, an operator in code);
+- unreadable is whatever is left: a backslash that is not a command name (`A \\ B`, a stray
+  `\\(`), a command the converter does not know (`\\n`, `C:\\temp`) or a formula, marked or
+  promoted, that does not convert. Nothing is ever written as the model's raw LaTeX.
+A cell in a column of code or paths is not told apart: a backslash there is unreadable too.
+
+The conversion is the table step's own cell code (`table_step.cell_from_output`).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Literal
+
+from readablestem.pipeline import table_step
+
+_FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
+_DELIMITER = re.compile(r"\\[()]")
+# `$...$` LaTeX or money: the closing `$` follows a non-space ("$5 to $10" is not a pair).
+_DOLLAR = re.compile(r"\$(?=\S)([^$]*\S)\$")
+_MATHS_SIGNAL = re.compile(r"[\\^_{]")
+_SEPARATOR_END = re.compile("[-/+,.;:" + chr(0x2013) + chr(0x2212) + "]$")  # (en dash, minus)
+# a backslash that does not start a command name
+_NOT_A_COMMAND = re.compile(r"\\(?![A-Za-z])")
+# a subscript: one letter or digit, `_`, then `{...}` or one letter or digit that is not followed
+# by another of its kind (`H_2O` yes, `max_len` and `x_12` no: those are words)
+_SUBSCRIPT = re.compile(
+    r"(?<![A-Za-z0-9_])[A-Za-z0-9](?:_\{[^{}\s]*\}|_[A-Za-z](?![A-Za-z])|_[0-9](?![0-9]))"
+)
+# The characters of the words around a formula that `\text{}` holds only escaped.
+_TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
+
+
+@dataclass(frozen=True)
+class ReadyCell:
+    """A cell that can be written. `marked`: its words with each formula between `\\(` and
+    `\\)` (row text). `output`: the table step's cell (a grid), header "none" and spans 1."""
+
+    marked: str
+    output: table_step.CellOutput
+
+
+def _is_formula_dollar(content: str) -> bool:
+    return bool(
+        (_MATHS_SIGNAL.search(content) or any(ch.isalpha() for ch in content))
+        and not _SEPARATOR_END.search(content)
+    )
+
+
+def _mark(token: str) -> str:
+    """A token as a formula, the punctuation that ends it ("n^2,") left outside."""
+    core = token.rstrip(",.;:")
+    return f"\\({core}\\){token[len(core) :]}" if core else token
+
+
+def _promote_tokens(words: str) -> str | None:
+    r"""`words` with each maths-shaped token between `\(` and `\)`; None for a token with a
+    backslash that is not a command."""
+    out: list[str] = []
+    for part in re.split(r"(\s+)", words):
+        if not part or part.isspace() or part == "^":
+            out.append(part)
+        elif "\\" in part:
+            if _NOT_A_COMMAND.search(part):
+                return None
+            out.append(_mark(part))
+        elif "^" in part or _SUBSCRIPT.search(part):
+            out.append(_mark(part))
+        else:
+            out.append(part)
+    return "".join(out)
+
+
+def _marked(text: str) -> str | None:
+    """The cell with every formula marked, or None when a formula holds a delimiter or a word
+    holds a backslash that is no command."""
+    out: list[str] = []
+    for i, piece in enumerate(_FORMULA.split(text)):
+        if i % 2:
+            if _DELIMITER.search(piece):
+                return None
+            out.append(f"\\({piece}\\)")
+            continue
+        buffer: list[str] = []
+        for j, part in enumerate(_DOLLAR.split(piece)):
+            if j % 2 == 0:
+                buffer.append(part)
+            elif _is_formula_dollar(part):
+                words = _promote_tokens("".join(buffer))
+                if words is None:
+                    return None
+                out += [words, f"\\({part}\\)"]
+                buffer = []
+            else:
+                buffer.append(f"${part}$")
+        words = _promote_tokens("".join(buffer))
+        if words is None:
+            return None
+        out.append(words)
+    return "".join(out)
+
+
+def _text_part(word: str, between: bool) -> str:
+    """The words around a formula, held in `\\text{}` (empty when there are none); a `~`, which
+    LaTeX reads as a space, is the maths symbol `\\sim` between the pieces. A space between two
+    formulas (`between`) is kept as `\\text{ }`."""
+    return "\\sim ".join(
+        f"\\text{{{piece.translate(_TEXT_ESCAPES)}}}"
+        if piece.strip() or (between and piece)
+        else ""
+        for piece in word.split("~")
+    )
+
+
+def _output(marked: str) -> table_step.CellOutput:
+    pieces = _FORMULA.split(marked)  # words, formula, words, formula, ..., words
+    words = pieces[0::2]
+    formulas = [" ".join(f.split()) for f in pieces[1::2]]
+    plain = " ".join(" ".join(words).split())
+    if not formulas:
+        return table_step.CellOutput(text=plain, latex="", header="none", row_span=1, col_span=1)
+    if len(formulas) == 1 and not plain:
+        latex = formulas[0]
+    else:
+        latex = "".join(
+            part
+            for i, (word, formula) in enumerate(zip(words, [*formulas, ""], strict=True))
+            for part in (_text_part(word, 0 < i < len(formulas)), formula)
+        )
+    return table_step.CellOutput(
+        text=" ".join(" ".join(pieces).split()), latex=latex, header="none", row_span=1, col_span=1
+    )
+
+
+@lru_cache(maxsize=8192)
+def intake(text: str) -> ReadyCell | None:
+    """The cell as ready content, or None when it is unreadable (see the module's rules)."""
+    marked = _marked(text)
+    if marked is None:
+        return None
+    output = _output(marked)
+    if output.latex:
+        cell = table_step.cell_from_output(output, 0, 0, 1, 1)
+        if cell.latex and not cell.mathml:
+            return None
+    return ReadyCell(" ".join(marked.split()), output)
+
+
+def cell_output(
+    ready: ReadyCell,
+    header: Literal["col", "row", "none"],
+    row_span: int = 1,
+    col_span: int = 1,
+) -> table_step.CellOutput:
+    """The table step's cell for a ready cell, with its header kind and spans."""
+    return ready.output.model_copy(
+        update={"header": header, "row_span": row_span, "col_span": col_span}
+    )

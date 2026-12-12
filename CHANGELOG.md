@@ -24,24 +24,32 @@ reviews of the first forms of these changes (reviews 201 and 203).
   cell's text in its first cell and `""` in the cells it covers, maths as `\(...\)` converted by
   the table step's own cell code), about a tenth of the output tokens of a cell as an object
   (3 to 4 against 31 to 36), so a table of 700 cells fits the 6,144-token answer. The table is one
-  answer given at the field level, whatever the figure type (`figure_step._table_answer`): rows in
-  the chart field `data_table` (the first row the headings) go the same way as `table`, which wins
-  when both are given, for a `table_image` and a `text_image` (a live answer for a 71 by 11
-  printed table used `data_table`); printed values in `data_table` of any other figure
-  (`values_printed` and a number in a cell: a chart, a diagram) are its data table when it fits,
-  else they are read out row by row into the long description, and only when that fails too is it
-  the decision `picture_writing_lost`. Every grid passes the table step's structure checks (a
-  header cell at least, `no_headers`) and a check that each formula converts. LaTeX the model did
-  not mark as a formula (`\(...\)`) is never written as words, in a grid or in row text: in a
-  cell's words a `$...$` pair, a backslash (`\alpha`, a stray `\(` or `\)`), a `^` or a subscript
-  `_` is such LaTeX, and so is a delimiter inside a formula. In a grid a cell with it, or with a
-  formula that does not convert, sends the whole table to row text; only a `~` in the words next
-  to a formula is mapped (to `\sim`), and nothing writes `^` as a logical "and". In row text a
-  `$...$` pair is rewritten as `\(...\)`, so its maths is rebuilt and checked like any in a
-  transcription; any other such LaTeX makes the row text fail, and the figure is then the required
-  decision `picture_writing_lost`. A failing grid is read out row by row in the long description
-  (a formula that does not convert stays as text; a cell with no value is left out, not a heading
-  alone). Merged cells are rebuilt as spans where that cannot be read two ways: a `""` after a
+  answer, decided by what the figure is and not by which field the model used
+  (`figure_step._table_answer`): for a `table_image` and a `text_image` rows in the chart field
+  `data_table` (the first row the headings) go the same way as `table`, which wins when both are
+  given (a live answer for a 71 by 11 printed table used `data_table`); the rows of any other
+  figure, in either field, are its values: with `values_printed` and a number in the body (a
+  chart, a diagram) its data table when it fits, else read out row by row into the long
+  description, and only when that fails too the decision `picture_writing_lost`; the model's
+  `values_printed=false` is respected, so such values stay an optional extra. A `text_image` with
+  a table keeps its own transcription as its transcription. Every grid passes the table step's
+  structure checks (a header cell at least, `no_headers`).
+  Every cell of every such table (the grid, a chart's values grid, row text) goes through one
+  rule, `cell_intake.intake`, which gives ready content (words, and formulas that convert, as
+  MathML) or "unreadable". A formula marked `\(...\)` converts through the table step's own cell
+  code. What the model did not mark is read once: a `$...$` pair is maths when its content has a
+  maths signal (`\`, `^`, `_`, `{` or a letter) and does not end in a separator (`$5-$10` and
+  `$3.50/$4.00` are prices, words); a token with no space inside that is maths-shaped (`n^2`,
+  `O(n^2)`, `10^3`, `q_0`, `x_i`, `H_2O`, `x_{12}`, `\alpha`) is a formula and must convert; an `_`
+  joining words (`max_len`) and a `^` with spaces around it (`a ^ b`) are words; a `~` in the
+  words next to a formula is `\sim`. Unreadable is what is left (a backslash that is no command,
+  `\n`, `C:\temp`, `A \ B`; a formula that does not convert). A grid with an unreadable cell is
+  read out as row text; row text with one is the required decision `picture_writing_lost`. No path
+  writes raw LaTeX, a backslash, or `^` read as a logical "and". Because the row text and every
+  ordinary transcription are converted by the equation converter, `_details` also counts the
+  formulas of the final long description that do not convert (`figure_details.unconverted_maths`):
+  any is the decision `picture_writing_lost`. Merged cells are rebuilt as spans where that cannot
+  be read two ways: a `""` after a
   filled header cell with filled cells under its columns in the next header row is part of its
   `col_span`, and a `""` under a filled label in the first column of a row with other cells is
   part of its `row_span` only when that column is a column of row-header labels (different words,
