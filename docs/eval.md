@@ -4321,17 +4321,16 @@ eval guard (`eval-guard.yml`) asks for the re-made record when a change touches 
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
 **The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.33
-by `eval burden --out` on a no-key replay at `3313800c`, production profile, with `CORPUS_CACHE`
-as below): 34 uploads, 66 pages, 18 required decisions (0.273 a page), every upload the same as at
-0.5.32 (made at `1ed1e17a`). Fewer uploads are
-measured, not fewer decisions asked: the production profile now has `FEATURE_PAGE_READER` on, so
-13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`, `e2_solutions_rubric`, `f1_notation`,
-`f2_figures`, `f4_matrices`, `r15` to `r18`, `s13_textbook_margin`, `s16_calendar_grid`,
-`s18_exam_twocol`) send pages to the page reader, whose answers the recording does not hold (81
-answers); they are set apart as owing answers with the 26 kept-out uploads (3,297 answers in all).
-On the 34 uploads measured in both records every upload asks the same decisions as at 0.5.31.
-Measuring the 13 again needs a recorded run with the reader on (a paid run, not yet made), so
-until then this record does not cover typed pages the reader reads.
+by `eval burden --out` on a no-key replay at `3e93c9a0`, production profile, with `CORPUS_CACHE`
+as below): 47 uploads, 114 pages, 25 required decisions (0.219 a page). The production profile
+now has `FEATURE_PAGE_READER` on, so 13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`,
+`e2_solutions_rubric`, `f1_notation`, `f2_figures`, `f4_matrices`, `r15` to `r18`,
+`s13_textbook_margin`, `s16_calendar_grid`, `s18_exam_twocol`) send pages to the page reader.
+Their reader answers were recorded in three capped paid refreshes on 2026-12-12 ($2.69 in all),
+so all 47 are measured again. The 34 other uploads ask the same decisions as at 0.5.32 (made at
+`1ed1e17a`, 18 decisions). On the 13, decisions fall from 47 at 0.5.31 (reader off) to 7. That is
+not by itself a gain: the reader's pages raise fewer doubts than the element pipeline's did, and
+whether its copies are right as often is measured by the page-reader evals, not by this record.
 
 At 0.5.31 (made 2026-12-11 by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
 on a folder that holds the kept-out files so every upload is replayed): 47 uploads, 114 pages,
