@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: halves keep their detail; `PAGE_READER_SPLIT_SCANS` (off) reads scans as two halves
+
+- A half of a page (read when a whole-page answer overruns) was cut out of the whole-page
+  picture, which is already shrunk to what the API keeps, so it had no more detail than the
+  whole page. A half is now drawn at the highest dpi (at most 400) at which the larger half fits
+  that limit unshrunk (about 280 dpi on a letter page against about 199), and its boxes are read
+  in the frame of that drawing (`page_reader.half_frame`). The text it sends states the
+  sizes of the pictures sent; the prompt is unchanged. Whole-page requests are unchanged.
+- New setting `PAGE_READER_SPLIT_SCANS` (off by default; matters only with `PAGE_READER_SCANS`):
+  a scan or handwriting page the reader takes only because of `PAGE_READER_SCANS` is read as two
+  halves straight away, with no whole-page request first. Its record carries `read_split: 1`
+  and its route is `page_reader_halves`. Typed pages are unchanged. Nothing new is stored.
+
 ## Pipeline 0.5.32, render 13 (2026-12-12): printed labels kept on any element; the reader takes scans from 2026-12-13
 
 `PIPELINE_VERSION` is 0.5.32 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to

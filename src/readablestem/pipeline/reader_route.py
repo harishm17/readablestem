@@ -119,6 +119,14 @@ class Takes:
         kept = [n for n in to_read if self.scans or n in taken]
         return kept, [n for n in sorted(taken) if n not in to_read]
 
+    def scan_pages(self, routes: Iterable[PageRoute], to_read: Sequence[int]) -> list[int]:
+        """The pages of `to_read` the reader takes only because `scans` is on: a scan or
+        handwriting page that holds no maths the reader takes whatever the options say
+        (`takes`). Empty with `scans` off. These are the pages `Settings.page_reader_split_scans`
+        reads as two halves."""
+        maths = {r.page for r in routes if r.route == R2 or any(ROUTES[x] == R2 for x in r.also)}
+        return [n for n in to_read if self.scans and n not in maths]
+
 
 @dataclass(frozen=True)
 class PageFacts:

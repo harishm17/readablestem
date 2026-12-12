@@ -2515,12 +2515,15 @@ def _image_pages_pass(
     exam: bool = False,
     reader_kept: Sequence[int] = (),
     reader_only: Sequence[int] = (),
+    reader_split: Sequence[int] = (),
 ) -> tuple[dict[int, image_page.Built], ImagePagesSummary | None]:
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007).
     `reader_kept`: those of `pages` the page reader reads first (`reader_route.Takes.split`; the
     others go the image-page way alone); `reader_only`: pages the page reader takes that the
     image-page path never read (maths pages, mixed pages, over-cap pages with typed text:
     `reader_route`); with `feature_page_reader` off there are none of either.
+    `reader_split`: those of `reader_kept` the reader reads as two halves straight away
+    (`Settings.page_reader_split_scans`, `reader_route.Takes.scan_pages`).
     A page the reader gave no usable answer for stays as layout read it.
 
     Returns what was built for the pages that were read, and the summary (None when there
@@ -2553,6 +2556,7 @@ def _image_pages_pass(
                     if stage_progress is None
                     else lambda done, total: _send(stage_progress, "pages", done, total)
                 ),
+                split=reader_split,
             )
         by_image_page = [
             n
@@ -2852,6 +2856,11 @@ def _convert(
             reader_kept, reader_only = (
                 takes.split(routes, to_read) if settings.feature_page_reader else ([], [])
             )
+            reader_split = (  # the scan and handwriting pages the setting adds, read as halves
+                takes.scan_pages(routes, reader_kept)
+                if settings.feature_page_reader and settings.page_reader_split_scans
+                else []
+            )
             # Every page that is read or kept as a picture gets its own box, whatever its route
             # (the reader builds the page, and draws its figures, in that frame); with the reader
             # off, only the kept pages.
@@ -2891,6 +2900,7 @@ def _convert(
                     exam=options.exam_mode,
                     reader_kept=reader_kept,
                     reader_only=reader_only,
+                    reader_split=reader_split,
                 )
                 watch.stage("layout")
                 for number in image_built:

@@ -9,6 +9,7 @@ free_text`, `models.base.TextClient.run_text`). This module is the request side:
   recorded before S4 were made with v7, a830f4b036, and replay only against that text);
 - the page picture: 200 dpi, shrunk to the size the API keeps (`fit_picture`) so that it is
   not shrunk unseen, and sent marked to be refused rather than shrunk (`strict_picture_size`);
+  a half of a page is drawn at the highest dpi at which it fits unshrunk (`half_frame`);
 - the text layer in the format the prompt describes (`text_layer`): numbered lines "L1 ...",
   runs in a maths font in ⟨ ⟩, raised and lowered small runs as ^{ } and _{ };
 - the user text (`user_text`): the exam option, the picture's size, an optional block of the
@@ -303,6 +304,8 @@ class ReaderPage:
 # (the method P6 measured on the page that overran).
 HALF_WINDOW: Final = 0.15
 _CUT_SCALE: Final = 4  # the cut is looked for on a picture this many times smaller
+# The highest dpi a half is drawn at: the figure close-ups' (`page_reader_figures.DPI`).
+MAX_HALF_DPI: Final = 400
 
 
 def cut_row(picture: Image.Image) -> int:
@@ -327,12 +330,63 @@ def cut_row(picture: Image.Image) -> int:
     return best_row * _CUT_SCALE
 
 
-def half_picture(picture: Image.Image, name: str) -> tuple[Image.Image, int]:
-    """The top or bottom half of a page picture, and the row it starts at."""
-    cut = cut_row(picture)
+def _rendered(pdf_bytes: bytes, page: int, dpi: int) -> Image.Image:
+    with Image.open(io.BytesIO(access.render_page_at(pdf_bytes, page, dpi=dpi))) as opened:
+        return opened.convert("RGB")
+
+
+def _halves_fit(width: int, height: int, cut: int) -> bool:
+    """Do both halves of a `width` x `height` picture cut at row `cut` fit the API unshrunk?"""
+    larger = max(cut, height - cut)
+    return fit_picture(width, larger) == (width, larger)
+
+
+def half_frame(pdf_bytes: bytes, page: int) -> tuple[Image.Image, int]:
+    """The page drawn for its two halves, and the row they are cut at: the highest dpi `H`
+    (at most `MAX_HALF_DPI`) at which the larger half fits `fit_picture` unshrunk, so each half
+    keeps all the detail the API allows (cutting a half out of the whole-page picture, which
+    `picture_of` shrinks to fit, would leave it no more detail than the whole page). The
+    picture is the whole page at `H`: the cut row, a half's offset and the whole page's size
+    that the answer's boxes are read in (`ReaderPage.whole_size`) are all in its pixels. `H`
+    comes from the cut found on a 200 dpi drawing and is lowered, a step at a time, until the
+    cut found on the drawing at `H` leaves both halves fitting; the whole page picture is
+    never sent at `H` and a half is never shrunk on its own (the halves share this frame)."""
+    base = _rendered(pdf_bytes, page, DPI)
+    share = cut_row(base) / base.size[1]
+
+    def planned(dpi: int) -> bool:
+        width = max(1, round(base.size[0] * dpi / DPI))
+        height = max(1, round(base.size[1] * dpi / DPI))
+        return _halves_fit(width, height, round(share * height))
+
+    lo, hi = 1, MAX_HALF_DPI  # the highest dpi whose planned halves fit (1 always does)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if planned(mid):
+            lo = mid
+        else:
+            hi = mid - 1
+    dpi = lo
+    while True:
+        image = base if dpi == DPI else _rendered(pdf_bytes, page, dpi)
+        cut = cut_row(image)
+        if dpi <= 1 or _halves_fit(image.size[0], image.size[1], cut):
+            return image, cut
+        dpi = max(1, dpi - max(1, dpi // 100))
+
+
+def half_picture(picture: Image.Image, cut: int, name: str) -> tuple[Image.Image, int]:
+    """The top or bottom half of a page picture cut at row `cut`, and the row it starts at."""
     if name == "top":
         return picture.crop((0, 0, picture.size[0], cut)), 0
     return picture.crop((0, cut, picture.size[0], picture.size[1])), cut
+
+
+def whole_png(pdf_bytes: bytes, page: int) -> bytes:
+    """The page's whole-page picture as the whole-page request sends it, for what reads the
+    page's ink (`page_reader_build.build_page`) when the page is read as halves with no
+    whole-page request. Never sent."""
+    return encode_picture(picture_of(pdf_bytes, page))[1]
 
 
 def build_request(
@@ -351,24 +405,43 @@ def build_request(
     the provider named when it refused the first one). `half`: "top" or "bottom": the request
     for that half of the page (the text layer stays the whole page's, as P6 sent it; the
     lead-in says which half; the answer's boxes are in the half's pixels, `offset_y` is the
-    row to add)."""
+    row to add). A half is drawn at the highest dpi at which it fits the API unshrunk
+    (`half_frame`), not cut from the whole-page picture; `whole_size` and `offset_y` are in
+    the pixels of that drawing, which is the frame the answer's boxes are read in. With `fit`
+    a half is shrunk with its frame, so the sizes the text states still match the picture."""
     from readablestem.pipeline import notation_memory
 
-    picture = picture_of(pdf_bytes, page)
-    if fit is not None and (picture.size[0] > fit[0] or picture.size[1] > fit[1]):
-        scale = min(fit[0] / picture.size[0], fit[1] / picture.size[1])
-        picture = picture.resize(
-            (
-                max(1, math.floor(picture.size[0] * scale)),
-                max(1, math.floor(picture.size[1] * scale)),
-            ),
-            Image.Resampling.LANCZOS,
-        )
+    cut = 0
+    if half is None:
+        picture = picture_of(pdf_bytes, page)
+    else:
+        picture, cut = half_frame(pdf_bytes, page)
+    if fit is not None:
+        # (a half is read in the frame of its own picture, so it shrinks with the frame: the
+        # cut moves with it)
+        shown = picture.size if half is None else half_picture(picture, cut, half)[0].size
+        if shown[0] > fit[0] or shown[1] > fit[1]:
+            scale = min(fit[0] / shown[0], fit[1] / shown[1])
+            picture = picture.resize(
+                (
+                    max(1, math.floor(picture.size[0] * scale)),
+                    max(1, math.floor(picture.size[1] * scale)),
+                ),
+                Image.Resampling.LANCZOS,
+            )
+            cut = round(cut * scale)
     whole = picture.size
     offset = 0
     if half is not None:
-        picture, offset = half_picture(picture, half)
-    picture, png = encode_picture(picture)
+        picture, offset = half_picture(picture, cut, half)
+    sent, png = encode_picture(picture)
+    if sent.size != picture.size:  # the 5 MB limit shrank it: its frame shrinks with it
+        ratio = sent.size[0] / picture.size[0]
+        whole = (max(1, round(whole[0] * ratio)), max(1, round(whole[1] * ratio)))
+        offset = round(offset * ratio)
+        if half is None:
+            whole = sent.size
+    picture = sent
     lines = layer_lines(access.page_blocks(pdf_bytes, page))
     layer = "\n".join(f"L{line.number} {line.text}" for line in lines)
     block = notation_memory.notation_context(notation, None) if notation else None

@@ -5,8 +5,13 @@ For one page (`read_pages`):
 
 1. `page_reader.read_page` sends the request (one resend if the provider refuses the picture's
    size). No audit call follows: the reader's own `unsure` marks are the only doubt source.
+   A scan or handwriting page the reader takes only because `page_reader_scans` is on is read
+   as two halves straight away when `page_reader_split_scans` is on (`read_pages(split=...)`):
+   each half is drawn at the highest dpi that fits the API unshrunk (`page_reader.half_frame`),
+   and the page's whole-page picture, for the ink trimming and the image-page fallback, is
+   drawn locally and never sent (`page_reader.whole_png`).
 2. An answer that ran into its output limit (`cut_off`), and one whose report names a region
-   as `too_dense`, are read again as two halves (P6's method, `page_reader.half_picture`: cut at
+   as `too_dense`, are read again as two halves (P6's method, `page_reader.half_frame`: cut at
    the emptiest band within 15 % of the middle, each half read with the same prompt and a
    user text that says which half it is, the boxes shifted back to page pixels) and joined.
    If a half fails, a `too_dense` page keeps its whole answer; a `cut_off` page has none.
@@ -27,7 +32,7 @@ from __future__ import annotations
 
 import copy
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
@@ -53,9 +58,11 @@ class ReaderOutcome:
     page: int
     built: Built | None = None
     calls: list[ModelCall] = field(default_factory=list)
-    png: bytes | None = None  # the whole page's picture the first request sent
+    png: bytes | None = None  # the whole page's picture the first request sent (a split page's is
+    # drawn locally and not sent)
     model: str = ""
     halves: bool = False
+    split: bool = False  # read as two halves straight away (`page_reader_split_scans`)
     reason: str = ""  # a code: why the reader's answer was not used
     stopped: BudgetExceeded | None = None
 
@@ -77,11 +84,12 @@ def _page(
     box: BBox,
     *,
     exam: bool,
+    split: bool = False,
 ) -> ReaderOutcome:
     model = settings.page_reader_model
     out = ReaderOutcome(number, model=model)
     try:
-        return _read(client, pdf_bytes, number, box, model=model, exam=exam, out=out)
+        return _read(client, pdf_bytes, number, box, model=model, exam=exam, out=out, split=split)
     except BudgetExceeded as exc:
         out.calls += calls_made(exc)
         out.stopped = exc
@@ -105,26 +113,35 @@ def _read(
     model: str,
     exam: bool,
     out: ReaderOutcome,
+    split: bool = False,
 ) -> ReaderOutcome:
-    whole = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
-    out.calls += whole.calls
-    if whole.request is not None and whole.request.request.images:
-        out.png = whole.request.request.images[0]
-    answer: Answer | None = None
-    if whole.finished and whole.request is not None:
-        answer, out.reason = _parsed(whole.text)
-    elif not whole.cut_off:
-        out.reason = f"model:{whole.calls[-1].outcome if whole.calls else 'none'}"
     pieces: list[page_reader_build.Piece] = []
-    if answer is not None and whole.request is not None:
-        pieces = [page_reader_build.Piece(answer, whole.request, whole.text or "")]
-    overrun = whole.cut_off or (answer is not None and bool(answer.report.too_dense))
-    if overrun:
+    if split:  # two halves, each at the highest dpi that fits; no whole-page request
+        out.png = page_reader.whole_png(pdf_bytes, number)
         halves = _halves(client, pdf_bytes, number, model=model, exam=exam, out=out)
         if halves:
-            pieces, out.halves, out.reason = halves, True, ""
-        elif not pieces:
-            out.reason = out.reason or "halves_failed"
+            pieces, out.halves, out.split = halves, True, True
+        else:
+            out.reason = "halves_failed"
+    else:
+        whole = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
+        out.calls += whole.calls
+        if whole.request is not None and whole.request.request.images:
+            out.png = whole.request.request.images[0]
+        answer: Answer | None = None
+        if whole.finished and whole.request is not None:
+            answer, out.reason = _parsed(whole.text)
+        elif not whole.cut_off:
+            out.reason = f"model:{whole.calls[-1].outcome if whole.calls else 'none'}"
+        if answer is not None and whole.request is not None:
+            pieces = [page_reader_build.Piece(answer, whole.request, whole.text or "")]
+        overrun = whole.cut_off or (answer is not None and bool(answer.report.too_dense))
+        if overrun:
+            halves = _halves(client, pdf_bytes, number, model=model, exam=exam, out=out)
+            if halves:
+                pieces, out.halves, out.reason = halves, True, ""
+            elif not pieces:
+                out.reason = out.reason or "halves_failed"
     if not pieces:
         out.reason = out.reason or "no_answer"
         return out
@@ -148,6 +165,8 @@ def _read(
         out.calls += _close_up_calls(pieces)
     else:
         out.built.readings = readings
+        if out.split:
+            out.built.record.reader = {**out.built.record.reader, "read_split": 1}
     return out
 
 
@@ -203,10 +222,12 @@ def read_pages(
     exam: bool = False,
     concurrency: int = 4,
     on_page: Callable[[int, int], None] | None = None,
+    split: Collection[int] = (),
 ) -> dict[int, ReaderOutcome]:
     """Every page in `pages` read. A page that raises anything but `BudgetExceeded`,
     `ConfigError` or `UnknownModelError` (those propagate, as from every step) is an outcome
-    with reason "error": it goes to the image-page path."""
+    with reason "error": it goes to the image-page path. `split`: the pages (of `pages`) read
+    as two halves straight away, with no whole-page request (`page_reader_split_scans`)."""
     outcomes: dict[int, ReaderOutcome] = {}
     total = len(pages)
     pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="pagereader")
@@ -214,7 +235,13 @@ def read_pages(
     def one(number: int) -> ReaderOutcome:
         try:
             return _page(
-                client, settings, pdf_bytes, number, boxes.get(number, box_default), exam=exam
+                client,
+                settings,
+                pdf_bytes,
+                number,
+                boxes.get(number, box_default),
+                exam=exam,
+                split=number in split,
             )
         except (ConfigError, UnknownModelError):
             raise

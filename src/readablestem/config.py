@@ -618,6 +618,14 @@ class Settings(BaseSettings):
     # pages without saying so (OP-46). On: the reader also takes the pages the image-page pass
     # would read. It matters only when `feature_page_reader` is on.
     page_reader_scans: bool = False
+    # How the pages `page_reader_scans` adds (a scan or handwriting page) are read. Off (the
+    # default): one whole-page picture, shrunk to what the API keeps (about 199 dpi on a letter
+    # page). On: two halves at once, each drawn at the highest dpi at which it fits the API
+    # unshrunk (about 280 dpi on a letter page), for the small writing and subscripts a scan of
+    # 100 dpi leaves a patch or two high. Typed pages are unchanged. It sends the same page, in
+    # two pictures, to the same provider, so it has no privacy row of its own; it matters only
+    # with `page_reader_scans` (`pipeline.page_reader.half_frame`).
+    page_reader_split_scans: bool = False
     # The model the page reader and its figure close-up use, not `main_model`: every
     # measurement was made on it (`pipeline.page_reader.MEASURED`). The image-page path keeps
     # `image_pages_model`.

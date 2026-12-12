@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -17,6 +18,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.models.openai_client import OpenAIVisionClient
 from readablestem.models.question import FREE_TEXT_FORMAT, asked
 from readablestem.pipeline import page_reader
+from readablestem.pipeline.page_align import Frame
 
 ANSWER = "<page_html><p>Hello</p></page_html><page_report>{}</page_report>"
 
@@ -95,3 +97,44 @@ def test_a_picture_the_provider_would_shrink_is_sent_once_more_at_the_size_it_na
     smaller = str(fake.requests[1].context_text).split("picture size: ")[1].split(" px")[0]
     new_width, new_height = (int(n) for n in smaller.split("x"))
     assert new_width <= limit[0] and new_height <= limit[1]
+
+
+def test_a_half_of_the_page_is_drawn_sharper_than_the_whole_page_and_its_boxes_map_back(
+    pdf: bytes,
+) -> None:
+    """A half is not cut from the shrunk whole-page picture: it is drawn at the highest dpi at
+    which it fits the API unshrunk, in a frame (whole size, offset) the answer's boxes are read
+    in, so a box in a half lands on the same page region as in the whole-page picture."""
+    model = "claude-sonnet-5-5"
+    whole = page_reader.build_request(pdf, 0, model=model)
+    top = page_reader.build_request(pdf, 0, model=model, half="top")
+    bottom = page_reader.build_request(pdf, 0, model=model, half="bottom")
+    for half in (top, bottom):
+        assert page_reader.fit_picture(*half.picture_size) == half.picture_size  # unshrunk
+        assert half.whole_size == top.whole_size  # one frame for both halves
+        assert f"Picture size: {half.picture_size[0]}x{half.picture_size[1]} px" in str(
+            half.request.context_text
+        )
+        assert f"whole page {half.whole_size[0]}x{half.whole_size[1]} px" in str(
+            half.request.context_text
+        )
+    assert top.picture_size[1] + bottom.picture_size[1] == top.whole_size[1]
+    assert bottom.offset_y == top.picture_size[1] and top.offset_y == 0
+    assert top.picture_size[0] > whole.picture_size[0]  # more pixels per inch than the page's
+
+    page = SimpleNamespace(width=612.0, height=792.0)
+    for y_pt in (100.0, 700.0):  # a box 40 x 20 pt, in each half
+        x_scale, y_scale = (whole.picture_size[0] / 612, whole.picture_size[1] / 792)
+        in_whole = (80 * x_scale, y_pt * y_scale, 120 * x_scale, (y_pt + 20) * y_scale)
+        expected = Frame(whole.whole_size).points(in_whole, page)  # type: ignore[arg-type]
+        half = top if y_pt < 396 else bottom
+        scale = half.whole_size[0] / 612
+        in_half = (
+            80 * scale,
+            y_pt * scale - half.offset_y,
+            120 * scale,
+            (y_pt + 20) * scale - half.offset_y,
+        )
+        found = Frame(half.whole_size, half.offset_y).points(in_half, page)  # type: ignore[arg-type]
+        assert expected is not None and found is not None
+        assert all(abs(a - b) < 0.01 * 612 for a, b in zip(expected, found, strict=True))

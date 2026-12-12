@@ -131,6 +131,13 @@ both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page wi
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
+`PAGE_READER_SPLIT_SCANS` (default off; matters only with `PAGE_READER_SCANS`) reads the scan and
+handwriting pages that setting adds as two halves straight away, with no whole-page request first
+(`reader_route.Takes.scan_pages`, `page_reader_pass.read_pages(split=...)`). A half, here and
+when a whole-page answer overruns, is drawn at the highest dpi (at most 400) at which the larger
+half fits the API's picture limit unshrunk (`page_reader.half_frame`: about 280 dpi on a letter
+page, against the whole page's 199), and the answer's boxes are read in the frame of that
+drawing, shared by both halves. The page's record has `read_split: 1`. It is unmeasured.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
