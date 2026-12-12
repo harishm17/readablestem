@@ -398,11 +398,11 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("figure.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
     "another model described this figure, and nothing can check a description against the file: "
     "compare it with the image.",
-    ("figure.transcription", "picture_writing_lost"): "This picture holds writing or a table "
-    "that could not be copied out (the answer was too long or could not be used), so students "
-    "who cannot see it get none of it. Write what it says in the long description box below; "
-    "or, if a data table is offered, choose \u201cAdd the data table\u201d and then accept the "
-    "figure.",
+    ("figure.transcription", "picture_writing_lost"): "This picture holds writing, a table or "
+    "values printed on it that could not be copied out (the answer was too long or could not be "
+    "used), so students who cannot see it get none of it. Write what it says in the long "
+    "description box below; or, if a data table is offered, choose \u201cAdd the data table\u201d "
+    "and then accept the figure.",
     ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
     "to read, so the longer description may be wrong in places; worth a look.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "

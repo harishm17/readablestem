@@ -294,28 +294,43 @@ words is a column of row headers) and the formulas become MathML through the tab
 cell code (`table_step._cell`: there is no second converter). A grid is written only when it passes
 the table step's own checks (`table_step.structure_checks`: `table.grid` `grid_invalid` and
 `table.headers` `header_problem`, the problems the table step refuses or asks about) and every
-formula converted; a grid with any of those is never written. A merged cell is not rebuilt as a
-spanning cell: its text stands in its first cell and the cells it covers are empty. The long
+formula converted (or a cell of LaTeX the model did not mark as a formula, `$x^2$` or `\alpha`, which
+is never written as words), and with at least one header cell (`no_headers`, which the table step
+also asks about); a grid with any of those is never written. A merged cell is rebuilt as a
+spanning cell where it cannot be read two ways (`figure_step._merged`): in a header row, the
+`""` cells after a filled header whose columns have a filled cell under them in the next header
+row become its `col_span` ("Density" over "(g/cm3)" and "(kg/m3)"); in the first column of the
+body, the `""` cells directly under a filled label, in rows with other cells, become its
+`row_span` ("Alkali" over "Na" and "K"; a section row covers nothing). Any other empty cell stays
+empty, and `structure_checks` judges the rebuilt grid. A cell with words the cell's LaTeX cannot
+hold (`~`, `^`, `\`) writes them as the maths symbol with the same shape, and a cell that cannot
+be LaTeX even so is plain text; the table is still written. The long
 description holds the title and notes printed with the table. The grid is written to the student
 file (`FigureFix.data_basis` "printed", or "reviewed" once a reviewer has checked it; the caption
 of a reviewed table picture does not call its values approximate). A table that cannot be a grid
 (more than the table step's size limits, rows of different lengths, a formula that does not
 convert, a grid or header problem) is read out row by row into the long description instead
 (`figure_step._rows_as_text`, through `clean_long_description`, a `\)` that closes nothing left
-out; each cell led by its column heading when the table has one row of headings; the cap and the
-maths rebuild apply); when that fails too, it is the required decision `picture_writing_lost`,
-never silent. A `table_image` whose answer has no `table` counts its long description as the
-transcription when it reads as rows (`figure_details.reads_as_rows`: at least two lines whose
-cells are separated by "; ", a tab or " | "), as an exam's answer does; one with only a title
-counts as lost.
+out; each cell led by its column heading when the table has one row of headings, a cell with no
+value left out; the cap and the maths rebuild apply); when that fails too, it is the required
+decision `picture_writing_lost`, never silent. The table is one answer given in either field:
+a `table_image` that gives its rows in the chart field `data_table` (the first row the
+headings) is read as `table` with `header_rows` 1 and goes the same way; `table` wins when both
+are given. A `table_image` whose answer has no table at all counts its long description as the
+transcription only when it is clearly the rows (`figure_details.reads_as_rows`: at least three
+lines whose cells are separated by "; ", a tab or " | ", every one with the same number of
+cells, and those lines most of the description), as an exam's answer does; a title with notes
+(a "; " in a source line) counts as lost. A chart whose `data_table` is dropped (over 60 rows or
+12 columns, a cell too long) while `values_printed` is true and it holds numbers is the same
+decision: values copied from print exist nowhere else.
 
 The output limit of a long answer is `LONG_MAX_OUTPUT_TOKENS` (6,144, with the thinking
 allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JSON, is about
 4,700 tokens. A long answer the model's limit cut off fails the schema (outcome
 `invalid_output`, billed in full); the step then asks again once with the same prompt and
 `LONG_RETRY_MAX_OUTPUT_TOKENS` (three times the limit), and when that gives nothing too (cut off again, refused, invalid, or
-the job's budget cannot hold the retry's own worst case, which is reserved before anything is
-sent: `pricing.reservation_usd` with the retry's limit) with the short prompt, so the figure
+the job's budget cannot hold the retry's hold, which is reserved before anything is
+sent: `pricing.reservation_usd` with the retry's limit, three times the ordinary hold) with the short prompt, so the figure
 keeps its alt text. A picture of writing or a table left without
 its copy that way (or by a copy over the cap or one that failed its check) makes the required
 decision `figure.transcription` / `picture_writing_lost` ("illegible" class, so a reviewer

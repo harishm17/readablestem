@@ -194,12 +194,21 @@ def transcription_ok(text: str) -> bool:
 _ROW_SEPARATOR = re.compile(r";\s|\t|\s\|\s")
 
 
+ROWS_MIN_LINES = 3
+
+
 def reads_as_rows(text: str) -> bool:
     """A long description of a picture of a table, given where the table should have been, that
-    holds the table's rows and not only its title: at least two lines in which cells are
-    separated by "; ", a tab or " | " (the way the prompts ask rows to be read out). A title and
-    its notes are lines without cells, and are not the table."""
-    return sum(1 for line in text.split("\n") if _ROW_SEPARATOR.search(line)) >= 2
+    is clearly the table's rows and not a title with notes: at least `ROWS_MIN_LINES` lines whose
+    cells are separated by "; ", a tab or " | " (the way the prompts ask rows to be read out),
+    every one of them with the same number of cells (two or more), and those lines most of the
+    description's lines. A title or a source line with a "; " in it (a note: "values at 20 C;
+    CRC Handbook") is not a row, and a description that only might hold the table is not
+    taken for it: the figure is then a decision, never a silent loss."""
+    lines = [line for line in text.split("\n") if line.strip()]
+    rows = [_ROW_SEPARATOR.split(line) for line in lines if _ROW_SEPARATOR.search(line)]
+    widths = {len(row) for row in rows}
+    return len(rows) >= ROWS_MIN_LINES and len(widths) == 1 and 2 * len(rows) > len(lines)
 
 
 def paragraphs(text: str | None) -> list[str]:

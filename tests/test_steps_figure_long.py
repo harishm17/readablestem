@@ -274,49 +274,109 @@ def student_page(fix: Fix) -> str:
 
 
 HEADED = [["Trial", "", ""], ["Acid", "pKa", "Rate"], ["HCl", "-7", r"\(\pi r^2\)"]]
-GLOSSARY = [[f"term {c}" for c in range(61)], ["x\u202e\\)" for _ in range(61)]]
+GLOSSARY = [[f"term {c}" for c in range(61)], ["x‮\\)" for _ in range(61)]]
 TITLE = "Table 2: Results of the trial"
+NOTES = "Table 3. Densities of common metals; values at 20 °C.\nSource: CRC Handbook; 2019 edition."
+# a header over two units, and a row group over two rows: merged cells written as `""`
+DENSITIES = [
+    ["Metal", "Density", ""],
+    ["", "(g/cm3)", "(kg/m3)"],
+    ["Iron", "7.87", "7870"],
+    ["Copper", "8.96", "8960"],
+]
+ALKALI = [
+    ["Group", "Metal", "Melts"],
+    ["Alkali", "Na", "98"],
+    ["", "K", "63"],
+    ["Noble", "He", "-272"],
+]
+LARGE = [[f"col {c}" for c in range(11)], *[[f"{r}.{c}" for c in range(11)] for r in range(70)]]
+SMALL = [["Month", "Colour"], ["May", "red"]]
+GAP = [[f"term {c}" for c in range(61)], ["", *[f"x{c}" for c in range(1, 61)]]]
 
 
+def tags(page: str, name: str) -> dict[str, str]:
+    """The cells of a kind (`th` or `td`) in a student page, by text: their attributes."""
+    return {text: attrs for attrs, text in re.findall(rf"<{name}([^>]*)>([^<]*)</{name}>", page)}
+
+
+@pytest.mark.parametrize("field", ["table", "data_table"])
 @pytest.mark.parametrize(
-    ("rows", "header_rows", "title", "arrives", "decision"),
+    ("rows", "header_rows", "title", "shows", "absent", "decision"),
     [
-        (HEADED, 2, TITLE, "grid", False),  # two header rows and a cell of maths, as the table step
-        (GLOSSARY, 1, TITLE, "read out", False),  # too wide for a grid: row by row, cleaned
-        ([["Name", "Value"], ["mass", "2 kg"]], 2, TITLE, "read out", False),  # headers cover it
-        ([["Name", r"\(\notacommand{x}\)"], ["mass", "2"]], 1, TITLE, "read out", False),  # maths
-        ("Table 2\nAcid; pKa\nHCl; -7", None, "", "read out", False),  # rows, but no `table`
-        (None, None, TITLE, "nothing", True),  # a title is not the table: nobody has the content
-        ([["word " * 20] * 61] * 30, 1, "", "nothing", True),  # too big for either
+        (HEADED, 2, TITLE, "<math", "", False),  # two header rows and a cell of maths
+        (GLOSSARY, 1, TITLE, "term 60: x", "", False),  # too wide for a grid: row by row
+        ([["Name", "Value"], ["mass", "2 kg"]], 2, TITLE, "mass; 2 kg", "", False),  # headers cover
+        ([["Name", r"\(\notacommand{x}\)"], ["mass", "2"]], 1, TITLE, "Name: mass", "", False),
+        ([["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", "", False),  # no header cell: read out
+        ([["Name", "Note"], ["mass", "$x^2$"]], 1, TITLE, "Name: mass", "", False),  # bare LaTeX
+        (GAP, 1, TITLE, "term 1: x1", "term 0", False),  # an empty value is left out
+        ([["Size", "Note"], ["a", r"~5 \(\mu\)m"]], 1, TITLE, "</math>5 ", "", False),  # one cell
+        (LARGE, 1, TITLE, "69.10", "", False),  # a printed table of 71 rows
+        (SMALL, 1, TITLE, "red", "", False),
+        (None, None, TITLE, "", "", True),  # a title is not the table: nobody has the content
+        (None, None, NOTES, "", "", True),  # nor are a title and notes that hold a "; "
+        ([["word " * 20] * 61] * 30, 1, "", "", "", True),  # too big for either
     ],
-    ids=["grid", "too-wide", "headers-cover", "maths-fails", "rows-as-text", "title-only", "big"],
-)
+    ids=[
+        "grid", "too-wide", "headers-cover", "maths-fails", "no-headers", "bare-latex",
+        "empty-value", "awkward-cell", "large", "small", "title-only", "title-and-notes", "big",
+    ],
+)  # fmt: skip
 def test_a_picture_of_a_table_is_delivered_as_its_table_or_read_out_or_a_decision(
-    long_on, rows, header_rows, title, arrives, decision
+    long_on, field, rows, header_rows, title, shows, absent, decision
 ):
-    """The table of a `table_image` is the table step's own grid in the student file (a formula
-    in a cell is maths); when it cannot be a grid, or its grid fails the table step's checks, it
-    is read out row by row in the long description; when neither exists a person is asked, never
-    silently."""
-    rows_as_text = isinstance(rows, str)
-    picture = picture_of_table(rows, header_rows) if rows and not rows_as_text else None
-    description = rows if rows_as_text else title
-    answer = long(figure_type="table_image", picture=picture, long_description=description)
+    """The table of a `table_image`, in either field the model may use, is the table step's own
+    grid in the student file (a formula in a cell is maths, a cell that cannot be maths is its
+    words); when it cannot be a grid, or its grid fails the table step's checks, it is read out
+    row by row in the long description; when neither exists a person is asked, never silently."""
+    answer = long(
+        figure_type="table_image", table=False, long_description=title, values_printed=False
+    )
+    if rows and field == "table":
+        answer["table"] = picture_of_table(rows, header_rows)
+    elif rows and header_rows == 1:  # the chart field's first row is always its heading
+        answer["data_table"] = {"header": rows[0], "rows": rows[1:]}
+    elif rows:
+        pytest.skip("the chart field cannot say how many rows are headings")
     fix, _ = run(answer, element(text=None))  # a raster picture
     assert fix.figure is not None and fix.figure.role == "table-image"
     assert (fix.status is Status.NEEDS_REVIEW) is decision
     assert (codes(fix) == {"picture_writing_lost"}) is decision
     page = student_page(fix)
-    assert ("<math" in page) is (arrives == "grid")
-    assert "\u202e" not in page and "x\\)" not in page  # nothing invisible, no stray closer
-    if arrives == "read out":
-        assert any(read in page for read in ("term 60: x", "mass; 2 kg", "HCl; -7", "Name: mass"))
+    assert shows in page and (not absent or absent not in page)
+    assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
     notices = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
     assert notices == []  # delivered, or a decision that holds its notice back
 
 
+@pytest.mark.parametrize(
+    ("rows", "header_rows", "label", "attribute"),
+    [(DENSITIES, 2, "Density", "colspan"), (ALKALI, 1, "Alkali", "rowspan")],
+    ids=["two-level-header", "row-group"],
+)
+def test_the_merged_cells_of_a_picture_of_a_table_label_the_cells_they_cover(
+    long_on, rows, header_rows, label, attribute
+):
+    """A header written once over several columns, and a row group written once over several
+    rows (the cells they cover are empty strings), are merged cells in the student file, so a
+    screen reader says the header of every cell they cover."""
+    answer = long(
+        figure_type="table_image",
+        table=False,
+        long_description=TITLE,
+        values_printed=False,
+        picture=picture_of_table(rows, header_rows),
+    )
+    fix, _ = run(answer, element(text=None))
+    assert fix.status is Status.ACCEPTED
+    assert f'{attribute}="2"' in tags(student_page(fix), "th")[label]
+
+
 def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second(long_on):
-    table = picture_of_table([[f"{r}.{c}" for c in range(10)] for r in range(70)], 0)
+    table = picture_of_table(
+        [[f"col {c}" for c in range(10)], *[[f"{r}.{c}" for c in range(10)] for r in range(70)]]
+    )
     fix = describe(
         element(text=None),
         PNG,
@@ -400,18 +460,27 @@ def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_re
     assert "red" in student_page(fix) and fix.status is Status.ACCEPTED
 
 
+BIG_VALUES = {"header": HEADER, "rows": [[str(r), str(r * 10)] for r in range(61)]}
+
+
 @pytest.mark.parametrize(
-    ("figure_type", "table"),
+    ("figure_type", "table", "printed", "decision"),
     [
-        ("diagram", {"header": HEADER, "rows": ROWS}),
+        ("diagram", {"header": HEADER, "rows": ROWS}, True, False),  # not a chart's values
+        ("chart", BIG_VALUES, False, False),  # too big, and the values are read off the drawing
+        ("chart", BIG_VALUES, True, True),  # too big, and printed: nowhere else, a decision
     ],
+    ids=["not-a-chart", "too-big-estimated", "too-big-printed"],
 )
-def test_a_table_that_is_not_a_charts_values_is_dropped(long_on, figure_type, table):
-    fix, _ = run(long(figure_type=figure_type, data_table=table))
+def test_a_table_that_cannot_be_kept_is_dropped_and_printed_values_are_a_decision(
+    long_on, figure_type, table, printed, decision
+):
+    fix, _ = run(long(figure_type=figure_type, data_table=table, values_printed=printed))
     assert fix.figure is not None and fix.figure.data_table is None
     assert fix.figure.data_basis is None
     assert "figure.data_values" not in {c.name for c in fix.checks}
-    assert fix.status is Status.ACCEPTED
+    assert (fix.status is Status.NEEDS_REVIEW) is decision
+    assert (codes(fix) == {"picture_writing_lost"}) is decision
 
 
 # ---------------------------------------------------------------------- numbers and grids
