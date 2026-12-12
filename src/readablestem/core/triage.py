@@ -325,7 +325,9 @@ REASONS: tuple[Reason, ...] = (
     ),
     # an image page's figure is a picture too: its reader's confidence stays a reason
     *_rows(UNDER_LINE, _F, "read_low", "read_medium"),
-    *_rows(NOTHING_MADE, _F, "illegible"),
+    # a picture of writing or of a table that was asked for and did not come back (cut off, too
+    # long, unusable): its content is nowhere else (`figure_step.describe`)
+    *_rows(NOTHING_MADE, _F, "illegible", "picture_writing_lost"),
     # --- headings: a heading is written as a heading either way; doubts are notes
     *_rows(NOTHING_MADE, _H, "heading.empty_text"),
     *_rows(UNDER_LINE, _H, "below_accept"),

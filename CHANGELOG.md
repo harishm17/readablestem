@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased: figures: printed values are content, pictures of tables and writing are no longer dropped silently
+
+`PIPELINE_VERSION` is not bumped here (nothing stored changes meaning; results load unchanged).
+
+- A value the model copied from print (a chart's data label, a labelled point, a cell of a table
+  picture) is written as the figure's data table (`data_basis` `printed`); a value read off
+  positions or gridlines stays an optional extra for the reviewer (`figure_details.value_basis`).
+  The figure prompts (`figure_long.md`, `figure_long_facts.md`) and `image_page.md` say so; the
+  image-page route's figure blocks carry printed values in `rows`.
+- A picture of a table is delivered as a table grid (up to 299 body rows), not as prose.
+- A cut-off long answer is asked again once with three times the output limit before the short
+  prompt. A picture of writing or a table left without its copy is a required decision
+  (`figure.transcription` / `picture_writing_lost`) on the figure step and the page reader's
+  route.
+- Page reader: a close-up answer keeps the draft figure's data table; a data table's
+  `data-basis` is honoured. The reader prompts are unchanged (they are gated on a measurement).
+
 ## Unreleased: a recording's dollar limit holds calls that are still out
 
 Nothing in the pipeline changes. A live refresh of recorded answers (`corpus_refresh.py --live`,

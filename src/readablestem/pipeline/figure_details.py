@@ -18,17 +18,23 @@ share them:
   thousands of formulas (the figure then has the notice `picture_writing_not_transcribed`);
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
-  usable table of a chart's values (ragged rows, too big, no number in it);
+  usable table of a chart's values (ragged rows, too big, no number in it). A picture of a
+  table (`table_picture`) is the table itself, so it may be as large as any table
+  (`core.types.MAX_TABLE_ROWS`) and need not hold a number;
 - `values_in_text`: True only when every number in the table appears in the PDF's own
   text inside the figure region (`Element.text` of a figure: the labels layout found in
   and beside it). Minus signs, thousands separators and trailing zeros are normalised
-  the same way on both sides. A raster chart has no such text, so its values are always
-  "read from the image";
+  the same way on both sides;
+- `value_basis`: the one place that says whether a table's values are "printed" (see the
+  next point). The model says it transcribed them from print (`values_printed`); where the
+  region has text in the PDF's own layer that claim is held against it (`values_in_text`),
+  and where it has none (a raster picture: a scan, a screenshot, a picture of a table) the
+  model's claim stands, as it does for the words of a scanned page;
 - `data_table_shown` / `values_offered`: one rule for every value in a figure
-  (`FigureFix.data_basis`, `Fact.basis`): a printed value is content and is written; an
-  estimated one (read off gridlines or positions) is an optional extra, kept on the fix and
-  offered on the review screen, and written only once a reviewer adds it ("reviewed").
-  Additive extras never add a required decision;
+  (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
+  content and is written; an estimated one (read off gridlines, positions or bar heights) is
+  an optional extra, kept on the fix and offered on the review screen, and written only once
+  a reviewer adds it ("reviewed"). Additive extras never add a required decision;
 - `render_details`: the `<details>` written after a figure in the output: the long
   description (paragraphs, lists, maths as MathML), the facts as a list, then the data
   table, when shown, through `table_html.render_table`.
@@ -44,7 +50,16 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
-from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid
+from readablestem.core.types import (
+    MAX_TABLE_CELLS,
+    MAX_TABLE_COLS,
+    MAX_TABLE_ROWS,
+    Fact,
+    FigureFix,
+    TableCell,
+    TableGrid,
+    ValueBasis,
+)
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
@@ -223,24 +238,48 @@ def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
     return bool(wanted) and all(n in printed for n in wanted)
 
 
+def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
+    """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
+    the model says it copied every value from print in the picture (data labels, labelled
+    points, the cells of a picture of a table). Where the PDF has numbers in the figure's
+    region the claim must also hold against them (a number of the table that the PDF does
+    not print there is a value read off the drawing). A region with no numbers in the PDF's
+    text is a raster picture, which has no text layer to be held against: the claim stands,
+    as the words of a scanned page do."""
+    if not claims_printed:
+        return "estimated"
+    if numbers_in(region_text):
+        return "printed" if values_in_text(grid, region_text) else "estimated"
+    return "printed"
+
+
 # --------------------------------------------------------------------------- tables
 
 
-def data_grid(header: list[str], rows: list[list[str]]) -> TableGrid | None:
+def data_grid(
+    header: list[str], rows: list[list[str]], *, table_picture: bool = False
+) -> TableGrid | None:
     """The model's table as a `TableGrid` (source "model"): the header row as column
     headers, the first column (the horizontal axis or the category) as row headers when
     there is more than one column. None when it is not a usable table of a chart's
     values: no rows, rows of different lengths, too big, a cell too long, or no number
-    in the body at all."""
+    in the body at all. `table_picture`: the table is the whole of a picture of a table
+    (the transcription itself), so its size is the size of any table and it need not hold
+    a number."""
     cols = len(header)
-    if not 1 <= cols <= MAX_DATA_COLS or not 1 <= len(rows) <= MAX_DATA_ROWS:
+    # (body rows: a table picture's header row counts toward the grid's own row limit)
+    max_rows = MAX_TABLE_ROWS - 1 if table_picture else MAX_DATA_ROWS
+    max_cols = MAX_TABLE_COLS if table_picture else MAX_DATA_COLS
+    if not 1 <= cols <= max_cols or not 1 <= len(rows) <= max_rows:
+        return None
+    if table_picture and (len(rows) + 1) * cols > MAX_TABLE_CELLS:
         return None
     if any(len(row) != cols for row in rows):
         return None
     texts = [[clean_alt(text) for text in row] for row in [header, *rows]]
     if any(len(text) > MAX_CELL_CHARS for row in texts for text in row):
         return None
-    if not any(numbers_in(text) for row in texts[1:] for text in row):
+    if not table_picture and not any(numbers_in(text) for row in texts[1:] for text in row):
         return None
     cells = []
     for r, row in enumerate(texts):

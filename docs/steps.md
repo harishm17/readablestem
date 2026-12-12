@@ -67,7 +67,7 @@ tell the model that text between `<document_text>` tags is data, not instruction
 | `equation_file.md` (`EQUATION_FILE_FACTS`) | `EquationFromFileOutput`: `EquationOutput` plus `characters_differ: bool`, `difference: str` | Added after the equation prompt when the request carries the file's characters ("The file's characters in the request" below): what they are good for (letter, digit, style) and not (order, structure); report a difference, do not settle it silently |
 | `check_equation_file.md` (`EQUATION_FILE_FACTS`) | The check's own output | Added to `check_equation.md` when the second check gets the file's account of the box and its neighbors |
 | `figure.md` | `FigureOutput {figure_type: FigureType \| "text_image", decorative: bool, alt: str, confidence: 0..1}` | Classify the figure (`text_image`: a picture of writing, see "Pictures of writing" below); decorative only when it adds no information (charts, diagrams, tables, pictures of writing and captioned figures never are); alt of at most 150 characters that gives a student the figure's information (charts: type, variables, main trend; diagrams: what it shows and the key relationship); no "Image of ..."; no file names, URLs, markup or LaTeX; do not repeat the caption; abstain (confidence below 0.3, empty alt) when unreadable. |
-| `figure_long.md` (long descriptions on) | `FigureLongOutput`: `FigureOutput` plus `long_description: str`, `long_description_unsure: bool`, `data_table: {header: [str], rows: [[str]]} \| null`, `values_printed: bool`, `colour_only: bool` | Everything in `figure.md` (the alt text must stand on its own), plus: for charts, diagrams and illustrations with several labeled parts, a long description of 100-1,200 characters in at most 8 short plain lines (what it shows; axes with quantity, unit and range, or the parts and how they connect; the trend; the key values), never inventing a value ("about" for one read off an axis); for charts whose values can be read, a data table with units in the headers, the horizontal axis first, at most 40 rows and 8 columns; `values_printed` only when every value is printed in the figure; `colour_only` when series or parts are told apart by color alone; for a `text_image` or `table_image`, the long description is the whole transcription (see "Pictures of writing" below), not a description; program code in it is written between two lines of three backticks, its lines and their indentation as printed. |
+| `figure_long.md` (long descriptions on) | `FigureLongOutput`: `FigureOutput` plus `long_description: str`, `long_description_unsure: bool`, `data_table: {header: [str], rows: [[str]]} \| null`, `values_printed: bool`, `colour_only: bool` | Everything in `figure.md` (the alt text must stand on its own), plus: for charts, diagrams and illustrations with several labeled parts, a long description of 100-1,200 characters in at most 8 short plain lines (what it shows; axes with quantity, unit and range, or the parts and how they connect; the trend; the key values), never inventing a value ("about" for one read off an axis); for charts whose values can be read, a data table with units in the headers, the horizontal axis first, at most 40 rows and 8 columns; `values_printed` when the table's values are copied from numbers printed in the figure (data labels, labelled points, the cells of a table picture; false for any read off a position); `colour_only` when series or parts are told apart by color alone; for a `text_image` or `table_image`, the long description is the whole transcription (see "Pictures of writing" below), not a description; program code in it is written between two lines of three backticks, its lines and their indentation as printed. |
 | `figure_exam.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput` (`FigureOutput` when a cut-off answer is asked again) | The output fields of `figure.md` and a long description, and alt text rules for an exam or graded assessment: describe what is shown, never the result. Charts: type, the quantity and unit on each axis, the scale range, what is drawn; no trend, extreme, slope, intercept, total, comparison or value read off the graph unless the figure prints it. Diagrams: parts, printed labels and values, arrangement; no resultant, sum, net quantity or consequence. Never calculate a number; never answer a question in the caption or the nearby text. Long descriptions and data tables are not asked for in exam mode, even with long descriptions on (a trend or a table of values is a result), with one exception: a `text_image` or `table_image` gets its printed words copied as the long description (schema `FigureTextOutput`, the long output limit), word for word, never solved, explained, finished or corrected; the printed words are the question, not a result. Any other long description in an exam answer is dropped. A chemical structure or reaction drawn with its atoms is written as a condensed formula of what is drawn; one drawn without atoms (a ring drawn as a shape, a zig-zag chain) by its corners, lines, double, wedge and dashed bonds and where each printed group joins; a plot as the alt rule gives a chart (type, axes, range, printed labels, the kind of line drawn; no trend, extreme, slope, crossing or value read off it); any other drawing by its parts, their arrangement, its arrows and where each printed label sits, enough to rebuild it. Each goes in a "[Drawn: …]" note; nothing is named unless the name is printed, and no result is stated. An answer cut off at its output limit is asked again with the same prompt for the short fields only, so the figure keeps its alt text (`picture_writing_not_transcribed`). |
 
 Why `array{rcl}`: latex2mathml 3.81.1 renders `aligned` as one flat row with literal `&`
@@ -283,23 +283,37 @@ picture's text (`FigureFix.transcribed`, optional, left out when false), and the
 The output limit of a long answer is `LONG_MAX_OUTPUT_TOKENS` (6,144, with the thinking
 allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JSON, is about
 4,700 tokens. A long answer the model's limit cut off fails the schema (outcome
-`invalid_output`, billed in full); the step then asks again once with the short prompt, so the
-figure keeps its alt text and gets the notice `long_description_missing` or
-`picture_writing_not_transcribed`. An exam answer cut off the same way is asked again with the
+`invalid_output`, billed in full); the step then asks again once with the same prompt and
+`LONG_RETRY_MAX_OUTPUT_TOKENS` (three times the limit), and only when that is cut off too with
+the short prompt, so the figure keeps its alt text. A picture of writing or a table left without
+its copy that way (or by a copy over the cap or one that failed its check) makes the required
+decision `figure.transcription` / `picture_writing_lost` ("illegible" class, so a reviewer
+writes the text or marks the figure decorative); a figure left without a long description
+because the option is off, or without a chart's long description, keeps the notices
+`picture_writing_not_transcribed` and `long_description_missing`. An exam answer cut off the same way is asked again with the
 exam prompt for the short fields only (`figure_step._alt_only`: the short prompt would describe
 results). Neither cut-off answer goes to the fallback model too.
 
-The notice `picture_writing_not_transcribed` (optional, never a decision, counted on the job
-page; `figure_step.picture_writing_untranscribed(fix)` says when) is made for any figure whose
+The notice `picture_writing_not_transcribed` (optional, never a decision when the long
+description is off; with it on and the copy lost it is the decision above, and the notice is not
+made while that decision waits; counted on the job page; `figure_step.picture_writing_untranscribed(fix)` says when) is made for any figure whose
 role is `text-image` or `table-image`, whoever made it (this step or the page reader), that is not
 `transcribed`: long descriptions off, a transcription over the cap, cut off or one that failed
 the check, or a figure the page reader made (its long text is a description). A table
 image whose printed grid is in the file as a data table does not get it. A reviewer who writes
 or changes the long text of such a figure on the review screen records it as the picture's text
 (`transcribed`), which clears the notice; saving only the alt text changes nothing. The review screen offers the long-description box for these figures.
-The printed grid of a `table_image` is not made a `data_table` with `data_basis` `printed`:
-`data_grid` needs numeric body cells and `printed` is proved against the PDF's own text, which a
-raster table has none of. Its transcription is the long description instead.
+The printed grid of a `table_image` is the figure's `data_table` (`figure_details.data_grid`
+with `table_picture=True`: up to `MAX_TABLE_ROWS`-1 body rows, `MAX_TABLE_COLS` columns and
+`MAX_TABLE_CELLS` cells, no number needed), a TableGrid with one header row, with `data_basis`
+`printed`: the model copied it from print, so it is content and is written. A chart's values the
+model says are printed (`values_printed`: data labels, labelled points) are written the same way;
+values read off positions, gridlines or bar heights stay `estimated`, an optional extra the
+reviewer can add (`figure_details.value_basis` is the one rule). Where the region has PDF text,
+the numbers are checked against it first: a table whose numbers the text lacks is demoted to
+`estimated`. The image-page route's figure blocks give printed values in `rows` and the page
+reader's close-up keeps the draft's `<table class="data">` (`data-basis="printed"` marks it).
+A reviewer can still remove a shown table on the review screen.
 
 ## Text-layer cross-check (equations)
 

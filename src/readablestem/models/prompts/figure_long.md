@@ -22,9 +22,9 @@ table are placed right after the figure, folded, for students who want the detai
   `decorative` is true.
 - `confidence`: your probability, from 0 to 1, that the alt text is accurate and gives a
   student the information the figure carries. For a `text_image` or a `table_image` it is
-  your probability that both the alt text and the copy in `long_description` are right,
-  every word and symbol, so a copy you are unsure of lowers it however plain the alt text
-  is. Keep it at 0.5 or more whenever you can say what kind of writing or table it is:
+  your probability that both the alt text and the copy (in `long_description`, or in
+  `data_table` for a table) are right, every word, symbol and digit, so a copy you are
+  unsure of lowers it however plain the alt text is. Keep it at 0.5 or more whenever you can say what kind of writing or table it is:
   copy what you can, with `[unclear]` for the rest. Go below 0.3 only as alt text rule
   8 says.
 - `long_description`: the longer description, following the rules below, or an empty
@@ -32,10 +32,12 @@ table are placed right after the figure, folded, for students who want the detai
 - `long_description_unsure`: true when part of the figure could not be read clearly
   (small, blurred or overlapping labels, values hard to place), so a person should check
   the longer description. False when the description is empty.
-- `data_table`: a chart's values as a table, following the rules below, or null.
-- `values_printed`: true only when every value in `data_table` is printed as a number in
-  the figure (data labels, or labelled points); false when any value was estimated from
-  the position of a point, bar or line, and false when there is no table.
+- `data_table`: a chart's values, or the whole table of a `table_image`, as a table,
+  following the rules below, or null.
+- `values_printed`: true only when you copied every value in `data_table` from numbers
+  printed in the picture: data labels, labelled points, or the cells of a table shown as
+  a picture. False when any value was estimated from the position of a point, bar or
+  line or read off gridlines, and false when there is no table.
 - `colour_only`: true when the figure tells series, regions or parts apart by colour
   alone (no labels, patterns, line styles or markers that also tell them apart), so a
   reader who cannot see colour would lose information. False otherwise, and for photos.
@@ -55,10 +57,12 @@ For example, a photographed page of handwritten working for a physics problem is
 `diagram`: there the labels name parts of a drawing, and the drawing is what the student
 needs.
 
-For a `text_image` or a `table_image` the longer description is the transcription: the
-writing in the picture, so that a student who hears it gets what a student who reads the
-picture gets. These rules replace the longer description rules below for these types, and
-the data table is null:
+For a `text_image` the longer description is the transcription: the writing in the picture,
+so that a student who hears it gets what a student who reads the picture gets. For a
+`table_image` the table itself goes in `data_table` (see "Data table rules"), and its
+longer description holds only the writing printed with the table: its title, caption and
+the notes under it, one line each, and is empty when it prints none. These rules replace
+the longer description rules below for these types, and a `text_image` has no data table:
 
 - Write every word and symbol in the order a reader would read the picture: top to bottom,
   and column by column when there are columns. This includes titles, captions, questions,
@@ -73,12 +77,13 @@ the data table is null:
 - One line for each paragraph, heading, line of an equation or line of code. A bulleted
   list is lines that start with "• ", and a numbered list is lines that start with "1. ",
   "2. " and so on.
-- A table is read row by row, every row and every column, one line for each row. When the
-  table prints column headings, each cell starts with its column heading, so that a
-  listener never has to remember which column they are in: "Acid: HCl; pKa: -7; Strength:
-  strong". When it prints none, the cells are separated by "; " and no heading is made up.
-  Titles and captions printed with the table come before its rows, notes printed under it
-  after them.
+- A table inside a `text_image`, a table with the writing around it, is read row by row,
+  every row and every column, one line for each row. When the table prints column
+  headings, each cell starts with its column heading, so that a listener never has to
+  remember which column they are in: "Acid: HCl; pKa: -7; Strength: strong". When it
+  prints none, the cells are separated by "; " and no heading is made up. Titles and
+  captions printed with the table come before its rows, notes printed under it after them.
+  A picture that is only a table is a `table_image`: its table goes in `data_table`.
 - Write mathematics as LaTeX between `\(` and `\)`, for example `\(x^2 + 1\)`. Write
   everything else as plain text, and keep web addresses exactly as printed.
 - Keep every mark on a symbol as printed or written: a prime (\(S'_1\)), a bar, a hat, a
@@ -166,9 +171,18 @@ figures, and when you cannot read the figure.
 
 ## Data table rules
 
-Give a table only for a chart whose values can be read: marked data points, bars, or
-labelled points on a line. Use null for diagrams, photos, illustrations, and for charts
-whose values cannot be read.
+Give a table for a chart whose values can be read (marked data points, bars, or labelled
+points on a line) and for every `table_image`. Use null for diagrams, photos,
+illustrations, `text_image` and charts whose values cannot be read.
+
+A `table_image`'s table is the picture's whole table, every row and every column, however
+many, in the order printed; it is not shortened, summarized or sampled. `header` holds the
+printed column headings (each with its unit when the table prints one), or the first
+row when no heading is printed. Each cell holds exactly what is printed in it, numbers
+with every digit and sign, mathematics as LaTeX between `\(` and `\)`, an empty cell as
+an empty string. A table printed with two or more levels of column headings is written
+with one header row: each heading joined to the ones above it with a space. The limits
+below are for a chart's values only.
 
 - `header`: the column names, each with its unit in brackets ("Time (s)", "Position
   (m)"). The first column is the variable on the horizontal axis, or the category; then
@@ -176,7 +190,8 @@ whose values cannot be read.
 - `rows`: one row per data point or category, in the order of the horizontal axis, each
   with exactly one cell per column. Cells hold the value only, as printed: no units,
   and the same number of decimal places the figure shows.
-- At most 40 rows and 8 columns. Never add a row or a value the figure does not show.
+- For a chart: at most 40 rows and 8 columns. Never add a row or a value the figure does
+  not show.
 
 ## Context text
 

@@ -34,7 +34,8 @@ written by the steps (the figure and table work only set their fix fields):
 - `picture_writing_not_transcribed` (optional): a figure of role `text-image` or `table-image`
   (the figure step's or the page reader's) with no transcription, so the picture holds writing
   that is described and not transcribed (`figure_step.picture_writing_untranscribed`). A notice
-  only: never a decision, whatever the long-description option says.
+  only; when the transcription was asked for and lost (`picture_writing_lost`, a required
+  decision of the figure's own fix), the notice waits until the decision is answered.
 
 and two follow from layout's reasons on the text: `option_labels` and `rtl_text`
 (required), a paragraph or list item that holds several answer options, or right-to-left
@@ -240,7 +241,7 @@ def from_fixes(
             add(COLOUR_ONLY, fix)
         if long_descriptions and _missing_long_description(fix):
             add(LONG_DESCRIPTION_MISSING, fix)
-        if _writing_not_transcribed(fix):
+        if _writing_not_transcribed(fix) and not fix.pending:  # (a pending one is its own card)
             add(PICTURE_WRITING_NOT_TRANSCRIBED, fix)
         if fix.pending and fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF:
             add(TEXT_NOTICE_OF[fix.reason], fix)
