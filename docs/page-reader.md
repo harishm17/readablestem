@@ -111,22 +111,26 @@ needs one, go to the model provider (Anthropic only: the setting refuses to star
 provider) on `PAGE_READER_MODEL`. This includes whole typed pages with maths, not only scanned
 or handwritten ones. The privacy page, the vendor line and the offices pages state it from one
 row of `web/recipients.py` (`page_reader`), dated 2026-12-11 and starting 2026-12-12; a
-production start with the setting on is refused before that day. `docs/security.md` has the
+production start with the setting on is refused before that day. Scanned, handwritten and other
+pages that the reader takes only with `PAGE_READER_SCANS` have their own row
+(`page_reader_scans`), dated 2026-12-12 and starting 2026-12-13. `docs/security.md` has the
 table row. Requests carry no file name and no email, and the PDF itself is not sent.
 
 ## The flag
 
 `FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
-`PAGE_READER_SCANS` (default off) lets the reader take R1 pages too. It is off because a blind-
-graded test showed the reader is much better than the image-page path on typed pages with
-maths but drops lines on scanned pages without saying so (OP-46), so the reader goes live for
-typed pages only. It matters only when `FEATURE_PAGE_READER` is on. The rule is
+`FEATURE_PAGE_READER` is on in production since 2026-12-12 00:22 UTC.
+`PAGE_READER_SCANS` (default off) lets the reader take R1 pages too. It was kept off at first
+because a blind-graded test showed the reader is much better than the image-page path on typed
+pages with maths but dropped lines on scanned pages without saying so (OP-46). OP-46 step 3 and
+the second run over the course PDFs (below) found it now does better than the image-page path
+on those pages, so it goes on in production on 2026-12-13 UTC. It matters only when
+`FEATURE_PAGE_READER` is on. The rule is
 `reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
 both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths that
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
-layer; on those it has the same risk of a silently dropped line (OP-46). `PAGE_READER_SCANS` has
-its own privacy row (`page_reader_scans`), never stated yet, so a production start with it on is
-refused.
+layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
+with it on before 2026-12-13 is refused.
 `PAGE_READER_MODEL` (default `claude-sonnet-5-5`) names the model. The settings refuse to start
 the reader on a (model, prompt version) pair that was not measured (`page_reader.MEASURED` and
 `page_reader_figures.MEASURED`); the pairs are Sonnet 5.5 with prompt v7 and with v8
@@ -177,6 +181,39 @@ served one and the crop's is a second reading that asks when they differ.
 
 **Left-out words (S3)**, the page check that became a note: it was right on 15/21 flags
 (0.714, [0.478, 0.887]; arXiv 11/16, course 4/5) with 0.10 false flags a page.
+
+**OP-46 step 3: hard scanned pages** (2026-12-11, 20 pages of 16 files chosen to be hard: 11 of
+handwriting, 1 of typed text and handwriting, 8 typed scans of exams, tables and other pages; arm
+(a) `PAGE_READER_SCANS=true`, arm (b) off, both at the same code; three blind Opus labellers a
+page). The pages over-sample failures by design.
+
+| per page | (a) reader | (b) image-page path |
+|---|---|---|
+| a line or more lost with no mark | 3/20 (0.150, [0.032, 0.379]) | 6/20 (0.300, [0.119, 0.543]) |
+| wrong maths | 2/20 (0.100, [0.012, 0.317]) | 3/20 (0.150, [0.032, 0.379]) |
+| invented content | 0/20 | 5/20 |
+| required review items (mean) | 0.85 | 1.55 |
+| cost in the pass (mean) | $0.047 | $0.072 |
+
+The paired difference in silent loss is not significant (discordant 2 against 5, exact p 0.453).
+Graders preferred (a) on 10 pages, (b) on 4, with 6 ties. One of (a)'s losses was a product bug
+(a printed option number on a table cell was dropped by the vocabulary), fixed in 0.5.32.
+
+**The 11 course PDFs, second run** (2026-12-11): the 31 pages of the 11 real course PDFs that the
+switch moves (27 scanned, 2 mixed, 2 others), both arms at the same code, graded by blind Opus
+graders in two rounds (three a page in the second).
+
+| per page | (a) reader | (b) image-page path |
+|---|---|---|
+| a high-severity error | 19/31 (0.613, [0.422, 0.782]) | 21/31 (0.677, [0.486, 0.833]) |
+| a high-severity error, scanned pages | 18/27 (0.667, [0.460, 0.835]) | 20/27 (0.741, [0.537, 0.889]) |
+| no high or medium error | 9/31 (0.290, [0.142, 0.480]) | 5/31 (0.161, [0.055, 0.337]) |
+| errors, high / medium / low | 45 / 24 / 38 | 69 / 36 / 42 |
+
+Graders preferred (a) on 20 of the 29 pages they did not tie (0.690, [0.492, 0.847]); (a)
+improved 8 pages and regressed 4. The switch cuts about a third of the high-severity errors, but
+two thirds of scanned pages still carry one: scanned course pages are not yet as good as typed
+ones.
 
 What none of this shows: any document type beyond these samples, whether students read the page
 better for it, or a result against another model.

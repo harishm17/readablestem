@@ -22,9 +22,14 @@ output like every other text. Markup the vocabulary has no place for cannot reac
      (`Answer.unwrapped`, by tag). A block-level one closes an open `p` first, as
      `_CLOSES_P` does, and at the top of the page holds its words in a `div` (words there
      belong to no block and would be lost).
-  The tag named in a mark or a count is limited to `[a-z0-9-]{1,20}` (the model chose it). The
-  marks are the product's own words, never added to the model's `reviewer_notes`. `u` is
-  unwrapped as before (`Vocabulary.unwrapped`);
+  A tag, attribute, class or report key named in a mark or a count is limited to
+  `[a-z0-9_-]{1,20}`, else "other" (the model chose it). The marks are the product's own
+  words, never added to the model's `reviewer_notes`. `u` is unwrapped as before
+  (`Vocabulary.unwrapped`);
+- a printed label (`data-label`) stays on its element, and the build reads it where it reads
+  the element (`page_reader_build._Walker._label`); an unwrapped tag's is carried by an empty
+  `span` where the tag stood, a `sup`'s or `sub`'s by one just after its raised or lowered
+  text;
 - an attribute or class the vocabulary does not allow on that element, or with a value it
   does not allow, is dropped and counted by name (`Answer.dropped`). `href`, `src` and
   `on*` are no part of the vocabulary, so they are always dropped;
@@ -86,7 +91,7 @@ _BLOCK_UNWRAPPED: Final = frozenset(
     {"blockquote", "section", "article", "header", "footer", "nav", "main", "address"}
     | {"fieldset", "form", "center", "hgroup", "body", "html", "menu", "legend"}
 )
-_TAG_NAME: Final = re.compile(r"[a-z0-9-]{1,20}")
+_TAG_NAME: Final = re.compile(r"[a-z0-9_-]{1,20}")
 # Only a short plain script on a base with no other reading is rewritten into maths.
 _SCRIPT_TEXT: Final = re.compile(r"[+\-−]?\d{1,4}|[A-Za-z][+\-−]?\d?|[+\-−*]")
 _BASE_NUMBER: Final = re.compile(r"(?<![A-Za-z0-9.])\d+(?:\.\d+)?$")
@@ -143,9 +148,11 @@ class Answer:
     report: Report
     # Counts of what the parser saw and did, by name (content-free).
     seen: Counter[str] = field(default_factory=Counter)  # tag name -> how many
-    dropped: Counter[str] = field(default_factory=Counter)  # "attr:x", "class:x", "value:x"
+    # "tag:x", "attr:x", "class:x", "value:x" (an allowed attribute with a value it may not
+    # take) and "report:x"
+    dropped: Counter[str] = field(default_factory=Counter)
     # tag name -> how many: an alias, a `sup` / `sub` (rewritten or kept) or an unwrapped tag,
-    # by the tag the model wrote (`[a-z0-9-]{1,20}`, else "other")
+    # by the tag the model wrote (`[a-z0-9_-]{1,20}`, else "other")
     unwrapped: Counter[str] = field(default_factory=Counter)
     outside_chars: int = 0  # characters outside the two wrappers
     # Doubt marks the parser made (`mark.unsure`): a raised or lowered text kept as words, or
@@ -247,6 +254,10 @@ def escape_lt_in_maths(html: str) -> str:
         at = found.end
     pieces.append(html[at:])
     return "".join(pieces)
+
+
+def _label_of(attrs: list[tuple[str, str | None]]) -> str:
+    return next((v for k, v in attrs if k.lower() == "data-label" and v), "")
 
 
 def _safe(tag: str) -> str:
@@ -374,6 +385,7 @@ class _Tree(HTMLParser):
         vocabulary = self._vocabulary
         if tag in vocabulary.unwrapped:
             self._answer.unwrapped[tag] += 1
+            self._label_here(attrs)
             return None  # its words stay in the parent; there is no node for it
         if tag in ALIASES:
             self._answer.unwrapped[tag] += 1
@@ -382,9 +394,10 @@ class _Tree(HTMLParser):
             self._drop_element(tag, closed=closed)
             return None
         elif tag in SCRIPTS:
-            return self._open_script(tag)
+            return self._open_script(tag, _label_of(attrs))
         elif tag not in vocabulary.elements:
             self._unwrap(tag)
+            self._label_here(attrs)
             return None
         self._count += 1
         if self._count > MAX_NODES or len(self._stack) > MAX_DEPTH:
@@ -398,6 +411,12 @@ class _Tree(HTMLParser):
             return None
         self._stack.append(node)
         return node
+
+    def _label_here(self, attrs: list[tuple[str, str | None]]) -> None:
+        """The printed label of an unwrapped tag, which has no node of its own: an empty `span`
+        that carries it where the tag stood, read as any other inline element's."""
+        if label := _label_of(attrs):
+            self._stack[-1].children.append(Node("span", {"data-label": label}))
 
     def _drop_element(self, tag: str, *, closed: bool) -> None:
         """Tier 2: the element and what it holds go. Content a reader would have had (`LOSSY`)
@@ -446,12 +465,14 @@ class _Tree(HTMLParser):
         node = Node("mark", {"data-alt": other}, ("unsure",), list(words))
         self._stack[-1].children.append(node)
 
-    def _open_script(self, tag: str) -> Node:
+    def _open_script(self, tag: str, label: str) -> Node:
+        """The stand-in node of an open `sup` / `sub` (with its printed label, which goes just
+        after it once it is settled: before it, it would part the script from its base)."""
         self._answer.unwrapped[tag] += 1
         self._count += 1
         if self._count > MAX_NODES or len(self._stack) > MAX_DEPTH:
             raise AnswerRefused("too_large")
-        node = Node(_SCRIPT_PREFIX + tag)
+        node = Node(_SCRIPT_PREFIX + tag, {"data-label": label} if label else {})
         self._stack[-1].children.append(node)
         self._stack.append(node)
         return node
@@ -465,8 +486,14 @@ class _Tree(HTMLParser):
 
     def _settle_script(self, node: Node, parent: Node) -> None:
         """Raised or lowered text: inline maths where its base is unambiguous, otherwise its
-        words kept under a doubt mark (read plainly, 10<sup>5</sup> would be "105")."""
+        words kept under a doubt mark (read plainly, 10<sup>5</sup> would be "105"). Its
+        printed label follows it."""
         parent.children[:] = [c for c in parent.children if c is not node]
+        self._settle_words(node, parent)
+        if label := node.attrs.get("data-label"):
+            parent.children.append(Node("span", {"data-label": label}))
+
+    def _settle_words(self, node: Node, parent: Node) -> None:
         words = node.children
         plain = None if any(isinstance(c, Node) for c in words) else "".join(map(str, words))
         if plain is not None and not plain.strip():
@@ -507,19 +534,19 @@ class _Tree(HTMLParser):
                     if word in vocabulary.classes and (hosts is None or node.tag in hosts):
                         classes.append(word)
                     else:
-                        self._answer.dropped[f"class:{word}"] += 1
+                        self._answer.dropped[f"class:{_safe(word)}"] += 1
                 continue
             rule = vocabulary.attributes.get(name)
             if rule is None:
-                self._answer.dropped[f"attr:{name}"] += 1
+                self._answer.dropped[f"attr:{_safe(name)}"] += 1
                 continue
             values, hosts = rule
             if hosts is not None and node.tag not in hosts:
-                self._answer.dropped[f"attr:{name}"] += 1
+                self._answer.dropped[f"attr:{_safe(name)}"] += 1
             elif (values is not None and value not in values) or (
                 name == "data-kind" and value not in KIND_BY_HOST.get(node.tag, frozenset())
             ):
-                self._answer.dropped[f"value:{name}"] += 1
+                self._answer.dropped[f"value:{_safe(name)}"] += 1
             else:
                 node.attrs[name] = value
         node.classes = tuple(dict.fromkeys(classes))
@@ -545,7 +572,7 @@ def _report(text: str, answer: Answer, vocabulary: Vocabulary) -> Report:
     report = Report()
     for key, value in raw.items():
         if key not in vocabulary.report_keys:
-            answer.dropped[f"report:{key}"] += 1
+            answer.dropped[f"report:{_safe(str(key))}"] += 1
         elif key == "page_label":
             report.page_label = value if isinstance(value, str) and value.strip() else None
         elif key in _OBJECT_LISTS and isinstance(value, list):

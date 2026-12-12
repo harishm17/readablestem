@@ -485,11 +485,6 @@ class Vocabulary:
     unwrapped: frozenset[str] = frozenset()
 
 
-_BLOCKS: Final = frozenset(
-    {"h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "table", "pre", "aside", "figure"}
-    | {"div", "dl", "dt", "dd", "details"}
-)
-
 VOCABULARY: Final = Vocabulary(
     wrappers=("page_html", "page_report"),
     elements=frozenset(
@@ -502,8 +497,12 @@ VOCABULARY: Final = Vocabulary(
         # where the content came from: "L3-L7", "L12,L14" or "box:x0,y0,x1,y1" (page picture px)
         # (the recorded answers also put it on figcaption, caption, span and summary lines)
         "data-src": (None, None),
-        # the printed number or letter of a list item, answer option or equation
-        "data-label": (None, _BLOCKS | {"caption", "figcaption"}),
+        # the printed number or letter of a list item, answer option or equation; on any
+        # element, as the model puts it where the page prints it (an option's number in a
+        # table cell). The build reads it where it stands (`page_reader_build._Walker._label`):
+        # a list item's is its marker, a paragraph's its start or its equation's number, any
+        # other's is words where the page prints it
+        "data-label": (None, None),
         "data-medium": (frozenset({"handwritten", "image"}), None),
         # how many rows or columns a table cell covers (read as a whole number from 1 up)
         "rowspan": (None, frozenset({"td", "th"})),

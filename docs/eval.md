@@ -43,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.31 as of 2026-12-11; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.32 as of 2026-12-12; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -55,7 +55,7 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-11 | 0.5.31 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-12 | 0.5.32 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
 | `latest-document.json`, `latest-figures.json` | 2026-12-11 | 0.5.31 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), each made on a clean tree at `60d1e238`. Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
@@ -68,7 +68,7 @@ wrote as text and one is another kind, all held by the text layer: 0.968 without
 1.000 without all 11), 0 axe and 0
 static violations, $0.200. `eval gate --require-current` passes both against their baselines.
 
-Made again at 0.5.31 (2026-12-11): every headings score and every tables-local score is the same as at 0.5.30 (the step 2 changes touch neither task); `eval gate --require-current` passes for both. Made again at 0.5.30 (2026-12-10): every headings score and every tables-local score is
+Made again at 0.5.32 (2026-12-12): every headings score and every tables-local score is the same as at 0.5.31 (the label fix touches only page-reader answers, which neither task reads). Made again at 0.5.31 (2026-12-11): every headings score and every tables-local score is the same as at 0.5.30 (the step 2 changes touch neither task); `eval gate --require-current` passes for both. Made again at 0.5.30 (2026-12-10): every headings score and every tables-local score is
 the same as at 0.5.29 (the review-172 cell fixes change no cell of the recorded tables). Made again at 0.5.29 (2026-12-09): every headings score and every
 tables-local score is the same as at 0.5.28. Made again at 0.5.28 (2026-12-08, same 3 sections and 45 documents). Headings: detection is the
 same as at 0.5.27 (F1 0.850, 96 of 121); the review load is not. Weak evidence for a heading is
@@ -4320,8 +4320,19 @@ upload's decisions, and passes when the record was re-made in the same pull requ
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
-**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-11 at pipeline 0.5.31
-by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
+**The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.32
+by `eval burden --out` on a no-key replay at `1ed1e17a`, production profile, with `CORPUS_CACHE`
+as below): 34 uploads, 66 pages, 18 required decisions (0.273 a page). Fewer uploads are
+measured, not fewer decisions asked: the production profile now has `FEATURE_PAGE_READER` on, so
+13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`, `e2_solutions_rubric`, `f1_notation`,
+`f2_figures`, `f4_matrices`, `r15` to `r18`, `s13_textbook_margin`, `s16_calendar_grid`,
+`s18_exam_twocol`) send pages to the page reader, whose answers the recording does not hold (81
+answers); they are set apart as owing answers with the 26 kept-out uploads (3,297 answers in all).
+On the 34 uploads measured in both records every upload asks the same decisions as at 0.5.31.
+Measuring the 13 again needs a recorded run with the reader on (a paid run, not yet made), so
+until then this record does not cover typed pages the reader reads.
+
+At 0.5.31 (made 2026-12-11 by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
 on a folder that holds the kept-out files so every upload is replayed): 47 uploads, 114 pages,
 65 required decisions (0.570 a page) where 0.5.30 had 69 on the same pages. Figure decisions go
 from 24 to 20: a picture of writing's copy now sets its confidence, so a doubted copy is asked
