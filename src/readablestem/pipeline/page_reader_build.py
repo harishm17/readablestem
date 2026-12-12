@@ -1536,13 +1536,15 @@ class _Walker:
             groups = [child] if child.tag in {"thead", "tbody"} else []
             for group in groups or [Node("tbody", children=[child])]:
                 for other in (c for c in group.children if isinstance(c, Node) and c.tag != "tr"):
-                    if _bare(other) and _has_label(other):
-                        labelled.append(other)
-                    else:
+                    if not (_bare(other) and _has_label(other)):
                         self.notes_in(other, held)
                 if group is child:
                     labelled.append(group)
-                for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
+                for row in (c for c in group.children if isinstance(c, Node)):
+                    if row.tag != "tr":  # (a label between rows: the next row's)
+                        if _bare(row) and _has_label(row):
+                            labelled.append(row)
+                        continue
                     cells: list[image_page.Cell] = []
                     r, col = len(rows), 0
                     for other in (
@@ -1871,10 +1873,12 @@ class _Walker:
             self._first_marks(first, held, doubts)
         caption = content.caption
         figure = self._figure_fields(attrs, content)
-        for kept, read in (  # (a part the figure does not keep: its labels go with its words)
+        # (a part the figure does not keep: its labels go with its words; a decoration writes
+        # no summary, long description or facts: `figure_details.has_details`)
+        for kept, read in (
             (not figure.decorative, content.summary_read),
-            (figure.long_description is not None, content.long_read),
-            (bool(figure.facts), content.facts_read),
+            (not figure.decorative and figure.long_description is not None, content.long_read),
+            (not figure.decorative and bool(figure.facts), content.facts_read),
         ):
             if not kept:
                 self._drop(read)
@@ -1987,6 +1991,8 @@ def _bare(node: Node | str) -> bool:
 
 
 def _has_label(node: Node | str) -> bool:
+    """Does `node` carry a printed label with words (an empty one is no label to read or
+    lose)?"""
     return isinstance(node, Node) and bool(
         image_page._clean_literal(node.attrs.get("data-label", ""))
     )
