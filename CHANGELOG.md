@@ -3,37 +3,57 @@
 ## Pipeline 0.5.34, render 13 (2026-12-12): printed values in a figure are content, pictures of tables and writing are no longer dropped silently
 
 `PIPELINE_VERSION` is 0.5.34 and `RENDER_VERSION` stays 13. Two stored check codes are new,
-`picture_writing_lost` and `values_printed_unchecked`, and 0.5.33 does not classify them: roll
-back to 0.5.33 only before the first figure that holds one; after that, fix forward. This
-follows an independent review of the first form of these changes (review 201).
+`picture_writing_lost` and `values_printed_unchecked`, and 0.5.33 does not classify them. What
+0.5.33 does with them: it fails closed (`triage.asks` asks on an unclassified code and logs an
+error; `tier_for` keeps a stored `review="required"`), so a stored lost-writing decision stays
+asked and none is lost; a stored `values_printed_unchecked` note (optional on 0.5.34) may read as
+asking, with an error logged each time. A rollback to 0.5.33 is allowed; it costs extra required
+cards for the chart figures that hold the note, and log noise. This follows two independent
+reviews of the first forms of these changes (reviews 201 and 203).
 
 - A value the model copied from print in a chart (a data label, a labelled point) is written as
   the figure's data table (`data_basis` `printed`); a value read off positions or gridlines
   stays an optional extra for the reviewer (`figure_details.value_basis`). Where the PDF has text
-  in the figure's region that covers the table (10% of its numbers, `LAYER_COVERS_SHARE`), every
-  number must be in it; where it has none, or text of something else, the model's word stands
+  in the figure's region that covers the table (at least two of its numbers, `LAYER_COVERS_MIN_NUMBERS`,
+  and 10% of them, `LAYER_COVERS_SHARE`: a caption "Table 2" is no layer), every number must be
+  in it; where it has none, or text of something else, the model's word stands
   and the optional note `values_printed_unchecked` says so. `figure_long.md` and
   `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
-- A picture of a table is delivered as the table step's own grid (`table`: spans and formulas in
-  cells kept, no 40 by 8 limit), written to the student file. A table that cannot be a grid is read
-  out row by row in the long description, and when that fails too it is the required decision
-  `picture_writing_lost`. The caption of a reviewed table picture no longer calls its values
-  approximate.
+- A picture of a table is delivered as the table step's own grid, written to the student file. The
+  model gives it in a compact form (`header_rows` and `rows`, rows of cell strings: a merged
+  cell's text in its first cell and `""` in the cells it covers, maths as `\(...\)` converted by
+  the table step's own cell code), about a tenth of the output tokens of a cell as an object
+  (3 to 4 against 31 to 36), so a table of 700 cells fits the 6,144-token answer. Every grid
+  passes the table step's structure checks and a check that each formula converts, and a failing
+  grid is never written: it is read out row by row in the long description (a formula that does
+  not convert stays as text; a stray `\)` is escaped), and when that fails too it is the
+  required decision `picture_writing_lost`. Merged cells keep their text in the first cell; the
+  grid has no spans. Rows written in the long description with no `table` count as the
+  transcription when it passes the usual check, as on the exam path. The caption of a reviewed
+  table picture no longer calls its values approximate, and the `values_from_image` note says a
+  data table was read from the picture, not a chart.
 - A long answer cut off at its limit is asked again once with three times the limit before the
   short prompt, and the short prompt follows when that gives nothing for any reason. The retry is
-  reserved at its own worst case (`pricing.reservation_usd` with the limit asked for) and skipped
-  when the job's budget cannot hold it; `largest_reservation_usd` and the launch check include it
-  (with Claude and long descriptions on the largest reservation is $0.58, was $0.24, and
-  `MAX_USD_PER_JOB` $6.00 now draws the launch warning that it is below what could be held at
-  once).
+  reserved at its own worst case (`pricing.reservation_usd` with the limit asked for) and falls
+  back to the short prompt when the job's budget cannot hold it. `largest_reservation_usd` and
+  `affordable_concurrency` still size by the ordinary reservation of each step (a one-page Claude
+  job with long descriptions on keeps seven at once at $1.00, as before), and the launch check
+  warns of nothing new. Every measured row of `pricing.RESERVATIONS` now has its sized output
+  limit (`RESERVATION_OUTPUT_TOKENS`: equation 1,024, figure and image page 6,144, table 8,192):
+  a call that asks for more (a table of more than about 150 cells, 4,096 to 16,384 tokens asked)
+  holds its own worst case, up to $0.50 on opus; a refused hold waits once for a settle.
 - A picture of writing or a table left without its copy is a required decision on the figure
   step. On the page reader's route it is one only when the figure has no long text, no shown
-  table and no page element of the reader's inside its box; otherwise it keeps the optional notice.
-  A reader figure's "printed" values with no usable box and a text layer present count as estimated.
+  table and no page element of the reader's that carries words inside its box (30 words or more,
+  counting only elements whose box was placed, not the page box an unplaced one carries);
+  otherwise it keeps the optional notice. The message says the reviewer also accepts the figure
+  after adding the table. A reader figure's "printed" values with no usable box and a text layer present count as estimated.
 - Page reader: a close-up answer keeps the draft figure's data table; a data table's
   `data-basis` is honoured. The reader prompts are unchanged (they are gated on a measurement).
-- Recorded answers: the long figure prompts changed, so the recorded figure answers of
-  `s15_charts_figures` miss and are refreshed with the next recording.
+- Recorded answers: the long figure prompts changed again with the compact table format
+  (`figure_long-66793007`, `figure_long_facts-fdd5c122`), so 4 recorded figure answers of
+  `s15_charts_figures` (the replay check, `tests/workflows/test_replay_complete.py`) miss until
+  the next recording, which is not made here.
 
 ## Unreleased: a recording's dollar limit holds calls that are still out
 
