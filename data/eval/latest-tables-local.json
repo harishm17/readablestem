@@ -3,10 +3,10 @@
   "task": "tables",
   "mode": "local",
   "date": "2026-12-11",
-  "pipeline_version": "0.5.31",
+  "pipeline_version": "0.5.32",
   "profile": {
     "name": "development settings",
-    "sha256": "478d9d81173e01605b6b1336cc3172bbb1f931b5076759a2b407d22b6dac906a",
+    "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
     "confirmed": false,
     "differs": [
       "CHEAP_MODEL",
@@ -20,6 +20,7 @@
       "FEATURE_LAYOUT_MODEL_ORDER",
       "FEATURE_LONG_DESCRIPTIONS",
       "FEATURE_NOTATION_MEMORY",
+      "FEATURE_PAGE_READER",
       "FEATURE_TABLES",
       "LAYOUT_DISPLAY_GROUPING",
       "LAYOUT_FIGURE_ART",
@@ -223,9 +224,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "7c5a38ec566425981b5463b44e7f6852c04aa7bc",
-    "clean": true,
-    "pipeline_version": "0.5.31",
+    "commit": "58f473ed151a0e3c6e43b4dc7c79f50f9923ad0a",
+    "clean": false,
+    "pipeline_version": "0.5.32",
     "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -470,8 +471,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4155.0,
-    "p95": 10652.599999999982,
+    "p50": 4197.0,
+    "p95": 10723.599999999982,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
