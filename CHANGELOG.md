@@ -8,7 +8,7 @@
 error; `tier_for` keeps a stored `review="required"`), so a stored lost-writing decision stays
 asked and none is lost; a stored `values_printed_unchecked` note (optional on 0.5.34) may read as
 asking, with an error logged each time. A rollback to 0.5.33 is allowed; it costs extra required
-cards for the chart figures that hold the note, and log noise. This follows two independent
+cards for the chart figures that hold the note, and log noise. The tables and data tables 0.5.34 wrote stay in stored results after a rollback. This follows two independent
 reviews of the first forms of these changes (reviews 201 and 203).
 
 - A value the model copied from print in a chart (a data label, a labelled point) is written as
@@ -72,7 +72,8 @@ may need the retry. The table is one
   asks for at the model's output price (`pricing.reservation_usd`: at most its worst case; a
   16,384-token table on opus holds $0.28 instead of $0.53, the 18,432-token retry $0.38 instead
   of $0.60), so the hold covers the extra output; a call that costs more than its hold is settled
-  at what it cost and logged (`model_call_over_reservation`). A hold the job's cap or the day's
+  at what it cost and logged (`model_call_over_reservation`; the hold is priced at the list rate, so a
+  call that ran long can still pass it). A hold the job's cap or the day's
   cap refuses while the job's other calls are in flight waits for one of them to settle, and
   again for the next, for at most three rounds of `SETTLE_WAIT_S` (`JobBudget.reserve`); a hold
   that does not fit even with nothing else out is refused at once. The retry falls back to the
