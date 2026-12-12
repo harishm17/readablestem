@@ -862,8 +862,13 @@ def _fix(
     doubted = output.confidence < settings.abstain_confidence
     # A kept copy of a picture's content (its text, or its table as a grid or read out) is never
     # thrown away on its confidence: the number covers every word of the copy, so a low one means
-    # a person checks it (`figure_details.copy_kept`, the one test of "a copy was kept").
-    kept_copy = figure_details.copy_kept(_proposal(candidate)) and bool(candidate.alt.strip())
+    # a person checks it (`figure_details.copy_kept`, the one test of "a copy was kept"). Nor is a
+    # lost table's proposal (its rows as the model gave them, for the reviewer to correct).
+    details = candidate.details
+    proposed_rows = details.outcome == "lost" and bool(details.long_description)
+    kept_copy = (figure_details.copy_kept(_proposal(candidate)) or proposed_rows) and bool(
+        candidate.alt.strip()
+    )
     if doubted and not kept_copy:
         return _tagged_proposal(element, calls, candidate.confidence) or make(
             Status.ABSTAINED, "low_confidence"

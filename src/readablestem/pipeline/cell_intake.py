@@ -14,8 +14,8 @@ The model marks a formula as `\\(...\\)`. What it does not mark is read here, on
   maths;
 - plain words stay plain: an `_` joining words (`max_len`, `v_max`), a `^` with no base (`^C`, a
   control key) or with spaces around it (`a ^ b`, an operator in code), and a path (`C:\\temp`: a
-  backslash after a drive letter or a path separator). `\\%` and `\\,`, the escaped characters
-  LaTeX gives a text meaning, are read as `%` and a thin space;
+  whole token of a capital drive letter, a colon and backslash-separated names). `\\%` and
+  `\\,`, the escaped characters LaTeX gives a text meaning, are read as `%` and a thin space;
 - unreadable is whatever is left: a backslash that is not a command name (`A \\ B`, a stray
   `\\(`), a command the converter does not know (`\\n`) or a formula, marked or promoted, that
   does not convert. Nothing is ever written as the model's raw LaTeX.
@@ -41,14 +41,18 @@ _SEPARATOR_END = re.compile("[-/+,.;:" + chr(0x2013) + chr(0x2212) + "]$")  # (e
 # a backslash that does not start a command name
 _NOT_A_COMMAND = re.compile(r"\\(?![A-Za-z])")
 # a subscript: letters or digits, `_`, then a digit or `{...}` (`CO_2`, `Fe_2O_3`, `x_12`,
-# `a_{ij}`); or one letter, `_` and one letter (`x_i`). `max_len` and `v_max` are words.
+# `a_{ij}`); or one letter, `_` and one letter (`x_i`). `max_len` and `v_max` are words, and so
+# is a number grouped with `_` (`10_000`): a base of more than one character holds a letter.
 _SUBSCRIPT = re.compile(
-    r"(?<![A-Za-z0-9_])(?:[A-Za-z0-9]+_(?:\{[^{}\s]*\}|[0-9])|[A-Za-z0-9]_[A-Za-z](?![A-Za-z]))"
+    r"(?<![A-Za-z0-9_])(?:(?:[A-Za-z0-9]|(?=[0-9]*[A-Za-z])[A-Za-z0-9]+)_(?:\{[^{}\s]*\}|[0-9])"
+    r"|[A-Za-z0-9]_[A-Za-z](?![A-Za-z]))"
 )
 # a power: `^` right after a base (`n^2`, `(a+b)^2`); `^C` has none
 _POWER = re.compile(r"[A-Za-z0-9)\]}]\^")
-# a path: a backslash after a drive letter and colon, or after a path separator
-_PATH = re.compile(r"[A-Za-z]:\\|[\\/]\\")
+# a path, a whole token: a capital drive letter, a colon and a backslash, then names separated by
+# single backslashes, with none of LaTeX's signs (`C:\temp\notes.txt`). `f:\mathbb{R}`, `x:\alpha`
+# and a bare `\\` are not paths: they are maths or unreadable, never written raw.
+_PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
 # an unbraced run of digits after `_` or `^`: LaTeX takes only the first digit as the script
 _DIGIT_RUN = re.compile(r"([_^])([0-9]{2,})")
 # the escaped characters of text: `\%`, and `\,` (a thin space)
@@ -91,7 +95,7 @@ def _promote_tokens(words: str) -> str | None:
         if not part or part.isspace() or part == "^":
             out.append(part)
         elif "\\" in part:
-            if _PATH.search(part):
+            if _PATH.fullmatch(part.rstrip(",.;:")):
                 out.append(part)  # a path is words
             elif _NOT_A_COMMAND.search(part):
                 return None

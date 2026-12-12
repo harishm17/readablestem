@@ -187,10 +187,11 @@ def test_a_transcription_with_maths_that_does_not_convert_is_a_decision(long_on)
     assert codes(fix) == {"picture_writing_lost"}
 
 
-@pytest.mark.parametrize("kind", ["transcription", "grid", "row-text"])
+@pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])
 def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(long_on, kind):
     """The confidence covers every word of a copy, so a low one means a person checks the copy
-    (the text, the table or its rows read out), whichever way it was kept."""
+    (the text, the table or its rows read out), whichever way it was kept; a table that could
+    not be kept at all is a decision whose proposal is its rows as the model gave them."""
     answer = long(
         figure_type="text_image" if kind == "transcription" else "table_image",
         alt="Handwritten working for problem 3.",
@@ -200,7 +201,7 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(long_on, kin
         table=False,
         picture=None
         if kind == "transcription"
-        else picture_of_table(SMALL if kind == "grid" else GLOSSARY),
+        else picture_of_table({"grid": SMALL, "row-text": GLOSSARY}.get(kind, note_cell("A \\ B"))),
         values_printed=False,
     )
     fix, _ = run(answer, element(text=None))
@@ -209,8 +210,11 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(long_on, kin
         assert fix.figure.long_description == TRANSCRIPT and fix.figure.transcribed
     elif kind == "grid":
         assert fix.figure.data_table is not None and "red" in student_page(fix)
-    else:
+    elif kind == "row-text":
         assert fix.figure.transcribed and "term 60" in (fix.figure.long_description or "")
+    else:
+        assert fix.review == "required" and "picture_writing_lost" in codes(fix)
+        assert "A \\ B" in (fix.figure.long_description or "")
 
 
 def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
@@ -372,6 +376,9 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),  # path
         ("table_image", "table", note_cell(r"C:\beta\alpha"), 1, TITLE, r"C:\beta", False, False),
         ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),
+        ("table_image", "table", note_cell(r"a \\ b"), 1, TITLE, "", True, False),  # not a path
+        ("table_image", "table", note_cell(r"f:\mathbb{R}"), 1, TITLE, "<math", False, False),
+        ("table_image", "table", note_cell("10_000"), 1, TITLE, "10_000", False, False),  # number
         ("table_image", "table", note_cell(r"50\%"), 1, TITLE, "50%", False, False),  # escaped
         ("table_image", "table", note_cell(r"5\,000"), 1, TITLE, "5 000", False, False),
         ("table_image", "table", note_cell("^C"), 1, TITLE, "^C", False, False),  # a key, no base
@@ -399,7 +406,8 @@ def tags(page: str, name: str) -> dict[str, str]:
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
         "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "power",
         "subscript", "words-with-underscore", "caret-operator", "price-range", "price-range-text",
-        "command", "maths-fails", "path", "path-with-commands", "backslash", "escaped-percent",
+        "command", "maths-fails", "path", "path-with-commands", "backslash", "double-backslash",
+        "maths-after-colon", "number-grouped-with-underscores", "escaped-percent",
         "escaped-thin-space", "caret-without-base", "one-subscript-rule-per-column",
         "unbraced-letter-subscript", "unclear-in-a-cell", "unclear-in-a-transcription",
         "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
