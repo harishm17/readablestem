@@ -19,10 +19,11 @@ reviews of the first forms of these changes (reviews 201 and 203).
   in it; where it has none, the model's word stands
   and the optional note `values_printed_unchecked` says so. For a picture of a table or of writing
   (`TRANSCRIBED_TYPES`) the layer is another case of the same function (`layer_covers`): its cells
-  are print, so the text is its layer when it holds at least two of the table's own numbers, or at
-  least as many numbers as the table has, a repeated value counted each time (a table whose numbers
-  all disagree, or with a misread repeated value, is held against it; a stray "Page 12" beside a
-  table of three numbers is no layer); a chart keeps the rule above. `figure_long.md` and
+  are print, so the text is its layer when it holds at least two of the table's own numbers, or
+  when its numbers, a repeated value counted each time, are at least as many as the table's distinct
+  ones (a table whose numbers all disagree is held against it; a stray "Page 12" beside a table of
+  three numbers is no layer), and then each number must be in the text as often as the table has it
+  (a misread value in a 0/1 column is caught); a chart keeps the rule above. `figure_long.md` and
   `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
 - A picture of a table is delivered as the table step's own grid, written to the student file. The
   model gives it in a compact form (`header_rows` and `rows`, rows of cell strings: a merged

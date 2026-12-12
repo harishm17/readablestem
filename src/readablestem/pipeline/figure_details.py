@@ -29,7 +29,9 @@ share them:
 - `value_basis`: the one place that says whether a table's values are "printed" (see the
   next point). The model says it transcribed them from print (`values_printed`); where the
   region's own text holds numbers of its own (several, as axis ticks do: `layer_covers`) that
-  claim is held against it (`values_in_text`: every number of the table must be in it), and
+  claim is held against it (`values_in_text`: every number of the table must be in it, for a
+  picture of a table as often as the table has it; `layer_covers` says which text is a layer for
+  a picture and for any other figure), and
   where it holds none or one (a raster picture has no text layer; a stray panel number is no
   layer) the model's claim stands, as the words of a scanned page do, and a chart's table then
   carries the note `values_printed_unchecked`;
@@ -50,6 +52,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
@@ -226,12 +229,20 @@ def table_numbers(grid: TableGrid) -> list[Decimal]:
     return [n for cell in grid.cells for n in numbers_in(cell.text)]
 
 
-def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
+def values_in_text(grid: TableGrid, region_text: str | None, *, counted: bool = False) -> bool:
     """True when the table has numbers and every one of them appears in `region_text`
-    (the PDF's text inside the figure region)."""
+    (the PDF's text inside the figure region). `counted` (a picture of a table or of writing,
+    whose text layer is its own print): each as often as the table has it, so a repeated value
+    misread as another value the text holds is caught (a 0/1 column, review 212 M2). Two values
+    exchanged pass: the text has no positions to tell."""
     wanted = table_numbers(grid)
-    printed = set(numbers_in(region_text))
-    return bool(wanted) and all(n in printed for n in wanted)
+    printed = numbers_in(region_text)
+    if not wanted:
+        return False
+    if counted:
+        return not Counter(wanted) - Counter(printed)
+    have = set(printed)
+    return all(n in have for n in wanted)
 
 
 # How many numbers the PDF's text in a figure's region must hold for it to be a layer that the
@@ -243,11 +254,12 @@ def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> 
     """The PDF's text inside the figure region is a layer of numbers that the table is held
     against. A table with no numbers has nothing to check. Two cases:
     - a picture of a table or of writing (`picture`): its cells are print, so the text is its
-      layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or at least
-      as many numbers as the table has, counted as written (a repeated value counts each time),
-      and `LAYER_MIN_NUMBERS`: a table whose numbers disagree with the text is held against it
-      whether or not it matches any, and a misread repeated value too (reviews 210 H1, 211 M1).
-      A stray "Page 12" beside a table of three numbers is no layer, nor is a text of one number;
+      layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or when its
+      numbers, counted as written (a repeated value each time), are at least as many as the
+      table's distinct numbers and `LAYER_MIN_NUMBERS`: a table whose numbers disagree with the
+      text is held against it whether or not it matches any, a repeated value or an extra row
+      included (reviews 210 H1, 211 M1, 212 M1). A stray "Page 12" beside a table of three
+      numbers is no layer, nor is a text of one number;
     - a chart or any other figure: its values may be read off the drawing, which no text holds,
       so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
       is a layer, whether or not they are the table's (review 207 H2)."""
@@ -257,7 +269,7 @@ def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> 
         return False
     if picture:
         return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(in_text) >= max(
-            LAYER_MIN_NUMBERS, len(in_table)
+            LAYER_MIN_NUMBERS, len(wanted)
         )
     return len(printed) >= LAYER_MIN_NUMBERS
 
@@ -270,12 +282,13 @@ def value_basis(
     points, the cells of a picture of a table, `picture`). Where the PDF's text in the figure's
     region is a layer (`layer_covers`, which says which text is one for a picture and for any
     other figure) the claim must also hold against it: every number of the table must be in the
-    layer, or a value is read off the drawing. Where there is no layer (a raster picture has no
+    layer (for a picture, as often as the table has it: `values_in_text`), or a value is read off
+    the drawing or misread. Where there is no layer (a raster picture has no
     text layer to be held against) the claim stands, as the words of a scanned page do."""
     if not claims_printed:
         return "estimated"
     if layer_covers(grid, region_text, picture=picture):
-        return "printed" if values_in_text(grid, region_text) else "estimated"
+        return "printed" if values_in_text(grid, region_text, counted=picture) else "estimated"
     return "printed"
 
 

@@ -178,13 +178,14 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
 
 
 @pytest.mark.parametrize(
-    "case", ["maths-fails", "table-not-shown", "all-disagree", "stray-numbers"]
+    "case", ["maths-fails", "table-not-shown", "all-disagree", "value-misread", "stray-numbers"]
 )
 def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case):
     """A formula in the model's transcription that cannot be written as maths would reach the
     student as raw LaTeX, and a picture's table that was given and is not shown (the region's
     text holds some of the table's own numbers but not all, or as many numbers as the table and
-    none of them the table's) is content nobody has: a person is
+    none of them the table's, or a value fewer times than the table) is content nobody has: a
+    person is
     asked (`picture_writing_lost`), never accepted silently, whatever else was kept, and its
     proposal is the one shape of every lost table: no data table, the rows as the model gave
     them in the long description. Numbers of the region that are not the table's ("Page 12
@@ -195,8 +196,9 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         answer = long(figure_type="text_image", long_description=bad, data_table=None)
         region = LABELS
     else:
+        washers = "40" if case == "value-misread" else "90"  # (90 misread as another value)
         counts = picture_of_table(
-            [["Item", "Count"], ["bolts", "40"], ["nuts", "75"], ["washers", "90"]]
+            [["Item", "Count"], ["bolts", "40"], ["nuts", "75"], ["washers", washers]]
         )
         answer = long(
             figure_type="text_image", long_description=TRANSCRIPT, table=False, picture=counts
@@ -204,6 +206,7 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         region = {
             "stray-numbers": "Page 12 Section 3",
             "all-disagree": "bolts 41 nuts 41 washers 91",  # a repeated value counts each time
+            "value-misread": "bolts 40 nuts 75 washers 90",
         }.get(case, "Items 40 and 75, page 12")
     fix, _ = run(answer, element(text=region))
     if case == "stray-numbers":
@@ -213,9 +216,9 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         return
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert "picture_writing_lost" in codes(fix)
-    if case in {"table-not-shown", "all-disagree"}:
+    if case != "maths-fails":
         assert fix.figure is not None and fix.figure.data_table is None
-        assert "washers; Count: 90" in (fix.figure.long_description or "")
+        assert f"washers; Count: {washers}" in (fix.figure.long_description or "")
 
 
 @pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])

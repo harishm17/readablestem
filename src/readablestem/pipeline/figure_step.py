@@ -20,7 +20,8 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   is "printed" when the model says every value is printed in the picture (data labels,
   labelled points) *and*, where the PDF's own text in the figure region is a layer
   (`figure_details.layer_covers`: for a chart or other figure at least two distinct numbers of
-  its own; for a picture of a table or of writing at least two of the table's own numbers),
+  its own; for a picture of a table or of writing at least two of the table's own numbers, or as
+  many numbers as the table has distinct ones, and then each as often as the table has it),
   every number in the table appears in it (`figure_details.value_basis`). Where it is no layer
   (a raster picture has no text layer to hold the claim against) the claim stands, as the
   words of a scanned page do, and the warning check `figure.values_checked` fails with
