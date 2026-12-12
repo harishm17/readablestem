@@ -16,9 +16,9 @@
   ]
  },
  "pipeline_version": "0.5.34",
- "commit": "3ebc486d2b2cb43e803c1200ed4476a5bcc967ca",
+ "commit": "476a3fc7a3f1a91516b51ac4fc244a7a47fb4552",
  "provenance": {
-  "commit": "3ebc486d2b2cb43e803c1200ed4476a5bcc967ca",
+  "commit": "476a3fc7a3f1a91516b51ac4fc244a7a47fb4552",
   "clean": true,
   "pipeline_version": "0.5.34",
   "render_version": 13,
@@ -69,19 +69,19 @@
    "not_measured": []
   },
   "pages": 114,
-  "decisions": 30,
-  "per_page": 0.2632,
+  "decisions": 28,
+  "per_page": 0.2456,
   "document": {
    "p50": 0.0,
-   "p95": 3.0,
-   "mean": 0.4285,
-   "max": 9.0
+   "p95": 2.0,
+   "mean": 0.386,
+   "max": 8.0
   },
   "page": {
    "p50": 0,
    "p95": 1,
-   "mean": 0.2632,
-   "max": 9,
+   "mean": 0.2456,
+   "max": 8,
    "none": 0.8684
   },
   "kinds": {
@@ -100,25 +100,25 @@
    "figure": {
     "pages": 30,
     "documents": 13,
-    "decisions": 7,
-    "per_page": 0.2333,
+    "decisions": 6,
+    "per_page": 0.2,
     "page": {
      "p50": 0,
      "p95": 1,
-     "mean": 0.2333,
-     "max": 3
+     "mean": 0.2,
+     "max": 2
     }
    },
    "scan": {
     "pages": 1,
     "documents": 1,
-    "decisions": 9,
-    "per_page": 9.0,
+    "decisions": 8,
+    "per_page": 8.0,
     "page": {
-     "p50": 9,
-     "p95": 9,
-     "mean": 9.0,
-     "max": 9
+     "p50": 8,
+     "p95": 8,
+     "mean": 8.0,
+     "max": 8
     }
    },
    "slide": {
@@ -159,15 +159,15 @@
    }
   },
   "items": {
-   "figure": 20,
+   "figure": 18,
    "list_item": 4,
    "table": 4,
    "paragraph": 2
   },
   "reasons": {
    "below_accept": {
-    "decisions": 7,
-    "per_100_pages": 6.14
+    "decisions": 5,
+    "per_100_pages": 4.39
    },
    "long_description_unsure": {
     "decisions": 5,
@@ -182,8 +182,8 @@
     "per_100_pages": 3.51
    },
    "too_long": {
-    "decisions": 4,
-    "per_100_pages": 3.51
+    "decisions": 3,
+    "per_100_pages": 2.63
    },
    "image_page": {
     "decisions": 2,
@@ -241,16 +241,12 @@
    {
     "upload": "r21_infographic_orcid",
     "pages": 1,
-    "decisions": 9,
-    "per_page": 9.0,
+    "decisions": 8,
+    "per_page": 8.0,
     "asked": [
      [
       "p1-e2",
       2
-     ],
-     [
-      "p1-e17",
-      4
      ],
      [
       "p1-e27",
@@ -262,11 +258,11 @@
      ],
      [
       "p1-e38",
-      2
+      4
      ],
      [
       "p1-e45",
-      4
+      2
      ],
      [
       "p1-e52",
@@ -342,8 +338,8 @@
    {
     "upload": "r19_poster_codesign",
     "pages": 1,
-    "decisions": 3,
-    "per_page": 3.0,
+    "decisions": 2,
+    "per_page": 2.0,
     "asked": [
      [
       "p1-e0",
@@ -351,10 +347,6 @@
      ],
      [
       "p1-e6",
-      2
-     ],
-     [
-      "p1-e24",
       4
      ]
     ],
@@ -396,7 +388,7 @@
     "asked": [
      [
       "p1-e7",
-      4
+      2
      ]
     ],
     "optional": []
@@ -436,7 +428,6 @@
      "p1-e4",
      "p1-e5",
      "p2-e1",
-     "p2-e3",
      "p3-e1",
      "p3-e2",
      "p3-e20",
@@ -636,7 +627,8 @@
      "p5-e0",
      "p6-e0",
      "p6-e1",
-     "p6-e4"
+     "p6-e4",
+     "p6-e5"
     ]
    },
    {
