@@ -196,7 +196,8 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         answer = long(figure_type="text_image", long_description=bad, data_table=None)
         region = LABELS
     else:
-        washers = "40" if case == "value-misread" else "90"  # (90 misread as another value)
+        # (90 misread as another value: the table has two numbers, one of them twice)
+        washers = "40" if case in {"value-misread", "all-disagree"} else "90"
         counts = picture_of_table(
             [["Item", "Count"], ["bolts", "40"], ["nuts", "75"], ["washers", washers]]
         )
@@ -205,7 +206,7 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         )
         region = {
             "stray-numbers": "Page 12 Section 3",
-            "all-disagree": "bolts 41 nuts 41 washers 91",  # a repeated value counts each time
+            "all-disagree": "bolts 41 nuts 76",  # as many numbers as the table's distinct ones
             "value-misread": "bolts 40 nuts 75 washers 90",
         }.get(case, "Items 40 and 75, page 12")
     fix, _ = run(answer, element(text=region))
