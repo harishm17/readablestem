@@ -2269,13 +2269,16 @@ def ask_for_lost_writing(
     writing: Sequence[tuple[Fix, BBox, bool]],
 ) -> int:
     """A picture of writing or of a table that the reader kept as a described figure holds
-    content the file may lack, and a person is asked (`picture_writing_lost`) only when it does:
-    the figure has no long text and no shown table (`figure_step.picture_writing_untranscribed`
-    says so), and the page's elements whose own boxes were placed (an element in `unplaced`, or
-    an equation with no box, carries the whole page's box and is nowhere in particular) hold, inside
-    the figure's box, at least `HELD_WRITING_MIN_WORDS` words: where the reader writes out what
-    it read of a picture. A figure whose own box could not be placed is judged without that test.
-    Otherwise the figure keeps the optional notice. Returns the decisions made."""
+    content the file may lack, and a person is asked (`picture_writing_lost`) when it has no copy
+    kept: the figure has no long text and no shown table (`figure_details.copy_kept`), and the
+    page's elements whose own boxes were placed (an element in
+    `unplaced`, or an equation with no box, carries the whole page's box and is nowhere in
+    particular) do not write it out, that is hold fewer than `HELD_WRITING_MIN_WORDS` words
+    inside the figure's box (an element counts when its whole box lies in the figure's, so a
+    neighbour's words that only reach into it do not). Where they hold that many, the reader
+    wrote out what it read of the picture beside it, and the figure keeps the optional notice
+    instead. A figure whose own box could not be placed is judged without that test. Returns the
+    decisions made."""
     asked = 0
     for fix, box, usable in writing:
         figure = fix.figure
@@ -2291,7 +2294,7 @@ def ask_for_lost_writing(
                 and e.kind is not Kind.FIGURE
                 and e.display != "inline"
                 and image_page.IMAGE_PAGE_OMISSION_REASON not in e.reasons
-                and _centre_in(e.bbox, box)
+                and _within(e.bbox, box)
             )
             >= HELD_WRITING_MIN_WORDS
         ):
@@ -2319,12 +2322,9 @@ def _words_held(element: Element, fixes: dict[str, Fix]) -> int:
     return len((element.text or "").split())
 
 
-def _centre_in(inner: BBox, box: BBox) -> bool:
-    """The centre of `inner` lies inside `box`."""
-    return (
-        box[0] <= (inner[0] + inner[2]) / 2 <= box[2]
-        and box[1] <= (inner[1] + inner[3]) / 2 <= box[3]
-    )
+def _within(inner: BBox, box: BBox) -> bool:
+    """The whole of `inner` lies inside `box`."""
+    return box[0] <= inner[0] and box[1] <= inner[1] and inner[2] <= box[2] and inner[3] <= box[3]
 
 
 def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:

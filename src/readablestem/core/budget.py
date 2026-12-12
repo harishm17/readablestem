@@ -25,14 +25,21 @@ check (and the equation shadow, which must change nothing) would change other el
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Protocol
 
-# How long a refused reservation waits for a call in flight to settle (a model call ends,
+# How long a refused reservation waits for one call in flight to settle (a model call ends,
 # at the latest, with the provider's timeout), and the refusals that a settlement can undo:
 # the job's dollar cap and the day's. A call cap is not one.
 SETTLE_WAIT_S = 120.0
+# A refused reservation asks again after each settlement while the job still has holds open, for
+# at most this many `SETTLE_WAIT_S` in all. One wait covers every call that was in flight when it
+# began (each ends within the provider's timeout); the extra rounds cover calls that start and
+# hold again while it waits. The total is the longest a reservation can stand still: the loop
+# also ends the moment no hold of the job is open, so it can never wait on nothing.
+SETTLE_WAIT_ROUNDS = 3
 _SETTLING_HELPS = frozenset({"job_usd", "daily"})
 
 
@@ -121,20 +128,28 @@ class JobBudget:
 
         A dollar cap is never smaller than what is spent plus what the calls in flight hold,
         and a call refused for a dollar cap while others of this job are in flight is not
-        yet over it: their holds are usually far above their cost. It waits for one of them
-        to settle and asks once more; only the second refusal stops the job."""
-        with self._lock:
-            settled_before = self._settled
-        try:
-            return self._reserve(amount_usd, count_call=count_call)
-        except BudgetExceeded as exc:
-            if exc.scope not in _SETTLING_HELPS:
-                raise
+        yet over it: their holds are usually far above their cost. One rule for every such
+        refusal: it is final only when none of the job's other holds is open. While some are, it
+        waits for one of them to settle and asks again, until the hold fits, no hold is open, or
+        `SETTLE_WAIT_ROUNDS` x `SETTLE_WAIT_S` have passed (a hold that never settles cannot
+        stop a job from ending)."""
+        deadline = time.monotonic() + SETTLE_WAIT_ROUNDS * SETTLE_WAIT_S
+        while True:
             with self._lock:
-                if not self._open:
+                settled_before = self._settled
+            try:
+                return self._reserve(amount_usd, count_call=count_call)
+            except BudgetExceeded as exc:
+                if exc.scope not in _SETTLING_HELPS:
                     raise
-                self._lock.wait_for(lambda: self._settled > settled_before, SETTLE_WAIT_S)
-        return self._reserve(amount_usd, count_call=count_call)
+                with self._lock:
+                    left = deadline - time.monotonic()
+                    if not self._open or left <= 0:
+                        raise
+                    self._lock.wait_for(
+                        lambda before=settled_before: self._settled > before,
+                        min(SETTLE_WAIT_S, left),
+                    )
 
     def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
         """One attempt at `reserve`."""

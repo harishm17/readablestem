@@ -537,9 +537,10 @@ log = logging.getLogger(__name__)
 # from print, the cells of a picture of a table; `figure_details.value_basis`), a picture of a
 # table is delivered as the table step's own grid (compact rows from the model; formulas as
 # MathML, the table step's structure checks passed) or read out row by row, a long answer cut
-# off at its limit is asked again once with more room (reserved at its own worst case, skipped
-# when the job's budget cannot hold it), a picture of writing or of a table that nobody has the
-# content of is a required decision (`picture_writing_lost`), the page reader's figure of it is
+# off at its limit is asked again once with more room (held at its row plus the extra output, the
+# call waits for a settle when the cap refuses it, and the short prompt follows when it still
+# does not fit), a picture of writing or of a table that nobody has the content of is a
+# required decision (`picture_writing_lost`), the page reader's figure of it is
 # one only when nothing of it is in the file, and a chart's printed values that no PDF text held
 # are noted (`values_printed_unchecked`). Two new stored check codes, `picture_writing_lost` and
 # `values_printed_unchecked`, are ones 0.5.33 does not classify. What 0.5.33 does with them:

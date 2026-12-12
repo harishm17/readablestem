@@ -187,19 +187,30 @@ def test_a_transcription_with_maths_that_does_not_convert_is_a_decision(long_on)
     assert codes(fix) == {"picture_writing_lost"}
 
 
-def test_a_doubted_copy_of_writing_goes_to_a_reviewer_not_dropped(long_on):
+@pytest.mark.parametrize("kind", ["transcription", "grid", "row-text"])
+def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(long_on, kind):
+    """The confidence covers every word of a copy, so a low one means a person checks the copy
+    (the text, the table or its rows read out), whichever way it was kept."""
     answer = long(
-        figure_type="text_image",
+        figure_type="text_image" if kind == "transcription" else "table_image",
         alt="Handwritten working for problem 3.",
         confidence=0.2,
-        long_description=TRANSCRIPT,
+        long_description=TRANSCRIPT if kind == "transcription" else TITLE,
         long_description_unsure=True,
-        data_table=None,
+        table=False,
+        picture=None
+        if kind == "transcription"
+        else picture_of_table(SMALL if kind == "grid" else GLOSSARY),
         values_printed=False,
     )
-    fix, _ = run(answer)
+    fix, _ = run(answer, element(text=None))
     assert fix.status is Status.NEEDS_REVIEW and fix.figure is not None
-    assert fix.figure.long_description == TRANSCRIPT and fix.figure.transcribed
+    if kind == "transcription":
+        assert fix.figure.long_description == TRANSCRIPT and fix.figure.transcribed
+    elif kind == "grid":
+        assert fix.figure.data_table is not None and "red" in student_page(fix)
+    else:
+        assert fix.figure.transcribed and "term 60" in (fix.figure.long_description or "")
 
 
 def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_on):
@@ -229,15 +240,19 @@ def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_o
     "roomy",
     ["cut-off", "no-answer", "no-budget"],
 )
-def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(exam, roomy):
+@pytest.mark.parametrize("short_type", ["text_image", "diagram", "chart"])
+def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(
+    exam, roomy, short_type
+):
     """A long answer cut off at its limit is asked once more with room; when that gives nothing
     for any reason (cut off again, a refusal, or the job's budget cannot hold it) the short
-    prompt is asked, and never also the fallback model. An exam keeps its own prompt. Nothing of
-    a picture of writing was kept, so a person is asked."""
+    prompt is asked, and never also the fallback model. An exam keeps its own prompt. What the
+    long prompt was asked to copy out did not come back, so a person is asked, whatever the
+    short prompt then calls the figure (a dense annotated page may be called a diagram)."""
 
     def answer(request):
         if request.max_output_tokens == MAX_OUTPUT_TOKENS:
-            return short(figure_type="text_image")
+            return short(figure_type=short_type)
         if roomy == "no-budget" and request.max_output_tokens == LONG_RETRY_MAX_OUTPUT_TOKENS:
             raise BudgetExceeded("job_usd", "the job cannot hold it")
         return {"cut": "off"}  # invalid: the answer ran into its limit
@@ -354,8 +369,20 @@ def tags(page: str, name: str) -> dict[str, str]:
          "$5-$10", False, False),  # a price range is not maths in row text either
         ("table_image", "table", note_cell(r"\alpha decay \(E\)"), 1, TITLE, "<math", False, False),
         ("table_image", "table", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
-        ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, "", True, False),  # no command
+        ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),  # path
+        ("table_image", "table", note_cell(r"C:\beta\alpha"), 1, TITLE, r"C:\beta", False, False),
         ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),
+        ("table_image", "table", note_cell(r"50\%"), 1, TITLE, "50%", False, False),  # escaped
+        ("table_image", "table", note_cell(r"5\,000"), 1, TITLE, "5 000", False, False),
+        ("table_image", "table", note_cell("^C"), 1, TITLE, "^C", False, False),  # a key, no base
+        ("table_image", "table", [["Name", "Formula"], ["water", "H_2O"], ["gas", "CO_2"],
+                                  ["iron oxide", "Fe_2O_3"], ["count", "x_12"],
+                                  ["entropy", "a_{ij}"]], 1, TITLE, "<msub", False, False),
+        ("table_image", "table", note_cell("v_max"), 1, TITLE, "v_max", False, False),  # words
+        ("table_image", "table", note_cell("[unclear] kg"), 1, TITLE, "[unclear]", True, False),
+        ("text_image", "table", None, None, "Solve it: [unclear] x = 4 for the speed.",
+         "[unclear]", True, False),  # a marker in a transcription
+        ("chart", "table", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
         ("table_image", "table", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
         ("table_image", "table", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
         ("table_image", "table", STRAY_CLOSER, 1, TITLE, "", True, False),
@@ -372,7 +399,10 @@ def tags(page: str, name: str) -> dict[str, str]:
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
         "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "power",
         "subscript", "words-with-underscore", "caret-operator", "price-range", "price-range-text",
-        "command", "maths-fails", "path", "backslash", "unclosed-formula", "unclosed-as-text",
+        "command", "maths-fails", "path", "path-with-commands", "backslash", "escaped-percent",
+        "escaped-thin-space", "caret-without-base", "one-subscript-rule-per-column",
+        "unbraced-letter-subscript", "unclear-in-a-cell", "unclear-in-a-transcription",
+        "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
         "stray-closer", "title-only", "title-and-notes", "four-lines-of-notes", "big",
         "text-image-data-table", "diagram-data-table", "chart-values-maths", "chart-table-field",
     ],
@@ -399,9 +429,18 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     assert (codes(fix) == {"picture_writing_lost"}) is decision
     page = student_page(fix)
     assert shows in page
-    assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
-    for raw in ("\\", "^", "∧", "$"):
-        assert raw in shows or raw not in page, raw  # no raw LaTeX in the student file (only words)
+    if decision:
+        # (a decision's proposal is the table's rows as the model gave them, for a person to
+        # correct: a draft that is held back, never the student's file)
+        if rows and field == "table" and fix.figure.data_table is None and len(str(rows)) < 5000:
+            assert rows[1][0] in (fix.figure.long_description or "")
+    else:
+        assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
+        for raw in ("\\", "^", "∧", "$"):
+            assert raw in shows or raw not in page, raw  # no raw LaTeX in the student file
+        assert not re.search(r"[A-Za-z]_[0-9]", page)  # one rule for a column: no `_2` left
+    if figure_type == "chart" and header_rows == 0:
+        assert "Position (m): 525" not in page  # the first row is not read as headings
     if figure_type in {"chart", "diagram"} and not printed:
         assert fix.figure.data_basis != "printed"  # the model's `values_printed=false` stands
     if figure_type == "text_image":
@@ -497,26 +536,54 @@ def test_values_read_off_the_image_are_an_optional_extra_not_a_decision(long_on)
     assert "525" not in student_page(fix)
 
 
+# a bar chart with its axis ticks in the PDF's text and the values read off the bars: none of the
+# table's numbers is in the text, yet the text has numbers of its own
+BARS = {
+    "header": ["Quarter", "Sales (k$)"],
+    "rows": [["Q1", "12"], ["Q2", "27"], ["Q3", "33"], ["Q4", "38"]],
+}
+
+
 @pytest.mark.parametrize(
-    ("region_text", "reaches_student", "checked_by_a_person"),
+    ("region_text", "table", "reaches_student", "checked_by_a_person"),
     [
-        (None, True, True),  # a raster picture: the model's word stands alone, so a note says so
-        (LABELS, True, False),  # a PDF with text there that prints every number: held against it
-        ("Position, d (m) 2400 2000 1600 0", False, False),  # numbers the PDF does not print there
-        ("Table 0 of 12", True, True),  # not this table's: one number happens to match
+        (
+            None,
+            None,
+            True,
+            True,
+        ),  # a raster picture: the model's word stands alone, so a note says so
+        (
+            LABELS,
+            None,
+            True,
+            False,
+        ),  # a PDF with text there that prints every number: held against it
+        ("Position, d (m) 2400 2000 1600 0", None, False, False),  # numbers the PDF does not print
+        ("Table 0", None, True, True),  # a lone number is no layer: the model's word stands
+        ("Sales (k$) 0 10 20 30 40 Q1 Q2 Q3 Q4", BARS, False, False),  # ticks: values off the bars
     ],
-    ids=["raster", "text-has-the-numbers", "text-lacks-the-numbers", "text-of-another-thing"],
+    ids=[
+        "raster",
+        "text-has-the-numbers",
+        "text-lacks-the-numbers",
+        "a-lone-stray-number",
+        "ticks",
+    ],
 )
 def test_values_printed_in_a_picture_are_content_and_are_written(
-    long_on, region_text, reaches_student, checked_by_a_person
+    long_on, region_text, table, reaches_student, checked_by_a_person
 ):
     """A table of numbers the model copied from print in the picture is written into the student
-    file; where the PDF has the table's numbers in the region the claim must also hold against
-    them, and where it can't be held against anything an optional note asks for a check."""
-    fix, _ = run(long(values_printed=True), element(text=region_text))
+    file; where the region's own text holds numbers (several, as axis ticks do) every number of
+    the table must be in it, so values read off the bars are never written as print on the
+    model's word; where the region holds none, or a lone one, nothing can hold the claim and an
+    optional note asks for a check."""
+    answer = long(values_printed=True, **({"data_table": table} if table else {}))
+    fix, _ = run(answer, element(text=region_text))
     assert fix.figure is not None
     assert (fix.figure.data_basis == "printed") is reaches_student
-    assert ("525" in student_page(fix)) is reaches_student
+    assert ("27" in student_page(fix) if table else "525" in student_page(fix)) is reaches_student
     assert fix.status is Status.ACCEPTED  # either way an extra, never a decision
     assert ("values_printed_unchecked" in codes(fix)) is checked_by_a_person
 
@@ -533,27 +600,39 @@ def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_re
 
 BIG_VALUES = {"header": HEADER, "rows": [[str(r), str(r * 10)] for r in range(80)]}
 # the same values with one cell that is a backslash and no command: it cannot be written
-BIG_UNMARKED = {"header": HEADER, "rows": [*BIG_VALUES["rows"][:-1], ["79", r"C:\temp"]]}
+BIG_UNMARKED = {"header": HEADER, "rows": [*BIG_VALUES["rows"][:-1], ["79", r"A \ B"]]}
+MARKUP = "See https://example.com/figure for the data behind this picture, <b>bold</b>."
 
 
 @pytest.mark.parametrize(
-    ("figure_type", "table", "printed", "shows", "decision"),
+    ("figure_type", "table", "printed", "shows", "decision", "description"),
     [
-        ("diagram", {"header": HEADER, "rows": ROWS}, False, "", False),  # read off the drawing
-        ("chart", BIG_VALUES, False, "", False),  # too big, and the values are read off the drawing
-        ("chart", BIG_VALUES, True, "Position (m): 790", False),  # too big, printed: read out
-        ("chart", BIG_UNMARKED, True, "", True),  # printed, too big and not readable: a decision
+        ("diagram", {"header": HEADER, "rows": ROWS}, False, "", False, LONG),  # off the drawing
+        ("chart", BIG_VALUES, False, "", False, LONG),  # too big, and read off the drawing
+        ("chart", BIG_VALUES, True, "Position (m): 790", False, LONG),  # too big, printed: read out
+        ("chart", BIG_UNMARKED, True, "", True, LONG),  # printed, too big and not readable
+        ("chart", BIG_VALUES, True, "Position (m): 790", False, MARKUP),  # a description dropped
     ],
-    ids=["diagram-estimated", "too-big-estimated", "too-big-printed", "too-big-unreadable"],
-)
+    ids=[
+        "diagram-estimated", "too-big-estimated", "too-big-printed", "too-big-unreadable",
+        "too-big-printed-with-a-markup-description",
+    ],
+)  # fmt: skip
 def test_values_that_do_not_fit_a_data_table_are_dropped_if_estimated_else_read_out_or_asked(
-    long_on, figure_type, table, printed, shows, decision
+    long_on, figure_type, table, printed, shows, decision, description
 ):
     """Values read off a drawing are an extra and are dropped when they do not fit. Values
     printed on the figure exist nowhere else: a table that does not fit (80 rows) is read out
     row by row into the long description, and only when that fails too is a person asked."""
-    fix, _ = run(long(figure_type=figure_type, data_table=table, values_printed=printed))
+    answer = long(
+        figure_type=figure_type,
+        data_table=table,
+        values_printed=printed,
+        long_description=description,
+    )
+    fix, _ = run(answer)
     assert fix.figure is not None and fix.figure.data_table is None
+    assert "example.com" not in student_page(fix)  # a description that is markup is never written
     assert fix.figure.data_basis is None
     assert "figure.data_values" not in {c.name for c in fix.checks}
     assert (fix.status is Status.NEEDS_REVIEW) is decision

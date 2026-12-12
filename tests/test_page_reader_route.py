@@ -527,6 +527,7 @@ WORKING = '<p class="summary">Handwritten working.</p><div class="long"></div>'
 LINES = " ".join(f"line{n} of the working written out" for n in range(8))  # 40 words
 INSIDE = 'data-src="box:850,1050,950,1200"'  # inside the figure's box (pixels of the page picture)
 OUTSIDE = 'data-src="box:140,1250,300,1350"'
+NEIGHBOUR = 'data-src="box:850,1050,1300,1200"'  # centred in the figure's box, wider than it
 TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</tbody>"  # 36 words
 
 
@@ -543,6 +544,7 @@ TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</
         (WORKING, f"<p {INSIDE}>Working for problem 3</p>", True),  # a title is not the writing
         (WORKING, f"<table {INSIDE}>{TABLE}</table>", False),  # the reader placed it as a table
         (WORKING, f"<p {OUTSIDE}>{LINES}</p>", True),  # words that are elsewhere on the page
+        (WORKING, f"<p {NEIGHBOUR}>{LINES}</p>", True),  # a neighbour's words, centred inside
         (WORKING, f"<p>{LINES}</p>", True),  # words with no place: they carry the whole page
     ],
     ids=[
@@ -552,6 +554,7 @@ TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</
         "title-inside",
         "table-inside",
         "elsewhere",
+        "neighbour",
         "unplaced",
     ],
 )

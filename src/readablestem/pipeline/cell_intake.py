@@ -7,15 +7,18 @@ The model marks a formula as `\\(...\\)`. What it does not mark is read here, on
 - a `$...$` pair is a formula when its content has a maths signal (a backslash, `^`, `_`, `{` or
   a letter) and does not end in a separator; digits and separators alone are money (`$5-$10`,
   `$3.50/$4.00`) and stay words;
-- a token with no space inside is a formula when it is maths-shaped: it holds a `^` (`n^2`,
-  `O(n^2)`, `10^3`), a subscript on a single letter or digit (`q_0`, `x_i`, `H_2O`, `x_{12}`), or
-  a backslash command (`\\alpha`);
-- plain words stay plain: an `_` joining words (`max_len`), and a `^` with spaces around it
-  (`a ^ b`, an operator in code);
+- a token with no space inside is a formula when it is maths-shaped: it holds a `^` after a base
+  (`n^2`, `O(n^2)`, `10^3`), a subscript (a digit or a braced subscript after any letters or
+  digits: `CO_2`, `Fe_2O_3`, `x_12`, `log_2`, `a_{ij}`; or one letter after one letter: `x_i`),
+  or a backslash command (`\\alpha`). One rule for a whole column: `H_2O` and `CO_2` are both
+  maths;
+- plain words stay plain: an `_` joining words (`max_len`, `v_max`), a `^` with no base (`^C`, a
+  control key) or with spaces around it (`a ^ b`, an operator in code), and a path (`C:\\temp`: a
+  backslash after a drive letter or a path separator). `\\%` and `\\,`, the escaped characters
+  LaTeX gives a text meaning, are read as `%` and a thin space;
 - unreadable is whatever is left: a backslash that is not a command name (`A \\ B`, a stray
-  `\\(`), a command the converter does not know (`\\n`, `C:\\temp`) or a formula, marked or
-  promoted, that does not convert. Nothing is ever written as the model's raw LaTeX.
-A cell in a column of code or paths is not told apart: a backslash there is unreadable too.
+  `\\(`), a command the converter does not know (`\\n`) or a formula, marked or promoted, that
+  does not convert. Nothing is ever written as the model's raw LaTeX.
 
 The conversion is the table step's own cell code (`table_step.cell_from_output`).
 """
@@ -37,11 +40,20 @@ _MATHS_SIGNAL = re.compile(r"[\\^_{]")
 _SEPARATOR_END = re.compile("[-/+,.;:" + chr(0x2013) + chr(0x2212) + "]$")  # (en dash, minus)
 # a backslash that does not start a command name
 _NOT_A_COMMAND = re.compile(r"\\(?![A-Za-z])")
-# a subscript: one letter or digit, `_`, then `{...}` or one letter or digit that is not followed
-# by another of its kind (`H_2O` yes, `max_len` and `x_12` no: those are words)
+# a subscript: letters or digits, `_`, then a digit or `{...}` (`CO_2`, `Fe_2O_3`, `x_12`,
+# `a_{ij}`); or one letter, `_` and one letter (`x_i`). `max_len` and `v_max` are words.
 _SUBSCRIPT = re.compile(
-    r"(?<![A-Za-z0-9_])[A-Za-z0-9](?:_\{[^{}\s]*\}|_[A-Za-z](?![A-Za-z])|_[0-9](?![0-9]))"
+    r"(?<![A-Za-z0-9_])(?:[A-Za-z0-9]+_(?:\{[^{}\s]*\}|[0-9])|[A-Za-z0-9]_[A-Za-z](?![A-Za-z]))"
 )
+# a power: `^` right after a base (`n^2`, `(a+b)^2`); `^C` has none
+_POWER = re.compile(r"[A-Za-z0-9)\]}]\^")
+# a path: a backslash after a drive letter and colon, or after a path separator
+_PATH = re.compile(r"[A-Za-z]:\\|[\\/]\\")
+# an unbraced run of digits after `_` or `^`: LaTeX takes only the first digit as the script
+_DIGIT_RUN = re.compile(r"([_^])([0-9]{2,})")
+# the escaped characters of text: `\%`, and `\,` (a thin space)
+_ESCAPED = re.compile(r"\\([%,])")
+THIN_SPACE = chr(0x2009)
 # The characters of the words around a formula that `\text{}` holds only escaped.
 _TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
 
@@ -63,9 +75,12 @@ def _is_formula_dollar(content: str) -> bool:
 
 
 def _mark(token: str) -> str:
-    """A token as a formula, the punctuation that ends it ("n^2,") left outside."""
+    """A token as a formula, the punctuation that ends it ("n^2,") left outside, and a run of
+    digits after `_` or `^` braced (`x_12` is x with the subscript 12, as the cell says)."""
     core = token.rstrip(",.;:")
-    return f"\\({core}\\){token[len(core) :]}" if core else token
+    if not core:
+        return token
+    return "\\(" + _DIGIT_RUN.sub(r"\1{\2}", core) + "\\)" + token[len(core) :]
 
 
 def _promote_tokens(words: str) -> str | None:
@@ -76,10 +91,13 @@ def _promote_tokens(words: str) -> str | None:
         if not part or part.isspace() or part == "^":
             out.append(part)
         elif "\\" in part:
-            if _NOT_A_COMMAND.search(part):
+            if _PATH.search(part):
+                out.append(part)  # a path is words
+            elif _NOT_A_COMMAND.search(part):
                 return None
-            out.append(_mark(part))
-        elif "^" in part or _SUBSCRIPT.search(part):
+            else:
+                out.append(_mark(part))
+        elif _POWER.search(part) or _SUBSCRIPT.search(part):
             out.append(_mark(part))
         else:
             out.append(part)
@@ -96,6 +114,7 @@ def _marked(text: str) -> str | None:
                 return None
             out.append(f"\\({piece}\\)")
             continue
+        piece = _ESCAPED.sub(lambda found: "%" if found[1] == "%" else THIN_SPACE, piece)
         buffer: list[str] = []
         for j, part in enumerate(_DOLLAR.split(piece)):
             if j % 2 == 0:

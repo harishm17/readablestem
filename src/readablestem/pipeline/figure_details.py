@@ -15,7 +15,8 @@ share them:
 - `transcription_ok`: the same for a picture of writing (`text_image`), whose long description
   is the transcription: it keeps a web address, a tag or a LaTeX command as the picture's own
   content, and is dropped, whole, only when empty, over `TRANSCRIPTION_MAX_CHARS` or a list of
-  thousands of formulas (the figure then has the notice `picture_writing_not_transcribed`);
+  thousands of formulas (a picture of writing that was asked for and has none is then the
+  decision `picture_writing_lost`, `figure_step._writing_lost`);
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
   usable table of a chart's values (ragged rows, too big, no number in it). A picture of a
@@ -27,10 +28,11 @@ share them:
   the same way on both sides;
 - `value_basis`: the one place that says whether a table's values are "printed" (see the
   next point). The model says it transcribed them from print (`values_printed`); where the
-  region's own text plausibly covers the table (`layer_covers`) that claim is held against
-  it (`values_in_text`), and where it does not (a raster picture has no text layer; a stray
-  panel number is not the table's) the model's claim stands, as the words of a scanned page
-  do, and a chart's table then carries the note `values_printed_unchecked`;
+  region's own text holds numbers of its own (several, as axis ticks do: `layer_covers`) that
+  claim is held against it (`values_in_text`: every number of the table must be in it), and
+  where it holds none or one (a raster picture has no text layer; a stray panel number is no
+  layer) the model's claim stands, as the words of a scanned page do, and a chart's table then
+  carries the note `values_printed_unchecked`;
 - `data_table_shown` / `values_offered`: one rule for every value in a figure
   (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
   content and is written; an estimated one (read off gridlines, positions or bar heights) is
@@ -61,12 +63,12 @@ from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
 # The longest transcription of a picture of writing (role `text-image`) that is kept. An answer
-# cut off at the output limit is already caught (`figure_step`: asked again, alt text only), so
-# this only stops a runaway: it is above what the long answer's output limit can hold (6,144
-# tokens, about 9,000 characters of LaTeX inside JSON; the longest of 84 measured
-# transcriptions was 2,853 characters). A longer one is dropped, not cut: a transcription that
-# stops half way reads as if it were complete (the figure then has the notice
-# `picture_writing_not_transcribed`).
+# cut off at the output limit is already caught (`figure_step`: asked again with more room, then
+# the short prompt), so this only stops a runaway. It is above what the 6,144-token answer can
+# hold (about 9,000 characters of LaTeX inside JSON; the longest of 84 measured transcriptions
+# was 2,853 characters) but below what the 18,432-token retry can: a complete transcription over
+# it is dropped, not cut (a transcription that stops half way reads as if it were complete), and
+# the picture is then the decision `picture_writing_lost` (it fails closed).
 TRANSCRIPTION_MAX_CHARS = 20_000
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
@@ -231,36 +233,28 @@ def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
     return bool(wanted) and all(n in printed for n in wanted)
 
 
-# What the figure region's own text must hold for that text to count as the table's layer
-# (`layer_covers`): at least this share of the table's distinct numbers, and at least
-# `LAYER_COVERS_MIN_NUMBERS` of them. Chosen on the pages of `tests/test_steps_figure_long.py`: a
-# vector chart whose text is its axis ticks holds 2 of the table's 6 numbers (0.33) and must still
-# be checked (the base's rule), while a stray panel number on a raster table is one number against
-# dozens (a table of 20 or more numbers holds a stray one at 0.05 at most) and checks nothing. A
-# small table is the other case: a 3 by 3 table of 6 numbers whose region holds only "Table 2" has
-# one number of the table in it, a share of 0.17 that a single stray number reaches, so one number
-# is never a layer.
-LAYER_COVERS_SHARE = 0.1
-LAYER_COVERS_MIN_NUMBERS = 2
+# How many numbers a figure region's own text must hold for that text to be a layer of numbers
+# (`layer_covers`): "several", as the tick labels of an axis are. Decided from the region and not
+# from its overlap with the table, so a chart's values read off the bars (which no text of the
+# PDF holds) cannot pass as printed because the region has only its ticks (review 207 H2): a
+# region with its own numbers is a layer, and every number of the table must be in it. One stray
+# number ("Table 2" on a raster table) is no layer, so a picture of a table is not held against
+# its caption.
+LAYER_MIN_NUMBERS = 2
 
 
 def layer_covers(grid: TableGrid, region_text: str | None) -> bool:
-    """The PDF's text inside the figure region plausibly is the table's own layer: at least
-    `LAYER_COVERS_MIN_NUMBERS` of the table's numbers, and at least `LAYER_COVERS_SHARE` of
-    them, are in it. A table with no numbers has nothing to check, and a region with none (or a
-    stray one) is no layer for it."""
-    wanted = set(table_numbers(grid))
-    if not wanted:
-        return False
-    matched = len(wanted & set(numbers_in(region_text)))
-    return matched >= LAYER_COVERS_MIN_NUMBERS and matched / len(wanted) >= LAYER_COVERS_SHARE
+    """The PDF's text inside the figure region is a layer of numbers that the table is held
+    against: the region has at least `LAYER_MIN_NUMBERS` distinct numbers of its own. A table
+    with no numbers has nothing to check, and a region with none (or a lone one) is no layer."""
+    return bool(table_numbers(grid)) and len(set(numbers_in(region_text))) >= LAYER_MIN_NUMBERS
 
 
 def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
     """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
     the model says it copied every value from print in the picture (data labels, labelled
     points, the cells of a picture of a table). Where the PDF's text in the figure's region
-    plausibly covers the table (`layer_covers`) the claim must also hold against it (a number of
+    holds numbers of its own (`layer_covers`) the claim must also hold against it (a number of
     the table that the PDF does not print there is a value read off the drawing). Where it does
     not (a raster picture has no text layer to be held against) the claim stands, as the words of
     a scanned page do."""
@@ -345,6 +339,17 @@ def facts_shown(figure: FigureFix) -> list[Fact]:
     """The facts the student file lists: those whose values are not still waiting for a
     reviewer (an estimated value is not written until someone adds it)."""
     return [f for f in figure.facts if not f.waits and f.text.strip()]
+
+
+def copy_kept(figure: FigureFix | None) -> bool:
+    """A copy of the picture's content was kept: its table is shown, or its long description is
+    its text (`FigureFix.transcribed`). The one test the figure step uses to keep a copy whose
+    confidence is low, to ask a person for a picture with none, and to word the notice for a
+    picture of writing that was not transcribed."""
+    return figure is not None and (
+        data_table_shown(figure)
+        or (figure.transcribed and bool(paragraphs(figure.long_description)))
+    )
 
 
 def data_table_offered(figure: FigureFix | None) -> bool:

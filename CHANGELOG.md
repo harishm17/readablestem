@@ -14,16 +14,18 @@ reviews of the first forms of these changes (reviews 201 and 203).
 - A value the model copied from print in a chart (a data label, a labelled point) is written as
   the figure's data table (`data_basis` `printed`); a value read off positions or gridlines
   stays an optional extra for the reviewer (`figure_details.value_basis`). Where the PDF has text
-  in the figure's region that covers the table (at least two of its numbers, `LAYER_COVERS_MIN_NUMBERS`,
-  and 10% of them, `LAYER_COVERS_SHARE`: a caption "Table 2" is no layer), every number must be
-  in it; where it has none, or text of something else, the model's word stands
+  in the figure's region that has numbers of its own (at least two distinct ones,
+  `LAYER_MIN_NUMBERS`: a caption "Table 2" is no layer), every number must be
+  in it; where it has none, the model's word stands
   and the optional note `values_printed_unchecked` says so. `figure_long.md` and
   `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
 - A picture of a table is delivered as the table step's own grid, written to the student file. The
   model gives it in a compact form (`header_rows` and `rows`, rows of cell strings: a merged
   cell's text in its first cell and `""` in the cells it covers, maths as `\(...\)` converted by
   the table step's own cell code), about a tenth of the output tokens of a cell as an object
-  (3 to 4 against 31 to 36), so a table of 700 cells fits the 6,144-token answer. The table is one
+  (3 to 4 against 31 to 36); a measured 781-cell table took 7,395 output tokens in all, 3,924 of
+them thinking: above the 6,144-token answer, below the 18,432-token retry, so a large table
+may need the retry. The table is one
   answer, decided by what the figure is and not by which field the model used
   (`figure_step._table_answer`): for a `table_image` and a `text_image` rows in the chart field
   `data_table` (the first row the headings) go the same way as `table`, which wins when both are
@@ -39,11 +41,16 @@ reviews of the first forms of these changes (reviews 201 and 203).
   MathML) or "unreadable". A formula marked `\(...\)` converts through the table step's own cell
   code. What the model did not mark is read once: a `$...$` pair is maths when its content has a
   maths signal (`\`, `^`, `_`, `{` or a letter) and does not end in a separator (`$5-$10` and
-  `$3.50/$4.00` are prices, words); a token with no space inside that is maths-shaped (`n^2`,
-  `O(n^2)`, `10^3`, `q_0`, `x_i`, `H_2O`, `x_{12}`, `\alpha`) is a formula and must convert; an `_`
-  joining words (`max_len`) and a `^` with spaces around it (`a ^ b`) are words; a `~` in the
+  `$3.50/$4.00` are prices, words); a token with no space inside that is maths-shaped is a
+  formula and must convert: a `^` after a base (`n^2`, `O(n^2)`, `10^3`), a subscript (letters or
+  digits and then a digit or a braced subscript: `CO_2`, `Fe_2O_3`, `x_12`, `a_{ij}`; or one
+  letter and one letter: `x_i`; so `H_2O` and `CO_2` read alike), a backslash command
+  (`\alpha`). An `_` joining words (`max_len`, `v_max`), a `^` with no base (`^C`) or with
+  spaces around it (`a ^ b`), and a path (`C:\temp`) are words; `\%` and `\,` are the text
+  escapes LaTeX gives them (`%`, a thin space); a digit run after `_` or `^` is braced when
+  promoted (`x_12` is x with subscript 12, not 1 then 2); a `~` in the
   words next to a formula is `\sim`. Unreadable is what is left (a backslash that is no command,
-  `\n`, `C:\temp`, `A \ B`; a formula that does not convert). A grid with an unreadable cell is
+  `\n`, `A \ B`; a formula that does not convert). A grid with an unreadable cell is
   read out as row text; row text with one is the required decision `picture_writing_lost`. No path
   writes raw LaTeX, a backslash, or `^` read as a logical "and". Because the row text and every
   ordinary transcription are converted by the equation converter, `_details` also counts the
@@ -65,14 +72,29 @@ reviews of the first forms of these changes (reviews 201 and 203).
   asks for at the model's output price (`pricing.reservation_usd`: at most its worst case; a
   16,384-token table on opus holds $0.28 instead of $0.53, the 18,432-token retry $0.38 instead
   of $0.60), so the hold covers the extra output; a call that costs more than its hold is settled
-  at what it cost and logged (`model_call_over_reservation`). The retry falls back to the short
-  prompt when the job's budget cannot hold it. `largest_reservation_usd` and
+  at what it cost and logged (`model_call_over_reservation`). A hold the job's cap or the day's
+  cap refuses while the job's other calls are in flight waits for one of them to settle, and
+  again for the next, for at most three rounds of `SETTLE_WAIT_S` (`JobBudget.reserve`); a hold
+  that does not fit even with nothing else out is refused at once. The retry falls back to the
+  short prompt only when the budget still refuses it after that. `largest_reservation_usd` and
   `affordable_concurrency` still size by the
   ordinary reservation of each step (a one-page Claude job with long descriptions on keeps seven
   at once at $1.00, as before), and the launch check warns of nothing new. Every measured row of
   `pricing.RESERVATIONS` now has its sized output limit (`RESERVATION_OUTPUT_TOKENS`: equation
   1,024, figure and image page 6,144, table 8,192): a table of more than about 150 cells asks for
   more than 8,192 and holds its row plus the extra output, so it does not stop a small job.
+- One outcome for the copy of a picture of writing or a table (`figure_step.Outcome`): `grid`
+  (a table written to the student file), `read_out` (rows as text in the long description),
+  `lost` (none) or `none` (nothing to copy). One predicate, `figure_details.copy_kept`, says
+  whether the copy is kept (a data table shown, or a transcription with its paragraphs); the
+  low-confidence rule and the page reader's ask for lost writing both use it. A copy that was
+  kept but cannot be relied on is the decision `figure.transcription`: a formula that does not
+  convert, or the model's `[unclear]` mark in a cell or in the text (the prompt defines it for a
+  word it could not read). A picture of a table whose table is lost carries the model's rows, raw,
+  in the proposal's long description, for the reviewer to correct; the student file stays held
+  back while the decision is open, so no raw text reaches a student. A long answer that was asked
+  and never came back (cut off twice, refused, no budget for the roomy ask) is lost whatever the
+  short prompt then calls the figure, and the decision is raised once.
 - A picture of writing or a table left without its copy is a required decision on the figure
   step. On the page reader's route it is one only when the figure has no long text, no shown
   table and no page element of the reader's that carries words inside its box (30 words or more,

@@ -265,7 +265,8 @@ Things that differ from OpenAI, all on by default and safe to leave:
   in `ops step-report`.
 - **A cap never refuses what a settle would free.** A reservation that does not fit under a
   job or day cap while other calls of the job are in flight waits for one of them to settle
-  (at most 120 s) and is tried once more; the job stops only if it still does not fit. A
+  and is tried again, for at most three rounds of 120 s in all (`SETTLE_WAIT_ROUNDS`); the job
+  stops only if it still does not fit. A
   `--max-usd`, or a `MAX_USD_PER_JOB` set in production, below one largest reservation for
   each step the job runs at once (`ops.limits.run_cap_problem`) is refused when it is set.
 - **Spent and held.** `jobs.cost_usd` is spent plus what the calls in flight hold, because
@@ -857,7 +858,7 @@ first reader page with a layer note (the text-layer check's note, a new note kin
 refuses; it is made when the check puts words back on a page the page reader built); after that,
 fix forward. A roll-back to 0.5.30 shows a transcription's program code as plain paragraphs, its
 fences as written and its indentation lost, in any page or export it makes again: readable, not
-laid out as code. 0.5.32 and 0.5.33 store nothing new: roll back to 0.5.31 freely. 0.5.34 stores two check codes that 0.5.33 does not classify (`picture_writing_lost`, `values_printed_unchecked`). 0.5.33 fails closed on an unclassified code (`triage.asks` asks and logs an error) and keeps a stored `review="required"`, so a stored lost-writing decision stays asked and no decision is lost; a stored `values_printed_unchecked` note (optional on 0.5.34) may read as asking wherever 0.5.33 runs `asks` on stored checks, with an error logged each time. Rolling back to 0.5.33 is allowed: the cost is extra required cards for the chart figures that hold the note, and log noise; fix forward if that matters.
+laid out as code. 0.5.32 and 0.5.33 store nothing new: roll back to 0.5.31 freely. 0.5.34 stores two check codes that 0.5.33 does not classify (`picture_writing_lost`, `values_printed_unchecked`). 0.5.33 fails closed on an unclassified code (`triage.asks` asks and logs an error) and keeps a stored `review="required"`, so a stored lost-writing decision stays asked and no decision is lost; a stored `values_printed_unchecked` note (optional on 0.5.34) may read as asking wherever 0.5.33 runs `asks` on stored checks, with an error logged each time. Rolling back to 0.5.33 is allowed: the cost is extra required cards for the chart figures that hold the note, and log noise; fix forward if that matters. The later changes of 0.5.34 (one cell rule, the one outcome of a picture's copy, the `[unclear]` mark, the raw rows in a lost table's proposal) store no new check code and no new column: they use the codes above.
 
 If data has to come back, restore a backup (this overwrites the instance's current
 data):

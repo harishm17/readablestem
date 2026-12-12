@@ -18,9 +18,9 @@ context, and the proposal may also carry (`pipeline.figure_details`):
 - `data_table`: for charts (and any other figure whose printed values the model gave in it:
   `_table_answer`), the plotted values (`TableGrid`, source "model"). `data_basis`
   is "printed" when the model says every value is printed in the picture (data labels,
-  labelled points) *and*, where the PDF's own text in the figure region plausibly covers the
-  table (`figure_details.layer_covers`), every number in the table appears in it
-  (`figure_details.value_basis`). Where that text does not cover it (a raster picture has
+  labelled points) *and*, where the PDF's own text in the figure region has numbers of its
+  own (`figure_details.layer_covers`: at least two distinct ones), every number in the table
+  appears in it (`figure_details.value_basis`). Where it has none (a raster picture has
   no text layer to hold the claim against) the claim stands, as the words of a scanned page
   do, and the warning check `figure.values_checked` fails with `values_printed_unchecked`, a
   note recording that nothing held it. A printed table goes into the student file; printed
@@ -80,9 +80,19 @@ transcription keeps its lines and their indentation, written between two lines o
 backticks and shown as `<pre><code>` (`figure_details.clean_long_description`). A long answer
 cut off at its output limit is asked again once with `LONG_RETRY_MAX_OUTPUT_TOKENS`, which holds
 the row plus its extra output (`pricing.reservation_usd`, at most its worst case) against the
-job's budget (when the budget cannot hold it, the ask is skipped); when that ask gives no answer
-for any reason (cut off again, a timeout, a refusal, invalid JSON, no budget), the short prompt
-is asked (alt text only).
+job's budget (a dollar refusal waits for the job's other calls to settle first,
+`core.budget.SETTLE_WAIT_ROUNDS`); when that ask gives no answer for any reason (cut off again,
+a timeout, a refusal, invalid JSON, no budget), the short prompt is asked (alt text only).
+
+Every figure ends in one `Outcome`: `grid` (a table written), `read_out` (rows as text in the
+long description), `lost` (a copy asked for and not kept) or `none`. `figure_details.copy_kept`
+is the one predicate for a kept copy (a data table shown, or a transcription with its
+paragraphs); the low-confidence rule, `picture_writing_untranscribed` and the page reader's
+`ask_for_lost_writing` all use it. A kept copy that cannot be relied on (a formula that does
+not convert, `[unclear]`, the mark the prompt defines for a word that could not be read) is
+the same decision, `figure.transcription`. The proposal of a lost table carries the model's
+rows, raw, in its long description for the reviewer to correct: the student file is held back
+while the decision is open.
 
 A picture of writing or of a table that was asked for and did not come back (the answers above
 cut off or dropped, an empty transcription, a table that is neither a grid nor a row-by-row
@@ -212,6 +222,10 @@ FACTS_PROMPT_NAMES = {
 
 # The roles of a picture of writing (the notice `picture_writing_not_transcribed`).
 WRITING_ROLES = frozenset({"text-image", "table-image"})
+# The check that asks when a picture's writing or table was asked for and is not there, or a copy
+# of it cannot be relied on, and the marker the prompts define for a word that could not be read.
+TRANSCRIPTION_CHECK = "figure.transcription"
+UNCLEAR = "[unclear]"
 TINY_FIGURE_MAX_SIDE_PT = 72.0  # one inch on the page
 DECORATIVE_ACCEPT_CONFIDENCE = 0.95
 MAX_OUTPUT_TOKENS = 1024
@@ -405,6 +419,13 @@ def figure_context(
     return "\n\n".join(parts) or None
 
 
+# What became of the content of a picture (its table or its writing), one value for every path:
+# "grid" the table is kept as a grid; "read_out" the long description is the copy (a transcription,
+# or the table's rows read out row by row); "lost" the content was given (a table, printed values)
+# and neither worked, so a person is asked; "none" nothing of it was given or kept.
+Outcome = Literal["grid", "read_out", "lost", "none"]
+
+
 @dataclass(frozen=True)
 class _Details:
     """What a long-prompt answer adds to the proposal (`FigureFix` fields)."""
@@ -413,13 +434,12 @@ class _Details:
     data_table: TableGrid | None = None
     data_basis: ValueBasis | None = None
     colour_only: bool = False
-    transcribed: bool = False  # the long description is the writing of the picture
-    # a figure whose printed values the model gave as a table that could neither be kept nor
-    # read out (`_table_answer`): content that exists nowhere else, so a decision (`_writing_lost`)
-    values_lost: bool = False
-    # a formula in the long description that does not convert to maths (`_details`): the model's
-    # writing would reach the student as raw LaTeX, so a decision (`_writing_lost`)
-    maths_unconverted: bool = False
+    outcome: Outcome = "none"
+
+    @property
+    def transcribed(self) -> bool:
+        """The long description is the writing of the picture (`FigureFix.transcribed`)."""
+        return self.outcome == "read_out"
 
 
 @dataclass
@@ -468,12 +488,29 @@ def _evaluate(output: FigureOutput | None, calls: list[ModelCall], element: Elem
     return _Candidate(output, calls, alt, [*checks, *detail_checks], details)
 
 
+def _lost_check() -> Check:
+    """The failed check that asks: the picture's writing or table could not be copied out, or the
+    copy has a part nobody could read."""
+    return Check(
+        name=TRANSCRIPTION_CHECK, passed=False, severity="warning", code="picture_writing_lost"
+    )
+
+
+def _unclear(grid: TableGrid | None, text: str | None) -> bool:
+    """The marker the prompt defines for a word that could not be read, `[unclear]`, in a copy
+    that was kept (a cell of its grid, or its text): a part of the copy is missing."""
+    marked = any(UNCLEAR in cell.text.lower() for cell in grid.cells) if grid is not None else False
+    return marked or UNCLEAR in (text or "").lower()
+
+
 def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list[Check]]:
     """The long description, data table and colour flag of a (non-decorative) answer, and
-    their checks: `figure.long_description` (a note when the model was unsure) and
+    their checks: `figure.long_description` (a note when the model was unsure),
     `figure.data_values` (values read from the image: a note, the table an optional
-    extra). An exam answer (`FigureTextOutput`) keeps a long description only when it is a
-    transcription: a description of any other figure would be a result."""
+    extra) and `figure.transcription` when a copy that was kept cannot be relied on (a formula that
+    does not convert, an `[unclear]` mark in it): a decision. An exam answer (`FigureTextOutput`)
+    keeps a long description only when it is a transcription: a description of any other figure
+    would be a result."""
     checks: list[Check] = []
     text = figure_details.clean_long_description(output.long_description)
     transcribed = output.figure_type in TRANSCRIBED_TYPES
@@ -494,106 +531,104 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
                 code="long_description_unsure" if unsure else None,
             )
         )
-    if not isinstance(output, FigureLongOutput):
-        return (
-            _Details(
-                long_description,
-                transcribed=long_description is not None,
-                maths_unconverted=figure_details.unconverted_maths(long_description) > 0,
-            ),
-            checks,
-        )
-    answer = _table_answer(output, text)
-    grid = answer.grid
+    grid: TableGrid | None = None
     basis: ValueBasis | None = None
+    colour_only = False
     # The long description of a picture of writing is its transcription. A table the model gave
     # (`_table_answer`) is delivered as the table itself or read out row by row into the long
     # description, which is then its transcription; the title and notes printed with a table
     # that is delivered as a grid are not its content, so they are not.
-    is_transcribed = output.figure_type == TEXT_IMAGE and long_description is not None
-    values_lost = False
-    if answer.present:
-        # (a `text_image`'s own transcription stays its transcription beside a table)
-        is_transcribed = answer.read_out is not None or (
-            output.figure_type == TEXT_IMAGE and long_description is not None and not answer.lost
-        )
-        values_lost = answer.lost
-        if answer.read_out is not None:
-            long_description = answer.read_out
-    if grid is not None:
-        # The cells of a picture of a table are print by what it is; the values of a chart or
-        # another figure are printed only when the model says so (`figure_details.value_basis`).
-        basis = figure_details.value_basis(
-            grid, element.text, claims_printed=output.values_printed or answer.picture
-        )
-        checks.append(
-            Check(
-                name="figure.data_values",
-                passed=basis == "printed",
-                severity="warning",
-                code=None if basis == "printed" else "values_from_image",
+    own_copy = long_description is not None and (
+        output.figure_type == TEXT_IMAGE or not isinstance(output, FigureLongOutput)
+    )
+    outcome: Outcome = "read_out" if own_copy else "none"
+    if isinstance(output, FigureLongOutput):
+        colour_only = output.colour_only
+        answer = _table_answer(output, long_description or "")
+        if answer.outcome == "lost":
+            outcome = "lost"
+        elif answer.outcome == "read_out":
+            outcome = "read_out"
+        elif answer.outcome == "grid" and outcome == "none":
+            outcome = "grid"  # (a `text_image`'s own transcription stays its transcription)
+        grid = answer.grid
+        if answer.text is not None:
+            long_description = answer.text
+        if grid is not None:
+            # The cells of a picture of a table are print by what it is; the values of a chart or
+            # another figure are printed only when the model says so (`figure_details.value_basis`).
+            picture = transcribed
+            basis = figure_details.value_basis(
+                grid, element.text, claims_printed=output.values_printed or picture
             )
-        )
-        if (
-            not answer.picture
-            and basis == "printed"
-            and not figure_details.layer_covers(grid, element.text)
-        ):
-            # (values written as print on the model's word alone: nothing in the PDF held them,
-            # so the fix says so, a note, and an eval can count it)
             checks.append(
                 Check(
-                    name="figure.values_checked",
-                    passed=False,
+                    name="figure.data_values",
+                    passed=basis == "printed",
                     severity="warning",
-                    code="values_printed_unchecked",
+                    code=None if basis == "printed" else "values_from_image",
                 )
             )
-    details = _Details(
-        long_description,
-        grid,
-        basis,
-        output.colour_only,
-        transcribed=is_transcribed,
-        values_lost=values_lost,
-        maths_unconverted=figure_details.unconverted_maths(long_description) > 0,
-    )
+            if (
+                not picture
+                and basis == "printed"
+                and not figure_details.layer_covers(grid, element.text)
+            ):
+                # (values written as print on the model's word alone: nothing in the PDF held
+                # them, so the fix says so, a note, and an eval can count it)
+                checks.append(
+                    Check(
+                        name="figure.values_checked",
+                        passed=False,
+                        severity="warning",
+                        code="values_printed_unchecked",
+                    )
+                )
+    kept_text = long_description if outcome == "read_out" else None
+    kept_grid = grid if basis == "printed" else None
+    if (
+        figure_details.unconverted_maths(long_description) > 0 or _unclear(kept_grid, kept_text)
+    ) and not any(check.name == TRANSCRIPTION_CHECK for check in checks):
+        # a copy that was kept but cannot be relied on: a formula that would reach the student as
+        # raw LaTeX, or a part the model could not read (`[unclear]`): a person is asked
+        checks.append(_lost_check())
+    details = _Details(long_description, grid, basis, colour_only, outcome)
     return details, checks
 
 
 @dataclass(frozen=True)
 class _TableAnswer:
-    """What a model's table came to. `present`: the answer had a table. `grid`: it is kept as a
-    table. `read_out`: the long description with the table's rows in it, when it is read out row
-    by row instead. `lost`: printed content was given and neither worked. `picture`: the cells
-    of a picture of a table (print by what it is), else the values of a chart or another
-    figure."""
+    """What a model's table came to, as one `Outcome`: "grid" (`grid` is the table, kept as a
+    table), "read_out" (`text` is the long description with the table's rows in it), "lost"
+    (printed content was given and neither worked; `text`, when there is one, is the long
+    description with the rows as the model gave them, for the reviewer to correct) or "none"."""
 
-    present: bool = False
+    outcome: Outcome = "none"
     grid: TableGrid | None = None
-    read_out: str | None = None
-    lost: bool = False
-    picture: bool = False
+    text: str | None = None
 
 
-def _table_answer(output: FigureLongOutput, text: str) -> _TableAnswer:
+def _table_answer(output: FigureLongOutput, description: str) -> _TableAnswer:
     """The table of a non-decorative long answer, decided by what the figure is and not by which
     field the model used. The model may give rows in either field: `table` (compact rows of cell
     strings, `header_rows` of headings) or `data_table` (the first row the headings); `table`
-    wins when both are given. For:
+    wins when both are given. `description`: the long description that was kept (empty when it
+    was dropped). For:
     - a picture of a table or of writing (`TRANSCRIBED_TYPES`): the cells are print by what they
       are, kept as the table step's own grid (`picture_grid`);
     - any other figure (a chart, a diagram, another picture): the rows are values. With
       `values_printed` and a number in the body, or for any chart, they are its data table
       (`figure_details.data_grid`), kept when it fits and printed only as the model says
       (`output.values_printed`); estimated values that do not fit are an optional extra and are
-      dropped. Rows of another figure that are neither are no table.
+      dropped. Rows of another figure that are neither are no table. Rows in `table` with any
+      number of heading rows but one are not a data grid (the chart field's first row is its
+      heading, so a `table` must say the same): they are read out.
     Every cell goes through the one cell rule (`cell_intake`). A table that cannot be kept
     (too big, a cell that is unreadable), whose content is print, is read out row by row into the
     long description after the title and notes (`_rows_as_text`), and that is its transcription;
-    when that fails too (a cell is unreadable there as well) nobody has the content and `lost`
-    makes it a decision. No table in either field is no table: a `table_image` then has nothing
-    kept (`_writing_lost`)."""
+    when that fails too (a cell is unreadable there as well) nobody has the content and the
+    outcome is "lost", the rows as given kept as the proposal. No table in either field is no
+    table: a `table_image` then has nothing kept (`_writing_lost`)."""
     if output.table is not None:
         header_rows, cells = output.table.header_rows, output.table.rows
     elif output.data_table is not None:
@@ -604,23 +639,31 @@ def _table_answer(output: FigureLongOutput, text: str) -> _TableAnswer:
     printed = output.values_printed and any(
         figure_details.numbers_in(cell) for row in cells[header_rows:] for cell in row
     )
+    table = TablePictureOutput(header_rows=header_rows, rows=cells)
+    grid: TableGrid | None = None
     if picture:
-        grid = picture_grid(TablePictureOutput(header_rows=header_rows, rows=cells))
+        grid = picture_grid(table)
     elif printed or output.figure_type == "chart":
-        grid = figure_details.data_grid(cells[0], cells[1:]) if cells else None
+        if header_rows == 1 and cells:
+            grid = figure_details.data_grid(cells[0], cells[1:])
     else:
         return _TableAnswer()
-    if grid is None and (picture or printed):
-        # content printed in the picture that the grid cannot hold (too many rows, a cell too
-        # long, a cell that is unreadable) is nowhere else on the page: read out, or counted
-        read_out = _rows_as_text(TablePictureOutput(header_rows=header_rows, rows=cells))
-        joined = figure_details.clean_long_description(
-            "\n".join(part for part in (text, read_out) if part)
-        )
-        if read_out and figure_details.transcription_ok(joined):
-            return _TableAnswer(True, None, joined, picture=picture)
-        return _TableAnswer(True, lost=True, picture=picture)
-    return _TableAnswer(True, grid, picture=picture)
+    if grid is not None:
+        return _TableAnswer("grid", grid)
+    if not (picture or printed):
+        return _TableAnswer()  # estimated values that do not fit: an extra, dropped
+    # content printed in the picture that the grid cannot hold (too many rows, a cell too long, a
+    # cell that is unreadable) is nowhere else on the page: read out, or counted
+    rows = _rows_as_text(table)
+    read_out = figure_details.clean_long_description(
+        "\n".join(part for part in (description, rows) if part)
+    )
+    if rows and figure_details.transcription_ok(read_out):
+        return _TableAnswer("read_out", text=read_out)
+    given = figure_details.clean_long_description(
+        "\n".join(part for part in (description, _rows_as_text(table, raw=True)) if part)
+    )
+    return _TableAnswer("lost", text=given if figure_details.transcription_ok(given) else None)
 
 
 def _merged(rows: list[list[str]], header_rows: int) -> dict[tuple[int, int], tuple[int, int]]:
@@ -707,14 +750,19 @@ def picture_grid(table: TablePictureOutput) -> TableGrid | None:
     return None if failed & {"grid_invalid", "header_problem", "no_headers"} else grid
 
 
-def _rows_as_text(table: TablePictureOutput) -> str:
+def _rows_as_text(table: TablePictureOutput, *, raw: bool = False) -> str:
     r"""A table read out row by row, one line per row, for a table that cannot be a grid: each
     cell starts with its column heading when the table has one row of headings over rows of
     cells ("Acid: HCl; pKa: -7"), else the cells are separated by "; " and no heading is made
     up. A cell's maths stays between `\(` and `\)` (`cell_intake.intake`); "" when any cell is
-    unreadable, so nothing is written that reads as something else."""
+    unreadable, so nothing is written that reads as something else. `raw`: the cells as the model
+    gave them, unreadable ones included, which is no text for a student: only the proposal on the
+    decision that asks a person to correct it (`_table_answer`)."""
     rows = []
     for row in table.rows:
+        if raw:
+            rows.append([" ".join(text.split()) for text in row])
+            continue
         ready = [cell_intake.intake(text) for text in row]
         if None in ready:
             return ""
@@ -769,27 +817,32 @@ def _tagged_proposal(
     )
 
 
+def _proposal(candidate: _Candidate) -> FigureFix | None:
+    """The figure a candidate proposes: its alt text and what the long answer added."""
+    if candidate.output is None:
+        return None
+    details = candidate.details
+    role, figure_type = _identity(candidate.output.figure_type)
+    return FigureFix(
+        role=role,
+        figure_type=figure_type,
+        alt=candidate.alt,
+        decorative=candidate.output.decorative,
+        long_description=details.long_description,
+        data_table=details.data_table,
+        data_basis=details.data_basis,
+        colour_only=details.colour_only,
+        transcribed=details.transcribed,
+    )
+
+
 def _fix(
     element: Element, candidate: _Candidate, calls: list[ModelCall], settings: Settings
 ) -> Fix:
     def make(
         status: Status, reason: str | None = None, proposal: bool = False, review: Any = None
     ) -> Fix:
-        figure = None
-        if proposal and candidate.output is not None:
-            details = candidate.details
-            role, figure_type = _identity(candidate.output.figure_type)
-            figure = FigureFix(
-                role=role,
-                figure_type=figure_type,
-                alt=candidate.alt,
-                decorative=candidate.output.decorative,
-                long_description=details.long_description,
-                data_table=details.data_table,
-                data_basis=details.data_basis,
-                colour_only=details.colour_only,
-                transcribed=details.transcribed,
-            )
+        figure = _proposal(candidate) if proposal else None
         return Fix(
             element_id=element.id,
             kind=Kind.FIGURE,
@@ -807,9 +860,10 @@ def _fix(
         outcome = calls[-1].outcome if calls else "skipped"
         return _tagged_proposal(element, calls) or make(Status.FAILED, f"model_{outcome}")
     doubted = output.confidence < settings.abstain_confidence
-    # A kept copy of a picture of writing is never thrown away on its confidence: the
-    # number covers every word of the copy, so a low one means a person checks it.
-    kept_copy = candidate.details.transcribed and bool(candidate.alt.strip())
+    # A kept copy of a picture's content (its text, or its table as a grid or read out) is never
+    # thrown away on its confidence: the number covers every word of the copy, so a low one means
+    # a person checks it (`figure_details.copy_kept`, the one test of "a copy was kept").
+    kept_copy = figure_details.copy_kept(_proposal(candidate)) and bool(candidate.alt.strip())
     if doubted and not kept_copy:
         return _tagged_proposal(element, calls, candidate.confidence) or make(
             Status.ABSTAINED, "low_confidence"
@@ -923,6 +977,7 @@ def describe(
 
     candidate = attempt(settings.main_model)
     asked_with_room = False
+    fell_to_short = False
     if (long or exam) and _cut_off(candidate, limit):
         # The long answer ran into its output limit (a table or transcription longer than the
         # limit allows): the call is billed and kept in the record, and the same question is
@@ -952,18 +1007,16 @@ def describe(
         again = attempt(settings.main_model, short, FigureOutput, MAX_OUTPUT_TOKENS)
         again.calls = [*candidate.calls, *again.calls]
         candidate = again
+        fell_to_short = True
     calls = list(candidate.calls)
-    if (long or exam) and _writing_lost(candidate):
+    if (
+        (long or exam)
+        and _writing_lost(candidate, fell_to_short)
+        and not any(check.name == TRANSCRIPTION_CHECK for check in candidate.checks)
+    ):
         # The picture holds writing or a table that was asked for and did not come back (cut
         # off, too long, unusable): nobody has the content, so a person is asked.
-        candidate.checks.append(
-            Check(
-                name="figure.transcription",
-                passed=False,
-                severity="warning",
-                code="picture_writing_lost",
-            )
-        )
+        candidate.checks.append(_lost_check())
     if (
         candidate.output is not None
         and candidate.calls
@@ -1016,21 +1069,23 @@ def _cut_off(candidate: _Candidate, limit: int) -> bool:
     )
 
 
-def _writing_lost(candidate: _Candidate) -> bool:
-    """The answer says the figure is a picture of writing or of a table, and nothing of what it
-    shows was kept: no transcription, and no table whose values are shown. Also a chart whose
-    printed values were given as a data table that could not be kept (`_Details.values_lost`):
-    values copied from print exist nowhere else, as the cells of a table picture do not."""
+def _writing_lost(candidate: _Candidate, asked_and_lost: bool) -> bool:
+    """A figure whose content was asked for and nobody has: a person is asked. That is:
+    - a long answer that was asked and never came back (`asked_and_lost`: cut off twice, a
+      refusal, no budget for the roomy ask), whatever the short prompt then called the figure:
+      the picture held what the long prompt was asked to copy out;
+    - printed values or a table given and neither kept nor read out (`Outcome` "lost");
+    - an answer that says the figure is a picture of writing or of a table, and no copy was kept
+      (`figure_details.copy_kept`: no transcription and no table that is shown).
+    Never a decorative figure."""
     output = candidate.output
     if output is None or output.decorative:
         return False
-    details = candidate.details
-    if details.values_lost or details.maths_unconverted:
+    if asked_and_lost or candidate.details.outcome == "lost":
         return True
-    if output.figure_type not in TRANSCRIBED_TYPES:
-        return False
-    shown_table = details.data_table is not None and details.data_basis == "printed"
-    return not (details.transcribed or shown_table)
+    return output.figure_type in TRANSCRIBED_TYPES and not figure_details.copy_kept(
+        _proposal(candidate)
+    )
 
 
 def described_with_long_prompt(fix: Fix) -> bool:
@@ -1062,9 +1117,7 @@ def picture_writing_untranscribed(fix: Fix) -> bool:
         or fix.status in KEPT_ORIGINAL_STATUSES
     ):
         return False
-    if figure_details.data_table_shown(figure):
-        return False
-    return not (figure.transcribed and figure_details.paragraphs(figure.long_description))
+    return not figure_details.copy_kept(figure)
 
 
 def long_description_missing(fix: Fix) -> bool:
