@@ -265,8 +265,9 @@ Things that differ from OpenAI, all on by default and safe to leave:
   in `ops step-report`.
 - **A cap never refuses what a settle would free.** A reservation that does not fit under a
   job or day cap while other calls of the job are in flight waits for one of them to settle
-  and is tried again, for at most three rounds of 120 s in all (`SETTLE_WAIT_ROUNDS`); the job
-  stops only if it still does not fit. A
+  and is tried again, for at most three rounds of 120 s in all (`SETTLE_WAIT_ROUNDS`), the job's
+  other reservations queueing behind it in order, so the small holds that keep coming cannot take
+  the room it waits for; the job stops only if it still does not fit. A
   `--max-usd`, or a `MAX_USD_PER_JOB` set in production, below one largest reservation for
   each step the job runs at once (`ops.limits.run_cap_problem`) is refused when it is set.
 - **Spent and held.** `jobs.cost_usd` is spent plus what the calls in flight hold, because

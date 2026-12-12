@@ -137,17 +137,30 @@ class ReaderBudget:
         self.max_usd = max_usd
         self.spent_usd = 0.0
         self._held: dict[str, float] = {}
+        self._asking = 0.0  # what the reservations on their way to the job's budget will hold
         self._lock = threading.Lock()
 
     def reserve(self, amount_usd: float, *, count_call: bool = False) -> Reservation:
+        # The job's budget may make this reservation wait for a settlement, so the lock is not
+        # held while it asks: a reader's `settle` takes the lock and would be the very thing the
+        # wait is for.
         with self._lock:
-            if self.spent_usd + sum(self._held.values()) + amount_usd > self.max_usd + 1e-12:
+            used = self.spent_usd + sum(self._held.values()) + self._asking
+            if used + amount_usd > self.max_usd + 1e-12:
                 raise BudgetExceeded(
                     "reader_usd", f"handwriting reader spend cap ${self.max_usd:.2f} reached"
                 )
+            self._asking += amount_usd
+        try:
             reservation = self._job.reserve(amount_usd, count_call=False)
+        except BaseException:
+            with self._lock:
+                self._asking -= amount_usd
+            raise
+        with self._lock:
+            self._asking -= amount_usd
             self._held[reservation.id] = amount_usd
-            return reservation
+        return reservation
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:
         with self._lock:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 
 import pytest
 from pydantic import BaseModel
@@ -115,6 +116,33 @@ def test_a_big_hold_keeps_waiting_while_the_job_has_other_holds_open_and_never_f
         threading.Timer(0.03 * (i + 1), budget.settle, (hold, 0.02)).start()
     table = budget.reserve(0.284)
     assert table.amount_usd == pytest.approx(0.284)
+
+    # ...and the small holds that keep coming do not take the room it waits for: six workers take
+    # $0.14 holds in turn, the $0.284 hold is served, each worker's next hold queues behind it
+    monkeypatch.setattr("readablestem.core.budget.SETTLE_WAIT_S", 1.0)
+    busy = JobBudget(guard=InMemorySpendGuard(cap_usd=100), max_usd=1.00, max_calls=1000)
+    busy.settle(busy.reserve(0.10), 0.10)
+    start = threading.Barrier(7)
+
+    def worker() -> None:
+        hold = busy.reserve(0.14)
+        start.wait()
+        for _ in range(8):
+            time.sleep(0.02)
+            busy.settle(hold, 0.02)
+            try:
+                hold = busy.reserve(0.14)
+            except BudgetExceeded:
+                return
+        busy.settle(hold, 0.02)
+
+    workers = [threading.Thread(target=worker) for _ in range(6)]
+    for thread in workers:
+        thread.start()
+    start.wait()
+    assert busy.reserve(0.284).amount_usd == pytest.approx(0.284)
+    for thread in workers:
+        thread.join()
 
     # a hold that cannot fit even when every other is settled is refused at once...
     lone = JobBudget(guard=InMemorySpendGuard(cap_usd=100), max_usd=0.10, max_calls=1000)

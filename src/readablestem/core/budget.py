@@ -27,6 +27,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -38,7 +39,8 @@ SETTLE_WAIT_S = 120.0
 # at most this many `SETTLE_WAIT_S` in all. One wait covers every call that was in flight when it
 # began (each ends within the provider's timeout); the extra rounds cover calls that start and
 # hold again while it waits. The total is the longest a reservation can stand still: the loop
-# also ends the moment no hold of the job is open, so it can never wait on nothing.
+# also ends the moment no hold of the job is open, so it can never wait on nothing. It is also
+# the longest a reservation queued behind a waiting one stands still (`JobBudget.reserve`).
 SETTLE_WAIT_ROUNDS = 3
 _SETTLING_HELPS = frozenset({"job_usd", "daily"})
 
@@ -119,6 +121,9 @@ class JobBudget:
     # reservation waits on (`reserve`).
     _open: int = 0
     _settled: int = 0
+    # The reservations of this job that are asking, in the order they came (`reserve`): the first
+    # is the one that may take room, a refused one waits there for a settlement.
+    _line: deque[object] = field(default_factory=deque, repr=False)
     _lock: threading.Condition = field(default_factory=threading.Condition, repr=False)
 
     def reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
@@ -132,24 +137,43 @@ class JobBudget:
         refusal: it is final only when none of the job's other holds is open. While some are, it
         waits for one of them to settle and asks again, until the hold fits, no hold is open, or
         `SETTLE_WAIT_ROUNDS` x `SETTLE_WAIT_S` have passed (a hold that never settles cannot
-        stop a job from ending)."""
+        stop a job from ending).
+
+        Reservations are served in the order they ask: while a refused one waits, the others of
+        the job queue behind it instead of taking the room that settles, so a large hold is not
+        starved by the small ones that keep coming. A queued reservation waits at most until the
+        one ahead is served or gives up, and never past the same total bound; the waiting one
+        holds nothing while it waits, so a call that settles its hold before it asks again (every
+        caller does) can never be waited on by the line."""
         deadline = time.monotonic() + SETTLE_WAIT_ROUNDS * SETTLE_WAIT_S
-        while True:
-            with self._lock:
-                settled_before = self._settled
-            try:
-                return self._reserve(amount_usd, count_call=count_call)
-            except BudgetExceeded as exc:
-                if exc.scope not in _SETTLING_HELPS:
-                    raise
+        place = object()
+        with self._lock:
+            self._line.append(place)
+        try:
+            with self._lock:  # my turn: first in line, or out of time (then one plain attempt)
+                self._lock.wait_for(
+                    lambda: self._line[0] is place, max(0.0, deadline - time.monotonic())
+                )
+            while True:
                 with self._lock:
-                    left = deadline - time.monotonic()
-                    if not self._open or left <= 0:
+                    settled_before = self._settled
+                try:
+                    return self._reserve(amount_usd, count_call=count_call)
+                except BudgetExceeded as exc:
+                    if exc.scope not in _SETTLING_HELPS:
                         raise
-                    self._lock.wait_for(
-                        lambda before=settled_before: self._settled > before,
-                        min(SETTLE_WAIT_S, left),
-                    )
+                    with self._lock:
+                        left = deadline - time.monotonic()
+                        if not self._open or left <= 0:
+                            raise
+                        self._lock.wait_for(
+                            lambda before=settled_before: self._settled > before,
+                            min(SETTLE_WAIT_S, left),
+                        )
+        finally:
+            with self._lock:
+                self._line.remove(place)
+                self._lock.notify_all()
 
     def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
         """One attempt at `reserve`."""

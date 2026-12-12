@@ -184,7 +184,8 @@ def affordable_concurrency(
     its step's row was measured at holds the row plus the extra output it asks for when it happens
     (`models.pricing.reservation_usd`): the roomy retry of a cut-off figure answer falls
     back to the short prompt when that reservation is refused, and a refused reservation of
-    a table asked for more room waits once for a call in flight to settle, so these do not
+    a table asked for more room waits for the job's calls in flight to settle (in order, the
+    job's other holds behind it: `core.budget.JobBudget.reserve`), so these do not
     shrink the concurrency of every job. `budget_usd` is what the job may still hold or
     spend (its cap minus what earlier attempts spent), `daily_left_usd`
     what is left under the day's cap (None: no cap). At least 1, at most the setting.
