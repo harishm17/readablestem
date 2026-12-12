@@ -127,6 +127,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LAYER_COVERS_MIN_NUMBERS": 2,
     "pipeline.figure_details.LAYER_COVERS_SHARE": 0.1,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
@@ -187,6 +188,7 @@
     "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
     "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
     "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.HELD_WRITING_MIN_WORDS": 30,
     "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
     "pipeline.page_reader_figures.DPI": 400,
     "pipeline.page_reader_figures.MARGIN_PX": 10,
@@ -222,7 +224,7 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "0a2e02ecd1ec2473572f220796d03e90f20cb7bd",
+    "commit": "6bf9e2b7b2f6be1863a957eb5a2eb4651ec5e5c3",
     "clean": true,
     "pipeline_version": "0.5.34",
     "render_version": 13,
@@ -310,22 +312,22 @@
     }
   },
   "cost": {
-    "total_usd": 0.101468,
-    "pipeline_usd": 0.0527902,
-    "per_item_usd": 0.004060784615384615,
+    "total_usd": 0.101244,
+    "pipeline_usd": 0.0526702,
+    "per_item_usd": 0.004051553846153846,
     "per_item_unit": "figure",
     "model_calls": 26,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
-    "judge_usd": 0.0486778,
-    "budget_spent_usd": 0.101468,
+    "judge_usd": 0.0485738,
+    "budget_spent_usd": 0.101244,
     "budget_calls": 26,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 1372.0,
-    "p95": 1612.2,
+    "p50": 1493.0,
+    "p95": 1726.2000000000003,
     "n": 13,
     "basis": "sum of model-call latencies per item (excludes rendering)"
   },
@@ -340,15 +342,15 @@
         "input": 28898.0,
         "cached": 22596.0,
         "written": 1883.0,
-        "output": 1059.0,
-        "usd": 0.05279,
-        "steady_usd": 0.043752
+        "output": 1053.0,
+        "usd": 0.05267,
+        "steady_usd": 0.043632
       }
     },
-    "steady_cost_usd": 0.043752,
+    "steady_cost_usd": 0.043632,
     "answers_file_hits": 0,
     "answers_file_misses": 13,
-    "live_cost_usd": 0.05279,
+    "live_cost_usd": 0.05267,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
       "no answer recorded for this picture": 12,
@@ -356,8 +358,8 @@
     }
   },
   "recording": {
-    "run": "gold/runs/20261212T173117Z",
-    "sha": "0a2e02ecd1ec2473572f220796d03e90f20cb7bd",
+    "run": "gold/runs/20261212T184739Z",
+    "sha": "6bf9e2b7b2f6be1863a957eb5a2eb4651ec5e5c3",
     "files": [
       "answers.jsonl",
       "items.jsonl",
