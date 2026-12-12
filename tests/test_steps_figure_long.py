@@ -177,27 +177,39 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
     assert [n.code for n in found] == expected
 
 
-@pytest.mark.parametrize("case", ["maths-fails", "table-not-shown"])
+@pytest.mark.parametrize("case", ["maths-fails", "table-not-shown", "stray-numbers"])
 def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case):
     """A formula in the model's transcription that cannot be written as maths would reach the
     student as raw LaTeX, and a picture's table that was given and is not shown (the region's
-    text has numbers of its own that do not hold the table's: "Page 12 Section 3") is content
-    nobody has: a person is asked (`picture_writing_lost`), never accepted silently, whatever
-    else was kept. (The description of any other figure holds no LaTeX at all: it is dropped as
-    markup.)"""
+    text holds some of the table's own numbers but not all) is content nobody has: a person is
+    asked (`picture_writing_lost`), never accepted silently, whatever else was kept, and its
+    proposal is the one shape of every lost table: no data table, the rows as the model gave
+    them in the long description. Numbers of the region that are not the table's ("Page 12
+    Section 3") are no layer: the table is written. (The description of any other figure holds
+    no LaTeX at all: it is dropped as markup.)"""
     if case == "maths-fails":
         bad = f"{LONG} The rate is \\(\\frac{{1}}{{3\\) per second."
         answer = long(figure_type="text_image", long_description=bad, data_table=None)
         region = LABELS
     else:
-        counts = picture_of_table([["Item", "Count"], ["bolts", "40"], ["nuts", "75"]])
+        counts = picture_of_table(
+            [["Item", "Count"], ["bolts", "40"], ["nuts", "75"], ["washers", "90"]]
+        )
         answer = long(
             figure_type="text_image", long_description=TRANSCRIPT, table=False, picture=counts
         )
-        region = "Page 12 Section 3"
+        region = "Page 12 Section 3" if case == "stray-numbers" else "Items 40 and 75, page 12"
     fix, _ = run(answer, element(text=region))
+    if case == "stray-numbers":
+        assert fix.status is Status.ACCEPTED and "picture_writing_lost" not in codes(fix)
+        assert fix.figure is not None and fix.figure.data_basis == "printed"
+        assert "washers" in student_page(fix)
+        return
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert "picture_writing_lost" in codes(fix)
+    if case == "table-not-shown":
+        assert fix.figure is not None and fix.figure.data_table is None
+        assert "washers; Count: 90" in (fix.figure.long_description or "")
 
 
 @pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])
@@ -345,12 +357,16 @@ BLANK_NUMBER = [["x (m)", "y (m)"], ["1.0", "2.0"], ["", "3.0"], ["2.0", "4.0"]]
 LARGE = [[f"col {c}" for c in range(11)], *[[f"{r}.{c}" for c in range(11)] for r in range(70)]]
 # the same 71 rows with one formula that is never closed: too big for a grid, unreadable as text
 LARGE_UNCLOSED = [*LARGE[:-1], [*LARGE[-1][:-1], r"\(\frac{1}{3\)"]]
-# the values of a chart with maths in them: a marked formula, a power, a command
-MATHS_VALUES = [["t (s)", "rate"], [r"\(\frac{1}{2}\)", "10^3"], ["2", r"\alpha"]]
+# the values of a chart with maths in them: marked formulas, a command
+MATHS_VALUES = [["t (s)", "rate"], [r"\(\frac{1}{2}\)", r"\(10^3\)"], ["2", r"\alpha"]]
 SMALL = [["Month", "Colour"], ["May", "red"]]
 NAME_VALUE = [["Name", "Value"], ["mass", "2 kg"]]
 GAP = [[f"term {c}" for c in range(61)], ["", *[f"x{c}" for c in range(1, 61)]]]
 VALUES = [HEADER, *ROWS]
+
+
+# notation the model did not mark is its plain text, written exactly as given
+UNMARKED = ("n^2", "H_2O", "Ca(OH)_2", "max_len", "__init__", "____")
 
 
 def note_cell(cell: str) -> list[list[str]]:
@@ -382,61 +398,16 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", "table", SMALL, 1, TITLE, "red", False, False),
         ("table_image", "table", LARGE, 1, TITLE, "69.10", False, False),  # 71 rows
         ("table_image", "data_table", LARGE, 1, TITLE, "69.10", False, False),  # the chart field
-        (
-            "table_image",
-            "table",
-            column(
-                r"\(50\%\)",
-                r"\(\text{N/A}\)",
-                r"$50\%$",
-                r"$1\,000$",
-                r"5\,000",
-                r"\(3{,}000\)",
-                r"\(1.5\,\text{kg}\)",
-            ),
-            1,
-            TITLE,
-            ("50%", "N/A", "1000", "5000", "3,000", "1.5 kg"),  # not maths
-            False,
-            False,
-        ),
-        (
-            "table_image",
-            "table",
-            column(
-                r"^{14}C",
-                "10^-3",
-                "x^1.5",
-                "e^-x",
-                "O(n^2)",
-                r"f:\mathbb{R}",
-                r"\alpha decay \(E\)",
-            ),
-            1,
-            TITLE,
-            ("<mn>1.5</mn></mrow></msup>", "<mo>−</mo><mn>3</mn></mrow></msup>"),
-            False,
-            False,
-        ),
-        ("table_image", "table", [["Name", "Formula"], ["water", "H_2O"], ["gas", "CO_2"],
-                                  ["iron oxide", "Fe_2O_3"], ["count", "x_12"], ["entropy", "a_ij"],
-                                  ["index", "x_i"], ["log", "log_2"]], 1, TITLE, "<msub",
-         False, False),  # one rule for a column
-        ("table_image", "table", column("max_len", "file_1", "test_1_case", "x86_64", "1_000",
-                                        "10_000", "^C", "a ^ b", "f(max_len)", "__init__",
-                                        "MAX_LEN"),
-         1, TITLE, ("max_len", "file_1", "test_1_case", "x86_64", "1_000", "10_000", "^C", "a ^ b",
-                    "f(max_len)", "__init__", "MAX_LEN"),
-         False, False),  # words
+        ("table_image", "table", note_cell(r"\(50\%\)"), 1, TITLE, "50%", False, False),
+        ("table_image", "table", note_cell(r"5\,000"), 1, TITLE, "5000", False, False),
         ("table_image", "table", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
-        ("table_image", "table", [*LARGE[:-1], [*LARGE[-1][:-1], "$5-$10"]], 1, TITLE,
-         "$5-$10", False, False),  # a price range is not maths in row text either
         ("table_image", "table", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
-        ("table_image", "table", column(r"C:\temp", r"C:\temp\notes.txt"), 1, TITLE, r"C:\temp",
-         False, False),  # a path
-        ("table_image", "table", note_cell(r"T:\Omega\to\Omega"), 1, TITLE, "", True, False),
+        ("table_image", "table", column(*UNMARKED), 1, TITLE, UNMARKED, False, False),  # as given
+        ("table_image", "table", column(r"\(H_2O\)", r"\(CO_2\)"), 1, TITLE, "<msub", False, False),
+        ("table_image", "table", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
+        ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
         ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),  # no command
-        ("table_image", "table", note_cell("[unclear] kg"), 1, TITLE, "[unclear]", True, False),
+        ("table_image", "table", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
         ("text_image", "table", None, None, "Solve it: [unclear] x = 4 for the speed.",
          "", True, False),  # a marker in a transcription
         ("chart", "table", None, None, f"{LONG} The label is [unclear].", "", True, False),
@@ -455,9 +426,9 @@ def tags(page: str, name: str) -> dict[str, str]:
     ],
     ids=[
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
-        "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "marked-not-maths",
-        "powers-and-commands", "one-subscript-rule-per-column", "words", "price-range",
-        "price-range-text", "maths-fails", "path", "path-that-is-maths", "backslash",
+        "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "marked-escape",
+        "digit-group", "price-range", "maths-fails", "unmarked-as-given", "marked-subscripts",
+        "command", "path", "backslash",
         "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
         "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
         "stray-closer", "title-only", "title-and-notes", "four-lines-of-notes", "big",
@@ -469,9 +440,10 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
 ):
     """The table of a picture, in either field the model may use, is the table step's own grid
     in the student file; every cell goes through one rule: its maths is maths (marked, `$..$`
-    with maths in it, or an unspaced power, subscript or command), its words are words, and
-    what is neither (a formula that does not convert, a backslash that is no command) is never
-    written raw. A table with such a cell, or too big, is read out row by row in the long
+    with maths in it, or a backslash command), its words are words (notation the model did not
+    mark is written as given, never guessed into maths), and what is neither (a formula that
+    does not convert, a backslash that is no command) is never written raw. A table with such a
+    cell, or too big, is read out row by row in the long
     description; with such a cell there too a person is asked, never silently. The cells of a
     chart or a diagram are values, printed only as the model says."""
     answer = long(figure_type=figure_type, table=False, long_description=title)

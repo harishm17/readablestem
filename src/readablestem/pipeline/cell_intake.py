@@ -13,12 +13,13 @@ A cell is read in three steps, and nothing is ever written as the model's raw La
    unreadable.
 2. In the words, `\\%`, `\\&`, `\\#`, `\\$` and `\\_` are the character, and `\\,` is nothing
    between two digits (`5\\,000` is `5000`, one number) and a space anywhere else.
-3. Each token of the words (whitespace apart, a trailing `,.;:` aside) is exactly one shape of
-   `_SHAPES`, the first that fits: words, or a path (words unless it also converts as maths, and
-   then a person is asked), or words whose `_` runs are all names of code (`max_len`,
-   `f(file_1)`, `__init__`, `MAX_LEN`) or grouped numbers (`10_000`), or else maths. A maths
-   token has its unbraced scripts braced (`10^-3`, `x^1.5`, `x_12`, `a_ij`) and then converts,
-   or the cell is unreadable.
+3. A token of the words (whitespace apart, a trailing `,.;:` aside) with no backslash is words,
+   exactly as written: `n^2`, `H_2O`, `Ca(OH)_2`, `max_len`, `__init__`, `^C`, `____`,
+   `http://a.b/c_d`. Unmarked notation is the model's plain text, read character by character.
+   It is never guessed into maths: the characters cannot tell `H_2O` the formula from `max_len`
+   the name, and a column reads one way whenever the model marked it one way. A token with a
+   backslash is maths when the whole token converts (`\\alpha`, `T:\\Omega\\to\\Omega`), else
+   words when it is a path (`C:\\temp\\notes.txt`), else unreadable (`A \\ B`, `\\n`).
 """
 
 from __future__ import annotations
@@ -43,35 +44,8 @@ _DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
 # the tokens read (an escaped `_` is not a subscript), then written as the character in words
 # and as the escape again in a formula
 _LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
-# The shapes of a whitespace token, checked in order; the first that fits the whole token (its
-# trailing `,.;:` aside) decides. A token that fits none is maths.
-_SHAPES: tuple[tuple[Literal["words", "path"], re.Pattern[str]], ...] = (
-    ("words", re.compile(r"[^\\^_]*")),  # no backslash, caret or underscore
-    ("words", re.compile(r"\^[A-Z]?")),  # a control key (`^C`), or a lone operator (`a ^ b`)
-    ("path", re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")),  # `C:\temp\notes.txt`
-)
-# A run of letters, digits and `_` with an `_` in it, inside a token with no backslash or caret: the
-# token is words when every such run is a name of code or a grouped number, else maths. A name:
-# `_` first (`_private`, `__init__`), or a base of two or more characters joined by `_` to a part,
-# the base lowercase or a digit in it (`max_len`, `file_1`, `x86_64`, `test_1_case`) or a part
-# that starts with a letter (`MAX_LEN`). `CO_2`, `Fe_2O_3`, `x_i` and `a_ij` are not names.
-_UNDERSCORE_RUN = re.compile(r"[A-Za-z0-9_]*_[A-Za-z0-9_]*")
-_NAME = re.compile(
-    r"_+[A-Za-z0-9][A-Za-z0-9_]*"
-    r"|[a-z0-9]*[a-z0-9]{2,}(?:_+[A-Za-z0-9]+)+_*"
-    r"|[A-Za-z0-9]{2,}(?:_+[A-Za-z0-9]+)*_+[A-Za-z][A-Za-z0-9]*(?:_+[A-Za-z0-9]+)*_*"
-)
-_GROUPED_NUMBER = re.compile(r"[0-9]+(?:_[0-9]+)+")
-_COMMAND = re.compile(r"\\[A-Za-z]+")
-# The names that take a subscript (`log_2`): a name of code is maths for these and a digit.
-_FUNCTIONS = frozenset({"log", "ln", "lg", "lim", "max", "min", "sup", "inf", "exp", "det"})
-# A script LaTeX would cut short, braced: after `^` or `_` an optional sign and digits with an
-# optional decimal part (`10^-3`, `x^1.5`, `x_12`), a sign and a letter (`e^-x`) or, after `^`,
-# a letter (`e^x`); and, after a single-letter base, a run of letters (`a_ij`, `v_max`).
-_SCRIPT = re.compile(
-    r"([_^])([+\u2212-]?[0-9]+(?:\.[0-9]+)?|[+\u2212-][A-Za-z]|(?<=\^)[A-Za-z])"
-    r"|(?<![A-Za-z0-9])([A-Za-z])_([A-Za-z]{2,})"
-)
+# a path: a capital drive letter, `:\`, names (`C:\temp\notes.txt`)
+_PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
 # The words around a formula that `\text{}` holds only escaped.
 _FROM_PLACEHOLDER = str.maketrans({v: k[1] for k, v in _LITERALS.items()})
 _TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
@@ -120,41 +94,17 @@ def _formula(latex: str) -> tuple[bool, str] | None:
     return None if re.search(r"[\\{}]", words) else (False, words)
 
 
-def _code_name(run: str) -> bool:
-    """A run with an `_` that is a name of code or a grouped number (`_NAME`), not a function's
-    subscript (`log_2`, `_FUNCTIONS`)."""
-    if _GROUPED_NUMBER.fullmatch(run):
-        return True
-    if not _NAME.fullmatch(run):
-        return False
-    base, rest = run.split("_", 1)
-    return not (base in _FUNCTIONS and rest[:1].isdigit())
-
-
 def _token(token: str) -> str | None:
     """One whitespace token of the words, as words or as a marked formula; None if unreadable."""
     core = token.rstrip(",.;:")
-    if not core:
-        return token
-    shape = next((name for name, form in _SHAPES if form.fullmatch(core)), "maths")
-    if (
-        shape == "maths"
-        and not re.search(r"[\\^]", core)
-        and all(_code_name(run) for run in _UNDERSCORE_RUN.findall(core))
-    ):
-        shape = "words"
-    if shape == "words":
+    if "\\" not in core:
         return token
     if _DELIMITER.search(core):
         return None
-    braced = _SCRIPT.sub(lambda m: f"{m[1]}{{{m[2]}}}" if m[1] else f"{m[3]}_{{{m[4]}}}", core)
-    read = _formula(braced)
-    if shape == "path":  # words, unless it also reads as maths: then a person is asked
-        also_maths = (read and read[0]) or any(
-            (command := _formula(name)) and command[0] for name in _COMMAND.findall(core)
-        )
-        return None if also_maths else token
-    return read[1] + token[len(core) :] if read else None
+    read = _formula(core)
+    if read and read[0]:
+        return read[1] + token[len(core) :]
+    return token if _PATH.fullmatch(core) else None
 
 
 def _words(text: str) -> str | None:

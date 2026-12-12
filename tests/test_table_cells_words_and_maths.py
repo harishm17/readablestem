@@ -17,14 +17,6 @@ from readablestem.pipeline.table_cells import Piece, cell_pieces
 from readablestem.pipeline.table_html import render_table
 
 
-def test_a_symbol_in_brackets_after_a_word_is_text_math_text():
-    assert cell_pieces(r"\text{Muon (}\mu\text{)}") == [
-        Piece("text", "Muon ("),
-        Piece("math", r"\mu"),
-        Piece("text", ")"),
-    ]
-
-
 def _cell(latex: str, text: str = "") -> TableCell:
     mathml = convert(latex, display="inline")
     return TableCell(row=1, col=0, text=text, latex=latex, mathml=mathml)
@@ -41,6 +33,11 @@ def _grid(cell: TableCell, header: bool = False) -> TableGrid:
 
 
 def test_the_html_has_the_words_as_text_and_each_formula_as_math():
+    assert cell_pieces(r"\text{Muon (}\mu\text{)}") == [
+        Piece("text", "Muon ("),
+        Piece("math", r"\mu"),
+        Piece("text", ")"),
+    ]
     html = render_table(_grid(_cell(r"\text{Muon (}\mu\text{)}", "Muon (μ)")), id_prefix="t")
     td = html.split("<td")[1]
     assert td.count("<math") == 1

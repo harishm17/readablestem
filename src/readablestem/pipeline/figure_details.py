@@ -234,34 +234,40 @@ def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
     return bool(wanted) and all(n in printed for n in wanted)
 
 
-# How many numbers a figure region's own text must hold for that text to be a layer of numbers
-# (`layer_covers`): "several", as the tick labels of an axis are. Decided from the region and not
-# from its overlap with the table, so a chart's values read off the bars (which no text of the
-# PDF holds) cannot pass as printed because the region has only its ticks (review 207 H2): a
-# region with its own numbers is a layer, and every number of the table must be in it. One stray
-# number ("Table 2" on a raster table) is no layer, so a picture of a table is not held against
-# its caption.
+# How many numbers the PDF's text in a figure's region must hold for it to be a layer that the
+# table is held against (`layer_covers`): "several", as the tick labels of an axis are.
 LAYER_MIN_NUMBERS = 2
 
 
-def layer_covers(grid: TableGrid, region_text: str | None) -> bool:
+def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> bool:
     """The PDF's text inside the figure region is a layer of numbers that the table is held
-    against: the region has at least `LAYER_MIN_NUMBERS` distinct numbers of its own. A table
-    with no numbers has nothing to check, and a region with none (or a lone one) is no layer."""
-    return bool(table_numbers(grid)) and len(set(numbers_in(region_text))) >= LAYER_MIN_NUMBERS
+    against. A table with no numbers has nothing to check. Two cases:
+    - a picture of a table or of writing (`picture`): its cells are print, so only the table's
+      own numbers make the text its layer: the region holds at least `LAYER_MIN_NUMBERS` distinct
+      numbers of the table. A stray "Page 12" or "Table 2" is no layer;
+    - a chart or any other figure: its values may be read off the drawing, which no text holds,
+      so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
+      is a layer, whether or not they are the table's (review 207 H2)."""
+    wanted = set(table_numbers(grid))
+    printed = set(numbers_in(region_text))
+    if not wanted:
+        return False
+    return len(wanted & printed if picture else printed) >= LAYER_MIN_NUMBERS
 
 
-def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
+def value_basis(
+    grid: TableGrid, region_text: str | None, *, claims_printed: bool, picture: bool = False
+) -> ValueBasis:
     """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
     the model says it copied every value from print in the picture (data labels, labelled
-    points, the cells of a picture of a table). Where the PDF's text in the figure's region
-    holds numbers of its own (`layer_covers`) the claim must also hold against it (a number of
-    the table that the PDF does not print there is a value read off the drawing). Where it does
-    not (a raster picture has no text layer to be held against) the claim stands, as the words of
-    a scanned page do."""
+    points, the cells of a picture of a table, `picture`). Where the PDF's text in the figure's
+    region is a layer (`layer_covers`, which says which text is one for a picture and for any
+    other figure) the claim must also hold against it: every number of the table must be in the
+    layer, or a value is read off the drawing. Where there is no layer (a raster picture has no
+    text layer to be held against) the claim stands, as the words of a scanned page do."""
     if not claims_printed:
         return "estimated"
-    if layer_covers(grid, region_text):
+    if layer_covers(grid, region_text, picture=picture):
         return "printed" if values_in_text(grid, region_text) else "estimated"
     return "printed"
 
@@ -352,7 +358,8 @@ def writing_lost_open(checks: Sequence[Check]) -> bool:
     formula that does not convert, an `[unclear]` mark). Whatever long description the figure
     has is a proposal for a person to correct and is written to no draft and no student file
     (`assemble`), and the fix is not acceptable as it is (`web.review.can_accept`): the reviewer's
-    "Save edit" validates the text again and closes the decision."""
+    "Save and accept" validates the text again and closes the decision; "Save, decide later"
+    does not."""
     return any(
         check.name == TRANSCRIPTION_CHECK and check.code == WRITING_LOST_CODE and not check.passed
         for check in checks

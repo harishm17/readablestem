@@ -18,15 +18,19 @@ context, and the proposal may also carry (`pipeline.figure_details`):
 - `data_table`: for charts (and any other figure whose printed values the model gave in it:
   `_table_answer`), the plotted values (`TableGrid`, source "model"). `data_basis`
   is "printed" when the model says every value is printed in the picture (data labels,
-  labelled points) *and*, where the PDF's own text in the figure region has numbers of its
-  own (`figure_details.layer_covers`: at least two distinct ones), every number in the table
-  appears in it (`figure_details.value_basis`). Where it has none (a raster picture has
-  no text layer to hold the claim against) the claim stands, as the words of a scanned page
-  do, and the warning check `figure.values_checked` fails with `values_printed_unchecked`, a
-  note recording that nothing held it. A printed table goes into the student file; printed
-  values that do not fit it (over 60 rows or 12 columns, a cell too long) are read out row by
-  row into the long description instead, and only when that fails too they are the required
-  decision `picture_writing_lost`. Otherwise
+  labelled points) *and*, where the PDF's own text in the figure region is a layer
+  (`figure_details.layer_covers`: for a chart or other figure at least two distinct numbers of
+  its own; for a picture of a table or of writing at least two of the table's own numbers),
+  every number in the table appears in it (`figure_details.value_basis`). Where it is no layer
+  (a raster picture has no text layer to hold the claim against) the claim stands, as the
+  words of a scanned page do, and the warning check `figure.values_checked` fails with
+  `values_printed_unchecked`, a note recording that nothing held it. A printed table goes into
+  the student file; printed values that do not fit it (over 60 rows or 12 columns, a cell too
+  long) are read out row by row into the long description instead, and only when that fails
+  too they are the required decision `picture_writing_lost`. A picture's table that is given
+  and not shown, for any reason (held against the region's text and not found, an `[unclear]`
+  cell, neither a grid nor read out), is lost the one way: no data table, the rows as the model
+  gave them after the description for the reviewer to correct, the same decision. Otherwise
   (values read off positions, gridlines or bar heights, or numbers the PDF does not print
   there) the warning check `figure.data_values` fails with `values_from_image`, a note (review
   "optional"): the table is kept on the fix as an optional extra the review screen offers
@@ -549,7 +553,7 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
     outcome: Outcome = "read_out" if own_copy else "none"
     if isinstance(output, FigureLongOutput):
         colour_only = output.colour_only
-        answer = _table_answer(output, long_description or "")
+        answer = _table_answer(output, long_description or "", element.text)
         if answer.outcome == "lost":
             outcome = "lost"
         elif answer.outcome == "read_out":
@@ -560,17 +564,18 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
         if answer.text is not None:
             long_description = answer.text
         if grid is not None:
-            # The cells of a picture of a table are print by what it is; the values of a chart or
-            # another figure are printed only when the model says so (`figure_details.value_basis`).
+            # The cells of a picture of a table are print by what it is, and `_table_answer` has
+            # already held them against the region's text (a grid that stays is printed); the
+            # values of a chart or another figure are printed only when the model says so
+            # (`figure_details.value_basis`).
             picture = transcribed
-            basis = figure_details.value_basis(
-                grid, element.text, claims_printed=output.values_printed or picture
+            basis = (
+                "printed"
+                if picture
+                else figure_details.value_basis(
+                    grid, element.text, claims_printed=output.values_printed
+                )
             )
-            if picture and basis != "printed":
-                # the picture's own table, given and not shown (the region's text holds numbers
-                # it does not agree with): lost, whatever else was kept (a chart's estimated
-                # values stay an optional extra)
-                outcome = "lost"
             checks.append(
                 Check(
                     name="figure.data_values",
@@ -582,7 +587,7 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
             if (
                 not picture
                 and basis == "printed"
-                and not figure_details.layer_covers(grid, element.text)
+                and not figure_details.layer_covers(grid, element.text, picture=False)
             ):
                 # (values written as print on the model's word alone: nothing in the PDF held
                 # them, so the fix says so, a note, and an eval can count it)
@@ -619,14 +624,28 @@ class _TableAnswer:
     text: str | None = None
 
 
-def _table_answer(output: FigureLongOutput, description: str) -> _TableAnswer:
+def _lost_answer(description: str, table: TablePictureOutput) -> _TableAnswer:
+    """The one shape of a picture's table that was given and is not shown, for any reason: no
+    data table, and the long description (the proposal) is the description followed by the rows
+    as the model gave them, for the reviewer to correct (None when that is no text to keep)."""
+    given = figure_details.clean_long_description(
+        "\n".join(part for part in (description, _rows_as_text(table, raw=True)) if part)
+    )
+    return _TableAnswer("lost", text=given if figure_details.transcription_ok(given) else None)
+
+
+def _table_answer(
+    output: FigureLongOutput, description: str, region_text: str | None = None
+) -> _TableAnswer:
     """The table of a non-decorative long answer, decided by what the figure is and not by which
     field the model used. The model may give rows in either field: `table` (compact rows of cell
     strings, `header_rows` of headings) or `data_table` (the first row the headings); `table`
     wins when both are given. `description`: the long description that was kept (empty when it
-    was dropped). For:
+    was dropped). `region_text`: the PDF's text in the figure's region. For:
     - a picture of a table or of writing (`TRANSCRIBED_TYPES`): the cells are print by what they
-      are, kept as the table step's own grid (`picture_grid`);
+      are, kept as the table step's own grid (`picture_grid`) when the grid holds against the
+      region's text (`figure_details.layer_covers`, the picture's case) and has no `[unclear]`
+      cell; else the table is lost (`_lost_answer`);
     - any other figure (a chart, a diagram, another picture): the rows are values. With
       `values_printed` and a number in the body, or for any chart, they are its data table
       (`figure_details.data_grid`), kept when it fits and printed only as the model says
@@ -638,7 +657,8 @@ def _table_answer(output: FigureLongOutput, description: str) -> _TableAnswer:
     (too big, a cell that is unreadable), whose content is print, is read out row by row into the
     long description after the title and notes (`_rows_as_text`), and that is its transcription;
     when that fails too (a cell is unreadable there as well) nobody has the content and the
-    outcome is "lost", the rows as given kept as the proposal. No table in either field is no
+    outcome is "lost", the rows as given kept as the proposal (every lost table has this one
+    shape, whatever the reason). No table in either field is no
     table: a `table_image` then has nothing kept (`_writing_lost`)."""
     if output.table is not None:
         header_rows, cells = output.table.header_rows, output.table.rows
@@ -654,6 +674,12 @@ def _table_answer(output: FigureLongOutput, description: str) -> _TableAnswer:
     grid: TableGrid | None = None
     if picture:
         grid = picture_grid(table)
+        if grid is not None and (
+            figure_details.value_basis(grid, region_text, claims_printed=True, picture=True)
+            != "printed"
+            or _unclear(grid, None)
+        ):
+            return _lost_answer(description, table)  # given and not shown
     elif printed or output.figure_type == "chart":
         if header_rows == 1 and cells:
             grid = figure_details.data_grid(cells[0], cells[1:])
@@ -671,10 +697,7 @@ def _table_answer(output: FigureLongOutput, description: str) -> _TableAnswer:
     )
     if rows and figure_details.transcription_ok(read_out):
         return _TableAnswer("read_out", text=read_out)
-    given = figure_details.clean_long_description(
-        "\n".join(part for part in (description, _rows_as_text(table, raw=True)) if part)
-    )
-    return _TableAnswer("lost", text=given if figure_details.transcription_ok(given) else None)
+    return _lost_answer(description, table)
 
 
 def _merged(rows: list[list[str]], header_rows: int) -> dict[tuple[int, int], tuple[int, int]]:
