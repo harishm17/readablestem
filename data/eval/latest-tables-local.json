@@ -2,8 +2,8 @@
   "schema_version": 1,
   "task": "tables",
   "mode": "local",
-  "date": "2026-12-11",
-  "pipeline_version": "0.5.33",
+  "date": "2026-12-12",
+  "pipeline_version": "0.5.34",
   "profile": {
     "name": "development settings",
     "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
@@ -131,6 +131,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LAYER_COVERS_SHARE": 0.1,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
@@ -138,6 +139,7 @@
     "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS": 18432,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
@@ -224,9 +226,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "2b06097699593d62821acf2941d33eb9cc011aae",
-    "clean": true,
-    "pipeline_version": "0.5.33",
+    "commit": "4ae0613945d45db014bd3adca9cabd653e2b0f66",
+    "clean": false,
+    "pipeline_version": "0.5.34",
     "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -471,8 +473,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4282.0,
-    "p95": 10793.799999999983,
+    "p50": 4251.0,
+    "p95": 10839.199999999983,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
