@@ -224,8 +224,8 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "58f473ed151a0e3c6e43b4dc7c79f50f9923ad0a",
-    "clean": false,
+    "commit": "f66181bdde7e41b814e71c055889cb340362a47e",
+    "clean": true,
     "pipeline_version": "0.5.32",
     "render_version": 13,
     "tools": {
@@ -471,8 +471,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4197.0,
-    "p95": 10723.599999999982,
+    "p50": 4167.0,
+    "p95": 10648.799999999983,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
