@@ -138,6 +138,28 @@ def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
             "seedlings over time</figcaption></figure><p>week 1 week 2</p>",
             [],
         ),
+        # (a page's table in a decoration is lifted out of it, as in any figure)
+        (
+            "Figure 3 Growth of the seedlings over time",
+            '<figure data-label="Figure 3" data-role="decoration"><figcaption>Growth of the '
+            "seedlings over time</figcaption><table><tr><td>week 1</td><td>week 2</td></tr>"
+            "</table></figure>",
+            [],
+        ),
+        # (a label in a figure's own description is shown with it)
+        (
+            "(s) Growth of the seedlings over time",
+            "<figure><figcaption>Growth of the seedlings over time</figcaption>"
+            '<p class="summary" data-label="(s)">A rising line.</p></figure><p>week 1 week 2</p>',
+            [],
+        ),
+        # (handwriting in a numbered item leaves the item's number drawn by the list)
+        (
+            "1. Growth of the seedlings over time",
+            '<ol><li>Growth of the seedlings over time <div data-medium="handwritten">about '
+            "nine inches</div></li></ol><p>week 1 week 2</p>",
+            [],
+        ),
         # (a label the build lost is not declared: the line that prints it is left out)
         (
             "Figure 3 Growth of the seedlings over time",
@@ -153,6 +175,9 @@ def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
         "handwritten",
         "inside-handwriting",
         "decoration",
+        "decoration-table",
+        "summary-label",
+        "list-handwriting",
         "lost",
     ],
 )
@@ -196,7 +221,7 @@ def test_maths_that_differs_from_the_page_in_structure_is_flagged(changes: dict,
     assert kinds == [kind]
 
 
-def test_a_page_without_a_text_layer_is_recorded_and_not_checked_but_a_lost_label_is_noted() -> (
+def test_a_page_without_a_text_layer_is_recorded_and_not_checked_and_a_lost_label_is_noted() -> (
     None
 ):
     doc = pymupdf.open()
@@ -204,13 +229,28 @@ def test_a_page_without_a_text_layer_is_recorded_and_not_checked_but_a_lost_labe
     readings = {0: [Reading(parse_answer(_answer()).nodes)]}
     (record,) = run_checks(doc.tobytes(), readings)
     assert record.no_text_layer and record.flags == []
-    # (no line can be flagged there: a printed label the build lost gets the page's note)
-    for markup, notes in (
-        ('<table><tr><td>week 1</td></tr><span data-label="Figure 3"></span></table>', 1),
-        ('<table><tr><td data-label="Figure 3">week 1</td></tr></table>', 0),
+    (clean,) = run_checks(_page(), readings)
+    assert not clean.no_text_layer and clean.flags == []
+    # (a printed label the build lost gets the page's note, also where no line can be flagged:
+    # no text layer, a handwritten label; a decoration keeps no data table, nor its label)
+    for checked, markup, notes in (
+        (record, '<table><tr><td>week 1</td></tr><span data-label="Figure 3"></span></table>', 1),
+        (record, '<table><tr><td data-label="Figure 3">week 1</td></tr></table>', 0),
+        (
+            clean,
+            '<table data-medium="handwritten"><tr><td>week 1</td></tr>'
+            '<span data-label="(b)"></span></table>',
+            1,
+        ),
+        (
+            clean,
+            '<figure data-role="decoration" data-label="Figure 3"><figcaption>Growth</figcaption>'
+            '<table class="data" data-label="Table 2"><tr><td>v</td></tr></table></figure>',
+            1,
+        ),
     ):
         built = _built(f"<page_html><p>{WATER}</p>{markup}</page_html>")
-        counts = add_omitted_words_notes([record], {0: built})
+        counts = add_omitted_words_notes([checked], {0: built})
         assert dict(counts.get(0, {})) == ({"omitted_note_placed": 1} if notes else {})
 
 

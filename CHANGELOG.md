@@ -10,18 +10,24 @@
   table" joins the parts a figure drops (a table with no rows, a decoration's summary, long
   description and facts, a description with too many formulas); the other parts were already
   counted.
-- The page checks (`page_align`) declare a printed label on a checkbox, a blank and a
-  handwritten or image element, and on any part inside handwriting or an image, where the build
-  reads it (a transcriber's note's label stays with the note); a decoration figure's label and
-  caption, which the build shows, are declared too, and a handwritten or image figure is read as
-  a figure. A label the build lost is not declared (`Reading.unread`, filled by the reader pass
-  from the build): on a page with a text layer, the page's line that prints it is flagged as
-  words left out, as before 0.5.32, through the existing `omitted` flag and its reviewer note,
-  with no new notice code. Declaring only what was read puts the flag on the line, where a note
-  for the whole page would only say that some label was lost. A page the checks cannot read (a
-  scan with no text layer, or checks that failed) gets that page note when the build lost a
-  label there (`labels_lost`), counted as `omitted_note_placed`; before, the loss showed only in
-  the record.
+- Which printed labels the student sees is the build's to say, and the page checks
+  (`page_align`) no longer keep their own copy of its rules: they declare every `data-label`
+  outside a transcriber's note (whose label stays with the note), in every part of the answer,
+  also the parts whose words are not the page's (a checkbox, a blank, handwriting, an image, a
+  figure's summary, long description and facts, a decoration's parts), except the labels the
+  build lost (`Reading.unread`, filled by the reader pass from the build's own count). Each is
+  aligned where the build reads it; a part with no label to declare leaves the blocks as they
+  were, and every block of a numbered item keeps the item's number drawn by the list. A
+  decoration's table that the page prints is lifted out of it, as out of any figure, and a
+  handwritten or image figure is read as a figure (its medium is the picture's). A lost label's
+  line is flagged as words left out, as before 0.5.32, through the existing `omitted` flag and
+  its reviewer note, with no new notice code.
+- A page whose build lost a printed label (`labels_lost`) gets the "words left out" page note
+  even where no line can be flagged (a scan with no text layer, checks that failed, a
+  handwritten label, a label the list draws as its marker), counted as `omitted_note_placed`;
+  before, the loss showed only in the record.
+- A decoration keeps no data table, so its data table's label no longer starts its caption: it
+  is counted lost with the table.
 - The build finds the flow holders that still wait for a label by their `id`, so a long run of
   bare labels followed by holders takes linear time (8,000 of each: 4.4 s before, 0.3 s now); the
   parser counts the empty spans it keeps for a label toward its 20,000-node limit.
