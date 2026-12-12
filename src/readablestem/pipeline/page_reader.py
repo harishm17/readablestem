@@ -499,8 +499,9 @@ VOCABULARY: Final = Vocabulary(
         "data-src": (None, None),
         # the printed number or letter of a list item, answer option or equation; on any
         # element, as the model puts it where the page prints it (an option's number in a
-        # table cell). A list item's is its marker and a paragraph's its equation's number;
-        # any other's is put back at the start of its words (`page_reader_answer`)
+        # table cell). The build reads it where it stands (`page_reader_build._Walker._label`):
+        # a list item's is its marker, a paragraph's its start or its equation's number, any
+        # other's is words where the page prints it
         "data-label": (None, None),
         "data-medium": (frozenset({"handwritten", "image"}), None),
         # how many rows or columns a table cell covers (read as a whole number from 1 up)
