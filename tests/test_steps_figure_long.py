@@ -76,19 +76,9 @@ def short(**kw) -> dict:
     return {"figure_type": "chart", "decorative": False, "alt": ALT, "confidence": 0.93, **kw}
 
 
-def cell(text: str, *, latex: str = "", header: str = "none", row_span=1, col_span=1) -> dict:
-    return {
-        "text": text,
-        "latex": latex,
-        "header": header,
-        "row_span": row_span,
-        "col_span": col_span,
-    }
-
-
-def picture_of_table(rows: list[list[dict]]) -> dict:
-    """A `table_image`'s table, in the table step's own cell format."""
-    return {"is_data_table": True, "caption": "", "rows": [{"cells": cells} for cells in rows]}
+def picture_of_table(rows: list[list[str]], header_rows: int = 1) -> dict:
+    """A `table_image`'s table as the model gives it: compact rows of cell strings."""
+    return {"header_rows": header_rows, "rows": rows}
 
 
 def long(*, table=True, picture=None, **kw) -> dict:
@@ -283,51 +273,50 @@ def student_page(fix: Fix) -> str:
     )
 
 
-HEADED = [
-    [cell("Trial", header="col", col_span=2), cell("", header="col")],
-    [cell("Acid", header="col"), cell("pKa", header="col"), cell("Rate", header="col")],
-    [cell("HCl", header="row"), cell("-7"), cell("", latex=r"\pi r^2")],
-]
-GLOSSARY = [[cell(f"term {c}", header="col") for c in range(61)], [cell("x") for _ in range(61)]]
+HEADED = [["Trial", "", ""], ["Acid", "pKa", "Rate"], ["HCl", "-7", r"\(\pi r^2\)"]]
+GLOSSARY = [[f"term {c}" for c in range(61)], ["x\u202e\\)" for _ in range(61)]]
 TITLE = "Table 2: Results of the trial"
 
 
 @pytest.mark.parametrize(
-    ("rows", "title", "arrives", "decision"),
+    ("rows", "header_rows", "title", "arrives", "decision"),
     [
-        (HEADED, TITLE, "grid", False),  # spans and maths kept, as the table step builds them
-        (GLOSSARY, TITLE, "read out", False),  # too wide for a grid: row by row, as it always was
-        (None, TITLE, "nothing", True),  # a title is not the table: nobody has the content
-        (
-            [[cell("word " * 20) for _ in range(61)] for _ in range(30)],
-            "",
-            "nothing",
-            True,
-        ),  # too big for either
+        (HEADED, 2, TITLE, "grid", False),  # two header rows and a cell of maths, as the table step
+        (GLOSSARY, 1, TITLE, "read out", False),  # too wide for a grid: row by row, cleaned
+        ([["Name", "Value"], ["mass", "2 kg"]], 2, TITLE, "read out", False),  # headers cover it
+        ([["Name", r"\(\notacommand{x}\)"], ["mass", "2"]], 1, TITLE, "read out", False),  # maths
+        ("Table 2\nAcid; pKa\nHCl; -7", None, "", "read out", False),  # rows, but no `table`
+        (None, None, TITLE, "nothing", True),  # a title is not the table: nobody has the content
+        ([["word " * 20] * 61] * 30, 1, "", "nothing", True),  # too big for either
     ],
-    ids=["grid", "read-out", "title-only", "too-long"],
+    ids=["grid", "too-wide", "headers-cover", "maths-fails", "rows-as-text", "title-only", "big"],
 )
 def test_a_picture_of_a_table_is_delivered_as_its_table_or_read_out_or_a_decision(
-    long_on, rows, title, arrives, decision
+    long_on, rows, header_rows, title, arrives, decision
 ):
-    """The table of a `table_image` is the table step's own grid in the student file (a merged
-    cell is one cell, a formula in a cell is maths); when it cannot be a grid it is read out row
-    by row in the long description; when neither exists a person is asked, never silently."""
-    picture = picture_of_table(rows) if rows else None
-    answer = long(figure_type="table_image", picture=picture, long_description=title)
+    """The table of a `table_image` is the table step's own grid in the student file (a formula
+    in a cell is maths); when it cannot be a grid, or its grid fails the table step's checks, it
+    is read out row by row in the long description; when neither exists a person is asked, never
+    silently."""
+    rows_as_text = isinstance(rows, str)
+    picture = picture_of_table(rows, header_rows) if rows and not rows_as_text else None
+    description = rows if rows_as_text else title
+    answer = long(figure_type="table_image", picture=picture, long_description=description)
     fix, _ = run(answer, element(text=None))  # a raster picture
     assert fix.figure is not None and fix.figure.role == "table-image"
     assert (fix.status is Status.NEEDS_REVIEW) is decision
     assert (codes(fix) == {"picture_writing_lost"}) is decision
     page = student_page(fix)
-    assert ("<math" in page and 'colspan="2"' in page) is (arrives == "grid")
-    assert ("term 60: x" in page) is (arrives == "read out")
+    assert ("<math" in page) is (arrives == "grid")
+    assert "\u202e" not in page and "x\\)" not in page  # nothing invisible, no stray closer
+    if arrives == "read out":
+        assert any(read in page for read in ("term 60: x", "mass; 2 kg", "HCl; -7", "Name: mass"))
     notices = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
     assert notices == []  # delivered, or a decision that holds its notice back
 
 
 def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second(long_on):
-    table = picture_of_table([[cell(f"{r}.{c}") for c in range(10)] for r in range(70)])
+    table = picture_of_table([[f"{r}.{c}" for c in range(10)] for r in range(70)], 0)
     fix = describe(
         element(text=None),
         PNG,
@@ -382,8 +371,8 @@ def test_values_read_off_the_image_are_an_optional_extra_not_a_decision(long_on)
     [
         (None, True, True),  # a raster picture: the model's word stands alone, so a note says so
         (LABELS, True, False),  # a PDF with text there that prints every number: held against it
-        ("Position, d (m) 2400 2000 1600", False, False),  # numbers the PDF does not print there
-        ("Panel 7 of 12", True, True),  # text that is not this table's (a stray panel number)
+        ("Position, d (m) 2400 2000 1600 0", False, False),  # numbers the PDF does not print there
+        ("Table 0 of 12", True, True),  # not this table's: one number happens to match
     ],
     ids=["raster", "text-has-the-numbers", "text-lacks-the-numbers", "text-of-another-thing"],
 )
@@ -404,9 +393,7 @@ def test_values_printed_in_a_picture_are_content_and_are_written(
 def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_region(long_on):
     """A table with no numbers has nothing to check against the region's text (which here is
     the page's own numbering), so it is written as printed."""
-    words = picture_of_table(
-        [[cell("Month", header="col"), cell("Colour", header="col")], [cell("May"), cell("red")]]
-    )
+    words = picture_of_table([["Month", "Colour"], ["May", "red"]])
     answer = long(figure_type="table_image", picture=words, long_description=TITLE)
     fix, _ = run(answer, element(text="Page 12 of 40"))
     assert fix.figure is not None and fix.figure.data_basis == "printed"

@@ -191,6 +191,17 @@ def transcription_ok(text: str) -> bool:
     return any(ch.isalnum() for ch in text)
 
 
+_ROW_SEPARATOR = re.compile(r";\s|\t|\s\|\s")
+
+
+def reads_as_rows(text: str) -> bool:
+    """A long description of a picture of a table, given where the table should have been, that
+    holds the table's rows and not only its title: at least two lines in which cells are
+    separated by "; ", a tab or " | " (the way the prompts ask rows to be read out). A title and
+    its notes are lines without cells, and are not the table."""
+    return sum(1 for line in text.split("\n") if _ROW_SEPARATOR.search(line)) >= 2
+
+
 def paragraphs(text: str | None) -> list[str]:
     return [line for line in (text or "").split("\n") if line.strip()]
 
@@ -230,24 +241,29 @@ def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
     return bool(wanted) and all(n in printed for n in wanted)
 
 
-# The share of a table's distinct numbers that the figure region's own text must hold for that
-# text to count as the table's layer (`layer_covers`). Chosen on the pages of
-# `tests/test_steps_figure_long.py`: a vector chart whose text is only its axis ticks holds 1 of
-# the table's 6 numbers (0.17) and must still be checked (the base's rule), while a stray panel
-# number on a raster table is one number against dozens (a table of 20 or more numbers holds a
-# stray one at 0.05 at most) and checks nothing.
+# What the figure region's own text must hold for that text to count as the table's layer
+# (`layer_covers`): at least this share of the table's distinct numbers, and at least
+# `LAYER_COVERS_MIN_NUMBERS` of them. Chosen on the pages of `tests/test_steps_figure_long.py`: a
+# vector chart whose text is its axis ticks holds 2 of the table's 6 numbers (0.33) and must still
+# be checked (the base's rule), while a stray panel number on a raster table is one number against
+# dozens (a table of 20 or more numbers holds a stray one at 0.05 at most) and checks nothing. A
+# small table is the other case: a 3 by 3 table of 6 numbers whose region holds only "Table 2" has
+# one number of the table in it, a share of 0.17 that a single stray number reaches, so one number
+# is never a layer.
 LAYER_COVERS_SHARE = 0.1
+LAYER_COVERS_MIN_NUMBERS = 2
 
 
 def layer_covers(grid: TableGrid, region_text: str | None) -> bool:
     """The PDF's text inside the figure region plausibly is the table's own layer: at least
-    `LAYER_COVERS_SHARE` of the table's numbers are in it. A table with no numbers has nothing
-    to check, and a region with none (or a stray one) is no layer for it."""
+    `LAYER_COVERS_MIN_NUMBERS` of the table's numbers, and at least `LAYER_COVERS_SHARE` of
+    them, are in it. A table with no numbers has nothing to check, and a region with none (or a
+    stray one) is no layer for it."""
     wanted = set(table_numbers(grid))
     if not wanted:
         return False
-    printed = set(numbers_in(region_text))
-    return len(wanted & printed) / len(wanted) >= LAYER_COVERS_SHARE
+    matched = len(wanted & set(numbers_in(region_text)))
+    return matched >= LAYER_COVERS_MIN_NUMBERS and matched / len(wanted) >= LAYER_COVERS_SHARE
 
 
 def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:

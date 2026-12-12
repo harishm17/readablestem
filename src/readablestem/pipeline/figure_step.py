@@ -28,10 +28,16 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   "optional"): the table is kept on the fix as an optional extra the review screen offers
   ("Add the data table"), not written into the student file until a reviewer adds it
   (`figure_details.data_table_shown`). An additive extra never adds a required decision;
-- `table`: for a picture of a table (`table_image`), the whole table in the table step's own
-  cell format (`table_step.TableOutput`: cells with their spans, headers and LaTeX), built
-  into a grid by `table_step.grid_from_output`, so a merged cell is one cell and maths in a
-  cell is MathML. Its cells are print by what it is (`data_basis` "printed", held against
+- `table`: for a picture of a table (`table_image`), the whole table as compact rows
+  (`TablePictureOutput`: `header_rows` and, for each row, one string for each cell; a formula
+  is written between `\\(` and `\\)`; a merged cell's text is in its first cell and the cells it
+  covers are empty), about a tenth of the output tokens of a cell as an object (3 to 4 a
+  cell, against 31 to 36). It is built
+  into the table step's own grid (`picture_grid`: `table_step.grid_from_output`, so maths in
+  a cell is MathML through the table step's cell code) and put through the table step's
+  `structure_checks` (a grid problem or a header problem) and a check that every formula
+  became MathML; a grid that fails any of them is never written, and the table is read out
+  row by row instead. Its cells are print by what it is (`data_basis` "printed", held against
   the PDF's text only where that covers it). The picture is delivered only when that grid is
   written to the student file; a title or caption in the long description is not the content;
 - `colour_only`: the figure tells things apart by colour alone. It changes no status or
@@ -47,9 +53,14 @@ transcription (capped at `TRANSCRIPTION_MAX_CHARS`, over it the transcription is
 `table_image` gives its table as `table` (one cell is one cell, not a sentence of column
 headings and a value) and its long description holds only the title and notes printed with
 it (in an exam, which asks for no tables, the rows are its long description). A table that
-cannot be a grid (too many rows, columns or cells) is read out row by row into the long
-description from the same cells (`_rows_as_text`; capped at `TRANSCRIPTION_MAX_CHARS`, with
-its maths rebuilt as in any transcription), and that is then its transcription. The fix records a
+cannot be a grid (too many rows, columns or cells, rows of different lengths, a formula that
+does not convert, a grid or header problem) is read out row by row into the long description
+from the same cells (`_rows_as_text`, cleaned like any long description; capped at
+`TRANSCRIPTION_MAX_CHARS`, with its maths rebuilt as in any transcription), and that is then
+its transcription. An answer with no `table` whose long description holds the rows (at least
+two lines of cells separated by "; ", a tab or " | ": `figure_details.reads_as_rows`) has
+that text as its transcription, as an exam's has; a long description of a title alone is not
+one. The fix records a
 transcription as `FigureFix.transcribed` (the details say "Text of Figure N"); a reviewer's own
 text for such a figure sets it too. Program code in a transcription keeps its lines and their
 indentation, written between two lines of three backticks and shown as `<pre><code>`
@@ -131,6 +142,7 @@ CLAUDE_SECOND_CHECK=enforce gives the note above, from the same threshold.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -259,6 +271,22 @@ class DataTableOutput(BaseModel):
     rows: list[list[str]] = Field(description="One row per point, one cell per column.")
 
 
+class TablePictureOutput(BaseModel):
+    """A picture of a table as compact rows: one string for each cell, so a table of hundreds
+    of cells (a printed table of values) fits in the answer. A cell of maths is written between
+    `\\(` and `\\)`; a merged cell's text is in its first cell and the cells it covers are
+    empty strings. `pipeline.figure_step.picture_grid` turns it into the table step's own grid."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    header_rows: int = Field(
+        ge=0, description="How many rows at the top are column headings; 0 when there are none."
+    )
+    rows: list[list[str]] = Field(
+        description="Every row, top to bottom, header rows first; each row lists its cells."
+    )
+
+
 class FigureTextOutput(FigureOutput):
     """`FigureOutput` plus the long description (the exam prompt `figure_exam.md`: the words of
     a picture of writing, copied; nothing else gets one). Its `confidence` covers the copy too,
@@ -287,8 +315,8 @@ class FigureTextOutput(FigureOutput):
 class FigureLongOutput(FigureTextOutput):
     """`FigureTextOutput` plus the table and colour fields (prompt `figure_long.md`), and a
     description for the other complex figures. A chart's values are `data_table`; a picture of
-    a table is `table`, in the table step's own cell format (`table_step.TableOutput`), so a
-    merged cell is one cell and a formula in a cell is LaTeX that becomes maths."""
+    a table is `table`, compact rows of cell strings (`TablePictureOutput`), which become the
+    table step's own grid, so a formula in a cell is LaTeX that becomes maths."""
 
     long_description: str = Field(
         description=(
@@ -301,7 +329,7 @@ class FigureLongOutput(FigureTextOutput):
     data_table: DataTableOutput | None = Field(
         description="Charts only: the values that can be read, else null."
     )
-    table: table_step.TableOutput | None = Field(
+    table: TablePictureOutput | None = Field(
         description="A table_image only: its whole table, every row and column, else null."
     )
     values_printed: bool = Field(
@@ -450,19 +478,26 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
     basis: ValueBasis | None = None
     chart = output.figure_type == "chart"
     # The long description of a picture of writing is its transcription. A picture of a table is
-    # delivered as the table itself (its cells are far fewer words than the same table read out
-    # row by row, and a student navigates it as a table), in the table step's own cell format
-    # (spans and maths cells included); its long description holds the title and notes only. A
-    # table that cannot be a grid (too big, a broken span layout) is read out row by row into
-    # the long description instead, as it always was.
+    # delivered as the table itself (a student navigates it as a table), as compact rows that
+    # become the table step's own grid and pass its structure checks (`picture_grid`); its long
+    # description holds the title and notes only. A table that cannot be a grid (too big, a
+    # broken layout, maths that does not convert) is read out row by row into the long
+    # description instead (`_rows_as_text`); an answer that gave no `table` but read the rows
+    # out in the long description keeps those (`figure_details.reads_as_rows`), as the exam
+    # path does.
     is_transcribed = output.figure_type == TEXT_IMAGE and long_description is not None
-    if output.figure_type == "table_image" and output.table is not None:
-        grid = table_step.grid_from_output(output.table, caption=None)
-        if grid is None:
-            rows = _rows_as_text(output.table)
-            joined = "\n".join(part for part in (text, rows) if part)
-            if rows and figure_details.transcription_ok(joined):
-                long_description, is_transcribed = joined, True
+    if output.figure_type == "table_image":
+        if output.table is not None:
+            grid = picture_grid(output.table)
+            if grid is None:
+                rows = _rows_as_text(output.table)
+                joined = figure_details.clean_long_description(
+                    "\n".join(part for part in (text, rows) if part)
+                )
+                if rows and figure_details.transcription_ok(joined):
+                    long_description, is_transcribed = joined, True
+        elif long_description is not None and figure_details.reads_as_rows(long_description):
+            is_transcribed = True
     elif chart and output.data_table is not None:
         grid = figure_details.data_grid(output.data_table.header, output.data_table.rows)
     if grid is not None:
@@ -496,30 +531,110 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
     return details, checks
 
 
-def _rows_as_text(table: table_step.TableOutput) -> str:
-    """A table read out row by row, one line per row, for a table that cannot be a grid: each
-    cell starts with its column heading when the table has one row of headings over rows of
-    plain cells ("Acid: HCl; pKa: -7"), else the cells are separated by "; " and no heading is
-    made up. A cell's maths is its LaTeX between `\\(` and `\\)`."""
-    rows = [
-        [
-            f"\\({cell.latex.strip()}\\)" if cell.latex.strip() else " ".join(cell.text.split())
-            for cell in row.cells
-        ]
-        for row in table.rows
-    ]
-    plain = all(c.row_span == 1 and c.col_span == 1 for row in table.rows for c in row.cells)
-    headed = (
-        plain
-        and len(rows) > 1
-        and len({len(row) for row in rows}) == 1
-        and all(c.header == "col" for c in table.rows[0].cells)
+_FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
+_DELIMITER = re.compile(r"\\[()]")
+# The characters of the words around a formula that `\text{}` holds only escaped, and the ones
+# it cannot hold at all.
+_TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
+_TEXT_UNSAFE = frozenset("\\^~")
+
+
+def _text_part(word: str) -> str:
+    """The words around a formula, held in `\\text{}` (empty when there are none)."""
+    return f"\\text{{{word.translate(_TEXT_ESCAPES)}}}" if word.strip() else ""
+
+
+def _picture_cell(text: str, header: Literal["col", "row", "none"]) -> table_step.CellOutput | None:
+    r"""A cell string of a table picture as the table step's cell: words are the cell's text; a
+    cell that is one formula between `\(` and `\)` is its LaTeX; words with a formula inside
+    (`5 \(\mu\)m`) are the LaTeX with the words in `\text{}`. None when a delimiter is left over
+    or the words cannot be written in `\text{}`: the cell is not one the grid can hold."""
+    pieces = _FORMULA.split(text)  # words, formula, words, formula, ..., words
+    words = pieces[0::2]
+    formulas = [" ".join(f.split()) for f in pieces[1::2]]
+    if any(_DELIMITER.search(part) for part in [*words, *formulas]):
+        return None
+    plain = " ".join(" ".join(words).split())
+    if not formulas:
+        return table_step.CellOutput(
+            text=plain,
+            latex="",
+            header=header,
+            row_span=1,
+            col_span=1,
+        )
+    if len(formulas) == 1 and not plain:
+        latex = formulas[0]
+    elif any(ch in _TEXT_UNSAFE for word in words for ch in word):
+        return None
+    else:
+        latex = "".join(
+            part
+            for word, formula in zip(words, [*formulas, ""], strict=True)
+            for part in (_text_part(word), formula)
+        )
+    return table_step.CellOutput(
+        text=" ".join(" ".join(pieces).split()),
+        latex=latex,
+        header=header,
+        row_span=1,
+        col_span=1,
     )
+
+
+def picture_grid(table: TablePictureOutput) -> TableGrid | None:
+    """The table step's own grid for a picture of a table, or None when the rows cannot be one
+    that is safe to write: no rows, rows of different lengths, more than the table step's size
+    limits, a cell with maths that does not convert to MathML, or a grid with a structure problem
+    (`table_step.structure_checks`: cells that overlap or leave gaps, headers that cover the
+    table or sit among the data). The caller reads the table out row by row then.
+
+    A merged cell is not rebuilt as one: its text is in its first cell and the cells it covers
+    are empty, as the model was told. The first column is a column of row headers when its body
+    cells are all different words, as for any table (`table_step.grid_from_output`)."""
+    if not table.rows or len({len(row) for row in table.rows}) != 1 or not table.rows[0]:
+        return None
+    rows = []
+    for r, row in enumerate(table.rows):
+        cells = []
+        for c, text in enumerate(row):
+            header = "col" if r < table.header_rows else "row" if c == 0 else "none"
+            cell = _picture_cell(text, header)
+            if cell is None:
+                return None
+            cells.append(cell)
+        rows.append(table_step.RowOutput(cells=cells))
+    grid = table_step.grid_from_output(
+        table_step.TableOutput(is_data_table=True, caption="", rows=rows), caption=None
+    )
+    if grid is None or any(c.latex and not c.mathml for c in grid.cells):
+        return None
+    failed = {check.code for check in table_step.structure_checks(grid) if not check.passed}
+    return None if failed & {"grid_invalid", "header_problem"} else grid
+
+
+def _rows_as_text(table: TablePictureOutput) -> str:
+    r"""A table read out row by row, one line per row, for a table that cannot be a grid: each
+    cell starts with its column heading when the table has one row of headings over rows of
+    cells ("Acid: HCl; pKa: -7"), else the cells are separated by "; " and no heading is made
+    up. A cell's maths stays between `\(` and `\)`; a delimiter that does not pair up is left
+    out, so it cannot close a formula early."""
+    rows = []
+    for row in table.rows:
+        cells = []
+        for text in row:
+            kept = "".join(
+                f"\\({_DELIMITER.sub('', piece)}\\)" if i % 2 else _DELIMITER.sub("", piece)
+                for i, piece in enumerate(_FORMULA.split(text))
+            )
+            cells.append(" ".join(kept.split()))
+        rows.append(cells)
+    headed = table.header_rows == 1 and len(rows) > 1 and len({len(row) for row in rows}) == 1
     if headed:
-        head, body = rows[0], rows[1:]
+        head = rows[0]
         lines = [
-            "; ".join(f"{h}: {v}" if h else v for h, v in zip(head, row, strict=True))
-            for row in body
+            "; ".join(f"{h}: {v}" if h and v else v or h for h, v in zip(head, row, strict=True))
+            for row in rows[1:]
         ]
     else:
         lines = ["; ".join(row) for row in rows]

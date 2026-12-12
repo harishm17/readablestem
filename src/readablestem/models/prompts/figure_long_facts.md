@@ -194,49 +194,27 @@ cell's row and column headers, and nobody else has its content: so it is the pic
 whole table, every row and every column, however many, in the order printed. Do not
 shorten, summarize or sample it. These rules apply to `table` and to nothing else.
 
-- `is_data_table`: true for values read against row or column labels; false for text laid
-  out in boxes or columns, a list of terms or a form.
-- `caption`: an empty string. The title, caption and notes printed with the table go in
-  `long_description`, never in `table`.
-- `rows`: every row from top to bottom, header rows included; each row lists its `cells`
-  from left to right.
-
-Each cell has:
-
-- `text`: the cell's text exactly as printed: the same words, numbers, units, signs,
-  capitals and punctuation, in plain Unicode. An empty string for an empty cell. For a
-  maths cell, a plain reading of it, such as `1.5 × 10^5 m/s` or `Δx/Δt`.
-- `latex`: an empty string for a cell of ordinary words and numbers. When the cell holds
-  mathematics that plain text cannot show (a superscript or subscript, a fraction, a
-  root, a Greek letter, a vector, an operator such as ∑ or ∫), the whole cell as
-  math-mode LaTeX with no `$` and no `\(` `\)`: those marks are for `long_description`
-  only, and inside `table` they would be read out as characters.
-- `header`: `col` for a column header (it labels the cells below it), `row` for a row
-  header (it labels the cells to its right), `none` for a data cell.
-- `row_span`, `col_span`: how many rows and columns the cell covers; 1 for an ordinary
-  cell.
+- `header_rows`: how many rows at the top are column headings; 0 when the table has none.
+- `rows`: every row from top to bottom, header rows first. A row is a list with one string
+  for each cell, left to right. Every row has the same number of cells, so that the cells
+  line up in columns.
 
 Rules for the cells:
 
-1. Transcribe; never compute. Copy every value as printed, numbers with every digit and
-   sign. Do not round, convert units, fill in empty cells, complete a pattern or correct
-   anything.
-2. One entry per printed cell, empty cells included. A merged cell that spans several
-   columns or rows appears once, in the row where it starts, with `col_span` or
-   `row_span` set. Do not add entries for the positions it covers, and do not repeat its
-   text in them.
-3. A cell whose text wraps onto several lines is still one cell. Join its lines with
+1. Transcribe; never compute. Copy each cell exactly as printed: the same words, numbers
+   with every digit and sign, units, capitals and punctuation, in plain Unicode. Do not
+   round, convert units, fill in empty cells, complete a pattern or correct anything. An
+   empty cell is `""`.
+2. Write mathematics that plain text cannot show (a superscript or subscript, a fraction, a
+   root, a Greek letter, a vector, an operator such as ∑ or ∫) as LaTeX between `\(` and
+   `\)`, such as `\(1.5 \times 10^{5}\) m/s` or `\(\Delta x/\Delta t\)`. Write the rest of
+   the cell as plain text.
+3. A merged cell keeps its text in its first cell, the top-left one, and the cells it covers
+   are `""`, so that the columns still line up. Repeat no text: a heading over three
+   columns is its words and then two `""`.
+4. A cell whose text wraps onto several lines is still one cell. Join its lines with
    spaces.
-4. Column headers: the label rows at the top of the table are `col`. With two levels of
-   headers, both rows are `col`, and the upper cell spans the columns it groups.
-5. Row headers: mark the first column `row` only when it names each row (planets,
-   substances, quantities such as "Mass" or "Speed"). When the first column holds
-   numbers, measurements or row counts, it is data: `none`.
-6. A table of labels and values with no header row ("Mass | 2 kg") has no `col` cells:
-   the labels in the first column are `row` headers and the values are `none`.
-7. A label row across the full width inside the body (a section of the table) is one
-   cell spanning every column, marked `row`.
-8. Never put the caption, a footnote below the table or text outside the table into a
+5. Never put the caption, a footnote below the table or text outside the table into a
    cell.
 
 ## Context text
