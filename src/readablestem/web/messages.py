@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from readablestem.core.types import Check, DocumentResult, Kind, Notice
+from readablestem.core.types import Check, DocumentResult, Fix, Kind, Notice
 from readablestem.pipeline.validate import ALT_MAX_CHARS, ALT_WARN_CHARS, MAX_LATEX_CHARS
 from readablestem.web import strings
 
@@ -876,11 +876,15 @@ PICTURE_TEXT_PROPOSED = (
 )
 
 
-def explain_check(check: Check, *, text_proposed: bool = False) -> Explained:
-    """The sentence for a failed check. `text_proposed`: the figure's long description box holds
-    the model's uncorrected reading (`picture_writing_lost` reads differently then)."""
+def explain_check(check: Check, *, fix: Fix | None = None) -> Explained:
+    """The sentence for a failed check. `fix`: the fix the check is on, where there is one. A
+    figure's `picture_writing_lost` reads by what its long description box holds: the model's
+    uncorrected reading (a lost table's rows follow its description there,
+    `figure_step._lost_answer`), or nothing, when nothing was copied and the message says to write
+    it. Every card that names the check passes its fix, so they all say the same."""
     code = f"{check.name}: {check.code}" if check.code else check.name
     text = CHECK_MESSAGES.get((check.name, check.code or ""))
+    text_proposed = fix is not None and fix.figure is not None and bool(fix.figure.long_description)
     if text_proposed and (check.name, check.code) == (
         "figure.transcription",
         "picture_writing_lost",

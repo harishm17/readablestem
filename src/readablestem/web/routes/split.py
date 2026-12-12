@@ -635,7 +635,7 @@ def _first_note(fix: Fix, compare: EquationCompare | None = None) -> str:
             return f"The proposal has a {shown}, a style the PDF's text cannot show."
         if code in SHORT_NOTES:
             return SHORT_NOTES[code]
-        return explain_check(check).text
+        return explain_check(check, fix=fix).text
     return "Accepted with a note."
 
 
@@ -651,7 +651,7 @@ def _why(fix: Fix, compare: EquationCompare | None, scan_cost: str = "") -> str 
     if fix.reason:
         return explain_reason(fix.reason, scan_cost=scan_cost).text
     for check in fix.failed_checks:
-        return explain_check(check).text
+        return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None:
         return "Every check passed, but the model was not sure enough to accept it alone."
     return None

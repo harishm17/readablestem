@@ -203,7 +203,7 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case)
         )
         region = {
             "stray-numbers": "Page 12 Section 3",
-            "all-disagree": "bolts 41 nuts 76 washers 91",
+            "all-disagree": "bolts 41 nuts 41 washers 91",  # a repeated value counts each time
         }.get(case, "Items 40 and 75, page 12")
     fix, _ = run(answer, element(text=region))
     if case == "stray-numbers":

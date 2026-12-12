@@ -244,19 +244,20 @@ def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> 
     against. A table with no numbers has nothing to check. Two cases:
     - a picture of a table or of writing (`picture`): its cells are print, so the text is its
       layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or at least
-      as many distinct numbers as the table has (and `LAYER_MIN_NUMBERS`): a table whose numbers
-      disagree with the text is held against it whether or not it matches any (review 210 H1).
-      A stray "Page 12" beside a table of three numbers is no layer;
+      as many numbers as the table has, counted as written (a repeated value counts each time),
+      and `LAYER_MIN_NUMBERS`: a table whose numbers disagree with the text is held against it
+      whether or not it matches any, and a misread repeated value too (reviews 210 H1, 211 M1).
+      A stray "Page 12" beside a table of three numbers is no layer, nor is a text of one number;
     - a chart or any other figure: its values may be read off the drawing, which no text holds,
       so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
       is a layer, whether or not they are the table's (review 207 H2)."""
-    wanted = set(table_numbers(grid))
-    printed = set(numbers_in(region_text))
+    in_table, in_text = table_numbers(grid), numbers_in(region_text)
+    wanted, printed = set(in_table), set(in_text)
     if not wanted:
         return False
     if picture:
-        return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(printed) >= max(
-            LAYER_MIN_NUMBERS, len(wanted)
+        return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(in_text) >= max(
+            LAYER_MIN_NUMBERS, len(in_table)
         )
     return len(printed) >= LAYER_MIN_NUMBERS
 
