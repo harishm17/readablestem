@@ -359,9 +359,24 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 }
 
 
-# The output limit the calls of a `RESERVATIONS` row ran at (and are sized for), by step. A
-# request that asks for more output than that is not what the row measured.
-RESERVATION_OUTPUT_TOKENS: dict[str, int] = {"figure": 6144}
+# The output limit the calls of a `RESERVATIONS` row were measured at and the row is sized for,
+# by step (both models of a step ran at the same one). A request that asks for more output than
+# that is not what the row measured, so it holds its own worst case (`reservation_usd`):
+# - equation: the answer-only limit of a model that thinks within its own allowance
+#   (`equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS`); every recorded call asked for it;
+# - figure: the long-answer limit (`figure_step.LONG_MAX_OUTPUT_TOKENS`), the largest a figure
+#   call asks for before the roomy second ask of a cut-off answer;
+# - image_page: `image_page.MAX_OUTPUT_TOKENS`;
+# - table: the table step asks per table (`table_step.output_tokens`, 4,096 to 16,384). The
+#   recorded calls asked for 4,096 to 6,888, and the dearest of them cost $0.082 on opus, under
+#   its row; a table of more than about 150 cells asks for more room (one recorded ask of
+#   15,688 tokens cost $0.24 on opus for 10,711 tokens written), and that holds its worst case.
+RESERVATION_OUTPUT_TOKENS: dict[str, int] = {
+    "equation": 1024,
+    "figure": 6144,
+    "image_page": 6144,
+    "table": 8192,
+}
 
 
 def reservation_usd(

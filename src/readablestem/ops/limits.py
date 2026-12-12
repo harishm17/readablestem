@@ -70,11 +70,12 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
     the pipeline's crops are cut to), and the neighbouring text at its largest."""
     from readablestem.models.base import fence_untrusted
     from readablestem.models.pricing import (
+        RESERVATION_OUTPUT_TOKENS,
         UnknownModelError,
         estimate_max_cost_usd,
         reservation_usd,
     )
-    from readablestem.pipeline import equation_step, figure_step, run, table_step
+    from readablestem.pipeline import equation_step, figure_step, run
 
     context = fence_untrusted("x" * (run.CONTEXT_CHARS + 64))
     largest = 0.0
@@ -84,12 +85,15 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 ("equation", equation_step.output_limit(model)),
                 ("figure", figure_step.MAX_OUTPUT_TOKENS),
             ]
+            # The ordinary reservation of each step: the roomy second ask of a cut-off long
+            # answer (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) and a table asked for more
+            # than its row was sized for each hold their own worst case when they happen,
+            # and are skipped or refused when the budget cannot hold it, so they do not size
+            # how many calls of a job run at once.
             if optional_steps and settings.feature_long_descriptions:
-                # (the roomy second ask of a cut-off long answer holds its own worst case)
                 limits.append(("figure", figure_step.LONG_MAX_OUTPUT_TOKENS))
-                limits.append(("figure", figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS))
             if optional_steps and settings.feature_tables:
-                limits.append(("table", table_step.MAX_OUTPUT_TOKENS))
+                limits.append(("table", RESERVATION_OUTPUT_TOKENS["table"]))
             for step, tokens in limits:
                 worst = estimate_max_cost_usd(
                     model, n_images=1, text_chars=len(context), max_output_tokens=tokens
@@ -175,8 +179,14 @@ def affordable_concurrency(
     Every step holds its reservation while its request is out, and a refused reservation
     stops all further model work of the job (`pipeline.run`: a budget stop). A one-page
     job on Claude has $1.00 and a call holds up to $0.14, so eight at once would be
-    refused on the way to a job that costs a few cents; seven fit. `budget_usd` is what the
-    job may still hold or spend (its cap minus what earlier attempts spent), `daily_left_usd`
+    refused on the way to a job that costs a few cents; seven fit. That is the ordinary
+    reservation of each step (`largest_reservation_usd`). A call that asks for more than
+    its step's row was measured at holds its own worst case when it happens
+    (`models.pricing.reservation_usd`): the roomy retry of a cut-off figure answer falls
+    back to the short prompt when that reservation is refused, and a refused reservation of
+    a table asked for more room waits once for a call in flight to settle, so these do not
+    shrink the concurrency of every job. `budget_usd` is what the job may still hold or
+    spend (its cap minus what earlier attempts spent), `daily_left_usd`
     what is left under the day's cap (None: no cap). At least 1, at most the setting.
     """
     largest = largest_reservation_usd(settings) if largest_usd is None else largest_usd

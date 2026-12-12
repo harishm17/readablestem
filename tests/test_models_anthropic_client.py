@@ -336,24 +336,27 @@ def test_reservation_covers_the_worst_billable_call(model, n_images):
 
 
 @pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
-def test_a_figure_asked_for_more_room_than_its_row_was_sized_for_reserves_its_worst_case(model):
-    """The figure row of the reservation table is sized for the 6,144-token answer. The roomy
-    second ask of a cut-off long answer writes up to 18,432, and holds its own worst case, so
-    the job budget can refuse it before anything is sent."""
-    from readablestem.pipeline.figure_step import (
-        LONG_MAX_OUTPUT_TOKENS,
-        LONG_RETRY_MAX_OUTPUT_TOKENS,
-    )
+@pytest.mark.parametrize(
+    ("step", "ordinary", "larger"),
+    [("figure", 6144, 18432), ("table", 8192, 16384), ("image_page", 6144, 12288)],
+)
+def test_a_call_asked_for_more_room_than_its_row_was_sized_for_reserves_its_worst_case(
+    model, step, ordinary, larger
+):
+    """A step's row of the reservation table is sized for the output limit its calls were
+    measured at. A call that asks for more (the roomy second ask of a cut-off figure answer,
+    a table of more than about 150 cells) holds its own worst case, so the job budget can
+    refuse it before anything is sent; one at the ordinary limit holds the measured row."""
+    client = AnthropicVisionClient(make_settings(), make_budget(), http_client=Wire().client())
 
-    def held(tokens: int) -> float:
-        worst = estimate_max_cost_usd(model, n_images=1, text_chars=4000, max_output_tokens=tokens)
-        return reservation_usd("figure", model, worst, tokens)
+    def request(tokens: int) -> VisionRequest:
+        return make_request(step=step, model=model, max_output_tokens=tokens)
 
-    roomy = estimate_max_cost_usd(
-        model, n_images=1, text_chars=4000, max_output_tokens=LONG_RETRY_MAX_OUTPUT_TOKENS
-    )
-    assert held(LONG_RETRY_MAX_OUTPUT_TOKENS) == pytest.approx(roomy)
-    assert held(LONG_RETRY_MAX_OUTPUT_TOKENS) > held(LONG_MAX_OUTPUT_TOKENS)
+    def worst(tokens: int) -> float:
+        return estimate_max_cost_usd(model, n_images=1, text_chars=0, max_output_tokens=tokens)
+
+    assert client.estimate_usd(request(larger)) == pytest.approx(worst(larger))
+    assert client.estimate_usd(request(ordinary)) < client.estimate_usd(request(larger))
 
 
 def test_haiku_switches_rate_card_above_100k_prompt_tokens():
