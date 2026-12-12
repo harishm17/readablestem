@@ -344,10 +344,13 @@ RESERVATIONS: dict[tuple[str, str], float] = {
     ("equation", "claude-haiku-5-5"): 0.0015,  # dearest of 685: $0.0007
     ("equation", "claude-opus-5-5"): 0.046,  # 440: $0.023
     # A figure call with the long prompt can write ~4,900 tokens of transcription (the output
-    # limit `figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144, is the cap): ~$0.11 on opus with the
-    # page's image, so the row holds that, not twice the dearest short call. Raised 2026-12-11
-    # by arithmetic from the prices and the limit; the recorded calls (41 and 156, dearest
-    # $0.0007 and $0.0325) all fit under it. A call over it is settled at what it cost.
+    # limit `figure_step.LONG_MAX_OUTPUT_TOKENS`, 6,144, is the cap of the calls this row holds):
+    # ~$0.11 on opus with the page's image, so the row holds that, not twice the dearest short
+    # call. Raised 2026-12-11 by arithmetic from the prices and the limit; the recorded calls
+    # (41 and 156, dearest $0.0007 and $0.0325) all fit under it. A call over it is settled at
+    # what it cost. The roomy second ask of a cut-off long answer
+    # (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) is not one of these calls: it asks for more
+    # output than the row was sized for, so it holds its own worst case (`reservation_usd`).
     ("figure", "claude-haiku-5-5"): 0.003,
     ("figure", "claude-opus-5-5"): 0.13,
     ("image_page", "claude-opus-5-5"): 0.142,  # 14: $0.0707
@@ -356,11 +359,25 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 }
 
 
-def reservation_usd(step: str, model: str, worst_case_usd: float) -> float:
+# The output limit the calls of a `RESERVATIONS` row ran at (and are sized for), by step. A
+# request that asks for more output than that is not what the row measured.
+RESERVATION_OUTPUT_TOKENS: dict[str, int] = {"figure": 6144}
+
+
+def reservation_usd(
+    step: str, model: str, worst_case_usd: float, max_output_tokens: int | None = None
+) -> float:
     """What a call of `step` on `model` holds before it is sent: its worst case, or the
-    measured size of the step on that model (`RESERVATIONS`) when that is less."""
+    measured size of the step on that model (`RESERVATIONS`) when that is less. A request
+    whose `max_output_tokens` is above the limit the row was measured at
+    (`RESERVATION_OUTPUT_TOKENS`) holds its own worst case: the row says nothing about it."""
     measured = RESERVATIONS.get((step, model))
-    return worst_case_usd if measured is None else min(worst_case_usd, measured)
+    if measured is None:
+        return worst_case_usd
+    sized_for = RESERVATION_OUTPUT_TOKENS.get(step)
+    if max_output_tokens is not None and sized_for is not None and max_output_tokens > sized_for:
+        return worst_case_usd
+    return min(worst_case_usd, measured)
 
 
 # --- Decisions API (POST /v1/decisions; ADR 0005) --------------------------------------

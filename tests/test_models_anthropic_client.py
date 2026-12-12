@@ -335,6 +335,27 @@ def test_reservation_covers_the_worst_billable_call(model, n_images):
     assert estimate >= worst - 1e-12
 
 
+@pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
+def test_a_figure_asked_for_more_room_than_its_row_was_sized_for_reserves_its_worst_case(model):
+    """The figure row of the reservation table is sized for the 6,144-token answer. The roomy
+    second ask of a cut-off long answer writes up to 18,432, and holds its own worst case, so
+    the job budget can refuse it before anything is sent."""
+    from readablestem.pipeline.figure_step import (
+        LONG_MAX_OUTPUT_TOKENS,
+        LONG_RETRY_MAX_OUTPUT_TOKENS,
+    )
+
+    def held(tokens: int) -> float:
+        worst = estimate_max_cost_usd(model, n_images=1, text_chars=4000, max_output_tokens=tokens)
+        return reservation_usd("figure", model, worst, tokens)
+
+    roomy = estimate_max_cost_usd(
+        model, n_images=1, text_chars=4000, max_output_tokens=LONG_RETRY_MAX_OUTPUT_TOKENS
+    )
+    assert held(LONG_RETRY_MAX_OUTPUT_TOKENS) == pytest.approx(roomy)
+    assert held(LONG_RETRY_MAX_OUTPUT_TOKENS) > held(LONG_MAX_OUTPUT_TOKENS)
+
+
 def test_haiku_switches_rate_card_above_100k_prompt_tokens():
     short = cost_usd(HAIKU, 100_000, 0, 1000)
     assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)

@@ -85,14 +85,16 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 ("figure", figure_step.MAX_OUTPUT_TOKENS),
             ]
             if optional_steps and settings.feature_long_descriptions:
+                # (the roomy second ask of a cut-off long answer holds its own worst case)
                 limits.append(("figure", figure_step.LONG_MAX_OUTPUT_TOKENS))
+                limits.append(("figure", figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS))
             if optional_steps and settings.feature_tables:
                 limits.append(("table", table_step.MAX_OUTPUT_TOKENS))
             for step, tokens in limits:
                 worst = estimate_max_cost_usd(
                     model, n_images=1, text_chars=len(context), max_output_tokens=tokens
                 )
-                largest = max(largest, reservation_usd(step, model, worst))
+                largest = max(largest, reservation_usd(step, model, worst, tokens))
         except UnknownModelError:  # refused at the first call anyway
             continue
     # The image page pass (ADR 0007), offered: one page picture and a page of output on the
