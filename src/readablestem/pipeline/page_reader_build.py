@@ -2253,8 +2253,9 @@ def add_omitted_words_notes(
 ) -> dict[int, Counter[str]]:
     """One optional-tier note for each page the page checks found words left out of (an
     "omitted" flag whose part is the words), or could not check (no text layer, or the checks
-    failed) and the build lost a printed label of (`labels_lost`), reader-on only. The flag's `element` is a block of
-    the answer ("b4"), not an element of the page, and the flag's line has no box that maps to
+    failed) and the build lost a printed label of (`labels_lost`), reader-on only. The flag's
+    `element` is a block of the answer ("b4"), not an element of the page, and the flag's line
+    has no box that maps to
     an element exactly, so the decision is the page's. It sits on the page's first paragraph or
     list item that has a fix at build; a page with none of those has it on its first fixed
     element of any kind (a table, a figure); a page whose blocks are headings and display
