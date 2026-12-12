@@ -131,7 +131,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
-    "pipeline.figure_details.LAYER_COVERS_SHARE": 0.1,
+    "pipeline.figure_details.LAYER_MIN_NUMBERS": 2,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
@@ -191,6 +191,7 @@
     "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
     "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
     "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.HELD_WRITING_MIN_WORDS": 30,
     "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
     "pipeline.page_reader_figures.DPI": 400,
     "pipeline.page_reader_figures.MARGIN_PX": 10,
@@ -226,8 +227,8 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "4ae0613945d45db014bd3adca9cabd653e2b0f66",
-    "clean": false,
+    "commit": "459e96101317b53302ad12db12067a105c9226dc",
+    "clean": true,
     "pipeline_version": "0.5.34",
     "render_version": 13,
     "tools": {
@@ -473,8 +474,8 @@
     "seconds_per_table_p95": 0.0
   },
   "latency_ms": {
-    "p50": 4251.0,
-    "p95": 10839.199999999983,
+    "p50": 4187.0,
+    "p95": 10737.999999999984,
     "n": 45,
     "basis": "wall-clock per document: layout, crops and the table step (no printing)"
   }
