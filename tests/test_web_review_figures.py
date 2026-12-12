@@ -175,6 +175,59 @@ def test_a_reviewers_text_for_a_picture_of_writing_is_recorded_as_its_text(tmp_p
         assert fix.figure.long_description is None and not fix.figure.transcribed
 
 
+def lost_table_output() -> ConversionOutput:
+    """A picture of a table that could not be copied out: the decision `picture_writing_lost`,
+    its proposal the model's rows as given (a cell with a backslash that is no command)."""
+    output = review_output()
+    fix = output.result.fix_for("p1-e6")
+    assert fix is not None
+    fix.figure = FigureFix(
+        role="table-image",
+        figure_type="other",
+        alt="A table of items and counts.",
+        long_description="Item: bolts; Count: A \\ B",
+    )
+    fix.checks = [
+        Check(
+            name="figure.transcription",
+            passed=False,
+            severity="warning",
+            code="picture_writing_lost",
+        )
+    ]
+    fix.status, fix.review = Status.NEEDS_REVIEW, "required"
+    return output
+
+
+def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(tmp_path):
+    """The model's uncorrected rows are a proposal for a person: the card offers no Accept, a
+    forced Accept is refused, no draft holds them, and Save edit (even with the rows as they are,
+    once the reviewer has seen them) closes the decision and writes the reviewer's text."""
+    env = WebEnv(tmp_path)
+    env.converter.output = lost_table_output()
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        body = figure_card(env)
+        assert 'value="accept"' not in body and "A \\ B" in body  # to correct, in the box
+        proposal = {
+            "alt": "A table of items and counts.",
+            "long_description": "Item: bolts; Count: A \\ B",
+        }
+        assert post(env, "p1-e6", action="accept", **proposal).status_code == 422
+        assert "Count" not in download(env)  # no draft has the rows
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.status is Status.NEEDS_REVIEW
+        assert post(env, "p1-e6", action="edit", **proposal).status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.status is Status.EDITED and not fix.failed_checks
+        assert fix.figure is not None and fix.figure.transcribed
+        assert "Count" in download(env)
+
+
 # ---------------------------------------------------------------------- decisions
 
 

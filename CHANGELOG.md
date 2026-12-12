@@ -39,16 +39,20 @@ may need the retry. The table is one
   Every cell of every such table (the grid, a chart's values grid, row text) goes through one
   rule, `cell_intake.intake`, which gives ready content (words, and formulas that convert, as
   MathML) or "unreadable". A formula marked `\(...\)` converts through the table step's own cell
-  code. What the model did not mark is read once: a `$...$` pair is maths when its content has a
-  maths signal (`\`, `^`, `_`, `{` or a letter) and does not end in a separator (`$5-$10` and
-  `$3.50/$4.00` are prices, words); a token with no space inside that is maths-shaped is a
-  formula and must convert: a `^` after a base (`n^2`, `O(n^2)`, `10^3`), a subscript (letters or
-  digits and then a digit or a braced subscript: `CO_2`, `Fe_2O_3`, `x_12`, `a_{ij}`; or one
-  letter and one letter: `x_i`; so `H_2O` and `CO_2` read alike), a backslash command
-  (`\alpha`). An `_` joining words (`max_len`, `v_max`), a `^` with no base (`^C`) or with
-  spaces around it (`a ^ b`), and a path (`C:\temp`) are words; `\%` and `\,` are the text
-  escapes LaTeX gives them (`%`, a thin space); a digit run after `_` or `^` is braced when
-  promoted (`x_12` is x with subscript 12, not 1 then 2); a `~` in the
+  code; one the converter calls "not maths" is only its words (`\(50\%\)` is `50%`,
+  `\(\text{N/A}\)` `N/A`, `\(3{,}000\)` `3,000`, `\(1.5\,\text{kg}\)` `1.5 kg`), and one whose words
+  keep a backslash or a brace is unreadable. What the model did not mark is read once, token by
+  token, by one table of shapes (`cell_intake._SHAPES`): a `$...$` pair is maths when its content
+  has a maths signal (`\`, `^`, `_`, `{` or a letter) and does not end in a separator (`$5-$10`
+  and `$3.50/$4.00` are prices, words); in the words `\%`, `\&`, `\#`, `\$` and `\_` are the
+  character, and `\,` is nothing between two digits (`5\,000` is `5000`) and a space elsewhere; a
+  token with no `\`, `^` or `_`, a control key (`^C`), a lone `^` (`a ^ b`), a number grouped with
+  `_` (`1_000`), an identifier (`max_len`, `file_1`, `test_1_case`, `x86_64`: a base of two or more
+  lowercase letters or digits, `_`, another part; `log_2`, a function name and a digit, is maths)
+  and a path (`C:\temp`; unreadable when it also reads as maths: `T:\Omega\to\Omega`, `D:\frac12`)
+  are words; every other token with `\`, `^` or `_` is maths (`x_i`, `a_ij`, `x_12`, `CO_2`,
+  `H_2O`, `^{14}C`, `10^-3`, `e^-x`, `x^1.5`, `kg*m^-1`, `\alpha`), its unbraced scripts braced
+  first, and must convert. A `~` in the
   words next to a formula is `\sim`. Unreadable is what is left (a backslash that is no command,
   `\n`, `A \ B`; a formula that does not convert). A grid with an unreadable cell is
   read out as row text; row text with one is the required decision `picture_writing_lost`. No path
@@ -75,8 +79,10 @@ may need the retry. The table is one
   at what it cost and logged (`model_call_over_reservation`; the hold is priced at the list rate, so a
   call that ran long can still pass it). A hold the job's cap or the day's
   cap refuses while the job's other calls are in flight waits for one of them to settle, and
-  again for the next, for at most three rounds of `SETTLE_WAIT_S` (`JobBudget.reserve`); a hold
-  that does not fit even with nothing else out is refused at once. The retry falls back to the
+  again for the next, for at most three rounds of `SETTLE_WAIT_S` (`JobBudget.reserve`), and the
+  job's other reservations queue behind it in order meanwhile, so the small holds that keep coming
+  do not take the room it waits for; a hold that does not fit even with nothing else out is
+  refused at once. The retry falls back to the
   short prompt only when the budget still refuses it after that. `largest_reservation_usd` and
   `affordable_concurrency` still size by the
   ordinary reservation of each step (a one-page Claude job with long descriptions on keeps seven
@@ -92,8 +98,15 @@ may need the retry. The table is one
   kept but cannot be relied on is the decision `figure.transcription`: a formula that does not
   convert, or the model's `[unclear]` mark in a cell or in the text (the prompt defines it for a
   word it could not read). A picture of a table whose table is lost carries the model's rows, raw,
-  in the proposal's long description, for the reviewer to correct; the student file stays held
-  back while the decision is open, so no raw text reaches a student. A long answer that was asked
+  in the proposal's long description, for the reviewer to correct. Raw text reaches no student
+  because, while `picture_writing_lost` is open for any cause (no copy, the raw rows, a formula
+  that does not convert, `[unclear]`), the fix is not acceptable as it is (`web.review.can_accept`;
+  the reviewer's "Save edit" checks the text again, even unchanged, and closes it) and no draft or
+  student file holds the figure's long description (`figure_details.writing_lost_open`, used by
+  `assemble`); the card says the box holds the model's uncorrected reading. `[unclear]` is checked
+  in every long description that would be written and in a shown grid, not only a kept copy. A
+  picture's own table that was given and is not shown (its numbers are not in the PDF's text) is
+  `lost` whatever else was kept, a `text_image` with a transcription included. A long answer that was asked
   and never came back (cut off twice, refused, no budget for the roomy ask) is lost whatever the
   short prompt then calls the figure, and the decision is raised once.
 - A picture of writing or a table left without its copy is a required decision on the figure

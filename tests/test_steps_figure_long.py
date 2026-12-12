@@ -177,14 +177,27 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
     assert [n.code for n in found] == expected
 
 
-def test_a_transcription_with_maths_that_does_not_convert_is_a_decision(long_on):
+@pytest.mark.parametrize("case", ["maths-fails", "table-not-shown"])
+def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(long_on, case):
     """A formula in the model's transcription that cannot be written as maths would reach the
-    student as raw LaTeX: a person is asked (`picture_writing_lost`), never accepted silently.
-    (The description of any other figure holds no LaTeX at all: it is dropped as markup.)"""
-    bad = f"{LONG} The rate is \\(\\frac{{1}}{{3\\) per second."
-    fix, _ = run(long(figure_type="text_image", long_description=bad, data_table=None))
+    student as raw LaTeX, and a picture's table that was given and is not shown (the region's
+    text has numbers of its own that do not hold the table's: "Page 12 Section 3") is content
+    nobody has: a person is asked (`picture_writing_lost`), never accepted silently, whatever
+    else was kept. (The description of any other figure holds no LaTeX at all: it is dropped as
+    markup.)"""
+    if case == "maths-fails":
+        bad = f"{LONG} The rate is \\(\\frac{{1}}{{3\\) per second."
+        answer = long(figure_type="text_image", long_description=bad, data_table=None)
+        region = LABELS
+    else:
+        counts = picture_of_table([["Item", "Count"], ["bolts", "40"], ["nuts", "75"]])
+        answer = long(
+            figure_type="text_image", long_description=TRANSCRIPT, table=False, picture=counts
+        )
+        region = "Page 12 Section 3"
+    fix, _ = run(answer, element(text=region))
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
-    assert codes(fix) == {"picture_writing_lost"}
+    assert "picture_writing_lost" in codes(fix)
 
 
 @pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])
@@ -345,6 +358,11 @@ def note_cell(cell: str) -> list[list[str]]:
     return [["Name", "Note"], ["mass", cell]]
 
 
+def column(*cells: str) -> list[list[str]]:
+    """A two-column table with each of `cells` as the note of its own row."""
+    return [["Name", "Note"], *[[f"item {i}", cell] for i, cell in enumerate(cells)]]
+
+
 def tags(page: str, name: str) -> dict[str, str]:
     """The cells of a kind (`th` or `td`) in a student page, by text: their attributes."""
     return {text: attrs for attrs, text in re.findall(rf"<{name}([^>]*)>([^<]*)</{name}>", page)}
@@ -364,31 +382,62 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", "table", SMALL, 1, TITLE, "red", False, False),
         ("table_image", "table", LARGE, 1, TITLE, "69.10", False, False),  # 71 rows
         ("table_image", "data_table", LARGE, 1, TITLE, "69.10", False, False),  # the chart field
-        ("table_image", "table", note_cell("O(n^2)"), 1, TITLE, "<math", False, False),  # a power
-        ("table_image", "table", note_cell("q_0"), 1, TITLE, "<msub", False, False),  # a subscript
-        ("table_image", "table", note_cell("max_len"), 1, TITLE, "max_len", False, False),  # words
-        ("table_image", "table", note_cell("a ^ b"), 1, TITLE, "a ^ b", False, False),  # operator
+        (
+            "table_image",
+            "table",
+            column(
+                r"\(50\%\)",
+                r"\(\text{N/A}\)",
+                r"$50\%$",
+                r"$1\,000$",
+                r"5\,000",
+                r"\(3{,}000\)",
+                r"\(1.5\,\text{kg}\)",
+            ),
+            1,
+            TITLE,
+            ("50%", "N/A", "1000", "5000", "3,000", "1.5 kg"),  # not maths
+            False,
+            False,
+        ),
+        (
+            "table_image",
+            "table",
+            column(
+                r"^{14}C",
+                "10^-3",
+                "x^1.5",
+                "e^-x",
+                "O(n^2)",
+                r"f:\mathbb{R}",
+                r"\alpha decay \(E\)",
+            ),
+            1,
+            TITLE,
+            ("<mn>1.5</mn></mrow></msup>", "<mo>−</mo><mn>3</mn></mrow></msup>"),
+            False,
+            False,
+        ),
+        ("table_image", "table", [["Name", "Formula"], ["water", "H_2O"], ["gas", "CO_2"],
+                                  ["iron oxide", "Fe_2O_3"], ["count", "x_12"], ["entropy", "a_ij"],
+                                  ["index", "x_i"], ["log", "log_2"]], 1, TITLE, "<msub",
+         False, False),  # one rule for a column
+        ("table_image", "table", column("max_len", "file_1", "test_1_case", "x86_64", "1_000",
+                                        "10_000", "^C", "a ^ b"),
+         1, TITLE, ("max_len", "file_1", "test_1_case", "x86_64", "1_000", "10_000", "^C", "a ^ b"),
+         False, False),  # words
         ("table_image", "table", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
         ("table_image", "table", [*LARGE[:-1], [*LARGE[-1][:-1], "$5-$10"]], 1, TITLE,
          "$5-$10", False, False),  # a price range is not maths in row text either
-        ("table_image", "table", note_cell(r"\alpha decay \(E\)"), 1, TITLE, "<math", False, False),
         ("table_image", "table", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
-        ("table_image", "table", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),  # path
-        ("table_image", "table", note_cell(r"C:\beta\alpha"), 1, TITLE, r"C:\beta", False, False),
-        ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),
-        ("table_image", "table", note_cell(r"a \\ b"), 1, TITLE, "", True, False),  # not a path
-        ("table_image", "table", note_cell(r"f:\mathbb{R}"), 1, TITLE, "<math", False, False),
-        ("table_image", "table", note_cell("10_000"), 1, TITLE, "10_000", False, False),  # number
-        ("table_image", "table", note_cell(r"50\%"), 1, TITLE, "50%", False, False),  # escaped
-        ("table_image", "table", note_cell(r"5\,000"), 1, TITLE, "5 000", False, False),
-        ("table_image", "table", note_cell("^C"), 1, TITLE, "^C", False, False),  # a key, no base
-        ("table_image", "table", [["Name", "Formula"], ["water", "H_2O"], ["gas", "CO_2"],
-                                  ["iron oxide", "Fe_2O_3"], ["count", "x_12"],
-                                  ["entropy", "a_{ij}"]], 1, TITLE, "<msub", False, False),
-        ("table_image", "table", note_cell("v_max"), 1, TITLE, "v_max", False, False),  # words
+        ("table_image", "table", column(r"C:\temp", r"C:\temp\notes.txt"), 1, TITLE, r"C:\temp",
+         False, False),  # a path
+        ("table_image", "table", note_cell(r"T:\Omega\to\Omega"), 1, TITLE, "", True, False),
+        ("table_image", "table", note_cell(r"A \ B"), 1, TITLE, "", True, False),  # no command
         ("table_image", "table", note_cell("[unclear] kg"), 1, TITLE, "[unclear]", True, False),
         ("text_image", "table", None, None, "Solve it: [unclear] x = 4 for the speed.",
-         "[unclear]", True, False),  # a marker in a transcription
+         "", True, False),  # a marker in a transcription
+        ("chart", "table", None, None, f"{LONG} The label is [unclear].", "", True, False),
         ("chart", "table", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
         ("table_image", "table", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
         ("table_image", "table", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
@@ -404,12 +453,10 @@ def tags(page: str, name: str) -> dict[str, str]:
     ],
     ids=[
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "dollar-and-formula",
-        "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "power",
-        "subscript", "words-with-underscore", "caret-operator", "price-range", "price-range-text",
-        "command", "maths-fails", "path", "path-with-commands", "backslash", "double-backslash",
-        "maths-after-colon", "number-grouped-with-underscores", "escaped-percent",
-        "escaped-thin-space", "caret-without-base", "one-subscript-rule-per-column",
-        "unbraced-letter-subscript", "unclear-in-a-cell", "unclear-in-a-transcription",
+        "empty-value", "awkward-cell", "small", "large", "large-in-data-table", "marked-not-maths",
+        "powers-and-commands", "one-subscript-rule-per-column", "words", "price-range",
+        "price-range-text", "maths-fails", "path", "path-that-is-maths", "backslash",
+        "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
         "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
         "stray-closer", "title-only", "title-and-notes", "four-lines-of-notes", "big",
         "text-image-data-table", "diagram-data-table", "chart-values-maths", "chart-table-field",
@@ -436,7 +483,8 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     assert (fix.status is Status.NEEDS_REVIEW) is decision
     assert (codes(fix) == {"picture_writing_lost"}) is decision
     page = student_page(fix)
-    assert shows in page
+    shows = (shows,) if isinstance(shows, str) else shows
+    assert all(shown in page for shown in shows)
     if decision:
         # (a decision's proposal is the table's rows as the model gave them, for a person to
         # correct: a draft that is held back, never the student's file)
@@ -445,8 +493,9 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
     else:
         assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
         for raw in ("\\", "^", "∧", "$"):
-            assert raw in shows or raw not in page, raw  # no raw LaTeX in the student file
-        assert not re.search(r"[A-Za-z]_[0-9]", page)  # one rule for a column: no `_2` left
+            assert any(raw in shown for shown in shows) or raw not in page, raw  # no raw LaTeX
+        if not any("_" in shown for shown in shows):
+            assert not re.search(r"[A-Za-z]_[0-9]", page)  # one rule for a column: no `_2` left
     if figure_type == "chart" and header_rows == 0:
         assert "Position (m): 525" not in page  # the first row is not read as headings
     if figure_type in {"chart", "diagram"} and not printed:

@@ -468,8 +468,16 @@ def has_proposal(fix: Fix) -> bool:
 
 def can_accept(fix: Fix) -> bool:
     """Only a proposal that passed every error-level check may be accepted as it is;
-    anything else goes through "Save edit", which validates it again."""
-    return has_proposal(fix) and not _blocking(fix.checks)
+    anything else goes through "Save edit", which validates it again. So does a figure whose
+    copy of the picture is lost or unreliable (`figure_details.writing_lost_open`): what it holds
+    is the model's uncorrected reading, for a person to correct."""
+    from readablestem.pipeline import figure_details
+
+    return (
+        has_proposal(fix)
+        and not _blocking(fix.checks)
+        and not figure_details.writing_lost_open(fix.checks)
+    )
 
 
 SNAPSHOT_FIELDS = frozenset(
@@ -809,8 +817,12 @@ def plain_failed(checks: list[Check]) -> str:
 def _refuse_no_op(fix: Fix, fid: str, what: str, values: dict[str, str]) -> None:
     """Saving a field as it was is not a correction: say so instead of recording one (it
     would also count as an edit in ops). A rejected fix is the exception: saving its
-    proposal unchanged puts it back in the document."""
-    if fix.status is Status.REJECTED:
+    proposal unchanged puts it back in the document. So does a figure with an open
+    `picture_writing_lost` decision: its text, saved as it is, is the reviewer's own (it has
+    been validated again) and closes the decision."""
+    from readablestem.pipeline import figure_details
+
+    if fix.status is Status.REJECTED or figure_details.writing_lost_open(fix.checks):
         return
     if fix.pending and can_accept(fix):
         message = f"Nothing changed. Choose Accept to keep it as it is, or change the {what} first."
@@ -1146,9 +1158,14 @@ def _edited_details(
             "colour_only": False,
         }, []
     update: dict[str, Any] = {}
-    if "long_description" in form:
+    lost = figure_details.writing_lost_open(fix.checks)
+    if "long_description" in form or lost:
+        # An open `picture_writing_lost` decision has its text checked even when the form leaves
+        # it as it was: saving it closes the decision, so it is the reviewer's own text.
         fid = field_id("longdesc", fix.element_id)
-        text = figure_details.clean_long_description(form["long_description"])
+        text = figure_details.clean_long_description(
+            form.get("long_description", old.long_description or "")
+        )
         if len(text) > figure_details.LONG_REVIEW_MAX_CHARS:
             message = LONG_TOO_LONG.format(limit=figure_details.LONG_REVIEW_MAX_CHARS)
             raise ReviewInvalid([FieldError(fid, message)], values)
@@ -1158,7 +1175,7 @@ def _edited_details(
         if figure_details.unconverted_maths(text):
             raise ReviewInvalid([FieldError(fid, LONG_BAD_MATHS)], values)
         update["long_description"] = text or None
-        if text != (old.long_description or ""):
+        if lost or text != (old.long_description or ""):
             # A reviewer's own text for a picture of writing is its text (what the page's
             # figure notice asks for); emptied, there is none. An alt-only edit leaves it as
             # it was, so a description the page reader wrote stays one.

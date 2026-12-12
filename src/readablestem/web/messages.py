@@ -863,9 +863,28 @@ def _drawn_wording(text: str) -> str:
     )
 
 
-def explain_check(check: Check) -> Explained:
+# The same decision when the box already holds text: the model's own reading of the picture (for a
+# table, its rows as it gave them), which nobody has corrected. It is in no file a student gets
+# until the reviewer saves it.
+PICTURE_TEXT_PROPOSED = (
+    "This picture holds writing, a table or values printed on it, and the model's copy of it "
+    "could not be relied on. The long description box below has the model's reading as it gave "
+    "it (for a table, its rows), uncorrected: compare it with the picture and correct it, then "
+    "choose Save edit. Until then it is in no file a student gets, and the figure has only its "
+    "alt text."
+)
+
+
+def explain_check(check: Check, *, text_proposed: bool = False) -> Explained:
+    """The sentence for a failed check. `text_proposed`: the figure's long description box holds
+    the model's uncorrected text (`picture_writing_lost` reads differently then)."""
     code = f"{check.name}: {check.code}" if check.code else check.name
     text = CHECK_MESSAGES.get((check.name, check.code or ""))
+    if text_proposed and (check.name, check.code) == (
+        "figure.transcription",
+        "picture_writing_lost",
+    ):
+        text = PICTURE_TEXT_PROPOSED
     if text is not None:
         if check.drawn:
             text = _drawn_wording(text)

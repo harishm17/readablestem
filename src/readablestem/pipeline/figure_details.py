@@ -50,10 +50,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
-from readablestem.core.types import Fact, FigureFix, TableGrid, ValueBasis
+from readablestem.core.types import Check, Fact, FigureFix, TableGrid, ValueBasis
 from readablestem.pipeline import cell_intake, table_step
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
@@ -339,6 +340,23 @@ def facts_shown(figure: FigureFix) -> list[Fact]:
     """The facts the student file lists: those whose values are not still waiting for a
     reviewer (an estimated value is not written until someone adds it)."""
     return [f for f in figure.facts if not f.waits and f.text.strip()]
+
+
+TRANSCRIPTION_CHECK = "figure.transcription"
+WRITING_LOST_CODE = "picture_writing_lost"
+
+
+def writing_lost_open(checks: Sequence[Check]) -> bool:
+    """The figure's decision `picture_writing_lost` is still open: what it holds of the
+    picture's content is lost or unreliable (no copy, the model's uncorrected rows of a table, a
+    formula that does not convert, an `[unclear]` mark). Whatever long description the figure
+    has is a proposal for a person to correct and is written to no draft and no student file
+    (`assemble`), and the fix is not acceptable as it is (`web.review.can_accept`): the reviewer's
+    "Save edit" validates the text again and closes the decision."""
+    return any(
+        check.name == TRANSCRIPTION_CHECK and check.code == WRITING_LOST_CODE and not check.passed
+        for check in checks
+    )
 
 
 def copy_kept(figure: FigureFix | None) -> bool:

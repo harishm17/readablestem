@@ -297,18 +297,28 @@ the table step's own checks (`table_step.structure_checks`: `table.grid` `grid_i
 formula converted, and with at least one header cell (`no_headers`, which the table step
 also asks about); a grid with any of those is never written. Every cell of every table a model gives (a grid, a chart's values grid, row text) goes through one
 rule, `cell_intake.intake`, which returns ready content (words, and formulas that convert) or
-"unreadable". The model marks a formula `\(...\)`; what it does not mark is read once: a `$...$`
-pair is a formula when its content has a maths signal (`\`, `^`, `_`, `{` or a letter) and does
-not end in a separator, while digits and separators alone are money (`$5-$10`, `$3.50/$4.00`)
-and stay words; a token with no space inside that is maths-shaped is a formula and must convert:
-a `^` after a base (`n^2`, `O(n^2)`, `10^3`), a subscript (letters or digits and then a digit or
-a braced subscript: `CO_2`, `H_2O`, `x_12`, `a_{ij}`; or one letter and one letter: `x_i`) or a
-command (`\alpha`); an `_` joining words (`max_len`), a `^` with no base (`^C`) or with spaces
-around it (`a ^ b`, an operator in code) and a path (`C:\temp`) stay words; `\%` and `\,` are read as `%` and a thin
-space, and a digit run after `_` or `^` is braced (`x_12`). Unreadable is what is left: a
-backslash that is not a command name (`A \ B`, a stray `\(` or `\)`), a command the converter
-does not know (`\n`), or a formula, marked or promoted, that does not convert (the
-table step's own cell code, `table_step.cell_from_output`). Only a `~` in the words next to a formula
+"unreadable". It reads a cell in three steps. (1) A formula the model marked `\(...\)`, and a
+`$...$` pair with a maths signal in it (`\`, `^`, `_`, `{` or a letter) that does not end in a
+separator (digits and separators alone are money: `$5-$10`, `$3.50/$4.00`, words), go through the
+table step's own cell code (`table_step.cell_from_output`). A formula that converts is maths. One
+the converter says is not maths is only words, `table_step.plain_text` of it (`\(50\%\)` is `50%`,
+`\(\text{N/A}\)` `N/A`, `\(3{,}000\)` `3,000`, `\(1.5\,\text{kg}\)` `1.5 kg`); if a backslash or a
+brace is left in them, or maths does not convert, the cell is unreadable. (2) In the words, never in
+a formula, `\%`, `\&`, `\#`, `\$` and `\_` are the character, and `\,` is nothing between two digits
+(`5\,000` is `5000`, one number) and a space anywhere else. (3) Each whitespace token of the words
+(a trailing `,.;:` aside) is the first of the shapes of `cell_intake._SHAPES` it fits, else maths: no
+`\`, `^` or `_` is words; a control key (`^C`) or a lone `^` is words; a path (a capital drive
+letter, `:\`, plain names: `C:\temp\notes.txt`) is words unless it also reads as maths (it converts
+or holds a command the converter knows), and then it is unreadable and a person is asked
+(`T:\Omega\to\Omega`, `D:\frac12`); a number grouped with `_` (`1_000`) is words; an identifier (a
+base of two or more lowercase letters or digits, `_`, another part: `max_len`, `file_1`,
+`test_1_case`, `x86_64`) is words, except a function name (`log`, `ln`, `lg`, `lim`, `max`, `min`,
+`sup`, `inf`, `exp`, `det`) followed by a digit (`log_2`). Everything else with `\`, `^` or `_` is
+maths: single-letter bases (`x_i`, `a_ij`, `v_max`, `x_12`), chemistry (`CO_2`, `H_2O`, `Fe_2O_3`),
+powers with or without a base (`n^2`, `^{14}C`, `10^-3`, `e^-x`, `x^1.5`, `kg*m^-1`) and commands
+(`\alpha`). Its unbraced scripts are braced first (an optional sign and digits with an optional
+decimal part, a sign and a letter, a letter after `^`, a run of letters after a single-letter
+base), then it must convert, or the cell is unreadable. Only a `~` in the words next to a formula
 is mapped (to `\sim`). A grid with an unreadable cell is read out as row text; row text with one
 is the decision `picture_writing_lost`; no path writes raw LaTeX, `\`, or a logical "and" for `^`.
 Because the row text's formulas are converted by another converter than the table step's
@@ -334,11 +344,20 @@ cell's maths between `\(` and `\)` as the intake marks it, so the transcription'
 applies; the cap applies); when that fails too, it is the required decision `picture_writing_lost`, never
 silent. The proposal that decision carries holds the model's rows raw, one line a row, in the
 long description (`figure_step._proposal`, `_rows_as_text(raw=True)`), for the reviewer to
-correct; the student file stays held back while the decision is open (`web.bundle.held_back`), so
-raw text never reaches a student. A copy that was kept but cannot be relied on is the required
-decision `figure.transcription` too: a formula of it that does not convert, or `[unclear]` in a
-cell of the grid or in the text (the mark the prompt defines for a word that could not be
-read).
+correct. Raw text never reaches a student because of one rule, for every cause of the decision
+(no copy, the raw-rows proposal, a formula that does not convert, `[unclear]`):
+`figure_details.writing_lost_open(fix.checks)` is true while `picture_writing_lost` fails, and
+then (1) `web.review.can_accept` is false, so the card offers no Accept and a forced one is
+refused: the reviewer's "Save edit" validates the text again (`_edited_details`; it also accepts
+the proposal as it is, once seen, and closes the decision), and (2) `assemble` writes no long
+description of the figure to any draft or student file, the owner's draft download included; the
+figure keeps its alt text and its notice (`pipeline/assemble.py`, the figure block). The card says
+the box holds the model's uncorrected reading (`web.messages.PICTURE_TEXT_PROPOSED`). A copy that
+was kept but cannot be relied on is the required decision `figure.transcription` too: a formula of
+it that does not convert, or `[unclear]` in any long description that would be written or in a shown
+grid (the mark the prompt defines for a word that could not be read). A picture's own table that
+was given and is not shown (its numbers are not in the PDF's text, so the grid is only offered) is
+`lost` whatever else was kept, a `text_image`'s transcription included.
 
 Each figure ends in one outcome (`figure_step.Outcome`): `grid`, `read_out`, `lost` or `none`.
 One predicate, `figure_details.copy_kept` (a data table shown, or a transcription with its
@@ -369,7 +388,7 @@ allowance on top): a dense typed page, about 6,000 characters of LaTeX inside JS
 `invalid_output`, billed in full); the step then asks again once with the same prompt and
 `LONG_RETRY_MAX_OUTPUT_TOKENS` (three times the limit), and when that gives nothing too (cut off again, refused, invalid, or
 the job's budget refuses the retry's hold, which is reserved before anything is
-sent: `pricing.reservation_usd` with the retry's limit, the row plus the extra output at the model's output price; a dollar refusal first waits for the job's other calls to settle, at most `SETTLE_WAIT_ROUNDS` rounds of `SETTLE_WAIT_S`) with the short prompt, so the figure
+sent: `pricing.reservation_usd` with the retry's limit, the row plus the extra output at the model's output price; a dollar refusal first waits for the job's other calls to settle, at most `SETTLE_WAIT_ROUNDS` rounds of `SETTLE_WAIT_S`, the job's other reservations queueing behind it) with the short prompt, so the figure
 keeps its alt text. A picture of writing or a table left without
 its copy that way (or by a copy over the cap or one that failed its check) makes the required
 decision `figure.transcription` / `picture_writing_lost` ("illegible" class, so a reviewer

@@ -91,8 +91,10 @@ paragraphs); the low-confidence rule, `picture_writing_untranscribed` and the pa
 `ask_for_lost_writing` all use it. A kept copy that cannot be relied on (a formula that does
 not convert, `[unclear]`, the mark the prompt defines for a word that could not be read) is
 the same decision, `figure.transcription`. The proposal of a lost table carries the model's
-rows, raw, in its long description for the reviewer to correct: the student file is held back
-while the decision is open.
+rows, raw, in its long description for the reviewer to correct. While `picture_writing_lost` is
+open (`figure_details.writing_lost_open`) the fix is not acceptable as it is and `assemble`
+writes no long description of the figure, so raw text reaches no draft and no student file; the
+reviewer's "Save edit" closes it.
 
 A picture of writing or of a table that was asked for and did not come back (the answers above
 cut off or dropped, an empty transcription, a table that is neither a grid nor a row-by-row
@@ -224,7 +226,7 @@ FACTS_PROMPT_NAMES = {
 WRITING_ROLES = frozenset({"text-image", "table-image"})
 # The check that asks when a picture's writing or table was asked for and is not there, or a copy
 # of it cannot be relied on, and the marker the prompts define for a word that could not be read.
-TRANSCRIPTION_CHECK = "figure.transcription"
+TRANSCRIPTION_CHECK = figure_details.TRANSCRIPTION_CHECK
 UNCLEAR = "[unclear]"
 TINY_FIGURE_MAX_SIDE_PT = 72.0  # one inch on the page
 DECORATIVE_ACCEPT_CONFIDENCE = 0.95
@@ -492,13 +494,16 @@ def _lost_check() -> Check:
     """The failed check that asks: the picture's writing or table could not be copied out, or the
     copy has a part nobody could read."""
     return Check(
-        name=TRANSCRIPTION_CHECK, passed=False, severity="warning", code="picture_writing_lost"
+        name=TRANSCRIPTION_CHECK,
+        passed=False,
+        severity="warning",
+        code=figure_details.WRITING_LOST_CODE,
     )
 
 
 def _unclear(grid: TableGrid | None, text: str | None) -> bool:
-    """The marker the prompt defines for a word that could not be read, `[unclear]`, in a copy
-    that was kept (a cell of its grid, or its text): a part of the copy is missing."""
+    """The marker the prompt defines for a word that could not be read, `[unclear]`, in anything
+    that would be written (a cell of the shown grid, or a long description): a part is missing."""
     marked = any(UNCLEAR in cell.text.lower() for cell in grid.cells) if grid is not None else False
     return marked or UNCLEAR in (text or "").lower()
 
@@ -561,6 +566,11 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
             basis = figure_details.value_basis(
                 grid, element.text, claims_printed=output.values_printed or picture
             )
+            if picture and basis != "printed":
+                # the picture's own table, given and not shown (the region's text holds numbers
+                # it does not agree with): lost, whatever else was kept (a chart's estimated
+                # values stay an optional extra)
+                outcome = "lost"
             checks.append(
                 Check(
                     name="figure.data_values",
@@ -584,10 +594,11 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
                         code="values_printed_unchecked",
                     )
                 )
-    kept_text = long_description if outcome == "read_out" else None
-    kept_grid = grid if basis == "printed" else None
+    # Everything that would be written: any long description (a chart's too) and a shown grid.
+    shown_grid = grid if basis == "printed" else None
     if (
-        figure_details.unconverted_maths(long_description) > 0 or _unclear(kept_grid, kept_text)
+        figure_details.unconverted_maths(long_description) > 0
+        or _unclear(shown_grid, long_description)
     ) and not any(check.name == TRANSCRIPTION_CHECK for check in checks):
         # a copy that was kept but cannot be relied on: a formula that would reach the student as
         # raw LaTeX, or a part the model could not read (`[unclear]`): a person is asked
