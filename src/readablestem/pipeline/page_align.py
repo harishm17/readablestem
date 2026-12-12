@@ -16,9 +16,8 @@ Flags (`Flag`):
   line is accounted for when its named words are aligned and each run of its maths has at least
   one firm token aligned, or when it is exempt: a glyph layout let go of as furniture
   (`PageGlyphs`), a list number or bullet the answer draws as markup, figure text, a declared
-  record (`left_out`, `page_label`, a printed label kept as a field: `data-label` on a list
-  item or paragraph; the parser puts every other label back as words where the page prints
-  it, aligned as words, `page_reader_answer._Labels`), text nobody sees;
+  record (`left_out`, `page_label`, a printed label: `data-label` on any element, aligned
+  where the build reads it, before the element's words), text nobody sees;
 - `unsupported`: an answer word with no glyph in its window (inserted, changed or invented);
 - `src-contradicted`: a block cites text layer lines (`data-src="L3-L7"`) and the alignment
   puts its words somewhere else.
@@ -536,7 +535,7 @@ class _Reader:
             self.flush(host)
         label = node.attrs.get("data-label", "").strip()
         listed = in_list or tag in ("ol", "ul")
-        if block and label:  # (only a list item's or paragraph's: `_Labels`)
+        if label:  # (read where it stands: `page_reader_build._Walker._label`)
             for w in label.split():
                 norm = symbol_seq(w)
                 if norm:

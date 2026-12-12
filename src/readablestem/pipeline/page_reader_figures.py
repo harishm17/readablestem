@@ -106,8 +106,6 @@ class Look:
     height: int = 0
     # The tags of the replacing figure the parser did not take as they were (`Answer.unwrapped`).
     unwrapped: Counter[str] = field(default_factory=Counter)
-    labels_as_text: int = 0  # and its printed labels put back as words (`Answer.labels_as_text`)
-    labels_lost: int = 0  # or lost with words the build drops (`Answer.labels_lost`)
 
 
 @dataclass(frozen=True)
@@ -224,13 +222,12 @@ def _box_of(node: Node, offset_y: int) -> tuple[float, float, float, float] | No
     return x0, y0 + offset_y, x1, y1 + offset_y
 
 
-def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str], int, int] | None:
+def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] | None:
     """The figure a call's answer is, when it is one the page may use: the answer's first
     `<figure>` read through the closed vocabulary as the only block, with a summary, and not
     decoration; it takes the reader's `data-src`. With the tags of it the parser did not take
-    as they were (aliased, rewritten, unwrapped: `Answer.unwrapped`) and its labels put back as
-    words or lost (`Answer.labels_as_text`, `Answer.labels_lost`), which the page counts when
-    the figure replaces the reader's. None otherwise, and also when the answer needed an
+    as they were (aliased, rewritten, unwrapped: `Answer.unwrapped`), which the page counts
+    when the figure replaces the reader's. None otherwise, and also when the answer needed an
     element dropped or a doubt mark of the parser's (`Answer.dropped` by tag,
     `Answer.marked`): a close-up that is not clean does not take the place of the reader's
     figure."""
@@ -258,19 +255,19 @@ def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str], i
         for c in node.children
     ):
         return None
-    return _with_status(node, original), answer.unwrapped, answer.labels_as_text, answer.labels_lost
+    return _with_status(node, original), answer.unwrapped
 
 
 def _with_status(node: Node, original: Node) -> Node:
     """What the reader's figure says about itself that the close-up's does not replace. The
-    reader's `data-src` (where the figure is on the page) always; its `data-role`, `data-needs`
-    and `data-medium` when the close-up gives none; `data-enough` is "no" when either reading
-    says so (one reading that a description cannot do the figure's job is not undone by
-    another that did not look for it). The figure's notes and doubts are kept by the build
+    reader's `data-src` (where the figure is on the page) always; its `data-role`, `data-needs`,
+    `data-medium` and printed label when the close-up gives none; `data-enough` is "no" when
+    either reading says so (one reading that a description cannot do the figure's job is not
+    undone by another that did not look for it). The figure's notes and doubts are kept by the build
     (`page_reader_build._Walker.figure`), which reads the reader's figure again for them."""
     if "data-src" in original.attrs:
         node.attrs["data-src"] = original.attrs["data-src"]
-    for name in ("data-role", "data-needs", "data-medium"):
+    for name in ("data-role", "data-needs", "data-medium", "data-label"):
         if not node.attrs.get(name) and original.attrs.get(name):
             node.attrs[name] = original.attrs[name]
     if "no" in {node.attrs.get("data-enough"), original.attrs.get("data-enough")}:
@@ -316,7 +313,7 @@ def _send(
 
 def _outcome(
     text: str | None, call: ModelCall, original: Node
-) -> tuple[CropOutcome, tuple[Node, Counter[str], int, int] | None]:
+) -> tuple[CropOutcome, tuple[Node, Counter[str]] | None]:
     if call.outcome == "cut_off":
         return "cut_off", None
     if call.outcome == "refused" or (call.outcome == "ok" and text is None):
@@ -401,7 +398,5 @@ def _read_one(
         log.warning("figure close-up failed: %s", type(exc).__name__)
         return Look("failed", calls)
     outcome, found = _outcome(text, calls[-1], node)
-    fresh, counts, labels, lost = found if found is not None else (None, Counter[str](), 0, 0)
-    return Look(
-        outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1], counts, labels, lost
-    )
+    fresh, counts = found if found is not None else (None, Counter[str]())
+    return Look(outcome, calls, fresh, None, close.dpi, close.size[0], close.size[1], counts)

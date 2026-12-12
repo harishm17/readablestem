@@ -49,7 +49,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     a decision (unwrapped, 10<sup>5</sup> would read "105"); scripts go with their bodies, a
     `math` or `img` leaves a decision; any other tag keeps its words, apart from the paragraph
     before it. A printed label the build has no field for (an option's number on a table cell,
-    or on a paragraph in one) is kept as the first words of what it labels."""
+    or on a paragraph in one) is kept as the first words of what it labels, where the build
+    reads them; a raised text's follows it, so its base and it are still one formula."""
     answer = parse_answer(
         "<page_html>"
         "<p>Power 10<sup>5</sup> and <i>slanted</i> and <s>struck</s>.</p>"
@@ -61,6 +62,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         '<tr><td><p data-label="(3)">Hold</p></td></tr>'
         '<tr><td data-label="(4)"><p class="tn">faint</p>Set</td></tr>'
         '<tr><td><span class="checkbox" data-label="B."></span> Keep</td></tr></table>'
+        '<p>Area x<sup data-label="(1)">2</sup> here</p>'
         "</page_html><page_report>{}</page_report>"
     )
     text = [n.text() for n in answer.nodes]
@@ -69,7 +71,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert "var" not in text[2] and "q" not in text[2]  # the script's body and the math's go
     assert text[3:5] == ["Before", "quoted words"]  # the quote does not merge into the paragraph
     assert answer.marked == 2
-    assert answer.unwrapped["sup"] == 2 and answer.unwrapped["blockquote"] == 1
+    assert answer.unwrapped["sup"] == 3 and answer.unwrapped["blockquote"] == 1
     assert answer.unwrapped["u"] == 1  # <u>: the words stay
     with pytest.raises(AnswerRefused):  # an answer with no closed <page_html> is no page
         parse_answer(PAGE_HTML.replace("</page_html>", ""))
@@ -84,7 +86,7 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     )
     assert built is not None
     reader = built.record.reader
-    assert (reader["unwrapped_sup"], reader["unwrapped_i"], reader["tags_dropped"]) == (2, 1, 2)
+    assert (reader["unwrapped_sup"], reader["unwrapped_i"], reader["tags_dropped"]) == (3, 1, 2)
     items = [e for e in built.elements if e.kind is Kind.LIST_ITEM]
     assert [e.list_marker for e in items] == [
         "(a)",
@@ -93,7 +95,8 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert [e.text for e in items][1] == "Second part"
     cells = [c.text for f in built.fixes.values() if f.table for c in f.table.grid.cells]
     assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep"]
-    assert reader["labels_as_text"] == 4
+    assert answer.nodes[-1].text() == "Area \\(x^{2}\\) here"
+    assert (reader["labels_as_text"], reader["labels_lost"]) == (5, 0)
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 

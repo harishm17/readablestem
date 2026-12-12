@@ -6,11 +6,14 @@ everything after it (the equation step reading each display equation's crop, the
 step, the review) is unchanged:
 
 - headings, paragraphs and list items become elements with the image-page tier
-  (`image_page._prose_fix`); a printed label (`data-label`) is a field only where the page's
-  flow reads a list item or paragraph as a block of its own: an item's is its `list_marker`
-  (also in a figure's long description), a paragraph's the start of its text or its display
-  equation's number; the parser has put every other label back as words where the page
-  prints it (`page_reader_answer._Labels`); `pre` is a preformatted
+  (`image_page._prose_fix`); a printed label (`data-label`) is read where the element that
+  carries it is (`_Walker._label`): a list item's is its `list_marker` (also in a figure's
+  long description), a paragraph's the start of its text or its display equation's number;
+  any other is words where the page prints it: before an inline element's words, at the
+  start of a heading, cell, caption or note, a table's and a figure's at the start of the
+  caption, a row's in its first cell, a list's or a flow holder's (`div`, `aside`, ...) at
+  the start of its first words (a paragraph before it when that is no paragraph). A label
+  on words the build drops goes with them (`labels_lost`); `pre` is a preformatted
   paragraph; `aside` a paragraph with the role "aside"; a theorem, definition or proof block
   is its own paragraphs (its label is in their text);
 - maths is converted by the existing path (`equation_step`): `\\( \\)` is an inline equation
@@ -96,7 +99,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.image_page import Block, Built, _Builder
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
-from readablestem.pipeline.page_reader_answer import FLOW_READERS, Answer, Node, Report
+from readablestem.pipeline.page_reader_answer import Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 
@@ -119,6 +122,15 @@ _MARK = "\x00"
 _MARKED = re.compile(f"{_MARK}(\\d+){_MARK}")
 
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+# What `_Walker.block` reads as a holder of blocks when it meets one in the page's flow (as
+# `aside` is, with its role): its children are blocks, and its printed label starts the first
+# of them that has words (`_Walker._waiting`). A row or cell outside a table is one too.
+_FLOW_HOLDERS = frozenset({"#root", "div", "details", "summary", "thead", "tbody", "tr"}) | {
+    "td",
+    "th",
+    "dd",
+    "dt",
+}
 _INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
 _MARKER = re.compile(r"⟦[^⟧]*⟧")  # an inline formula in the words of a block
 _STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "highlight"}
@@ -533,6 +545,50 @@ class _Walker:
         # While a table's caption is read a second time for its LaTeX (`_caption_latex`): each
         # formula's LaTeX (None: one that does not convert).
         self._caption_maths: list[str | None] | None = None
+        # Printed labels (`data-label`), by the `id` of the node that carries one: each reader
+        # reads its node's label where the page prints it (`_label`), as words or as a field of
+        # its own (a list item's marker, a paragraph's start or its equation's number). A label
+        # no reader read went with words the build drops (`build_page` counts both).
+        self.labels_text: set[int] = set()
+        self.labels_field: set[int] = set()
+        # The flow holders just entered (`div`, `aside`, ...) that carry a label, waiting for
+        # the first block in them that has words to start with it (`_flush`).
+        self._waiting: list[Node] = []
+
+    # -- printed labels ---------------------------------------------------------------
+
+    def _label(self, node: Node, *, field: bool = False) -> str:
+        """`node`'s printed label, read here (as a field of its own with `field`)."""
+        label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        if label:
+            (self.labels_field if field else self.labels_text).add(id(node))
+        return label
+
+    def _lead(self, *nodes: Node) -> str:
+        """The labels of `nodes`, read as the words that start what follows them."""
+        labels = [label for node in nodes if (label := self._label(node))]
+        return f"{' '.join(labels)} " if labels else ""
+
+    @contextmanager
+    def _trying(self) -> Generator[list[bool]]:
+        """Read a part the build may yet drop (a table with no rows): set the flag it yields
+        and the labels read in it are taken back, as its words are."""
+        saved = self.labels_text, self.labels_field
+        self.labels_text, self.labels_field = set(), set()  # (the part's own, kept apart)
+        dropped = [False]
+        try:
+            yield dropped
+        finally:
+            if not dropped[0]:
+                saved[0].update(self.labels_text)
+                saved[1].update(self.labels_field)
+            self.labels_text, self.labels_field = saved
+
+    def _flush(self, ctx: _Ctx) -> None:
+        """The waiting labels of flow holders, as a paragraph of their own: the block that
+        comes next has a label of its own or is no paragraph or heading."""
+        if self._waiting:
+            self.text_block(Node("p"), Kind.PARAGRAPH, ctx)
 
     # -- inline -----------------------------------------------------------------------
 
@@ -629,14 +685,16 @@ class _Walker:
 
     def _inline_node(self, node: Node, parent_id: str, box: BBox, out: _Text) -> None:
         tag = node.tag
+        if tag in {"span", "p"} and "tn" in node.classes:
+            if found := self._note_of(node):
+                out.notes.append(Note(at=len(out.text), text=found[1], kind=found[0]))  # ty: ignore[invalid-argument-type]
+            return
+        if lead := self._lead(node):  # (a printed label is read where it stands)
+            out.add(f" {lead}")
         if tag == "br":
             start = len(out.text)
             out.add(" ")
             out.run("break", start)
-            return
-        if tag in {"span", "p"} and "tn" in node.classes:
-            if found := self._note_of(node):
-                out.notes.append(Note(at=len(out.text), text=found[1], kind=found[0]))  # ty: ignore[invalid-argument-type]
             return
         if tag == "span" and "blank" in node.classes:
             self._mark_gap(out, "blank", "____")
@@ -669,7 +727,9 @@ class _Walker:
     def _note_of(self, node: Node) -> tuple[str, str] | None:
         """A transcriber's note's kind ("slip", unless `data-kind` says "look") and words, or
         None when it has none. A note inside it is part of it: one note, all its words."""
-        text = image_page._clean_literal("".join(self.plain(c) for c in node.children))
+        text = image_page._clean_literal(
+            self._lead(node) + "".join(self.plain(c) for c in node.children)
+        )
         if not text:
             return None
         return ("look" if node.attrs.get("data-kind") == "look" else "slip"), text
@@ -760,20 +820,22 @@ class _Walker:
             if found := self._note_of(node):
                 sink.append(found)
             return ""
+        lead = self._lead(node)  # (a printed label is read where it stands, before its words)
+        lead = f" {lead}" if lead else ""
         if node.tag == "br":
-            return " "
+            return f"{lead} "
         # (flat words have no runs: a blank and a box are said as the page says them,
         # `inline_text.BLANK_WORDS` and `CHECKBOX_WORDS`, as struck words are below)
         if node.tag == "span" and "blank" in node.classes:
-            return f" {inline_text.BLANK_WORDS} "
+            return f"{lead} {inline_text.BLANK_WORDS} "
         if node.tag == "span" and "checkbox" in node.classes:
-            return f" {inline_text.CHECKBOX_WORDS['not checked']}"
+            return f"{lead} {inline_text.CHECKBOX_WORDS['not checked']}"
         words = "".join(self.plain(c, sink, maths=maths) for c in node.children)
         if node.tag == "del" and words.strip():  # flat words have no runs: said as struck text is
-            return f" {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
+            return f"{lead} {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
         if node.tag == "mark" and "unsure" in node.classes:
             self._doubt(words, node.attrs.get("data-alt", ""))
-        return words
+        return f"{lead}{words}"
 
     def _unspoken(self, latex: str) -> None:
         """A formula of a description that did not convert stays in the words as its LaTeX
@@ -847,13 +909,31 @@ class _Walker:
             if at % 2:
                 parts.append(found[int(piece)] or "")
             elif piece.strip():
-                if re.search(r"[\\{}^~]", piece):
+                words = self._text_latex(piece)
+                if words is None:
                     return None  # (printed words `\text{}` cannot carry: the speech keeps them)
-                words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
-                lead = " " if piece[:1].isspace() else ""
-                trail = " " if piece[-1:].isspace() else ""
-                parts.append(f"\\text{{{lead}{words}{trail}}}")
+                parts.append(words)
         return " ".join(parts)
+
+    @staticmethod
+    def _text_latex(piece: str) -> str | None:
+        """Words of a caption as LaTeX (`\\text{}`), or None when they print a character
+        `\\text{}` cannot carry (`~ { } ^ \\`)."""
+        if re.search(r"[\\{}^~]", piece):
+            return None
+        words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
+        lead = " " if piece[:1].isspace() else ""
+        trail = " " if piece[-1:].isspace() else ""
+        return f"\\text{{{lead}{words}{trail}}}"
+
+    def _labelled(
+        self, labels: str, caption: str | None, caption_latex: str | None
+    ) -> tuple[str, str | None]:
+        """A caption (and its LaTeX line) that starts with printed labels (`_lead`)."""
+        if caption_latex is not None:
+            words = self._text_latex(labels)
+            caption_latex = None if words is None else f"{words} {caption_latex}"
+        return (f"{labels}{caption}" if caption else labels.strip()), caption_latex
 
     def _marked_caption(
         self, node: Node, parent: str, box: BBox
@@ -906,25 +986,43 @@ class _Walker:
 
     def blocks(self, children: Sequence[Node | str], ctx: _Ctx) -> None:
         pending: list[Node | str] = []
+        carried: list[Node] = []  # (labels standing alone between blocks: `_loose`)
         for child in children:
             if isinstance(child, str) or child.tag in _INLINE:
                 pending.append(child)
                 continue
-            self._loose(pending, ctx)
+            carried += self._loose(pending, ctx)
             pending = []
             self.block(child, ctx)
-        self._loose(pending, ctx)
+        carried += self._loose(pending, ctx)
+        if any(n is c for n in self._waiting for c in carried):  # (no block came for them)
+            self._flush(ctx)
 
-    def _loose(self, pending: list[Node | str], ctx: _Ctx) -> None:
-        """Words that stand between blocks: a paragraph of their own."""
-        has_words = any(c.strip() if isinstance(c, str) else c.tag != "br" for c in pending)
+    def _loose(self, pending: list[Node | str], ctx: _Ctx) -> list[Node]:
+        """Words that stand between blocks: a paragraph of their own. Printed labels that stand
+        alone there (an unwrapped tag's, as a `section`'s) start the next block's words instead
+        (`_waiting`): returned, for `blocks` to put down if no block comes."""
+        labels = [
+            c for c in pending if isinstance(c, Node) and _bare(c) and "data-label" in c.attrs
+        ]
+        if labels and all((isinstance(c, str) and not c.strip()) or _bare(c) for c in pending):
+            self._waiting.extend(labels)
+            return labels
+        has_words = any(
+            c.strip() if isinstance(c, str) else c.tag != "br" or "data-label" in c.attrs
+            for c in pending
+        )
         if has_words:
             self.text_block(Node("p", children=list(pending)), Kind.PARAGRAPH, ctx)
+        return []
 
     def block(self, node: Node, ctx: _Ctx) -> None:
         medium = node.attrs.get("data-medium") or ctx.medium
         inner = _Ctx(medium, ctx.level, ctx.role)
         tag = node.tag
+        holder = tag == "aside" or tag in _FLOW_HOLDERS
+        if tag in {"ul", "ol", "li", "table", "pre", "figure", "dl"}:
+            self._flush(inner)  # (the waiting labels: no table, figure, list or `pre` starts so)
         if tag in _HEADINGS:
             self.text_block(node, Kind.HEADING, inner, level=int(tag[1]))
         elif tag == "p":
@@ -934,21 +1032,24 @@ class _Walker:
             else:
                 self.paragraph(node, inner)
         elif tag in {"ul", "ol"}:
-            self.list_block(node, inner, ordered=tag == "ol")
+            self.list_block(node, inner, ordered=tag == "ol", flow=True)
         elif tag == "li":
             self.list_item(node, inner, ordered=False, index=1)
         elif tag == "table":
             self.table(node, inner)
         elif tag == "pre":
             self.pre(node, inner)
-        elif tag == "aside":
-            self.blocks(node.children, _Ctx(medium, ctx.level, "aside"))
         elif tag == "figure":
             self.figure(node, inner)
         elif tag == "dl":
             self.definitions(node, inner)
-        elif tag in FLOW_READERS:  # (the parser's list: where a label is a field, `_Labels`)
+        elif holder:  # its label starts the first block in it that has words (`_waiting`)
+            inner = _Ctx(medium, ctx.level, "aside") if tag == "aside" else inner
+            if image_page._clean_literal(node.attrs.get("data-label", "")):
+                self._waiting.append(node)
             self.blocks(node.children, inner)
+            if any(n is node for n in self._waiting):  # (it had no words: its label stands)
+                self._flush(inner)
         else:  # (`caption` and `figcaption` outside what holds them, and every other tag, hold
             # no block; a note in one is the note of the block before it)
             standing: list[tuple[str, str]] = []
@@ -977,9 +1078,12 @@ class _Walker:
         box, _, hint = self._place(node)
         element_id = self.builder.new_id()
         out = _Text(context=ctx.medium)
-        label = image_page._clean_literal(node.attrs.get("data-label", ""))
-        if label and kind is not Kind.LIST_ITEM:
-            out.add(f"{label} ")
+        if kind is not Kind.LIST_ITEM:  # (an item's label is its marker: `list_item`)
+            out.add(self._lead(*self._waiting))  # (the labels of the flow holders it starts)
+            self._waiting.clear()
+            # (a paragraph's own label is the start of its text: a field of its own)
+            if label := self._label(node, field=node.tag == "p" and kind is Kind.PARAGRAPH):
+                out.add(f"{label} ")
         with self._holding(out.doubts):
             self.inline(node.children if children is None else children, element_id, box, out)
         out.text = out.text.rstrip()
@@ -1062,14 +1166,20 @@ class _Walker:
             else:
                 words.append(child)
         segments.append(("words", words))
+        if node.attrs.get("data-label"):
+            self._flush(ctx)  # (its own label starts it: the holders' are a paragraph before it)
         if not any(kind == "display" for kind, _ in segments):
             self.text_block(node, Kind.PARAGRAPH, ctx)
             return
+        first = segments[0][1]
+        if not any(c.strip() if isinstance(c, str) else True for c in first):
+            self._flush(ctx)  # (it starts with a display, which has no words to start)
         label = image_page._clean_literal(node.attrs.get("data-label", ""))
         for kind, value in segments:
             if kind == "display":
                 assert isinstance(value, str)
-                self.display(value, node, ctx, label)
+                if self.display(value, node, ctx, label) and label:
+                    self._label(node, field=True)  # (its equation's number)
                 label = ""
             elif any(c.strip() if isinstance(c, str) else True for c in value):
                 assert not isinstance(value, str)
@@ -1077,10 +1187,10 @@ class _Walker:
                 part.children = value
                 self.text_block(part, Kind.PARAGRAPH, ctx)
 
-    def display(self, latex: str, node: Node, ctx: _Ctx, label: str) -> None:
+    def display(self, latex: str, node: Node, ctx: _Ctx, label: str) -> bool:
         """A display formula. Its own `\\tag{n}` is its printed number (`Element.equation_label`),
         as `data-label` is: when both are there and differ, the page's label stands and the
-        reviewer decides which is right."""
+        reviewer decides which is right. False when it had nothing to write."""
         latex, tags = split_tags(latex)
         clean, doubts = strip_unsure(latex)
         units = place(node.attrs.get("data-src"), self.piece, self.builder.box)
@@ -1111,7 +1221,7 @@ class _Walker:
         if len(self.builder.elements) == before:  # nothing to write: the block before holds them
             self.counts["display_empty"] += 1
             self._adopt(held)
-            return
+            return False
         element = self.builder.elements[-1]
         self.counts["display_maths"] += 1
         update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint, "doubts": held}
@@ -1126,42 +1236,79 @@ class _Walker:
         self.builder.elements[-1] = element.model_copy(update=update)
         if several:  # the numbers stay on the page, as words after the display
             self.text_block(Node("p", {}, children=[" ".join(tags)]), Kind.PARAGRAPH, ctx)
+        return True
 
     # -- lists ------------------------------------------------------------------------
 
-    def list_block(self, node: Node, ctx: _Ctx, *, ordered: bool, lead: str = "") -> None:
+    def list_block(
+        self,
+        node: Node,
+        ctx: _Ctx,
+        *,
+        ordered: bool,
+        lead: str = "",
+        head: str = "",
+        flow: bool = False,
+    ) -> bool:
         """A list. `lead`: the printed label of an outer item that held nothing but this list;
-        it goes in front of the first item's own marker ("1. (i)"), so it is not lost."""
+        it goes in front of the first item's own marker ("1. (i)"), so it is not lost. `head`:
+        printed labels that start the first item's words. The list's own label is a paragraph
+        before it in the page's flow (`flow`), else it starts its first item's words. True when
+        an item took `lead` and `head` (or there were none)."""
         deeper = _Ctx(ctx.medium, ctx.level + 1, ctx.role)
+        if image_page._clean_literal(node.attrs.get("data-label", "")):
+            if flow:
+                self._waiting.append(node)
+                self._flush(ctx)
+            else:
+                head = f"{head}{self._lead(node)}"
+        own = bool(head) and id(node) in self.labels_text and not flow
         index = 0
         for child in node.children:
+            taken = False
             if isinstance(child, Node) and child.tag == "li":
                 index += 1
-                self.list_item(child, deeper, ordered=ordered, index=index, lead=lead)
-                lead = ""
+                taken = self.list_item(
+                    child, deeper, ordered=ordered, index=index, lead=lead, head=head
+                )
             elif isinstance(child, Node) and child.tag in {"ul", "ol"}:  # a list in a list
-                self.list_block(child, deeper, ordered=child.tag == "ol", lead=lead)
-                lead = ""
+                taken = self.list_block(
+                    child, deeper, ordered=child.tag == "ol", lead=lead, head=head
+                )
             elif isinstance(child, Node):  # no item: a note in it is the previous block's
                 found: list[tuple[str, str]] = []
                 self.notes_in(child, found)
                 self._hang(found)
+            if taken:
+                lead = head = ""
+        if own and head:  # (no item took it: it went with the list's missing words)
+            self.labels_text.discard(id(node))
+        return not (lead or head)
 
     def list_item(
-        self, node: Node, ctx: _Ctx, *, ordered: bool, index: int, lead: str = ""
-    ) -> None:
+        self,
+        node: Node,
+        ctx: _Ctx,
+        *,
+        ordered: bool,
+        index: int,
+        lead: str = "",
+        head: str = "",
+    ) -> bool:
+        """A list item: its printed label is its marker. True when it wrote its words or a
+        nested list took its marker (so `lead` and `head` were taken)."""
         medium = node.attrs.get("data-medium") or ctx.medium
         ctx = _Ctx(medium, max(1, ctx.level), ctx.role)
-        words: list[Node | str] = []
+        words: list[Node | str] = [head]
         nested: list[Node] = []
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
                 nested.append(child)
             elif isinstance(child, Node) and child.tag == "p" and "tn" not in child.classes:
-                words.extend([*child.children, " "])
+                words.extend([self._lead(child), *child.children, " "])
             else:
                 words.append(child)
-        label = image_page._clean_literal(node.attrs.get("data-label", ""))
+        label = self._label(node, field=True)
         marker = label or (f"{index}." if ordered else "•")
         if lead:
             marker = f"{lead} {marker}"
@@ -1173,17 +1320,26 @@ class _Walker:
         element = self.text_block(node, Kind.LIST_ITEM, ctx, extra=extra, children=words)
         # An item with no words of its own (only a nested list) writes no element, so its
         # printed label goes on the first item of the nested list, as printed: "1. (i)".
-        carry = "" if element is not None or not label else marker
+        carry = "" if element is not None else " ".join(p for p in (lead, label) if p)
         for child in nested:
-            self.list_block(
+            if self.list_block(
                 child, _Ctx(ctx.medium, ctx.level, ctx.role), ordered=child.tag == "ol", lead=carry
-            )
-            carry = ""
+            ):
+                carry = ""
+        if carry and label:  # (no item took it: it went with the item's missing words)
+            self.labels_field.discard(id(node))
+        return element is not None or not carry
 
     def definitions(self, node: Node, ctx: _Ctx) -> None:
         """A definition list: each term with its definition as one paragraph (a glossary
-        entry), a definition with no term alone."""
+        entry), a definition with no term alone. The list's printed label starts the first
+        entry's words; a term's and a definition's start theirs."""
         term: Node | None = None
+        head = (
+            self._lead(node)
+            if any(isinstance(c, Node) and c.tag in {"dt", "dd"} for c in node.children)
+            else ""
+        )
         for child in node.children:
             if not isinstance(child, Node):
                 continue
@@ -1193,22 +1349,38 @@ class _Walker:
                 self._hang(found)
             elif child.tag == "dt":
                 if term is not None:
-                    self.text_block(term, Kind.PARAGRAPH, ctx)
+                    self._term(term, head, ctx)
+                    head = ""
                 term = child
             elif child.tag == "dd":
+                said = f"{head}{self._lead(term)}" if term is not None else head
+                head = ""
+                attrs = {k: v for k, v in child.attrs.items() if k != "data-label"}
                 joined = Node(
                     "p",
-                    dict(child.attrs),
-                    children=[*(term.children if term else []), " ", *child.children],
+                    attrs,
+                    children=[
+                        said,
+                        *(term.children if term else []),
+                        " ",
+                        self._lead(child),
+                        *child.children,
+                    ],
                 )
-                end = len(term.text()) if term is not None else None
+                end = len(said) + len(term.text()) if term is not None else None
                 element = self.text_block(joined, Kind.PARAGRAPH, ctx)
                 if element is not None and end:
                     at = next(i for i, e in enumerate(self.builder.elements) if e.id == element.id)
                     self.builder.elements[at] = element.model_copy(update={"term_end": end})
                 term = None
         if term is not None:
-            self.text_block(term, Kind.PARAGRAPH, ctx)
+            self._term(term, head, ctx)
+
+    def _term(self, term: Node, head: str, ctx: _Ctx) -> None:
+        """A term with no definition after it: a paragraph of its words alone."""
+        attrs = {k: v for k, v in term.attrs.items() if k != "data-label"}
+        words = [head, self._lead(term), *term.children]
+        self.text_block(Node("p", attrs, children=words), Kind.PARAGRAPH, ctx)
 
     # -- code -------------------------------------------------------------------------
 
@@ -1216,6 +1388,8 @@ class _Walker:
         box, _, hint = self._place(node)
         element_id = self.builder.new_id()
         out = _Text(raw=True, context=ctx.medium)
+        if label := self._label(node):  # (its printed label: its first line)
+            out.add(f"{label}\n")
         with self._holding(out.doubts):
             self.inline(node.children, element_id, box, out)
         out.text = out.text.strip("\n").rstrip()
@@ -1255,14 +1429,19 @@ class _Walker:
 
     # -- tables -----------------------------------------------------------------------
 
-    def _cell(self, cell: Node, medium: str | None) -> tuple[str, str, list[Note], list[Run]]:
+    def _cell(
+        self, cell: Node, medium: str | None, lead: str = ""
+    ) -> tuple[str, str, list[Note], list[Run]]:
         """A cell's text, LaTeX, notes and runs, read as a block's words are (`_inline_node`:
         struck, bold, italic and handwritten words, blanks, boxes, doubts and notes, each
         anchored in the text as the words before it make it). Words alone are text, one formula
         alone is LaTeX, words and maths together are one LaTeX line with the words in `\\text{}`,
         struck words in `\\cancel{}` (the only mark a line of LaTeX can carry; the cell's other
-        runs are for text, so a cell with maths has none). Its doubts are the table's."""
+        runs are for text, so a cell with maths has none). Its doubts are the table's. `lead`:
+        the printed labels of its row (and row group) when it is the row's first cell; its
+        own follows them."""
         out = _Text(context=medium, maths=[], doubts=self._sink)  # (its doubts: the host's)
+        out.add(f"{lead}{self._lead(cell)}")
         self.inline(cell.children, "", self.builder.box, out)
         text = out.text.rstrip()
         if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten" and text:
@@ -1297,11 +1476,18 @@ class _Walker:
         return text, " ".join(parts), notes, []
 
     def _rows(
-        self, table: Node, held: list[tuple[str, str]], medium: str | None
+        self,
+        table: Node,
+        held: list[tuple[str, str]],
+        medium: str | None,
+        *,
+        captioned: bool = True,
     ) -> tuple[list[image_page.Row], str | None, str | None, dict[tuple[int, int], _CellMarks]]:
         """The table's rows, its caption (in words, and with its formulas as LaTeX when it has
-        any) and the notes and runs of its cells by (row, column). A note anywhere else in it
-        (the caption, between rows) goes onto `held`: the table's own."""
+        any; the last when it has several, none unless `captioned`) and the notes and runs of
+        its cells by (row, column). A note anywhere else in it (an unread caption, between
+        rows) goes onto `held`: the table's own. A row's printed label (and its row group's,
+        on its first row) starts its first cell."""
         caption: str | None = None
         caption_latex: str | None = None
         rows: list[image_page.Row] = []
@@ -1310,10 +1496,15 @@ class _Walker:
         listed = _table_rows(table)
         total = len(listed)  # (a span is cut at the table's last row)
         width = _table_width(listed)  # (and at the table's last column)
+        captions = [c for c in table.children if isinstance(c, Node) and c.tag == "caption"]
+        read = captions[-1] if captions and captioned else None
         for child in table.children:
             if not isinstance(child, Node):
                 continue
             if child.tag == "caption":
+                if child is not read:  # (an earlier caption, or a chart's: not read)
+                    self.notes_in(child, held)
+                    continue
                 caption = image_page._clean_literal(self.plain(child, held)) or None
                 caption_latex = self._caption_latex(child) if caption else None
                 continue
@@ -1321,6 +1512,7 @@ class _Walker:
             for group in groups or [Node("tbody", children=[child])]:
                 for other in (c for c in group.children if isinstance(c, Node) and c.tag != "tr"):
                     self.notes_in(other, held)
+                labelled = [group] if group is child else []  # (its labels: the next first cell)
                 for row in (c for c in group.children if isinstance(c, Node) and c.tag == "tr"):
                     cells: list[image_page.Cell] = []
                     r, col = len(rows), 0
@@ -1328,10 +1520,12 @@ class _Walker:
                         c for c in row.children if isinstance(c, Node) and c.tag not in {"td", "th"}
                     ):
                         self.notes_in(other, held)
+                    labelled.append(row)
                     for cell in (
                         c for c in row.children if isinstance(c, Node) and c.tag in {"td", "th"}
                     ):
-                        text, latex, noted, runs = self._cell(cell, medium)
+                        text, latex, noted, runs = self._cell(cell, medium, self._lead(*labelled))
+                        labelled = []
                         # The column the grid gives the cell (`table_step.grid_from_output`:
                         # the next one no cell of an earlier row's span holds); the spans are
                         # cut to the room there is before any slot is counted.
@@ -1369,7 +1563,8 @@ class _Walker:
         ctx: _Ctx,
         *,
         outer: tuple[
-            tuple[str | None, str | None],
+            Node,
+            Node | None,
             list[tuple[str, str]],
             list[ReaderDoubt],
             list[ModelCall],
@@ -1377,14 +1572,23 @@ class _Walker:
         | None = None,
     ) -> None:
         """A table. `outer` is a figure's part in it when the table was lifted out of the
-        figure (`_lift_tables`): the figure's caption, notes, doubts and close-up calls."""
-        (given, given_latex), held, doubts, calls = outer or ((None, None), [], [], [])
+        figure (`_lift_tables`): the figure, its figcaption (the caption when the table has
+        none of its own), notes, doubts and close-up calls. The figure's printed label and the
+        table's own start the caption (they are the caption when it has none)."""
+        figure, given, held, doubts, calls = outer or (None, None, [], [], [])
         # (held: the table's own notes: its caption's, and any lost; doubts: everything
         # doubtful in it, in its cells and caption)
-        with self._holding(doubts):
+        with self._trying() as dropped, self._holding(doubts):
             rows, caption, caption_latex, cell_notes = self._rows(node, held, ctx.medium)
-        if not caption:
-            caption, caption_latex = given, given_latex
+            if given is not None and caption:
+                self.notes_in(given, held)
+            elif given is not None:
+                caption = image_page._clean_literal(self.plain(given, held)) or None
+                caption_latex = self._caption_latex(given) if caption else None
+            labels = self._lead(*(n for n in (figure, node) if n is not None))
+            dropped[0] = not rows
+        if labels:
+            caption, caption_latex = self._labelled(labels, caption, caption_latex)
         if not rows:
             self.counts["table_empty"] += 1
             self._adopt(doubts)
@@ -1446,13 +1650,20 @@ class _Walker:
     ) -> _FigureContent:
         """What a `<figure>` holds: its caption, summary, long description, facts and data
         table; its notes onto `held`. With `owner` (the figure's id and box) the caption's
-        formulas are read as the figure's inline equations too (`caption_marked`)."""
+        formulas are read as the figure's inline equations too (`caption_marked`). The last
+        caption and summary are read when it has several. The figure's printed label and its
+        data table's start the caption (they are the caption when it has none)."""
         content = _FigureContent()
         long_parts: list[str] = []
+        captions = node.find("figcaption")
+        summaries = [c for c in node.find("p") if "summary" in c.classes]
+        # (by `id`: the last of each is read, an earlier one's words are not)
+        unread = {id(c) for c in captions[:-1] + summaries[:-1]}
+        labelled: list[Node] = [node]
         for child in node.children:
             if not isinstance(child, Node):
                 continue
-            if _is_note(child):
+            if _is_note(child) or id(child) in unread:
                 self.notes_in(child, held)
             elif child.tag == "figcaption":
                 content.caption = image_page._clean_literal(self.plain(child, held)) or None
@@ -1465,8 +1676,12 @@ class _Walker:
             elif child.tag == "div" and "long" in child.classes:
                 long_parts.append(self._lines(child, held))
             elif child.tag == "ul" and "facts" in child.classes:
+                lead: Node | None = child  # (the list's printed label starts its first fact)
                 for li in child.find("li"):
-                    if text := image_page._clean_literal(self.plain(li, held, maths=True)):
+                    words = self.plain(li, held, maths=True)
+                    if lead is not None and words.strip():
+                        words, lead = f"{self._lead(lead)}{words}", None
+                    if text := image_page._clean_literal(words):
                         content.facts.append(
                             Fact(
                                 text=text,
@@ -1475,10 +1690,11 @@ class _Walker:
                             )
                         )
             elif child.tag == "table":
-                rows, _, _, noted_cells = self._rows(child, held, None)
+                rows, _, _, noted_cells = self._rows(child, held, None, captioned=False)
                 for marks in noted_cells.values():
                     held.extend((n.kind, n.text) for n in marks.notes)
                 if rows:
+                    labelled.append(child)
                     output = table_step.TableOutput(
                         is_data_table=True, caption="", rows=image_page._grid_rows(rows)
                     )
@@ -1493,6 +1709,10 @@ class _Walker:
             else:  # (words no part of a figure holds are left out; a note in them is kept)
                 self.notes_in(child, held)
         content.long_text = "\n".join(p for p in long_parts if p).strip() or None
+        if labels := self._lead(*labelled):
+            content.caption, _ = self._labelled(labels, content.caption, None)
+            if content.caption_marked is not None:
+                content.caption_marked = f"{labels}{content.caption_marked}"
         return content
 
     @staticmethod
@@ -1568,16 +1788,13 @@ class _Walker:
             return False
         held: list[tuple[str, str]] = []
         doubts: list[ReaderDoubt] = []
-        caption: str | None = None
-        caption_latex: str | None = None
+        captions = [c for c in node.children if isinstance(c, Node) and c.tag == "figcaption"]
+        caption = captions[-1] if captions else None  # (the first table's when it has none)
         with self._holding(doubts):
             for child in node.children:
-                if not isinstance(child, Node) or any(child is t for t in tables):
+                if not isinstance(child, Node) or child is caption:
                     continue
-                if child.tag == "figcaption":
-                    caption = image_page._clean_literal(self.plain(child, held)) or None
-                    caption_latex = self._caption_latex(child) if caption else None
-                else:
+                if not any(child is t for t in tables):
                     self.notes_in(child, held)  # (the summary and the rest of it: not a table's)
         look = self.piece.looks.get(id(node))
         if look is not None:
@@ -1585,7 +1802,7 @@ class _Walker:
         self.counts["figure_tables_lifted"] += len(tables)
         for at, child in enumerate(tables):
             outer = (
-                ((caption, caption_latex), held, doubts, look.calls if look is not None else [])
+                (node, caption, held, doubts, look.calls if look is not None else [])
                 if not at
                 else None
             )
@@ -1678,19 +1895,26 @@ class _Walker:
         """A description's words, a paragraph or a list item to a line, its maths kept as
         maths: an item starts with its printed label, else a bulleted one with "• " and a
         numbered one with "1. ", so the structure is stored with the words (`figure_details`);
-        its notes onto `held`."""
+        its notes onto `held`. The description's own printed label starts its words; a list's
+        is a line before its items."""
         lines: list[str] = []
-        loose: list[str] = []
+        loose: list[str] = [self._lead(node)]
         for child in node.children:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
                 items = [
-                    (image_page._clean_literal(li.attrs.get("data-label", "")), t)
+                    (li, t)
                     for li in child.find("li")
-                    if (t := image_page._clean_literal(self.plain(li, held, maths=True)))
+                    if (
+                        t := image_page._clean_literal(
+                            "".join(self.plain(c, held, maths=True) for c in li.children)
+                        )
+                    )
                 ]
+                if items and (label := self._label(child)):
+                    lines.append(label)
                 numbered = child.tag == "ol" and len(items) > 1
-                for n, (label, t) in enumerate(items, start=1):
-                    if label:
+                for n, (li, t) in enumerate(items, start=1):
+                    if label := self._label(li, field=True):
                         lines.append(f"{label} {t}")
                     else:
                         lines.append(f"{n}. {t}" if numbered else f"{figure_details.LIST_MARK}{t}")
@@ -1698,6 +1922,26 @@ class _Walker:
                 loose.append(self.plain(child, held, maths=True))
         head = image_page._clean_literal("".join(loose))
         return "\n".join(p for p in [head, *lines] if p)
+
+
+def _bare(node: Node | str) -> bool:
+    """An empty `span` or a `br`: words of no kind (a printed label may stand on one)."""
+    return (
+        isinstance(node, Node)
+        and node.tag in {"span", "br"}
+        and not (node.children or node.classes)
+    )
+
+
+def _labelled_nodes(nodes: Sequence[Node | str]) -> set[int]:
+    """The `id` of every node under `nodes` that carries a printed label."""
+    found: set[int] = set()
+    for node in nodes:
+        if isinstance(node, Node):
+            if image_page._clean_literal(node.attrs.get("data-label", "")):
+                found.add(id(node))
+            found |= _labelled_nodes(node.children)
+    return found
 
 
 def _is_note(node: Node) -> bool:
@@ -1793,13 +2037,12 @@ def build_page(
             if kind != "tag":
                 known = word in VOCABULARY.attributes or word in VOCABULARY.classes
                 counts[f"dropped_{kind}_{word if known else 'other'}"] += n
-        # (as `unwrapped` is: a label both the page's answer and a close-up's carry is
-        # counted in each)
-        fresh = [look for look in piece.looks.values() if look.fresh is not None]
-        counts["labels_as_text"] += piece.answer.labels_as_text + sum(
-            look.labels_as_text for look in fresh
-        )
-        counts["labels_lost"] += piece.answer.labels_lost + sum(look.labels_lost for look in fresh)
+        # (a close-up's figure stands in the answer where the reader's stood: its labels are
+        # the page's)
+        hosts = _labelled_nodes(piece.answer.nodes)
+        read = walker.labels_text | walker.labels_field
+        counts["labels_as_text"] += len((hosts & walker.labels_text) - walker.labels_field)
+        counts["labels_lost"] += len(hosts - read)
         if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
             counts["tags_dropped"] += tags
         # (the tags of a figure the close-up replaced count as the tags of the page's)
