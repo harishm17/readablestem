@@ -125,6 +125,19 @@ def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
             "<p>week 1 week 2</p>",
             [],
         ),
+        (
+            "(1)",
+            '<div data-medium="handwritten"><p data-label="(1)">Growth of the seedlings over time'
+            "</p></div><p>week 1 week 2</p>",
+            [],
+        ),
+        # (a decoration keeps its label and caption, and the build shows them)
+        (
+            "Figure 3 Growth of the seedlings over time",
+            '<figure data-label="Figure 3" data-role="decoration"><figcaption>Growth of the '
+            "seedlings over time</figcaption></figure><p>week 1 week 2</p>",
+            [],
+        ),
         # (a label the build lost is not declared: the line that prints it is left out)
         (
             "Figure 3 Growth of the seedlings over time",
@@ -133,7 +146,15 @@ def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
             ["omitted"],
         ),
     ],
-    ids=["label", "table-image", "checkbox", "handwritten", "lost"],
+    ids=[
+        "label",
+        "table-image",
+        "checkbox",
+        "handwritten",
+        "inside-handwriting",
+        "decoration",
+        "lost",
+    ],
 )
 def test_a_printed_label_the_build_reads_is_not_flagged_as_words_left_out_and_one_it_loses_is(
     printed: str, markup: str, flags: list[str]
@@ -175,12 +196,22 @@ def test_maths_that_differs_from_the_page_in_structure_is_flagged(changes: dict,
     assert kinds == [kind]
 
 
-def test_a_page_without_a_text_layer_is_recorded_and_not_checked() -> None:
+def test_a_page_without_a_text_layer_is_recorded_and_not_checked_but_a_lost_label_is_noted() -> (
+    None
+):
     doc = pymupdf.open()
     doc.new_page()
     readings = {0: [Reading(parse_answer(_answer()).nodes)]}
     (record,) = run_checks(doc.tobytes(), readings)
     assert record.no_text_layer and record.flags == []
+    # (no line can be flagged there: a printed label the build lost gets the page's note)
+    for markup, notes in (
+        ('<table><tr><td>week 1</td></tr><span data-label="Figure 3"></span></table>', 1),
+        ('<table><tr><td data-label="Figure 3">week 1</td></tr></table>', 0),
+    ):
+        built = _built(f"<page_html><p>{WATER}</p>{markup}</page_html>")
+        counts = add_omitted_words_notes([record], {0: built})
+        assert dict(counts.get(0, {})) == ({"omitted_note_placed": 1} if notes else {})
 
 
 def _notes(answer: str) -> list[str]:

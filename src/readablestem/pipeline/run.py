@@ -528,8 +528,10 @@ log = logging.getLogger(__name__)
 # dropped); `PAGE_READER_SCANS` is stated for 2026-12-13. Nothing new is stored: roll back to
 # 0.5.31 freely. Results from 0.5.10 to 0.5.31 load unchanged (`assemble.RENDER_VERSION` 13).
 # 0.5.33 (2026-12-12): a figure's data tables are read as parts (the labels of one it drops are
-# lost), the page checks declare a label on a checkbox, a blank or a handwritten element and not
-# one the build lost, and the build finds waiting labels by id. Nothing new is stored: roll back
+# lost), the page checks declare a label on a checkbox, a blank, a handwritten or image element
+# or a part of one, and a decoration's label and caption, and not one the build lost (a page they
+# cannot read gets the omitted-words note instead), the build finds waiting labels by id, and
+# the parser counts a label's kept span toward its node limit. Nothing new is stored: roll back
 # to 0.5.32 freely. Results from 0.5.10 to 0.5.32 load unchanged (`assemble.RENDER_VERSION` 13).
 PIPELINE_VERSION = "0.5.33"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped

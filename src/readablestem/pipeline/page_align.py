@@ -16,9 +16,11 @@ Flags (`Flag`):
   line is accounted for when its named words are aligned and each run of its maths has at least
   one firm token aligned, or when it is exempt: a glyph layout let go of as furniture
   (`PageGlyphs`), a list number or bullet the answer draws as markup, figure text, a declared
-  record (`left_out`, `page_label`, a printed label: `data-label` on any element, aligned
-  where the build reads it: before the element's words, a figure's and its data table's at
-  the start of its caption), text nobody sees;
+  record (`left_out`, `page_label`, a printed label: `data-label` on any element, inside
+  handwriting, an image or a decoration figure too, aligned where the build reads it: before
+  the element's words, a figure's and its data table's at the start of its caption; a label
+  the build lost, `Reading.unread`, is not declared, so its line is left out), text nobody
+  sees;
 - `unsupported`: an answer word with no glyph in its window (inserted, changed or invented);
 - `src-contradicted`: a block cites text layer lines (`data-src="L3-L7"`) and the alignment
   puts its words somewhere else.
@@ -460,7 +462,8 @@ class Reading:
     layer: dict[int, BBox] = field(default_factory=dict)
     frame: Frame = Frame()
     # The `id` of each node whose printed label (`data-label`) the build lost: it is not
-    # declared, so the page's line that prints it is flagged as left out.
+    # declared, so the page's line that prints it is flagged as left out (a page with no text
+    # layer has no lines: it gets the page's note, `page_reader_build.add_omitted_words_notes`).
     unread: Collection[int] = frozenset()
 
 
@@ -528,22 +531,16 @@ class _Reader:
             return
         tag = node.tag
         classes = set(node.classes)
-        if classes & _NOT_PRINTED or node.attrs.get("data-medium"):
-            # (a note about the page, a blank, a checkbox; handwriting has no glyphs: only the
-            # words it holds are not the page's. Its printed label is, and the build reads it
-            # where it stands, a note's with the note)
-            if "tn" not in classes and node.attrs.get("data-label", "").strip():
-                if tag in _BLOCK_TAGS:
-                    self.flush(host)
-                self.declared(node)
-                if tag in _BLOCK_TAGS:
-                    was = len(self.blocks)
-                    self.flush(tag, node)
-                    for b in self.blocks[was:]:
-                        b.labelled = id(node) not in self.unread
-            return
-        if tag == "figure":
+        if tag == "figure" and "tn" not in classes:
             self.figure(node)
+            return
+        if classes & _NOT_PRINTED or node.attrs.get("data-medium"):
+            # (a note about the page, a blank, a checkbox; handwriting and an image have no
+            # glyphs: only the words they hold are not the page's. Their printed labels are,
+            # the element's own and its parts', and the build reads each where it stands; a
+            # note's goes with the note)
+            if "tn" not in classes:
+                self.labels_only(node, host, deep=bool(node.attrs.get("data-medium")))
             return
         if "summary" in classes and tag == "p":
             return
@@ -583,6 +580,31 @@ class _Reader:
             if norm:
                 self.items.append(Word(w, norm, declared=True))
 
+    def labels_only(self, node: Node, host: str, *, deep: bool) -> None:
+        """The printed labels of an element whose words are not the page's (`deep`: and of its
+        parts, a note's excepted), each a block of its own where the build reads it; none of
+        the element's words."""
+        tag = node.tag
+        block = tag in _BLOCK_TAGS
+        if block:
+            self.flush(host)
+        self.declared(node)
+        outer = self.row
+        if tag == "tr":
+            self.rows += 1
+            self.row = f"r{self.rows}"
+        for child in node.children if deep else ():
+            if isinstance(child, Node) and "tn" not in child.classes:
+                self.labels_only(child, tag if block else host, deep=True)
+        if tag == "tr":
+            self.flush("td")
+            self.row = outer
+        if block:
+            was = len(self.blocks)
+            self.flush(tag, node)
+            for b in self.blocks[was:]:
+                b.labelled = True  # (all its words are declared labels)
+
     def figure(self, node: Node) -> None:
         """A figure: its box is figure text for the omission count; its caption is printed
         text; a fact value marked printed is held to the glyphs inside the box; the rest is the
@@ -595,6 +617,12 @@ class _Reader:
             if box is not None:
                 self.boxes.append(box)
         if node.attrs.get("data-role") == "decoration":
+            # (the build keeps a decoration's label and caption, nothing else of it)
+            self.declared(node)
+            for child in node.children:
+                if isinstance(child, Node) and child.tag in ("figcaption", "caption"):
+                    self.node(child, "figcaption", False)
+            self.flush("figcaption")
             return
         tables = node.find("table")
         table_image = node.attrs.get("data-role") == "table-image"

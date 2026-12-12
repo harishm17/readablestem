@@ -2252,7 +2252,8 @@ def add_omitted_words_notes(
     checked: Sequence[PageChecks], built: Mapping[int, Built]
 ) -> dict[int, Counter[str]]:
     """One optional-tier note for each page the page checks found words left out of (an
-    "omitted" flag whose part is the words), reader-on only. The flag's `element` is a block of
+    "omitted" flag whose part is the words), or could not check (no text layer, or the checks
+    failed) and the build lost a printed label of (`labels_lost`), reader-on only. The flag's `element` is a block of
     the answer ("b4"), not an element of the page, and the flag's line has no box that maps to
     an element exactly, so the decision is the page's. It sits on the page's first paragraph or
     list item that has a fix at build; a page with none of those has it on its first fixed
@@ -2263,10 +2264,15 @@ def add_omitted_words_notes(
     "omitted_note_deferred", and "omitted_note_unplaced" (the page holds no block)."""
     counts: dict[int, Counter[str]] = {}
     for page in checked:
-        if not any(f.kind == "omitted" and f.part == "words" for f in page.flags):
-            continue
         made = built.get(page.page)
         if made is None:
+            continue
+        # (a page the checks could not read, a scan with no text layer, has no flags: a
+        # printed label the build lost there is words left out all the same)
+        unchecked = (page.no_text_layer or page.failed) and made.record.reader.get(
+            "labels_lost", 0
+        ) > 0
+        if not unchecked and not any(f.kind == "omitted" and f.part == "words" for f in page.flags):
             continue
         found = counts.setdefault(page.page, Counter())
         fixed = [(e, made.fixes[e.id]) for e in made.elements if e.id in made.fixes]

@@ -11,20 +11,25 @@
   description and facts, a description with too many formulas); the other parts were already
   counted.
 - The page checks (`page_align`) declare a printed label on a checkbox, a blank and a
-  handwritten or image element, where the build reads it (a transcriber's note's label stays with
-  the note). A label the build lost is not declared (`Reading.unread`, filled by the reader pass
-  from the build): the page's line that prints it is flagged as words left out, as before 0.5.32,
-  through the existing `omitted` flag and its reviewer note, with no new notice code. Declaring
-  only what was read puts the flag on the line, where a note for the whole page (the other
-  option) would only say that some label was lost.
+  handwritten or image element, and on any part inside handwriting or an image, where the build
+  reads it (a transcriber's note's label stays with the note); a decoration figure's label and
+  caption, which the build shows, are declared too, and a handwritten or image figure is read as
+  a figure. A label the build lost is not declared (`Reading.unread`, filled by the reader pass
+  from the build): on a page with a text layer, the page's line that prints it is flagged as
+  words left out, as before 0.5.32, through the existing `omitted` flag and its reviewer note,
+  with no new notice code. Declaring only what was read puts the flag on the line, where a note
+  for the whole page would only say that some label was lost. A page the checks cannot read (a
+  scan with no text layer, or checks that failed) gets that page note when the build lost a
+  label there (`labels_lost`), counted as `omitted_note_placed`; before, the loss showed only in
+  the record.
 - The build finds the flow holders that still wait for a label by their `id`, so a long run of
   bare labels followed by holders takes linear time (8,000 of each: 4.4 s before, 0.3 s now); the
   parser counts the empty spans it keeps for a label toward its 20,000-node limit.
 - The wording of the 0.5.32 entry and of the production profile now says "the 31 pages (27
   scanned, 2 mixed, 2 others)", and `docs/page-reader.md` says which measure "improved 8 and
   regressed 4" is on (pages whose count of high-severity errors went down or up).
-- Made again at 0.5.33: `latest-headings.json` and `latest-tables-local.json` (nothing in them
-  changes: neither task reads a page-reader answer).
+- Made again at 0.5.33: `latest-headings.json` and `latest-tables-local.json` (no score changes,
+  only the version and the timing percentiles: neither task reads a page-reader answer).
 
 ## Pipeline 0.5.32, render 13 (2026-12-12): printed labels kept on any element; the reader takes scans from 2026-12-13
 
