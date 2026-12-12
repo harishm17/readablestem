@@ -222,7 +222,13 @@ class BatchRunner:
             if chunk and (size + bytes_ > MAX_BATCH_BYTES or len(chunk) >= MAX_BATCH_REQUESTS):
                 return chunk, held, queue[index:]
             try:
-                held.append(self._budget.reserve(item.builder.batch_estimate_usd(item.request)))
+                # (the chunk's own holds settle only after it is sent: asking again must not wait
+                # on them, so once it holds one, a refusal is final for this chunk)
+                held.append(
+                    self._budget.reserve(
+                        item.builder.batch_estimate_usd(item.request), wait=not held
+                    )
+                )
             except BudgetExceeded:
                 return chunk, held, queue[index:]
             chunk.append(item)
