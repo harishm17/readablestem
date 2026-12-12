@@ -63,6 +63,15 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
         '<tr><td data-label="(4)"><p class="tn">faint</p>Set</td></tr>'
         '<tr><td><span class="checkbox" data-label="B."></span> Keep</td></tr></table>'
         '<p>Area x<sup data-label="(1)">2</sup> here</p>'
+        # a label between the rows of a row group is the next row's, not the group's
+        '<table><tbody><tr><td>Mix</td></tr><span data-label="S"></span><tr><td>Rest</td></tr>'
+        "</tbody></table>"
+        # a figure keeps one data table and none at all when it is a decoration: the labels in
+        # the tables it drops go with them (counted lost, not shown)
+        '<figure data-role="decoration"><table class="data"><tr><td data-label="(7)">v</td></tr>'
+        "</table></figure>"
+        '<figure><p class="summary">A line.</p><table class="data"><tr><td data-label="(8)">u</td>'
+        '</tr></table><table class="data"><tr><td data-label="(9)">w</td></tr></table></figure>'
         "</page_html><page_report>{}</page_report>"
     )
     text = [n.text() for n in answer.nodes]
@@ -94,9 +103,9 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     ]  # a printed label kept, the other counted
     assert [e.text for e in items][1] == "Second part"
     cells = [c.text for f in built.fixes.values() if f.table for c in f.table.grid.cells]
-    assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep"]
-    assert answer.nodes[-1].text() == "Area \\(x^{2}\\) here"
-    assert (reader["labels_as_text"], reader["labels_lost"]) == (5, 0)
+    assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep", "Mix", "S Rest"]
+    assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
+    assert (reader["labels_as_text"], reader["labels_lost"]) == (7, 2)
     asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
     assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 2
 

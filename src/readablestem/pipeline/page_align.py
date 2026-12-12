@@ -16,9 +16,12 @@ Flags (`Flag`):
   line is accounted for when its named words are aligned and each run of its maths has at least
   one firm token aligned, or when it is exempt: a glyph layout let go of as furniture
   (`PageGlyphs`), a list number or bullet the answer draws as markup, figure text, a declared
-  record (`left_out`, `page_label`, a printed label: `data-label` on any element, aligned
-  where the build reads it: before the element's words, a figure's and its data table's at
-  the start of its caption), text nobody sees;
+  record (`left_out`, `page_label`, a printed label: `data-label` on any element outside a
+  transcriber's note, in any part of the answer, also the parts whose words are not the page's
+  (handwriting, an image, a figure's description); which labels the build shows is the build's
+  to say, so every label is declared but the ones it lost (`Reading.unread`), whose lines are
+  left out; a label is aligned where the build reads it: before the element's words, a
+  figure's and its data table's at the start of its caption), text nobody sees;
 - `unsupported`: an answer word with no glyph in its window (inserted, changed or invented);
 - `src-contradicted`: a block cites text layer lines (`data-src="L3-L7"`) and the alignment
   puts its words somewhere else.
@@ -459,6 +462,10 @@ class Reading:
     page_label: str | None = None
     layer: dict[int, BBox] = field(default_factory=dict)
     frame: Frame = Frame()
+    # The `id` of each node whose printed label (`data-label`) the build lost: it is not
+    # declared, so the page's line that prints it is flagged as left out (a page with no text
+    # layer has no lines: it gets the page's note, `page_reader_build.add_omitted_words_notes`).
+    unread: Collection[int] = frozenset()
 
 
 class _Reader:
@@ -466,6 +473,7 @@ class _Reader:
 
     def __init__(self, page: PageUnits, reading: Reading, first: int) -> None:
         self.page, self.frame, self.layer = page, reading.frame, reading.layer
+        self.unread = reading.unread
         self.blocks: list[Block] = []
         self.items: list[Word | Span] = []
         self.first = first
@@ -473,6 +481,7 @@ class _Reader:
         self.rows = 0
         self.row: str | None = None
         self.boxes: list[BBox] = []  # figures the answer draws, in page points
+        self.seen: set[int] = set()  # (the nodes whose label is declared: once each)
 
     def flush(self, host: str, node: Node | None = None) -> None:
         if self.items:
@@ -524,17 +533,25 @@ class _Reader:
             return
         tag = node.tag
         classes = set(node.classes)
-        if classes & _NOT_PRINTED or node.attrs.get("data-medium"):
-            return  # a note about the page, a blank, a checkbox; handwriting has no glyphs
-        if tag == "figure":
+        if tag == "figure" and "tn" not in classes:
             self.figure(node)
             return
-        if "summary" in classes and tag == "p":
+        if "tn" in classes:  # (a note's words and label go with the note)
+            return
+        if (
+            classes & _NOT_PRINTED
+            or node.attrs.get("data-medium")
+            or ("summary" in classes and tag == "p")
+        ):
+            # (a blank, a checkbox, a summary; handwriting and an image have no glyphs: only
+            # the words they hold are not the page's. Their printed labels are)
+            self.labels_only(node, host)
             return
         block = tag in _BLOCK_TAGS
         if block:
             self.flush(host)
-        label = node.attrs.get("data-label", "").strip()
+        start = len(self.blocks)
+        label = bool(node.attrs.get("data-label", "").strip()) and id(node) not in self.unread
         listed = in_list or tag in ("ol", "ul")
         if label:  # (read where it stands: `page_reader_build._Walker._label`)
             self.declared(node)
@@ -550,24 +567,60 @@ class _Reader:
         if block:
             was = len(self.blocks)
             self.flush(tag, node)
-            if (tag == "li" and in_list) or (tag == "li" and listed):
-                for b in self.blocks[was:]:
+            if tag == "li" and in_list:  # (the block the item's number stands before, and the
+                # one that ends it; not every block between, or a dropped number goes unseen)
+                for b in self.blocks[start : start + 1] + self.blocks[was:]:
                     b.in_list = True
-            if label:
-                for b in self.blocks[was:]:
+            if label:  # (the block its label starts, and the one that ends it)
+                for b in self.blocks[start : start + 1] + self.blocks[was:]:
                     b.labelled = True
 
     def declared(self, node: Node) -> None:
-        """`node`'s printed label (`data-label`), as declared words."""
+        """`node`'s printed label (`data-label`), as declared words, once: the label the build
+        read (`Reading.unread`: one it lost is not declared, so its line is a line left out)."""
+        if id(node) in self.unread or id(node) in self.seen:
+            return
+        self.seen.add(id(node))
         for w in node.attrs.get("data-label", "").split():
             norm = symbol_seq(w)
             if norm:
                 self.items.append(Word(w, norm, declared=True))
 
+    def labels_only(self, node: Node, host: str) -> None:
+        """The printed labels in a part whose words the checks do not read as the page's (and
+        in its parts, a note's excepted), none of its words: the build decides which it shows
+        (`Reading.unread`), so the checks do not keep a copy of its rules. A block's label is a
+        block of its own; an inline one joins the words around it. A part with no label to
+        declare leaves the blocks as they are."""
+        if "tn" in node.classes:
+            return
+        self.label_only(node, host)
+        for child in node.children:
+            if isinstance(child, Node):
+                self.labels_only(child, host)
+
+    def label_only(self, node: Node, host: str) -> None:
+        """`node`'s own printed label, if the build read it and it is not declared yet: a
+        block's is a block of its own, an inline one joins the words around it."""
+        if not node.attrs.get("data-label", "").strip():
+            return
+        if id(node) in self.unread or id(node) in self.seen:
+            return
+        if node.tag not in _BLOCK_TAGS:
+            self.declared(node)
+            return
+        self.flush(host)
+        self.declared(node)
+        was = len(self.blocks)
+        self.flush(node.tag, node)
+        for b in self.blocks[was:]:
+            b.labelled = True  # (all its words are declared labels)
+
     def figure(self, node: Node) -> None:
         """A figure: its box is figure text for the omission count; its caption is printed
-        text; a fact value marked printed is held to the glyphs inside the box; the rest is the
-        reader's own description and is not the page's."""
+        text; a fact value marked printed is held to the glyphs inside the box (a handwritten or
+        image picture, `data-medium`, has none: its facts and tables are not); the rest is the
+        reader's own description and is not the page's, but for its printed labels."""
         self.flush("p")
         box = None
         m = _BOX.search(node.attrs.get("data-src", ""))
@@ -575,13 +628,15 @@ class _Reader:
             box = self.frame.points([float(v) for v in m.groups()], self.page)
             if box is not None:
                 self.boxes.append(box)
-        if node.attrs.get("data-role") == "decoration":
-            return
         tables = node.find("table")
         table_image = node.attrs.get("data-role") == "table-image"
+        # (a table the page prints is lifted out of any figure, a decoration's too:
+        # `page_reader_build._Walker._lift_tables`)
         lifted = table_image or any("data" not in t.classes for t in tables)
+        decoration = node.attrs.get("data-role") == "decoration" and not lifted
         # (the figure's printed label and its data table's start its caption, as the build
-        # reads them: `page_reader_build._Walker._figure_content`; a lifted table reads its own)
+        # reads them: `page_reader_build._Walker._figure_content`; a lifted table reads its
+        # own; a label the build does not show is in `unread`)
         for host in [node, *([] if lifted else [t for t in tables if _has_cells(t)])]:
             self.declared(host)
         for child in node.children:
@@ -590,25 +645,42 @@ class _Reader:
             classes = set(child.classes)
             if child.tag in ("figcaption", "caption"):
                 self.node(child, "figcaption", False)
-            elif box is not None and child.tag == "ul" and "facts" in classes:
+            elif decoration:  # (the build keeps a decoration's label and caption)
+                self.labels_only(child, "figcaption")
+            elif (
+                box is not None
+                and not node.attrs.get("data-medium")  # (a drawn or pictured one has no glyphs)
+                and child.tag == "ul"
+                and "facts" in classes
+            ):
                 for item in child.find("li"):
                     if item.attrs.get("data-basis") == "printed":
                         self.printed(item, box)
+                self.labels_only(child, "figcaption")
             elif child.tag == "table" and (table_image or "data" not in classes):
-                self.node(child, "p", False)  # a table the page prints, inside its figure
+                if node.attrs.get("data-medium"):  # (in a drawn or pictured one: no glyphs)
+                    self.labels_only(child, "p")
+                else:
+                    self.node(child, "p", False)  # a table the page prints, inside its figure
             elif (child.tag in ("div", "ul", "p", "table") and classes & _FIGURE_OWN) or (
                 child.tag == "div" and "long" in classes
             ):
-                continue
+                self.labels_only(child, "figcaption")  # (the reader's words; their labels)
             else:
                 self.descend(child)
         self.flush("figcaption")  # (a label with no caption to start)
 
     def descend(self, node: Node) -> None:
-        """The caption of a nested part, if the reader wrote one; nothing else of a figure."""
+        """A nested part of a figure: the caption the reader wrote for it is read; of the rest,
+        only the printed labels."""
+        if "tn" in node.classes:
+            return
+        self.label_only(node, "figcaption")
         for child in node.children:
             if isinstance(child, Node) and child.tag in ("figcaption", "caption"):
                 self.node(child, "figcaption", False)
+            elif isinstance(child, Node):
+                self.labels_only(child, "figcaption")
 
     def printed(self, item: Node, box: BBox) -> None:
         self.flush("p")

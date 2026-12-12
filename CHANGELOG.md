@@ -1,5 +1,43 @@
 # Changelog
 
+## Pipeline 0.5.33, render 13 (2026-12-12): the labels the build loses are no longer declared by the page checks
+
+`PIPELINE_VERSION` is 0.5.33 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to
+0.5.32 freely. This follows an independent review of 0.5.32's printed labels (its six Low findings).
+
+- A figure keeps one data table, the last with rows, and none when it is a decoration (its data
+  table is never shown): the labels in the tables it drops are counted lost, not shown. "Data
+  table" joins the parts a figure drops (a table with no rows, a decoration's summary, long
+  description and facts, a description with too many formulas); the other parts were already
+  counted.
+- Which printed labels the student sees is the build's to say, and the page checks
+  (`page_align`) no longer keep their own copy of its rules: they declare every `data-label`
+  outside a transcriber's note (whose label stays with the note), in every part of the answer,
+  also the parts whose words are not the page's (a checkbox, a blank, handwriting, an image, a
+  figure's summary, long description and facts, a decoration's parts), except the labels the
+  build lost (`Reading.unread`, filled by the reader pass from the build's own count). Each is
+  aligned where the build reads it; a part with no label to declare leaves the blocks as they
+  were, and every block of a numbered item keeps the item's number drawn by the list. A
+  decoration's table that the page prints is lifted out of it, as out of any figure, and a
+  handwritten or image figure is read as a figure (its medium is the picture's: its caption is
+  read, but not its facts or the table it holds, which have no glyphs to hold to). A lost label's
+  line is flagged as words left out, as before 0.5.32, through the existing `omitted` flag and
+  its reviewer note, with no new notice code.
+- A page whose build lost a printed label (`labels_lost`) gets the "words left out" page note
+  even where no line can be flagged (a scan with no text layer, checks that failed, a
+  handwritten label, a label the list draws as its marker), counted as `omitted_note_placed`;
+  before, the loss showed only in the record.
+- A decoration keeps no data table, so its data table's label no longer starts its caption: it
+  is counted lost with the table.
+- The build finds the flow holders that still wait for a label by their `id`, so a long run of
+  bare labels followed by holders takes linear time (8,000 of each: 4.4 s before, 0.3 s now); the
+  parser counts the empty spans it keeps for a label toward its 20,000-node limit.
+- The wording of the 0.5.32 entry and of the production profile now says "the 31 pages (27
+  scanned, 2 mixed, 2 others)", and `docs/page-reader.md` says which measure "improved 8 and
+  regressed 4" is on (pages whose count of high-severity errors went down or up).
+- Made again at 0.5.33: `latest-headings.json` and `latest-tables-local.json` (no score changes,
+  only the version and the timing percentiles: neither task reads a page-reader answer).
+
 ## Pipeline 0.5.32, render 13 (2026-12-12): printed labels kept on any element; the reader takes scans from 2026-12-13
 
 `PIPELINE_VERSION` is 0.5.32 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to
@@ -28,7 +66,9 @@
   `table-image` figure is aligned, as the build lifts it.
 - A table reads only its last caption (its figure's figcaption only when it has none of its
   own) and a figure its last caption and summary; a doubt mark in a caption or summary the build
-  does not show is no longer raised (its words are not on the page).
+  does not show is no longer raised (its words are not on the page). An answer with no label can
+  still read differently from 0.5.31's: an earlier caption's orphan inline equation, which the
+  build does not show, is no longer kept, so the element ids after it can be numbered anew.
 - The record names each dropped attribute, class and report key (`dropped_attr_x` ...) only
   when it is a vocabulary word; the model's own names count as "other".
 
@@ -38,7 +78,7 @@
   the production profile now says so.
 - The privacy row `page_reader_scans` is stated from 2026-12-12 and starts 2026-12-13:
   `PAGE_READER_SCANS` goes on in production that day (a start before it is refused). On the 31
-  scanned and mixed pages of 11 real course PDFs the switch moves, blind graders found a
+  pages of 11 real course PDFs the switch moves (27 scanned, 2 mixed, 2 others), blind graders found a
   high-severity error on 19 pages with it against 21 without, and preferred it on 20 of the 29
   pages they did not tie; on 20 hard pages it lost lines with no mark on 3 against 6. Scanned
   pages are still not as good as typed ones (docs/page-reader.md).
