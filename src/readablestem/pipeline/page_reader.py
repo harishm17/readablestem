@@ -532,7 +532,11 @@ VOCABULARY: Final = Vocabulary(
         ),
         "data-enough": (frozenset({"yes", "no"}), frozenset({"figure"})),
         "data-needs": (None, frozenset({"figure"})),
-        "data-basis": (frozenset({"printed", "estimated"}), frozenset({"li"})),
+        # on a facts li: where the value comes from; on a figure's `table.data`: the same word
+        # for every value in the table (`page_reader_build._Walker._figure_fields`). The prompt
+        # does not ask for it on a table yet (a changed reader prompt waits for its measurement,
+        # `MEASURED`); a table without the word stays an estimate.
+        "data-basis": (frozenset({"printed", "estimated"}), frozenset({"li", "table"})),
     },
     classes={
         "tn": frozenset({"span", "p"}),  # a transcriber's note

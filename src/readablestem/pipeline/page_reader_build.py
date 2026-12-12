@@ -91,6 +91,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import (
     equation_step,
     figure_details,
+    figure_step,
     image_page,
     inline_text,
     layout,
@@ -1756,6 +1757,9 @@ class _Walker:
                 # (the figure keeps the last data table: an earlier one's words and labels go)
                 self._drop(content.data_read)
                 content.data_table, content.data_read = grid, read
+                content.data_basis = (
+                    "printed" if child.attrs.get("data-basis") == "printed" else "estimated"
+                )
                 if node.attrs.get("data-role") != "decoration":
                     # (and only its printed label starts the caption; a decoration keeps no
                     # data table, so its label is lost with it: `figure`)
@@ -1800,7 +1804,20 @@ class _Walker:
             if figure_details.too_many_formulas(*(f.text for f in content.facts))
             else content.facts,
             data_table=content.data_table,
-            data_basis="estimated" if content.data_table is not None else None,
+            # (values the model copied from print in the picture are content and are written; any
+            # other word is an estimate, an optional extra: `figure_details.value_basis`. The
+            # reader has the page's picture and the figure's own text only through the model.)
+            data_basis=content.data_basis if content.data_table is not None else None,
+        )
+
+    def _text_in(self, box: BBox) -> str:
+        """The page's own text layer inside `box`: the lines whose centre lies in it."""
+        x0, y0, x1, y1 = box
+        return " ".join(
+            line.text
+            for line in self.piece.request.layer
+            if x0 <= (line.bbox[0] + line.bbox[2]) / 2 <= x1
+            and y0 <= (line.bbox[1] + line.bbox[3]) / 2 <= y1
         )
 
     def _first_reading(self, node: Node) -> FigureFix:
@@ -1876,7 +1893,7 @@ class _Walker:
     def figure(self, node: Node, ctx: _Ctx) -> None:
         if self._lift_tables(node, ctx):
             return
-        box, _, hint = self._place(node)
+        box, usable, hint = self._place(node)
         held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
         doubts: list[ReaderDoubt] = []  # and its doubts, in whichever part they are
         element_id = self.builder.new_id()
@@ -1889,6 +1906,12 @@ class _Walker:
             self._first_marks(first, held, doubts)
         caption = content.caption
         figure = self._figure_fields(attrs, content)
+        if figure.data_table is not None and figure.data_basis == "printed" and usable:
+            # (the model's word that the values are printed, held against the PDF's own numbers
+            # in the figure's box when it has any: `figure_details.value_basis`)
+            figure.data_basis = figure_details.value_basis(
+                figure.data_table, self._text_in(box), claims_printed=True
+            )
         # (a part the figure does not keep: its labels go with its words; a decoration writes
         # no summary, long description, facts or data table: `figure_details.has_details`)
         for kept, read in (
@@ -1948,6 +1971,17 @@ class _Walker:
             calls=look.calls if look is not None else [],
             review="optional",
         )
+        if figure_step.picture_writing_untranscribed(fix):
+            # (the reader was told to write a picture of writing or of a table out, as text or a
+            # table; one it kept as a described figure is content the file lacks: a decision)
+            fix.checks.append(
+                Check(
+                    name="figure.transcription",
+                    passed=False,
+                    severity="warning",
+                    code="picture_writing_lost",
+                )
+            )
         if has_errors(checks) or (not alt and not figure.decorative) or required:
             fix.status = Status.NEEDS_REVIEW
             fix.review = "required"
@@ -2082,6 +2116,7 @@ class _FigureContent:
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)
     data_table: TableGrid | None = None
+    data_basis: Literal["printed", "estimated"] = "estimated"  # the model's word on the table
     # (the labels read in the summary, the long description and the facts: `_Walker._part`)
     summary_read: set[int] = field(default_factory=set)
     long_read: set[int] = field(default_factory=set)

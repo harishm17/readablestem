@@ -432,12 +432,14 @@ CLOSE_UP = (
 )
 
 
-def convert_figures(responder: Any, **fake: Any) -> tuple[Any, FakeVisionClient]:
+def convert_figures(
+    responder: Any, answer: str = FIGURES_ANSWER, **fake: Any
+) -> tuple[Any, FakeVisionClient]:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     client = FakeVisionClient(
         budget=budget,
         text_responders={
-            "page_reader": lambda request: FIGURES_ANSWER,
+            "page_reader": lambda request: answer,
             "page_reader_figure": responder,
         },
         responders={
@@ -491,6 +493,41 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     assert (reader["figure_close_up_replaced"], reader["figure_close_up_unparsed"]) == (1, 1)
     again = DocumentResult.model_validate_json(result.model_dump_json())
     assert sum(1 for f in again.fixes if f.figure and f.figure.first_reading is not None) == 1
+
+
+@pytest.mark.parametrize(
+    ("basis", "table_reaches_student"),
+    [(' data-basis="printed"', True), ("", False), (' data-basis="estimated"', False)],
+    ids=["printed", "no-word", "estimated"],
+)
+def test_a_charts_data_table_survives_the_close_up_and_is_written_when_its_values_are_printed(
+    basis, table_reaches_student
+):
+    """The reader gives a chart's values as a table and says whether they are printed in the
+    picture; the close-up call, whose answer has no table of its own, does not lose it. Values
+    copied from print are content and reach the student; any other word keeps them as an
+    optional extra (the page here is a scan: no text layer to hold the claim against)."""
+    table = (
+        f'<table class="data"{basis}><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
+        "<tbody><tr><td>2019</td><td>4817</td></tr><tr><td>2020</td><td>5926</td></tr></tbody>"
+        "</table>"
+    )
+    answer = (
+        '<page_html><figure data-role="plot" data-src="box:40,60,300,260">'
+        '<p class="summary">Sales by year.</p><div class="long">A bar chart.</div>'
+        f"{table}</figure></page_html><page_report>{{}}</page_report>"
+    )
+    close_up = (
+        '<figure data-role="plot" data-src="box:1,1,2,2">'
+        '<p class="summary">Bars of sales by year, after the close-up.</p>'
+        '<div class="long">Two bars.</div></figure>'
+    )
+    result, _ = convert_figures(lambda request: close_up, answer)
+    (fix,) = (f for f in result.fixes if f.figure is not None)
+    assert fix.figure is not None and fix.figure.alt.endswith("after the close-up.")
+    assert fix.figure.crop is not None and fix.figure.crop.outcome == "replaced"
+    assert fix.figure.data_table is not None  # the draft's table survived the close-up
+    assert ("5926" in result.html) is table_reaches_student
 
 
 @pytest.mark.parametrize(
