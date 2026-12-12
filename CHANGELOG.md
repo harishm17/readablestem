@@ -20,7 +20,7 @@
   were, and every block of a numbered item keeps the item's number drawn by the list. A
   decoration's table that the page prints is lifted out of it, as out of any figure, and a
   handwritten or image figure is read as a figure (its medium is the picture's: its caption is
-  read, but not its facts, which have no glyphs to hold to). A lost label's
+  read, but not its facts or the table it holds, which have no glyphs to hold to). A lost label's
   line is flagged as words left out, as before 0.5.32, through the existing `omitted` flag and
   its reviewer note, with no new notice code.
 - A page whose build lost a printed label (`labels_lost`) gets the "words left out" page note

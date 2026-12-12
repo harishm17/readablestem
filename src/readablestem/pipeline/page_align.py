@@ -567,8 +567,9 @@ class _Reader:
         if block:
             was = len(self.blocks)
             self.flush(tag, node)
-            if tag == "li" and in_list:  # (every block of the item, one its parts parted too)
-                for b in self.blocks[start:]:
+            if tag == "li" and in_list:  # (the block the item's number stands before, and the
+                # one that ends it; not every block between, or a dropped number goes unseen)
+                for b in self.blocks[start : start + 1] + self.blocks[was:]:
                     b.in_list = True
             if label:  # (the block its label starts, and the one that ends it)
                 for b in self.blocks[start : start + 1] + self.blocks[was:]:
@@ -618,8 +619,8 @@ class _Reader:
     def figure(self, node: Node) -> None:
         """A figure: its box is figure text for the omission count; its caption is printed
         text; a fact value marked printed is held to the glyphs inside the box (a handwritten or
-        image picture, `data-medium`, has none: its facts are not); the rest is the reader's own
-        description and is not the page's, but for its printed labels."""
+        image picture, `data-medium`, has none: its facts and tables are not); the rest is the
+        reader's own description and is not the page's, but for its printed labels."""
         self.flush("p")
         box = None
         m = _BOX.search(node.attrs.get("data-src", ""))
@@ -657,7 +658,10 @@ class _Reader:
                         self.printed(item, box)
                 self.labels_only(child, "figcaption")
             elif child.tag == "table" and (table_image or "data" not in classes):
-                self.node(child, "p", False)  # a table the page prints, inside its figure
+                if node.attrs.get("data-medium"):  # (in a drawn or pictured one: no glyphs)
+                    self.labels_only(child, "p")
+                else:
+                    self.node(child, "p", False)  # a table the page prints, inside its figure
             elif (child.tag in ("div", "ul", "p", "table") and classes & _FIGURE_OWN) or (
                 child.tag == "div" and "long" in classes
             ):

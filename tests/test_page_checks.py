@@ -160,6 +160,21 @@ def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
             "nine inches</div></li></ol><p>week 1 week 2</p>",
             [],
         ),
+        # (a handwritten or image picture has no glyphs: its facts and table are not the page's)
+        (
+            "Growth of the seedlings over time",
+            '<figure data-medium="handwritten" data-src="box:0,0,4000,4000"><figcaption>Growth '
+            'of the seedlings over time</figcaption><ul class="facts"><li data-basis="printed">'
+            "peak 42 cm</li></ul></figure><p>week 1 week 2</p>",
+            [],
+        ),
+        (
+            "Growth of the seedlings over time",
+            '<figure data-role="table-image" data-medium="image"><figcaption>Growth of the '
+            "seedlings over time</figcaption><table><tr><td>peak</td><td>42 cm</td></tr></table>"
+            "</figure><p>week 1 week 2</p>",
+            [],
+        ),
         # (a label the build lost is not declared: the line that prints it is left out)
         (
             "Figure 3 Growth of the seedlings over time",
@@ -178,6 +193,8 @@ def _read_kinds(answer: str, pdf: bytes) -> tuple[list[str], int, int]:
         "decoration-table",
         "summary-label",
         "list-handwriting",
+        "handwritten-figure-facts",
+        "image-figure-table",
         "lost",
     ],
 )
