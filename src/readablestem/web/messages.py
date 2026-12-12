@@ -400,9 +400,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "compare it with the image.",
     ("figure.transcription", "picture_writing_lost"): "This picture holds writing, a table or "
     "values printed on it that could not be copied out (the answer was too long or could not be "
-    "used), so students who cannot see it get none of it. Write what it says in the long "
-    "description box below; or, if a data table is offered, choose \u201cAdd the data table\u201d "
-    "and then accept the figure.",
+    "used), so students who cannot see it get none of it. Nothing was copied: write what it says "
+    "in the long description box below, then choose \u201cSave and accept\u201d. "
+    "\u201cSave, decide later\u201d keeps the figure waiting.",
     ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
     "to read, so the longer description may be wrong in places; worth a look.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "
@@ -863,21 +863,22 @@ def _drawn_wording(text: str) -> str:
     )
 
 
-# The same decision when the box already holds text: the model's own reading of the picture (for a
-# table, its rows as it gave them), which nobody has corrected. It is in no file a student gets
-# until the reviewer saves it.
+# The same decision when the model gave a reading: its own copy of the picture (for a table, its
+# rows as it gave them), which nobody has corrected. It is in no file a student gets until the
+# reviewer decides with "Save and accept".
 PICTURE_TEXT_PROPOSED = (
     "This picture holds writing, a table or values printed on it, and the model's copy of it "
-    "could not be relied on. The long description box below has the model's reading as it gave "
-    "it (for a table, its rows), uncorrected: compare it with the picture and correct it, then "
-    "choose Save edit. Until then it is in no file a student gets, and the figure has only its "
-    "alt text."
+    "could not be relied on. The long description box below holds the model's reading as it gave "
+    "it (for a table, its rows), uncorrected, and a part of the picture may be missing from it: "
+    "compare it with the picture and correct it, then choose \u201cSave and accept\u201d. "
+    "\u201cSave, decide later\u201d keeps the figure waiting. Until you accept, it is in no file "
+    "a student gets, and the figure has only its alt text."
 )
 
 
 def explain_check(check: Check, *, text_proposed: bool = False) -> Explained:
     """The sentence for a failed check. `text_proposed`: the figure's long description box holds
-    the model's uncorrected text (`picture_writing_lost` reads differently then)."""
+    the model's uncorrected reading (`picture_writing_lost` reads differently then)."""
     code = f"{check.name}: {check.code}" if check.code else check.name
     text = CHECK_MESSAGES.get((check.name, check.code or ""))
     if text_proposed and (check.name, check.code) == (

@@ -201,8 +201,10 @@ def lost_table_output() -> ConversionOutput:
 
 def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(tmp_path):
     """The model's uncorrected rows are a proposal for a person: the card offers no Accept, a
-    forced Accept is refused, no draft holds them, and Save edit (even with the rows as they are,
-    once the reviewer has seen them) closes the decision and writes the reviewer's text."""
+    forced Accept is refused, no draft holds them, and "Save, decide later" decides nothing (the
+    decision stays open, nothing reaches a draft, an unchanged one is refused). Only "Save and
+    accept" closes it, with the long description in the form and no `[unclear]` left in it, and
+    then writes the reviewer's text."""
     env = WebEnv(tmp_path)
     env.converter.output = lost_table_output()
     with env.running() as client:
@@ -221,6 +223,22 @@ def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(t
         assert "Count" not in download(env)  # no draft has the rows
         fix = stored(env).fix_for("p1-e6")
         assert fix is not None and fix.status is Status.NEEDS_REVIEW
+        # "Save, decide later": unchanged is refused; corrected it is saved and still open
+        assert post(env, "p1-e6", action="save", **proposal).status_code == 422
+        saved = post(env, "p1-e6", action="save", **proposal | {"long_description": "Item: bolts"})
+        assert saved.status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.status is Status.NEEDS_REVIEW and not fix.reviewed
+        assert any(c.code == "picture_writing_lost" and not c.passed for c in fix.checks)
+        assert 'value="accept"' not in figure_card(env) and "bolts" not in download(env)
+        # "Save and accept" is refused with the field missing or `[unclear]` left in the box
+        assert post(env, "p1-e6", action="edit", alt=proposal["alt"]).status_code == 422
+        unclear = proposal | {"long_description": "Item: bolts; Count: [unclear]"}
+        assert post(env, "p1-e6", action="edit", **unclear).status_code == 422
+        fix = stored(env).fix_for("p1-e6")
+        assert (
+            fix is not None and fix.status is Status.NEEDS_REVIEW and "bolts" not in download(env)
+        )
         assert post(env, "p1-e6", action="edit", **proposal).status_code == 303
         fix = stored(env).fix_for("p1-e6")
         assert fix is not None and fix.status is Status.EDITED and not fix.failed_checks

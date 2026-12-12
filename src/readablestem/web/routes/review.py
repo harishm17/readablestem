@@ -1214,7 +1214,10 @@ def _preview(fix: Fix, element: Element | None) -> str:
 
 
 def _text_proposed(fix: Fix) -> bool:
-    """A figure's lost-copy decision whose long description box holds the model's text."""
+    """A figure's lost-copy decision where the model gave a reading: its long description box
+    holds that reading as it gave it, uncorrected (a lost table's rows follow its description
+    there, `figure_step._lost_answer`). With the box empty nothing was copied: the message says
+    to write it."""
     return fix.figure is not None and bool(fix.figure.long_description)
 
 
