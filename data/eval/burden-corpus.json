@@ -16,9 +16,9 @@
   ]
  },
  "pipeline_version": "0.5.34",
- "commit": "16872fcf77f13899bde29c9cda11cc15ad169fdf",
+ "commit": "c078c5e53b3213c7c8b5644b2cb5e8a18cd13766",
  "provenance": {
-  "commit": "16872fcf77f13899bde29c9cda11cc15ad169fdf",
+  "commit": "c078c5e53b3213c7c8b5644b2cb5e8a18cd13766",
   "clean": true,
   "pipeline_version": "0.5.34",
   "render_version": 13,
@@ -206,6 +206,10 @@
     "per_100_pages": 0.88
    },
    "omitted_region": {
+    "decisions": 1,
+    "per_100_pages": 0.88
+   },
+   "picture_writing_lost": {
     "decisions": 1,
     "per_100_pages": 0.88
    },
