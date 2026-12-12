@@ -110,6 +110,31 @@ def test_a_cell_with_a_span_of_zero_does_not_cost_the_page():
     assert all(c.row_span >= 1 and c.col_span >= 1 for c in fix.table.grid.cells)
 
 
+def test_values_a_scanned_figure_prints_reach_the_student_as_its_table() -> None:
+    # The numbers printed on a chart of a scan are content, as the page's words are; a figure
+    # that prints none has no table.
+    rows = [
+        {"cells": [cell("Year", "col"), cell("Sales (units)", "col")]},
+        {"cells": [cell("2019", "row"), cell("4817")]},
+        {"cells": [cell("2020", "row"), cell("5926")]},
+    ]
+    built = build(
+        block("figure", description="Bar chart of sales by year.", rows=rows, y0=200, y1=400),
+        block("figure", description="A cart on a ramp.", y0=450, y1=600),
+    )
+    charts, cart = (built.fixes[e.id] for e in by_kind(built, Kind.FIGURE) if e.id in built.fixes)
+    assert charts.figure is not None and charts.figure.data_basis == "printed"
+    assert cart.figure is not None and cart.figure.data_table is None
+    page = render_html(
+        title="T",
+        lang="en",
+        elements=built.elements,
+        fixes=list(built.fixes.values()),
+        crops={e.id: b"" for e in built.elements},
+    )
+    assert "5926" in page and "4817" in page
+
+
 def test_a_list_item_holding_only_a_nested_list_keeps_its_label() -> None:
     built = build(
         block("list_item", marker="1.", level=1, y0=100, y1=120),
