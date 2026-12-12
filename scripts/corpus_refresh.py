@@ -21,7 +21,8 @@ what its requests cost above their estimates. Answers already recorded cost noth
 never asked again. `--live` reads `ANTHROPIC_API_KEY` from the environment.
 
 It prints what was read, what was missing and why (so a prompt that changed is named), what
-a live run recorded, what each file still lacks after it, and what was paid. The exit code is the tests' own.
+a live run recorded, what each file still lacks after it, and what was paid.
+The exit code is the tests' own.
 """
 
 from __future__ import annotations
