@@ -374,6 +374,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "DECORATIVE_ACCEPT_CONFIDENCE",
         "MAX_OUTPUT_TOKENS",
         "LONG_MAX_OUTPUT_TOKENS",
+        "LONG_RETRY_MAX_OUTPUT_TOKENS",
         "MAX_LABEL_CHARS",
     ),
     "readablestem.pipeline.table_step": (
@@ -454,6 +455,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_DATA_ROWS",
         "MAX_DATA_COLS",
         "MAX_CELL_CHARS",
+        "LAYER_COVERS_SHARE",
     ),
     # the page reader (off in production): its pictures, its cap and what it keeps
     "readablestem.pipeline.page_reader": (

@@ -19,17 +19,18 @@ share them:
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
   usable table of a chart's values (ragged rows, too big, no number in it). A picture of a
-  table (`table_picture`) is the table itself, so it may be as large as any table
-  (`core.types.MAX_TABLE_ROWS`) and need not hold a number;
+  table is not made here: it has the table step's own cell format and grid
+  (`figure_step`, `table_step.grid_from_output`), so merged cells and maths are kept;
 - `values_in_text`: True only when every number in the table appears in the PDF's own
   text inside the figure region (`Element.text` of a figure: the labels layout found in
   and beside it). Minus signs, thousands separators and trailing zeros are normalised
   the same way on both sides;
 - `value_basis`: the one place that says whether a table's values are "printed" (see the
   next point). The model says it transcribed them from print (`values_printed`); where the
-  region has text in the PDF's own layer that claim is held against it (`values_in_text`),
-  and where it has none (a raster picture: a scan, a screenshot, a picture of a table) the
-  model's claim stands, as it does for the words of a scanned page;
+  region's own text plausibly covers the table (`layer_covers`) that claim is held against
+  it (`values_in_text`), and where it does not (a raster picture has no text layer; a stray
+  panel number is not the table's) the model's claim stands, as the words of a scanned page
+  do, and a chart's table then carries the note `values_printed_unchecked`;
 - `data_table_shown` / `values_offered`: one rule for every value in a figure
   (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
   content and is written; an estimated one (read off gridlines, positions or bar heights) is
@@ -50,16 +51,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
-from readablestem.core.types import (
-    MAX_TABLE_CELLS,
-    MAX_TABLE_COLS,
-    MAX_TABLE_ROWS,
-    Fact,
-    FigureFix,
-    TableCell,
-    TableGrid,
-    ValueBasis,
-)
+from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid, ValueBasis
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
@@ -238,17 +230,37 @@ def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
     return bool(wanted) and all(n in printed for n in wanted)
 
 
+# The share of a table's distinct numbers that the figure region's own text must hold for that
+# text to count as the table's layer (`layer_covers`). Chosen on the pages of
+# `tests/test_steps_figure_long.py`: a vector chart whose text is only its axis ticks holds 1 of
+# the table's 6 numbers (0.17) and must still be checked (the base's rule), while a stray panel
+# number on a raster table is one number against dozens (a table of 20 or more numbers holds a
+# stray one at 0.05 at most) and checks nothing.
+LAYER_COVERS_SHARE = 0.1
+
+
+def layer_covers(grid: TableGrid, region_text: str | None) -> bool:
+    """The PDF's text inside the figure region plausibly is the table's own layer: at least
+    `LAYER_COVERS_SHARE` of the table's numbers are in it. A table with no numbers has nothing
+    to check, and a region with none (or a stray one) is no layer for it."""
+    wanted = set(table_numbers(grid))
+    if not wanted:
+        return False
+    printed = set(numbers_in(region_text))
+    return len(wanted & printed) / len(wanted) >= LAYER_COVERS_SHARE
+
+
 def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: bool) -> ValueBasis:
     """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
     the model says it copied every value from print in the picture (data labels, labelled
-    points, the cells of a picture of a table). Where the PDF has numbers in the figure's
-    region the claim must also hold against them (a number of the table that the PDF does
-    not print there is a value read off the drawing). A region with no numbers in the PDF's
-    text is a raster picture, which has no text layer to be held against: the claim stands,
-    as the words of a scanned page do."""
+    points, the cells of a picture of a table). Where the PDF's text in the figure's region
+    plausibly covers the table (`layer_covers`) the claim must also hold against it (a number of
+    the table that the PDF does not print there is a value read off the drawing). Where it does
+    not (a raster picture has no text layer to be held against) the claim stands, as the words of
+    a scanned page do."""
     if not claims_printed:
         return "estimated"
-    if numbers_in(region_text):
+    if layer_covers(grid, region_text):
         return "printed" if values_in_text(grid, region_text) else "estimated"
     return "printed"
 
@@ -256,30 +268,21 @@ def value_basis(grid: TableGrid, region_text: str | None, *, claims_printed: boo
 # --------------------------------------------------------------------------- tables
 
 
-def data_grid(
-    header: list[str], rows: list[list[str]], *, table_picture: bool = False
-) -> TableGrid | None:
+def data_grid(header: list[str], rows: list[list[str]]) -> TableGrid | None:
     """The model's table as a `TableGrid` (source "model"): the header row as column
     headers, the first column (the horizontal axis or the category) as row headers when
     there is more than one column. None when it is not a usable table of a chart's
     values: no rows, rows of different lengths, too big, a cell too long, or no number
-    in the body at all. `table_picture`: the table is the whole of a picture of a table
-    (the transcription itself), so its size is the size of any table and it need not hold
-    a number."""
+    in the body at all."""
     cols = len(header)
-    # (body rows: a table picture's header row counts toward the grid's own row limit)
-    max_rows = MAX_TABLE_ROWS - 1 if table_picture else MAX_DATA_ROWS
-    max_cols = MAX_TABLE_COLS if table_picture else MAX_DATA_COLS
-    if not 1 <= cols <= max_cols or not 1 <= len(rows) <= max_rows:
-        return None
-    if table_picture and (len(rows) + 1) * cols > MAX_TABLE_CELLS:
+    if not 1 <= cols <= MAX_DATA_COLS or not 1 <= len(rows) <= MAX_DATA_ROWS:
         return None
     if any(len(row) != cols for row in rows):
         return None
     texts = [[clean_alt(text) for text in row] for row in [header, *rows]]
     if any(len(text) > MAX_CELL_CHARS for row in texts for text in row):
         return None
-    if not table_picture and not any(numbers_in(text) for row in texts[1:] for text in row):
+    if not any(numbers_in(text) for row in texts[1:] for text in row):
         return None
     cells = []
     for r, row in enumerate(texts):
@@ -365,9 +368,11 @@ def summary_text(figure: FigureFix, caption: str | None) -> str:
 
 
 def table_caption(figure: FigureFix, caption: str | None) -> str:
-    """The data table's caption: says when the values were read from the image."""
+    """The data table's caption: says when the values were read from the image. A picture of a
+    table is its cells as printed (a reviewer who adds the table only chooses to write it), so
+    its caption never says the values are approximate."""
     name = figure_name(caption)
-    if figure.data_basis == "printed":
+    if figure.data_basis == "printed" or figure.role == "table-image":
         return f"Data shown in {name}"
     return f"Data read from {name}; the values are approximate"
 

@@ -319,6 +319,7 @@ REASONS: tuple[Reason, ...] = (
         "second_check_mismatch",
         "long_description_unsure",
         "values_from_image",
+        "values_printed_unchecked",
         "fallback_answer",
         "decoration_by_rule",
         "image_page",

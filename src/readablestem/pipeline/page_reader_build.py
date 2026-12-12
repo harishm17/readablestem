@@ -562,6 +562,10 @@ class _Walker:
         # the first block in them that has words to start with it (`_flush`).
         # (by `id`: a holder asks if its own is still there, for each holder in the answer)
         self._waiting: dict[int, Node] = {}
+        # The figures of the page that hold writing the file may lack (role text-image or
+        # table-image, nothing of it kept in the figure), with their boxes and whether the box
+        # could be placed: `ask_for_lost_writing` decides once the whole page is built.
+        self.writing: list[tuple[Fix, BBox, bool]] = []
 
     # -- printed labels ---------------------------------------------------------------
 
@@ -1906,12 +1910,17 @@ class _Walker:
             self._first_marks(first, held, doubts)
         caption = content.caption
         figure = self._figure_fields(attrs, content)
-        if figure.data_table is not None and figure.data_basis == "printed" and usable:
+        if figure.data_table is not None and figure.data_basis == "printed":
             # (the model's word that the values are printed, held against the PDF's own numbers
-            # in the figure's box when it has any: `figure_details.value_basis`)
-            figure.data_basis = figure_details.value_basis(
-                figure.data_table, self._text_in(box), claims_printed=True
-            )
+            # in the figure's box when that text plausibly is the table's: `figure_details.
+            # value_basis`. A box that cannot be placed on a page with a text layer cannot be
+            # held against it: an estimate)
+            if usable:
+                figure.data_basis = figure_details.value_basis(
+                    figure.data_table, self._text_in(box), claims_printed=True
+                )
+            elif self.piece.request.text_layer_lines > 0:
+                figure.data_basis = "estimated"
         # (a part the figure does not keep: its labels go with its words; a decoration writes
         # no summary, long description, facts or data table: `figure_details.has_details`)
         for kept, read in (
@@ -1972,16 +1981,7 @@ class _Walker:
             review="optional",
         )
         if figure_step.picture_writing_untranscribed(fix):
-            # (the reader was told to write a picture of writing or of a table out, as text or a
-            # table; one it kept as a described figure is content the file lacks: a decision)
-            fix.checks.append(
-                Check(
-                    name="figure.transcription",
-                    passed=False,
-                    severity="warning",
-                    code="picture_writing_lost",
-                )
-            )
+            self.writing.append((fix, box, usable))  # (a decision once the page is built)
         if has_errors(checks) or (not alt and not figure.decorative) or required:
             fix.status = Status.NEEDS_REVIEW
             fix.review = "required"
@@ -2208,6 +2208,7 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
+    ask_for_lost_writing(builder.elements, walker.writing)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -2242,6 +2243,50 @@ def build_page(
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
     return built
+
+
+def ask_for_lost_writing(
+    elements: Sequence[Element], writing: Sequence[tuple[Fix, BBox, bool]]
+) -> int:
+    """A picture of writing or of a table that the reader kept as a described figure holds
+    content the file may lack, and a person is asked (`picture_writing_lost`) only when it does:
+    the figure has no long text and no shown table (`figure_step.picture_writing_untranscribed`
+    says so), and no element of the page lies inside its box, which is where the reader writes
+    out what it read of a picture (a figure whose box could not be placed is judged without that
+    test). Otherwise the figure keeps the optional notice. Returns the decisions made."""
+    asked = 0
+    for fix, box, usable in writing:
+        figure = fix.figure
+        if figure is None or figure_details.paragraphs(figure.long_description):
+            continue
+        if usable and any(
+            _centre_in(e.bbox, box)
+            for e in elements
+            if e.id != fix.element_id
+            and e.kind is not Kind.FIGURE
+            and e.display != "inline"
+            and image_page.IMAGE_PAGE_OMISSION_REASON not in e.reasons
+        ):
+            continue
+        fix.checks = [
+            *fix.checks,
+            Check(
+                name="figure.transcription",
+                passed=False,
+                severity="warning",
+                code="picture_writing_lost",
+            ),
+        ]
+        asked += triage.ask_if_checked(fix)
+    return asked
+
+
+def _centre_in(inner: BBox, box: BBox) -> bool:
+    """The centre of `inner` lies inside `box`."""
+    return (
+        box[0] <= (inner[0] + inner[2]) / 2 <= box[2]
+        and box[1] <= (inner[1] + inner[3]) / 2 <= box[3]
+    )
 
 
 def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:

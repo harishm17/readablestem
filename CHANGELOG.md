@@ -1,21 +1,39 @@
 # Changelog
 
-## Unreleased: figures: printed values are content, pictures of tables and writing are no longer dropped silently
+## Pipeline 0.5.34, render 13 (2026-12-12): printed values in a figure are content, pictures of tables and writing are no longer dropped silently
 
-`PIPELINE_VERSION` is not bumped here (nothing stored changes meaning; results load unchanged).
+`PIPELINE_VERSION` is 0.5.34 and `RENDER_VERSION` stays 13. Two stored check codes are new,
+`picture_writing_lost` and `values_printed_unchecked`, and 0.5.33 does not classify them: roll
+back to 0.5.33 only before the first figure that holds one; after that, fix forward. This
+follows an independent review of the first form of these changes (review 201).
 
-- A value the model copied from print (a chart's data label, a labelled point, a cell of a table
-  picture) is written as the figure's data table (`data_basis` `printed`); a value read off
-  positions or gridlines stays an optional extra for the reviewer (`figure_details.value_basis`).
-  The figure prompts (`figure_long.md`, `figure_long_facts.md`) and `image_page.md` say so; the
-  image-page route's figure blocks carry printed values in `rows`.
-- A picture of a table is delivered as a table grid (up to 299 body rows), not as prose.
-- A cut-off long answer is asked again once with three times the output limit before the short
-  prompt. A picture of writing or a table left without its copy is a required decision
-  (`figure.transcription` / `picture_writing_lost`) on the figure step and the page reader's
-  route.
+- A value the model copied from print in a chart (a data label, a labelled point) is written as
+  the figure's data table (`data_basis` `printed`); a value read off positions or gridlines
+  stays an optional extra for the reviewer (`figure_details.value_basis`). Where the PDF has text
+  in the figure's region that covers the table (10% of its numbers, `LAYER_COVERS_SHARE`), every
+  number must be in it; where it has none, or text of something else, the model's word stands
+  and the optional note `values_printed_unchecked` says so. `figure_long.md` and
+  `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
+- A picture of a table is delivered as the table step's own grid (`table`: spans and formulas in
+  cells kept, no 40 by 8 limit), written to the student file. A table that cannot be a grid is read
+  out row by row in the long description, and when that fails too it is the required decision
+  `picture_writing_lost`. The caption of a reviewed table picture no longer calls its values
+  approximate.
+- A long answer cut off at its limit is asked again once with three times the limit before the
+  short prompt, and the short prompt follows when that gives nothing for any reason. The retry is
+  reserved at its own worst case (`pricing.reservation_usd` with the limit asked for) and skipped
+  when the job's budget cannot hold it; `largest_reservation_usd` and the launch check include it
+  (with Claude and long descriptions on the largest reservation is $0.58, was $0.24, and
+  `MAX_USD_PER_JOB` $6.00 now draws the launch warning that it is below what could be held at
+  once).
+- A picture of writing or a table left without its copy is a required decision on the figure
+  step. On the page reader's route it is one only when the figure has no long text, no shown
+  table and no page element of the reader's inside its box; otherwise it keeps the optional notice.
+  A reader figure's "printed" values with no usable box and a text layer present count as estimated.
 - Page reader: a close-up answer keeps the draft figure's data table; a data table's
   `data-basis` is honoured. The reader prompts are unchanged (they are gated on a measurement).
+- Recorded answers: the long figure prompts changed, so the recorded figure answers of
+  `s15_charts_figures` miss and are refreshed with the next recording.
 
 ## Unreleased: a recording's dollar limit holds calls that are still out
 

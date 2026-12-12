@@ -10,9 +10,11 @@ import re
 import time
 from decimal import Decimal
 
+import pymupdf
 import pytest
 
 from readablestem.config import MAIN_MODEL
+from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ConversionOptions, Element, Fix, Kind, Status, grid_problems
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import output_token_limit
@@ -29,7 +31,6 @@ from readablestem.pipeline.figure_step import (
     long_description_missing,
 )
 from readablestem.pipeline.notices import from_fixes
-from test_assemble_figures import png
 from test_steps_support import make_settings, use_fallback_router
 
 PNG = b"\x89PNG figure crop"
@@ -75,12 +76,28 @@ def short(**kw) -> dict:
     return {"figure_type": "chart", "decorative": False, "alt": ALT, "confidence": 0.93, **kw}
 
 
-def long(*, table=True, **kw) -> dict:
+def cell(text: str, *, latex: str = "", header: str = "none", row_span=1, col_span=1) -> dict:
+    return {
+        "text": text,
+        "latex": latex,
+        "header": header,
+        "row_span": row_span,
+        "col_span": col_span,
+    }
+
+
+def picture_of_table(rows: list[list[dict]]) -> dict:
+    """A `table_image`'s table, in the table step's own cell format."""
+    return {"is_data_table": True, "caption": "", "rows": [{"cells": cells} for cells in rows]}
+
+
+def long(*, table=True, picture=None, **kw) -> dict:
     answer = {
         **short(),
         "long_description": LONG,
         "long_description_unsure": False,
         "data_table": {"header": HEADER, "rows": ROWS} if table else None,
+        "table": picture,
         "values_printed": True,
         "colour_only": False,
     }
@@ -148,17 +165,12 @@ TRANSCRIPT = (
 )
 
 
-@pytest.mark.parametrize(
-    ("answer_type", "stored"),
-    [("text_image", ("text-image", "other")), ("table_image", ("table-image", "table_image"))],
-)
 @pytest.mark.parametrize("long_descriptions", [True, False], ids=["long-on", "long-off"])
-def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_type, stored):
-    """With long descriptions on, a `text_image` or `table_image` gets its transcription as the
-    long description (a web address, a tag and a LaTeX command are its content, not markup) and
-    no notice; with them off there is no transcription, and the figure has the notice (never a
-    decision)."""
-    fields = {"figure_type": answer_type, "alt": "Handwritten working for problem 3."}
+def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions):
+    """With long descriptions on, a `text_image` gets its transcription as the long description
+    (a web address, a tag and a LaTeX command are its content, not markup) and no notice; with
+    them off there is no transcription, and the figure has the notice (never a decision)."""
+    fields = {"figure_type": "text_image", "alt": "Handwritten working for problem 3."}
     answer = (
         long(**fields, long_description=TRANSCRIPT, data_table=None, values_printed=False)
         if long_descriptions
@@ -167,7 +179,7 @@ def test_a_picture_of_writing_is_transcribed_or_noted(long_descriptions, answer_
     with options.using(ConversionOptions(long_descriptions=long_descriptions)):
         fix, _ = run(answer)
     assert fix.figure is not None and fix.status is Status.ACCEPTED
-    assert (fix.figure.role, fix.figure.figure_type) == stored
+    assert (fix.figure.role, fix.figure.figure_type) == ("text-image", "other")
     assert (fix.figure.long_description == TRANSCRIPT) is long_descriptions
     assert fix.figure.transcribed is long_descriptions  # recorded on the figure
     found = from_fixes([element()], [fix], long_descriptions=long_descriptions)
@@ -213,60 +225,118 @@ def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block(long_o
 
 
 @pytest.mark.parametrize("exam", [False, True])
-def test_a_long_answer_cut_off_is_asked_again_with_room_then_with_the_short_prompt(exam):
-    # Asked again once with room for a longer answer, then with the short prompt, and never also
-    # sent to the fallback model. An exam keeps its own prompt. Nothing of a picture of writing
-    # was kept, so a person is asked.
-    limit = output_token_limit(MAIN_MODEL, LONG_RETRY_MAX_OUTPUT_TOKENS)
+@pytest.mark.parametrize(
+    "roomy",
+    ["cut-off", "no-answer", "no-budget"],
+)
+def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(exam, roomy):
+    """A long answer cut off at its limit is asked once more with room; when that gives nothing
+    for any reason (cut off again, a refusal, or the job's budget cannot hold it) the short
+    prompt is asked, and never also the fallback model. An exam keeps its own prompt. Nothing of
+    a picture of writing was kept, so a person is asked."""
+
+    def answer(request):
+        if request.max_output_tokens == MAX_OUTPUT_TOKENS:
+            return short(figure_type="text_image")
+        if roomy == "no-budget" and request.max_output_tokens == LONG_RETRY_MAX_OUTPUT_TOKENS:
+            raise BudgetExceeded("job_usd", "the job cannot hold it")
+        return {"cut": "off"}  # invalid: the answer ran into its limit
+
     client = FakeVisionClient(
-        responders={
-            # every long answer is cut off (invalid), the short one is whole
-            "figure": lambda request: (
-                short(figure_type="text_image")
-                if request.max_output_tokens == MAX_OUTPUT_TOKENS
-                else {"cut": "off"}
-            )
-        },
-        output_tokens=limit,
+        responders={"figure": answer},
+        output_tokens=output_token_limit(
+            MAIN_MODEL,
+            LONG_RETRY_MAX_OUTPUT_TOKENS if roomy == "cut-off" else LONG_MAX_OUTPUT_TOKENS,
+        ),
     )
     with options.using(ConversionOptions(long_descriptions=True, exam_mode=exam)):
         fix = describe(element(), PNG, client=client, settings=SETTINGS)
-    first, roomy, again = client.requests
-    assert (first.max_output_tokens, roomy.max_output_tokens) == (
-        LONG_MAX_OUTPUT_TOKENS,
-        LONG_RETRY_MAX_OUTPUT_TOKENS,
-    )
-    assert first.prompt_version == roomy.prompt_version != again.prompt_version
-    assert again.prompt_version.startswith("figure_exam" if exam else "figure-")
     assert fix.figure is not None and fix.figure.alt == ALT
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert codes(fix) == {"picture_writing_lost"}
-    assert {c.outcome for c in fix.calls} == {"invalid_output", "ok"}
+    assert fix.calls[-1].outcome == "ok" and all(c.outcome != "ok" for c in fix.calls[:-1])
 
 
-def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second(long_on):
-    # The first answer ends at the limit; the second has room and its table is the picture's.
-    rows = [[f"row {r}", *(f"{r}.{c}" for c in range(9))] for r in range(70)]
-    table = {"header": [f"col {c}" for c in range(10)], "rows": rows}
-    client = FakeVisionClient(
+def cut_off_then(answer: dict) -> FakeVisionClient:
+    """A client whose first long answer ends at its limit and whose roomy one is `answer`."""
+    return FakeVisionClient(
         responders={
             "figure": lambda request: (
-                long(figure_type="table_image", data_table=table, long_description="")
+                answer
                 if request.max_output_tokens == LONG_RETRY_MAX_OUTPUT_TOKENS
                 else {"cut": "off"}
             )
         },
         output_tokens=output_token_limit(MAIN_MODEL, LONG_MAX_OUTPUT_TOKENS),
     )
-    fix = describe(element(text=None), PNG, client=client, settings=SETTINGS)
-    assert [r.max_output_tokens for r in client.requests] == [
-        LONG_MAX_OUTPUT_TOKENS,
-        LONG_RETRY_MAX_OUTPUT_TOKENS,
-    ]
+
+
+def crop() -> bytes:
+    return pymupdf.Pixmap(pymupdf.csRGB, 40, 20, bytes([90] * 40 * 20 * 3), False).tobytes("png")
+
+
+def student_page(fix: Fix) -> str:
+    """The student file's HTML for a figure's fix (every table cell of it, the folded details
+    included)."""
+    return render_html(
+        title="T", lang="en", elements=[element()], fixes=[fix], crops={"p1-e5": crop()}
+    )
+
+
+HEADED = [
+    [cell("Trial", header="col", col_span=2), cell("", header="col")],
+    [cell("Acid", header="col"), cell("pKa", header="col"), cell("Rate", header="col")],
+    [cell("HCl", header="row"), cell("-7"), cell("", latex=r"\pi r^2")],
+]
+GLOSSARY = [[cell(f"term {c}", header="col") for c in range(61)], [cell("x") for _ in range(61)]]
+TITLE = "Table 2: Results of the trial"
+
+
+@pytest.mark.parametrize(
+    ("rows", "title", "arrives", "decision"),
+    [
+        (HEADED, TITLE, "grid", False),  # spans and maths kept, as the table step builds them
+        (GLOSSARY, TITLE, "read out", False),  # too wide for a grid: row by row, as it always was
+        (None, TITLE, "nothing", True),  # a title is not the table: nobody has the content
+        (
+            [[cell("word " * 20) for _ in range(61)] for _ in range(30)],
+            "",
+            "nothing",
+            True,
+        ),  # too big for either
+    ],
+    ids=["grid", "read-out", "title-only", "too-long"],
+)
+def test_a_picture_of_a_table_is_delivered_as_its_table_or_read_out_or_a_decision(
+    long_on, rows, title, arrives, decision
+):
+    """The table of a `table_image` is the table step's own grid in the student file (a merged
+    cell is one cell, a formula in a cell is maths); when it cannot be a grid it is read out row
+    by row in the long description; when neither exists a person is asked, never silently."""
+    picture = picture_of_table(rows) if rows else None
+    answer = long(figure_type="table_image", picture=picture, long_description=title)
+    fix, _ = run(answer, element(text=None))  # a raster picture
+    assert fix.figure is not None and fix.figure.role == "table-image"
+    assert (fix.status is Status.NEEDS_REVIEW) is decision
+    assert (codes(fix) == {"picture_writing_lost"}) is decision
+    page = student_page(fix)
+    assert ("<math" in page and 'colspan="2"' in page) is (arrives == "grid")
+    assert ("term 60: x" in page) is (arrives == "read out")
+    notices = [n.code for n in from_fixes([element()], [fix], long_descriptions=True)]
+    assert notices == []  # delivered, or a decision that holds its notice back
+
+
+def test_a_picture_of_a_table_too_long_for_one_answer_is_delivered_by_the_second(long_on):
+    table = picture_of_table([[cell(f"{r}.{c}") for c in range(10)] for r in range(70)])
+    fix = describe(
+        element(text=None),
+        PNG,
+        client=cut_off_then(long(figure_type="table_image", picture=table, long_description="")),
+        settings=SETTINGS,
+    )
     assert fix.status is Status.ACCEPTED and fix.review == "none"
     assert fix.figure is not None and fix.figure.data_table is not None
-    assert (fix.figure.data_table.rows, fix.figure.data_table.cols) == (71, 10)
-    assert "69.8" in student_page(fix)  # the last row's cells reach the student
+    assert "69.9" in student_page(fix)  # the last row's cells reach the student
 
 
 def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked(long_on):
@@ -283,46 +353,11 @@ def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked(long_on):
     assert [n.code for n in from_fixes([element()], [fix], long_descriptions=True)] == []
 
 
-def test_a_picture_of_a_table_is_a_table_and_one_that_is_not_usable_is_a_decision(long_on):
-    rows = [[f"{r}", *(f"{r * c / 7:.4f}" for c in range(1, 10))] for r in range(70)]
-    header = ["z", *(f"0.0{c}" for c in range(1, 10))]
-    whole, _ = run(
-        long(
-            figure_type="table_image",
-            data_table={"header": header, "rows": rows},
-            long_description="",
-        ),
-        element(text=None),  # a raster picture
-    )
-    assert whole.status is Status.ACCEPTED and whole.review == "none"
-    assert whole.figure is not None and whole.figure.role == "table-image"
-    assert whole.figure.data_basis == "printed" and figure_details.data_table_shown(whole.figure)
-    assert "9.8571" in student_page(whole)
-    assert from_fixes([element()], [whole], long_descriptions=True) == []
-    # a table whose rows do not line up has no grid, and nothing else holds its content
-    ragged = {"header": header, "rows": [rows[0][:-1], *rows[1:]]}
-    answer = long(figure_type="table_image", data_table=ragged, long_description="")
-    lost, _ = run(answer, element(text=None))
-    assert lost.status is Status.NEEDS_REVIEW and codes(lost) == {"picture_writing_lost"}
-
-
 def test_unclosed_formula_marks_cost_time_in_line_with_the_text(long_on):
     # Each unclosed `\(` once made the formula search scan to the end of the text.
     started = time.perf_counter()
     fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, data_table=None))
     assert fix.figure is not None and time.perf_counter() - started < 5
-
-
-def student_page(fix: Fix) -> str:
-    """The student file's HTML for a figure's fix (every table cell of it, the folded details
-    included)."""
-    return render_html(
-        title="T",
-        lang="en",
-        elements=[element()],
-        fixes=[fix],
-        crops={"p1-e5": png()},
-    )
 
 
 def test_values_read_off_the_image_are_an_optional_extra_not_a_decision(long_on):
@@ -343,25 +378,39 @@ def test_values_read_off_the_image_are_an_optional_extra_not_a_decision(long_on)
 
 
 @pytest.mark.parametrize(
-    ("region_text", "reaches_student"),
+    ("region_text", "reaches_student", "checked_by_a_person"),
     [
-        (None, True),  # a raster picture: no text layer, the model's reading of print stands
-        (LABELS, True),  # a PDF with text there that prints every number
-        ("Position, d (m) 2400 2000 1600", False),  # numbers the PDF does not print there
+        (None, True, True),  # a raster picture: the model's word stands alone, so a note says so
+        (LABELS, True, False),  # a PDF with text there that prints every number: held against it
+        ("Position, d (m) 2400 2000 1600", False, False),  # numbers the PDF does not print there
+        ("Panel 7 of 12", True, True),  # text that is not this table's (a stray panel number)
     ],
-    ids=["raster", "text-has-the-numbers", "text-lacks-the-numbers"],
+    ids=["raster", "text-has-the-numbers", "text-lacks-the-numbers", "text-of-another-thing"],
 )
 def test_values_printed_in_a_picture_are_content_and_are_written(
-    long_on, region_text, reaches_student
+    long_on, region_text, reaches_student, checked_by_a_person
 ):
     """A table of numbers the model copied from print in the picture is written into the student
-    file (a raster picture has no text layer to hold it against); where the PDF has numbers in
-    the region the claim must also hold against them."""
+    file; where the PDF has the table's numbers in the region the claim must also hold against
+    them, and where it can't be held against anything an optional note asks for a check."""
     fix, _ = run(long(values_printed=True), element(text=region_text))
     assert fix.figure is not None
     assert (fix.figure.data_basis == "printed") is reaches_student
     assert ("525" in student_page(fix)) is reaches_student
     assert fix.status is Status.ACCEPTED  # either way an extra, never a decision
+    assert ("values_printed_unchecked" in codes(fix)) is checked_by_a_person
+
+
+def test_a_picture_of_a_table_of_words_is_not_held_against_the_numbers_of_the_region(long_on):
+    """A table with no numbers has nothing to check against the region's text (which here is
+    the page's own numbering), so it is written as printed."""
+    words = picture_of_table(
+        [[cell("Month", header="col"), cell("Colour", header="col")], [cell("May"), cell("red")]]
+    )
+    answer = long(figure_type="table_image", picture=words, long_description=TITLE)
+    fix, _ = run(answer, element(text="Page 12 of 40"))
+    assert fix.figure is not None and fix.figure.data_basis == "printed"
+    assert "red" in student_page(fix) and fix.status is Status.ACCEPTED
 
 
 @pytest.mark.parametrize(

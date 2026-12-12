@@ -495,18 +495,11 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     assert sum(1 for f in again.fixes if f.figure and f.figure.first_reading is not None) == 1
 
 
-@pytest.mark.parametrize(
-    ("basis", "table_reaches_student"),
-    [(' data-basis="printed"', True), ("", False), (' data-basis="estimated"', False)],
-    ids=["printed", "no-word", "estimated"],
-)
-def test_a_charts_data_table_survives_the_close_up_and_is_written_when_its_values_are_printed(
-    basis, table_reaches_student
-):
-    """The reader gives a chart's values as a table and says whether they are printed in the
-    picture; the close-up call, whose answer has no table of its own, does not lose it. Values
-    copied from print are content and reach the student; any other word keeps them as an
-    optional extra (the page here is a scan: no text layer to hold the claim against)."""
+@pytest.mark.parametrize("basis", ["", ' data-basis="estimated"'], ids=["no-word", "estimated"])
+def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(basis):
+    """The reader gives a chart's values as a table; the close-up call, whose answer has no
+    table of its own, does not lose it. Values not given as printed are an optional extra, not
+    written until a reviewer adds them."""
     table = (
         f'<table class="data"{basis}><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
         "<tbody><tr><td>2019</td><td>4817</td></tr><tr><td>2020</td><td>5926</td></tr></tbody>"
@@ -527,7 +520,31 @@ def test_a_charts_data_table_survives_the_close_up_and_is_written_when_its_value
     assert fix.figure is not None and fix.figure.alt.endswith("after the close-up.")
     assert fix.figure.crop is not None and fix.figure.crop.outcome == "replaced"
     assert fix.figure.data_table is not None  # the draft's table survived the close-up
-    assert ("5926" in result.html) is table_reaches_student
+    assert "5926" not in result.html
+
+
+@pytest.mark.parametrize(
+    ("figure", "asks"),
+    [
+        ('<p class="summary">Handwritten working.</p><div class="long"></div>', True),
+        (
+            '<p class="summary">Handwritten working.</p><div class="long">x = 3, so y = 9.</div>',
+            False,
+        ),
+    ],
+    ids=["nothing-else-holds-its-writing", "long-text-holds-its-writing"],
+)
+def test_a_picture_of_writing_the_reader_kept_is_a_decision_only_when_nothing_holds_its_writing(
+    figure, asks
+):
+    answer = (
+        '<page_html><figure data-role="text-image" data-src="box:40,60,300,260">'
+        f"{figure}</figure></page_html><page_report>{{}}</page_report>"
+    )
+    result, _ = convert_figures(lambda request: None, answer)
+    (fix,) = (f for f in result.fixes if f.figure is not None)
+    assert ("picture_writing_lost" in {c.code for c in fix.failed_checks}) is asks
+    assert (fix.review == "required") is asks
 
 
 @pytest.mark.parametrize(

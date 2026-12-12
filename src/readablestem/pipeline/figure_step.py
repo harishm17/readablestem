@@ -15,18 +15,25 @@ context, and the proposal may also carry (`pipeline.figure_details`):
   `long_description_missing` (optional; `long_description_missing` below). One the model
   marks unsure fails the warning check `figure.long_description`
   (`long_description_unsure`), a note: review "optional", never a decision;
-- `data_table`: for charts, the plotted values (`TableGrid`, source "model"); for a picture of
-  a table (`table_image`), the table itself, which is its transcription. `data_basis` is
-  "printed" when the model says every value is printed in the picture (a picture of a table
-  always is) *and*, where the PDF has numbers in the figure region, every number in the table
-  appears in them (`figure_details.value_basis`): a raster picture has no text layer to
-  hold the claim against, so the claim stands, as the words of a scanned page do. The table
-  then goes into the student file. Otherwise (values read off positions, gridlines or bar
-  heights, or numbers the PDF does not print there) the warning check `figure.data_values`
-  fails with `values_from_image`, a note (review "optional"): the table is kept on the fix as
-  an optional extra the review screen offers ("Add the data table"), not written into the
-  student file until a reviewer adds it (`figure_details.data_table_shown`). An additive extra
-  never adds a required decision;
+- `data_table`: for charts only, the plotted values (`TableGrid`, source "model"). `data_basis`
+  is "printed" when the model says every value is printed in the picture (data labels,
+  labelled points) *and*, where the PDF's own text in the figure region plausibly covers the
+  table (`figure_details.layer_covers`), every number in the table appears in it
+  (`figure_details.value_basis`). Where that text does not cover it (a raster picture has
+  no text layer to hold the claim against) the claim stands, as the words of a scanned page
+  do, and the warning check `figure.values_checked` fails with `values_printed_unchecked`, a
+  note recording that nothing held it. A printed table goes into the student file. Otherwise
+  (values read off positions, gridlines or bar heights, or numbers the PDF does not print
+  there) the warning check `figure.data_values` fails with `values_from_image`, a note (review
+  "optional"): the table is kept on the fix as an optional extra the review screen offers
+  ("Add the data table"), not written into the student file until a reviewer adds it
+  (`figure_details.data_table_shown`). An additive extra never adds a required decision;
+- `table`: for a picture of a table (`table_image`), the whole table in the table step's own
+  cell format (`table_step.TableOutput`: cells with their spans, headers and LaTeX), built
+  into a grid by `table_step.grid_from_output`, so a merged cell is one cell and maths in a
+  cell is MathML. Its cells are print by what it is (`data_basis` "printed", held against
+  the PDF's text only where that covers it). The picture is delivered only when that grid is
+  written to the student file; a title or caption in the long description is not the content;
 - `colour_only`: the figure tells things apart by colour alone. It changes no status or
   tier (the job page lists it as the notice `colour_only`).
 The alt text and the status rules below are the same either way.
@@ -37,18 +44,24 @@ word). It is a literal of this step's output model only: the fix gets the role `
 and the type "other" (`FigureType` and `TYPE_OF_ROLE` do not change, so a stored job reads on
 the release before). With long descriptions on, the long description of a `text_image` is the
 transcription (capped at `TRANSCRIPTION_MAX_CHARS`, over it the transcription is dropped); a
-`table_image` gives its table as `data_table` (one cell is one cell, not a sentence of column
+`table_image` gives its table as `table` (one cell is one cell, not a sentence of column
 headings and a value) and its long description holds only the title and notes printed with
-it (in an exam, which asks for no tables, the rows are its long description). The fix records a
+it (in an exam, which asks for no tables, the rows are its long description). A table that
+cannot be a grid (too many rows, columns or cells) is read out row by row into the long
+description from the same cells (`_rows_as_text`; capped at `TRANSCRIPTION_MAX_CHARS`, with
+its maths rebuilt as in any transcription), and that is then its transcription. The fix records a
 transcription as `FigureFix.transcribed` (the details say "Text of Figure N"); a reviewer's own
 text for such a figure sets it too. Program code in a transcription keeps its lines and their
 indentation, written between two lines of three backticks and shown as `<pre><code>`
 (`figure_details.clean_long_description`). A long answer cut off at its output limit is asked
-again once with `LONG_RETRY_MAX_OUTPUT_TOKENS`, then, if that is cut off too, with the short
-prompt (alt text only).
+again once with `LONG_RETRY_MAX_OUTPUT_TOKENS`, which holds its own worst case against the
+job's budget (when the budget cannot hold it, the ask is skipped); when that ask gives no
+answer for any reason (cut off again, a timeout, a refusal, invalid JSON, no budget), the
+short prompt is asked (alt text only).
 
 A picture of writing or of a table that was asked for and did not come back (the answers above
-cut off or dropped, an empty transcription, a table too big or with values read off the picture)
+cut off or dropped, an empty transcription, a table that is neither a grid nor a row-by-row
+transcription, or one whose grid is held back because its numbers are not in the PDF's text)
 is content nobody has: the warning check `figure.transcription` fails with
 `picture_writing_lost` and the figure is a required decision (`_writing_lost`), never accepted
 on its alt text. A figure of role `text-image` or `table-image` that is not `transcribed` for
@@ -125,6 +138,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from readablestem.config import Settings
 from readablestem.core import triage
+from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import (
     COMPLEX_ROLES,
     INFORMATIVE_ROLES,
@@ -145,10 +159,10 @@ from readablestem.core.types import (
 from readablestem.models import router
 from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.images import shrink_png
-from readablestem.models.pricing import output_token_limit
+from readablestem.models.pricing import RESERVATION_OUTPUT_TOKENS, output_token_limit
 from readablestem.models.prompts import Prompt, load_prompt
 from readablestem.models.verifier import figure_check_mode, figure_score, verifier_of
-from readablestem.pipeline import figure_details
+from readablestem.pipeline import figure_details, table_step
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
 
@@ -182,13 +196,15 @@ MAX_OUTPUT_TOKENS = 1024
 # are token-dense), and the other fields ~200, so the limit leaves room for it (the longest
 # of 84 measured transcriptions was 2,853 characters). A longer one is cut off (`_cut_off`).
 # `models.pricing.RESERVATIONS` holds a figure call at this size (a reservation of the step
-# is one number for every figure call, short or long).
-LONG_MAX_OUTPUT_TOKENS = 6144
+# is one number for every figure call, short or long); the limit is the one the row was sized for
+# (`models.pricing.RESERVATION_OUTPUT_TOKENS`).
+LONG_MAX_OUTPUT_TOKENS = RESERVATION_OUTPUT_TOKENS["figure"]
 # A long answer that runs into its limit is asked again once with this much room before the
 # figure is given up (`describe`): a picture of a large table or of a long page of writing is
 # the answer that does not fit, and the figure is then the one place its content lives. Only the
-# tokens written are billed; a call's reservation is the measured size of the step
-# (`models.pricing.RESERVATIONS`), and a call over it is settled at what it cost.
+# tokens written are billed, but the call holds its own worst case, not the measured size of the
+# step, which was sized for the limit above (`models.pricing.reservation_usd`); when the job's
+# budget cannot hold that, the ask is skipped (`describe`).
 LONG_RETRY_MAX_OUTPUT_TOKENS = 3 * LONG_MAX_OUTPUT_TOKENS
 # (The roles that carry information by definition, "decorative" contradicting them, and the
 # roles that need a long description, the notice `long_description_missing`, are
@@ -270,7 +286,9 @@ class FigureTextOutput(FigureOutput):
 
 class FigureLongOutput(FigureTextOutput):
     """`FigureTextOutput` plus the table and colour fields (prompt `figure_long.md`), and a
-    description for the other complex figures."""
+    description for the other complex figures. A chart's values are `data_table`; a picture of
+    a table is `table`, in the table step's own cell format (`table_step.TableOutput`), so a
+    merged cell is one cell and a formula in a cell is LaTeX that becomes maths."""
 
     long_description: str = Field(
         description=(
@@ -281,13 +299,13 @@ class FigureLongOutput(FigureTextOutput):
     )
 
     data_table: DataTableOutput | None = Field(
-        description=(
-            "Charts: the values that can be read. A table_image: its whole table, every row "
-            "and column. Else null."
-        )
+        description="Charts only: the values that can be read, else null."
+    )
+    table: table_step.TableOutput | None = Field(
+        description="A table_image only: its whole table, every row and column, else null."
     )
     values_printed: bool = Field(
-        description="True only when every table value was copied from a printed number."
+        description="True only when every data_table value was copied from a printed number."
     )
     colour_only: bool = Field(
         description="True when series or parts are told apart by color alone."
@@ -426,23 +444,32 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
                 code="long_description_unsure" if unsure else None,
             )
         )
-    grid = None
     if not isinstance(output, FigureLongOutput):
         return _Details(long_description, transcribed=long_description is not None), checks
-    # A picture of a table is given as the table (its cells are far fewer words than the same
-    # table read out row by row, and a student navigates it as a table); a chart's values are
-    # a table too. Anything else has none.
-    table_picture = output.figure_type == "table_image"
-    if output.data_table is not None and (output.figure_type == "chart" or table_picture):
-        grid = figure_details.data_grid(
-            output.data_table.header, output.data_table.rows, table_picture=table_picture
-        )
+    grid = None
     basis: ValueBasis | None = None
+    chart = output.figure_type == "chart"
+    # The long description of a picture of writing is its transcription. A picture of a table is
+    # delivered as the table itself (its cells are far fewer words than the same table read out
+    # row by row, and a student navigates it as a table), in the table step's own cell format
+    # (spans and maths cells included); its long description holds the title and notes only. A
+    # table that cannot be a grid (too big, a broken span layout) is read out row by row into
+    # the long description instead, as it always was.
+    is_transcribed = output.figure_type == TEXT_IMAGE and long_description is not None
+    if output.figure_type == "table_image" and output.table is not None:
+        grid = table_step.grid_from_output(output.table, caption=None)
+        if grid is None:
+            rows = _rows_as_text(output.table)
+            joined = "\n".join(part for part in (text, rows) if part)
+            if rows and figure_details.transcription_ok(joined):
+                long_description, is_transcribed = joined, True
+    elif chart and output.data_table is not None:
+        grid = figure_details.data_grid(output.data_table.header, output.data_table.rows)
     if grid is not None:
         # The cells of a picture of a table are print by what it is; a chart's values are
         # printed only when the model says so (`figure_details.value_basis`).
         basis = figure_details.value_basis(
-            grid, element.text, claims_printed=output.values_printed or table_picture
+            grid, element.text, claims_printed=output.values_printed or not chart
         )
         checks.append(
             Check(
@@ -452,14 +479,51 @@ def _details(output: FigureTextOutput, element: Element) -> tuple[_Details, list
                 code=None if basis == "printed" else "values_from_image",
             )
         )
+        if chart and basis == "printed" and not figure_details.layer_covers(grid, element.text):
+            # (a chart's values written as print on the model's word alone: nothing in the PDF
+            # held them, so the fix says so, a note, and an eval can count it)
+            checks.append(
+                Check(
+                    name="figure.values_checked",
+                    passed=False,
+                    severity="warning",
+                    code="values_printed_unchecked",
+                )
+            )
     details = _Details(
-        long_description,
-        grid,
-        basis,
-        output.colour_only,
-        transcribed=transcribed and long_description is not None,
+        long_description, grid, basis, output.colour_only, transcribed=is_transcribed
     )
     return details, checks
+
+
+def _rows_as_text(table: table_step.TableOutput) -> str:
+    """A table read out row by row, one line per row, for a table that cannot be a grid: each
+    cell starts with its column heading when the table has one row of headings over rows of
+    plain cells ("Acid: HCl; pKa: -7"), else the cells are separated by "; " and no heading is
+    made up. A cell's maths is its LaTeX between `\\(` and `\\)`."""
+    rows = [
+        [
+            f"\\({cell.latex.strip()}\\)" if cell.latex.strip() else " ".join(cell.text.split())
+            for cell in row.cells
+        ]
+        for row in table.rows
+    ]
+    plain = all(c.row_span == 1 and c.col_span == 1 for row in table.rows for c in row.cells)
+    headed = (
+        plain
+        and len(rows) > 1
+        and len({len(row) for row in rows}) == 1
+        and all(c.header == "col" for c in table.rows[0].cells)
+    )
+    if headed:
+        head, body = rows[0], rows[1:]
+        lines = [
+            "; ".join(f"{h}: {v}" if h else v for h, v in zip(head, row, strict=True))
+            for row in body
+        ]
+    else:
+        lines = ["; ".join(row) for row in rows]
+    return "\n".join(line for line in lines if line.strip("; "))
 
 
 def _accept_bar(candidate: _Candidate, settings: Settings) -> float:
@@ -652,20 +716,28 @@ def describe(
         return _evaluate(output, calls, element)
 
     candidate = attempt(settings.main_model)
+    asked_with_room = False
     if (long or exam) and _cut_off(candidate, limit):
         # The long answer ran into its output limit (a table or transcription longer than the
         # limit allows): the call is billed and kept in the record, and the same question is
         # asked once more with room for a longer answer (a picture of a large table is
-        # content that exists nowhere else).
-        roomy = attempt(settings.main_model, prompt, schema, LONG_RETRY_MAX_OUTPUT_TOKENS)
-        roomy.calls = [*candidate.calls, *roomy.calls]
-        candidate = roomy
-        limit = LONG_RETRY_MAX_OUTPUT_TOKENS
-    if (long or exam) and _cut_off(candidate, limit):
-        # Even that did not fit: the figure is asked again for a short answer, so it still
-        # gets its alt text (and the notice `long_description_missing`, or a decision for the
-        # writing it holds, `picture_writing_lost`). An exam keeps its own prompt (the plain
-        # one would describe results) and is told to leave the writing out.
+        # content that exists nowhere else). The roomy call holds its own worst case, so the
+        # job's budget is asked first (the reservation is the asking): when it cannot hold it
+        # the ask is skipped and the figure goes on to the short prompt below.
+        asked_with_room = True
+        try:
+            roomy = attempt(settings.main_model, prompt, schema, LONG_RETRY_MAX_OUTPUT_TOKENS)
+        except BudgetExceeded as refused:
+            candidate.calls = [*candidate.calls, *router.calls_made(refused)]
+        else:
+            roomy.calls = [*candidate.calls, *roomy.calls]
+            candidate = roomy
+    if asked_with_room and candidate.output is None:
+        # The roomy ask gave no answer (cut off again, a timeout, a refusal, invalid JSON, or
+        # no budget for it): the figure is asked again for a short answer, so it still gets its
+        # alt text (and the notice `long_description_missing`, or a decision for the writing
+        # it holds, `picture_writing_lost`). An exam keeps its own prompt (the plain one would
+        # describe results) and is told to leave the writing out.
         short = (
             _alt_only(prompt)
             if exam

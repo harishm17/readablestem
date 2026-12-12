@@ -1126,9 +1126,9 @@ def _edited_details(
     (`figure_details`) and may hold lists ("• ") and maths between `\\( \\)`, which must read
     as maths; markup in them is only words (written escaped, as every text is), and the cap is
     far above any description. An empty one removes it. The data table cannot be edited, only
-    removed; when it stays, so does its `figure.data_values` check (where its values came from
-    is still true), and a figure the reader said a description cannot be enough for keeps
-    that decision."""
+    removed; when it stays, so do its `figure.data_values` and `figure.values_checked` checks
+    (where its values came from is still true), and a figure the reader said a description
+    cannot be enough for keeps that decision."""
     from readablestem.pipeline import figure_details, figure_step
 
     old = fix.figure
@@ -1179,7 +1179,8 @@ def _edited_details(
         update["data_table"] = None
         update["data_basis"] = None
     table_kept = update.get("data_table", old.data_table) is not None
-    checks = [c for c in fix.checks if c.name == "figure.data_values"] if table_kept else []
+    where_from = {"figure.data_values", "figure.values_checked"}
+    checks = [c for c in fix.checks if c.name in where_from] if table_kept else []
     if not old.enough:
         checks += [c for c in fix.checks if c.name == figure_details.NOT_ENOUGH_CHECK]
     return update, checks

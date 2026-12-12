@@ -1344,9 +1344,13 @@ def long_description_fields(fix: Fix, judgement: judge_mod.LongJudgement | None)
         "long_unsure": "long_description_unsure" in failed,
         "data_table": judge_mod.table_text(table) if table is not None else None,
         "data_table_rows": table.rows - table.header_rows if table is not None else 0,
+        # (the table is written as printed: every number held in the PDF's text where that text
+        # covers the table, else the model's word alone; `values_printed_unchecked` is the latter
+        # for a chart. The key keeps its name, so reports before 2026-12-12 compare with it.)
         "data_values_from_text": (
             figure.data_basis == "printed" if figure is not None and figure.data_basis else None
         ),
+        "values_printed_unchecked": "values_printed_unchecked" in failed,
         "values_from_image": "values_from_image" in failed,
         "colour_only": bool(figure is not None and figure.colour_only),
         "review": fix.review,
@@ -1401,6 +1405,7 @@ def long_description_metrics(items: Sequence[dict]) -> dict:
         "table_values_ok_rate": rate(bool(i["table_values_ok"]) for i in tables_graded),
         "table_wrong_values": sum(i["table_wrong_values"] or 0 for i in tables_graded),
         "values_from_text": sum(i["data_values_from_text"] is True for i in tables),
+        "values_printed_unchecked": sum(bool(i.get("values_printed_unchecked")) for i in tables),
         "colour_only": sum(bool(i["colour_only"]) for i in on),
         "required_decisions": sum(i["review"] == "required" for i in on),
         "tables_offered": sum(bool(i["values_from_image"]) for i in on),

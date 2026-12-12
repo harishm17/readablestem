@@ -388,6 +388,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # Long descriptions and chart data tables (pipeline.figure_step, long descriptions on)
     ("figure.data_values", "values_from_image"): "A data table was read from the chart "
     "image, so its values may be off; it is added only if you choose to after looking at them.",
+    ("figure.values_checked", "values_printed_unchecked"): "The model says this chart's values "
+    "are printed on it, and nothing in the PDF's own text could confirm that: compare the data "
+    "table with the picture.",
     ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
     "another model described this figure. Its answer passed every check, so it was accepted, "
     "but it is worth a look.",
@@ -396,8 +399,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "compare it with the image.",
     ("figure.transcription", "picture_writing_lost"): "This picture holds writing or a table "
     "that could not be copied out (the answer was too long or could not be used), so students "
-    "who cannot see it get none of it: write what it says in the figure's long description, or "
-    "copy the table.",
+    "who cannot see it get none of it. Write what it says in the long description box below; "
+    "if a data table is offered, you can add that instead.",
     ("figure.long_description", "long_description_unsure"): "Part of the figure was hard "
     "to read, so the longer description may be wrong in places; worth a look.",
     ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "

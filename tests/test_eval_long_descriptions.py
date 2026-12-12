@@ -38,6 +38,7 @@ def answer(figure_type: str, *, long: str = "", table=None, unsure=False, colour
         "long_description": long,
         "long_description_unsure": unsure,
         "data_table": table,
+        "table": None,
         "values_printed": True,
         "colour_only": colour,
     }
@@ -114,9 +115,11 @@ def test_with_the_option_on_the_long_output_is_judged_and_reported(tmp_path):
         0.5,
         1,
     )
-    # Fake gold images carry no PDF text, so every table was read from the image: each is
-    # an optional extra offered to the reviewer, never a decision (the review tiers).
-    assert (long["values_from_text"], long["tables_offered"]) == (0, 2)
+    # Fake gold images carry no PDF text, so the model's word that the values are printed stands
+    # alone: each table is written as printed, with the optional note asking for a check, and
+    # none is a decision (the review tiers).
+    assert (long["values_from_text"], long["values_printed_unchecked"]) == (2, 2)
+    assert (long["tables_offered"], long["required_decisions"]) == (0, 0)
     assert long["required_decisions"] == 0
     assert (long["unsure"], long["colour_only"]) == (1, 1)
     assert long["judge_usd"] > 0
