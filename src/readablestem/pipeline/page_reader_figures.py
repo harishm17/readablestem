@@ -261,10 +261,12 @@ def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] |
 def _with_status(node: Node, original: Node) -> Node:
     """What the reader's figure says about itself that the close-up's does not replace. The
     reader's `data-src` (where the figure is on the page) always; its `data-role`, `data-needs`,
-    `data-medium` and printed label when the close-up gives none; `data-enough` is "no" when
-    either reading says so (one reading that a description cannot do the figure's job is not
-    undone by another that did not look for it). The figure's notes and doubts are kept by the build
-    (`page_reader_build._Walker.figure`), which reads the reader's figure again for them."""
+    `data-medium` and printed label when the close-up gives none, and its data table when the
+    close-up gives none (`<table class="data">`, with its `data-basis`); `data-enough` is "no"
+    when either reading says so (one reading that a description cannot do the figure's job is
+    not undone by another that did not look for it). The figure's notes and doubts are kept by
+    the build (`page_reader_build._Walker.figure`), which reads the reader's figure again for
+    them."""
     if "data-src" in original.attrs:
         node.attrs["data-src"] = original.attrs["data-src"]
     for name in ("data-role", "data-needs", "data-medium", "data-label"):
@@ -272,7 +274,15 @@ def _with_status(node: Node, original: Node) -> Node:
             node.attrs[name] = original.attrs[name]
     if "no" in {node.attrs.get("data-enough"), original.attrs.get("data-enough")}:
         node.attrs["data-enough"] = "no"
+    if not any(_is_data_table(c) for c in node.children):
+        # a close-up that gives no table of the values keeps the draft's: the answer format
+        # asks for it, and a figure that lost its table lost the values a student needs
+        node.children.extend(c for c in original.children if _is_data_table(c))
     return node
+
+
+def _is_data_table(child: Node | str) -> bool:
+    return isinstance(child, Node) and child.tag == "table" and "data" in child.classes
 
 
 def _send(

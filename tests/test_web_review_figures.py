@@ -175,6 +175,80 @@ def test_a_reviewers_text_for_a_picture_of_writing_is_recorded_as_its_text(tmp_p
         assert fix.figure.long_description is None and not fix.figure.transcribed
 
 
+def lost_table_output() -> ConversionOutput:
+    """A picture of a table that could not be copied out: the decision `picture_writing_lost`,
+    its proposal the model's rows as given (a cell with a backslash that is no command)."""
+    output = review_output()
+    fix = output.result.fix_for("p1-e6")
+    assert fix is not None
+    fix.figure = FigureFix(
+        role="table-image",
+        figure_type="other",
+        alt="A table of items and counts.",
+        long_description="Item: bolts; Count: A \\ B",
+    )
+    fix.checks = [
+        Check(
+            name="figure.transcription",
+            passed=False,
+            severity="warning",
+            code="picture_writing_lost",
+        )
+    ]
+    fix.status, fix.review = Status.NEEDS_REVIEW, "required"
+    return output
+
+
+def test_a_lost_copy_of_a_picture_cannot_be_accepted_as_it_is_or_reach_a_draft(tmp_path):
+    """The model's uncorrected rows are a proposal for a person: the card offers no Accept, a
+    forced Accept is refused, no draft holds them, and "Save, decide later" decides nothing (the
+    decision stays open, nothing reaches a draft, an unchanged one is refused). Only "Save and
+    accept" closes it, with the long description in the form and no `[unclear]` left in it, and
+    then writes the reviewer's text; once decided, "Save, decide later" is refused."""
+    env = WebEnv(tmp_path)
+    env.converter.output = lost_table_output()
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        body = figure_card(env)
+        assert 'value="accept"' not in body and "A \\ B" in body  # to correct, in the box
+        proposal = {
+            "alt": "A table of items and counts.",
+            "long_description": "Item: bolts; Count: A \\ B",
+        }
+        assert post(env, "p1-e6", action="accept", **proposal).status_code == 422
+        assert "Count" not in download(env)  # no draft has the rows
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.status is Status.NEEDS_REVIEW
+        # "Save, decide later": unchanged is refused; corrected it is saved and still open
+        assert post(env, "p1-e6", action="save", **proposal).status_code == 422
+        saved = post(env, "p1-e6", action="save", **proposal | {"long_description": "Item: bolts"})
+        assert saved.status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.status is Status.NEEDS_REVIEW and not fix.reviewed
+        assert any(c.code == "picture_writing_lost" and not c.passed for c in fix.checks)
+        assert 'value="accept"' not in figure_card(env) and "bolts" not in download(env)
+        # "Save and accept" is refused with the field missing or `[unclear]` left in the box
+        assert post(env, "p1-e6", action="edit", alt=proposal["alt"]).status_code == 422
+        unclear = proposal | {"long_description": "Item: bolts; Count: [unclear]"}
+        assert post(env, "p1-e6", action="edit", **unclear).status_code == 422
+        fix = stored(env).fix_for("p1-e6")
+        assert (
+            fix is not None and fix.status is Status.NEEDS_REVIEW and "bolts" not in download(env)
+        )
+        assert post(env, "p1-e6", action="edit", **proposal).status_code == 303
+        fix = stored(env).fix_for("p1-e6")
+        assert fix is not None and fix.status is Status.EDITED and not fix.failed_checks
+        assert fix.figure is not None and fix.figure.transcribed
+        assert "Count" in download(env)
+        # a decided figure has nothing to keep open: a stale "Save, decide later" is refused
+        later = proposal | {"long_description": "Item: nuts"}
+        assert post(env, "p1-e6", action="save", **later).status_code == 422
+
+
 # ---------------------------------------------------------------------- decisions
 
 

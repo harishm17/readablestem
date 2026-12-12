@@ -91,6 +91,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import (
     equation_step,
     figure_details,
+    figure_step,
     image_page,
     inline_text,
     layout,
@@ -561,6 +562,10 @@ class _Walker:
         # the first block in them that has words to start with it (`_flush`).
         # (by `id`: a holder asks if its own is still there, for each holder in the answer)
         self._waiting: dict[int, Node] = {}
+        # The figures of the page that hold writing the file may lack (role text-image or
+        # table-image, nothing of it kept in the figure), with their boxes and whether the box
+        # could be placed: `ask_for_lost_writing` decides once the whole page is built.
+        self.writing: list[tuple[Fix, BBox, bool]] = []
 
     # -- printed labels ---------------------------------------------------------------
 
@@ -1092,8 +1097,10 @@ class _Walker:
         extra: dict[str, object] | None = None,
         children: Sequence[Node | str] | None = None,
     ) -> Element | None:
-        box, _, hint = self._place(node)
+        box, usable, hint = self._place(node)
         element_id = self.builder.new_id()
+        if not usable:
+            self.builder.unplaced.add(element_id)
         out = _Text(context=ctx.medium)
         if kind is not Kind.LIST_ITEM:  # (an item's label is its marker: `list_item`)
             out.add(
@@ -1412,8 +1419,10 @@ class _Walker:
     # -- code -------------------------------------------------------------------------
 
     def pre(self, node: Node, ctx: _Ctx) -> None:
-        box, _, hint = self._place(node)
+        box, usable, hint = self._place(node)
         element_id = self.builder.new_id()
+        if not usable:
+            self.builder.unplaced.add(element_id)
         out = _Text(raw=True, context=ctx.medium)
         if label := self._label(node):  # (its printed label: its first line)
             out.add(f"{label}\n")
@@ -1648,6 +1657,8 @@ class _Walker:
             caption_latex=caption_latex,
         )
         element = self.builder.elements[before]
+        if units is None:
+            self.builder.unplaced.add(element.id)
         fix = self.builder.fixes.get(element.id)
         if fix is not None and calls:  # (the close-up calls of the figure it was lifted from)
             fix.calls = [*fix.calls, *calls]
@@ -1756,6 +1767,9 @@ class _Walker:
                 # (the figure keeps the last data table: an earlier one's words and labels go)
                 self._drop(content.data_read)
                 content.data_table, content.data_read = grid, read
+                content.data_basis = (
+                    "printed" if child.attrs.get("data-basis") == "printed" else "estimated"
+                )
                 if node.attrs.get("data-role") != "decoration":
                     # (and only its printed label starts the caption; a decoration keeps no
                     # data table, so its label is lost with it: `figure`)
@@ -1800,7 +1814,20 @@ class _Walker:
             if figure_details.too_many_formulas(*(f.text for f in content.facts))
             else content.facts,
             data_table=content.data_table,
-            data_basis="estimated" if content.data_table is not None else None,
+            # (values the model copied from print in the picture are content and are written; any
+            # other word is an estimate, an optional extra: `figure_details.value_basis`. The
+            # reader has the page's picture and the figure's own text only through the model.)
+            data_basis=content.data_basis if content.data_table is not None else None,
+        )
+
+    def _text_in(self, box: BBox) -> str:
+        """The page's own text layer inside `box`: the lines whose centre lies in it."""
+        x0, y0, x1, y1 = box
+        return " ".join(
+            line.text
+            for line in self.piece.request.layer
+            if x0 <= (line.bbox[0] + line.bbox[2]) / 2 <= x1
+            and y0 <= (line.bbox[1] + line.bbox[3]) / 2 <= y1
         )
 
     def _first_reading(self, node: Node) -> FigureFix:
@@ -1876,10 +1903,12 @@ class _Walker:
     def figure(self, node: Node, ctx: _Ctx) -> None:
         if self._lift_tables(node, ctx):
             return
-        box, _, hint = self._place(node)
+        box, usable, hint = self._place(node)
         held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
         doubts: list[ReaderDoubt] = []  # and its doubts, in whichever part they are
         element_id = self.builder.new_id()
+        if not usable:
+            self.builder.unplaced.add(element_id)
         with self._holding(doubts):
             content = self._figure_content(node, held, (element_id, box))
         look = self.piece.looks.get(id(node))
@@ -1889,6 +1918,17 @@ class _Walker:
             self._first_marks(first, held, doubts)
         caption = content.caption
         figure = self._figure_fields(attrs, content)
+        if figure.data_table is not None and figure.data_basis == "printed":
+            # (the model's word that the values are printed, held against the PDF's own numbers
+            # in the figure's box when that text plausibly is the table's: `figure_details.
+            # value_basis`. A box that cannot be placed on a page with a text layer cannot be
+            # held against it: an estimate)
+            if usable:
+                figure.data_basis = figure_details.value_basis(
+                    figure.data_table, self._text_in(box), claims_printed=True
+                )
+            elif self.piece.request.text_layer_lines > 0:
+                figure.data_basis = "estimated"
         # (a part the figure does not keep: its labels go with its words; a decoration writes
         # no summary, long description, facts or data table: `figure_details.has_details`)
         for kept, read in (
@@ -1948,6 +1988,8 @@ class _Walker:
             calls=look.calls if look is not None else [],
             review="optional",
         )
+        if figure_step.picture_writing_untranscribed(fix):
+            self.writing.append((fix, box, usable))  # (a decision once the page is built)
         if has_errors(checks) or (not alt and not figure.decorative) or required:
             fix.status = Status.NEEDS_REVIEW
             fix.review = "required"
@@ -2082,6 +2124,7 @@ class _FigureContent:
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)
     data_table: TableGrid | None = None
+    data_basis: Literal["printed", "estimated"] = "estimated"  # the model's word on the table
     # (the labels read in the summary, the long description and the facts: `_Walker._part`)
     summary_read: set[int] = field(default_factory=set)
     long_read: set[int] = field(default_factory=set)
@@ -2173,6 +2216,7 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
+    ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -2207,6 +2251,80 @@ def build_page(
     built = Built(page, builder.elements, builder.fixes, record)
     built.reader_report = report
     return built
+
+
+# The words that must stand inside a figure's box, in elements of the page whose own boxes were
+# placed, for them to hold the writing of a picture the reader kept as a figure: three lines of
+# a page or so. A scan's own word count is unknown (nothing in the file says what a picture
+# holds), so the floor is on what is written out: a title or a caption of one line is not the
+# writing of a picture of writing or of a table, and the reader that wrote the picture's text out
+# as paragraphs of the page wrote more than that.
+HELD_WRITING_MIN_WORDS = 30
+
+
+def ask_for_lost_writing(
+    elements: Sequence[Element],
+    fixes: dict[str, Fix],
+    unplaced: set[str],
+    writing: Sequence[tuple[Fix, BBox, bool]],
+) -> int:
+    """A picture of writing or of a table that the reader kept as a described figure holds
+    content the file may lack, and a person is asked (`picture_writing_lost`) when it has no copy
+    kept: the figure has no long text and no shown table (`figure_details.copy_kept`), and the
+    page's elements whose own boxes were placed (an element in
+    `unplaced`, or an equation with no box, carries the whole page's box and is nowhere in
+    particular) do not write it out, that is hold fewer than `HELD_WRITING_MIN_WORDS` words
+    inside the figure's box (an element counts when its whole box lies in the figure's, so a
+    neighbour's words that only reach into it do not). Where they hold that many, the reader
+    wrote out what it read of the picture beside it, and the figure keeps the optional notice
+    instead. A figure whose own box could not be placed is judged without that test. Returns the
+    decisions made."""
+    asked = 0
+    for fix, box, usable in writing:
+        figure = fix.figure
+        if figure is None or figure_details.paragraphs(figure.long_description):
+            continue
+        if usable and (
+            sum(
+                _words_held(e, fixes)
+                for e in elements
+                if e.id != fix.element_id
+                and e.id not in unplaced
+                and image_page.NO_BOX_REASON not in e.reasons
+                and e.kind is not Kind.FIGURE
+                and e.display != "inline"
+                and image_page.IMAGE_PAGE_OMISSION_REASON not in e.reasons
+                and _within(e.bbox, box)
+            )
+            >= HELD_WRITING_MIN_WORDS
+        ):
+            continue
+        fix.checks = [
+            *fix.checks,
+            Check(
+                name="figure.transcription",
+                passed=False,
+                severity="warning",
+                code="picture_writing_lost",
+            ),
+        ]
+        asked += triage.ask_if_checked(fix)
+    return asked
+
+
+def _words_held(element: Element, fixes: dict[str, Fix]) -> int:
+    """The words an element of the page writes out: its text, or for a table the words of the
+    cells of its grid (a table the reader placed has no text of its own, its grid is on its
+    fix)."""
+    fix = fixes.get(element.id)
+    if element.kind is Kind.TABLE and fix is not None and fix.table is not None:
+        return sum(len((c.text or c.latex or "").split()) for c in fix.table.grid.cells)
+    return len((element.text or "").split())
+
+
+def _within(inner: BBox, box: BBox) -> bool:
+    """The whole of `inner` lies inside `box`."""
+    return box[0] <= inner[0] and box[1] <= inner[1] and inner[2] <= box[2] and inner[3] <= box[3]
 
 
 def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:

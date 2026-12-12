@@ -485,7 +485,11 @@ def to_mathml(latex: str) -> str | None:
     return None if has_errors(check_mathml(mathml, latex)) else mathml
 
 
-def _cell(out: CellOutput, row: int, col: int, row_span: int, col_span: int) -> TableCell:
+def cell_from_output(
+    out: CellOutput, row: int, col: int, row_span: int, col_span: int
+) -> TableCell:
+    """One model cell as a `TableCell`: its LaTeX read and converted to MathML (`mathml` is None
+    when it does not convert), its words the cell's text."""
     # `\ce` (mhchem) is written out as plain LaTeX, as for equations: the table prompt does not
     # ask for it, but a model that reads a chemical formula in a cell may use it, and the
     # converter does not know it (a `\ce` outside the converted subset stays and fails the check).
@@ -539,7 +543,7 @@ def _grid_with_policy(output: TableOutput, *, caption: str | None) -> tuple[Tabl
             taken.update(
                 (rr, cc) for rr in range(r, r + row_span) for cc in range(col, col + out.col_span)
             )
-            cells.append(_cell(out, r, col, row_span, out.col_span))
+            cells.append(cell_from_output(out, r, col, row_span, out.col_span))
             col += out.col_span
     cols = max((c.col + c.col_span for c in cells), default=0)
     if cols == 0:
@@ -568,11 +572,22 @@ def _plain(cell: TableCell) -> str:
     return " ".join((cell.text or cell.latex or "").split())
 
 
-def is_numeric(cell: TableCell) -> bool:
-    """A number or a measurement ("2019", "-3.5", "1.5 x 10^5", "2 kg"): its first letter
-    or digit is a digit."""
-    first = next((ch for ch in unicodedata.normalize("NFKC", _plain(cell)) if ch.isalnum()), "")
-    return first.isdigit()
+def is_label_column(texts: list[str]) -> bool:
+    """The filled cells of a column (`texts`, empty ones left out) are row-header labels: at
+    least one, all different words, none a number or a measurement ("2019", "-3.5",
+    "1.5 x 10^5", "2 kg": a first letter or digit that is a digit). The one test of a label
+    column, for the header policy and for the spans of a picture of a table
+    (`figure_step._merged`)."""
+    labels = [" ".join(text.split()) for text in texts if text.strip()]
+    firsts = (
+        next((ch for ch in unicodedata.normalize("NFKC", label) if ch.isalnum()), "")
+        for label in labels
+    )
+    return (
+        bool(labels)
+        and not any(first.isdigit() for first in firsts)
+        and len({label.casefold() for label in labels}) == len(labels)
+    )
 
 
 def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int], bool]:
@@ -599,8 +614,7 @@ def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int],
         # Leading columns must be complete; after data cells, at most half empty.
         enough = len(filled) * (2 if after_data else 1) >= len(columns[col])
         marked = bool(filled) and enough and all(c.header == "row" for c in filled)
-        labels = [_plain(c).casefold() for c in filled]
-        if marked and not any(map(is_numeric, filled)) and len(set(labels)) == len(labels):
+        if marked and is_label_column([_plain(c) for c in filled]):
             kept.add(col)
             continue
         if marked and after_data and kept:

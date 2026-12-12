@@ -188,6 +188,8 @@ def log_conversion(
         "hits": sum(c.hits for c in clients),
         "moved": sum(c.rekeyed for c in clients),
         "missed": dict(missed),
+        # Of the misses, those a live client answered and wrote down.
+        "answered": sum(c.answered_live for c in clients),
         "replayed_usd": sum(c.replayed_cost_usd for c in clients),
         "paid_usd": sum(c.live_cost_usd for c in clients),
         "keys": sorted(set(keys).union(*(c.used for c in clients))),

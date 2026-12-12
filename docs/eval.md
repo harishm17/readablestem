@@ -43,7 +43,7 @@ system.
 Two version numbers exist and they are not the same thing. `__version__` in
 `src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
 pipeline changes. The version a result is measured under is the **pipeline version**,
-`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.33 as of 2026-12-12; its comment lists what
+`PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.34 as of 2026-12-12; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the
 table. A number in these docs is quoted with the pipeline version that produced it, and a
@@ -55,9 +55,9 @@ The committed development-set reports:
 | File | Run date | Pipeline | Models |
 |---|---|---|---|
 | `baseline-equations.json`, `baseline-figures.json`, `baseline-headings.json`, `baseline-document.json`, `baseline-tables-local.json` | 2026-10-14 | 0.5.0 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5; tables local calls no model) |
-| `latest-headings.json`, `latest-tables-local.json` | 2026-12-12 | 0.5.33 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
+| `latest-headings.json`, `latest-tables-local.json` | 2026-12-12 | 0.5.34 | headings: the fake client (`eval pipeline --task headings --fake`; the task calls no model, so the model names in the file are only the defaults of a checkout with no settings); tables local: no model. `make reproduce-rerun` makes both again with no key and compares the headline numbers |
 | `latest-equations.json` | 2026-12-08 | 0.5.28 | claude-opus-5-5, claude-haiku-5-5, code defaults (not the production profile), made on a clean tree. Not gated |
-| `latest-document.json`, `latest-figures.json` | 2026-12-11 | 0.5.31 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), each made on a clean tree at `60d1e238`. Not gated |
+| `latest-document.json`, `latest-figures.json` | 2026-12-12 | 0.5.34 | claude-opus-5-5, claude-haiku-5-5 (figure judge: claude-opus-5-5), code defaults (not the production profile; long descriptions off, so the figure report runs `figure.md` only), made on clean trees (figures at `6bf9e2b7`, document at `2c22b805`). Not gated |
 | `latest-image-pages.json` | 2026-12-08 | 0.5.28 | page reader claude-opus-5-5 at effort low, 200 dpi (`scripts/typed_scans_check.py run`; docs/eval-image-pages.md, "Made again at 0.5.28"). Not gated |
 
 Equations and document at 0.5.28 (same 30 equations and 3 sections as the 0.5.0 reports they
@@ -468,7 +468,7 @@ gains `metrics.long_descriptions` and a "Long descriptions" table:
 | `accurate_rate`, `complete_rate`, `invented_values_rate`, `mean_score` | the judge's fields over graded long descriptions |
 | `unsure` | long descriptions the model marked unsure (an optional note each) |
 | `data_tables`, `table_values_ok_rate`, `table_wrong_values` | data tables proposed; the share whose values were all within tolerance; cells outside it |
-| `values_from_text` | tables whose every number is in the PDF text (always 0 here: the inputs are images) |
+| `values_from_text`, `values_printed_unchecked` | tables written as printed: every number held in the PDF text where that text covers the table, or the model's word alone where there is no text layer (the inputs here are images, so all of them); the second counts the chart tables on the model's word alone (the note `values_printed_unchecked`), 0 in reports before 2026-12-12 |
 | `colour_only` | figures flagged as telling things apart by color alone |
 | `required_decisions`, `tables_offered` | figures needing a decision; data tables read from the image, offered as optional extras (not in the file until a reviewer adds them, never a decision; `required_for_values` in reports before 2026-10-09, when each was a decision) |
 
@@ -4321,17 +4321,16 @@ eval guard (`eval-guard.yml`) asks for the re-made record when a change touches 
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
 **The record now kept** (`data/eval/burden-corpus.json`, made again 2026-12-12 at pipeline 0.5.33
-by `eval burden --out` on a no-key replay at `257093e1`, production profile, with `CORPUS_CACHE`
-as below): 34 uploads, 66 pages, 18 required decisions (0.273 a page), every upload the same as at
-0.5.32 (made at `1ed1e17a`). Fewer uploads are
-measured, not fewer decisions asked: the production profile now has `FEATURE_PAGE_READER` on, so
-13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`, `e2_solutions_rubric`, `f1_notation`,
-`f2_figures`, `f4_matrices`, `r15` to `r18`, `s13_textbook_margin`, `s16_calendar_grid`,
-`s18_exam_twocol`) send pages to the page reader, whose answers the recording does not hold (81
-answers); they are set apart as owing answers with the 26 kept-out uploads (3,297 answers in all).
-On the 34 uploads measured in both records every upload asks the same decisions as at 0.5.31.
-Measuring the 13 again needs a recorded run with the reader on (a paid run, not yet made), so
-until then this record does not cover typed pages the reader reads.
+by `eval burden --out` on a no-key replay at `3e93c9a0`, production profile, with `CORPUS_CACHE`
+as below): 47 uploads, 114 pages, 25 required decisions (0.219 a page). The production profile
+now has `FEATURE_PAGE_READER` on, so 13 uploads with typed maths (`d1_scripts`, `e1_mc_columns`,
+`e2_solutions_rubric`, `f1_notation`, `f2_figures`, `f4_matrices`, `r15` to `r18`,
+`s13_textbook_margin`, `s16_calendar_grid`, `s18_exam_twocol`) send pages to the page reader.
+Their reader answers were recorded in three capped paid refreshes on 2026-12-12 ($2.69 in all),
+so all 47 are measured again. The 34 other uploads ask the same decisions as at 0.5.32 (made at
+`1ed1e17a`, 18 decisions). On the 13, decisions fall from 47 at 0.5.31 (reader off) to 7. That is
+not by itself a gain: the reader's pages raise fewer doubts than the element pipeline's did, and
+whether its copies are right as often is measured by the page-reader evals, not by this record.
 
 At 0.5.31 (made 2026-12-11 by `eval burden --out` on a no-key replay at `f57c01c6`, production profile, with `CORPUS_CACHE`
 on a folder that holds the kept-out files so every upload is replayed): 47 uploads, 114 pages,

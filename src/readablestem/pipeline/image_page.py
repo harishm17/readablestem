@@ -778,6 +778,9 @@ class _Builder:
     model: str | None = None
     # The fixes made from a block a fallback model read: each asks (`fallback_check`).
     fallback_fixes: set[str] = field(default_factory=set)
+    # The ids of the elements whose box could not be placed on the page (they carry the page's own
+    # box): the page reader's build records them as it makes them, beside `elements`.
+    unplaced: set[str] = field(default_factory=set)
 
     def new_id(self) -> str:
         eid = f"p{self.page + 1}-e{self.next_index}"

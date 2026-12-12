@@ -91,6 +91,7 @@ def figure_answer(request: VisionRequest) -> dict:
         "long_description": LONG_DESCRIPTION,
         "long_description_unsure": False,
         "data_table": {"header": ["Time (s)", "Distance (m)"], "rows": [["0", "0"], ["1", "5"]]},
+        "table": None,
         "values_printed": False,
         "colour_only": True,
     }

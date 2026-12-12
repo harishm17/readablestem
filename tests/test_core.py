@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 
 import pytest
 from pydantic import BaseModel
@@ -100,6 +101,60 @@ def test_a_call_that_does_not_fit_waits_for_the_calls_in_flight_and_is_asked_onc
     waited = budget.reserve(0.046)  # refused at once ($0.27 + 7 x $0.046 + $0.046), then fits
     assert waited.amount_usd == pytest.approx(0.046)
     assert budget.spent_usd == pytest.approx(0.273)
+
+
+def test_a_big_hold_keeps_waiting_while_the_job_has_other_holds_open_and_never_forever(
+    monkeypatch,
+):
+    """Review 207 M4: a $1.00 job, $0.10 spent, six figure calls in flight at $0.14, then a
+    16,384-token table at $0.284. One settlement is not enough room for it; the job finishes
+    because the refusal is final only once no other hold is open."""
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=100), max_usd=1.00, max_calls=1000)
+    budget.settle(budget.reserve(0.10), 0.10)
+    in_flight = [budget.reserve(0.14) for _ in range(6)]
+    for i, hold in enumerate(in_flight):  # they settle one after another, far below their holds
+        threading.Timer(0.03 * (i + 1), budget.settle, (hold, 0.02)).start()
+    table = budget.reserve(0.284)
+    assert table.amount_usd == pytest.approx(0.284)
+
+    # ...and the small holds that keep coming do not take the room it waits for: six workers take
+    # $0.14 holds in turn, the $0.284 hold is served, each worker's next hold queues behind it
+    monkeypatch.setattr("readablestem.core.budget.SETTLE_WAIT_S", 1.0)
+    busy = JobBudget(guard=InMemorySpendGuard(cap_usd=100), max_usd=1.00, max_calls=1000)
+    busy.settle(busy.reserve(0.10), 0.10)
+    start = threading.Barrier(7)
+
+    def worker() -> None:
+        hold = busy.reserve(0.14)
+        start.wait()
+        for _ in range(8):
+            time.sleep(0.02)
+            busy.settle(hold, 0.02)
+            try:
+                hold = busy.reserve(0.14)
+            except BudgetExceeded:
+                return
+        busy.settle(hold, 0.02)
+
+    workers = [threading.Thread(target=worker) for _ in range(6)]
+    for thread in workers:
+        thread.start()
+    start.wait()
+    assert busy.reserve(0.284).amount_usd == pytest.approx(0.284)
+    for thread in workers:
+        thread.join()
+
+    # a hold that cannot fit even when every other is settled is refused at once...
+    lone = JobBudget(guard=InMemorySpendGuard(cap_usd=100), max_usd=0.10, max_calls=1000)
+    with pytest.raises(BudgetExceeded):
+        lone.reserve(0.20)
+    # ...and a hold that never settles stops the wait at the total bound
+    monkeypatch.setattr("readablestem.core.budget.SETTLE_WAIT_S", 0.05)
+    stuck = JobBudget(guard=InMemorySpendGuard(cap_usd=100), max_usd=0.30, max_calls=1000)
+    stuck.reserve(0.20)
+    with pytest.raises(BudgetExceeded) as exc:
+        stuck.reserve(0.20)
+    assert exc.value.scope == "job_usd"
 
 
 def test_fence_strips_our_own_tags():

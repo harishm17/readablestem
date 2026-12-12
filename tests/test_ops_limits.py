@@ -38,6 +38,10 @@ def test_affordable_concurrency_follows_the_money_that_is_left():
     assert limits.affordable_concurrency(claude, budget_usd=0.0) == 1
     four = settings(model_provider="anthropic", model_concurrency=4)
     assert limits.affordable_concurrency(four, budget_usd=10.0) == 4
+    # long descriptions on do not cost a one-page job on Claude any of its seven at $1.00:
+    # the roomy retry of a cut-off figure answer holds its own worst case only if it happens
+    described = settings(model_provider="anthropic", feature_long_descriptions=True)
+    assert limits.affordable_concurrency(described, budget_usd=1.0) == 7
 
 
 def test_openai_page_cap_on_claude_is_refused_in_production():

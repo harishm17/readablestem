@@ -1793,6 +1793,10 @@ class _Renderer:
                 return f'<div class="{DECORATIVE_CLASS}"{ids}>{image}</div>'
             marked = f' class="{DECORATIVE_CLASS}"' if not alt else ""
             html = f"<figure{marked}{ids}>{image}{caption}</figure>"
+            if fix is not None and figure_details.writing_lost_open(fix.checks):
+                # a lost or unreliable copy is a proposal for a person to correct, never a
+                # description a student reads (the alt text and the notice stay)
+                proposal = proposal.model_copy(update={"long_description": None})
             if not figure_details.has_details(proposal):
                 return html
             # The long description and data table follow the figure, folded (W3C WAI

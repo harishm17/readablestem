@@ -25,14 +25,23 @@ check (and the equation shadow, which must change nothing) would change other el
 from __future__ import annotations
 
 import threading
+import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Protocol
 
-# How long a refused reservation waits for a call in flight to settle (a model call ends,
+# How long a refused reservation waits for one call in flight to settle (a model call ends,
 # at the latest, with the provider's timeout), and the refusals that a settlement can undo:
 # the job's dollar cap and the day's. A call cap is not one.
 SETTLE_WAIT_S = 120.0
+# A refused reservation asks again after each settlement while the job still has holds open, for
+# at most this many `SETTLE_WAIT_S` in all. One wait covers every call that was in flight when it
+# began (each ends within the provider's timeout); the extra rounds cover calls that start and
+# hold again while it waits. The total is the longest a reservation can stand still: the loop
+# also ends the moment no hold of the job is open, so it can never wait on nothing. It is also
+# the longest a reservation queued behind a waiting one stands still (`JobBudget.reserve`).
+SETTLE_WAIT_ROUNDS = 3
 _SETTLING_HELPS = frozenset({"job_usd", "daily"})
 
 
@@ -112,29 +121,65 @@ class JobBudget:
     # reservation waits on (`reserve`).
     _open: int = 0
     _settled: int = 0
+    # The reservations of this job that are asking, in the order they came (`reserve`): the first
+    # is the one that may take room, a refused one waits there for a settlement.
+    _line: deque[object] = field(default_factory=deque, repr=False)
     _lock: threading.Condition = field(default_factory=threading.Condition, repr=False)
 
-    def reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
+    def reserve(
+        self, amount_usd: float, *, count_call: bool = True, wait: bool = True
+    ) -> Reservation:
         """Hold `amount_usd` against the job's and the daily dollar caps, and one of the
         job's model calls unless `count_call` is False (a second-check request, which
         is not a model call: see the module docstring). Raises BudgetExceeded.
 
         A dollar cap is never smaller than what is spent plus what the calls in flight hold,
         and a call refused for a dollar cap while others of this job are in flight is not
-        yet over it: their holds are usually far above their cost. It waits for one of them
-        to settle and asks once more; only the second refusal stops the job."""
-        with self._lock:
-            settled_before = self._settled
-        try:
+        yet over it: their holds are usually far above their cost. One rule for every such
+        refusal: it is final only when none of the job's other holds is open. While some are, it
+        waits for one of them to settle and asks again, until the hold fits, no hold is open, or
+        `SETTLE_WAIT_ROUNDS` x `SETTLE_WAIT_S` have passed (a hold that never settles cannot
+        stop a job from ending).
+
+        Reservations are served in the order they ask: while a refused one waits, the others of
+        the job queue behind it instead of taking the room that settles, so a large hold is not
+        starved by the small ones that keep coming. A queued reservation waits at most until the
+        one ahead is served or gives up, and never past the same total bound; the waiting one
+        holds nothing while it waits, so a call that settles its hold before it asks again can
+        never be waited on by the line. A caller that keeps holds while it asks for more would
+        wait on its own holds: it passes `wait=False` (`models.anthropic_batch`, the eval CLI's
+        batch), which makes one plain attempt, with no line and no wait."""
+        if not wait:
             return self._reserve(amount_usd, count_call=count_call)
-        except BudgetExceeded as exc:
-            if exc.scope not in _SETTLING_HELPS:
-                raise
+        deadline = time.monotonic() + SETTLE_WAIT_ROUNDS * SETTLE_WAIT_S
+        place = object()
+        with self._lock:
+            self._line.append(place)
+        try:
+            with self._lock:  # my turn: first in line, or out of time (then one plain attempt)
+                self._lock.wait_for(
+                    lambda: self._line[0] is place, max(0.0, deadline - time.monotonic())
+                )
+            while True:
+                with self._lock:
+                    settled_before = self._settled
+                try:
+                    return self._reserve(amount_usd, count_call=count_call)
+                except BudgetExceeded as exc:
+                    if exc.scope not in _SETTLING_HELPS:
+                        raise
+                    with self._lock:
+                        left = deadline - time.monotonic()
+                        if not self._open or left <= 0:
+                            raise
+                        self._lock.wait_for(
+                            lambda before=settled_before: self._settled > before,
+                            min(SETTLE_WAIT_S, left),
+                        )
+        finally:
             with self._lock:
-                if not self._open:
-                    raise
-                self._lock.wait_for(lambda: self._settled > settled_before, SETTLE_WAIT_S)
-        return self._reserve(amount_usd, count_call=count_call)
+                self._line.remove(place)
+                self._lock.notify_all()
 
     def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
         """One attempt at `reserve`."""

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import anthropic
+import httpx
 import pymupdf
 import pytest
 
@@ -23,7 +25,9 @@ class FakeMessages:
         fail: list[str] | None = None,
         input_tokens: int = 1000,
         output_tokens: int = 2000,
+        count_fail: int = 0,
     ):
+        self.count_fail = count_fail
         self.text = text
         self.stop = stop
         self.fail = fail or []
@@ -35,6 +39,9 @@ class FakeMessages:
 
     def count_tokens(self, **kwargs):
         self.counted.append(kwargs)
+        if self.count_fail:
+            self.count_fail -= 1
+            raise anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
         return SimpleNamespace(input_tokens=self.input_tokens)
 
     def stream(self, **kwargs):
@@ -99,7 +106,8 @@ def _meta(out: Path, arm: chatbot.ChatArm, stem: str = "book__page.run1") -> dic
 def test_an_infrastructure_error_is_retried_and_the_input_it_may_have_cost_is_charged(
     one_pdf, tmp_path
 ):
-    client = _client(text="<p>x</p>", fail=["InternalServerError", "APITimeoutError"])
+    # The free count is asked again after a dropped connection, not the end of the run.
+    client = _client(text="<p>x</p>", fail=["InternalServerError", "APITimeoutError"], count_fail=1)
     chatbot.record_arms(
         one_pdf,
         tmp_path / "a",

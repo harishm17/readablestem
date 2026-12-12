@@ -468,8 +468,16 @@ def has_proposal(fix: Fix) -> bool:
 
 def can_accept(fix: Fix) -> bool:
     """Only a proposal that passed every error-level check may be accepted as it is;
-    anything else goes through "Save edit", which validates it again."""
-    return has_proposal(fix) and not _blocking(fix.checks)
+    anything else goes through "Save edit", which validates it again. So does a figure whose
+    copy of the picture is lost or unreliable (`figure_details.writing_lost_open`): what it holds
+    is the model's uncorrected reading, for a person to correct."""
+    from readablestem.pipeline import figure_details
+
+    return (
+        has_proposal(fix)
+        and not _blocking(fix.checks)
+        and not figure_details.writing_lost_open(fix.checks)
+    )
 
 
 SNAPSHOT_FIELDS = frozenset(
@@ -573,6 +581,11 @@ def apply_review(
         return add_data_table(result, fix)
     if action not in ACTIONS or (keep_open and (action != "edit" or fix.kind is not Kind.FIGURE)):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), "Choose an action.")])
+    if keep_open and not fix.pending:
+        # "Save, decide later" keeps a waiting figure waiting; a decided one has nothing to keep
+        # open (the card does not offer it), so a stale or hand-made form would leave a decision
+        # open on a fix nobody is asked about (review 210 L1).
+        raise ReviewInvalid([FieldError(field_id("actions", element_id), NOT_WAITING)])
     # Students who use a screen reader get nothing for this figure: say so before it is kept
     # that way (the figure form's tick box; a form without it is refused).
     keeps_bare = action == "reject" and fix.kind is Kind.FIGURE and not is_kept_image(fix)
@@ -611,7 +624,7 @@ def apply_review(
     places = heading_places(result) if fix.kind is Kind.HEADING else {}
     overridden = False
     status = STATUS_FOR_ACTION[action]
-    if keep_open and fix.pending:
+    if keep_open:
         status = fix.status  # saved, and still waiting for its decision
     if action == "edit" and fix.kind is Kind.TABLE:
         warnings, note = edit_table(fix, element, form, anyway=anyway)
@@ -623,7 +636,7 @@ def apply_review(
             # table that is still wrong. Accept (or Keep as image) decides it.
             status = Status.NEEDS_REVIEW
     elif action == "edit":
-        warnings = _edit(result, fix, element, form, anyway=anyway)
+        warnings = _edit(result, fix, element, form, anyway=anyway, keep_open=keep_open)
         overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
     fix.status = status
     if status in {Status.ACCEPTED, Status.EDITED}:
@@ -784,11 +797,12 @@ def _edit(
     form: Mapping[str, str],
     *,
     anyway: bool = False,
+    keep_open: bool = False,
 ) -> list[Check]:
     if fix.kind is Kind.EQUATION:
         return _edit_equation(fix, element, form, anyway=anyway)
     if fix.kind is Kind.FIGURE:
-        return _edit_figure(fix, element, form)
+        return _edit_figure(fix, element, form, keep_open=keep_open)
     if fix.kind is Kind.HEADING:
         return _edit_heading(result, fix, element, form)
     if fix.kind in TEXT_FIX_KINDS:
@@ -806,13 +820,22 @@ def plain_failed(checks: list[Check]) -> str:
     return " ".join(explain_check(c).text for c in checks)
 
 
-def _refuse_no_op(fix: Fix, fid: str, what: str, values: dict[str, str]) -> None:
+def _refuse_no_op(
+    fix: Fix, fid: str, what: str, values: dict[str, str], *, deciding: bool = True
+) -> None:
     """Saving a field as it was is not a correction: say so instead of recording one (it
     would also count as an edit in ops). A rejected fix is the exception: saving its
-    proposal unchanged puts it back in the document."""
-    if fix.status is Status.REJECTED:
+    proposal unchanged puts it back in the document. So does a figure with an open
+    `picture_writing_lost` decision when the save decides (`deciding`, "Save and accept"): its
+    text, saved as it is, is the reviewer's own (it has been validated again) and closes the
+    decision. "Save, decide later" decides nothing, so unchanged it is refused as any other."""
+    from readablestem.pipeline import figure_details
+
+    if fix.status is Status.REJECTED or (deciding and figure_details.writing_lost_open(fix.checks)):
         return
-    if fix.pending and can_accept(fix):
+    if figure_details.writing_lost_open(fix.checks):
+        message = LOST_UNCHANGED
+    elif fix.pending and can_accept(fix):
         message = f"Nothing changed. Choose Accept to keep it as it is, or change the {what} first."
     else:
         message = f"Nothing changed: this is the {what} it already has."
@@ -855,7 +878,9 @@ def _edit_equation(
     return [c for c in fix.checks if not c.passed]
 
 
-def _edit_figure(fix: Fix, element: Element | None, form: Mapping[str, str]) -> list[Check]:
+def _edit_figure(
+    fix: Fix, element: Element | None, form: Mapping[str, str], *, keep_open: bool = False
+) -> list[Check]:
     from readablestem.pipeline import validate
 
     fid = field_id("alt", fix.element_id)
@@ -870,7 +895,7 @@ def _edit_figure(fix: Fix, element: Element | None, form: Mapping[str, str]) -> 
         and (decorative or alt == validate.clean_alt(fix.figure.alt))
         and not _details_changed(fix, form)
     ):
-        _refuse_no_op(fix, fid, "alt text", values)
+        _refuse_no_op(fix, fid, "alt text", values, deciding=not keep_open)
     if decorative:
         alt = ""
     elif not alt:
@@ -888,7 +913,9 @@ def _edit_figure(fix: Fix, element: Element | None, form: Mapping[str, str]) -> 
         raise ReviewInvalid(
             [FieldError(fid, "Your alt text was not saved. " + plain_failed(failed))], values
         )
-    details, detail_checks = _edited_details(fix, form, values, decorative=decorative)
+    details, detail_checks = _edited_details(
+        fix, form, values, decorative=decorative, keep_open=keep_open
+    )
     if fix.figure is None:
         fix.figure = FigureFix(alt=alt, decorative=decorative, **details)
     else:  # everything the edit does not touch (role, needs, the basis of a value) stays
@@ -1003,6 +1030,15 @@ _CHECKED = frozenset({"on", "true", "1"})
 LONG_TOO_LONG = "Keep the longer description under {limit:,} characters."
 FACTS_TOO_LONG = "Keep the list of facts under {limit:,} characters."
 TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
+LOST_UNCHANGED = (
+    "Nothing changed. Correct the long description, then choose \u201cSave and accept\u201d."
+)
+NOT_WAITING = "This figure is already decided. Choose \u201cSave changes\u201d to change it."
+LOST_NEEDS_TEXT = "The long description is missing from this form: reload the page and try again."
+LOST_UNCLEAR = (
+    "Not saved: the long description still has [unclear] in it. Write what the picture says "
+    "there, or remove the mark."
+)
 LONG_BAD_MATHS = (
     "The longer description was not saved: a formula between \\( and \\) could not be read "
     "as maths. Check its LaTeX."
@@ -1118,7 +1154,12 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
 
 
 def _edited_details(
-    fix: Fix, form: Mapping[str, str], values: dict[str, str], *, decorative: bool
+    fix: Fix,
+    form: Mapping[str, str],
+    values: dict[str, str],
+    *,
+    decorative: bool,
+    keep_open: bool = False,
 ) -> tuple[dict[str, Any], list[Check]]:
     """What an edited figure changes besides its alt text (`FigureFix` fields) and the checks
     that stay with it. A decorative figure keeps none of it (it is hidden from screen
@@ -1126,9 +1167,12 @@ def _edited_details(
     (`figure_details`) and may hold lists ("• ") and maths between `\\( \\)`, which must read
     as maths; markup in them is only words (written escaped, as every text is), and the cap is
     far above any description. An empty one removes it. The data table cannot be edited, only
-    removed; when it stays, so does its `figure.data_values` check (where its values came from
-    is still true), and a figure the reader said a description cannot be enough for keeps
-    that decision."""
+    removed; when it stays, so do its `figure.data_values` and `figure.values_checked` checks
+    (where its values came from is still true), and a figure the reader said a description
+    cannot be enough for keeps that decision. A figure with an open `picture_writing_lost`
+    decision is closed only by a deciding save (`keep_open` false, "Save and accept"), which
+    needs the long description in the form and no `[unclear]` left in it; "Save, decide later"
+    saves the text and keeps the decision open (its check stays on the fix)."""
     from readablestem.pipeline import figure_details, figure_step
 
     old = fix.figure
@@ -1146,9 +1190,18 @@ def _edited_details(
             "colour_only": False,
         }, []
     update: dict[str, Any] = {}
-    if "long_description" in form:
-        fid = field_id("longdesc", fix.element_id)
-        text = figure_details.clean_long_description(form["long_description"])
+    lost = figure_details.writing_lost_open(fix.checks)
+    deciding = lost and not keep_open
+    fid = field_id("longdesc", fix.element_id)
+    if deciding and "long_description" not in form:
+        # (a form with no such field would close the decision on a text nobody saw)
+        raise ReviewInvalid([FieldError(fid, LOST_NEEDS_TEXT)], values)
+    if "long_description" in form or lost:
+        # An open `picture_writing_lost` decision has its text checked even when the form leaves
+        # it as it was: a deciding save closes it, so it is the reviewer's own text.
+        text = figure_details.clean_long_description(
+            form.get("long_description", old.long_description or "")
+        )
         if len(text) > figure_details.LONG_REVIEW_MAX_CHARS:
             message = LONG_TOO_LONG.format(limit=figure_details.LONG_REVIEW_MAX_CHARS)
             raise ReviewInvalid([FieldError(fid, message)], values)
@@ -1157,8 +1210,10 @@ def _edited_details(
             raise ReviewInvalid([FieldError(fid, message)], values)
         if figure_details.unconverted_maths(text):
             raise ReviewInvalid([FieldError(fid, LONG_BAD_MATHS)], values)
+        if deciding and figure_step.UNCLEAR in text.lower():
+            raise ReviewInvalid([FieldError(fid, LOST_UNCLEAR)], values)
         update["long_description"] = text or None
-        if text != (old.long_description or ""):
+        if lost or text != (old.long_description or ""):
             # A reviewer's own text for a picture of writing is its text (what the page's
             # figure notice asks for); emptied, there is none. An alt-only edit leaves it as
             # it was, so a description the page reader wrote stays one.
@@ -1179,9 +1234,12 @@ def _edited_details(
         update["data_table"] = None
         update["data_basis"] = None
     table_kept = update.get("data_table", old.data_table) is not None
-    checks = [c for c in fix.checks if c.name == "figure.data_values"] if table_kept else []
+    where_from = {"figure.data_values", "figure.values_checked"}
+    checks = [c for c in fix.checks if c.name in where_from] if table_kept else []
     if not old.enough:
         checks += [c for c in fix.checks if c.name == figure_details.NOT_ENOUGH_CHECK]
+    if lost and keep_open:
+        checks += [c for c in fix.checks if figure_details.writing_lost_open([c])]
     return update, checks
 
 

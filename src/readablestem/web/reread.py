@@ -144,18 +144,23 @@ class ReadBudget(JobBudget):
     job_max_usd: float = 0.0
     job_max_calls: int = 0
 
-    def reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
+    def _reserve(self, amount_usd: float, *, count_call: bool = True) -> Reservation:
+        # One attempt, as `_AttemptBudget` does: the hold goes on the row only when it is this
+        # reservation's turn in the job's line (`JobBudget.reserve`), and comes off again when the
+        # attempt is refused, so a waiting one does not inflate the row.
         calls = 1 if count_call else 0
         self._hold(amount_usd, calls)
         try:
-            return super().reserve(amount_usd, count_call=count_call)
+            return super()._reserve(amount_usd, count_call=count_call)
         except BaseException:
             self._adjust(-amount_usd, -calls)
             raise
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:
-        super().settle(reservation, actual_usd)
+        # the job's row first: settling wakes the line, and a woken waiter's retry is held
+        # against the row (`_hold`), which must already be the true spend (review 210 L2)
         self._adjust(max(0.0, actual_usd) - reservation.amount_usd, 0)
+        super().settle(reservation, actual_usd)
 
     def _hold(self, amount_usd: float, calls: int) -> None:
         assert self.factory is not None

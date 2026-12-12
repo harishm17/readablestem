@@ -323,7 +323,12 @@ class AnthropicVisionClient:
     def estimate_usd(self, request: VisionRequest) -> float:
         """What a send of `request` holds before it goes: the worst case, or the measured
         size of the step on that model when that is less (`pricing.reservation_usd`)."""
-        return reservation_usd(request.step, request.model, self.worst_case_usd(request))
+        return reservation_usd(
+            request.step,
+            request.model,
+            self.worst_case_usd(request),
+            request.max_output_tokens,
+        )
 
     def batch_estimate_usd(self, request: VisionRequest) -> float:
         """The reservation of `request` at the Batches price."""

@@ -1,5 +1,155 @@
 # Changelog
 
+## Pipeline 0.5.34, render 13 (2026-12-12): printed values in a figure are content, pictures of tables and writing are no longer dropped silently
+
+`PIPELINE_VERSION` is 0.5.34 and `RENDER_VERSION` stays 13. Two stored check codes are new,
+`picture_writing_lost` and `values_printed_unchecked`, and 0.5.33 does not classify them. What
+0.5.33 does with them: it fails closed (`triage.asks` asks on an unclassified code and logs an
+error; `tier_for` keeps a stored `review="required"`), so a stored lost-writing decision stays
+asked and none is lost; a stored `values_printed_unchecked` note (optional on 0.5.34) may read as
+asking, with an error logged each time. A rollback to 0.5.33 is allowed; it costs extra required
+cards for the chart figures that hold the note, and log noise. The tables and data tables 0.5.34 wrote stay in stored results after a rollback. This follows two independent
+reviews of the first forms of these changes (reviews 201 and 203).
+
+- A value the model copied from print in a chart (a data label, a labelled point) is written as
+  the figure's data table (`data_basis` `printed`); a value read off positions or gridlines
+  stays an optional extra for the reviewer (`figure_details.value_basis`). Where the PDF has text
+  in the figure's region that has numbers of its own (at least two distinct ones,
+  `LAYER_MIN_NUMBERS`: a caption "Table 2" is no layer), every number must be
+  in it; where it has none, the model's word stands
+  and the optional note `values_printed_unchecked` says so. For a picture of a table or of writing
+  (`TRANSCRIBED_TYPES`) the layer is another case of the same function (`layer_covers`): its cells
+  are print, so the text is its layer when it holds at least two of the table's own numbers, or
+  when its numbers, a repeated value counted each time, are at least as many as the table's distinct
+  ones (a table whose numbers all disagree is held against it; a stray "Page 12" beside a table of
+  three numbers is no layer), and then each number must be in the text as often as the table has it
+  (a misread value in a 0/1 column is caught); a chart keeps the rule above. `figure_long.md` and
+  `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
+- A picture of a table is delivered as the table step's own grid, written to the student file. The
+  model gives it in a compact form (`header_rows` and `rows`, rows of cell strings: a merged
+  cell's text in its first cell and `""` in the cells it covers, maths as `\(...\)` converted by
+  the table step's own cell code), about a tenth of the output tokens of a cell as an object
+  (3 to 4 against 31 to 36); a measured 781-cell table took 7,395 output tokens in all, 3,924 of
+them thinking: above the 6,144-token answer, below the 18,432-token retry, so a large table
+may need the retry. The table is one
+  answer, decided by what the figure is and not by which field the model used
+  (`figure_step._table_answer`): for a `table_image` and a `text_image` rows in the chart field
+  `data_table` (the first row the headings) go the same way as `table`, which wins when both are
+  given (a live answer for a 71 by 11 printed table used `data_table`); the rows of any other
+  figure, in either field, are its values: with `values_printed` and a number in the body (a
+  chart, a diagram) its data table when it fits, else read out row by row into the long
+  description, and only when that fails too the decision `picture_writing_lost`; the model's
+  `values_printed=false` is respected, so such values stay an optional extra. A `text_image` with
+  a table keeps its own transcription as its transcription. Every grid passes the table step's
+  structure checks (a header cell at least, `no_headers`).
+  Every cell of every such table (the grid, a chart's values grid, row text) goes through one
+  rule, `cell_intake.intake`, which gives ready content (words, and formulas that convert, as
+  MathML) or "unreadable". A formula marked `\(...\)` converts through the table step's own cell
+  code; one the converter calls "not maths" is only its words (`\(50\%\)` is `50%`,
+  `\(\text{N/A}\)` `N/A`, `\(3{,}000\)` `3,000`, `\(1.5\,\text{kg}\)` `1.5 kg`), and one whose words
+  keep a backslash or a brace is unreadable. Notation the model did not mark is written as given:
+  a `$...$` pair is maths when its content has a maths signal (`\`, `^`, `_`, `{` or a letter) and
+  does not end in a separator (`$5-$10` and `$3.50/$4.00` are prices, words); in the words `\%`,
+  `\&`, `\#`, `\$` and `\_` are the character, and `\,` is nothing between two digits (`5\,000` is
+  `5000`) and a space elsewhere; a token with no backslash is words exactly as written (`n^2`,
+  `H_2O`, `Ca(OH)_2`, `max_len`, `__init__`, `^C`, `____`, `http://a.b/c_d`), because the characters
+  cannot tell a formula from a name of code and every guess wrote one column two ways; a token with
+  a backslash is maths when the whole token converts (`\alpha`, `T:\Omega\to\Omega`), else words
+  when it is a path (`C:\temp`), else unreadable. A `~` in the
+  words next to a formula is `\sim`. Unreadable is what is left (a backslash that is no command,
+  `\n`, `A \ B`; a formula that does not convert). A grid with an unreadable cell is
+  read out as row text; row text with one is the required decision `picture_writing_lost`. No path
+  writes raw LaTeX, a backslash, or `^` read as a logical "and". Because the row text and every
+  ordinary transcription are converted by the equation converter, `_details` also counts the
+  formulas of the final long description that do not convert (`figure_details.unconverted_maths`):
+  any is the decision `picture_writing_lost`. Merged cells are rebuilt as spans where that cannot
+  be read two ways: a `""` after a
+  filled header cell with filled cells under its columns in the next header row is part of its
+  `col_span`, and a `""` under a filled label in the first column of a row with other cells is
+  part of its `row_span` only when that column is a column of row-header labels (different words,
+  no numbers: the header policy's test); a blank in a column of numbers stays an empty cell. The
+  checks judge the rebuilt grid. A `table_image` with no table in either field is the decision
+  `picture_writing_lost`: a long description is never taken for its rows (the guess
+  `reads_as_rows` is removed). The caption of a reviewed table picture no longer calls its values
+  approximate, and the `values_from_image` note says a data table was read from the picture, not a
+  chart.
+- A long answer cut off at its limit is asked again once with three times the limit before the
+  short prompt, and the short prompt follows when that gives nothing for any reason. A call that
+  asks for more output than its step's row was sized for holds the row plus the extra output it
+  asks for at the model's output price (`pricing.reservation_usd`: at most its worst case; a
+  16,384-token table on opus holds $0.28 instead of $0.53, the 18,432-token retry $0.38 instead
+  of $0.60), so the hold covers the extra output; a call that costs more than its hold is settled
+  at what it cost and logged (`model_call_over_reservation`; the hold is priced at the list rate, so a
+  call that ran long can still pass it). A hold the job's cap or the day's
+  cap refuses while the job's other calls are in flight waits for one of them to settle, and
+  again for the next, for at most three rounds of `SETTLE_WAIT_S` (`JobBudget.reserve`), and the
+  job's other reservations queue behind it in order meanwhile, so the small holds that keep coming
+  do not take the room it waits for (the page reader's `ReadBudget` joins the same line, and the
+  eval CLI's batch client, which keeps holds while it asks for more, asks without waiting); a hold
+  that does not fit even with nothing else out is refused at once. The retry falls back to the
+  short prompt only when the budget still refuses it after that. `largest_reservation_usd` and
+  `affordable_concurrency` still size by the
+  ordinary reservation of each step (a one-page Claude job with long descriptions on keeps seven
+  at once at $1.00, as before), and the launch check warns of nothing new. Every measured row of
+  `pricing.RESERVATIONS` now has its sized output limit (`RESERVATION_OUTPUT_TOKENS`: equation
+  1,024, figure and image page 6,144, table 8,192): a table of more than about 150 cells asks for
+  more than 8,192 and holds its row plus the extra output, so it does not stop a small job.
+- One outcome for the copy of a picture of writing or a table (`figure_step.Outcome`): `grid`
+  (a table written to the student file), `read_out` (rows as text in the long description),
+  `lost` (none) or `none` (nothing to copy). One predicate, `figure_details.copy_kept`, says
+  whether the copy is kept (a data table shown, or a transcription with its paragraphs); the
+  low-confidence rule and the page reader's ask for lost writing both use it. A copy that was
+  kept but cannot be relied on is the decision `figure.transcription`: a formula that does not
+  convert, or the model's `[unclear]` mark in a cell or in the text (the prompt defines it for a
+  word it could not read). Every picture's table that was given and is not shown, for any reason (a layer
+  that does not hold its numbers, an `[unclear]` cell, neither a grid nor read out), is lost the one
+  way (`figure_step._lost_answer`): no data table, and the model's rows, as it gave them, follow the
+  description in the long description, for the reviewer to correct. Raw text reaches no student
+  because, while `picture_writing_lost` is open for any cause (no copy, the raw rows, a formula
+  that does not convert, `[unclear]`), the fix is not acceptable as it is (`web.review.can_accept`;
+  only a deciding save closes it: "Save and accept" checks the text again, even unchanged, and is
+  refused when the form has no long description or `[unclear]` is left in it, while "Save, decide
+  later" keeps the check open and the copy out of every draft, Accept and bulk accept) and no draft or
+  student file holds the figure's long description (`figure_details.writing_lost_open`, used by
+  `assemble`); the card says whether the box holds the model's uncorrected reading or nothing was
+  copied, and names the buttons. `[unclear]` is checked
+  in every long description that would be written, not only a kept copy, and no figure's grid holds
+  it: a chart's printed values with an `[unclear]` cell are lost the same way, estimated ones are
+  dropped. A
+  picture's own table that was given and is not shown is `lost` whatever else was kept, a
+  `text_image` with a transcription included. A long answer that was asked
+  and never came back (cut off twice, refused, no budget for the roomy ask) is lost whatever the
+  short prompt then calls the figure, and the decision is raised once.
+- A picture of writing or a table left without its copy is a required decision on the figure
+  step. On the page reader's route it is one only when the figure has no long text, no shown
+  table and no page element of the reader's that carries words inside its box (30 words or more,
+  counting only elements whose box was placed, not the page box an unplaced one carries; a
+  table the reader placed there counts the words of its cells);
+  otherwise it keeps the optional notice. The message names the buttons "Save and accept" and "Save, decide later". A reader figure's "printed" values with no usable box and a text layer present count as estimated.
+- Page reader: a close-up answer keeps the draft figure's data table; a data table's
+  `data-basis` is honoured. The reader prompts are unchanged (they are gated on a measurement).
+- Recorded answers: the long figure prompts changed with the compact table format
+  (`figure_long-66793007`, `figure_long_facts-fdd5c122`); the 28 answers the replay check
+  (`tests/workflows/test_replay_complete.py`) asks for were recorded again at `6bf9e2b7`, so it
+  finds none missing. The prompts are unchanged by the later fixes.
+
+## Unreleased: a recording's dollar limit holds calls that are still out
+
+Nothing in the pipeline changes. A live refresh of recorded answers (`corpus_refresh.py --live`,
+and every eval that passes a live limit to `eval/answers.CachedClient`) now holds each call's
+estimate (the reservation the job budget makes) against the run's limit before the call is sent,
+next to what earlier calls paid and what the calls still out hold. Before, the limit was checked
+only against settled spend, so calls running side by side all started under it: the refresh of
+2026-12-12 paid $1.18 under a $1.00 limit; a second refresh under the fix paid $0.72 of $0.80.
+The refresh's report also printed only the answers it asked for, which read as if they were all
+recorded (106 asked, 37 recorded); it now prints what a live run recorded and what each file
+still lacks after it. The corpus holds the 65 answers the two refreshes recorded, for the
+typed-maths uploads and the other committable files that lacked them.
+
+The chatbot recordings (`proof.chatbot`, `proof.chatbot_batch`) ask the free token count again
+after a dropped connection or a server error (`with_retries`); one TLS error in the count used
+to end the whole run.
+
 ## Pipeline 0.5.33, render 13 (2026-12-12): the labels the build loses are no longer declared by the page checks
 
 `PIPELINE_VERSION` is 0.5.33 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to

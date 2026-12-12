@@ -533,7 +533,25 @@ log = logging.getLogger(__name__)
 # omitted-words note, the build finds waiting labels by id, and
 # the parser counts a label's kept span toward its node limit. Nothing new is stored: roll back
 # to 0.5.32 freely. Results from 0.5.10 to 0.5.32 load unchanged (`assemble.RENDER_VERSION` 13).
-PIPELINE_VERSION = "0.5.33"
+# 0.5.34 (2026-12-12): printed values in a figure are content (a chart's table the model copied
+# from print, the cells of a picture of a table; `figure_details.value_basis`), a picture of a
+# table is delivered as the table step's own grid (compact rows from the model; formulas as
+# MathML, the table step's structure checks passed) or read out row by row, a long answer cut
+# off at its limit is asked again once with more room (held at its row plus the extra output, the
+# call waits for a settle when the cap refuses it, and the short prompt follows when it still
+# does not fit), a picture of writing or of a table that nobody has the content of is a
+# required decision (`picture_writing_lost`), the page reader's figure of it is
+# one only when nothing of it is in the file, and a chart's printed values that no PDF text held
+# are noted (`values_printed_unchecked`). Two new stored check codes, `picture_writing_lost` and
+# `values_printed_unchecked`, are ones 0.5.33 does not classify. What 0.5.33 does with them:
+# `triage.asks` fails closed (an unclassified code asks and logs an error) and `tier_for` keeps a
+# stored `review="required"`, so stored lost-writing decisions stay asked and no decision is
+# lost; a stored `values_printed_unchecked` note (stored optional) may read as asking wherever
+# 0.5.33 runs `asks` on stored checks, with an error logged each time. A rollback to 0.5.33 is
+# allowed: it costs extra required cards for those chart figures and log noise, nothing else.
+# Nothing else new is stored. Results from 0.5.10 to 0.5.33 load unchanged
+# (`assemble.RENDER_VERSION` 13).
+PIPELINE_VERSION = "0.5.34"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)

@@ -432,12 +432,14 @@ CLOSE_UP = (
 )
 
 
-def convert_figures(responder: Any, **fake: Any) -> tuple[Any, FakeVisionClient]:
+def convert_figures(
+    responder: Any, answer: str = FIGURES_ANSWER, **fake: Any
+) -> tuple[Any, FakeVisionClient]:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     client = FakeVisionClient(
         budget=budget,
         text_responders={
-            "page_reader": lambda request: FIGURES_ANSWER,
+            "page_reader": lambda request: answer,
             "page_reader_figure": responder,
         },
         responders={
@@ -491,6 +493,82 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     assert (reader["figure_close_up_replaced"], reader["figure_close_up_unparsed"]) == (1, 1)
     again = DocumentResult.model_validate_json(result.model_dump_json())
     assert sum(1 for f in again.fixes if f.figure and f.figure.first_reading is not None) == 1
+
+
+@pytest.mark.parametrize("basis", ["", ' data-basis="estimated"'], ids=["no-word", "estimated"])
+def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(basis):
+    """The reader gives a chart's values as a table; the close-up call, whose answer has no
+    table of its own, does not lose it. Values not given as printed are an optional extra, not
+    written until a reviewer adds them."""
+    table = (
+        f'<table class="data"{basis}><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
+        "<tbody><tr><td>2019</td><td>4817</td></tr><tr><td>2020</td><td>5926</td></tr></tbody>"
+        "</table>"
+    )
+    answer = (
+        '<page_html><figure data-role="plot" data-src="box:40,60,300,260">'
+        '<p class="summary">Sales by year.</p><div class="long">A bar chart.</div>'
+        f"{table}</figure></page_html><page_report>{{}}</page_report>"
+    )
+    close_up = (
+        '<figure data-role="plot" data-src="box:1,1,2,2">'
+        '<p class="summary">Bars of sales by year, after the close-up.</p>'
+        '<div class="long">Two bars.</div></figure>'
+    )
+    result, _ = convert_figures(lambda request: close_up, answer)
+    (fix,) = (f for f in result.fixes if f.figure is not None)
+    assert fix.figure is not None and fix.figure.alt.endswith("after the close-up.")
+    assert fix.figure.crop is not None and fix.figure.crop.outcome == "replaced"
+    assert fix.figure.data_table is not None  # the draft's table survived the close-up
+    assert "5926" not in result.html
+
+
+WORKING = '<p class="summary">Handwritten working.</p><div class="long"></div>'
+LINES = " ".join(f"line{n} of the working written out" for n in range(8))  # 40 words
+INSIDE = 'data-src="box:850,1050,950,1200"'  # inside the figure's box (pixels of the page picture)
+OUTSIDE = 'data-src="box:140,1250,300,1350"'
+NEIGHBOUR = 'data-src="box:850,1050,1300,1200"'  # centred in the figure's box, wider than it
+TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</tbody>"  # 36 words
+
+
+@pytest.mark.parametrize(
+    ("figure", "elsewhere", "asks"),
+    [
+        (WORKING, "", True),  # nothing else holds its writing
+        (
+            '<p class="summary">Handwritten working.</p><div class="long">x = 3, so y = 9.</div>',
+            "",
+            False,
+        ),  # its own long text holds it
+        (WORKING, f"<p {INSIDE}>{LINES}</p>", False),  # the reader wrote it out beside the picture
+        (WORKING, f"<p {INSIDE}>Working for problem 3</p>", True),  # a title is not the writing
+        (WORKING, f"<table {INSIDE}>{TABLE}</table>", False),  # the reader placed it as a table
+        (WORKING, f"<p {OUTSIDE}>{LINES}</p>", True),  # words that are elsewhere on the page
+        (WORKING, f"<p {NEIGHBOUR}>{LINES}</p>", True),  # a neighbour's words, centred inside
+        (WORKING, f"<p>{LINES}</p>", True),  # words with no place: they carry the whole page
+    ],
+    ids=[
+        "nothing",
+        "long-text",
+        "written-out-inside",
+        "title-inside",
+        "table-inside",
+        "elsewhere",
+        "neighbour",
+        "unplaced",
+    ],
+)
+def test_a_picture_of_writing_the_reader_kept_is_a_decision_only_when_nothing_holds_its_writing(
+    figure, elsewhere, asks
+):
+    answer = (
+        '<page_html><figure data-role="text-image" data-src="box:700,900,1100,1400">'
+        f"{figure}</figure>{elsewhere}</page_html><page_report>{{}}</page_report>"
+    )
+    result, _ = convert_figures(lambda request: None, answer)
+    (fix,) = (f for f in result.fixes if f.figure is not None)
+    assert ("picture_writing_lost" in {c.code for c in fix.failed_checks}) is asks
+    assert (fix.review == "required") is asks
 
 
 @pytest.mark.parametrize(

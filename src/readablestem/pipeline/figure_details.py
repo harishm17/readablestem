@@ -15,20 +15,31 @@ share them:
 - `transcription_ok`: the same for a picture of writing (`text_image`), whose long description
   is the transcription: it keeps a web address, a tag or a LaTeX command as the picture's own
   content, and is dropped, whole, only when empty, over `TRANSCRIPTION_MAX_CHARS` or a list of
-  thousands of formulas (the figure then has the notice `picture_writing_not_transcribed`);
+  thousands of formulas (a picture of writing that was asked for and has none is then the
+  decision `picture_writing_lost`, `figure_step._writing_lost`);
 - `data_grid`: the model's header and rows -> a `TableGrid` (source "model"; one header
   row with units, the first column as row headers), or None when the answer is not a
-  usable table of a chart's values (ragged rows, too big, no number in it);
+  usable table of a chart's values (ragged rows, too big, no number in it). A picture of a
+  table is not made here: it has the table step's own cell format and grid
+  (`figure_step`, `table_step.grid_from_output`), so merged cells and maths are kept;
 - `values_in_text`: True only when every number in the table appears in the PDF's own
   text inside the figure region (`Element.text` of a figure: the labels layout found in
   and beside it). Minus signs, thousands separators and trailing zeros are normalised
-  the same way on both sides. A raster chart has no such text, so its values are always
-  "read from the image";
+  the same way on both sides;
+- `value_basis`: the one place that says whether a table's values are "printed" (see the
+  next point). The model says it transcribed them from print (`values_printed`); where the
+  region's own text holds numbers of its own (several, as axis ticks do: `layer_covers`) that
+  claim is held against it (`values_in_text`: every number of the table must be in it, for a
+  picture of a table as often as the table has it; `layer_covers` says which text is a layer for
+  a picture and for any other figure), and
+  where it holds none or one (a raster picture has no text layer; a stray panel number is no
+  layer) the model's claim stands, as the words of a scanned page do, and a chart's table then
+  carries the note `values_printed_unchecked`;
 - `data_table_shown` / `values_offered`: one rule for every value in a figure
-  (`FigureFix.data_basis`, `Fact.basis`): a printed value is content and is written; an
-  estimated one (read off gridlines or positions) is an optional extra, kept on the fix and
-  offered on the review screen, and written only once a reviewer adds it ("reviewed").
-  Additive extras never add a required decision;
+  (`FigureFix.data_basis`, `Fact.basis`): a value transcribed from print in the picture is
+  content and is written; an estimated one (read off gridlines, positions or bar heights) is
+  an optional extra, kept on the fix and offered on the review screen, and written only once
+  a reviewer adds it ("reviewed"). Additive extras never add a required decision;
 - `render_details`: the `<details>` written after a figure in the output: the long
   description (paragraphs, lists, maths as MathML), the facts as a list, then the data
   table, when shown, through `table_html.render_table`.
@@ -41,10 +52,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
+from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
-from readablestem.core.types import Fact, FigureFix, TableCell, TableGrid
+from readablestem.core.types import Check, Fact, FigureFix, TableGrid, ValueBasis
+from readablestem.pipeline import cell_intake, table_step
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.safe_html import alttext_from_speech, escape_text, sanitize_mathml
 from readablestem.pipeline.table_html import render_table
@@ -53,12 +67,12 @@ from readablestem.pipeline.validate import check_alt, clean_alt, strip_invisible
 # A model's long description shorter than this is not a description (it is dropped).
 LONG_MIN_CHARS = 40
 # The longest transcription of a picture of writing (role `text-image`) that is kept. An answer
-# cut off at the output limit is already caught (`figure_step`: asked again, alt text only), so
-# this only stops a runaway: it is above what the long answer's output limit can hold (6,144
-# tokens, about 9,000 characters of LaTeX inside JSON; the longest of 84 measured
-# transcriptions was 2,853 characters). A longer one is dropped, not cut: a transcription that
-# stops half way reads as if it were complete (the figure then has the notice
-# `picture_writing_not_transcribed`).
+# cut off at the output limit is already caught (`figure_step`: asked again with more room, then
+# the short prompt), so this only stops a runaway. It is above what the 6,144-token answer can
+# hold (about 9,000 characters of LaTeX inside JSON; the longest of 84 measured transcriptions
+# was 2,853 characters) but below what the 18,432-token retry can: a complete transcription over
+# it is dropped, not cut (a transcription that stops half way reads as if it were complete), and
+# the picture is then the decision `picture_writing_lost` (it fails closed).
 TRANSCRIPTION_MAX_CHARS = 20_000
 # A reviewer's long description: a cap that only stops a pasted file, far above any
 # description (nothing the model or the reader writes is cut by it).
@@ -215,12 +229,67 @@ def table_numbers(grid: TableGrid) -> list[Decimal]:
     return [n for cell in grid.cells for n in numbers_in(cell.text)]
 
 
-def values_in_text(grid: TableGrid, region_text: str | None) -> bool:
+def values_in_text(grid: TableGrid, region_text: str | None, *, counted: bool = False) -> bool:
     """True when the table has numbers and every one of them appears in `region_text`
-    (the PDF's text inside the figure region)."""
+    (the PDF's text inside the figure region). `counted` (a picture of a table or of writing,
+    whose text layer is its own print): each as often as the table has it, so a repeated value
+    misread as another value the text holds is caught (a 0/1 column, review 212 M2). Two values
+    exchanged pass: the text has no positions to tell."""
     wanted = table_numbers(grid)
-    printed = set(numbers_in(region_text))
-    return bool(wanted) and all(n in printed for n in wanted)
+    printed = numbers_in(region_text)
+    if not wanted:
+        return False
+    if counted:
+        return not Counter(wanted) - Counter(printed)
+    have = set(printed)
+    return all(n in have for n in wanted)
+
+
+# How many numbers the PDF's text in a figure's region must hold for it to be a layer that the
+# table is held against (`layer_covers`): "several", as the tick labels of an axis are.
+LAYER_MIN_NUMBERS = 2
+
+
+def layer_covers(grid: TableGrid, region_text: str | None, *, picture: bool) -> bool:
+    """The PDF's text inside the figure region is a layer of numbers that the table is held
+    against. A table with no numbers has nothing to check. Two cases:
+    - a picture of a table or of writing (`picture`): its cells are print, so the text is its
+      layer when it holds at least `LAYER_MIN_NUMBERS` distinct numbers of the table, or when its
+      numbers, counted as written (a repeated value each time), are at least as many as the
+      table's distinct numbers and `LAYER_MIN_NUMBERS`: a table whose numbers disagree with the
+      text is held against it whether or not it matches any, a repeated value or an extra row
+      included (reviews 210 H1, 211 M1, 212 M1). A stray "Page 12" beside a table of three
+      numbers is no layer, nor is a text of one number;
+    - a chart or any other figure: its values may be read off the drawing, which no text holds,
+      so a region with at least `LAYER_MIN_NUMBERS` distinct numbers of its own (its axis ticks)
+      is a layer, whether or not they are the table's (review 207 H2)."""
+    in_table, in_text = table_numbers(grid), numbers_in(region_text)
+    wanted, printed = set(in_table), set(in_text)
+    if not wanted:
+        return False
+    if picture:
+        return len(wanted & printed) >= LAYER_MIN_NUMBERS or len(in_text) >= max(
+            LAYER_MIN_NUMBERS, len(wanted)
+        )
+    return len(printed) >= LAYER_MIN_NUMBERS
+
+
+def value_basis(
+    grid: TableGrid, region_text: str | None, *, claims_printed: bool, picture: bool = False
+) -> ValueBasis:
+    """ "printed" or "estimated" for a table the model gave for a figure. `claims_printed`:
+    the model says it copied every value from print in the picture (data labels, labelled
+    points, the cells of a picture of a table, `picture`). Where the PDF's text in the figure's
+    region is a layer (`layer_covers`, which says which text is one for a picture and for any
+    other figure) the claim must also hold against it: every number of the table must be in the
+    layer (for a picture, as often as the table has it: `values_in_text`), or a value is read off
+    the drawing or misread. Where there is no layer (a raster picture has no
+    text layer to be held against) the claim stands, as the words of a scanned page do."""
+    if not claims_printed:
+        return "estimated"
+    if layer_covers(grid, region_text, picture=picture):
+        return "printed" if values_in_text(grid, region_text, counted=picture) else "estimated"
+    return "printed"
 
 
 # --------------------------------------------------------------------------- tables
@@ -230,8 +299,9 @@ def data_grid(header: list[str], rows: list[list[str]]) -> TableGrid | None:
     """The model's table as a `TableGrid` (source "model"): the header row as column
     headers, the first column (the horizontal axis or the category) as row headers when
     there is more than one column. None when it is not a usable table of a chart's
-    values: no rows, rows of different lengths, too big, a cell too long, or no number
-    in the body at all."""
+    values: no rows, rows of different lengths, too big, a cell too long, no number in the
+    body at all, or a cell that is unreadable (`cell_intake`: its maths is MathML, as in any
+    model table)."""
     cols = len(header)
     if not 1 <= cols <= MAX_DATA_COLS or not 1 <= len(rows) <= MAX_DATA_ROWS:
         return None
@@ -250,8 +320,12 @@ def data_grid(header: list[str], rows: list[list[str]]) -> TableGrid | None:
             elif c == 0 and cols > 1:
                 kind = "row"
             else:
-                kind = None
-            cells.append(TableCell(row=r, col=c, text=text, header=kind))
+                kind = "none"
+            ready = cell_intake.intake(text)
+            if ready is None:
+                return None  # a cell that is unreadable: the caller reads the table out instead
+            out = cell_intake.cell_output(ready, kind)
+            cells.append(table_step.cell_from_output(out, r, c, 1, 1))
     return TableGrid(
         rows=len(texts),
         cols=cols,
@@ -294,6 +368,35 @@ def facts_shown(figure: FigureFix) -> list[Fact]:
     return [f for f in figure.facts if not f.waits and f.text.strip()]
 
 
+TRANSCRIPTION_CHECK = "figure.transcription"
+WRITING_LOST_CODE = "picture_writing_lost"
+
+
+def writing_lost_open(checks: Sequence[Check]) -> bool:
+    """The figure's decision `picture_writing_lost` is still open: what it holds of the
+    picture's content is lost or unreliable (no copy, the model's uncorrected rows of a table, a
+    formula that does not convert, an `[unclear]` mark). Whatever long description the figure
+    has is a proposal for a person to correct and is written to no draft and no student file
+    (`assemble`), and the fix is not acceptable as it is (`web.review.can_accept`): the reviewer's
+    "Save and accept" validates the text again and closes the decision; "Save, decide later"
+    does not."""
+    return any(
+        check.name == TRANSCRIPTION_CHECK and check.code == WRITING_LOST_CODE and not check.passed
+        for check in checks
+    )
+
+
+def copy_kept(figure: FigureFix | None) -> bool:
+    """A copy of the picture's content was kept: its table is shown, or its long description is
+    its text (`FigureFix.transcribed`). The one test the figure step uses to keep a copy whose
+    confidence is low, to ask a person for a picture with none, and to word the notice for a
+    picture of writing that was not transcribed."""
+    return figure is not None and (
+        data_table_shown(figure)
+        or (figure.transcribed and bool(paragraphs(figure.long_description)))
+    )
+
+
 def data_table_offered(figure: FigureFix | None) -> bool:
     """A data table read from the image that nobody has added: an optional extra the
     review screen offers ("Add the data table"), never written as it is."""
@@ -326,9 +429,11 @@ def summary_text(figure: FigureFix, caption: str | None) -> str:
 
 
 def table_caption(figure: FigureFix, caption: str | None) -> str:
-    """The data table's caption: says when the values were read from the image."""
+    """The data table's caption: says when the values were read from the image. A picture of a
+    table is its cells as printed (a reviewer who adds the table only chooses to write it), so
+    its caption never says the values are approximate."""
     name = figure_name(caption)
-    if figure.data_basis == "printed":
+    if figure.data_basis == "printed" or figure.role == "table-image":
         return f"Data shown in {name}"
     return f"Data read from {name}; the values are approximate"
 

@@ -1017,7 +1017,7 @@ def _item(
         status_label=status_words(fix, element, origin),
         pending=needs_attention(fix.status),
         confidence_label=confidence_label(fix.confidence),
-        checks=[_check_view(c, note=optional) for c in fix.failed_checks],
+        checks=[_check_view(c, fix, note=optional) for c in fix.failed_checks],
         reason=explain_reason(reason, scan_cost=scan_cost) if reason else None,
         crop_url=f"/jobs/{job_id}/crops/{fix.element_id}.png"
         if fix.element_id in crop_ids
@@ -1210,8 +1210,8 @@ def _preview(fix: Fix, element: Element | None) -> str:
     return ""
 
 
-def _check_view(check: Check, *, note: bool = False) -> CheckView:
-    explained = explain_check(check)
+def _check_view(check: Check, fix: Fix, *, note: bool = False) -> CheckView:
+    explained = explain_check(check, fix=fix)
     return CheckView(explained.text, explained.code, NOTE_LABEL if note else severity_label(check))
 
 

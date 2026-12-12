@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "task": "headings",
-  "date": "2026-12-11",
-  "pipeline_version": "0.5.33",
+  "date": "2026-12-12",
+  "pipeline_version": "0.5.34",
   "profile": {
     "name": "development settings",
     "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
@@ -130,6 +130,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LAYER_MIN_NUMBERS": 2,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
@@ -137,6 +138,7 @@
     "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS": 18432,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
@@ -188,6 +190,7 @@
     "pipeline.page_reader.IMAGE_MAX_EDGE_PX": 2576,
     "pipeline.page_reader.IMAGE_TOKEN_CAP": 4784,
     "pipeline.page_reader.MAX_OUTPUT_TOKENS": 16000,
+    "pipeline.page_reader_build.HELD_WRITING_MIN_WORDS": 30,
     "pipeline.page_reader_build.MAX_SOURCE_HINT": 120,
     "pipeline.page_reader_figures.DPI": 400,
     "pipeline.page_reader_figures.MARGIN_PX": 10,
@@ -223,9 +226,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "a082425e874513f26314066a45c95e61e82a6889",
+    "commit": "9b3470c0bdd944a127602bf4d72d87a5ee314ad7",
     "clean": true,
-    "pipeline_version": "0.5.33",
+    "pipeline_version": "0.5.34",
     "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
