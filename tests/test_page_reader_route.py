@@ -523,23 +523,34 @@ def test_a_charts_data_table_survives_the_close_up_and_stays_an_optional_extra(b
     assert "5926" not in result.html
 
 
+WORKING = '<p class="summary">Handwritten working.</p><div class="long"></div>'
+LINES = " ".join(f"line{n} of the working written out" for n in range(8))  # 40 words
+INSIDE = 'data-src="box:850,1050,950,1200"'  # inside the figure's box (pixels of the page picture)
+OUTSIDE = 'data-src="box:140,1250,300,1350"'
+
+
 @pytest.mark.parametrize(
-    ("figure", "asks"),
+    ("figure", "elsewhere", "asks"),
     [
-        ('<p class="summary">Handwritten working.</p><div class="long"></div>', True),
+        (WORKING, "", True),  # nothing else holds its writing
         (
             '<p class="summary">Handwritten working.</p><div class="long">x = 3, so y = 9.</div>',
+            "",
             False,
-        ),
+        ),  # its own long text holds it
+        (WORKING, f"<p {INSIDE}>{LINES}</p>", False),  # the reader wrote it out beside the picture
+        (WORKING, f"<p {INSIDE}>Working for problem 3</p>", True),  # a title is not the writing
+        (WORKING, f"<p {OUTSIDE}>{LINES}</p>", True),  # words that are elsewhere on the page
+        (WORKING, f"<p>{LINES}</p>", True),  # words with no place: they carry the whole page
     ],
-    ids=["nothing-else-holds-its-writing", "long-text-holds-its-writing"],
+    ids=["nothing", "long-text", "written-out-inside", "title-inside", "elsewhere", "unplaced"],
 )
 def test_a_picture_of_writing_the_reader_kept_is_a_decision_only_when_nothing_holds_its_writing(
-    figure, asks
+    figure, elsewhere, asks
 ):
     answer = (
-        '<page_html><figure data-role="text-image" data-src="box:40,60,300,260">'
-        f"{figure}</figure></page_html><page_report>{{}}</page_report>"
+        '<page_html><figure data-role="text-image" data-src="box:700,900,1100,1400">'
+        f"{figure}</figure>{elsewhere}</page_html><page_report>{{}}</page_report>"
     )
     result, _ = convert_figures(lambda request: None, answer)
     (fix,) = (f for f in result.fixes if f.figure is not None)

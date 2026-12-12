@@ -456,6 +456,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_DATA_COLS",
         "MAX_CELL_CHARS",
         "LAYER_COVERS_SHARE",
+        "LAYER_COVERS_MIN_NUMBERS",
     ),
     # the page reader (off in production): its pictures, its cap and what it keeps
     "readablestem.pipeline.page_reader": (
@@ -466,7 +467,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "HALF_WINDOW",
     ),
     "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
-    "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT",),
+    "readablestem.pipeline.page_reader_build": ("MAX_SOURCE_HINT", "HELD_WRITING_MIN_WORDS"),
     # the text-layer check: what it compares, restores and notes on the reader's page
     "readablestem.pipeline.page_reader_layer_check": (
         "LETTERS_MIN",

@@ -1097,8 +1097,10 @@ class _Walker:
         extra: dict[str, object] | None = None,
         children: Sequence[Node | str] | None = None,
     ) -> Element | None:
-        box, _, hint = self._place(node)
+        box, usable, hint = self._place(node)
         element_id = self.builder.new_id()
+        if not usable:
+            self.builder.unplaced.add(element_id)
         out = _Text(context=ctx.medium)
         if kind is not Kind.LIST_ITEM:  # (an item's label is its marker: `list_item`)
             out.add(
@@ -1417,8 +1419,10 @@ class _Walker:
     # -- code -------------------------------------------------------------------------
 
     def pre(self, node: Node, ctx: _Ctx) -> None:
-        box, _, hint = self._place(node)
+        box, usable, hint = self._place(node)
         element_id = self.builder.new_id()
+        if not usable:
+            self.builder.unplaced.add(element_id)
         out = _Text(raw=True, context=ctx.medium)
         if label := self._label(node):  # (its printed label: its first line)
             out.add(f"{label}\n")
@@ -1653,6 +1657,8 @@ class _Walker:
             caption_latex=caption_latex,
         )
         element = self.builder.elements[before]
+        if units is None:
+            self.builder.unplaced.add(element.id)
         fix = self.builder.fixes.get(element.id)
         if fix is not None and calls:  # (the close-up calls of the figure it was lifted from)
             fix.calls = [*fix.calls, *calls]
@@ -1901,6 +1907,8 @@ class _Walker:
         held: list[tuple[str, str]] = []  # the figure's notes: wherever they stand in it
         doubts: list[ReaderDoubt] = []  # and its doubts, in whichever part they are
         element_id = self.builder.new_id()
+        if not usable:
+            self.builder.unplaced.add(element_id)
         with self._holding(doubts):
             content = self._figure_content(node, held, (element_id, box))
         look = self.piece.looks.get(id(node))
@@ -2208,7 +2216,7 @@ def build_page(
             bbox, _ = builder.bbox_units(units)
             image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
-    ask_for_lost_writing(builder.elements, walker.writing)
+    ask_for_lost_writing(builder.elements, builder.unplaced, walker.writing)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -2245,27 +2253,44 @@ def build_page(
     return built
 
 
+# The words that must stand inside a figure's box, in elements of the page whose own boxes were
+# placed, for them to hold the writing of a picture the reader kept as a figure: three lines of
+# a page or so. A scan's own word count is unknown (nothing in the file says what a picture
+# holds), so the floor is on what is written out: a title or a caption of one line is not the
+# writing of a picture of writing or of a table, and the reader that wrote the picture's text out
+# as paragraphs of the page wrote more than that.
+HELD_WRITING_MIN_WORDS = 30
+
+
 def ask_for_lost_writing(
-    elements: Sequence[Element], writing: Sequence[tuple[Fix, BBox, bool]]
+    elements: Sequence[Element], unplaced: set[str], writing: Sequence[tuple[Fix, BBox, bool]]
 ) -> int:
     """A picture of writing or of a table that the reader kept as a described figure holds
     content the file may lack, and a person is asked (`picture_writing_lost`) only when it does:
     the figure has no long text and no shown table (`figure_step.picture_writing_untranscribed`
-    says so), and no element of the page lies inside its box, which is where the reader writes
-    out what it read of a picture (a figure whose box could not be placed is judged without that
-    test). Otherwise the figure keeps the optional notice. Returns the decisions made."""
+    says so), and the page's elements whose own boxes were placed (an element in `unplaced`, or
+    an equation with no box, carries the whole page's box and is nowhere in particular) hold, inside
+    the figure's box, at least `HELD_WRITING_MIN_WORDS` words: where the reader writes out what
+    it read of a picture. A figure whose own box could not be placed is judged without that test.
+    Otherwise the figure keeps the optional notice. Returns the decisions made."""
     asked = 0
     for fix, box, usable in writing:
         figure = fix.figure
         if figure is None or figure_details.paragraphs(figure.long_description):
             continue
-        if usable and any(
-            _centre_in(e.bbox, box)
-            for e in elements
-            if e.id != fix.element_id
-            and e.kind is not Kind.FIGURE
-            and e.display != "inline"
-            and image_page.IMAGE_PAGE_OMISSION_REASON not in e.reasons
+        if usable and (
+            sum(
+                len((e.text or "").split())
+                for e in elements
+                if e.id != fix.element_id
+                and e.id not in unplaced
+                and image_page.NO_BOX_REASON not in e.reasons
+                and e.kind is not Kind.FIGURE
+                and e.display != "inline"
+                and image_page.IMAGE_PAGE_OMISSION_REASON not in e.reasons
+                and _centre_in(e.bbox, box)
+            )
+            >= HELD_WRITING_MIN_WORDS
         ):
             continue
         fix.checks = [
