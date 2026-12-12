@@ -13,6 +13,10 @@ recorded (106 asked, 37 recorded); it now prints what a live run recorded and wh
 still lacks after it. The corpus holds the 65 answers the two refreshes recorded, for the
 typed-maths uploads and the other committable files that lacked them.
 
+The chatbot recordings (`proof.chatbot`, `proof.chatbot_batch`) ask the free token count again
+after a dropped connection or a server error (`with_retries`); one TLS error in the count used
+to end the whole run.
+
 ## Pipeline 0.5.33, render 13 (2026-12-12): the labels the build loses are no longer declared by the page checks
 
 `PIPELINE_VERSION` is 0.5.33 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to

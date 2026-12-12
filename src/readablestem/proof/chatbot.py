@@ -290,13 +290,21 @@ def _openai_reply(resp: Any, model: str) -> Reply:
     )
 
 
-def _prepare(job: Job, pngs: Sequence[bytes], client: Any) -> tuple[Any, int, float]:
+def _prepare(
+    job: Job, pngs: Sequence[bytes], client: Any, *, sleep: Callable[[float], None] = time.sleep
+) -> tuple[Any, int, float]:
     """The provider's input, the exact count of its input tokens, and the worst-case cost
-    (input plus `MAX_OUTPUT_TOKENS` at list price) that is held against the cap."""
+    (input plus `MAX_OUTPUT_TOKENS` at list price) that is held against the cap. The count is
+    free and changes nothing, so a dropped connection or a server error asks it again
+    (`with_retries`) instead of ending the whole run."""
+    from readablestem.models.anthropic_batch import with_retries
+
     model = job.arm.model
     if job.arm.provider == "anthropic":
         inp = build_claude_input(job.pdf, job.arm.prompt_text, pngs)
-        counted = client.messages.count_tokens(model=model, messages=inp).input_tokens
+        counted = with_retries(
+            lambda: client.messages.count_tokens(model=model, messages=inp), sleep=sleep
+        ).input_tokens
     else:
         inp = build_input(job.pdf, job.arm.prompt_text, pngs)
         counted = client.responses.input_tokens.count(model=model, input=inp).input_tokens
@@ -406,7 +414,7 @@ def run_job(
     if meta_path.is_file():
         return "skipped"
     pngs = page_pngs(job.pdf)
-    inp, counted, reserve = _prepare(job, pngs, client)
+    inp, counted, reserve = _prepare(job, pngs, client, sleep=sleep)
     while True:
         try:
             held = guard.reserve(reserve)

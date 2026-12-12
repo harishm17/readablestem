@@ -27,6 +27,7 @@ import json
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -139,7 +140,8 @@ def _round(
     for job in jobs:
         pngs = page_pngs(job.pdf)
         inp = build_claude_input(job.pdf, job.arm.prompt_text, pngs)
-        counted = client.messages.count_tokens(model=job.arm.model, messages=inp).input_tokens
+        count = partial(client.messages.count_tokens, model=job.arm.model, messages=inp)
+        counted = with_retries(count).input_tokens
         try:
             hold = guard.reserve(_held_estimate(job.arm.model, counted))
         except BudgetExceeded:
