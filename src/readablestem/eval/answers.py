@@ -28,10 +28,13 @@ it) is read with `rekey`: a request found only under its old key is answered fro
 and the row is appended again under the new key, so one replay of the runs a file was made
 for moves it to the new keys without a call. Rows no run asks for stay as they were.
 
-`live_limit_usd` bounds what a process spends on new answers for one file: once the calls
-it paid for add up to the limit, a miss is refused as it is offline. Replayed answers cost
-nothing and do not count. The limit is checked before a call, so the overshoot is at most
-the calls already on their way.
+`live_limit_usd` bounds what a process spends on new answers for one file. Before a call is
+sent it holds the client's estimate of that call (`estimate_usd`, the reservation the job
+budget makes) against the limit, next to what earlier calls paid and what calls still out
+hold; a miss that would pass the limit is refused as it is offline. When the call ends its
+hold is replaced by what it cost. So calls running side by side cannot all start under the
+limit and end far over it; a run can pass the limit only by what its calls cost above their
+estimates. Replayed answers cost nothing and do not count.
 
 A raised output cap (`max_output_tokens`) is in the key, but an answer that finished under
 the old one is taken as good enough: a request with nothing else changed is answered from a row
@@ -78,8 +81,10 @@ __all__ = [
 
 _FILE_LOCKS: dict[Path, threading.Lock] = {}
 _FILE_LOCKS_GUARD = threading.Lock()
-# What this process has paid for new answers, by answers file (`live_limit_usd`).
+# What this process has paid for new answers, and what calls still out hold, by answers file
+# (`live_limit_usd`).
 _LIVE_SPENT: dict[Path, float] = {}
+_LIVE_HELD: dict[Path, float] = {}
 
 
 def _file_lock(path: Path) -> threading.Lock:
@@ -128,8 +133,8 @@ class CachedClient:
     `inner` None (offline): a miss comes back refused, with no call and no cost.
     `rekey`: a request the file holds only under its older key is answered from that row and
     the row is written again under the new key (module docstring).
-    `live_limit_usd`: stop asking `inner` once this process has paid that much for new
-    answers in this file."""
+    `live_limit_usd`: the most this process may pay for new answers in this file; a call
+    holds its estimate against it while it is out (module docstring)."""
 
     def __init__(
         self,
@@ -232,7 +237,8 @@ class CachedClient:
                 return schema.model_validate(payload), call
             except ValueError:
                 return None, call.model_copy(update={"outcome": "invalid_output"})
-        if self._inner is None or self._limit_spent():
+        hold = None if self._inner is None else self._hold(request)
+        if hold is None:
             call = ModelCall(
                 step=request.step,
                 model=request.model,
@@ -241,17 +247,19 @@ class CachedClient:
                 outcome="refused",
             )
             return None, call
-        if schema is None:
-            parsed, call = self._inner.run_text(request, is_fallback=is_fallback)
-        else:
-            parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
-        if getattr(self._inner, "stages", False):
-            self._local.staged = True
-            return parsed, call
+        paid = 0.0
+        try:
+            if schema is None:
+                parsed, call = self._inner.run_text(request, is_fallback=is_fallback)
+            else:
+                parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+            if getattr(self._inner, "stages", False):
+                self._local.staged = True
+                return parsed, call
+            paid = call.cost_usd
+        finally:
+            self._settle(hold, paid)
         self.live_cost_usd += call.cost_usd
-        with _file_lock(self._path):
-            spent = _LIVE_SPENT.get(self._path.resolve(), 0.0)
-            _LIVE_SPENT[self._path.resolve()] = spent + call.cost_usd
         self._tally(call)
         # An answer lost to an outage or a budget stop is not worth keeping: ask again later.
         if call.outcome in ("ok", "invalid_output", "refused", "cut_off") and self.record(
@@ -261,11 +269,26 @@ class CachedClient:
                 self.answered_live += 1
         return parsed, call
 
-    def _limit_spent(self) -> bool:
-        if self._live_limit is None:
-            return False
+    def _hold(self, request: VisionRequest) -> float | None:
+        """Hold this call's estimate against the limit; None when the call would pass it."""
+        estimate = getattr(self._inner, "estimate_usd", None)
+        amount = float(estimate(request)) if callable(estimate) else 0.0
+        key = self._path.resolve()
         with _file_lock(self._path):
-            return _LIVE_SPENT.get(self._path.resolve(), 0.0) >= self._live_limit
+            committed = _LIVE_SPENT.get(key, 0.0) + _LIVE_HELD.get(key, 0.0)
+            if self._live_limit is not None and (
+                committed >= self._live_limit or committed + amount > self._live_limit + 1e-12
+            ):
+                return None
+            _LIVE_HELD[key] = _LIVE_HELD.get(key, 0.0) + amount
+        return amount
+
+    def _settle(self, hold: float, paid: float) -> None:
+        """Replace a call's hold with what it cost."""
+        key = self._path.resolve()
+        with _file_lock(self._path):
+            _LIVE_HELD[key] = max(0.0, _LIVE_HELD.get(key, 0.0) - hold)
+            _LIVE_SPENT[key] = _LIVE_SPENT.get(key, 0.0) + paid
 
     def record(
         self,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,29 @@ def test_a_run_stops_paying_for_new_answers_at_its_limit(tmp_path: Path) -> None
     assert parsed is None and call.outcome == "refused" and call.cost_usd == 0.0
     assert capped.run(request(), EquationOutput)[0] is not None
     assert len(inner.requests) == 1 and len(load_rows(path)) == 1
+
+    # A call still out holds its estimate: a second call that would carry the run past the
+    # limit is refused before it is sent, not paid for after both started under it.
+    started, finish = threading.Event(), threading.Event()
+
+    class Slow(FakeVisionClient):
+        def estimate_usd(self, _request: VisionRequest) -> float:
+            return paid.cost_usd
+
+        def run(self, *args: Any, **kwargs: Any) -> Any:
+            started.set()
+            finish.wait(5)
+            return super().run(*args, **kwargs)
+
+    slow = Slow(defaults={"equation": ANSWER})
+    side = CachedClient(slow, tmp_path / "b.jsonl", settings(), live_limit_usd=1.5 * paid.cost_usd)
+    first_call = threading.Thread(target=side.run, args=(request(), EquationOutput))
+    first_call.start()
+    assert started.wait(5)
+    parsed, call = side.run(request(images=[PNG + b"3"]), EquationOutput)
+    finish.set()
+    first_call.join(5)
+    assert parsed is None and call.outcome == "refused" and len(slow.requests) == 1
 
 
 def test_a_raised_output_cap_replays_finished_answers_and_asks_again_for_cut_off_ones(

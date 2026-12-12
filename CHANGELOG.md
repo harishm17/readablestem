@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: a recording's dollar limit holds calls that are still out
+
+Nothing in the pipeline changes. A live refresh of recorded answers (`corpus_refresh.py --live`,
+and every eval that passes a live limit to `eval/answers.CachedClient`) now holds each call's
+estimate (the reservation the job budget makes) against the run's limit before the call is sent,
+next to what earlier calls paid and what the calls still out hold. Before, the limit was checked
+only against settled spend, so calls running side by side all started under it: the refresh of
+2026-12-12 paid $1.18 under a $1.00 limit. The corpus now holds the 106 answers that refresh
+recorded, for the typed-maths uploads and the other committable files that lacked them.
+
 ## Pipeline 0.5.33, render 13 (2026-12-12): the labels the build loses are no longer declared by the page checks
 
 `PIPELINE_VERSION` is 0.5.33 and `RENDER_VERSION` stays 13. Nothing new is stored: roll back to

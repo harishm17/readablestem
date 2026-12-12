@@ -14,9 +14,10 @@ test read is dropped, but only when every test passed and every corpus file was 
 A live run never converts a file whose answers are kept out of the repository.
 
 Nothing is sent to a model unless `--live` is given, and `--live` needs `--max-usd`: the
-most this run may pay for answers the recording lacks, never set above $1.00. Past it new
-requests are refused and their answers stay missing; a request already sent is paid for, so a
-run can end a cent over. Answers already recorded cost nothing and are
+most this run may pay for answers the recording lacks, never set above $1.00. Each request
+holds its estimated cost against it before it is sent, alongside the requests still out; one
+that would pass it is refused and its answer stays missing. A run ends over the limit only by
+what its requests cost above their estimates. Answers already recorded cost nothing and are
 never asked again. `--live` reads `ANTHROPIC_API_KEY` from the environment.
 
 It prints what was read, what was missing and why (so a prompt that changed is named), and
