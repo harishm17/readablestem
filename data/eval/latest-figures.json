@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "task": "figures",
-  "date": "2026-12-11",
-  "pipeline_version": "0.5.31",
+  "date": "2026-12-12",
+  "pipeline_version": "0.5.34",
   "profile": {
     "name": "development settings",
-    "sha256": "478d9d81173e01605b6b1336cc3172bbb1f931b5076759a2b407d22b6dac906a",
+    "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
     "confirmed": false,
     "differs": [
       "DECISIONS_EQUATION_SHADOW",
@@ -18,6 +18,7 @@
       "FEATURE_LAYOUT_MODEL_ORDER",
       "FEATURE_LONG_DESCRIPTIONS",
       "FEATURE_NOTATION_MEMORY",
+      "FEATURE_PAGE_READER",
       "FEATURE_TABLES",
       "LAYOUT_DISPLAY_GROUPING",
       "LAYOUT_FIGURE_ART",
@@ -126,6 +127,7 @@
     "pipeline.equation_step.PAGE_AGREE_CONFIDENCE": 0.9,
     "pipeline.equation_step.TEXT_LAYER_MIN_SYMBOLS": 3,
     "pipeline.equation_step.TEXT_LAYER_MISMATCH_BELOW": 0.5,
+    "pipeline.figure_details.LAYER_COVERS_SHARE": 0.1,
     "pipeline.figure_details.LONG_MIN_CHARS": 40,
     "pipeline.figure_details.MAX_CELL_CHARS": 120,
     "pipeline.figure_details.MAX_DATA_COLS": 12,
@@ -133,6 +135,7 @@
     "pipeline.figure_details.TRANSCRIPTION_MAX_CHARS": 20000,
     "pipeline.figure_step.DECORATIVE_ACCEPT_CONFIDENCE": 0.95,
     "pipeline.figure_step.LONG_MAX_OUTPUT_TOKENS": 6144,
+    "pipeline.figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS": 18432,
     "pipeline.figure_step.MAX_LABEL_CHARS": 600,
     "pipeline.figure_step.MAX_OUTPUT_TOKENS": 1024,
     "pipeline.figure_step.TINY_FIGURE_MAX_SIDE_PT": 72.0,
@@ -219,9 +222,9 @@
     "pipeline.witness_reconcile.TIE_BELOW": 0.05
   },
   "provenance": {
-    "commit": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
+    "commit": "0a2e02ecd1ec2473572f220796d03e90f20cb7bd",
     "clean": true,
-    "pipeline_version": "0.5.31",
+    "pipeline_version": "0.5.34",
     "render_version": 13,
     "tools": {
       "pandoc": "pandoc 3.7.0.2",
@@ -276,7 +279,7 @@
       1.0
     ],
     "judge_pass_rate_answered": 1.0,
-    "judge_mean_score": 4.769230769230769,
+    "judge_mean_score": 4.6923076923076925,
     "judge_factual_error_rate": 0.0,
     "decorative_rate": 0.0,
     "second_check": {
@@ -307,22 +310,22 @@
     }
   },
   "cost": {
-    "total_usd": 0.103608,
-    "pipeline_usd": 0.052950199999999996,
-    "per_item_usd": 0.004073092307692308,
+    "total_usd": 0.101468,
+    "pipeline_usd": 0.0527902,
+    "per_item_usd": 0.004060784615384615,
     "per_item_unit": "figure",
     "model_calls": 26,
     "verifier_usd": 0,
     "verifier_per_item_usd": 0.0,
     "verifier_requests": 0,
-    "judge_usd": 0.0506578,
-    "budget_spent_usd": 0.103608,
+    "judge_usd": 0.0486778,
+    "budget_spent_usd": 0.101468,
     "budget_calls": 26,
     "dropped_usd": 0.0
   },
   "latency_ms": {
-    "p50": 1429.0,
-    "p95": 1816.4,
+    "p50": 1372.0,
+    "p95": 1612.2,
     "n": 13,
     "basis": "sum of model-call latencies per item (excludes rendering)"
   },
@@ -337,15 +340,15 @@
         "input": 28898.0,
         "cached": 22596.0,
         "written": 1883.0,
-        "output": 1067.0,
-        "usd": 0.05295,
-        "steady_usd": 0.043912
+        "output": 1059.0,
+        "usd": 0.05279,
+        "steady_usd": 0.043752
       }
     },
-    "steady_cost_usd": 0.043912,
+    "steady_cost_usd": 0.043752,
     "answers_file_hits": 0,
     "answers_file_misses": 13,
-    "live_cost_usd": 0.05295,
+    "live_cost_usd": 0.05279,
     "replayed_cost_usd": 0.0,
     "answers_file_missed_because": {
       "no answer recorded for this picture": 12,
@@ -353,8 +356,8 @@
     }
   },
   "recording": {
-    "run": "gold/runs/20261211T185933Z",
-    "sha": "60d1e23888efbef43ae654b2f3a7cb7eec333800",
+    "run": "gold/runs/20261212T173117Z",
+    "sha": "0a2e02ecd1ec2473572f220796d03e90f20cb7bd",
     "files": [
       "answers.jsonl",
       "items.jsonl",
