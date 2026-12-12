@@ -17,7 +17,10 @@ reviews of the first forms of these changes (reviews 201 and 203).
   in the figure's region that has numbers of its own (at least two distinct ones,
   `LAYER_MIN_NUMBERS`: a caption "Table 2" is no layer), every number must be
   in it; where it has none, the model's word stands
-  and the optional note `values_printed_unchecked` says so. `figure_long.md` and
+  and the optional note `values_printed_unchecked` says so. For a picture of a table or of writing
+  (`TRANSCRIBED_TYPES`) the layer is another case of the same function (`layer_covers`): its cells
+  are print, so the text is its layer only when it holds at least two of the table's own numbers
+  (a stray "Page 12" is no layer); a chart keeps the rule above. `figure_long.md` and
   `figure_long_facts.md` say so, scoped to charts. The image-page prompt is unchanged.
 - A picture of a table is delivered as the table step's own grid, written to the student file. The
   model gives it in a compact form (`header_rows` and `rows`, rows of cell strings: a merged
@@ -41,18 +44,15 @@ may need the retry. The table is one
   MathML) or "unreadable". A formula marked `\(...\)` converts through the table step's own cell
   code; one the converter calls "not maths" is only its words (`\(50\%\)` is `50%`,
   `\(\text{N/A}\)` `N/A`, `\(3{,}000\)` `3,000`, `\(1.5\,\text{kg}\)` `1.5 kg`), and one whose words
-  keep a backslash or a brace is unreadable. What the model did not mark is read once, token by
-  token, by one table of shapes (`cell_intake._SHAPES`): a `$...$` pair is maths when its content
-  has a maths signal (`\`, `^`, `_`, `{` or a letter) and does not end in a separator (`$5-$10`
-  and `$3.50/$4.00` are prices, words); in the words `\%`, `\&`, `\#`, `\$` and `\_` are the
-  character, and `\,` is nothing between two digits (`5\,000` is `5000`) and a space elsewhere; a
-  token with no `\`, `^` or `_`, a control key (`^C`), a lone `^` (`a ^ b`), a number grouped with
-  `_` (`1_000`), an identifier (`max_len`, `file_1`, `test_1_case`, `x86_64`: a base of two or more
-  lowercase letters or digits, `_`, another part; `log_2`, a function name and a digit, is maths)
-  and a path (`C:\temp`; unreadable when it also reads as maths: `T:\Omega\to\Omega`, `D:\frac12`)
-  are words; every other token with `\`, `^` or `_` is maths (`x_i`, `a_ij`, `x_12`, `CO_2`,
-  `H_2O`, `^{14}C`, `10^-3`, `e^-x`, `x^1.5`, `kg*m^-1`, `\alpha`), its unbraced scripts braced
-  first, and must convert. A `~` in the
+  keep a backslash or a brace is unreadable. Notation the model did not mark is written as given:
+  a `$...$` pair is maths when its content has a maths signal (`\`, `^`, `_`, `{` or a letter) and
+  does not end in a separator (`$5-$10` and `$3.50/$4.00` are prices, words); in the words `\%`,
+  `\&`, `\#`, `\$` and `\_` are the character, and `\,` is nothing between two digits (`5\,000` is
+  `5000`) and a space elsewhere; a token with no backslash is words exactly as written (`n^2`,
+  `H_2O`, `Ca(OH)_2`, `max_len`, `__init__`, `^C`, `____`, `http://a.b/c_d`), because the characters
+  cannot tell a formula from a name of code and every guess wrote one column two ways; a token with
+  a backslash is maths when the whole token converts (`\alpha`, `T:\Omega\to\Omega`), else words
+  when it is a path (`C:\temp`), else unreadable. A `~` in the
   words next to a formula is `\sim`. Unreadable is what is left (a backslash that is no command,
   `\n`, `A \ B`; a formula that does not convert). A grid with an unreadable cell is
   read out as row text; row text with one is the required decision `picture_writing_lost`. No path
@@ -81,8 +81,9 @@ may need the retry. The table is one
   cap refuses while the job's other calls are in flight waits for one of them to settle, and
   again for the next, for at most three rounds of `SETTLE_WAIT_S` (`JobBudget.reserve`), and the
   job's other reservations queue behind it in order meanwhile, so the small holds that keep coming
-  do not take the room it waits for; a hold that does not fit even with nothing else out is
-  refused at once. The retry falls back to the
+  do not take the room it waits for (the page reader's `ReadBudget` joins the same line, and the
+  eval CLI's batch client, which keeps holds while it asks for more, asks without waiting); a hold
+  that does not fit even with nothing else out is refused at once. The retry falls back to the
   short prompt only when the budget still refuses it after that. `largest_reservation_usd` and
   `affordable_concurrency` still size by the
   ordinary reservation of each step (a one-page Claude job with long descriptions on keeps seven
@@ -97,16 +98,21 @@ may need the retry. The table is one
   low-confidence rule and the page reader's ask for lost writing both use it. A copy that was
   kept but cannot be relied on is the decision `figure.transcription`: a formula that does not
   convert, or the model's `[unclear]` mark in a cell or in the text (the prompt defines it for a
-  word it could not read). A picture of a table whose table is lost carries the model's rows, raw,
-  in the proposal's long description, for the reviewer to correct. Raw text reaches no student
+  word it could not read). Every picture's table that was given and is not shown, for any reason (a layer
+  that does not hold its numbers, an `[unclear]` cell, neither a grid nor read out), is lost the one
+  way (`figure_step._lost_answer`): no data table, and the model's rows, as it gave them, follow the
+  description in the long description, for the reviewer to correct. Raw text reaches no student
   because, while `picture_writing_lost` is open for any cause (no copy, the raw rows, a formula
   that does not convert, `[unclear]`), the fix is not acceptable as it is (`web.review.can_accept`;
-  the reviewer's "Save edit" checks the text again, even unchanged, and closes it) and no draft or
+  only a deciding save closes it: "Save and accept" checks the text again, even unchanged, and is
+  refused when the form has no long description or `[unclear]` is left in it, while "Save, decide
+  later" keeps the check open and the copy out of every draft, Accept and bulk accept) and no draft or
   student file holds the figure's long description (`figure_details.writing_lost_open`, used by
-  `assemble`); the card says the box holds the model's uncorrected reading. `[unclear]` is checked
+  `assemble`); the card says whether the box holds the model's uncorrected reading or nothing was
+  copied, and names the buttons. `[unclear]` is checked
   in every long description that would be written and in a shown grid, not only a kept copy. A
-  picture's own table that was given and is not shown (its numbers are not in the PDF's text) is
-  `lost` whatever else was kept, a `text_image` with a transcription included. A long answer that was asked
+  picture's own table that was given and is not shown is `lost` whatever else was kept, a
+  `text_image` with a transcription included. A long answer that was asked
   and never came back (cut off twice, refused, no budget for the roomy ask) is lost whatever the
   short prompt then calls the figure, and the decision is raised once.
 - A picture of writing or a table left without its copy is a required decision on the figure
@@ -114,8 +120,7 @@ may need the retry. The table is one
   table and no page element of the reader's that carries words inside its box (30 words or more,
   counting only elements whose box was placed, not the page box an unplaced one carries; a
   table the reader placed there counts the words of its cells);
-  otherwise it keeps the optional notice. The message says the reviewer also accepts the figure
-  after adding the table. A reader figure's "printed" values with no usable box and a text layer present count as estimated.
+  otherwise it keeps the optional notice. The message names the buttons "Save and accept" and "Save, decide later". A reader figure's "printed" values with no usable box and a text layer present count as estimated.
 - Page reader: a close-up answer keeps the draft figure's data table; a data table's
   `data-basis` is honoured. The reader prompts are unchanged (they are gated on a measurement).
 - Recorded answers: the long figure prompts changed with the compact table format
