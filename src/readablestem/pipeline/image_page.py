@@ -1852,11 +1852,13 @@ def final_counts(
 
 
 def notices(built: Mapping[int, Built]) -> list[Notice]:
-    """One content-free notice per converted page: how many blocks were read from the image;
-    and, for a scan whose own text layer has words the read lacks, how many."""
+    """One content-free notice per page converted from its image (a page that keeps its
+    original, `is_original`): how many blocks were read from the image; and, for a scan whose
+    own text layer has words the read lacks, how many."""
     found = [
         make("image_page_converted", page=page, count=max(1, b.record.blocks))
         for page, b in sorted(built.items())
+        if any(is_original(e) for e in b.elements)
     ]
     found.extend(
         make("image_page_layer_differs", page=page, count=b.layer_missing)

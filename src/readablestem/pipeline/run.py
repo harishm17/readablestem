@@ -2947,6 +2947,19 @@ def _convert(
                     )
                     for number, found in layer_counts.items():
                         omitted_notes.setdefault(number, Counter()).update(found)
+                    # A typed page with maths (R2) whose words were held against its own text
+                    # layer was not read from a picture: it loses the page's original, and
+                    # with it the "read from a picture" note and notice (`image_page.notices`).
+                    typed_maths = {r.page for r in routes if r.route == "r2"}
+                    for number, found in layer_counts.items():
+                        checked = found["layer_letters"] > 0 and not any(
+                            k.startswith("layer_skipped_") for k in found
+                        )
+                        if number in typed_maths and checked:
+                            built = image_built[number]
+                            built.elements = [
+                                e for e in built.elements if not image_page.is_original(e)
+                            ]
                 replaced = [e for e in elements if e.page in image_built]
                 elements = sorted(
                     [

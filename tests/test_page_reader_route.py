@@ -694,6 +694,9 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     assert "Reader words only." in words and "Cart number" not in words  # replaced, not doubled
     # whole lines the reader did not write are counted by the text-layer check, not put back
     assert "Cart number" not in on.html and record.reader["layer_unrestored"] >= 1
+    # its words were held against its own text layer: it was not read from a picture
+    assert "image-page-note" not in on.html
+    assert not [n for n in on.notices if n.code == "image_page_converted"]
 
     # No usable answer: the page is what layout made of it, and the record says so.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)
