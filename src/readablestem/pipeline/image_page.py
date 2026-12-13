@@ -1590,8 +1590,10 @@ def build(
 def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
     """Apply the image page tier to the heading fixes of elements read from an image (in
     place): never below an optional note; required when the text carries an `[illegible]`
-    marker. The page reader's confidence is a note."""
+    marker. The page reader's confidence is a note. A page held against its own text layer
+    (no original, `held_against_layer`) has no no-text-layer note."""
     by_id = {e.id: e for e in elements}
+    pictured = {e.page for e in elements if is_original(e)}
     for fix in fixes:
         element = by_id.get(fix.element_id)
         if fix.kind is not Kind.HEADING or element is None or element.image_confidence is None:
@@ -1599,13 +1601,15 @@ def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
         confidence: Confidence = element.image_confidence
         text = element.text or ""
         checks, required = _tier_checks(Kind.HEADING, confidence, count_illegible(text))
+        if element.page not in pictured:
+            checks = [c for c in checks if c.name not in NO_TEXT_LAYER_CHECKS]
         if FALLBACK_REASON in element.reasons:
             checks.append(fallback_check())
             required = True
         fix.checks = [*fix.checks, *checks]
         if fix.status is Status.ACCEPTED and required:
             fix.status = Status.NEEDS_REVIEW
-        if fix.review == "none" or (fix.review == "optional" and required):
+        if checks and (fix.review == "none" or (fix.review == "optional" and required)):
             fix.review = "required" if required else "optional"
         if fix.confidence is not None:
             fix.confidence = min(fix.confidence, CONFIDENCE_VALUE[confidence])
@@ -1690,6 +1694,30 @@ def rescued(fix: Fix, element: Element) -> Fix:
 def is_original(element: Element) -> bool:
     """The figure that stands for a converted page's own picture."""
     return ORIGINAL_REASON in element.reasons
+
+
+# The checks that say nothing in the PDF can confirm a block: false on a page whose words the
+# layer check compared with its own text layer.
+NO_TEXT_LAYER_CHECKS = frozenset(
+    {"image_page.no_text_layer", "table.no_text_layer", "equation.no_text_layer"}
+)
+
+
+def held_against_layer(built: Built) -> None:
+    """A typed page the reader built whose words were held against its own text layer
+    (`page_reader_layer_check`) was not read from a picture, in place: it loses the page's
+    original (and with it the student's "read from a picture" note, the about sentence and the
+    `image_page_converted` notice) and the no-text-layer checks; an optional fix with no failed
+    check left asks nobody, as a block of the same page built by layout would."""
+    built.elements = [e for e in built.elements if not is_original(e)]
+    for key, fix in built.fixes.items():
+        checks = [c for c in fix.checks if c.name not in NO_TEXT_LAYER_CHECKS]
+        if len(checks) == len(fix.checks):
+            continue
+        review = fix.review
+        if review == "optional" and all(c.passed for c in checks):
+            review = "none"
+        built.fixes[key] = fix.model_copy(update={"checks": checks, "review": review})
 
 
 def wants_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:

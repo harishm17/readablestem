@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- A typed page with maths that the page reader built, and whose words the text-layer check
+  compared with the page's own text layer, is no longer presented as read from a picture. Before,
+  each such page opened the student file with "This page was read from a picture of the
+  original, so small errors are possible", was listed in the about section as converted from an
+  image, gave the reviewer an `image_page_converted` notice ("nothing in the PDF can confirm the
+  reading"), and gave every block an optional no-text-layer note. On the arXiv corpus paper
+  (r17, 8 pages, $0 replay) the 6 typed pages the reader built had 6 false page notes, 6 false
+  notices and 46 optional items that were there only for the false note; all are gone (optional
+  items 73 to 27; page 1 is routed as mixed handwriting and keeps its note and notice). One
+  source of truth: a page read from a picture is one that keeps its original element
+  (`image_page.held_against_layer`, `tier_headings`).
+
 ## Pipeline 0.5.34, render 13 (2026-12-12): printed values in a figure are content, pictures of tables and writing are no longer dropped silently
 
 `PIPELINE_VERSION` is 0.5.34 and `RENDER_VERSION` stays 13. Two stored check codes are new,

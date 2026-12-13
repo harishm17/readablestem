@@ -957,6 +957,11 @@ converted it; a page made from several results names only the code.
 
 ## Pages converted from an image (ADR 0007, `FEATURE_IMAGE_PAGES`)
 
+A typed page with maths that the page reader built and whose words the text-layer check compared
+(`page_reader_layer_check`, no skip) was not read from a picture: it has none of what follows
+(no note, no original, no `image_page_converted` notice, no no-text-layer checks;
+`image_page.held_against_layer`). Its blocks are tiered like those layout builds.
+
 A page `page_type` calls scanned or handwritten, with the flag on, is read by one vision call
 and written as ordinary elements (`pipeline/image_page.py`); with the flag off, or when the
 read fails, it is a page kept as an image as before ("Flagged items"). What the output holds
