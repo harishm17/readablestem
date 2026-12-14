@@ -18,8 +18,10 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   footers and page numbers, `PageLedger.lost["furniture"]`, matched by their glyph ids; and, as a
   fallback, a line of page digits in the top or bottom `PAGE_NUMBER_BAND` of the page, as
   `layout.furniture` finds them), the running-head and footer strips
-  (`layout.furniture.MARGIN_BAND`), lines inside layout's own figure and picture boxes, lines
-  holding a character the layer cannot name, and maths-font runs. A line the reader listed in
+  (`layout.furniture.MARGIN_BAND`), lines inside layout's own figure and picture boxes or the
+  reading's figures that no block of the reading cites (a block that cites one, a ruled table
+  or a boxed example, is compared with it), lines holding a character the layer cannot name,
+  and maths-font runs. A line the reader listed in
   `left_out` as not on the page is compared like any other: a visible, cleanly decoded line is
   on the page.
 - How. The layer's words (letters and digits) are aligned with the words of everything the page
@@ -45,18 +47,18 @@ counted (`layer_unrestored`: they have no `data-src` lines to restore into):
   LaTeX braces). The notes are the reviewer's: they are on the review screen and never in the
   student's file (`inline_text.STUDENT_NOTE_KINDS` is the "look" kind only), and the job page
   says how many pages have one (`notices.LAYER_WORDS_NOTED`).
-- 2b, every other flag is counted (`layer_unrestored`). Flags sharing layer lines are one group;
-  a group of `DROP_MIN` letters or more (one stretch, or stretches holding `LINE_SHARE` of their
-  lines' letters) is a dropped stretch and becomes the required decision the product has for
-  writing the reading left out (`image_page.omitted_region`) at its place in the reading, with
-  a "layer" note of the layer's words for the reviewer (`LAYER_DECISION_REASON`: those words
-  were not put back). Shorter groups are counted only: in a blind check of the notes on census
-  pages (2026-12-11) 1 of 12 was a real loss; the rest were words the reader wrote in another
-  block, running heads outside the margin band and pieces of equations. Two more excuses keep
-  those out of the decisions: a whole line found once among the output's own unpartnered runs
-  (a margin mark moved beside its question), and whole lines of a figure's labels that its
-  description gives. Right-to-left lines are compared in reading order and combining marks
-  stay in their word.
+- 2b, every other flag is counted (`layer_unrestored`). Flags sharing layer lines are one group; a
+  group of `DROP_MIN` letters or more (one stretch, or stretches holding `LINE_SHARE` of their
+  lines' letters), or of whole lines no equation cites (a table's row), is a dropped stretch; it
+  becomes the required decision the product has for writing the reading left out
+  (`image_page.omitted_region`) at its place in the reading, with a "layer" note of the layer's
+  words for the reviewer (`LAYER_DECISION_REASON`: those words were not put back). Shorter groups
+  are counted only: in a blind check of the notes on census pages (2026-12-11) 1 of 12 was a real
+  loss; the rest were words the reader wrote in another block, running heads outside the margin band
+  and pieces of equations. Two more excuses keep those out of the decisions: a whole line found once
+  among the output's own unpartnered runs (a margin mark moved beside its question), and whole lines
+  of a figure's labels that its description gives. Right-to-left lines are compared in reading order
+  and combining marks stay in their word.
 
 The counts go on the page's reader counts like the other page checks (`record_counts`): letters
 compared, flags, restored, unrestored, the skip code, milliseconds. Never a word of the
@@ -198,9 +200,20 @@ def _furniture_boxes(check: layout.CheckPage, furniture: Collection[int]) -> lis
     return boxes
 
 
-def _layer(pdf_bytes: bytes, page: int, furniture: Collection[int] = ()) -> _Layer:
+def _layer(
+    pdf_bytes: bytes,
+    page: int,
+    furniture: Collection[int] = (),
+    cited: Collection[int] = (),
+    pictures: Sequence[BBox] = (),
+) -> _Layer:
     """The compared words of a page's text layer, or why it is not compared. `furniture`: the
-    page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`)."""
+    page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`).
+    `cited`: the lines a block of the reading (not a figure) cites as its own: a line inside a
+    layout figure box that a block cites is that block's text (a ruled table, a boxed worked
+    example: layout boxes them as figures), and is compared. `pictures`: the boxes of the
+    reading's own figures; a line in one that no block cites is the figure's text, as a line in
+    layout's figure box is."""
     check = layout.check_page(pdf_bytes, page)
     if check is None:
         return _Layer({}, [], "no_page")
@@ -210,7 +223,11 @@ def _layer(pdf_bytes: bytes, page: int, furniture: Collection[int] = ()) -> _Lay
     if not lines:
         return _Layer({}, [], "no_layer")
     page_area = check.width * check.height
-    figures = [b for b in check.figures if (b[2] - b[0]) * (b[3] - b[1]) < FIGURE_SHARE * page_area]
+    figures = [
+        b
+        for b in [*check.figures, *pictures]
+        if (b[2] - b[0]) * (b[3] - b[1]) < FIGURE_SHARE * page_area
+    ]
     furnished = _furniture_boxes(check, furniture)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(1 for line in lines for ch in line.text if unknown(ch))
@@ -222,7 +239,9 @@ def _layer(pdf_bytes: bytes, page: int, furniture: Collection[int] = ()) -> _Lay
         if y1 < MARGIN_BAND * check.height or y0 > (1 - MARGIN_BAND) * check.height:
             continue  # running head, footer or page number
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        if any(a <= cx <= c and b <= cy <= d for a, b, c, d in figures):
+        if line.number not in cited and any(
+            a <= cx <= c and b <= cy <= d for a, b, c, d in figures
+        ):
             continue  # the figure's own text
         if any(a <= cx <= c and b <= cy <= d for a, b, c, d in furnished):
             continue  # a running head or foot, a page number, a watermark
@@ -574,12 +593,17 @@ def _after(elements: Sequence[Element], index: int) -> int:
     return at
 
 
-def _lost(flags: Sequence[Flag], layer: Sequence[_Word]) -> list[list[Flag]]:
+def _lost(
+    flags: Sequence[Flag], layer: Sequence[_Word], maths: Collection[int] = ()
+) -> list[list[Flag]]:
     """The flags that say words of the page are lost, in groups that touch the same layer
     lines: a group of `DROP_MIN` letters or more, made of one stretch, or of stretches that
     hold `LINE_SHARE` of the letters of the lines they touch (a dropped line whose words partly
     align with words elsewhere on the page is cut into several short stretches, while a line
-    the reader wrote with a few letters read differently is not lost)."""
+    the reader wrote with a few letters read differently is not lost); and, whatever its size,
+    a group holding `LINE_SHARE` of its lines' letters (whole lines: a table's row, a short
+    heading) none of which an equation cites (`maths`: an equation's digits and names stand in
+    its LaTeX in another order, and the maths check holds them)."""
     groups: list[tuple[set[int], list[Flag]]] = []
     for flag in flags:
         lines = {layer[k].owner for k in range(flag.first, flag.stop)}
@@ -594,9 +618,10 @@ def _lost(flags: Sequence[Flag], layer: Sequence[_Word]) -> list[list[Flag]]:
     lost = []
     for lines, group in groups:
         found = sum(len(f.stretch) for f in group)
-        if found < DROP_MIN:
-            continue
-        if len(group) == 1 or found >= LINE_SHARE * sum(letters[n] for n in lines):
+        whole = found >= LINE_SHARE * sum(letters[n] for n in lines)
+        if (found >= DROP_MIN and (len(group) == 1 or whole)) or (
+            whole and not lines.intersection(maths)
+        ):
             lost.append(sorted(group, key=lambda f: f.first))
     return lost
 
@@ -701,7 +726,9 @@ def _compare(
             "layer_skipped_hidden_text" if page_type.text.left_out else "layer_skipped_turned"
         ] += 1
         return
-    layer = _layer(pdf_bytes, page, furniture)
+    cited = {n for e in built.elements if e.kind is not Kind.FIGURE for n in _cites(e.source_hint)}
+    pictures = [e.bbox for e in built.elements if e.kind is Kind.FIGURE and e.bbox is not None]
+    layer = _layer(pdf_bytes, page, furniture, cited, pictures)
     if layer.skipped:
         counts[f"layer_skipped_{layer.skipped}"] += 1
         return
@@ -736,7 +763,8 @@ def _compare(
     # the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words written in
     # another block, running heads and pieces of equations.
     counts["layer_unrestored"] += len(unrestored)
-    dropped = _lost(unrestored, layer.words)
+    maths = {n for e in built.elements if e.kind is Kind.EQUATION for n in _cites(e.source_hint)}
+    dropped = _lost(unrestored, layer.words, maths)
     counts["layer_asked_dropped"] += _ask_dropped(built, elements, dropped, layer, out)
     built.elements[:] = [e.model_copy(update={"order": i}) for i, e in enumerate(elements)]
 

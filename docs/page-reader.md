@@ -111,7 +111,9 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
   level first, then letters inside the gaps; digits count), leaving out page furniture (the
   lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the pictures' own text and maths runs. A stretch
+  page digits at the edge), the margin band, the pictures' own text (lines in layout's figure
+  boxes or the reader's figures that no block cites: a ruled table or a boxed example that a
+  block cites is compared) and maths runs. A stretch
   with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
   the same words in one stretch of the output that has no layer partner either (it moved within
   the page), when every line it touches is a line of `MOVED_MIN` or more letters
@@ -126,7 +128,8 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
   (`layer_words_noted`, optional). The note prints the words put back, a power as `x^2` and
   never as LaTeX. Every other stretch is counted (`layer_unrestored`). Stretches sharing layer
   lines are one group, and a group of `DROP_MIN` (20) letters or more, one stretch or stretches
-  holding `LINE_SHARE` of their lines' letters, is a lost passage: it becomes the required
+  holding `LINE_SHARE` of their lines' letters, or whole lines no equation cites (a table's
+  row, whatever its size), is a lost passage: it becomes the required
   "writing the reading left out" decision (`omitted_region`) at its place, with a "layer" note
   of the page's words for the reviewer (not counted as words put back). Shorter groups are
   counted only: in a blind check of the notes on census pages (2026-12-11) 1 of 12 was a real

@@ -9,6 +9,12 @@
   Right-to-left lines are compared in reading order, combining accents stay in their word, a
   margin mark the reader moved beside its question and a figure's labels given in its description
   are no longer flags.
+- A table row the page reader left out is now a required decision too. A ruled table (or a boxed
+  worked example) is a box layout keeps as a figure, and the text-layer check left every line in
+  such a box out, so a dropped row raised nothing; lines a block of the reading cites are now
+  compared, and whole dropped lines no equation cites ask whatever their length. Planted dropped
+  rows: 4 of 5 uploads told (was 0); the unchanged replay gains one decision, a box heading the
+  reading did leave out.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

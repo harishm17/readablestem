@@ -136,6 +136,32 @@ def test_a_paragraph_the_reader_dropped_asks_a_person_at_its_place_with_the_page
     assert notices.from_layer_notes(built.elements) == []
 
 
+def test_a_table_row_the_reader_dropped_asks_a_person() -> None:
+    """A ruled table is a box layout keeps as a figure; its lines are the table's when the
+    reader's table cites them, so a row the reader left out is a required decision too."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), FEED, fontsize=11)
+    rows = [("Month", "Rainfall"), ("March", "41 mm"), ("April", "57 mm"), ("May", "38 mm")]
+    for r, (a, b) in enumerate(rows):
+        page.insert_text((80, 146 + r * 24), a, fontsize=11)
+        page.insert_text((240, 146 + r * 24), b, fontsize=11)
+    for r in range(len(rows) + 1):
+        page.draw_line((72, 130 + r * 24), (400, 130 + r * 24))
+    for x in (72, 230, 400):
+        page.draw_line((x, 130), (x, 130 + len(rows) * 24))
+    kept = "".join(f"<tr><td>{a}</td><td>{b}</td></tr>" for a, b in rows if a != "April")
+    built = _built(f"<page_html><p>{FEED}</p><table>{kept}</table></page_html>")
+    built.elements[:] = [
+        e.model_copy(update={"source_hint": "L2-L9" if e.kind is Kind.TABLE else "L1"})
+        for e in built.elements
+    ]
+    layer_check_page(doc.tobytes(), 0, built, "", None)
+    asked = [e for e in built.elements if IMAGE_PAGE_OMISSION_REASON in e.reasons]
+    assert len(asked) == 1 and built.fixes[asked[0].id].review == "required"
+    assert "April 57 mm" in " ".join(n.text for n in asked[0].notes)
+
+
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
     """Words between two inline equations are offset from the start of the paragraph's text, so
     the dropped word goes between its own neighbours and not at another space."""
