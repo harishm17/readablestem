@@ -30,6 +30,7 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
+from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.page_reader import ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
@@ -125,13 +126,89 @@ def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
         "<page_html><p>If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds.</p>"
         "<p>Next \\[u < v\\] and <em>kept</em> markup.</p>"
         '<pre data-kind="program">if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}</pre>'
-        "<p>after</p></page_html><page_report>{}</page_report>"
+        "<p>after</p>"
+        # a name that is no HTML tag, and any tag but an inline one inside code, is text
+        "<pre>#include <iostream>\nstd::vector<int> v; <p>x</pre><p>Use <foo>bar</foo>.</p>"
+        "</page_html><page_report>{}</page_report>"
     )
-    assert [n.tag for n in answer.nodes] == ["p", "p", "pre", "p"]
+    assert [n.tag for n in answer.nodes] == ["p", "p", "pre", "p", "pre", "p"]
+    assert answer.nodes[4].text() == "#include <iostream>\nstd::vector<int> v; <p>x"
+    assert answer.nodes[5].text() == "Use <foo>bar</foo>."
     assert answer.nodes[0].text() == "If \\(a<b\\) and \\(c>d\\) then \\(x<y_1\\) holds."
     assert answer.nodes[1].text() == "Next \\[u < v\\] and kept markup."
     assert answer.nodes[2].text() == "if a<b: x=1\nfor (i=0;i<n && j>0;i++) {}"
     assert not answer.unwrapped and not answer.dropped
+
+
+def _said(built: Built) -> list[str]:
+    """Everything a built page says, as "kind: words": each element's text or caption, an
+    equation's LaTeX with its display, a figure's alt, long description and facts, a cell's
+    words."""
+    said: list[str] = []
+    for e in built.elements:
+        if e.kind is Kind.EQUATION:
+            said.append(f"{e.display}: {e.page_latex}")
+        said.extend(f"{e.kind.value}: {t}" for t in (e.text, e.caption) if t)
+    for f in built.fixes.values():
+        if f.figure is not None:
+            facts = [x.text for x in f.figure.facts]
+            said.extend(f"figure: {t}" for t in (f.figure.alt, f.figure.long_description, *facts))
+        if f.table is not None:
+            said.extend(f"cell: {c.text}" for c in f.table.grid.cells)
+    return said
+
+
+@pytest.mark.parametrize(
+    ("html", "kept"),
+    [
+        # words standing on the page outside every block
+        ("<ul><li>a</li></ul>and the result is 42 joules.", ["paragraph: and the result is 42"]),
+        # a block in a list item is a block of the item, its code kept as it is printed
+        (
+            "<ol><li>What does this print?<pre>for i in range(3):\n    print(i)</pre></li></ol>",
+            ["list_item: What does this print?", "paragraph: for i in range(3):\n    print(i)"],
+        ),
+        # display maths that ends an item is a display
+        ("<ol><li>Show that \\[a^2+b^2=c^2\\]</li><li>Next</li></ol>", ["block: a^2+b^2=c^2"]),
+        # paragraphs in a cell keep a space between them
+        (
+            "<table><tr><th>Step</th></tr><tr><td><p>Heat it.</p><p>Wait.</p></td></tr></table>",
+            ["cell: Heat it. Wait."],
+        ),
+        # a plain table in a described figure is a table, and the figure keeps its description
+        (
+            '<figure data-role="plot"><p class="summary">A rising line.</p>'
+            '<ul class="facts"><li>peak 9</li></ul>'
+            "<table><tr><th>t</th></tr><tr><td>1</td></tr></table></figure>",
+            ["figure: A rising line.", "figure: peak 9", "cell: t"],
+        ),
+        # any other part of a figure is a line of its long description
+        (
+            '<figure data-role="diagram"><p class="summary">A cycle.</p>'
+            "<h3>Stages</h3><ol><li>First</li></ol></figure>",
+            ["figure: Stages\n1. First"],
+        ),
+        # a caption beside its table or figure is its caption
+        (
+            "<caption>Table 1: values</caption><table><tr><td>1</td></tr></table>"
+            '<figure data-role="diagram"><p class="summary">A box.</p></figure>'
+            "<figcaption>Figure 3: the box</figcaption>",
+            ["table: Table 1: values", "figure: Figure 3: the box"],
+        ),
+    ],
+    ids=["root", "li-block", "li-display", "td-blocks", "figure-table", "figure-parts", "caption"],
+)
+def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
+    built = page_reader_build.build_page(
+        0,
+        [page_reader_build.Piece(parse_answer(f"<page_html>{html}</page_html>"), None)],  # type: ignore[arg-type]
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    said = "\n".join(_said(built))
+    assert all(words in said for words in kept), said
 
 
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
@@ -292,6 +369,7 @@ def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
     assert built is not None
     reader = built.record.reader
     assert (reader["notes_found"], reader["notes_placed"], reader["notes_lost"]) == (8, 8, 0)
+    assert reader["notes_look"] == 1  # a paragraph note may say its kind
     notes: dict[Kind, list[str]] = {}
     for e in built.elements:
         notes.setdefault(e.kind, []).extend(n.text for n in e.notes)

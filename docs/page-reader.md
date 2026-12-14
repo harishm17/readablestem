@@ -96,9 +96,17 @@ waits for a reviewer. The marks it makes where it was unsure are not on the stud
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
   way it may read) go on the reviewer's cards and never on the student's page: they were
   needed about a third of the time and cover few of the real trouble spots (see below).
-- **One page note for a printed label the build lost.** A label the page prints (an answer
-  option's number, a figure's tick) that the build could not place leaves one optional note that
-  says the note is about the page. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
+- **One page note for words the build could not place.** A label the page prints (an answer
+  option's number, a figure's tick) that the build could not place, words the reader wrote
+  outside its two answer parts (`outside_chars`), a chart's table that makes no grid or a second
+  one (`words_unplaced`), and a report that is missing or cannot be read (`report_unreadable`: what
+  the reader said it left out is unknown) each leave the same one optional note, which says it is
+  about the page. Everything else the reader writes is kept somewhere: words between blocks are a
+  paragraph, a block inside a list item or definition is a block after the item's words, blocks
+  in a cell are its lines, any part of a figure is a line of its long description, a caption
+  beside a table or figure is its caption (else a paragraph), a plain table in a figure with a
+  description is a table after the figure, and an element the build drops (a script, a `math`)
+  leaves a doubt mark. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
   a page of only headings and display equations has it on the first of them once the steps have
   made their cards. The page's record counts the notes placed (`omitted_note_placed`), the ones
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,

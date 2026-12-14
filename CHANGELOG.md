@@ -8,6 +8,18 @@
   zero, so it marked none. It now reads the tree: a label inside a drawn box counts. On the
   headings eval 12 of these labels leave the predicted headings (113 to 101); the 96 matched
   headings are the same.
+- The page reader's answer is parsed and built without silent loss (wave 19 reader-route review,
+  findings 3-9, 14, 17, 19; branch w19-reader-parse; owes a pipeline version): words between or
+  after blocks are kept as paragraphs; `<iostream>`, `vector<int>` and any tag but an inline one
+  inside code are text; every dropped element leaves a doubt mark; `data-kind` is allowed on a
+  note paragraph; blocks in a list item, definition or cell keep their own place (code, a table
+  or figure after the item's words, a display that ends an item as a display, a cell's paragraphs
+  a space apart); a plain table in a described figure is a table after it and the figure keeps its
+  description; a figure's other parts are lines of its long description; a caption beside its
+  table or figure is its caption. Words outside the answer's wrappers, a missing or unreadable
+  report and a figure table with no grid now reach the page record and the existing
+  omitted-words note (a fenced report is read). The 39 recorded answers build to the same
+  elements except one figure long description, whose table cells now have spaces between them.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 
