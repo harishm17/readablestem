@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Removed 14 finished one-off measurement scripts that nothing runs (`page_checks_measure`,
+  `arxiv_replay`, `stated_measure`, `layout_algorithm_counts`, `reader_picture_tokens`,
+  `reader_replay`, `reader_build_replay`, `reader_student_replay`, `reader_figure_replay`,
+  `reader_route_counts`, `rw_convert`, `rw_layout_only`, `rw_notation_survey`,
+  `heldout_correct_0523`). Git holds them. No conversion output or stored record changes.
+
 - A typed page with maths that the page reader built, and whose words the text-layer check
   compared with the page's own text layer, is no longer presented as read from a picture. Before,
   each such page opened the student file with "This page was read from a picture of the
