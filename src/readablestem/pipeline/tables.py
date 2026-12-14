@@ -781,12 +781,15 @@ def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Pr
         if finder is None:
             _missed(budget)
             return []
-        proposals = []
+        proposals, unread = [], False
         for table in finder.tables:
             try:
                 proposals.append(_proposal(table))
             except Exception as exc:  # a malformed grid from a damaged page
                 log.warning("table grid unreadable: %s", type(exc).__name__)
+                unread = True
+    if unread:  # a table found and not read is a search not made, said once for the page
+        _missed(budget)
     return proposals
 
 

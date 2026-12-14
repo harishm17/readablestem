@@ -4981,7 +4981,9 @@ with no time left gets the facts and the notices and no table on its first page,
 limit (`TABLE_SEARCH_UNLIMITED`, set by `measure.replay_settings` and by every
 `readablestem eval` command), so no score depends on the machine. A replay in which the
 search stopped anyway is not measured: its upload ends with the error `table_search_stopped`,
-which every report lists.
+which every report lists. A search that could not be made at all (the add-on missing) writes no
+such fact, so a measure run (`measure.run`) refuses to start where the add-on cannot be loaded
+(`NoTableDetector`).
 
 Not covered: a document long enough to reach the limits by its size. The corpus's longest
 upload is short of that, so a 100-page math-heavy document converted under several CPU

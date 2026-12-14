@@ -409,7 +409,9 @@ def result_of(upload: Upload, settings: Settings) -> tuple[bytes, DocumentResult
 
 def _table_search_stopped(facts: StepFacts | None) -> bool:
     stops = facts.not_finished if facts is not None else []
-    return any(stop.step == step_facts.TABLE_SEARCH for stop in stops)
+    return any(
+        stop.step == step_facts.TABLE_SEARCH and stop.reason == "time_limit" for stop in stops
+    )
 
 
 def order_rows(
@@ -658,6 +660,10 @@ def _in_a_process(
     return Converted.from_dict(json.loads(out.read_text(encoding="utf-8")))
 
 
+class NoTableDetector(RuntimeError):
+    """A measure run on a machine without the table detector (`run`)."""
+
+
 def run(
     uploads: Sequence[Upload],
     *,
@@ -674,7 +680,14 @@ def run(
 
     `share` (0.25 for a quarter) holds each conversion back to that share of the time, as
     a much slower machine would: its seconds then mean nothing, and its result must be the
-    one a quick machine gives (`unexplained`)."""
+    one a quick machine gives (`unexplained`).
+
+    Refuses to start (`NoTableDetector`) on a machine that cannot load the table detector: its
+    searches are then not made, which no fact records, so its numbers would lack tables."""
+    from readablestem.pipeline import tables
+
+    if not tables.load_detector():
+        raise NoTableDetector("the table detector (pymupdf-layout) cannot be loaded here")
     with tempfile.TemporaryDirectory(prefix="readablestem-measure-") as name:
         folder = Path(name)
         answers = answers_file(folder)

@@ -9,6 +9,8 @@
 - The converter takes `\blacksquare`, `\Box`, `\complement`, `\dag`, `\ddag`, `\S`, `\hslash`, `\mho`, `\smile`, `\frown`, `\mathds` (as `\mathbb`), an escaped `\&` and the plain TeX font switches `\bf`, `\rm`, `\it`, `\sf`, `\tt`, `\cal`; each failed the whole equation before.
 - Speech says a sign by where it stands: `\exists!` "there exists a unique", `x != y` "not equal to" (`n! = 6` stays a factorial), `\triangleq` "is defined as", `\bot` alone "bottom", `x^\star` "x star", `\arg\max` "the arg max over", `\triangle` "triangle", `!p` "not p", `f(\cdot)` "dot", `A^\complement` "A complement", `\S` "section", a double-struck digit "double-struck 1" (readings from MathCAT's rules and common US speech).
 - The spoken-equal scorer reads `\text{if $$x$$ ...}` as `\text{if $x$ ...}`.
+- A table whose grid cannot be read counts its page as a search not made (`tables_not_searched`), once a page; it was dropped with only a log line.
+- A replay counts as stopped only for a table-search fact with the reason `time_limit`, and a measure run refuses to start where the table detector cannot be loaded (`measure.NoTableDetector`).
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

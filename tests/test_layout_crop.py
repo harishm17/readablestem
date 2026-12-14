@@ -167,8 +167,9 @@ def _raises(*_args, **_kwargs):
         (("load_detector",), lambda: False),
         (("MAX_DETECTOR_ITEMS",), lambda: 0),
         ((pymupdf.Page, "find_tables"), lambda: _raises),
+        (("_proposal",), lambda: _raises),
     ],
-    ids=["no detector", "too many drawn items", "the search raises"],
+    ids=["no detector", "too many drawn items", "the search raises", "a grid cannot be read"],
 )
 def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
     monkeypatch, fault, value
