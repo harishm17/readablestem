@@ -11,6 +11,9 @@
 - A page that polls (the job page, My documents, a course, a batch, the parts preview) and
   meets an ended session now remembers where it was: the sign-in page says the session ended,
   and signing in again goes back to that page, not to My documents.
+- A poll that fails (no network, or a server error) is no longer silent: the page says, in its
+  live region, that it could not check for news and will try again, and the notice goes when a
+  poll succeeds.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

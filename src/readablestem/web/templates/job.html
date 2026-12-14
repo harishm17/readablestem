@@ -27,6 +27,7 @@
    list below it, outside the region (_job_progress.html). #}
 <div id="job-status-region" role="status">
   {% include "_job_status.html" %}
+  {% if not job.finished %}{% include "_poll_failed.html" %}{% endif %}
 </div>
 {% if not job.finished %}
 {# When the page last asked (static/app.js): outside the live region, shown once the script runs. #}

@@ -4275,7 +4275,12 @@ would send a screen reader back to the top. The fragment of a finished job carri
 finishes") sets the tab title from `data-title` and, if the person chose "Notify me when it
 finishes" (a button shown only where the `Notification` API exists and is not blocked; the
 browser's permission question is asked only when it is used, by Enter or a click), shows one browser
-notice with `data-summary` when the tab is in the background. Nothing is sent to the server. A
+notice with `data-summary` when the tab is in the background. Nothing is sent to the server.
+A poll that fails (the server cannot be reached, or answers an error) is said once, in the
+page's polite live region (the status box on the job page, the summary on a batch, a region
+beside the documents list on My documents and a course): "This page could not check for news.
+It will try again in a few seconds." (`_poll_failed.html`, `app.js` "A poll that fails"), in
+the warning notice style; the next poll that succeeds hides it. A
 page opened after the job finished says nothing more. There is no email: the app has no mail
 provider in production. Without
 JavaScript the status page does not reload by itself, because a reload the user did not
