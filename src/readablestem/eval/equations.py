@@ -73,6 +73,15 @@ APPLIED = "applied"
 # Set, under `for_speech`, on the token a thin or wider space (`\,`, `\quad`) follows:
 # between two units it is a product ("kg m").
 SPACED = "spaced"
+# Set, under `for_speech`, on the token an invisible times (U+2062) follows: the markup says two
+# things are multiplied, so two units it parts are a product ("m s", not "ms"). Only units read
+# it: a chemical formula keeps its own reading, and a converter writes the times inside one.
+TIMES = "times"
+INVISIBLE_TIMES = "⁢"
+# Kept, under `for_speech`, on a token that has it: where the token stood in the MathML the
+# speech was given, so a reading can say which of the page's tokens it took as a unit
+# (`pipeline.speech.unit_tokens`). Nothing else writes it.
+SOURCE = "data-source-token"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -292,10 +301,10 @@ def _leads_with_space(elem: ET.Element) -> bool:
     return text[:1].isspace() and bool(text.strip())
 
 
-def _mark_spaced(node: ET.Element) -> None:
+def _mark_spaced(node: ET.Element, mark: str = SPACED) -> None:
     while node.tag == "mrow" and len(node) and not node.attrib:
         node = node[-1]
-    node.set(SPACED, "true")
+    node.set(mark, "true")
 
 
 def _normalize_node(
@@ -321,6 +330,8 @@ def _normalize_node(
         return _normalize_node(_multiscripts_to_row(elem), inherited_variant, for_speech)
 
     attrs = _normalize_attrs(elem)
+    if for_speech and elem.get(SOURCE):
+        attrs[SOURCE] = elem.get(SOURCE, "")  # where the token stood (`SOURCE`)
     if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
         attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
     if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):
@@ -377,6 +388,10 @@ def _normalize_node(
             children.append(kept)
         elif for_speech and children and _is_application(child):
             _mark_applied(children[-1])
+        elif (
+            for_speech and children and child.tag == "mo" and _token_text(child) == INVISIBLE_TIMES
+        ):
+            _mark_spaced(children[-1], TIMES)
         elif for_speech and children and _is_space(child):
             _mark_spaced(children[-1])
 

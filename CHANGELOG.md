@@ -21,6 +21,21 @@
   was read "2. (B) Mitochondrion". The list stays a Word list (indent, list semantics) with a
   numbering that writes nothing (`export_docx.py`, `_unnumber`); HTML, EPUB and Canvas already
   hid the browser's number.
+- A unit or species before a bracket in a quantity is multiplied, not applied: MathCAT read
+  "4.7 g K (1 mol / 39.10 g)" as "cap k of"; an invisible times now stands before the bracket
+  ("cap k times"; 4 of 4 conversion lines in r15). Function names keep "of"
+  (`mathml_shape.mark_quantity_products`).
+- A degree sign and its scale are one unit: "25 °C" was read "25 cap c pre super degrees" by
+  MathCAT and is "25 degrees celsius"; a degree on an empty base goes onto its number
+  (`mathml_shape._fold_degrees`).
+- Units carry `intent=":unit"` on the page where our own reading says a unit's name, so MathCAT
+  says "metres divided by seconds squared", "newtons" and "kilo-grams" instead of "m divided by
+  s squared", "cap n" and "kg"; a token our reading says as a letter is not marked ("0.12 mol K",
+  moles of potassium, stays "moles cap k" and is no kelvin) (`speech.unit_tokens`, written by `safe_html.sanitize_mathml`; dropped in the EPUB, whose
+  schema refuses `intent`). 33 of 326 corpus equations read better in MathCAT; our own reading
+  is unchanged on all 326.
+- Letters an invisible times parts are not joined into one name: `m⁢s^{-2}` was "per
+  millisecond squared" and is metres per second squared (`mathml_shape._join_names`).
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

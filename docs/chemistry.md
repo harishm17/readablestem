@@ -442,7 +442,8 @@ Chemistry beside other math (`rate = k[NO2]^m`, `K_w = [H3O+][OH-]`, `ΔG°`) is
 `intent`: MathCAT would read the whole expression as one formula, and an `intent` on a part of a
 row is ignored. The two `intent` values are the only ones any allowlist accepts, and only on
 `math` (`core/mathml_intent.py`; `validate.check_mathml`, `safe_html.sanitize_mathml` and
-`web.mathml.sanitize_mathml` refuse anything else; `tests/test_chem_mathml.py`). `intent` does not
+`web.mathml.sanitize_mathml` refuse anything else in what they are given; the page writer adds
+`:unit` to unit tokens itself, docs/mathml-alttext.md; `tests/test_chem_mathml.py`). `intent` does not
 change how a formula is spelled aloud ("cap h, sub 2 cap o" either way); it makes MathCAT take the
 expression as chemistry, with the state words and arrow phrases that follow.
 

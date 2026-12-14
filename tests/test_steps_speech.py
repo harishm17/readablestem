@@ -17,7 +17,19 @@ NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 
 def say(latex: str) -> str:
-    return mathml_to_speech(safe_latex_to_mathml(latex))
+    """The reading of LaTeX, or of MathML given as it is (a book's, a stored one)."""
+    return mathml_to_speech(latex if latex.startswith("<math") else safe_latex_to_mathml(latex))
+
+
+# 9.81 metres times seconds to the minus 2 as MathML writes the product (an invisible times),
+# and the same letters as one token (milliseconds)
+_UPRIGHT = '<mi mathvariant="normal">{}</mi>'
+_MINUS_2 = "<mrow><mo>&#x2212;</mo><mn>2</mn></mrow>"
+TIMES_UNITS = (
+    f"<math {NS}><mn>9.81</mn><mtext> </mtext>{_UPRIGHT.format('m')}<mo>&#x2062;</mo>"
+    f"<msup>{_UPRIGHT.format('s')}{_MINUS_2}</msup></math>"
+)
+ONE_UNIT = f"<math {NS}><mn>9.81</mn><mtext> </mtext><msup><mi>ms</mi>{_MINUS_2}</msup></math>"
 
 
 def gold(suffix: str) -> str:
@@ -100,6 +112,7 @@ _ENDS = r"(?: end (?:power|sub|root|fraction|absolute value|norm|enclosure|quant
         (r"a_{nb}", r"a_n b"),
         (r"\sqrt{a}+b", r"\sqrt{a+b}"),
         (r"\|x\|+1", r"\|x+1\|"),
+        (TIMES_UNITS, ONE_UNIT),  # an invisible times parts two units: "m s", not "ms"
     ],
 )
 def test_two_different_formulas_are_not_said_alike(one, other):
