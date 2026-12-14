@@ -616,7 +616,9 @@ def apply_review(
         if fix.kind is Kind.TABLE:
             message = NO_TABLE_TO_ACCEPT
         elif fix.figure is not None:
-            message = "There is no description to accept. Write one, or keep the figure without one."
+            message = (
+                "There is no description to accept. Write one, or keep the figure without one."
+            )
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and not can_accept(fix):
         message = "This proposal failed a required check, so it cannot be accepted as it is. "
