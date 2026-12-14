@@ -19,8 +19,8 @@ a running head aloud, cut a paragraph in two, run two paragraphs together, or pu
 on the wrong picture: `faultless` is `right` with none of those (`eval.order`). So pages
 right is never printed alone: beside it stand the faultless pages, the pages with furniture
 left in, and each further count. A formula missing from a sentence is not counted by any of
-them (the gold does not mark where a formula stands); the equations eval and the page audit
-count that. How often the page check flags a page that is wrong here is not measured yet.
+them (the gold does not mark where a formula stands); the equations eval
+counts that. How often the page check flags a page that is wrong here is not measured yet.
 
 The groups are the manifest's (`labels.group`): `real` pages of published documents,
 labeled by hand; `self-made` pages built from a source that carries each block's role;

@@ -152,11 +152,9 @@ from readablestem.pipeline import (
     equation_step,
     equation_twice,
     figure_step,
-    font_codes,
     heading_step,
     html_checks,
     image_page,
-    image_page_check,
     image_page_reconcile,
     image_page_vector,
     layout,
@@ -250,7 +248,7 @@ log = logging.getLogger(__name__)
 # formula stops with a code that names the cause. PDFs are unchanged. Results from 0.5.9 load
 # unchanged and are not judged again.
 # 0.5.11 (2026-11-11): the text and figure boxes of a PDF page change. Codes of symbol and TeX
-# fonts are read as what the font draws (`font_codes`, behind FONT_CODE_TABLES, on): TeX's
+# fonts are read as what the font draws (`font_codes`): TeX's
 # ligatures and accents at control codes, Symbol's Greek, Wingdings bullets. A vector chart's
 # figure takes its outer labels (axis values, category names, a rotated or centered axis title),
 # so its crop grows to them; a small drawing on a typed page is handwriting only with pen
@@ -277,7 +275,7 @@ log = logging.getLogger(__name__)
 # 0.5.12 (2026-11-19): the rest of the wave that 0.5.11 began, raised once more because reports
 # and records were made at 0.5.11 before it (CHANGELOG.md has each change). What a PDF's result
 # holds moves: words in bold, italic, a fixed-pitch face or under a highlight, struck text,
-# blanks and checkboxes are runs (`Element.runs`, CONTENT_RUNS on), and so is a kept line end
+# blanks and checkboxes are runs (`Element.runs`), and so is a kept line end
 # ("break": a poem, an address); a name in small capitals is text in its own case; a formula's
 # ActualText is chosen by page; an equation number at the far edge stays with its equation; a
 # slide deck is found by its pages and a file may hold several; "Abstract" alone on its line is
@@ -564,8 +562,6 @@ _MODEL_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
 # Errors that mean the run itself is misconfigured, not that one element is hard: they
 # stop the run and propagate (see the module docstring).
 FATAL_ERRORS: tuple[type[Exception], ...] = (ConfigError, UnknownModelError)
-# Fix.reason of the figure that stands for a scanned page (nothing on it to convert).
-SCANNED_PAGE_REASON = page_type.SCANNED_PAGE
 # Fix reasons of what is kept as an image before any model work: a whole page, and a
 # region of handwriting on a typed page (module docstring).
 PAGE_REASONS = frozenset(
@@ -1352,18 +1348,15 @@ def _text_pass(
     figure_art: bool = False,
 ) -> text_pass.TextPassResult:
     """Links, cross-references, language, (with FEATURE_COLOUR) colour runs and (with
-    CONTENT_RUNS; counted either way) struck runs on the elements, before any step
+    struck and styled runs) on the elements, before any step
     (`text_pass.apply`; it never raises)."""
-    with _span(
-        tracer, "text", elements=len(elements), colour=options.colour, runs=options.content_runs
-    ) as span:
+    with _span(tracer, "text", elements=len(elements), colour=options.colour) as span:
         text = text_pass.apply(
             pdf_bytes,
             elements,
             pages=pages,
             layout_lang=layout_lang,
             colour=options.colour,
-            runs=options.content_runs,
             chosen_lang=options.language,
             figure_art=figure_art,
         )
@@ -1448,9 +1441,7 @@ def _unit_scale(_element: Element) -> float:
     return 1.0
 
 
-def recrop(
-    pdf: bytes, elements: list[Element], kinds: dict[int, str] | None = None
-) -> dict[str, bytes]:
+def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
     """The pictures a conversion of `pdf` cuts for these elements, without converting
     anything: the crop of every equation, figure and table, an equation's cut sharp for the
     size it is shown at (T3-15), exactly as `_Run.crop_and_submit` does. For showing a
@@ -1458,12 +1449,6 @@ def recrop(
     paid. An element whose crop fails has none."""
     scale = equation_scale.scaler(elements)
     crops: dict[str, bytes] = {}
-    vector: dict[int, image_page_vector.VectorPage] = {}
-    # `kinds` (each page's `page_type` kind) is given only by a caller whose conversion drew
-    # the pictures from strokes (`IMAGE_PAGES_VECTOR_CROPS`, off by default).
-    if kinds:
-        wanted = {e.page for e in elements if image_page_vector.wants_picture(e)}
-        vector = image_page_vector.analyse(pdf, wanted, kinds)
     try:
         for element in elements:
             if element.kind not in _MODEL_KINDS or page_type.PAGE_NOT_RENDERED in element.reasons:
@@ -1474,17 +1459,6 @@ def recrop(
                     png = layout.crop(
                         pdf, element, dpi=equation_scale.crop_dpi(scale(element)), tag_dpi=True
                     )
-                    png = (
-                        image_page_vector.element_picture(
-                            vector,
-                            element,
-                            dpi=equation_scale.crop_dpi(scale(element)),
-                            tag_dpi=True,
-                        )
-                        or png
-                    )
-                elif (drawn := image_page_vector.element_picture(vector, element)) is not None:
-                    png = drawn
             except Exception as exc:
                 log.warning("crop failed: %s", type(exc).__name__)
                 continue
@@ -1540,9 +1514,6 @@ class _Run:
     observer: Callable[[ModelCall], None] | None = None
     # The scale an equation's picture is shown at in the student file (T3-15).
     eq_scale: Callable[[Element], float] = field(default_factory=lambda: _unit_scale)
-    # Pen strokes of the handwritten vector pages read as images: the pictures of their lines
-    # are drawn from these (`image_page_vector`), by 0-based page.
-    vector: dict[int, image_page_vector.VectorPage] = field(default_factory=dict)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
     # The equations that are a table's cells, and the boxes the main model said are no equation
@@ -1601,13 +1572,6 @@ class _Run:
         failed: the ordinary crop is used then)."""
         if element.kind is not Kind.EQUATION:
             return None
-        if element.page in self.vector:
-            return image_page_vector.element_picture(
-                self.vector,
-                element,
-                dpi=equation_scale.crop_dpi(self.eq_scale(element)),
-                tag_dpi=True,
-            )
         try:
             return layout.crop(
                 self.pdf_bytes,
@@ -1641,8 +1605,6 @@ class _Run:
         text there, or a failed read (the step then works as it did)."""
         if not self.settings.table_file_facts or element.kind is not Kind.TABLE:
             return ()
-        if element.page in self.vector:
-            return ()  # (a handwritten page's strokes are drawn: its picture is not the PDF's)
         try:
             return tuple(layout.table_words(self.pdf_bytes, element, png))
         except Exception as exc:
@@ -1689,11 +1651,7 @@ class _Run:
             return
         # The student file shows an unconverted equation at the size of its text, cut
         # sharp for that size (T3-15); the model is sent the same crop as ever, and the
-        # review screen shows this one. Any other crop is as it was. On a vector page of
-        # handwriting the picture is drawn from the strokes, for the model and the person alike.
-        drawn = image_page_vector.element_picture(self.vector, element)
-        if drawn is not None:
-            png = drawn
+        # review screen shows this one. Any other crop is as it was.
         self.crops[element.id] = self.sharp_equation(element) or png
         if element.id in self.fixes or image_page.is_original(element):
             return  # decided before any model work: a scanned page, a converted page's picture
@@ -1759,8 +1717,7 @@ class _Run:
         except Exception as exc:
             log.warning("crop failed: %s", type(exc).__name__)
             return
-        drawn = image_page_vector.element_picture(self.vector, element)
-        self.crops[element.id] = self.sharp_equation(element) or drawn or png
+        self.crops[element.id] = self.sharp_equation(element) or png
 
     def collect(self, *, block: bool) -> None:
         """Record finished tasks; cancel the queue once the budget is gone."""
@@ -2360,7 +2317,6 @@ def _image_pages_pass(
     measured: list[CallFact],
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
-    scanned: frozenset[int] = frozenset(),
     exam: bool = False,
     reader_kept: Sequence[int] = (),
     reader_only: Sequence[int] = (),
@@ -2465,15 +2421,13 @@ def _image_pages_pass(
                 if number in reader_only and outcome.built is None:
                     left_typed.add(number)  # the budget stopped it: it stays as layout read it
         for number, read in result.reads.items():
-            read.vector = vector.get(number)  # (empty when both vector settings are off)
+            read.vector = vector.get(number)  # (empty when IMAGE_PAGES_VECTOR_CHECKS is off)
         if (
             settings.image_pages_omission_check
             and settings.image_pages_recover_omissions
             and result.stopped is None
         ):
             image_page.recover_omissions(recording, settings, result, concurrency=concurrency)
-        if settings.image_pages_second_reading and result.stopped is None:
-            image_page.second_readings(recording, settings, result, concurrency=concurrency)
         built: dict[int, image_page.Built] = {}
         for number, outcome in sorted(reader_outcomes.items()):
             if outcome.built is not None:
@@ -2488,7 +2442,6 @@ def _image_pages_pass(
                     box=boxes.get(number, LETTER_BOX),
                     png=read.png,
                     check_omission=settings.image_pages_omission_check,
-                    verdicts=read.verdicts,
                     page_ink=read.vector if settings.image_pages_vector_checks else None,
                     typed=typed.get(number, ()),
                     fallback=image_page.read_by_fallback(read, settings),
@@ -2499,13 +2452,6 @@ def _image_pages_pass(
                 log.warning("image page build failed: %s", type(exc).__name__)
                 page_built = None
             if page_built is not None:
-                if settings.scan_layer_check and number in scanned:
-                    # a scan's layer is OCR; a tablet's is not
-                    try:
-                        layer = layout.page_words(pdf_bytes, number)
-                        page_built.layer_missing = image_page.layer_missing(layer, read.output)
-                    except Exception as exc:  # a check of the read never costs the page
-                        log.warning("image page layer check failed: %s", type(exc).__name__)
                 if number in reader_outcomes:  # the reader's answer was not used: marked
                     page_built.record = page_built.record.model_copy(
                         update={"route": "page_reader_fallback"}
@@ -2552,7 +2498,6 @@ def _convert(
     pdf_bytes = layout.access.runnable(pdf_bytes)
     tracer = tracer or NoopTracer()
     started = time.perf_counter()
-    font_codes.configure(settings.font_code_tables)
     # What this conversion measures of itself (`pipeline.step_facts`): each stage's wall
     # time, and every request to a model with its page.
     watch = step_facts.Stopwatch()
@@ -2668,7 +2613,7 @@ def _convert(
                 for e in elements:
                     if e.page in to_read:
                         typed.setdefault(e.page, []).append(e)
-                if settings.image_pages_vector_crops or settings.image_pages_vector_checks:
+                if settings.image_pages_vector_checks:
                     page_kinds = {n: r.kind for n, r in page_types.items()}
                     vector_pages = image_page_vector.analyse(
                         pdf_bytes, to_read, page_kinds, stopped=strokes_late
@@ -2687,7 +2632,6 @@ def _convert(
                     step_cache=step_cache,
                     measured=measured,
                     stage_progress=stage_progress,
-                    scanned=frozenset(n for n in to_read if kept.get(n) == SCANNED_PAGE_REASON),
                     exam=options.exam_mode,
                     reader_kept=reader_kept,
                     reader_only=reader_only,
@@ -2793,7 +2737,6 @@ def _convert(
                 futures={},
                 cache=step_cache,
                 observer=call_observer,
-                vector=vector_pages if settings.image_pages_vector_crops else {},
                 trace=crop_trace,
             )
             # The text pass adds links, colour runs and passage languages to the elements
@@ -3108,6 +3051,4 @@ def _convert(
         result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
-        if settings.image_pages_second_reading:
-            result.prompt_versions["image_page_crops"] = image_page_check.PROMPT_VERSION
     return PipelineOutput(result=result, crops=run.crops, checks=checks, facts=facts)

@@ -96,8 +96,6 @@ class Settings(BaseSettings):
     anthropic_effort_figure: Effort | None = None
     # Effort of the page order step (`pipeline/page_order.py`). Unset: medium.
     anthropic_effort_page_order: Effort | None = None
-    # Effort of the page audit (`pipeline/page_audit.py`). Unset: low.
-    anthropic_effort_page_audit: Effort | None = None
     # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
@@ -200,12 +198,6 @@ class Settings(BaseSettings):
     # sentences a non-table, and a table whose answer would pass the output limit is not asked of
     # the main model.
     table_file_facts: bool = False
-    # (d) A scan's own text layer checks the page read (never sent, never text): a read lacking
-    # 15 % of the layer's words gets the notice `image_page_layer_differs`. No request changes;
-    # a page's notices do.
-    scan_layer_check: bool = False
-    # (f) The page check is given the counts code makes of the page (`<page_signals>`).
-    page_check_signals: bool = False
     # WS6.12 part 3: the labels printed inside a figure go with every figure request, not only
     # with long descriptions, and all three figure prompts say what they are for.
     figure_labels_always: bool = False
@@ -213,13 +205,6 @@ class Settings(BaseSettings):
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the
     # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
     table_search_unlimited: bool = False
-    # The codes of symbol and TeX fonts read as what the font draws, by the font's name
-    # (`pipeline/font_codes.py`, docs/layout.md): Symbol, Wingdings, MT-Extra and the APS
-    # math font, TeX's ligatures and accents at control codes, and a glyph that starts several
-    # lines as a bullet. Element text changes on the documents with these fonts, so the step keys
-    # of their elements change and answers stored for them are asked again. Off: only the two
-    # private-use bullets the code used to map by code point are mapped, as before.
-    font_code_tables: bool = True
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
@@ -539,24 +524,9 @@ class Settings(BaseSettings):
     feature_long_descriptions: bool = False
     # Keep coloured text (colours adjusted to 4.5:1 contrast) and note colour references.
     feature_colour: bool = False
-    # Write marked runs of the text (`Element.runs`: struck text as `<del>`, said as
-    # "deleted"). On since F-509 was measured (docs/layout.md "Struck text"); off is the
-    # old shadow rollout: the runs are found and counted in the trace, not written. Once it
-    # has been on in production for a release the off branch goes (content model, WS16.1).
-    content_runs: bool = True
     # Per-course notation memory: hints for the equation step, spoken readings, bold
     # letters in running text as maths, "remember for this course" on the review screen.
     feature_notation_memory: bool = False
-    # The page audit (`pipeline/page_audit.py`): one request a page that compares the page
-    # with its output and answers with codes and places. It runs only from `readablestem
-    # eval page-audit` in this release; no conversion reads these settings.
-    page_audit_model: str = "claude-sonnet-5-5"
-    page_audit_max_output_tokens: int = Field(default=1500, ge=256, le=8000)
-    # The most one page's audit may cost at worst (`pricing.estimate_max_cost_usd`). A page
-    # whose request could cost more is not sent and is stored as "not audited". The worst
-    # case counts every token the reply may use, thinking included: $0.05 to $0.09 for a page
-    # that costs about one cent (2026-11-11).
-    page_audit_max_usd_per_page: float = Field(default=0.10, gt=0, le=1.0)
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -637,23 +607,11 @@ class Settings(BaseSettings):
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
     image_pages_recover_omissions: bool = True
-    # OFF until measured. On a handwritten page whose ink is vector (`page_type` says
-    # handwritten and `ink_strokes` read strokes from it), draw the picture of each expression
-    # from the strokes alone, black on white at high resolution, for the model and the review
-    # screen (`pipeline.image_page_vector`). The earlier experiment found the model read clean
-    # vector renders no better than scans (0.595 against 0.662 exact, n=74), and the picture
-    # changes what the model and the student file see, so it needs a measurement on real ink
-    # first (docs/eval-handwriting.md, "Checks from strokes").
-    image_pages_vector_crops: bool = False
-    # ... and check the reading against the strokes: a letter in the other case, a script lost,
-    # added or moved, ink no block accounts for (`image_page_vector`). Each only adds a reason
-    # or an omission note; the maths stays a required decision.
+    # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
+    # read strokes from it), check the reading against the strokes: a letter in the other case,
+    # a script lost, added or moved, ink no block accounts for (`image_page_vector`). Each only
+    # adds a reason or an omission note; the maths stays a required decision.
     image_pages_vector_checks: bool = True
-    # Read each `medium` block that holds a formula a second time from a picture of that line
-    # alone (`pipeline.image_page_check`) and record whether the two readings agree. Costs one
-    # request for every few such lines. OFF until the measurement in docs/eval-handwriting.md
-    # decides.
-    image_pages_second_reading: bool = False
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
     # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the

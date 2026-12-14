@@ -150,8 +150,6 @@ ROWS: tuple[CheckLine, ...] = (
     # --- scanned and handwritten pages read from an image
     # a page read from its image, blocks counted
     _page("image_page_converted", "optional"),
-    # a scan's own text layer has words the read lacks, counted
-    _page("image_page_layer_differs", "optional"),
     # equations the second reader did not read
     _document("second_reader_unavailable", "optional"),
     # equations left out by the second reader's cap

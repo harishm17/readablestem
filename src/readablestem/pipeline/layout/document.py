@@ -568,7 +568,8 @@ def _analyze_document(
         text_kept.discard(number)
     guard.on_purpose = {n for n in kept if n not in text_kept}
     guard.settle()
-    not_searched: list[int] = []  # pages whose detector search was not made
+    not_searched: list[int] = []  # pages whose detector search was not made (a limit)
+    not_made: list[int] = []  # pages whose detector search could not be made
     searched = guard.live(selected)
     for done, number in enumerate(searched):
         if on_page is not None:
@@ -590,6 +591,7 @@ def _analyze_document(
             unclaimed = frags[number]
             cut: dict[int, _Row] = {}  # a line a table took part of -> what it took
             refused_before = document.detector.refused
+            not_made_before = document.detector.not_made
             lap = document.trace.lap(number)
             found[number] = (
                 []
@@ -620,6 +622,8 @@ def _analyze_document(
             lap("tables")
             if document.detector.refused > refused_before:
                 not_searched.append(number)
+            elif document.detector.not_made > not_made_before:
+                not_made.append(number)
             sources[number] = say_once.PageSource()
             sources[number].leave_out("hidden", types[number].text.left_out)
             # the rows a table claimed are said by the table, or by the text it becomes
@@ -757,6 +761,7 @@ def _analyze_document(
         title = next((e.text for e in elements if levels.get(e.id) == 1), None)
     # (a failed page is its picture, not a search stop)
     not_searched = guard.live(not_searched)
+    not_made = guard.live(not_made)
     ownership.settle(document.glyphs, elements)
     with_elements = {e.page for e in elements}
     unread = {
@@ -778,12 +783,13 @@ def _analyze_document(
             + _ink_notices(types, kept)
             + _turned_notices(types)
             + _actualtext_notices(doc, types, kept)
-            + _not_searched_notices(not_searched)
+            + _not_searched_notices(sorted({*not_searched, *not_made}))
         ),
         page_types=types,
         kept_pages=dict(sorted(kept.items())),
         reader_routes=reader_routes,
         tables_not_searched=not_searched,
+        tables_not_made=not_made,
         sources=sources,
         table_refusals={n: r for n, r in sorted(refused.items()) if r},
         page_steps=document.trace.facts(),

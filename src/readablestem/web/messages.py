@@ -189,15 +189,6 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "symbol here and used the context to settle some, so compare it with the original page.",
     ("image_page.read_confidence", "read_low"): "Part of this was hard to read, so compare "
     "it with the original page and correct what is wrong.",
-    ("image_page.second_reading", "second_reading_differs"): "The line was read a second time "
-    "from a picture of it alone and the two readings differ, so compare this with the original "
-    "page symbol by symbol.",
-    ("image_page.second_reading", "second_reading_agrees_unsure"): "The line was read a second "
-    "time from a picture of it alone and the readings agree, but that reading was not sure of "
-    "every symbol either, so compare this with the original page.",
-    ("image_page.second_reading", "second_reading_agrees"): "The line was read a second time "
-    "from a picture of it alone and both readings agree; the page is still the only thing "
-    "that can confirm them.",
     # A second reader's reading of a handwritten equation (pipeline.image_page_reconcile)
     ("image_page.second_reader", "second_reader_differs"): "A second reader looked at the "
     "picture of this equation and read it differently, so compare it with the original page "
@@ -592,8 +583,8 @@ NOTICE_MESSAGES: dict[str, str] = {
     "guessed from the page ({count} characters) was not used.",
     "drawings_not_analysed": "The drawings on this page were not analyzed, so handwriting on "
     "it may be missing: compare the page with the original.",
-    "tables_not_searched": "The search for tables was cut short on this page, because the "
-    "time this document has for it ran out, so a table here may be read as plain text: compare "
+    "tables_not_searched": "The search for tables was not made or not finished on this page, "
+    "so a table here may be read as plain text: compare "
     "the page with the original.",
     "hidden_text_ignored": "Some text in the PDF ({count} characters) cannot be seen when "
     "the page is shown or printed, so it was left out: if students need it, add it to your "
@@ -677,9 +668,6 @@ NOTICE_MESSAGES: dict[str, str] = {
     "image_page_converted": "A scanned or handwritten page was converted from an image of "
     "it: nothing in the PDF can confirm the reading, so compare it with the original, which "
     "is kept with the page.",
-    "image_page_layer_differs": "The text that a scanning program stored on a scanned page has "
-    "words that the reading of the page lacks, so some of the page's text may be missing: "
-    "compare the page with the original, which is kept with it.",
     "second_reader_unavailable": "A second reader could not read some handwritten equations, "
     "so they have only the first reading, and each one is still a decision for you.",
     "page_order_stopped": "The budget for this document ran out before the model could "

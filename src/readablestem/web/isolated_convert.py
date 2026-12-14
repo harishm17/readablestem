@@ -129,7 +129,6 @@ _SCHEMA_MODULES = frozenset(
         "table_step",
         "page_order",
         "image_page",
-        "image_page_check",
     )
 )
 # How long a child that closed its socket may take to exit before it is called stuck.

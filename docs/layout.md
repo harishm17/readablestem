@@ -172,7 +172,7 @@ reader, neither to find them nor as a second opinion
    a replacement dropped are read. A page is never mixed, a span at a time. A page with no
    ActualText is not read twice and does not change. Every reader of a page's characters
    (rows, `line_glyphs`, `page_glyphs` for the text pass, the page type, the page labels, the
-   tagged headings, the bold letters of equations, the page audit's words, and the review
+   tagged headings, the bold letters of equations, and the review
    probe's region text and glyph marks) adds the page's flag to its own, so no two steps
    disagree about what the page says. The choice is kept on the open document. A typed page
    that is read without it gets the optional notice `actualtext_ignored` ("Worth a look", one
@@ -1788,7 +1788,7 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   lint (`html_checks`) fails on it as it does on U+FFFD, and the sign check reads it as an
   unnamed glyph that may be any sign (`signs._unnamed`). To rebuild the table:
   `scripts/make_glyph_names.py` (source and license: `pipeline/data/README.md`).
-- **Font code tables** (`pipeline/font_codes.py`, `FONT_CODE_TABLES`, on; every file). A font with
+- **Font code tables** (`pipeline/font_codes.py`; every file). A font with
   no usable ToUnicode gives its codes as control characters, private-use code points or plain
   letters that are not what is printed. `_text_blocks` rewrites them, before rows, markers, math
   detection or any output read the page, so this module is the one place a code is mapped. Tables,
@@ -1815,8 +1815,7 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   and an unreadable glyph that starts two or more lines of a page, set off from the text by a gap
   and nowhere inside a line, is a bullet. A code with no row stays as it was (and is a gap
   mark by the end of `_text_blocks`). Left out: Wingdings 2 and 3, Webdings, ZapfDingbats, MSAM, the other MathTime fonts (MT2BMIS, MT2EXE and any not named above), and MSBM, whose
-  double-struck letters `_Char.styled` already gives equation text (`_LETTER_STYLE_FONTS`). With the setting
-  off, only U+F0B7 and U+F0A7 are mapped (to `•` and `▪`), whatever the font.
+  double-struck letters `_Char.styled` already gives equation text (`_LETTER_STYLE_FONTS`).
 
 Known gaps: Beamer's ball and circle bullets (Warsaw, Madrid and the other infolines themes) are
 small pictures, not drawn shapes, so a list in those themes is one paragraph (the default theme's
@@ -4477,24 +4476,10 @@ with no fix (`IMAGE_PAGE_ORIGINAL_REASON`). A page the model cannot read (refuse
 invalid, no usable block, a spend cap) stays in `kept_pages` and is kept as its image. Each page
 has a record in `DocumentResult.image_pages` (outcome, model, calls, tokens, dollars, blocks by
 kind, markers, decisions and notes), its cost is in `DocumentStats` and its notice
-`image_page_converted` (optional) on the job page. With `SCAN_LAYER_CHECK` on (off in code and in
-production), a scan's own text layer (an OCR program's, invisible or painted under the picture;
-not a tablet's on a handwritten page) is never sent to the model and never becomes text, but
-it checks the page read that was made anyway (`image_page.layer_missing`, `layout.page_words`,
-no extra call and no change to any request): its words of three letters or more that the read has
-no word like (within an edit or so, which a scanner's noise explains) are counted, and when they
-are 15 % or more of the layer's words (a layer of fewer than 20 words is left alone) the page
-gets the notice `image_page_layer_differs` (optional, with the count). It ships off because it
-adds a notice to the output, and a real scanner's layer has been measured only against the page's
-gold, not against a reading (O-058, measured 2026-11-29 and left off: see "Real scanner layers"
-below). The threshold was
-chosen on the tracked scans with a layer (`tests/fixtures/handwriting/scan_ocr.pdf`,
-`scan_stamp_ocr.pdf`, `scan_text_under_image.pdf`, page 4 of `mixed_course.pdf`; 58 to 68 words
-each): layer words edited once in 5 to 40 % of them left at most 0.12 without a partner in the
-read; a read cut short by a tenth gave 0.12 to 0.15, by a fifth 0.24 to 0.26, by half 0.50. Words
-the read has and the layer lacks are not counted: a layer may lack text and the read adds none to
-it (0.19 to 0.20 for a read 30 % longer than the layer, against 0.15 for the noisiest layer: too
-close to separate). When the box is checked the upload probe lets a
+`image_page_converted` (optional) on the job page. A scan's own text layer (an OCR program's, invisible or painted under the picture) is
+never sent to the model and never becomes text, and nothing checks the page read against it:
+a check of that kind (the layer's words the read has no word like, a notice at 15 % or more)
+was built, never turned on, and removed (see "Real scanner layers" below for why). When the box is checked the upload probe lets a
 PDF of scans through and counts its scanned and handwritten pages (`pdf_probe MAX_PAGES
 image_pages`, `page_type.count_image_pages`), and `worker.result_outcome` does not fail the result for
 being only scans; the job's spend allowance is wider ([web.md](web.md), "Scanned and handwritten
@@ -4507,8 +4492,8 @@ words; `layout-dev-1` (60 files, 924 pages), the development papers (25 files, 8
 scan page; the corpus (25 files, 342 pages) has 1 `scan_ocr` page and 3 `scan_no_text` pages in 3
 files, none read from its picture; olmOCR-Bench has 72 `scan_ocr` pages in 72 files, but the
 benchmark run refuses every image-page request, so none has a reading. With no document showing a
-reading that lost a line, the bar for building (3 documents) is not met and `SCAN_LAYER_CHECK`
-stays off. What the 72 benchmark pages do show about the layers: 69 have 20 words or more (the
+reading that lost a line, the bar for building (3 documents) was not met and the layer check
+(`SCAN_LAYER_CHECK`, removed in wave 18) stayed off. What the 72 benchmark pages do show about the layers: 69 have 20 words or more (the
 check's floor); the layer holds 99 % of the words of the benchmark's own "present" checks on
 long-tiny-text pages (23 pages, 1,650 words), 94 % on multi-column order checks (25 pages, 2,917
 words), 87 % on table cells (7 pages) and 83 % on the headers-and-footers pages (17 pages, 207
@@ -4763,20 +4748,10 @@ when `page_type` calls it `handwritten` (or `handwritten_ocr`) and `extract_ink`
 within the page's ink budget with at least 3 strokes (`image_page_vector.analyse`, through
 `layout.page_ink`). A scan, a photo, a typed page and a page over the caps go through the pass
 exactly as before. Measured on the vector dev set, a clean re-render of the ink does not make the
-reader read better than a scan (docs/eval-handwriting.md), so the strokes serve pictures a person
-compares against and checks, not re-reading. Four uses, none calling a model:
+reader read better than a scan (docs/eval-handwriting.md), so the strokes serve checks, not re-reading. (Drawing the pictures of expressions from the
+strokes, "sharp pictures", was measured worse and removed in wave 18.) Three uses, none calling a
+model:
 
-- **Sharp pictures** (`IMAGE_PAGES_VECTOR_CROPS`, default off). The picture of a display equation,
-  of a prose block or list item that needs a decision, and of a stretch of ink the reading left
-  out is drawn from the strokes that sit in its box (center within the box grown by a fifth of its
-  height and 4 pt): black on white at 300 dpi (long side at most 2,048 px), cut to the ink with
-  6 pt of paper round it, with no ruling, template or pen color. The model's equation request, the
-  review screen and the student file get this picture; the student file's is drawn at the size its
-  text is shown at and tagged with its resolution (`equation_scale.png_dpi`). A box with no stroke
-  in it keeps the ordinary crop. The second reading's and the recovery's line pictures
-  (`image_page._picture`) are drawn the same way, and `run.recrop` draws a stored page the way the
-  conversion did when it is given the pages' kinds. The page picture the first call reads is still
-  the 200 dpi render of the page.
 - **Case check** (`IMAGE_PAGES_VECTOR_CHECKS`, default on). In a display equation's reading, a
   plain letter among c, o, s, u, v, w, x, z is compared with the line's own letters: the x-height
   from a, e, m, n, r and the capital height from digits, capitals nothing else is written like and
@@ -4802,7 +4777,7 @@ compares against and checks, not re-reading. Four uses, none calling a model:
   heights sideways and 1.5 vertically are one stretch; a stretch of 3 or more glyphs, outside the
   strips (5% of the page) where a short header, footer or page number sits, becomes the same figure
   element and required decision that the raster check makes (`image_page.omitted_region`), and
-  `recover_omissions` reads it from a picture drawn from the strokes. It replaces the raster
+  `recover_omissions` reads it from a picture of that part cut from the page picture. It replaces the raster
   comparison on such a page, and sees pale ink, which the raster threshold does not. It is off with
   `IMAGE_PAGES_VECTOR_CHECKS` or `IMAGE_PAGES_OMISSION_CHECK`.
 
@@ -5004,7 +4979,7 @@ converted file does not keep color, so a meaning that only color carried (answer
 to be said in words. No color is named: the pass has no table of color names. `colour_reference`
 is made only with the flag on.
 
-### Bold, italic and fixed-pitch words (F-510, `CONTENT_RUNS`)
+### Bold, italic and fixed-pitch words (F-510)
 
 Each glyph the text pass reads carries its face's weight, slant and pitch (`Glyph.bold`,
 `italic` and `mono`, set once per span by `glyphs.face_traits`: the tests `_Char` makes for
@@ -5029,7 +5004,7 @@ whole-line evidence heading detection uses. Corpus counts (996 files) are in the
 The Word and LaTeX readers write the same runs from what the source says, with the same 70% rule
 (docs/output.md "From a Word or LaTeX source").
 
-### Highlighted words (SW51c, `CONTENT_RUNS`)
+### Highlighted words (SW51c)
 
 A highlight is a run of kind `highlight`, written as `<mark>`, on a paragraph or list item.
 Two marks make one, both read with the strikes in `layout.page_paint` (one read of the page's
@@ -5059,10 +5034,9 @@ The glyphs map onto the text the way struck glyphs do (`labelled_runs`, `across_
 a run stops at an inline equation), trimmed of spaces and kept only with a letter or a digit in
 them. Table cells, headings, program code and glossary entries get none, because only
 paragraphs and list items take runs. The color of the mark is not kept: the page's own
-stylesheet writes every `<mark>` the same way (docs/output.md "Highlighted text"). `CONTENT_RUNS`
-off finds and counts them (`highlight_runs` in the trace) and writes none.
+stylesheet writes every `<mark>` the same way (docs/output.md "Highlighted text").
 
-### Struck text (F-509, `CONTENT_RUNS`)
+### Struck text (F-509)
 
 Text struck through on the page is kept and marked as a `deleted` run (`Element.runs`), so
 "October 3 October 10" with the first date struck is not read as two live dates. The marks
@@ -5091,8 +5065,7 @@ text. Only marks that cross glyphs are rendered. And an inline equation the page
 through (a majority of its glyphs struck) is a run that is its marker alone (`deleted_runs`).
 A struck table cell and a struck display equation carry no runs (a cell has no offsets into
 glyphs, an equation is read by a model), so the strike cannot be kept; the table or equation
-gets the optional notice `struck_not_kept` (`text_pass.struck_not_kept`, with `CONTENT_RUNS`
-on), which says the words read as plain text. An equation counts when most of its glyphs are
+gets the optional notice `struck_not_kept` (`text_pass.struck_not_kept`), which says the words read as plain text. An equation counts when most of its glyphs are
 struck (a fraction bar or a line over a symbol also crosses glyphs); a table when a mark as
 short as a cell (an annotation, or a drawn rule under 60% of the table's width) crosses two
 letters or digits of the table's own size. On the tracked PDFs (332 files, 2,598 pages) the
@@ -5102,9 +5075,8 @@ rule is measured on generated pages only. `layout.page_paint` still lists marks 
 page clips away or covers (`layout.py`, `page_paint`: it reads `get_cdrawings()` without the
 clip entries), which is why the text pass renders the ones that matter.
 
-With `CONTENT_RUNS` off (the shadow rollout, the default until 2026-11-18) the runs are found and counted
-(`TextPassResult.deleted_runs`, trace `deleted_runs` and `deleted_runs_written: 0`) but not
-stored, and no notice is raised. The LaTeX path follows the same switch for its `\sout` runs.
+The runs are found, counted (`TextPassResult.deleted_runs`, trace `deleted_runs`) and written. Until
+2026-11-18 a switch (`CONTENT_RUNS`) kept them as a count only; it is gone.
 
 ### Annotation comments and attached files (F-541, F-362)
 
@@ -5234,8 +5206,7 @@ page), fenced as untrusted context: the item text never enters the instructions
 (`models/prompts/page_order.md`). The list is cut at 30,000 characters (the longest of the 267
 development pages is about 10,600) and items beyond it are not offered (`unoffered_items`; the
 rules keep them, each behind the block that comes before it in the rules' order). The fence keeps as many characters as a
-request asks for; before this step it scanned and kept 8,000 whatever the request asked, which
-also cut the page audit's listings (allowed 30,000) without a word. Pages are asked `model_concurrency` at once,
+request asks for; before this step it scanned and kept 8,000 whatever the request asked. Pages are asked `model_concurrency` at once,
 a refusal or a service error is asked once more of the other model (`models.router`), and the
 calls count against the job's budget and its call count like any other step.
 
@@ -5512,9 +5483,10 @@ page the detector's time budget refused is said: `tables._detected` counts the s
 was not made (`DetectorBudget.refused`), so the page is in `Layout.tables_not_searched`, the
 conversion writes the "not finished" fact `table_search` for it and the page carries the
 notice `tables_not_searched`; tables are still proposed from the page's own lines and
-rules. The count is made before the detector's own two ways out (a page over
-`MAX_DETECTOR_ITEMS`, the add-on not installed), so a page the clock left that the
-detector would not have read anyway is listed too: said once too often, never too seldom.
+rules. The detector's own ways out are counted apart (`DetectorBudget.missed`, listed in
+`Layout.tables_not_made`): a page over `MAX_DETECTOR_ITEMS`, the add-on not installed, a search
+that raises or gives nothing, a continued-table search that raises. Such a page carries the same
+notice and no "not finished" fact, since no limit stopped it.
 A page the table step never takes to the detector (one kept as its image, one
 `may_hold_table` passes over) is not listed, whatever its answer. The children have the
 probe's memory cap and environment. There is no limit on their number but the time. The log

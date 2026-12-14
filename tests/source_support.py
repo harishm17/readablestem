@@ -185,7 +185,7 @@ LOSSES: dict[str, Loss] = {
         None,
         "ZQintertext",
     ),
-    # Struck text (`\sout`: a deleted run, or plain text when CONTENT_RUNS is off) is read, not
+    # Struck text (`\sout`: a deleted run) is read, not
     # counted as unread (SW51a meets SW42.4).
     "struck_text": Loss(
         _article("The quiz is on \\sout{ZQstruck Monday} Friday.", "\\usepackage[normalem]{ulem}"),

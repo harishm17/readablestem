@@ -74,7 +74,8 @@ in either field, are its values (`_table_answer`), printed only as `values_print
 `table_image` with no table in either field has nothing kept and is a decision: a long
 description is never taken for its rows. Every cell goes through one rule
 (`cell_intake.intake`): its maths, marked `\\(...\\)` or promoted (a `$...$` pair with maths in
-it, an unspaced power, subscript or command), must convert; its words stay words; a backslash
+it, an unspaced power, subscript or command; `$$...$$` and `\\[...\\]` read as the inline forms),
+must convert; its words stay words; a backslash
 that is no command, or a formula that does not convert, is unreadable. A grid with an
 unreadable cell is read out as row text, and row text with one is `picture_writing_lost`.
 `_details` also counts the formulas of the final long description that do not convert

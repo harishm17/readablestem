@@ -51,15 +51,8 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   because a reader that stops early says nothing about what it did not write.
 
 - On a handwritten page whose ink is vector (`image_page_vector`) the omission check compares
-  the pen strokes, not the picture, with the boxes; the pictures of lines are drawn from the
-  strokes; and the reading of each display equation is checked against them (case, scripts).
-
-- A scan's own text layer (an OCR program's, invisible or under the picture) is never sent to
-  the model and never becomes text, but with `SCAN_LAYER_CHECK` on it checks the read already
-  made (`layer_missing`): the words of the layer that the read has no word like (a word within
-  an edit or so of it counts as the same, as a scanner's noise explains) are counted, and a
-  page where they are 15 % or more of the layer's words gets the notice
-  `image_page_layer_differs` ("Worth checking").
+  the pen strokes, not the picture, with the boxes, and the reading of each display equation is
+  checked against them (case, scripts).
 
 The page also gets one figure element for the whole page (`ORIGINAL_REASON`): the output
 writes it as the "show the original page" toggle after the page's notice.
@@ -73,7 +66,6 @@ answer leaves the page in `kept_pages` and it is kept as its image, as before.
 
 from __future__ import annotations
 
-import difflib
 import logging
 import re
 import unicodedata
@@ -250,13 +242,10 @@ class PageRead:
     calls: list[ModelCall] = field(default_factory=list)
     outcome: str = "ok"
     png: bytes | None = None
-    # What the second reading of each block that holds maths said (`image_page_check`), by the
-    # block's index in `output.blocks`.
-    verdicts: dict[int, second.Verdict] = field(default_factory=dict)
     # Blocks added by reading the stretches the first reading left out (`recover_omissions`).
     recovered: int = 0
-    # The page's pen strokes when its ink is vector (`image_page_vector`): the pictures of lines
-    # are drawn from them and the omission check reads them. None: the page's picture only.
+    # The page's pen strokes when its ink is vector (`image_page_vector`): the omission check
+    # and the checks of the reading read them. None: the page's picture only.
     vector: image_page_vector.VectorPage | None = None
     # The model that answered the page's own request, recorded when it returned (`read_page`),
     # never taken later from `calls`: that list also holds the omission recovery requests and
@@ -409,87 +398,6 @@ def run(
     return result
 
 
-def _picture(
-    page: image_page_vector.VectorPage | None,
-    png: bytes,
-    ink: Ink,
-    pixels: tuple[int, int, int, int],
-    margin: int = second.CROP_MARGIN_PX,
-) -> bytes | None:
-    """The picture of a region of the page: drawn from the strokes when the page has them (clean,
-    cut to the ink), else cut out of the page picture."""
-    if page is not None:
-        drawn = page.cut(pixels, (ink.width, ink.height))
-        if drawn is not None:
-            return drawn
-    return second.cut(png, pixels, margin=margin)
-
-
-def second_reading_crops(
-    output: ImagePageOutput, png: bytes, page: image_page_vector.VectorPage | None = None
-) -> list[second.Crop]:
-    """The lines to read a second time: each `medium` paragraph or list item that holds a
-    formula and has a usable box, cut out of the page picture (drawn from the strokes when the
-    page has them). A block of one formula only is a display equation and the equation step
-    reads its crop; `high` and `low` blocks are not asked about again (the first is an optional
-    note already, the second always required)."""
-    try:
-        ink = Ink(png)
-    except Exception as exc:  # an unreadable picture only costs the second reading
-        log.warning("image page ink failed: %s", type(exc).__name__)
-        return []
-    crops: list[second.Crop] = []
-    for index, block in enumerate(output.blocks[:MAX_BLOCKS]):
-        if block.kind not in ("paragraph", "list_item") or block.confidence != "medium":
-            continue
-        formulas = [r.value for r in block.runs[:MAX_RUNS] if r.kind == "math" and r.value.strip()]
-        units = _units(block)
-        if not formulas or units is None or lone_formula(block) is not None:
-            continue
-        picture = _picture(page, png, ink, ink.region(units))
-        if picture is None:
-            continue
-        words = "".join(r.value for r in block.runs[:MAX_RUNS] if r.kind == "text")
-        crops.append(second.Crop(index, picture, formulas, words))
-    return crops
-
-
-def second_readings(
-    client: VisionClient,
-    settings: Settings,
-    result: PassResult,
-    *,
-    concurrency: int = DEFAULT_CONCURRENCY,
-) -> None:
-    """Read the blocks that hold maths a second time, from a picture of each (in place: each
-    read's `verdicts`, its `calls` and `result.stopped`). Fail-safe: no verdict for a block the
-    second reading could not give."""
-    work = {
-        number: second_reading_crops(
-            read.output, read.png, read.vector if settings.image_pages_vector_crops else None
-        )
-        for number, read in sorted(result.reads.items())
-        if read.output is not None and read.png
-    }
-    work = {number: crops for number, crops in work.items() if crops}
-    if not work:
-        return
-
-    def one(number: int) -> tuple[int, second.CheckResult]:
-        return number, second.check(client, settings, work[number])
-
-    with ThreadPoolExecutor(
-        max_workers=max(1, concurrency), thread_name_prefix="imagepage2"
-    ) as pool:
-        outcomes = list(pool.map(one, sorted(work)))
-    for number, checked in outcomes:
-        read = result.reads[number]
-        read.verdicts = checked.verdicts
-        read.calls.extend(checked.calls)
-        if checked.stopped is not None:
-            result.stopped = result.stopped or checked.stopped
-
-
 RECOVERY_MARGIN = 15  # thousandths of the page a left-out stretch's picture is grown by
 
 
@@ -554,10 +462,8 @@ def recover_omissions(
                     min(1000, region.x1 + RECOVERY_MARGIN),
                     min(1000, region.y1 + RECOVERY_MARGIN),
                 )
-                picture = _picture(
-                    read.vector if settings.image_pages_vector_crops else None,
+                picture = second.cut(
                     read.png,
-                    ink,
                     (
                         round(grown[0] / 1000 * ink.width),
                         round(grown[1] / 1000 * ink.height),
@@ -746,8 +652,6 @@ class Built:
     elements: list[Element]
     fixes: dict[str, Fix]
     record: ImagePageRecord
-    # Words of the page's own text layer that the read has no word like (`layer_missing`).
-    layer_missing: int = 0
     # A page read by the page reader (`page_reader_build`): what it said about the page besides
     # its content (the transcriber's notes, what it left out, its page label), in memory for
     # the step after this one; the record holds only counts. None for every other page.
@@ -1005,23 +909,9 @@ def _prose_fix(
     block: Block,
     illegible: int,
     invalid_inline: int,
-    verdict: second.Verdict | None = None,
 ) -> Fix:
     checks, required = _tier_checks(Kind.PARAGRAPH, block.confidence, illegible, invalid_inline)
     confidence = CONFIDENCE_VALUE[block.confidence]
-    if verdict is not None:
-        agreed = verdict.agree
-        code = "second_reading_differs"
-        if agreed:
-            code = (
-                "second_reading_agrees"
-                if verdict.confidence == "high"
-                else "second_reading_agrees_unsure"
-            )
-        checks.append(
-            Check(name="image_page.second_reading", passed=agreed, severity="warning", code=code)
-        )
-        required = required or triage.asks_check(Kind.PARAGRAPH, checks[-1], element_id=element.id)
     return Fix(
         element_id=element.id,
         kind=Kind.PARAGRAPH,
@@ -1032,11 +922,7 @@ def _prose_fix(
     )
 
 
-def _add_text_block(
-    block: Block,
-    builder: _Builder,
-    verdict: second.Verdict | None = None,
-) -> bool:
+def _add_text_block(block: Block, builder: _Builder) -> bool:
     """Add the block's element; False when it holds nothing to write (no element, no id)."""
     kind = {
         "heading": Kind.HEADING,
@@ -1079,7 +965,7 @@ def _add_text_block(
     for eq in inline:
         builder.add(eq)
     if kind is not Kind.HEADING:  # a heading's fix comes from the heading step
-        builder.fixes[element_id] = _prose_fix(element, block, illegible, invalid, verdict)
+        builder.fixes[element_id] = _prose_fix(element, block, illegible, invalid)
     return True
 
 
@@ -1476,7 +1362,6 @@ def build(
     box: BBox,
     png: bytes | None,
     check_omission: bool = True,
-    verdicts: Mapping[int, second.Verdict] | None = None,
     page_ink: image_page_vector.VectorPage | None = None,
     typed: Sequence[Element] = (),
     fallback: bool = False,
@@ -1500,8 +1385,7 @@ def build(
     `fallback`. Every fix made from a block a fallback model read carries `fallback_not_reread`
     and asks, and its elements say so (`FALLBACK_REASON`) for the headings and the display
     equations the later steps make; a block's equations carry its model as `page_model`.
-    `verdicts` are the second readings of blocks (by index in `output.blocks`); a reading that
-    differs is a decision, one that agrees is a note at most (`core.triage.REASONS`)."""
+    """
     try:
         ink = Ink(png) if png else None
     except Exception as exc:  # an unreadable picture only costs the trimming
@@ -1529,7 +1413,7 @@ def build(
             _add_equation(lone, builder, skip_marker=bool(block.marker.strip()))
             block = lone
         elif block.kind in {"heading", "paragraph", "list_item"}:
-            made_text = _add_text_block(block, builder, (verdicts or {}).get(index))
+            made_text = _add_text_block(block, builder)
             if not made_text and block.kind == "list_item":
                 held_marker = _clean_literal(block.marker)  # "1." over "(i)": kept as "1. (i)"
         elif block.kind == "equation":
@@ -1732,70 +1616,6 @@ def no_crop(element: Element, fixes: Mapping[str, Fix]) -> bool:
     return NO_CROP_REASON in element.reasons and element.id in fixes
 
 
-# The check of the read against a scan's own text layer. Measured on the tracked scans with an
-# OCR layer (tests/fixtures/handwriting/scan_*.pdf, mixed_course.pdf page 4) with the layer's
-# words edited once in 5-40 % of them and the read cut short by 5-50 %: that noise left at
-# most 0.12 of the layer's words without a partner in the read, a read lacking a tenth of the
-# page gave 0.12-0.15 and one lacking a fifth gave 0.24 or more. A layer of fewer words than
-# LAYER_MIN_WORDS is left alone: a few words say nothing about the page. Real scanners' layers
-# are not measured (O-058), which is why `SCAN_LAYER_CHECK` ships off.
-LAYER_MIN_WORDS = 20
-LAYER_MAX_MISSING = 0.15
-LAYER_WORD = re.compile(r"[^\W_]{3,}")
-# Two words within an edit or so of each other are the same word read twice (ratio of
-# `difflib.SequenceMatcher`); the work is bounded on a page the two do not agree about.
-LAYER_SAME_WORD = 0.8
-LAYER_FUZZY_MAX = 600
-
-
-def _words_of(text: str) -> list[str]:
-    return LAYER_WORD.findall(unicodedata.normalize("NFKC", text).casefold())
-
-
-def read_words(output: ImagePageOutput) -> list[str]:
-    """The words the model printed for the page: headings, paragraphs, list items, table
-    cells, markers, labels and captions. Not figure descriptions (its own words) or LaTeX."""
-    parts: list[str] = []
-    for block in output.blocks:
-        parts.extend(run.value for run in block.runs if run.kind == "text")
-        parts.extend(cell.text for row in block.rows for cell in row.cells)
-        parts.extend((block.marker, block.label, block.caption))
-    return _words_of(" ".join(parts))
-
-
-def layer_missing(layer: Sequence[str], output: ImagePageOutput) -> int:
-    """How many words of the page's own text layer the read lacks, when that is at least
-    LAYER_MAX_MISSING of them (else 0). The layer is only compared with what is already
-    read: it is not sent, not used as text and not trusted."""
-    wanted = _words_of(" ".join(layer))
-    if len(wanted) < LAYER_MIN_WORDS:
-        return 0
-    read = Counter(read_words(output))
-    spare: dict[int, list[str]] = {}
-    for word in (read - Counter(wanted)).elements():
-        spare.setdefault(len(word), []).append(word)
-    missing = 0
-    for index, word in enumerate((Counter(wanted) - read).elements()):
-        partner = None
-        if index < LAYER_FUZZY_MAX:
-            for size in (len(word), len(word) - 1, len(word) + 1, len(word) - 2, len(word) + 2):
-                partner = next(
-                    (
-                        (size, i)
-                        for i, other in enumerate(spare.get(size, ()))
-                        if difflib.SequenceMatcher(None, word, other).ratio() >= LAYER_SAME_WORD
-                    ),
-                    None,
-                )
-                if partner:
-                    break
-        if partner:
-            del spare[partner[0]][partner[1]]
-        else:
-            missing += 1
-    return missing if missing / len(wanted) >= LAYER_MAX_MISSING else 0
-
-
 def kept_reads(kept: Mapping[int, str], types: Mapping[int, PageTypeResult]) -> list[int]:
     """The kept pages (page -> reason) this pass reads, in page order: those whose type is one
     the pass reads (`page_type.reads_image`) and that are kept for that reason (a page layout
@@ -1876,16 +1696,9 @@ def final_counts(
 
 def notices(built: Mapping[int, Built]) -> list[Notice]:
     """One content-free notice per page converted from its image (a page that keeps its
-    original, `is_original`): how many blocks were read from the image; and, for a scan whose
-    own text layer has words the read lacks, how many."""
-    found = [
+    original, `is_original`): how many blocks were read from the image."""
+    return [
         make("image_page_converted", page=page, count=max(1, b.record.blocks))
         for page, b in sorted(built.items())
         if any(is_original(e) for e in b.elements)
     ]
-    found.extend(
-        make("image_page_layer_differs", page=page, count=b.layer_missing)
-        for page, b in sorted(built.items())
-        if b.layer_missing
-    )
-    return found

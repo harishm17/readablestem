@@ -135,7 +135,7 @@ class Material:
 # page, its summary and drawing, the deletion notes and the launch check all read this list.
 # Senders (grep the callers of `VisionClient.run`): equation_step, figure_step and the second
 # check (models.verifier, models.claude_verifier) send the cut-outs; table_step the tables;
-# notation_memory adds to the equation request; image_page and image_page_check the scanned
+# notation_memory adds to the equation request; image_page the scanned
 # pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
 # 400 dpi figure close-ups; models.math_readers
 # the close-ups; web.reread the regions and cells read from the review screen.

@@ -209,6 +209,10 @@ class Layout:
     # text. The conversion writes a "not finished" fact for each, and `notices` has one
     # `tables_not_searched` for each.
     tables_not_searched: list[int] = field(default_factory=list)
+    # Pages whose search could not be made, whatever the time (no detector, a page of too many
+    # drawn items, a search that raised: `tables.DetectorBudget.missed`): the same notice, no
+    # "not finished" fact.
+    tables_not_made: list[int] = field(default_factory=list)
     # Per page read for its text, the words the page has to say and what was left out by
     # rule (`pipeline.say_once`): the say-once measure counts them against the elements.
     sources: dict[int, say_once.PageSource] = field(default_factory=dict)

@@ -3,11 +3,10 @@
     uv run python scripts/handwriting_analysis.py rows --part dev --arm control
     uv run python scripts/handwriting_analysis.py classes --part heldout --arm control
     uv run python scripts/handwriting_analysis.py calibration --part heldout --arm control
-    uv run python scripts/handwriting_analysis.py second --part dev --arm final
 
 Everything is computed from a run's recordings (`handwriting_accuracy.py run`, offline) and costs
 nothing. `rows` joins each gold equation with what the pipeline read (the page reader's block and
-confidence, the second reading's verdict) and writes `rows.json` beside the arm's report; the
+confidence) and writes `rows.json` beside the arm's report; the
 other commands read it. `data/handwriting/error-classes.json` holds the by-eye class of every wrong
 equation of the first measurement (ids and classes only; it carries no label and no ink).
 """
@@ -101,20 +100,7 @@ def cmd_rows(args: argparse.Namespace) -> int:
             if row is None or row["payload"] is None:
                 continue
             output = image_page.ImagePageOutput.model_validate(row["payload"])
-            verdicts = {}
-            if args.second:
-                from readablestem.eval.answers import CachedClient
-
-                client = CachedClient(None, hwa.shared_answers(args.part), settings)
-                result = image_page.PassResult(
-                    reads={page: image_page.PageRead(page, output, [], "ok", png)}
-                )
-                image_page.second_readings(client, settings, result, concurrency=1)
-                verdicts = result.reads[page].verdicts
-            extra = {"verdicts": verdicts} if args.second else {}
-            built[page] = image_page.build(
-                page, output, box=(0.0, 0.0, 612.0, 792.0), png=png, **extra
-            )
+            built[page] = image_page.build(page, output, box=(0.0, 0.0, 612.0, 792.0), png=png)
         pairs = {p["gold_id"]: p for p in item["pairs"]}
         for record in gold.values():
             if record["page_slug"] != unit:
@@ -151,14 +137,6 @@ def cmd_rows(args: argparse.Namespace) -> int:
                         r["block_kind"] = (parent or element).kind.value
                         fix = page_built.fixes.get(parent.id) if parent else None
                         if fix is not None:
-                            r["second_reading"] = next(
-                                (
-                                    c.code
-                                    for c in fix.checks
-                                    if c.name == "image_page.second_reading"
-                                ),
-                                None,
-                            )
                             r["block_required"] = fix.review == "required"
             out.append(r)
     target = arm_dir(args.arm, args.part) / "rows.json"
@@ -275,22 +253,6 @@ def cmd_calibration(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_second(args: argparse.Namespace) -> int:
-    rows = [r for r in load_rows(args.arm, args.part) if r.get("block")]
-    blocks: dict[str, list[dict]] = collections.defaultdict(list)
-    for r in rows:
-        blocks[f"{r['unit']}/{r['page']}/{r['block']}"].append(r)
-    table = collections.Counter()
-    for group in blocks.values():
-        if group[0].get("block_kind") == "equation":
-            continue
-        table[(group[0].get("second_reading"), all(x["ok"] for x in group))] += 1
-    print(f"{args.part}/{args.arm}: text blocks with formulas, by the second reading")
-    for (code, right), n in sorted(table.items(), key=str):
-        print(f"  {code or 'not asked':32} wholly right={right!s:5} {n}")
-    return 0
-
-
 def cmd_paired(args: argparse.Namespace) -> int:
     """New minus control on the units both finished: the primary (`exact_lenient`) and the
     symbols score, with a 95% cluster bootstrap over units (10,000 resamples, seed 20261021)."""
@@ -348,14 +310,13 @@ def cmd_layout(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("rows", "classes", "calibration", "second", "paired", "layout"):
+    for name in ("rows", "classes", "calibration", "paired", "layout"):
         p = sub.add_parser(name)
         p.add_argument("--part", choices=hwa.PARTS, required=True)
         p.add_argument("--arm", required=True)
         if name == "paired":
             p.add_argument("--base", required=True, help="the arm to subtract")
         if name == "rows":
-            p.add_argument("--second", action="store_true", help="replay the second reading too")
             p.add_argument("--env", action="append")
             p.add_argument("--prompt", help="the image page prompt file the arm was recorded with")
     args = parser.parse_args()
@@ -363,7 +324,6 @@ def main() -> int:
         "rows": cmd_rows,
         "classes": cmd_classes,
         "calibration": cmd_calibration,
-        "second": cmd_second,
         "paired": cmd_paired,
         "layout": cmd_layout,
     }[args.command](args)

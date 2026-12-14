@@ -1,16 +1,13 @@
 """What the pen strokes of a handwritten vector page add to the image page pass
-(`pipeline.image_page_vector`): clean pictures drawn from the strokes, the case check, the script
-check and the leftover-ink check. The strokes are generated (a glyph is one diagonal stroke of a
-known height at a known place) and the readings are written by hand: no model is asked.
+(`pipeline.image_page_vector`): the case check, the script check and the leftover-ink check.
+The strokes are generated (a glyph is one diagonal stroke of a known height at a known place)
+and the readings are written by hand: no model is asked.
 """
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 from typing import Any
-
-from PIL import Image
 
 from image_page_support import block
 from readablestem.config import Settings
@@ -76,23 +73,6 @@ def convert(*, blocks: list[dict[str, Any]], latex: str = "x", **config: Any):
     )
     result = run.convert_pdf(ink_pdf(), settings=settings(**config), client=fake).result
     return result, fake
-
-
-EXPRESSION = block("equation", latex="x", x0=130, y0=90, x1=920, y1=220)
-
-
-def equation_picture(fake: FakeVisionClient) -> Image.Image:
-    request = next(r for r in fake.requests if r.step == "equation")
-    return Image.open(io.BytesIO(request.images[0]))
-
-
-def test_the_model_is_sent_the_picture_drawn_from_the_strokes():
-    _, fake = convert(blocks=[EXPRESSION], image_pages_vector_crops=True)
-    with equation_picture(fake) as image:
-        assert image.mode == "L"
-    _, fake = convert(blocks=[EXPRESSION])  # off by default: the ordinary crop
-    with equation_picture(fake) as image:
-        assert image.mode == "RGB"
 
 
 def test_ink_the_reading_left_out_is_an_omission_decision_found_from_the_strokes():

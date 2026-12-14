@@ -154,7 +154,6 @@ ANSWER_SETTINGS = frozenset(
         "claude_check_model",
         "claude_check_effort",
         "page_order_model",
-        "page_audit_model",
         "image_pages_model",
         "page_reader_model",
         "figure_model_max_edge_px",
@@ -208,15 +207,11 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),
-    "image_page_crops": ("latest-image-pages.json",),
     "image_page_notation": ("latest-image-pages.json",),
     # The two handwritten-expression readers (`pipeline.image_page_reconcile` reads each crop
     # with one of them): measured with the same practice-set run.
     "math_reader": ("latest-image-pages.json",),
     "math_reader_claude": ("latest-image-pages.json",),
-    # The page audit runs in shadow and changes no output, so the document task does not
-    # measure it: its report is its own run (`eval page-audit`, docs/eval.md).
-    "page_audit": ("latest-page-audit.json",),
 }
 DEFAULT_PROMPT_REPORTS = ("latest-document.json",)
 # Text built in Python: by the start of the constant's name (`verifier.EQUATION_*` is the
@@ -233,7 +228,6 @@ MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
     ("math_readers", PROMPT_REPORTS["math_reader"]),
-    ("page_audit", PROMPT_REPORTS["page_audit"]),
 )
 # Model constant (name, lower case) -> the reports that record those models. The OpenAI
 # pair is recorded by the tables report (a local run, no model); the Claude pair by the
@@ -246,8 +240,6 @@ MODEL_REPORTS: dict[str, tuple[str, ...]] = {
     "image_pages_model": ("latest-image-pages.json",),
     "page_reader_model": ("latest-image-pages.json",),
     "anthropic_effort_image_pages": ("latest-image-pages.json",),
-    "page_audit_model": ("latest-page-audit.json",),
-    "anthropic_effort_page_audit": ("latest-page-audit.json",),
 }
 DEFAULT_MODEL_REPORTS = ("latest-document.json",)
 

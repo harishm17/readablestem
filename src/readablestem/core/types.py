@@ -174,7 +174,6 @@ Step = Literal[
     "check",
     "page_order",
     "image_page",
-    "page_audit",
     "page_reader",
     "page_reader_figure",
 ]
@@ -1997,8 +1996,6 @@ class ConversionOptions(BaseModel):
     tables: bool = False
     long_descriptions: bool = False
     colour: bool = False
-    # Write struck runs (CONTENT_RUNS, on by default); off, they are counted, not written.
-    content_runs: bool = True
     notation_memory: bool = False
     # Scanned and handwritten pages are read from an image of the page (ADR 0007).
     image_pages: bool = False
@@ -2020,7 +2017,6 @@ class ConversionOptions(BaseModel):
             tables=settings.feature_tables,
             long_descriptions=settings.feature_long_descriptions,
             colour=settings.feature_colour,
-            content_runs=settings.content_runs,
             notation_memory=settings.feature_notation_memory,
             image_pages=settings.feature_image_pages,
         )

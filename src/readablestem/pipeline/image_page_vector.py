@@ -2,13 +2,11 @@
 
 A notes app exports handwriting as vector paths, and `ink_strokes` reads them back as strokes.
 Measured on the vector dev set (docs/eval-handwriting.md), a clean re-render of the ink does not
-make the reader read better than a scan. What strokes give is things to check, and a clean
-picture for the person comparing. Four uses, on pages `page_type` calls handwritten and
+make the reader read better than a scan, and drawing the pictures of expressions from the
+strokes ("sharp crops") was measured worse (removed in wave 18). What strokes give is things to
+check. Three uses, on pages `page_type` calls handwritten and
 `ink_strokes` analysed (every other page goes through the pass as before):
 
-- Sharp crops: the picture of an expression (sent to the model, shown on the review screen) is
-  drawn from the strokes alone, black on white at `CROP_DPI`, cut to the ink: no paper, ruling,
-  template colour or pastel pen, and no page-image compression.
 - Case check: a letter whose capital and small form differ in height alone (c, o, s, u, v, w, x,
   z; k, p and y are left out: k is as tall as K, and a tail hides the height of p and y) is
   measured against the heights of the line's own other letters. A reading that says the other
@@ -31,9 +29,7 @@ no network; numpy, Pillow and the standard library on top of `ink_strokes`.
 
 from __future__ import annotations
 
-import io
 import logging
-import math
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -41,16 +37,12 @@ from dataclasses import dataclass
 from readablestem.core import triage
 from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.core.types import (
-    IMAGE_PAGE_OMISSION_REASON,
     IMAGE_PAGE_REASON,
     BBox,
     Check,
     Element,
     Fix,
     Kind,
-)
-from readablestem.core.types import (
-    IMAGE_PAGE_ORIGINAL_REASON as ORIGINAL_REASON,
 )
 from readablestem.pipeline import image_page_omission as omission
 from readablestem.pipeline import page_type
@@ -60,11 +52,6 @@ log = logging.getLogger(__name__)
 
 # ----------------------------------------------------------------------------- limits
 
-CROP_DPI = 300  # a vector crop is drawn at this resolution (a scan crop is cut at 200)
-CROP_MAX_SIDE_PX = 2048  # long side, as `layout.crop`
-CROP_MARGIN_PT = 6.0  # paper round the ink of a crop
-CROP_MIN_PEN_PX = 2.0  # thinnest line drawn: a hairline pen must still show
-SUPERSAMPLE = 2
 MIN_STROKES = 3  # a page with fewer strokes is not handwriting we can measure
 MAX_GLYPH_PAIRS = 2_000_000  # candidate stroke pairs the grouping may look at on one page
 MAX_ATOMS = 120  # a reading of more symbols is not checked
@@ -140,42 +127,6 @@ class VectorPage:
                 out.append(s)
         return out
 
-    def crop(self, box: BBox, *, dpi: int = CROP_DPI, tag_dpi: bool = False) -> bytes | None:
-        """The strokes of the block whose box is `box`, drawn clean (`render`). The reader's box
-        is loose, so the picture is cut to the ink the box holds: its centre in the box grown
-        by a fifth of its height. None when there is no ink there (the ordinary crop stands)."""
-        height = box[3] - box[1]
-        found = self.strokes_in(box, pad=4.0 + 0.2 * height)
-        if not found:
-            return None
-        try:
-            return render(found, dpi=dpi, tag_dpi=tag_dpi)
-        except Exception as exc:  # a picture is never worth failing a page for
-            log.warning("vector crop failed: %s", type(exc).__name__)
-            return None
-
-    def cut(
-        self, region: tuple[int, int, int, int], picture: tuple[int, int], *, dpi: int = CROP_DPI
-    ) -> bytes | None:
-        """The ink in `region`, pixels of a page picture `picture` (width, height) wide: what
-        `image_page_check.cut` makes from the picture, drawn from the strokes instead."""
-        fx0, fy0, fx1, fy1 = self.frame
-        sx, sy = (fx1 - fx0) / max(picture[0], 1), (fy1 - fy0) / max(picture[1], 1)
-        box = (
-            fx0 + region[0] * sx,
-            fy0 + region[1] * sy,
-            fx0 + region[2] * sx,
-            fy0 + region[3] * sy,
-        )
-        found = self.strokes_in(box, pad=0.0)
-        if not found:
-            return None
-        try:
-            return render(found, dpi=dpi)
-        except Exception as exc:
-            log.warning("vector crop failed: %s", type(exc).__name__)
-            return None
-
 
 def analyse(
     pdf_bytes: bytes,
@@ -207,73 +158,6 @@ def analyse(
         if ink.analysed and len(ink.strokes) >= MIN_STROKES:
             found[number] = VectorPage(number, tuple(ink.strokes), frame)
     return found
-
-
-# ------------------------------------------------------------------------ the picture
-
-
-def render(strokes: Sequence[Stroke], *, dpi: int = CROP_DPI, tag_dpi: bool = False) -> bytes:
-    """PNG of `strokes` alone: black on white, cut to the ink with `CROP_MARGIN_PT` of paper
-    round it, at `dpi` (less if the long side would pass `CROP_MAX_SIDE_PX`), drawn at twice
-    the size and scaled down for smooth edges. `tag_dpi` writes the resolution into the PNG
-    (`equation_scale.png_dpi`), as `layout.crop` does."""
-    from PIL import Image, ImageDraw
-
-    boxes = [s.bbox for s in strokes]
-    x0 = min(b[0] for b in boxes) - CROP_MARGIN_PT
-    y0 = min(b[1] for b in boxes) - CROP_MARGIN_PT
-    x1 = max(b[2] for b in boxes) + CROP_MARGIN_PT
-    y1 = max(b[3] for b in boxes) + CROP_MARGIN_PT
-    zoom = min(dpi / 72.0, (CROP_MAX_SIDE_PX - 1) / max(x1 - x0, y1 - y0))
-    width, height = max(2, math.ceil((x1 - x0) * zoom)), max(2, math.ceil((y1 - y0) * zoom))
-    big = zoom * SUPERSAMPLE
-    canvas = Image.new("L", (width * SUPERSAMPLE, height * SUPERSAMPLE), 255)
-    draw = ImageDraw.Draw(canvas)
-    for stroke in strokes:
-        pen = max(CROP_MIN_PEN_PX * SUPERSAMPLE, stroke.width * big)
-        pts = [((x - x0) * big, (y - y0) * big) for x, y in stroke.points]
-        r = pen / 2
-        if len(pts) > 1:
-            draw.line(pts, fill=0, width=round(pen), joint="curve")
-        for x, y in (pts[0], pts[-1]):  # round caps (and a dot is one)
-            draw.ellipse((x - r, y - r, x + r, y + r), fill=0)
-    image = canvas.resize((width, height), Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    if tag_dpi:
-        image.save(out, format="PNG", dpi=(round(zoom * 72), round(zoom * 72)))
-    else:
-        image.save(out, format="PNG")
-    return out.getvalue()
-
-
-def wants_picture(element: Element) -> bool:
-    """Is this the element of an image page whose picture is drawn from the strokes: a display
-    equation, a prose block or list item, or a stretch of ink the reading left out (not the
-    page's own picture, a table or a figure the reader described)?"""
-    if ORIGINAL_REASON in element.reasons:
-        return False
-    if IMAGE_PAGE_OMISSION_REASON in element.reasons:
-        return True
-    return IMAGE_PAGE_REASON in element.reasons and element.kind in (
-        Kind.EQUATION,
-        Kind.PARAGRAPH,
-        Kind.LIST_ITEM,
-    )
-
-
-def element_picture(
-    pages: Mapping[int, VectorPage],
-    element: Element,
-    *,
-    dpi: int = CROP_DPI,
-    tag_dpi: bool = False,
-) -> bytes | None:
-    """The picture of `element` drawn from its page's strokes, or None (the page has none, the
-    element is not one that is drawn, or there is no ink in its box): the ordinary crop is used."""
-    page = pages.get(element.page)
-    if page is None or not wants_picture(element):
-        return None
-    return page.crop(element.bbox, dpi=dpi, tag_dpi=tag_dpi)
 
 
 # ------------------------------------------------------------------------ the glyphs

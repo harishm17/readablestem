@@ -409,15 +409,8 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "DEFAULT_EFFORT",
         "CONFIDENCE_VALUE",
         "RECOVERY_MARGIN",
-        "LAYER_MIN_WORDS",
-        "LAYER_MAX_MISSING",
-        "LAYER_SAME_WORD",
-        "LAYER_FUZZY_MAX",
     ),
     "readablestem.pipeline.image_page_check": (
-        "CROPS_PER_REQUEST",
-        "MAX_CROPS_PER_PAGE",
-        "MAX_OUTPUT_TOKENS",
         "CROP_MARGIN_PX",
         "MIN_CROP_HEIGHT_PX",
     ),
@@ -632,6 +625,25 @@ RETIRED_FLAGS: dict[str, Any] = {
     "pipeline.page_math_reconcile.ATTACHED_LETTERS": 4,
     "pipeline.page_math_reconcile.CONSISTENT_FROM": 0.8,
     "pipeline.page_math_reconcile.RULE_MARGIN": 2.0,
+    # wave 18: the scan layer check (its constants were guarded values, the last ones recorded)
+    "SCAN_LAYER_CHECK": False,
+    "pipeline.image_page.LAYER_MIN_WORDS": 20,
+    "pipeline.image_page.LAYER_MAX_MISSING": 0.15,
+    "pipeline.image_page.LAYER_SAME_WORD": 0.8,
+    "pipeline.image_page.LAYER_FUZZY_MAX": 600,
+    # the image-page second reading (the setting, and the constants of its requests)
+    "IMAGE_PAGES_SECOND_READING": False,
+    "IMAGE_PAGES_VECTOR_CROPS": False,
+    "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
+    "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
+    "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
+    # wave 18: the page audit and its settings (it ran in no job)
+    "PAGE_AUDIT_MODEL": "claude-sonnet-5-5",
+    "PAGE_AUDIT_MAX_OUTPUT_TOKENS": 1500,
+    "PAGE_CHECK_SIGNALS": False,
+    # wave 18: two settings that became constants (always on)
+    "FONT_CODE_TABLES": True,
+    "CONTENT_RUNS": True,
 }
 
 
