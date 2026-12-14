@@ -186,7 +186,8 @@ snapshot before the change (from an old `src/` as above) and one after.
 |---|---|
 | `src/readablestem/gold/openstax.py` | OpenStax fetcher: book lookup, CC BY gate, page selection, extraction, JSONL + manifest |
 | `src/readablestem/gold/heldout.py` | the pre-registered held-out set: 15 sections, registered hashes, pinned fetch, `verify_gold` (see docs/eval.md) |
-| `src/readablestem/gold/layout_gold.py` | a reading-order gold set: its documents, its registry check (`gold layout verify`) and the page margins `eval order` reads (see docs/eval.md) |
+| `src/readablestem/gold/layout_gold.py` | reading-order gold from a document's source (LaTeXML HTML, OpenStax XHTML, a written unit list), the page rules, a set's registry and the sample a person checks (see docs/eval.md) |
+| `src/readablestem/gold/layout_sources.py` | fetches the sources of a reading-order gold set and picks its documents by seeded rules with no model: arXiv papers and course handouts through LaTeXML in the sandbox, CC BY OpenStax books by position (see docs/eval.md) |
 | `src/readablestem/eval/split.py` | development and held-out by document, and `eval bar`: only a held-out score under the production profile meets a bar |
 | `src/readablestem/eval/measure.py` | a measured replay of the test corpus under the production profile: each upload converted as a job is, in its own process (page kinds, step facts, dollars, seconds, memory) |
 | `src/readablestem/eval/cost.py` | `eval cost`: dollars a page by page kind and by step, the steps not built yet with their estimates, the open pool's reach |
