@@ -77,18 +77,6 @@ STUB = """
   };
 })();
 """
-# No voice is reported as on this device: one is a network voice by its name (Chrome's
-# "Google ..."), the others are what Firefox on Linux reports for speech-dispatcher voices.
-ONLINE_ONLY = (
-    "window.__voices = [{name: 'Google US English', lang: 'en-US', localService: false, "
-    "voiceURI: 'cloud', default: false}];\n"
-)
-NOT_KNOWN = (  # 14,805 of them, as speech-dispatcher gives Firefox on Linux
-    "window.__voices = ['english-us', 'english_rp', 'en-us+Annie', 'german']"
-    ".concat(Array.from({length: 14801}, (_, i) => 'en-us+variant' + i)).map((name, i) => "
-    "({name, lang: name.startsWith('german') ? 'de' : 'en-US', localService: false, "
-    "voiceURI: name, default: i === 0}));\n"
-)
 
 
 @pytest.fixture(scope="module")

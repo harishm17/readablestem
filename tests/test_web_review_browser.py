@@ -32,7 +32,6 @@ from readablestem.web.routes.review import (
     PLAIN_TEXT_WORDS,
     REJECT_WORDS,
 )
-from readablestem.web.views import FIX_STATUS_LABELS, REVIEWER_ACCEPTED_LABEL
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import axe_violations, describe, sign_in
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
@@ -230,9 +229,6 @@ def test_decisions_work_without_javascript(site, browser, job):
     ).click()
     assert page.url == f"{url}?at=item-p3-e2#item-p3-e2"
     context.close()
-
-
-STATUS_WORDS = {*FIX_STATUS_LABELS.values(), REVIEWER_ACCEPTED_LABEL, *(w.state for w in REJECTED)}
 
 
 def test_job_page_breakdown_has_no_serious_or_critical_axe_violations(

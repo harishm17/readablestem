@@ -426,28 +426,3 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     assert page.url == group_url
     assert keep.evaluate("e => e === document.activeElement")
     context.close()
-
-
-@pytest.fixture
-def abstained_job(site, browser) -> str:
-    """A fresh finished job whose block equation (p1-e5) the tool abstained on: no proposal."""
-    from readablestem.core.types import Status
-    from readablestem.models.fake import FakeVisionClient
-
-    output = review_output()
-    fix = output.result.fix_for("p1-e5")
-    assert fix is not None
-    fix.status, fix.equation, fix.reason, fix.review = (
-        Status.ABSTAINED,
-        None,
-        "low_confidence",
-        "required",
-    )
-    site.converter.output = output
-    answer = {"is_equation": True, "latex": "d_0 = 0", "confidence": 0.99}
-    site.ctx.client_factory = lambda settings, budget: FakeVisionClient(
-        budget=budget, defaults={"equation": answer}
-    )
-    job_id = uploaded_job(site, browser, review_pdf(), name=LONG_NAME)
-    site.converter.output = review_output()
-    return job_id

@@ -197,12 +197,6 @@ def test_every_page_can_be_walked_with_the_tab_key(
     assert not skip + found.problems, "\n".join(skip + found.problems)
 
 
-OUTPUT_PAGES = [
-    ("the demo", "/demo", None),
-    ("student version", "/jobs/{ready}/view", ALICE),
-]
-
-
 def test_sign_in_by_keyboard_and_a_mistake_is_reported_where_focus_is(site, browser):
     context = new_context(browser)
     page = context.new_page()

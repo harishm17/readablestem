@@ -89,14 +89,6 @@ def test_the_figure_card_passes_wcag22_aa_and_best_practice(
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
 
 
-# Lines each numeric cell of the review screen's data tables takes (a cell broken
-# mid-number, "10.3 / 7", takes two).
-NUMBER_LINES = """() => [...document.querySelectorAll('.decision-area .table-scroll td')]
-  .filter(td => /^[-\u2212]?[0-9][0-9.,]*$/.test(td.textContent.trim()))
-  .map(td => { const r = document.createRange(); r.selectNodeContents(td);
-               return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; })"""
-
-
 def test_add_then_remove_the_data_table_without_javascript(site, browser, job):
     context, page = open_page(browser, site, viewport=PHONE, javascript=False)
     url = f"{site.base}/jobs/{job}/review"
