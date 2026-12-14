@@ -29,6 +29,11 @@
   Coloured passages are still found and counted (the `colour_used` notice; the LaTeX reader now
   counts them as it reads), and a stored result with `colour_runs` still loads; they are not
   written.
+- The worker as its own service is deleted: `WORKER_MODE`, `WORKER_SLOTS`, the
+  `readablestem worker` command (`web/worker_service.py`) and the `ops_heartbeat` rows it shared
+  with the web process (`web/worker_rows.py`). It was never deployed; the worker is the web
+  process's thread, as in production. The `ops_heartbeat` table and the backup and cron
+  heartbeats stay; old `worker.*`, `provider` and `sandbox` rows are ignored.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

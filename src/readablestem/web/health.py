@@ -5,8 +5,7 @@ answers with the status word alone; which task is late, the storage, the sandbox
 production profile's hash are the admin's (`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
 do its job: the database answers and takes a write within a second, the worker thread is
-alive and not stuck (with `WORKER_MODE=service`, the worker process's `ops_heartbeat` rows say
-so, `web.worker_rows`), and the model provider is set up. Each check is one word; nothing in the
+alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
 answer comes from a setting's value, so a key or a connection string can never end up in it.
 
 The host sends SIGTERM and later kills the process. On Railway the gap is
@@ -127,10 +126,8 @@ def ops_report(ctx: AppContext) -> tuple[bool, dict[str, object]]:
 
 
 def _worker_check(ctx: AppContext) -> str:
-    if ctx.rows is not None:  # `WORKER_MODE=service`: the worker's own `ops_heartbeat` rows
-        return ctx.rows.worker()
     if not ctx.settings.run_worker:
-        return "disabled"  # another process runs the jobs
+        return "disabled"  # RUN_WORKER is off: this process runs no jobs
     worker = ctx.worker
     if worker is None:
         return "not_started"
