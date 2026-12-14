@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Wave 18, cleanup 4: switched-off passes go, and two silent faults are fixed. Removed, each
+  off in production and in the code defaults, so no upload's output changes: `recrop`'s `kinds`
+  parameter and `parse_answer`'s `vocabulary` parameter; the scan OCR-layer check
+  (`SCAN_LAYER_CHECK`, the `image_page_layer_differs` notice); the image-page second reading
+  (`IMAGE_PAGES_SECOND_READING`, its prompt and its three notices; the second reader stays);
+  the page audit (module, eval, `eval page-audit`, `PAGE_AUDIT_*`, `PAGE_CHECK_SIGNALS`, prompts,
+  cost lines); the vector sharp crops (`IMAGE_PAGES_VECTOR_CROPS`; the vector checks stay).
+  `FONT_CODE_TABLES` and `CONTENT_RUNS` are constants (on): their off paths go. Fixed: a table
+  search that cannot be made (no detector, a page of over 30,000 drawn items, a search that
+  raises) is now counted like a time-budget refusal, so the page carries `tables_not_searched`
+  and the job is held back from "Ready" (before, such a page read as plain text with no
+  word of it); the sentence no longer says the time ran out. A table cell the model writes as
+  `$$x^2$$` or `\[x^2\]` is a formula like `$x^2$` (it was unreadable, or text with `$` signs).
+  No version bump yet: the notice on pages whose search could not be made changes what a
+  conversion says for those pages.
 - The page reader takes a third kind of page, route R3: a typed page with no maths that the text
   layer cannot carry whole. Three reasons, in this order: `typed_figure`, `typed_table` and
   `text_layer_gaps` (a mark for a glyph the PDF has no Unicode value for in the page's text).
