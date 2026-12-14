@@ -799,7 +799,9 @@ def convert_maths(
     fake = FakeVisionClient(
         budget=budget,
         text_responders={"page_reader": lambda request: answer},
-        responders={"page_order": last_first},
+        # (`last_first` makes every item a paragraph, the footnote too: the footnote page keeps
+        # the fake's default order answer, so layout's note is what is checked)
+        responders={} if footnote else {"page_order": last_first},
     )
     pdf = maths_pdf(footnote=footnote)
     out = run.convert_pdf(pdf, settings=settings(**kw), client=fake, options=None)
