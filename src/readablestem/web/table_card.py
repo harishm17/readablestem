@@ -89,7 +89,9 @@ class Finding:
     `DIFFERENCES_SHOWN`, then `more` counts the rest)."""
 
     text: str
-    fix: str = ""  # "headers" (one click), "grid" (one click), "edit" (the place below), or none
+    # "headers" (one click), "grid" (one click), "not_table" (one click: written as text),
+    # "edit" (the place below), or none
+    fix: str = ""
     label: str = ""  # the correction's words ("Use the first row as headers")
     differences: tuple[Difference, ...] = ()
     more: int = 0
@@ -113,7 +115,9 @@ FINDING_FIXES = {
     "grid_size_differs": "grid",
     "spans_differ": "grid",
     "written_as_text": "grid",
-    "numbers_not_a_table": "grid",
+    # the tool judged it not a table of data, and the grid is the PDF's numbers: its answer is
+    # "This grid is not a table" (the instructor's matching exercise, ux-instructor row 1)
+    "numbers_not_a_table": "not_table",
 }
 
 
@@ -136,6 +140,10 @@ class TableCard:
     can_header_col: bool = False
     # "This grid is not a table" (T3-11): its words can be written one after another.
     can_text: bool = False
+    # The tool judged it not a table of data, though its grid was built from the PDF's
+    # numbers (`table.kind` numbers_not_a_table): "This grid is not a table" is the main
+    # choice, and the header choices come after it.
+    judged_not_data: bool = False
     # What is wrong with the proposal, each with the correction that answers it (the failed
     # checks and the structural problems, in sentences that name the row, header or grid).
     findings: list[Finding] = field(default_factory=list)
@@ -324,12 +332,16 @@ def table_card(fix: Fix, element: Element | None) -> TableCard:
         card.problems = [
             grid_problem_sentence(p) for p in grid_problems(grid) if not _reported(p, fix)
         ]
-        card.needs_headers = _needs_headers(fix, grid, card)
-        card.can_header_col = grid.cols >= 2
-        card.findings = _findings(fix, grid, card, differing)
     card.can_text = grid_as_text(fix, element) is not None and not (
         card.in_document and not card.is_data
     )
+    card.judged_not_data = card.can_text and any(
+        c.code == "numbers_not_a_table" for c in fix.failed_checks
+    )
+    if grid is not None:
+        card.needs_headers = _needs_headers(fix, grid, card)
+        card.can_header_col = grid.cols >= 2
+        card.findings = _findings(fix, grid, card, differing)
     return card
 
 
@@ -343,6 +355,8 @@ def _finding(code: str, text: str, grid: TableGrid, card: TableCard) -> Finding:
     """The sentence, and the correction for it that the card can make: the first row as
     headers, the grid read from the PDF, or the place below where headers and cells change."""
     fix = FINDING_FIXES.get(code, "edit")
+    if fix == "not_table" and not card.can_text:
+        fix = "edit"
     if fix == "headers" and not _can_use_first_row(grid, card):
         fix = "edit"
     if fix == "grid" and card.local is None:
@@ -352,6 +366,7 @@ def _finding(code: str, text: str, grid: TableGrid, card: TableCard) -> Finding:
     labels = {
         "headers": "Use the first row as headers",
         "grid": "Use the grid read from the PDF",
+        "not_table": "This grid is not a table",
         "edit": "Change the table",
     }
     return Finding(text, fix, labels.get(fix, ""))

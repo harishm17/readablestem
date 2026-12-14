@@ -313,10 +313,9 @@ def text_output():
     return output
 
 
-@pytest.fixture
-def as_text(tmp_path):
+def job_of(tmp_path, output):
     env = WebEnv(tmp_path)
-    env.converter.output = text_output()
+    env.converter.output = output
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)
@@ -324,6 +323,27 @@ def as_text(tmp_path):
         env.job_id = job_id_from(upload(client, table_pdf()))
         env.run_worker()
         yield env
+
+
+@pytest.fixture
+def as_text(tmp_path):
+    yield from job_of(tmp_path, text_output())
+
+
+@pytest.fixture
+def not_data(tmp_path):
+    """Table p2-e1 with no header cell that the check judged not a table of data (a
+    matching exercise set out in two columns: `table.kind` numbers_not_a_table)."""
+    output = table_output()
+    fix = output.result.fix_for("p2-e1")
+    assert fix is not None
+    fix.table = TableFix(grid=grid_of(TABLE_4, header_rows=0))
+    fix.status, fix.review = Status.NEEDS_REVIEW, "required"
+    fix.checks = [
+        Check(name="table.headers", passed=False, severity="warning", code="no_headers"),
+        Check(name="table.kind", passed=False, severity="warning", code="numbers_not_a_table"),
+    ]
+    yield from job_of(tmp_path, output)
 
 
 def test_a_table_written_as_text_is_shown_as_students_get_it(as_text):
@@ -346,3 +366,17 @@ def test_a_table_written_as_text_is_shown_as_students_get_it(as_text):
     assert back.status_code == 303
     fix = stored(as_text).fix_for("p2-e1")
     assert fix is not None and fix.table is not None and fix.table.grid.is_data
+
+
+def test_a_grid_judged_not_data_offers_not_a_table_first(not_data):
+    """When the check says the grid is not a table of data, "not a table" is the card's one
+    filled choice and the header choices are secondary; choosing it writes the words."""
+    page = panel(screen(not_data, "?item=p2-e1"))
+    filled = re.findall(r'<button type="submit" class="button" data-role="([^"]+)"', page)
+    assert filled == ["not-a-table"]
+    assert re.search(r'class="button-secondary" data-role="headers"', page)
+    response = post(not_data, "p2-e1", action="edit", change="not_a_table")
+    assert response.status_code == 303
+    html = fetch(not_data.browser, f"/jobs/{not_data.job_id}/download").text
+    assert re.search(r'<div id="p2-e1">.*?<dl>', html, re.S)
+    assert "<table" not in html.split('id="p2-e1"')[1].split("</div>")[0]

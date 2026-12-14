@@ -39,6 +39,9 @@
 - Cancel on a converting document says "Stopping. Your file is kept." as a neutral notice, and the
   elapsed time and steps are hidden once it is stopping; a waiting or converting document has one
   "Delete this document" link under Cancel instead of a delete section.
+- Review screen: a table with no header cell that the check judged not a table of data (a matching
+  exercise in two columns) has "This grid is not a table" as its one filled choice, before the
+  header choices; its finding offers the same choice instead of "Change the table".
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

@@ -16,14 +16,15 @@
 <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="version" value="{{ job.result_version }}">
 {%- endmacro %}
 
-{# "This grid is not a table" (T3-11): its words are written one after another. #}
-{% macro not_a_table(item, view) %}
+{# "This grid is not a table" (T3-11): its words are written one after another. `main`: the
+   card's one filled button (the tool judged it not a table of data). #}
+{% macro not_a_table(item, view, main=False) %}
 {% set t = item.table %}
 {% if t and t.can_text %}
 {% set eid = item.element_id %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form not-a-table"}) %}
   {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
-  <button type="submit" class="button-secondary" data-role="not-a-table" aria-describedby="not-a-table-note-{{ eid }}">This grid is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
+  <button type="submit" class="{{ 'button' if main else 'button-secondary' }}" data-role="not-a-table" aria-describedby="not-a-table-note-{{ eid }}">This grid is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
   <p class="hint" id="not-a-table-note-{{ eid }}">Its words are written in order, without rows and columns.</p>
 {% endcall %}
 {% endif %}
@@ -31,20 +32,23 @@
 
 {# The choice of a table no cell of which is a header (web/table_card.py `needs_headers`):
    the first row, the first column, or both, as the same `headers` edit "Change the table" makes
-   (the reviewer's choice is stored as the headers' source), and "not a table" beside them. #}
+   (the reviewer's choice is stored as the headers' source), and "not a table" beside them.
+   When the tool judged it not a table of data (`judged_not_data`, a matching exercise set out
+   in two columns), "not a table" comes first and is the filled button; else the first row. #}
 {% macro header_choice(item, view) %}
 {% set t = item.table %}
+{% if t.judged_not_data %}{{ not_a_table(item, view, main=True) }}{% endif %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% for role, row, col, label in [("headers", true, false, "Use the first row as headers"), ("headers-col", false, true, "Use the first column as headers"), ("headers-both", true, true, "Use the first row and column as headers")] %}
 {% if row or t.can_header_col %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">{% if row %}<input type="hidden" name="header_row" value="on">{% endif %}{% if col %}<input type="hidden" name="header_col" value="on">{% endif %}
-  <button type="submit" class="{{ 'button' if loop.first else 'button-secondary' }}" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> in {{ name }}</span></button>
+  <button type="submit" class="{{ 'button' if loop.first and not t.judged_not_data else 'button-secondary' }}" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> in {{ name }}</span></button>
 {% endcall %}
 {% endif %}
 {% endfor %}
-{{ not_a_table(item, view) }}
+{% if not t.judged_not_data %}{{ not_a_table(item, view) }}{% endif %}
 {% endmacro %}
 
 {# "Accept all N clean tables" (T3-11): the tables that wait although nothing was found wrong
@@ -108,6 +112,11 @@
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
         {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
         <button type="submit" class="button-secondary button-small" data-role="finding-grid">{{ f.label }}<span class="visually-hidden"> for {{ name }}</span></button>
+      {% endcall %}
+      {% elif f.fix == "not_table" and not t.needs_headers %}
+      {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
+        {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
+        <button type="submit" class="button-secondary button-small" data-role="finding-not-a-table">{{ f.label }}<span class="visually-hidden"> ({{ name }})</span></button>
       {% endcall %}
       {% elif f.fix == "edit" %}
       <a class="finding-action" href="#table-correct-{{ eid }}" data-role="finding-edit">{{ f.label }}<span class="visually-hidden"> ({{ name }}): headers and cells</span></a>
