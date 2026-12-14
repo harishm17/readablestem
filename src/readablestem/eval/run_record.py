@@ -3,12 +3,11 @@
 A live run costs money and cannot be made again the same way, and the numbers in a report
 cannot be re-scored without the rows behind them. The 2026-10-21 chemistry held-out run left
 only a report: its answers were not written anywhere, so its classes could not be replayed.
-So `eval pipeline`, `eval sample` and `eval calibrate --probes` write, for every run that
-calls a real model, a folder
+So `eval pipeline` writes, for every run that calls a real model, a folder
 
     <set root>/runs/<UTC timestamp>/
         answers.jsonl   every model answer (`eval.answers`; replay it with --answers)
-        items.jsonl     the per-item rows (what `scripts/dev_chem_classes.py` reads)
+        items.jsonl     the per-item rows
         report.json     a copy of the report
         run.json        the commit the code was at, and whether the tree was clean
 
@@ -30,7 +29,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -42,11 +40,6 @@ from readablestem.core.paths import cache_dir
 RUNS = "runs"
 DIR_MODE = 0o700
 FILE_MODE = 0o600
-# A run folder of a held-out or sealed set: its rows list items one by one, so the analysis
-# scripts refuse it (`sealed_reason`).
-SEALED_WORDS = ("heldout", "held-out", "sealed", "check")
-# A whole word of a folder or set name (`chem-heldout`, `check`), not `checkout`.
-_SEALED = re.compile(r"(?:^|[-_.])(" + "|".join(SEALED_WORDS) + r")(?:$|[-_.])")
 
 
 @dataclass(frozen=True)
@@ -234,25 +227,6 @@ def holds_nothing(directory: Path) -> bool:
 
 def discard(directory: Path) -> None:
     shutil.rmtree(directory)
-
-
-def sealed_reason(path: Path) -> str | None:
-    """Why a run folder, an items file in one, or a gold folder must not be analysed item by
-    item: it belongs to a held-out or sealed set. None when it does not."""
-    resolved = path.resolve()
-    folder = resolved if resolved.is_dir() else resolved.parent
-    info = folder / "run.json"
-    if info.is_file():
-        try:
-            name = str(json.loads(info.read_text(encoding="utf-8")).get("set", ""))
-        except (OSError, ValueError):
-            name = ""
-        if _SEALED.search(name.lower()):
-            return f"a run of the {name!r} set"
-    for part in resolved.parts:
-        if found := _SEALED.search(part.lower()):
-            return f"the path names a {found.group(1)} set"
-    return None
 
 
 def referenced_runs(repo: Path) -> set[str]:

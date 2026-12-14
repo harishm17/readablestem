@@ -46,8 +46,7 @@
     <a href="{{ repo_url }}/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a> for every
     file and package license.</li>
 </ul>
-{% if proof.available %}
-<p class="measure small muted">The figures on the home page come from {{ proof.file_name }}, which has
-  its own attribution section for the OpenStax sections it scores.</p>
-{% endif %}
+<p class="measure small muted">The figures on the home page come from
+  <a href="{{ repo_url }}/blob/main/docs/eval-equation-fresh5.md">docs/eval-equation-fresh5.md</a>,
+  which says where its documents come from.</p>
 {% endblock %}

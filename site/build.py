@@ -4,7 +4,8 @@
 
 Everything on the site comes from files committed in this repository: the stored results
 of past conversions (site/examples/*, and the demo under src/readablestem/web/demo),
-the committed PROOF.md, the text and the stylesheet in site/. The build calls no model,
+the proof numbers the app shows (readablestem.web.proof_facts), the text and the stylesheet
+in site/. The build calls no model,
 fetches nothing, reads no clock and reads no environment variable, so the same inputs give
 the same bytes. docs/site.md describes the pages, the inputs and how to add an example.
 
@@ -31,7 +32,7 @@ import pymupdf
 
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.web import listen, messages, speech_diff
+from readablestem.web import listen, messages, proof_facts, speech_diff
 from readablestem.web.compare import band_clip, compare_equation, context_clip
 from readablestem.web.messages import KIND_LABELS
 from readablestem.web.review import group_fixes, item_labels
@@ -45,7 +46,7 @@ REPO_URL = "https://github.com/harishm17/readablestem"
 STEMCHECK_URL = "https://github.com/harishm17/stemcheck"
 AUTHOR = "Harish Manoharan"
 AUTHOR_URL = "https://harishmanoharan.com"
-APP_URL = "https://readablestem.com/"
+APP_URL = "https://readablestem.com"
 CC_BY = "https://creativecommons.org/licenses/by/4.0/"
 
 # Rendering. A page is shown about 600 px wide; 1.5x keeps it sharp on a high-density screen.
@@ -82,209 +83,6 @@ HTML_CHECK_WORDS = {
     "html.lang_tags": "Language tags are well formed.",
     "html.text_contrast": "Colored text has at least 4.5:1 contrast.",
 }
-
-
-# =============================================================================== markdown
-
-
-def plain(text: str) -> str:
-    """Markdown emphasis and code marks removed: table cells and bullets as plain text."""
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"`([^`]*)`", r"\1", text)
-    return text.strip()
-
-
-@dataclass
-class MdTable:
-    section: str  # the nearest heading above
-    caption: str  # the nearest bold line above, if any
-    header: list[str]
-    rows: list[list[str]]
-
-
-@dataclass
-class MdDoc:
-    title: str = ""
-    banners: list[str] = field(default_factory=list)
-    tables: list[MdTable] = field(default_factory=list)
-    sections: dict[str, list[str]] = field(default_factory=dict)  # heading -> its lines
-
-
-def _cells(line: str) -> list[str]:
-    inner = line.strip()
-    inner = inner[1:] if inner.startswith("|") else inner
-    inner = inner[:-1] if inner.endswith("|") else inner
-    return [plain(c) for c in inner.split("|")]
-
-
-def parse_markdown(text: str) -> MdDoc:
-    """The few things the site reads from PROOF.md: the title, the opening quotes, every
-    table (with its heading and bold caption) and the lines under each heading."""
-    doc = MdDoc()
-    lines = text.splitlines()
-    heading = ""
-    caption = ""
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        if line.startswith("# ") and not doc.title:
-            doc.title = plain(line[2:])
-            heading = doc.title
-        elif line.startswith("#"):
-            heading = plain(line.lstrip("#"))
-            caption = ""
-        elif line.startswith("> ") and not heading.startswith("Status"):
-            if heading == doc.title:
-                doc.banners.append(plain(line[2:]))
-        elif re.fullmatch(r"\*\*[^*]+\*\*", line.strip()):
-            caption = plain(line)
-        elif (
-            line.lstrip().startswith("|")
-            and i + 1 < len(lines)
-            and re.fullmatch(r"\s*\|?[\s:|-]+\|[\s:|-]*", lines[i + 1])
-        ):
-            header = _cells(line)
-            rows: list[list[str]] = []
-            i += 2
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
-                rows.append(_cells(lines[i]))
-                i += 1
-            doc.tables.append(MdTable(heading, caption, header, rows))
-            continue
-        doc.sections.setdefault(heading, []).append(line)
-        i += 1
-    return doc
-
-
-@dataclass
-class Headline:
-    label: str
-    value: str
-    count: str
-    interval: str
-    metric: str
-    note: str = ""
-
-
-# (what the number is, in plain words; where to find it: table text, first cell; note)
-HEADLINE_SPECS: list[tuple[str, str, str, str]] = [
-    (
-        "Equations that match the answer key after the whole conversion",
-        "document task",
-        "end_to_end_exact_lenient (all gold equations)",
-        "Exact match of the MathML, with a lenient scorer. Strict, and a wrong digit in a long "
-        "equation counts as wrong.",
-    ),
-    (
-        "The same, leaving out equations where the answer key's own markup defeats exact match",
-        "document task",
-        "end_to_end_exact_lenient, without G1 equations",
-        "G1: the answer key packs operators into text, so a correct answer can fail on markup.",
-    ),
-    (
-        "Wrong equations that no decision pointed at, per 100 equations",
-        "document task",
-        "unflagged_wrong_per_100",
-        "Wrong, and not among the places the review screen asks a person about.",
-    ),
-    (
-        "Equations in the PDF that the tool found",
-        "document task",
-        "detection_recall",
-        "Finding an equation is not the same as getting it right.",
-    ),
-    (
-        "Headings: F1 against the answer key",
-        "Headings found",
-        "heading F1",
-        "Made without a model. The rules were tuned on these pages.",
-    ),
-    (
-        "Figures whose alt text a model judge accepted",
-        "Alt text for each figure",
-        "judge_pass_rate",
-        "Agreement with a model judge, not accuracy. The judge is not yet checked against people.",
-    ),
-    (
-        "Decisions asked of a person, per PDF page",
-        "Review load",
-        "Required decisions per PDF page",
-        "A decision is one thing a person must look at. Repeated headings count as one.",
-    ),
-]
-
-
-def _col(header: list[str], *names: str) -> int | None:
-    for name in names:
-        for i, h in enumerate(header):
-            if h.lower().startswith(name.lower()):
-                return i
-    return None
-
-
-def find_headline(doc: MdDoc, table_hint: str, first_cell: str) -> Headline | None:
-    for table in doc.tables:
-        if table_hint.lower() not in f"{table.section} {table.caption}".lower():
-            continue
-        for row in table.rows:
-            if row and row[0].startswith(first_cell):
-                value_col = _col(table.header, "Pooled", "Value")
-                if value_col is None or value_col >= len(row):
-                    continue
-                count_col = _col(table.header, "Count")
-                interval_col = _col(table.header, "Cluster 95%")
-                count = row[count_col] if count_col is not None and count_col < len(row) else ""
-                interval = (
-                    row[interval_col]
-                    if interval_col is not None and interval_col < len(row)
-                    else ""
-                )
-                return Headline("", row[value_col], count, interval, first_cell)
-    return None
-
-
-@dataclass
-class Proof:
-    available: bool = False
-    title: str = ""
-    kind: str = "unknown"  # "development", "held-out" or "unknown": as PROOF.md says
-    banners: list[str] = field(default_factory=list)
-    status: list[tuple[str, str]] = field(default_factory=list)
-    headlines: list[Headline] = field(default_factory=list)
-    parts: list[tuple[str, str]] = field(default_factory=list)
-    limits: list[str] = field(default_factory=list)
-    file_name: str = "PROOF.md"
-
-
-def read_proof(path: Path) -> Proof:
-    """The headline numbers of PROOF.md, whatever set it holds. Anything not found is left
-    out rather than guessed; the label of the set comes from the file's own words."""
-    if not path.is_file():
-        return Proof()
-    doc = parse_markdown(path.read_text(encoding="utf-8"))
-    words = f"{doc.title} {' '.join(doc.banners)}".lower()
-    if "not held out" in words or "development" in words:
-        kind = "development"
-    elif "held-out" in words or "held out" in words:
-        kind = "held-out"
-    else:
-        kind = "unknown"
-    proof = Proof(available=True, title=doc.title, kind=kind, banners=doc.banners)
-    for table in doc.tables:
-        if table.section == "Status" and table.header[:1] == [""]:
-            proof.status = [(r[0], r[1]) for r in table.rows if len(r) >= 2]
-        if table.caption == "Parts of this proof":
-            proof.parts = [(r[0], r[1]) for r in table.rows if len(r) >= 2]
-    for label, hint, first_cell, note in HEADLINE_SPECS:
-        found = find_headline(doc, hint, first_cell)
-        if found is not None:
-            found.label = label
-            found.note = note
-            proof.headlines.append(found)
-    for line in doc.sections.get("What these numbers leave out", []):
-        if line.startswith("- "):
-            proof.limits.append(plain(line[2:]))
-    return proof
 
 
 # =============================================================================== html
@@ -1034,13 +832,15 @@ def example_description(example: Example) -> str:
     return f"{example.title}, converted by ReadableSTEM. {blurb}".strip()
 
 
-def build_site(out_dir: Path, *, proof_path: Path | None = None) -> list[str]:
+def build_site(out_dir: Path) -> list[str]:
     """Build every page into `out_dir`. Returns the paths written, relative to it."""
     out = Out()
     examples = load_examples(SITE_DIR / "examples")
     for example in examples:
         prepare_example(example, out)
-    proof = read_proof(proof_path or REPO_ROOT / "PROOF.md")
+    # The app's own headline numbers (the landing page and /limits), so the two sites show
+    # one set.
+    facts = proof_facts.load()
     stemcheck = read_json(SITE_DIR / "stemcheck" / "meta.json")
     sets = read_set_limits(REPO_ROOT / "proof" / "sets")
 
@@ -1064,7 +864,7 @@ def build_site(out_dir: Path, *, proof_path: Path | None = None) -> list[str]:
 
     page(
         "index.html", "home.html", "home", "ReadableSTEM reviewer demo",
-        proof=proof, examples=examples, stemcheck=stemcheck,
+        facts=facts, examples=examples, stemcheck=stemcheck,
     )  # fmt: skip
     page(
         "examples/index.html", "examples_index.html", "examples", "Worked examples",
@@ -1112,7 +912,6 @@ def build_site(out_dir: Path, *, proof_path: Path | None = None) -> list[str]:
         "method.html",
         "method",
         "Method and limits",
-        proof=proof,
         sets=sets,
     )
     page(
@@ -1122,7 +921,7 @@ def build_site(out_dir: Path, *, proof_path: Path | None = None) -> list[str]:
         "Attribution",
         examples=examples,
         stemcheck=stemcheck,
-        proof=proof,
+        facts=facts,
     )
     page("404.html", "not_found.html", "", "Page not found")
     out.put("assets/site.css", (SITE_DIR / "assets" / "site.css").read_text(encoding="utf-8"))

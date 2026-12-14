@@ -1,4 +1,4 @@
-"""The extended development set: selection, parts, seal and the committed files.
+"""The extended development set: parts, seal and the committed files.
 
 The first half builds tiny sets in a temporary folder with synthetic pages. The second half
 checks the committed set (data/dev-v2) against its own manifest and against the rules it
@@ -17,17 +17,6 @@ from readablestem.gold import heldout as heldout_registry
 
 REPO = Path(__file__).resolve().parents[1]
 ROOT = REPO / "data" / "dev-v2"
-# -------------------------------------------------------------------- the choice
-
-
-def cand(key: str, pages: int, **counts: int) -> ds.Candidate:
-    book_slug, slug = key.split("/")
-    return ds.Candidate(
-        book_slug, slug, key, words=pages * 320, equations=0, figures=0, tables=0, overlap=0.0,
-        counts=counts, xhtml_grams={(key, str(i)) for i in range(20)},
-    )  # fmt: skip
-
-
 # --------------------------------------------------------------- archive and seal
 
 

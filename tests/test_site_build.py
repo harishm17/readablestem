@@ -129,6 +129,9 @@ def test_links_resolve_inside_the_site(built):
         page = scan(path)
         for _tag, url in [*page.links, *page.resources]:
             parts = urlsplit(url)
+            if parts.scheme in ("http", "https") and parts.hostname == "readablestem.com":
+                # A doubled slash after the host is a dead link on the app.
+                assert not parts.path.startswith("//"), (path, url)
             if parts.scheme in ("http", "https", "mailto", "data"):
                 continue
             assert not parts.scheme, (path, url)
@@ -145,6 +148,14 @@ def test_links_resolve_inside_the_site(built):
                 if unquote(parts.fragment) not in known:
                     broken.append((str(path.relative_to(out)), url))
     assert not broken, broken[:10]
+
+
+def test_the_build_is_repeatable(built, tmp_path):
+    out, written = built
+    again = tmp_path / "again"
+    assert build.build_site(again) == written
+    for rel in written:
+        assert (again / rel).read_bytes() == (out / rel).read_bytes(), rel
 
 
 def test_nothing_is_loaded_from_outside_the_site(built):

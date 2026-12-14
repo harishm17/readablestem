@@ -4,6 +4,10 @@ self-check scoring 1.0 on the committed development set."""
 
 from __future__ import annotations
 
+import html as html_lib
+import re
+from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -12,6 +16,7 @@ from readablestem.eval import prose_classes as pc
 from readablestem.eval.gold_scoring import iter_gold_records
 
 DEV = Path(__file__).parent.parent / "data" / "dev-v2" / "dev"
+MARK = re.compile(r"([\^_])\{")
 
 
 def page(body: str) -> str:
@@ -151,12 +156,64 @@ def test_an_unbroken_copy_elsewhere_cannot_hide_a_broken_one():
 # -------------------------------------------------------------- summary and wiring
 
 
+def _gold_script_html(text: str) -> str:
+    """A gold paragraph as HTML: markers become `<sup>`/`<sub>`, `[math]` becomes a
+    multiplication sign."""
+    out: list[str] = []
+    text = text.replace("[math]", "\u00d7")
+    pos = 0
+    while True:
+        match = MARK.search(text, pos)
+        if match is None:
+            out.append(html_lib.escape(text[pos:]))
+            return "".join(out)
+        out.append(html_lib.escape(text[pos : match.start()]))
+        depth, end = 1, match.end()
+        while end < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            end += 1
+        tag = "sup" if match.group(1) == "^" else "sub"
+        out.append(f"<{tag}>{html_lib.escape(text[match.end() : end - 1])}</{tag}>")
+        pos = end
+
+
+def render_gold_html(records: Sequence[dict]) -> str:
+    """HTML in the shape the scorers want, made from the gold itself (for `self_check`, below)."""
+    body: list[str] = []
+    for record in records:
+        kind = record.get("kind")
+        if kind == "script":
+            body.append(f"<p>{_gold_script_html(record.get('text', ''))}</p>")
+        elif kind == "code":
+            body.append(f"<pre><code>{html_lib.escape(record.get('text', ''))}</code></pre>")
+        elif kind == "glossary":
+            term, definition = (
+                html_lib.escape(record["term"]),
+                html_lib.escape(record["definition"]),
+            )
+            body.append(f"<dl><dt>{term}</dt><dd>{definition}</dd></dl>")
+        elif kind == "hyphen_break":
+            body.append(f"<p>{html_lib.escape(record['word'])}</p>")
+    return "<html><body>" + "\n".join(body) + "</body></html>"
+
+
+def self_check(records: Sequence[dict]) -> dict:
+    """Score the gold against HTML rendered from the gold: every metric must be 1.0. Pages
+    are scored one at a time, as the document task does. Returns the `summarize` block."""
+    pages: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for record in records:
+        if record.get("kind") in pc.KINDS:
+            pages[(record.get("book_slug", ""), record.get("page_slug", ""))].append(record)
+    items = [pc.score_page(render_gold_html(page), page) for page in pages.values()]
+    return pc.summarize(items)
+
+
 def test_the_gold_scores_one_on_itself_for_every_class():
     """The wiring and the rules, not quality: HTML rendered from the dev-v2 gold records
     must score 1.0 on every metric (746 script runs, 40 code blocks, 126 glossary entries,
     198 hyphenated words)."""
     records = list(iter_gold_records(DEV))
-    out = pc.self_check(records)
+    out = self_check(records)
     assert out["scripts"]["n"] == 746 and out["scripts"]["scripted_rate"] == 1.0
     assert set(out["scripts"]["by_class"]) == set(pc.SCRIPT_CLASSES)
     assert all(v["scripted_rate"] == 1.0 for v in out["scripts"]["by_class"].values())

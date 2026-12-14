@@ -1,7 +1,8 @@
 """CLI side of the extended development set: `gold devset ...` and `--set dev-v2` on `eval`.
 
 The set itself (classes, selection, parts, seal) is `readablestem.gold.devset`. Two commands
-build it (`select`, `build`), two inspect it (`summary`, `verify`). `eval pipeline --set
+inspect it (`summary`, `verify`); the `select` and `build` commands that made it were removed
+(in git at 079619a8). `eval pipeline --set
 dev-v2` runs a task on it; `--part check` runs the sealed part, which keeps its extracted
 files, caches and reports outside the repository and reports totals only.
 """
@@ -17,9 +18,6 @@ from readablestem.cli import heldout as heldout_cli
 from readablestem.cli.args import error as _error
 from readablestem.core.paths import cache_dir
 from readablestem.gold import devset as ds
-from readablestem.gold import devset_build as build
-
-DEFAULT_SELECTION = "selection.json"
 
 
 def data_root(path: Path | None = None) -> Path:
@@ -88,19 +86,6 @@ def report_path(part: str, task: str, out: Path | None) -> Path:
 
 
 # ----------------------------------------------------------------------- gold devset
-
-
-def _config(selection: dict) -> ds.SelectionConfig:
-    cfg = selection["config"]
-    return ds.SelectionConfig(
-        salt=cfg["salt"],
-        archive_version=cfg["archive_version"],
-        books=cfg["books"],
-        dev_targets=cfg["dev_targets"],
-        check_targets=cfg["check_targets"],
-        max_sections=cfg["max_sections"],
-        max_pages=cfg["max_pages"],
-    )
 
 
 def _cmd_summary(args: argparse.Namespace) -> int:
@@ -173,77 +158,10 @@ def _overlap_problems(base: Path) -> list[str]:
     return problems
 
 
-def _cmd_select(args: argparse.Namespace) -> int:
-    from readablestem.cli.main import project_root
-    from readablestem.gold.openstax import HttpFetcher
-
-    base = data_root(args.root)
-    selection_path = base / DEFAULT_SELECTION
-    selection = json.loads(selection_path.read_text(encoding="utf-8"))
-    config = _config(selection)
-    fetcher = HttpFetcher(cache_dir=project_root() / ".cache" / "openstax")
-    held = HttpFetcher(cache_dir=heldout_cli.locations(None).openstax)
-    printer = build.PagePrinter(config, fetcher, project_root() / ".cache" / "eval")
-    try:
-        plan = build.make_plan(config, fetcher, ds.heldout_grams(held), printer.count)
-    finally:
-        printer.close()
-    print(f"candidates {plan.pool_size} (overlap below {ds.NEAR_DUP}); dev pool {plan.dev_pool}")
-    print(f"dev: {len(plan.dev)} sections, {plan.pages('dev')} Letter pages with key terms")
-    print(f"check: {len(plan.check)} sections, {plan.pages('check')} pages (names not printed)")
-    committed = [(s["book"], s["slug"]) for s in selection.get("dev", [])]
-    chosen = [(c.book, c.slug) for c in plan.dev]
-    if committed and committed != chosen:
-        return _error("the dev sections chosen now differ from selection.json")
-    if args.write:
-        selection["dev"] = plan.dev_rows()
-        selection["dev_key_terms"] = plan.key_terms_rows("dev")
-        selection_path.write_text(
-            json.dumps(selection, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        print(f"wrote {selection_path}")
-    return 0
-
-
-def _cmd_build(args: argparse.Namespace) -> int:
-    from readablestem.cli.main import project_root
-    from readablestem.gold.openstax import GoldError, HttpFetcher
-
-    base = data_root(args.root)
-    selection = json.loads((base / DEFAULT_SELECTION).read_text(encoding="utf-8"))
-    config = _config(selection)
-    cache = project_root() / ".cache" / "openstax"
-    fetcher = HttpFetcher(cache_dir=cache)
-    held = HttpFetcher(cache_dir=heldout_cli.locations(None).openstax)
-    printer = build.PagePrinter(config, fetcher, project_root() / ".cache" / "eval")
-    try:
-        build.build_set(
-            base,
-            config,
-            selection,
-            fetcher,
-            held,
-            authored_pool=args.authored_pool,
-            date=args.date,
-            overwrite=args.force,
-            page_counter=printer.count,
-        )
-    except (GoldError, ds.DevsetError) as exc:
-        return _error(str(exc))
-    finally:
-        printer.close()
-    problems = ds.verify(base)
-    if problems:
-        for problem in problems:
-            print(f"- {problem}", file=sys.stderr)
-        return 1
-    return _cmd_summary(argparse.Namespace(root=args.root, json=False))
-
-
 def register(gold: argparse._SubParsersAction) -> None:
     parser = gold.add_parser(
         "devset",
-        help="the extended development set (dev-v2): build, summary, verify",
+        help="the extended development set (dev-v2): summary, verify",
     ).add_subparsers(dest="devset_command", required=True)
 
     def add_root(p: argparse.ArgumentParser) -> None:
@@ -265,24 +183,3 @@ def register(gold: argparse._SubParsersAction) -> None:
         "(needs the held-out folder's archive cache)",
     )
     verify.set_defaults(func=_cmd_verify)
-
-    select = parser.add_parser(
-        "select", help="choose the sections from the candidate books (prints counts only)"
-    )
-    add_root(select)
-    select.add_argument(
-        "--write", action="store_true", help="write the dev picks to selection.json"
-    )
-    select.set_defaults(func=_cmd_select)
-
-    build = parser.add_parser("build", help="fetch the picks and write the set")
-    add_root(build)
-    build.add_argument(
-        "--authored-pool",
-        type=Path,
-        required=True,
-        help="output folder of data/dev-v2/authored/build_authored.py",
-    )
-    build.add_argument("--date", required=True, help="retrieval and seal date (YYYY-MM-DD)")
-    build.add_argument("--force", action="store_true", help="write into a folder that has a set")
-    build.set_defaults(func=_cmd_build)

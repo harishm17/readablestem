@@ -69,6 +69,22 @@ def test_prompt_change_without_report_fails_and_points_to_docs() -> None:
     assert "How to rerun" in text and "eval-unchanged" in text and "Eval-Unchanged:" in text
 
 
+def test_a_change_needs_the_report_that_sends_it_and_an_unmapped_one_fails() -> None:
+    """The page reader runs only under the production profile: a re-made document report
+    (code defaults, reader off) does not measure its prompt. A prompt or model setting no table
+    maps is refused with the table to add it to, not passed on the document report."""
+    reader = "src/readablestem/models/prompts/page_reader.md"
+    code, lines = guard.check([reader, "data/eval/latest-document.json"], "", "")
+    assert code == 1 and "data/eval/burden-corpus.json: prompt page_reader.md" in "\n".join(lines)
+
+    new = "src/readablestem/models/prompts/brand_new_step.md"
+    code, lines = guard.check([new, "data/eval/latest-document.json"], "", "")
+    assert code == 1 and "PROMPT_REPORTS" in "\n".join(lines)
+    unmapped = CONFIG.replace("retries", 'decisions_model: str = "x"\n    retries')
+    code, lines = guard.check([CFG, "data/eval/latest-document.json"], CONFIG, unmapped)
+    assert code == 1 and "MODEL_REPORTS" in "\n".join(lines)
+
+
 def test_label_waives_with_a_visible_note() -> None:
     code, lines = guard.check([PROMPT], "", "", labels=["bug", "Eval-Unchanged"])
     assert code == 0

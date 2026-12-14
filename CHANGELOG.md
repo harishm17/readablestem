@@ -41,6 +41,51 @@
   `failed` step fact (`job_shadow` now logs `failed` only); its word folding moved into
   `output_audit`. Stored step facts with `same`/`differs` shadow rows, and kept eval runs with
   `say_once` counts, still load.
+- The eval guard asks for the replay record (`burden-corpus.json`) when the page reader's
+  prompts, modules or model change: the `latest-*` reports are made at the code defaults, where
+  the reader is off, so a re-made document report passed a reader change it never sent. A
+  prompt, a text held in Python or a model setting that no table of `scripts/eval_guard.py`
+  maps is now refused with the table to add it to, instead of passing on the document report;
+  the ones that were on that default are mapped to the reports that send them.
+- 35 finished measurement scripts are removed from `scripts/` (the `dev_*`, `eq_*`, `handwriting_*`,
+  `heldout_*`, `image_page*`, `figures_v2_build`/`_pool`, `fresh5_report`, `outline_labels`,
+  `tables_label`, `page_type_corpus_compare`, `chem_check_replay`, `make_social_card` and two
+  `realworld_*` ones), with their tests (`test_handwriting_own`, `test_handwriting_copy_set`,
+  `test_fresh5_run`, `test_gold_figures_v2`, the outline-label cases of `test_openstax`), what only
+  they called (`eval/outline_labels.py`, most of `gold/figures_v2.py`, `run_record.sealed_reason`,
+  `uploads.inspect_pdf`) and six data files only they read. Git keeps them at 079619a8. The six
+  registration-hashed scripts are frozen: ruff skips them. Scripts committed with a registration
+  that could not be checked stay for now (`scripts/README.md`).
+- The eval commands of finished measurements are removed: `eval sample`, `calibrate`,
+  `figures-spotcheck`, `parsing-bench`, `pictures` and `classes` (`eval/sample.py`,
+  `calibration.py`, `figures_spotcheck.py`, `olmocr_bench.py`, `proof/parsers/runners/olmocr_check.py`;
+  the `pictures` counts stay in `eval outputs` and the scorers stay in `prose_classes`), the five
+  `python -m` one-offs (`eval/bold_letters`, `structure_check`, `table_search`, `notation_flags`,
+  `page_types`), and the dataset builders `gold devset select/build` (`gold/devset_build.py` and
+  the page classifier of `devset_classify.py`) and `gold layout draw-*/register/sample/agreement`
+  (`gold/layout_sources.py` and the builders of `gold/layout_gold.py`). `gold devset
+  summary/verify`, `gold layout verify`, `eval bar`, `outputs`, `order` and `ledger` stay. Their
+  tests go (`test_eval_calibration`, `test_eval_figures_spotcheck`, `test_bench_adapter`,
+  `test_eval_notation_flags`); the writers the dev-v2 test fixture needs moved into
+  `tests/devset_support.py`. Git keeps them at 079619a8; docs/eval.md still names them until the
+  docs cleanup.
+- CI runs less on each pull request. The 3.14 `static` leg and CodeQL run on `main`, weekly and by
+  hand (`ci.yml` gains a Monday schedule); `proof.yml` no longer runs on a pull request, and
+  `tests/test_proof_interim.py` is marked `slow` so the main suite skips it while proof.yml's
+  `interim` job runs it with `-m slow`. The `latex source` job is folded into the workflow suite
+  job, which already installed LaTeXML and bubblewrap (sandbox probe and source tests, with
+  `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`). The `make site` job is removed: `tests/test_site_build.py`
+  now builds the site twice and compares the bytes, and the `docker` job runs `site/build.py`.
+  `eval-live.yml`, the weekly paid run, is deleted with its test; the five `baseline-*.json`
+  files stay (the gate and docs/eval.md read them). docs/development.md's CI section says what
+  runs where; docs/eval.md, deploy.md and operations.md still name `eval-live.yml` until the docs
+  cleanup.
+- The showcase's links to the app work again: `site/build.py` had `APP_URL` with a trailing
+  slash, so every footer link was `https://readablestem.com//demo` and the like (404).
+  `tests/test_site_build.py` now fails on a doubled slash after the host. The showcase's headline
+  numbers come from `web/proof_facts.py`, as the app's home page does, instead of a second parser
+  of PROOF.md, so the two sites show one set (fresh5, 0.5.9). The method page names PROOF.md as
+  the first registered result; its PROOF.md limits list goes with the parser.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

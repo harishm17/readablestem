@@ -184,7 +184,7 @@ proof-add-parsers:  ## record the open parsers (hours, resumable; run `make -C p
 	uv run readablestem proof --add-systems parsers $(PROOF_ARGS)
 
 # The static reviewer demo (docs/site.md): plain HTML written from committed results and
-# PROOF.md into site/_build (OUT=<dir> for another folder). No key, no network, no model
+# the app's proof numbers (web/proof_facts.json) into site/_build (OUT=<dir> for another folder). No key, no network, no model
 # call, no cost; the same inputs give the same bytes. Opening site/_build/index.html in a
 # browser is enough to look at it.
 site:  ## build the static demo site into site/_build

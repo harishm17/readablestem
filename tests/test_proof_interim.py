@@ -16,6 +16,10 @@ INTERIM = ROOT / "proof" / "interim"
 REPORT = INTERIM / "INTERIM-heldout-2026-10.md"
 TAG = "proof-heldout-2026-10"  # the Makefile's PROOF_TAG (tests/test_proof_pin.py keeps them equal)
 
+# Not in the main suite: .github/workflows/proof.yml runs this file weekly and by hand, with the
+# answer key fetched at the tag.
+pytestmark = pytest.mark.slow
+
 
 def _load():
     spec = importlib.util.spec_from_file_location("interim_report", INTERIM / "report.py")

@@ -109,8 +109,9 @@ def importers(module: str) -> set[str]:
     [
         # The AGPL layout add-on is accepted for table proposals and for nothing else.
         ("pymupdf.layout", {"pipeline/tables.py"}),
-        # A development package: only the gold builder, a tool the image never runs, loads it.
-        ("lxml", {"gold/layout_gold.py"}),
+        # A development package the image does not ship: no product module loads it (the gold
+        # builder that did was removed).
+        ("lxml", set()),
     ],
 )
 def test_a_package_with_a_rule_is_imported_only_where_the_rule_allows(module, allowed):

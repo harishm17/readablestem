@@ -5,8 +5,6 @@ from __future__ import annotations
 
 import datetime as dt
 
-import pytest
-
 from readablestem.eval import run_record
 from test_eval_cli import (  # noqa: F401  (fixtures)
     fake_inputs,
@@ -45,13 +43,3 @@ def test_prune_deletes_old_runs_but_keeps_new_ones_and_those_a_report_names(tmp_
     assert not old.directory.exists()
     assert named.directory.exists() and new.directory.exists()
     assert (tmp_path / "runs" / "notes").exists()  # not a timestamp: never touched
-
-
-@pytest.mark.parametrize(
-    "set_name,sealed",
-    [("heldout", True), ("chem-heldout", True), ("dev-v2-check", True), ("dev-v2", False)],
-)
-def test_which_runs_are_off_limits(tmp_path, set_name, sealed):
-    rec = _run(tmp_path / "r", set_name, "20260101")
-    assert bool(run_record.sealed_reason(rec.directory)) is sealed
-    assert bool(run_record.sealed_reason(rec.items)) is sealed

@@ -10,9 +10,7 @@ from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.eval import judge, pipeline_eval
 from test_eval_support import (
     FakeMedia,
-    figure,
     settings,
-    write_gold,
 )
 
 OPUS, SONNET = "claude-opus-5-5", "claude-sonnet-5-5"
@@ -56,13 +54,3 @@ def config(gold, **kw) -> pipeline_eval.EvalConfig:
         gold_label="gold",
         **kw,
     )
-
-
-# ------------------------------------------------------------------ the CLI
-
-
-def probes(tmp_path, *extra):
-    gold = write_gold(tmp_path, [figure("p", 0, "A ball.", "Fig 1"), figure("p", 1, "A car.", "F")])
-    out = tmp_path / "probes.json"
-    args = ["eval", "calibrate", "--probes", "--text-only", "--gold", str(gold), "--out", str(out)]
-    return [*args, *extra], out

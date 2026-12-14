@@ -166,7 +166,7 @@ def audit_document(result: DocumentResult) -> dict[str, Any]:
         if fix.equation is not None and fix.equation.speech
     }
     audit = audit_files(result.html, output_audit.facts_of(result), speeches)
-    # A18's counts of the same result (`eval pictures`), kept beside the audit.
+    # A18's counts of the same result (`pictures.count_document`), kept beside the audit.
     return audit | {"pictures": pictures.count_document(result)}
 
 

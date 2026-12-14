@@ -78,31 +78,39 @@ any subdirectory. Outside a checkout they fall back to the working directory. Ba
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request, every push to `main` and by hand.
+`.github/workflows/ci.yml` runs on every pull request, every push to `main`, weekly (Monday
+05:41 UTC) and by hand.
 Jobs, by check name:
 
 | Check | Notes |
 |---|---|
-| `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module; both Pythons on every run |
+| `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module. A pull request runs 3.12 only; 3.14 runs on `main`, weekly and by hand |
 | `pytest (shard i/3)` | The offline suite on Python 3.12, in three shards |
 | `every test ran in exactly one shard` | Fails if any collected test ran in no shard or in two, or if a route of the app gave no test its own answer |
 | `pytest -m browser (Playwright Chromium, shard i/2)` | Browser tests, two shards of three xdist workers each |
-| `workflow suite (replay of the recorded answers)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers. Tests that need answers kept out of the repository are skipped and listed |
+| `workflow suite (replay of the recorded answers) and LaTeX source` | `pytest -m workflow`: corpus files converted by the real app from recorded answers. Tests that need answers kept out of the repository are skipped and listed. The same job installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
 | `CI passed` | Fails if any job failed or was cancelled; require this one in branch protection |
 
-The other jobs (`postgres`, `docker`, `latex source`, `make site`, `pip-audit`, `eval gate`,
-`gitleaks`) are described in [operations.md](operations.md) and in the comments of `ci.yml`.
+The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are described in
+[operations.md](operations.md) and in the comments of `ci.yml`. The showcase build has no job
+of its own: `tests/test_site_build.py` builds it twice and compares the bytes, and the `docker`
+job runs `site/build.py`.
 Branch protection is not configured on the repo today.
 
 **Python versions.** Production runs 3.12 (the Dockerfile), so the suite runs on 3.12. On
 3.14 the `static` job compiles every Python file and imports every module of the package,
-which is where a newer interpreter's refusals show. `make ci-local` runs the same.
+which is where a newer interpreter's refusals show; that leg runs on `main`, weekly and by
+hand, not on a pull request. `make ci-local` runs both.
 
 **What runs elsewhere.** The proof replay at the tag (`make proof`, `.github/workflows/
 proof.yml`) checks out the tag's own code and lockfile, so a branch cannot change its result:
-it runs weekly and by hand. The slow-machine replay of the whole corpus
-(`tests/test_determinism.py`, about 17 minutes) is a `slow` test, run by hand before a release.
-The EPUB validators (`epub.yml`) run on changes to the export.
+it runs weekly and by hand. Its `interim` job runs `tests/test_proof_interim.py` (marked
+`slow`, so the main suite skips it) with the held-out answer key fetched at the tag, also
+weekly and by hand, never on a pull request. CodeQL (`codeql.yml`) scans on `main` and
+weekly. The slow-machine replay of the whole corpus (`tests/test_determinism.py`, about 17
+minutes) is a `slow` test, run by hand before a release. The EPUB validators (`epub.yml`)
+run on changes to the export. No workflow calls a paid model: the live measurements of
+`docs/eval.md` are run by hand.
 
 **Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
 hooks in `tests/conftest.py`). Test files are dealt to shards longest first, by the durations
