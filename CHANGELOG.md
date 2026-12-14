@@ -2,6 +2,8 @@
 
 ## Unreleased (wave 19; owes a pipeline version, a speech version and a new headings record)
 
+- Review: the symbol choices on an equation card are headed "Symbols the reader was unsure of": they
+  are the page reader's own doubts (`Element.alternatives`), and no second reader is left to differ.
 - Word export: a link to a list whose first item opens with a paragraph or a page marker lands in the
   item's words; before, its bookmark was an empty paragraph that took the item's number.
 - The title notice points at the title box instead of quoting the title ("The title students hear is

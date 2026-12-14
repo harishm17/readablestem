@@ -2984,11 +2984,11 @@ image itself without script).
   taken off; posted as an edit, so it goes through the same checks, and offered only
   when those checks pass and the same comparison then finds no meaning-level
   difference), the edit box open, and Accept as the secondary **Accept anyway**.
-  **A second reading** (a symbol the page reader named as one it was unsure of, with what else it
+  **Symbols the reader was unsure of** (a symbol the page reader named as one it was unsure of, with what else it
   may be; `Element.alternatives`, `web/reading_chips.py`, `pipeline/page_reader_build.py`):
-  under the proposal, "A second reading differs" with one button for each other reading,
+  under the proposal, "Symbols the reader was unsure of" with one button for each other reading,
   grouped by the symbol of the page reading it replaces ("Where the proposal above has `X` (said
-  "capital X"), the other reader had:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
+  "capital X"), the reader was unsure; it may be:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
   "Use Greek rho", "Use the digit 1": from the choice's kind and the way the symbol is spoken) and
   a hidden "in equation 3" says which item; beside it, how the whole equation would then be read
   aloud, tied to the button with `aria-describedby`. At most three symbols of three options. Each is
