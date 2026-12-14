@@ -12,6 +12,14 @@
   as `/Titre#E9`) keeps its page's stated figures, headings and tables. MuPDF's name calls
   raised on such a name and the page's tags were lost with only a log line; a role is now
   mapped through the RoleMap by the name itself, and is no standard type unless it maps to one.
+- A page of thousands of separate small shapes (a scatter plot drawn dot by dot) is laid out
+  in seconds, not minutes, with the same result: the touching shapes behind a drawn box are
+  grouped through a grid of the page rather than by comparing every pair, and the formula
+  check of a box builds its lists once rather than once per shape (40,000 dots: 303 s before).
+- The table detector's trial reading in a child process stops on a page that takes more than
+  3 s and goes on from the next page. A page of 1,200 plot markers early in a file took the
+  whole time of the file before, and the ruled tables on the later pages lost their search; now
+  only the slow page is listed as not searched, with the notice it had.
 
 ## Pipeline 0.5.35, render 13 (2026-12-14): one layout, switched-off passes removed, table searches that could not be made are said
 

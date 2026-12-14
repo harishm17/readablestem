@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
+import selectors
 import signal
 import subprocess
 import sys
@@ -16,7 +18,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -86,6 +88,12 @@ HUNT_FLAGS = (
 # which it is left out), and the document that used most of its time 12% of it
 # (docs/layout.md, "A page the table detector cannot read").
 HUNT_TIMEOUT_S = 30.0
+# And no one page more than this: a page of 1,200 separate plot markers took the whole budget
+# above, and every later page lost its table search. A real page reads in well under a second
+# (the slowest of 77 corpus pages 0.72 s); what is drawn does not tell a slow page beforehand
+# (separate markers cost more than linearly, 500 of them 8.7 s, a page of 30,000 items of lines
+# 0.5 s), so the page's time is counted, as the detector counts its own (`DETECTOR_FREE_S`).
+HUNT_PAGE_S = tables.DETECTOR_FREE_S
 HUNT_EXIT_MEMORY = 75  # the exit status of a hunt child that ran out of its own memory cap
 # The ways a child ends that are the page's doing: MuPDF faulted or gave up while it read it, or
 # the page needed more memory than a child may have: the child's own cap (`HUNT_EXIT_MEMORY`) or
@@ -745,7 +753,10 @@ def hunt_failures(
     `limited`: all the children together have the time one child has for all the pages, and
     the pages not tried by then are "none" for this call only: the table search of such a
     page is not made, which the detector's budget counts and the conversion says
-    (`tables._detected`). A clock is the machine's, so evals and replays pass False and wait.
+    (`tables._detected`). So is a page whose reading takes more than `HUNT_PAGE_S`: its child is
+    stopped and a new one goes on from the next page, so one slow page early in a document
+    does not take the later pages' time. A clock is the machine's, so evals and replays pass
+    False and wait.
     A child that ends in any other way (its own error, a kill from outside, a fault before
     the document was open) has said nothing of a page: that is logged, and the pages it did
     not get to are read as before there was a child."""
@@ -754,8 +765,9 @@ def hunt_failures(
     unsearched: list[int] = []  # "none" for this call only: nothing was found out about them
     budget = HUNT_TIMEOUT_S + PROBE_PER_PAGE_S * max(0, len(todo) - 1)
     until = time.monotonic() + budget if limited else math.inf
+    per_page = HUNT_PAGE_S if limited else math.inf
     while todo:
-        survived, end = _hunt_pages(pdf_bytes, todo, until - time.monotonic())
+        survived, end = _hunt_pages(pdf_bytes, todo, until - time.monotonic(), per_page)
         known.update(dict.fromkeys(survived, "page"))
         todo = todo[len(survived) :]
         if end == "fault" and todo:
@@ -765,8 +777,12 @@ def hunt_failures(
                 "page %d ends the table detector's reading: no search", died + 1
             )
             continue
+        if end == "slow" and todo:
+            unsearched.append(slow := todo.pop(0))
+            log.warning("page %d took too long for the table detector's reading", slow + 1)
+            continue
         if end == "late":
-            unsearched = todo
+            unsearched += todo
             log.warning("no time left to try the table detector's reading: %d pages", len(todo))
         elif todo:
             log.error("the child that tries the table detector's reading failed: %s", end)
@@ -780,11 +796,14 @@ def hunt_failures(
     return found
 
 
-def _hunt_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float) -> tuple[list[int], str]:
-    """Run `_HUNT_SCRIPT` on `pages` for at most `at_most_s`: the pages it got through, in
-    order, and how it ended: "done", "fault" (MuPDF ended it at the next page), "late" (the
-    time ran out) or the code of an end of its own. Its output is "open" and the page numbers
-    it wrote; nothing else is kept."""
+def _hunt_pages(
+    pdf_bytes: bytes, pages: list[int], at_most_s: float, per_page_s: float = math.inf
+) -> tuple[list[int], str]:
+    """Run `_HUNT_SCRIPT` on `pages` for at most `at_most_s`, and at most `per_page_s` on any
+    one page once the document is open: the pages it got through, in order, and how it ended:
+    "done", "fault" (MuPDF ended it at the next page), "late" (the time ran out), "slow" (the
+    next page took more than its time) or the code of an end of its own. Its output is "open"
+    and the page numbers it wrote, each read as it is written; nothing else is kept."""
     if at_most_s <= 0:
         return [], "late"
     pdf_bytes = runnable(pdf_bytes)  # the child opens these, never a file with a tree
@@ -799,19 +818,45 @@ def _hunt_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float) -> tuple[l
         str(tables.MAX_DETECTOR_ITEMS),
         str(HUNT_EXIT_MEMORY),
     ]
+    child = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=child_env(),  # no keys or secrets for the process that reads the PDF
+    )
+    feeder = threading.Thread(target=_feed, args=(child.stdin, pdf_bytes), daemon=True)
+    feeder.start()
+    written, end, watched = b"", "", False
+    stop = time.monotonic() + at_most_s
+    page_stop = math.inf  # set once the child is open, again at each page it writes
+    assert child.stdout is not None  # (a pipe, asked for above)
     try:
-        child = subprocess.run(
-            command,
-            input=pdf_bytes,
-            capture_output=True,
-            timeout=None if at_most_s == math.inf else at_most_s,
-            check=False,
-            env=child_env(),  # no keys or secrets for the process that reads the PDF
-        )
-        written, end = child.stdout, f"exit {child.returncode}"
-        fault = child.returncode in _HUNT_FAULTS
-    except subprocess.TimeoutExpired as slow:
-        written, end, fault = slow.stdout or b"", "late", False
+        with selectors.DefaultSelector() as watch:
+            watch.register(child.stdout, selectors.EVENT_READ)
+            while True:
+                now = time.monotonic()
+                if now >= stop or now >= page_stop:
+                    end = "late" if now >= stop else "slow"
+                    break
+                wait = min(stop, page_stop) - now
+                if not watch.select(None if wait == math.inf else wait):
+                    continue
+                chunk = os.read(child.stdout.fileno(), 65536)
+                if not chunk:  # the child has ended
+                    break
+                if b"\n" in chunk:
+                    page_stop = time.monotonic() + per_page_s
+                written += chunk
+        watched = True
+    finally:
+        if end or not watched:  # out of time, or this process stopped watching it
+            child.kill()
+        returncode = child.wait()
+        child.stdout.close()
+        feeder.join()
+    fault = not end and returncode in _HUNT_FAULTS
+    end = end or f"exit {returncode}"
     done = written.split()
     if fault and done[:1] == [b"open"]:  # (a fault before the document was open is no page's)
         end = "fault"
@@ -820,6 +865,13 @@ def _hunt_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float) -> tuple[l
     while count < min(len(pages), len(done)) and done[count] == str(pages[count]).encode():
         count += 1
     return pages[:count], "done" if count == len(pages) else end
+
+
+def _feed(pipe: Any, data: bytes) -> None:
+    """Write `data` to a child's stdin and close it; a child that ended first has said what it
+    will say (`_hunt_pages` reads its end), so a broken pipe is no error of its own."""
+    with suppress(OSError), pipe:
+        pipe.write(data)
 
 
 def runnable(pdf_bytes: bytes) -> bytes:

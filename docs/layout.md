@@ -5463,8 +5463,16 @@ follows (`_hunt_pages`):
   on it, so the worker never makes that allocation) and the rest go to a new child.
 - The time runs out. All the children of a call together have `HUNT_TIMEOUT_S` (30 s) and
   `PROBE_PER_PAGE_S` (2 s) for each page after the first; the pages not tried by then are
-  `"none"` for this call. Evals and replays (`table_search_limited` False) have no such
-  limit, so what they find does not depend on the machine.
+  `"none"` for this call. No one page may take more than `HUNT_PAGE_S` (3 s, the detector's
+  own `DETECTOR_FREE_S`) once the document is open: the child is stopped, that page is
+  `"none"` for this call, and a new child goes on from the next page. Before this limit, a
+  page of 1,200 separate plot markers used the whole 36 s of a four-page file and none of its
+  three ruled tables was searched; now the marker page is left after 3 s and the tables are
+  searched (`starve.py` of the wave-19 performance review). What is drawn does not tell a slow
+  page beforehand (separate markers cost more than linearly, 500 of them 8.7 s; a page of
+  30,000 items of lines 0.5 s), so the time is counted and `tables.MAX_DETECTOR_ITEMS` stays
+  as it is. Evals and replays (`table_search_limited` False) have neither limit, so what they
+  find does not depend on the machine.
 - It ends in any other way (an exit code of its own, a fault before
   it has written that the document is open): that says nothing of a page. An error is
   logged and the pages it did not get to are read as they were before there was a child.
