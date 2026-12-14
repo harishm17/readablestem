@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import pymupdf
 
 from readablestem.core.tex_functions import TEX_FUNCTIONS
-from readablestem.core.types import BBox, Kind, TableGrid
+from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import chem, glyph_math, hyphens, named_links
 from readablestem.pipeline.layout.context import _PLAIN, _Document
 from readablestem.pipeline.layout.glyphs import (
@@ -26,7 +26,6 @@ from readablestem.pipeline.layout.glyphs import (
     _char_class,
     _clean,
     _font_family,
-    _union,
 )
 
 if TYPE_CHECKING:
@@ -978,7 +977,7 @@ class _Run:
         if not self.rows:
             self.box, self.margin = row.bbox, row.x0
         else:
-            self.box = _union([self.box, row.bbox])
+            self.box = union([self.box, row.bbox])
             self.margin = row.x0 if len(self.rows) == 1 else min(self.margin, row.x0)
         self.rows.append(row)
 

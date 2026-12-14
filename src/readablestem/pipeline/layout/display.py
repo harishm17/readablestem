@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, union
 from readablestem.pipeline.layout.context import _Document
 from readablestem.pipeline.layout.drawings import (
     _OPENING_BRACES,
@@ -22,7 +22,7 @@ from readablestem.pipeline.layout.drawings import (
     _rule_rows,
     is_equation_number,
 )
-from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean, _union
+from readablestem.pipeline.layout.glyphs import _SIGNS, _Char, _clean
 from readablestem.pipeline.layout.inline_runs import (
     _CONNECTIVES,
     JOINED_REASON,
@@ -589,7 +589,7 @@ class _Line:
 
     @cached_property
     def box(self) -> BBox:
-        return _union([*(r.bbox for r in self.rows), *(p.bbox for p in self.rules)])
+        return union([*(r.bbox for r in self.rows), *(p.bbox for p in self.rules)])
 
     @cached_property
     def size(self) -> float:
@@ -1121,7 +1121,7 @@ def _stack_lines(lines: list[_Line], *, document: _Document) -> list[_Region]:
         region.rules.extend(p for p in line.rules if p not in region.rules)
         region.labels.extend(line.labels)
         peers[host].append(line)
-        region.box = _union([region.box, line.box])
+        region.box = union([region.box, line.box])
         if any(c.c.isalnum() for c in line.ink) or not last[host].ink:
             last[host] = line  # a stray mark does not stand for the line above
     if document.grouping:
@@ -1175,10 +1175,10 @@ def _return_stray_pieces(regions: list[_Region], members: list[list[_Line]]) -> 
                 kept = {id(p) for ln in rest for p in ln.rules}
                 region.rows = [r for r in region.rows if id(r) not in moved]
                 region.rules = [p for p in region.rules if id(p) in kept]
-                region.box = _union([ln.box for ln in rest])
+                region.box = union([ln.box for ln in rest])
                 other.rows.extend(piece.rows)
                 other.rules.extend(p for p in piece.rules if p not in other.rules)
-                other.box = _union([other.box, piece.box])
+                other.box = union([other.box, piece.box])
                 members[k] = rest
                 members[j].append(piece)
                 break
@@ -1235,7 +1235,7 @@ def _merge_continued_regions(regions: list[_Region], members: list[list[_Line]])
         target.rows.extend(region.rows)
         target.rules.extend(p for p in region.rules if p not in target.rules)
         target.labels.extend(region.labels)
-        target.box = _union([target.box, region.box])
+        target.box = union([target.box, region.box])
         members[host].extend(lines)
         merged.add(id(region))
     return [r for r in regions if id(r) not in merged]

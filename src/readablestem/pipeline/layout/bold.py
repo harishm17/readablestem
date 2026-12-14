@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from itertools import pairwise
 
 from readablestem.core.mathchars import base_char
-from readablestem.core.types import BBox, Kind
+from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline.layout.blocks import (
     _TEXT_BLOCKS,
     LEAD_ENTRIES,
@@ -22,7 +22,7 @@ from readablestem.pipeline.layout.blocks import (
     _tidy,
 )
 from readablestem.pipeline.layout.context import _Document
-from readablestem.pipeline.layout.glyphs import _clean, _union
+from readablestem.pipeline.layout.glyphs import _clean
 from readablestem.pipeline.layout.page import _has_content
 from readablestem.pipeline.layout.shared import (
     MAX_TERM_WORDS,
@@ -132,7 +132,7 @@ def _lead_entry(group: list[_Row], lead: int, box: BBox, *, document: _Document)
     return _entry(
         _paragraph_pieces(term, document=document),
         definition,
-        _union(r.bbox for r in group),
+        union(r.bbox for r in group),
         group,
         group[0].size,
     )
@@ -268,7 +268,7 @@ def _glossary_entries(pages: list[_PageBlocks], *, document: _Document) -> None:
                     _entry(
                         _paragraph_pieces(block, document=document),
                         _paragraph_pieces(following, document=document),
-                        _union([block.bbox, following.bbox]),
+                        union([block.bbox, following.bbox]),
                         [*block.rows, *following.rows],
                         block.font_size,
                     )
@@ -292,7 +292,7 @@ def _glossary_entries(pages: list[_PageBlocks], *, document: _Document) -> None:
                     _entry(
                         [block.text or ""],
                         following.pieces,
-                        _union([block.bbox, following.bbox]),
+                        union([block.bbox, following.bbox]),
                         [*block.rows, *following.rows],
                         following.font_size,
                     )

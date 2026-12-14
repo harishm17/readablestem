@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pymupdf
 
-from readablestem.core.types import BBox, Kind, TableGrid
+from readablestem.core.types import BBox, Kind, TableGrid, union
 from readablestem.pipeline import tables
 from readablestem.pipeline.layout import stated_claim
 from readablestem.pipeline.layout.blocks import _contents_lines, _dominant_size
@@ -21,7 +21,6 @@ from readablestem.pipeline.layout.glyphs import (
     _Char,
     _clean,
     _regular_letters,
-    _union,
 )
 from readablestem.pipeline.layout.inline_runs import _inline_runs, _script_glyphs
 from readablestem.pipeline.layout.rows import _merge_baselines
@@ -306,7 +305,7 @@ def _cell_maths(
             text, sorted({c.font for c in shown}), any(c.flags & _SUPERSCRIPT_FLAG for c in shown)
         )
         found[(cell.row, cell.col)] = _Inline(
-            _union((c.x0, c.y0, c.x1, c.y1) for c in shown),
+            union((c.x0, c.y0, c.x1, c.y1) for c in shown),
             text,
             score,
             [CELL_MATHS_REASON, *runs[0][2]],
@@ -445,5 +444,5 @@ def _term_pieces(rows: Sequence[_Row]) -> list[tuple[BBox, str, list[_Char]]]:
             if not text or len(text.split()) > MAX_TERM_WORDS:
                 return []
             held = [c for c in row.chars if chars[0].x0 <= c.x0 <= chars[-1].x0]
-            found.append((_union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
+            found.append((union((c.x0, c.y0, c.x1, c.y1) for c in chars), text, held))
     return found if spread else []

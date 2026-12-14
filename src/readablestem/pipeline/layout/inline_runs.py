@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Sequence
 import pymupdf
 
 from readablestem.core.mathchars import base_char
+from readablestem.core.types import union
 from readablestem.pipeline import chem, equation_images, glyph_math, hyphens, script_marks
 from readablestem.pipeline.layout.context import _PLAIN, _Document
 from readablestem.pipeline.layout.drawings import is_equation_number
@@ -30,7 +31,6 @@ from readablestem.pipeline.layout.glyphs import (
     PICTURE_CHAR,
     _Char,
     _font_traits,
-    _union,
 )
 from readablestem.pipeline.layout.rows import _DEGREE_SIGNS, _join_rows, _text_char
 from readablestem.pipeline.layout.shared import (
@@ -322,9 +322,9 @@ def _row_pieces(
             return None
         return [
             _Figure(
-                _formula_picture_box(_union(p.bbox for p in line))
+                _formula_picture_box(union(p.bbox for p in line))
                 if grow
-                else _union(p.bbox for p in line),
+                else union(p.bbox for p in line),
                 paths=len(line),
                 members=line,
                 formula=figure.formula,

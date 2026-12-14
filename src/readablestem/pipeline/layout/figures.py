@@ -19,7 +19,7 @@ import pymupdf
 
 from readablestem.core import images as pixel_budget
 from readablestem.core.captions import FIGURE_CAPTION as CAPTION
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, union
 from readablestem.pipeline import baseline_rules, equation_images
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout.apart import set_apart
@@ -35,7 +35,7 @@ from readablestem.pipeline.layout.drawings import (
     _text_ink,
 )
 from readablestem.pipeline.layout.formula_lines import lines_of
-from readablestem.pipeline.layout.glyphs import _Char, _union
+from readablestem.pipeline.layout.glyphs import _Char
 from readablestem.pipeline.layout.shared import (
     _MATH_WORDS,
     _area,
@@ -534,7 +534,7 @@ def _vector_figures(
             if aside is not None:
                 aside.append(("rules", members))
             continue  # separators, underlines, table grids, paper rules
-        x0, y0, x1, y1 = _union(p.bbox for p in members)
+        x0, y0, x1, y1 = union(p.bbox for p in members)
         box = (max(x0, 0.0), max(y0, 0.0), min(x1, page_rect.width), min(y1, page_rect.height))
         width, height = box[2] - box[0], box[3] - box[1]  # the visible part only
         # A ruler (a timeline's line and ticks) is thin by nature: long enough, it is a figure
@@ -594,7 +594,7 @@ def _vector_figures(
             # character of the line it stands in (`_equation_pictures`).
             figures += [
                 _Figure(
-                    (_formula_picture_box if cut else lambda b: b)(_union(p.bbox for p in formula)),
+                    (_formula_picture_box if cut else lambda b: b)(union(p.bbox for p in formula)),
                     paths=len(formula),
                     members=formula,
                     formula=True,
@@ -671,7 +671,7 @@ def _vector_figures(
                     aside.append(("box_round_text", members))
                 continue
         if rule_only:  # a Fischer projection's bonds: the atom groups at their ends too
-            box = _union([box, *(end for p in members for end in _bond_ends(p, index))])
+            box = union([box, *(end for p in members for end in _bond_ends(p, index))])
         figures.append(_Figure(box, paths=len(members), members=list(members)))
     # Small drawings just outside a figure (axis titles and tick labels drawn as outlines,
     # a legend's markers a little apart, the force arrows round a free-body diagram's box)
@@ -688,7 +688,7 @@ def _vector_figures(
             if _sentence_between(rows, box, figure.bbox, document=document):
                 apart = True
                 continue
-            figure.bbox = figure.drawing = _union([figure.drawing, box])
+            figure.bbox = figure.drawing = union([figure.drawing, box])
             figure.paths += len(members)
             figure.members += members
             break
@@ -814,18 +814,18 @@ def _inline_formulas(
     figures = []
     for group in _cluster([box for box, _ in marks], FORMULA_GAP):
         parts = [marks[i] for i in group]
-        if len(parts) > 1 and has_prose(_union(box for box, _ in parts)):
+        if len(parts) > 1 and has_prose(union(box for box, _ in parts)):
             pieces = [[part] for part in parts]  # a word between: each drawing on its own
         else:
             pieces = [parts]
         for piece in pieces:
-            box = _union(b for b, _ in piece)
+            box = union(b for b, _ in piece)
             if has_prose(box):
                 continue  # a word among the outlines: left as before, for the ink check
             members = [p for _, m in piece for p in m]
             # The ink of two lines of text is two formulas (`formula_lines`).
             for line in lines_of(members, index.near(box[1], box[3]), row_prose):
-                line_box = box if len(line) == len(members) else _union(p.bbox for p in line)
+                line_box = box if len(line) == len(members) else union(p.bbox for p in line)
                 figures.append(
                     _Figure(_formula_picture_box(line_box), paths=len(line), members=line)
                 )
@@ -961,7 +961,7 @@ def _formulas_in_a_box(
     # it, the bands across it that shade its rows (`_shades_a_row`) and the one rule under its
     # heading. A mark of the box against them is no drawing; a member that holds only the
     # cluster, or only a row's centre (a bar of a chart with its label), is part of one.
-    whole = _union(p.bbox for p in members)
+    whole = union(p.bbox for p in members)
     structure = {
         id(p)
         for p in members
@@ -987,7 +987,7 @@ def _formulas_in_a_box(
             for a in marks
             for b in marks
         )
-        reach = _union(g.bbox for g in marks)
+        reach = union(g.bbox for g in marks)
         if icon or len(curved) >= 2 or (len(curved) == 1 and _in_a_line(reach, inside)):
             formulas.append(marks)  # an icon (a ringed symbol, a circled digit) is never lost
             left_out -= {id(g) for g in marks}
@@ -1005,7 +1005,7 @@ def _formulas_in_a_box(
     for group in _overlapping(_cluster([p.bbox for p in strays], FORMULA_GAP), strays):
         rest = [strays[i] for i in group]
         if any(p.curved for p in rest) or not _box_bar(
-            rest, others, _union(p.bbox for p in rest), inside
+            rest, others, union(p.bbox for p in rest), inside
         ):
             return []
     if not any(
@@ -1231,7 +1231,7 @@ def _take_border_marks(figures: Sequence[_Figure], border: Sequence[_Path]) -> N
             if near is None:
                 rest.append(path)
                 continue
-            near.bbox = near.drawing = _union([near.drawing, path.bbox])
+            near.bbox = near.drawing = union([near.drawing, path.bbox])
             near.paths += 1
             near.members.append(path)
             grew = True
@@ -1254,7 +1254,7 @@ def _answer_fields(paths: Sequence[_Path], rows: Sequence[_Row]) -> None:
     labels = [r for r in rows if not r.vertical and len(r.clean) <= LABEL_SHORT]
     for group in _cluster([p.bbox for p in combs], JOIN_PT):
         members = [combs[i] for i in group]
-        x0, y0, x1, y1 = _union(p.bbox for p in members)
+        x0, y0, x1, y1 = union(p.bbox for p in members)
         horizontal = x1 - x0 >= y1 - y0
         labelled = False
         for row in labels:
@@ -1410,7 +1410,7 @@ def _rule_boxes(members: Sequence[_Path]) -> list[tuple[BBox, list[_Path]]]:
     for chain, closed in _rule_chains(rules):
         sides = [rules[i] for i in chain]
         if closed and len(sides) == 4 and sum(p.kind == "hrule" for p in sides) == 2:
-            found.append((_union(p.bbox for p in sides), sides))
+            found.append((union(p.bbox for p in sides), sides))
     return found
 
 
@@ -1494,7 +1494,7 @@ def _bond_ends(rule: _Path, index: _RowIndex) -> list[BBox]:
             chars = [c for c in row.chars[start:end] if not c.blank]
             if not chars:
                 continue
-            box = _union((c.x0, c.y0, c.x1, c.y1) for c in chars)
+            box = union((c.x0, c.y0, c.x1, c.y1) for c in chars)
             size = max(c.size for c in chars)
             gap = BOND_GAP * size
             # Text over or under a horizontal rule (a fraction's numerator, a word over an
@@ -1774,7 +1774,7 @@ def _overlapping(groups: list[list[int]], paths: list[_Path]) -> list[list[int]]
     instead of belonging to the plot they are drawn in.
     """
     while True:
-        boxes = [_union(paths[i].bbox for i in group) for group in groups]
+        boxes = [union(paths[i].bbox for i in group) for group in groups]
         joined = _cluster(boxes, 0.0)
         if len(joined) == len(groups):
             return groups
@@ -1794,7 +1794,7 @@ def _merge_figures(figures: list[_Figure]) -> list[_Figure]:
         if len(members) == 1:
             merged.append(members[0])
             continue
-        box = _union(f.bbox for f in members)
+        box = union(f.bbox for f in members)
         images, paths = sum(f.images for f in members), sum(f.paths for f in members)
         parts = [p for f in members for p in f.members]
         merged.append(_Figure(box, images=images, paths=paths, members=parts))
@@ -2164,7 +2164,7 @@ def _claim_labels(
             figure.labels.append(row)
     for figure in figures:
         if figure.labels:
-            figure.bbox = _union([figure.drawing, *(r.bbox for r in figure.labels)])
+            figure.bbox = union([figure.drawing, *(r.bbox for r in figure.labels)])
 
 
 PANEL_GAP = 3.5  # body sizes: furthest apart two panels of one figure stand
@@ -2202,7 +2202,7 @@ def _join_panels(
             continue
         below = box[1] >= host.bbox[3] - 2.0  # the caption stands under the figure
         group = [host]
-        union = host.bbox
+        panels = host.bbox
         grew = True
         while grew:
             grew = False
@@ -2211,8 +2211,8 @@ def _join_panels(
                     continue
                 if id(other) in joined:
                     continue
-                dx = max(0.0, other.bbox[0] - union[2], union[0] - other.bbox[2])
-                dy = max(0.0, other.bbox[1] - union[3], union[1] - other.bbox[3])
+                dx = max(0.0, other.bbox[0] - panels[2], panels[0] - other.bbox[2])
+                dy = max(0.0, other.bbox[1] - panels[3], panels[1] - other.bbox[3])
                 if dx > reach or dy > reach or (dx > 0 and dy > 0):
                     continue  # too far, or only at a corner: not a row or a column of panels
                 middle = (other.bbox[0] + other.bbox[2]) / 2
@@ -2220,19 +2220,19 @@ def _join_panels(
                     continue  # beside the caption's column, not under it
                 if (other.bbox[3] > box[1] + 2.0) if below else (other.bbox[1] < box[3] - 2.0):
                     continue  # on the other side of the caption
-                grown = _union([union, other.bbox])
+                grown = union([panels, other.bbox])
                 if any(
                     not r.absorbed
                     and not CAPTION.match(r.clean)
                     and not _short_label(r)
                     and _mostly_in(r.bbox, grown)
-                    and not _mostly_in(r.bbox, union)
+                    and not _mostly_in(r.bbox, panels)
                     and not _mostly_in(r.bbox, other.bbox)
                     for r in rows
                 ):
                     continue  # text between the panels
                 group.append(other)
-                union = grown
+                panels = grown
                 grew = True
         for other in group[1:]:
             joined.add(id(other))
@@ -2242,8 +2242,8 @@ def _join_panels(
             host.labels.extend(other.labels)
         if len(group) > 1:
             host.xref = 0
-            host.drawing = _union([f.drawing for f in group])
-            host.bbox = _union([f.bbox for f in group])
+            host.drawing = union([f.drawing for f in group])
+            host.bbox = union([f.bbox for f in group])
     kept = [f for f in figures if id(f) not in joined]
     if joined:
         # the rows among the panels
@@ -2272,7 +2272,7 @@ def _join_panels(
         if figure.equation:
             continue
         if figure.labels:
-            figure.bbox = _union([figure.bbox, *(r.bbox for r in figure.labels)])
+            figure.bbox = union([figure.bbox, *(r.bbox for r in figure.labels)])
     return kept
 
 
@@ -2325,11 +2325,11 @@ def _fragment_figures(
     for group in _cluster([r.bbox for r in fragments], reach):
         if len(group) < MIN_FRAGMENT_ROWS:
             continue
-        box = _union(fragments[i].bbox for i in group)
+        box = union(fragments[i].bbox for i in group)
         near = [p for p in short if _centre_inside(p.bbox, _pad(box, reach))]
         if len(near) < FRAGMENT_STROKES * len(group):
             continue
-        box = _union([box, *(p.bbox for p in near)])
+        box = union([box, *(p.bbox for p in near)])
         inside = [
             r
             for r in rows

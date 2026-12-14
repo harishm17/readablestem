@@ -736,7 +736,7 @@ def _run(
             continue
         # a column with no character and no drawn rules is placed by a guess that can lie outside
         # the grown box: the table's box takes in its cells, where the page says nothing against it
-        reached = stt._union([grown, *(c.bbox for c in table.grid.cells if c.bbox)])
+        reached = stt.union([grown, *(c.bbox for c in table.grid.cells if c.bbox)])
         if reached != grown:
             if (reached[2] - reached[0]) * (reached[3] - reached[1]) > stt.MAX_PAGE_SHARE * (
                 page_area
@@ -909,7 +909,7 @@ def _box(decision: stt.Decision) -> BBox:
     there."""
     assert decision.lattice is not None
     boxes = [c.box for c in decision.cells if c.box is not None]
-    return stt._union(boxes) if boxes else decision.lattice.box
+    return stt.union(boxes) if boxes else decision.lattice.box
 
 
 def _top(decision: stt.Decision) -> float:

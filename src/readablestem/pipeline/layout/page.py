@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pymupdf
 
-from readablestem.core.types import BBox, Kind
+from readablestem.core.types import BBox, Kind, union
 from readablestem.pipeline import baseline_rules, named_links, page_type, say_once, tables
 from readablestem.pipeline.layout import entries, outlines, regions
 from readablestem.pipeline.layout.blocks import (
@@ -103,7 +103,7 @@ from readablestem.pipeline.layout.furniture import (
     _rotated_key,
     box_zone,
 )
-from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char, _union
+from readablestem.pipeline.layout.glyphs import _MATH_SYMBOL_FONT, NOTE_MARK_FLAG, _Char
 from readablestem.pipeline.layout.inline_runs import (
     _classify_row,
     _equation_pictures,
@@ -527,7 +527,7 @@ def _page_blocks(
         # no picture took.
         rest = [(m, [p for p in m if id(p) not in taken]) for _, m in small]
         small[:] = [
-            (box if len(left) == len(m) else _union(p.bbox for p in left), left)
+            (box if len(left) == len(m) else union(p.bbox for p in left), left)
             for (box, _), (m, left) in zip(small, rest, strict=True)
             if left
         ]
@@ -1139,7 +1139,7 @@ def _join_answer_pieces(blocks: list[_Block], continues: dict[int, int]) -> list
             and block.kind in _TEXT_BLOCKS
         ):
             head.rows.extend(rows)
-            head.bbox = _union([head.bbox, block.bbox])
+            head.bbox = union([head.bbox, block.bbox])
             for row in rows:
                 holder[id(row)] = head
             joined.add(id(block))
@@ -1408,7 +1408,7 @@ def _leftover_drawings(
             note(("bullet", [p for p in cluster if p not in members]))
         if not members:
             continue
-        box = _clip_box(_union(p.bbox for p in members), page_rect)
+        box = _clip_box(union(p.bbox for p in members), page_rect)
         if margins.drops_mark(box, page_rect.height) or all(
             margins.drops_mark(p.bbox, page_rect.height) for p in members
         ):
@@ -1448,7 +1448,7 @@ def _leftover_drawings(
     grouped = [[rest[j] for j in g] for g in _cluster([keep[i][0] for i in rest], LEFTOVER_REACH)]
     for group in [*grouped, *([i] for i in lone)]:
         members = [p for i in group for p in keep[i][1]]
-        box = _union(keep[i][0] for i in group)
+        box = union(keep[i][0] for i in group)
         places = len({_box_key(p.bbox) for p in members})  # a path drawn again is one mark
         if (
             max(box[2] - box[0], box[3] - box[1]) < LEFTOVER_MIN_PT
@@ -1472,7 +1472,7 @@ def _leftover_drawings(
             if note is not None:
                 note(("dots", members))
             continue  # dots alone: leaders, bullets the bullet test missed
-        box = _union([box, *atoms])  # a formula's bonds and the atom groups they join
+        box = union([box, *atoms])  # a formula's bonds and the atom groups they join
         if any(_centre_inside((x, y, x, y), box) for x, y in covers):
             if note is not None:
                 note(("cover", members))
@@ -1501,8 +1501,8 @@ def _leftover_drawings(
         lines = lines_of(formula, near, has_prose)
         for members in lines:
             reasons = [EQUATION_IMAGE_REASON, f"vector drawing ({len(members)} paths)"]
-            whole = _union(unread[i][0] for i in group) if len(lines) == 1 else None
-            box = _formula_picture_box(whole or _union(p.bbox for p in members))
+            whole = union(unread[i][0] for i in group) if len(lines) == 1 else None
+            box = _formula_picture_box(whole or union(p.bbox for p in members))
             figures.append(
                 _Block(
                     Kind.EQUATION,
@@ -1547,7 +1547,7 @@ def _note_ink(
         glyphs = _outline_glyphs(members)
         if not any(p.curved for p in glyphs):
             continue
-        box = _union(p.bbox for p in glyphs)
+        box = union(p.bbox for p in glyphs)
         covered = any(
             not c.blank and _centre_inside((c.x0, c.y0, c.x1, c.y1), box)
             for r in index.near(box[1], box[3])
@@ -1748,7 +1748,7 @@ def _pen_figures(
         found = _vector_figures(pool, rows, page_rect, ctx, page_sized=False, document=document)
         if not found:
             continue
-        box = _union(f.bbox for f in found)
+        box = union(f.bbox for f in found)
         if any(_within(box, f.bbox, 0.0) for f in figures):
             continue
         one = _Figure(
@@ -1826,7 +1826,7 @@ def _merge_column_continuations(blocks: list[_Block]) -> list[_Block]:
             and block.rows[0].clean[:1].islower()
         ):
             prev.rows.extend(block.rows)
-            prev.bbox = _union([prev.bbox, block.bbox])
+            prev.bbox = union([prev.bbox, block.bbox])
             continue
         out.append(block)
     return out
@@ -1904,7 +1904,7 @@ def _add_rules(block: _Block, rules: list[_Path]) -> None:
         if rx0 <= x1 + grow and rx1 >= x0 - grow and ry0 <= y1 + grow and ry1 >= y0 - grow:
             hits.append(rule)
     if hits:
-        block.bbox = _union([block.bbox, *(r.bbox for r in hits)])
+        block.bbox = union([block.bbox, *(r.bbox for r in hits)])
         roots = [c for r in block.rows for c in r.ink if c.c == "\u221a"]
         block.reasons = sorted({*block.reasons, *(_rule_reason(r, roots) for r in hits)})
 

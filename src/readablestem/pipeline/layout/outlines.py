@@ -47,6 +47,7 @@ from readablestem.core.types import (
     OutlineCause,
     OutlineDecode,
     OutlineMark,
+    union,
 )
 from readablestem.pipeline.layout import outline_table as table_of
 from readablestem.pipeline.layout.drawings import RULE_THICKNESS, _text_ink
@@ -652,16 +653,6 @@ def _unpartnered(marks: Sequence[_Item]) -> set[int]:
     return alone
 
 
-def _union(boxes: Iterable[BBox]) -> BBox:
-    items = list(boxes)
-    return (
-        min(b[0] for b in items),
-        min(b[1] for b in items),
-        max(b[2] for b in items),
-        max(b[3] for b in items),
-    )
-
-
 def edge_marks(inline: _Inline) -> EdgeMarks | None:
     """The marks at the edges of an inline picture equation that belong to the sentence, or None
     when there are none. MathJax draws the comma or full stop that follows a formula, and the
@@ -748,8 +739,8 @@ def edge_marks(inline: _Inline) -> EdgeMarks | None:
         return None
     taken = [*lead, *trail]
     kept = marks[left:right]
-    everything = _union([*(m.box for m in marks), *paint.rules])
-    inside = _union([*(m.box for m in kept), *paint.rules])
+    everything = union([*(m.box for m in marks), *paint.rules])
+    inside = union([*(m.box for m in kept), *paint.rules])
     old = inline.bbox
     lo_x, hi_x = _trimmed(old[0], old[2], everything[0], everything[2], inside[0], inside[2])
     lo_y, hi_y = _trimmed(old[1], old[3], everything[1], everything[3], inside[1], inside[3])

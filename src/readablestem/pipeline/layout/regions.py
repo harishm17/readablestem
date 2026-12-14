@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-from readablestem.core.types import BBox
+from readablestem.core.types import BBox, union
 from readablestem.pipeline.layout import entries
 from readablestem.pipeline.layout import figures as _figures
 from readablestem.pipeline.layout.context import _Document
@@ -86,15 +86,6 @@ class _Node:
     column: str = "L"  # the name rows of this leaf carry (`_Row.column`)
     boxes: list[tuple[BBox, _Node]] = field(default_factory=list)  # leaf: text boxes in it
     cells: list[BBox] = field(default_factory=list)  # grid: the cells in reading order
-
-
-def _union(boxes: Sequence[BBox]) -> BBox:
-    return (
-        min(b[0] for b in boxes),
-        min(b[1] for b in boxes),
-        max(b[2] for b in boxes),
-        max(b[3] for b in boxes),
-    )
 
 
 def _inside(inner: BBox, outer: BBox, tol: float = 1.0) -> bool:
@@ -270,7 +261,7 @@ class _Build:
 
     def build(self, idx: list[int], column: str, depth: int = 0) -> _Node:
         items = self.items
-        box = _union([items[i][0] for i in idx]) if idx else (0.0, 0.0, 0.0, 0.0)
+        box = union([items[i][0] for i in idx]) if idx else (0.0, 0.0, 0.0, 0.0)
         if len(idx) < 2 or depth > MAX_DEPTH:
             return _Node("leaf", box, column=column)
         local: list[tuple[BBox, _Node, int]] = []
@@ -368,7 +359,7 @@ class _Build:
         depth: int,
     ) -> _Node:
         items = self.items
-        box = _union([items[i][0] for i in idx])
+        box = union([items[i][0] for i in idx])
         inner = _interior(chans, items, idx)
         if not inner:
             return _Node("leaf", box, column=column)
@@ -427,7 +418,7 @@ class _Build:
         above = {i for i in idx if (items[i][0][1] + items[i][0][3]) / 2 < top}
         under = [i for i in idx if i not in above]
         lcol, rcol = [i for i in left if i in above], [i for i in right if i in above]
-        box = _union([items[i][0] for i in above])
+        box = union([items[i][0] for i in above])
         cols = _Node(
             "cols",
             box,
@@ -438,7 +429,7 @@ class _Build:
             channel=channel,
         )
         cut = (box[3] + min(items[i][0][1] for i in under)) / 2
-        whole = _union([items[i][0] for i in idx])
+        whole = union([items[i][0] for i in idx])
         return _Node(
             "stack", whole, [cols, self.build(under, column, depth + 1)], [cut], column=column
         )
@@ -507,8 +498,8 @@ class _Build:
         if vals != list(range(vals[0], vals[0] + len(vals))):
             return None
         cells = sorted(lc + rc, key=lambda c: c[0][1] if c[0] else 0)
-        node = _Node("grid", _union([items[i][0] for i in idx]), column=column)
-        node.cells = [_union([items[i][0] for i in m]) for _, m in cells]
+        node = _Node("grid", union([items[i][0] for i in idx]), column=column)
+        node.cells = [union([items[i][0] for i in m]) for _, m in cells]
         return node
 
     def _grid_above(
@@ -999,7 +990,7 @@ def _boxes_of(
         groups = [g for g in groups if g not in hit] + [merged]
     for g in groups:
         if len(g) >= 3:
-            u = _union(g)
+            u = union(g)
             if u[2] - u[0] >= BOX_MIN_WIDTH and u[3] - u[1] >= BOX_MIN_HEIGHT:
                 found.append(u)
     # one rectangle drawn twice (a fill and a border) is one box
@@ -1057,7 +1048,7 @@ def _footnote_zones(root: _Node, frags: Sequence[_Row], body_size: float) -> lis
                     if _NOTE_MARK.match(first.clean or "") or (
                         above is not None and top - above > 0.6 * first.size
                     ):
-                        zones.append(_union([f.bbox for f in run]))
+                        zones.append(union([f.bbox for f in run]))
         for c in n.children:
             walk(c)
         if n.kind == "leaf":

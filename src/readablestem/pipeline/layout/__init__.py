@@ -110,7 +110,6 @@ from readablestem.pipeline.layout.glyphs import (
     _TEXT_MAP,
     _Char,
     _regular_letters,
-    _union,
 )
 from readablestem.pipeline.layout.inline_runs import (
     _classify_row,
@@ -194,7 +193,6 @@ __all__ = [
     "_page_rows",
     "_reading_order",
     "_regular_letters",
-    "_union",
     "analyze",
     "check_page",
     "crop",

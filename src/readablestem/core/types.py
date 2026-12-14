@@ -38,6 +38,18 @@ if TYPE_CHECKING:
 
 BBox = tuple[float, float, float, float]  # x0, y0, x1, y1 in PDF points
 
+
+def union(boxes: Iterable[BBox]) -> BBox:
+    """The smallest box that holds every one of `boxes` (at least one)."""
+    items = list(boxes)
+    return (
+        min(b[0] for b in items),
+        min(b[1] for b in items),
+        max(b[2] for b in items),
+        max(b[3] for b in items),
+    )
+
+
 # Inline equations sit inside a paragraph. The paragraph's `text` holds this marker where
 # the equation goes, and the equation element's `parent_id` is the paragraph id.
 INLINE_MARKER = "\u27e6{id}\u27e7"  # rendered e.g. "⟦p1-e7⟧"

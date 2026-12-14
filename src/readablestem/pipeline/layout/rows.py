@@ -38,13 +38,10 @@ from readablestem.pipeline import (
 )
 from readablestem.pipeline.layout import outline_table
 from readablestem.pipeline.layout.access import (
-    _CACHE,
-    _LOCK,
     CROP_PAD,
     TEXT_FLAGS,
-    _ensure_probed,
+    _cached_page,
     _line_clip,
-    _quiet_mupdf,
     _zoom,
 )
 from readablestem.pipeline.layout.glyphs import (
@@ -189,101 +186,90 @@ def line_glyphs(
     reading toward the PDF's characters needs the PDF to name them exactly, and a decoded mark
     is named by its class. The neighbours, and every other element's span, are read as ever."""
     decoded = element.outline is not None and element.outline.complete
-    with _LOCK:
-        _quiet_mupdf()
-        try:
-            key, doc = _CACHE.document(pdf_bytes)
-            if not 0 <= element.page < doc.page_count:
-                raise ValueError(f"element page {element.page} is not in the PDF")
-            _ensure_probed(pdf_bytes, key, [element.page])
-            page = _CACHE.page(key, element.page)
-            if page.rotation % 360:
-                return None
-            x0, y0, x1, y1 = element.bbox
-            inline = element.display == "inline" and reach
-            clip = _line_clip(page, element, across) if inline else pymupdf.Rect(element.bbox)
-            clip += (-1, -1, 1, 1)
-            height = max(y1 - y0, 4.0)
-            row = (y0 - LINE_GLYPH_ROW * height, y1 + LINE_GLYPH_ROW * height)
-            span: list[tuple[str, str | None]] = []
-            span_chars: list[_Char] = []
-            how: list[str] = []
-            math_left: list[tuple[float, tuple[str, str | None]]] = []
-            math_right: list[tuple[float, tuple[str, str | None]]] = []
-            items: list[glyph_reconcile.Item] = []
-            fonts_exact = page_type.producer_hint(doc) == "tex"
-            scripts: set[str] = set()
-            seqnos = _text_seqnos(page) if decoded else {}
-            typed: list[tuple[int, tuple[str, str | None]]] = []  # a decoded span: place, glyph
-            left: list[tuple[float, tuple[str, str | None]]] = []
-            right: list[tuple[float, tuple[str, str | None]]] = []
-            for block in _text_blocks(page, clip=clip):
-                if block.get("type") != 0:
-                    continue
-                for line in block["lines"]:
-                    for piece in line["spans"]:
-                        if page_type.span_hidden(piece):
+    with _cached_page(pdf_bytes, element.page) as page:
+        if page is None:
+            raise ValueError(f"element page {element.page} is not in the PDF")
+        if page.rotation % 360:
+            return None
+        x0, y0, x1, y1 = element.bbox
+        inline = element.display == "inline" and reach
+        clip = _line_clip(page, element, across) if inline else pymupdf.Rect(element.bbox)
+        clip += (-1, -1, 1, 1)
+        height = max(y1 - y0, 4.0)
+        row = (y0 - LINE_GLYPH_ROW * height, y1 + LINE_GLYPH_ROW * height)
+        span: list[tuple[str, str | None]] = []
+        span_chars: list[_Char] = []
+        how: list[str] = []
+        math_left: list[tuple[float, tuple[str, str | None]]] = []
+        math_right: list[tuple[float, tuple[str, str | None]]] = []
+        items: list[glyph_reconcile.Item] = []
+        fonts_exact = page_type.producer_hint(cast("pymupdf.Document", page.parent)) == "tex"
+        scripts: set[str] = set()
+        seqnos = _text_seqnos(page) if decoded else {}
+        typed: list[tuple[int, tuple[str, str | None]]] = []  # a decoded span: place, glyph
+        left: list[tuple[float, tuple[str, str | None]]] = []
+        right: list[tuple[float, tuple[str, str | None]]] = []
+        for block in _text_blocks(page, clip=clip):
+            if block.get("type") != 0:
+                continue
+            for line in block["lines"]:
+                for piece in line["spans"]:
+                    if page_type.span_hidden(piece):
+                        continue
+                    size, font, flags = float(piece["size"]), piece["font"], int(piece["flags"])
+                    for ch in piece["chars"]:
+                        text = ch["c"].translate(_TEXT_MAP)
+                        gx0, gy0, gx1, gy1 = ch["bbox"]
+                        cx, cy = (gx0 + gx1) / 2, (gy0 + gy1) / 2
+                        if not text or not (clip.x0 <= cx <= clip.x1 and clip.y0 <= cy <= clip.y1):
                             continue
-                        size, font, flags = float(piece["size"]), piece["font"], int(piece["flags"])
-                        for ch in piece["chars"]:
-                            text = ch["c"].translate(_TEXT_MAP)
-                            gx0, gy0, gx1, gy1 = ch["bbox"]
-                            cx, cy = (gx0 + gx1) / 2, (gy0 + gy1) / 2
-                            if not text or not (
-                                clip.x0 <= cx <= clip.x1 and clip.y0 <= cy <= clip.y1
-                            ):
-                                continue
-                            glyph = _Char(
-                                text, gx0, gy0, gx1, gy1, ch["origin"][1], size, font, flags
-                            )
-                            entry = (" " if glyph.blank else glyph.styled, glyph_style(glyph))
-                            if x0 - 0.5 <= cx <= x1 + 0.5 and y0 - 0.5 <= cy <= y1 + 0.5:
-                                if not decoded:
-                                    span.append(entry)
-                                elif entry[0].strip():
-                                    ox, oy = ch["origin"]
-                                    place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
-                                    typed.append((place, entry))
-                                if facts and entry[0] and not decoded:  # one for each span pair
-                                    span_chars.append(glyph)
-                                    how.append(
-                                        _HOW_CODES.get(ch.get("how"), "?" if "how" in ch else "-")
-                                    )
-                                items.append(glyph_reconcile.Item(text, gx0, gx1, cy, size))
-                                if not text.isascii() and not glyph_reconcile.tex_font(font):
-                                    fonts_exact = False
-                                if text.isalpha() and glyph_reconcile.script_font(font):
-                                    scripts.add(base_char(text))
-                            elif inline and row[0] <= cy <= row[1]:
-                                nearest = (abs(cx - (x0 if cx < x0 else x1)), entry)
-                                (left if cx < x0 else right).append(nearest)
-                                if facts and _char_class(glyph) in _MATHS_CLASSES:
-                                    (math_left if cx < x0 else math_right).append(nearest)
-            drawn = ""
-            if decoded and element.outline is not None:
-                span, drawn, items = _decoded_span(typed, element.outline.marks, items)
-                fonts_exact = False
-            if not any(c.strip() for c, _ in span):
-                return None
-            left.sort(key=lambda pair: pair[0])
-            right.sort(key=lambda pair: pair[0])
-            math_left.sort(key=lambda pair: pair[0])
-            math_right.sort(key=lambda pair: pair[0])
-            return GlyphContext(
-                span=GlyphContext.encode(span),
-                before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
-                after=GlyphContext.encode(g for _, g in right[:LINE_GLYPH_REACH]),
-                tex=fonts_exact,
-                drawn=drawn,
-                labels=" ".join(glyph_reconcile.edge_labels(items)),
-                scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
-                how="".join(how),
-                lift=_lifts(span_chars) if facts else "",
-                math_before=GlyphContext.encode(g for _, g in math_left[:LINE_GLYPH_REACH]),
-                math_after=GlyphContext.encode(g for _, g in math_right[:LINE_GLYPH_REACH]),
-            )
-        finally:
-            pymupdf.TOOLS.reset_mupdf_warnings()
+                        glyph = _Char(text, gx0, gy0, gx1, gy1, ch["origin"][1], size, font, flags)
+                        entry = (" " if glyph.blank else glyph.styled, glyph_style(glyph))
+                        if x0 - 0.5 <= cx <= x1 + 0.5 and y0 - 0.5 <= cy <= y1 + 0.5:
+                            if not decoded:
+                                span.append(entry)
+                            elif entry[0].strip():
+                                ox, oy = ch["origin"]
+                                place = seqnos.get((round(ox, 1), round(oy, 1)), NO_SEQ)
+                                typed.append((place, entry))
+                            if facts and entry[0] and not decoded:  # one for each span pair
+                                span_chars.append(glyph)
+                                how.append(
+                                    _HOW_CODES.get(ch.get("how"), "?" if "how" in ch else "-")
+                                )
+                            items.append(glyph_reconcile.Item(text, gx0, gx1, cy, size))
+                            if not text.isascii() and not glyph_reconcile.tex_font(font):
+                                fonts_exact = False
+                            if text.isalpha() and glyph_reconcile.script_font(font):
+                                scripts.add(base_char(text))
+                        elif inline and row[0] <= cy <= row[1]:
+                            nearest = (abs(cx - (x0 if cx < x0 else x1)), entry)
+                            (left if cx < x0 else right).append(nearest)
+                            if facts and _char_class(glyph) in _MATHS_CLASSES:
+                                (math_left if cx < x0 else math_right).append(nearest)
+        drawn = ""
+        if decoded and element.outline is not None:
+            span, drawn, items = _decoded_span(typed, element.outline.marks, items)
+            fonts_exact = False
+        if not any(c.strip() for c, _ in span):
+            return None
+        left.sort(key=lambda pair: pair[0])
+        right.sort(key=lambda pair: pair[0])
+        math_left.sort(key=lambda pair: pair[0])
+        math_right.sort(key=lambda pair: pair[0])
+        return GlyphContext(
+            span=GlyphContext.encode(span),
+            before=GlyphContext.encode(g for _, g in left[:LINE_GLYPH_REACH]),
+            after=GlyphContext.encode(g for _, g in right[:LINE_GLYPH_REACH]),
+            tex=fonts_exact,
+            drawn=drawn,
+            labels=" ".join(glyph_reconcile.edge_labels(items)),
+            scr="".join(sorted(c for c in scripts if len(c) == 1 and c.isupper())),
+            how="".join(how),
+            lift=_lifts(span_chars) if facts else "",
+            math_before=GlyphContext.encode(g for _, g in math_left[:LINE_GLYPH_REACH]),
+            math_after=GlyphContext.encode(g for _, g in math_right[:LINE_GLYPH_REACH]),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,23 +294,16 @@ def table_words(pdf_bytes: bytes, element: Element, png: bytes) -> list[tables.P
 
     What the file states about the region, for the table step to hand the reader and to
     check its answer against. Not the grid: nothing here knows which cell a word is in."""
-    with _LOCK:
-        _quiet_mupdf()
-        try:
-            key, doc = _CACHE.document(pdf_bytes)
-            if not 0 <= element.page < doc.page_count:
-                raise ValueError(f"element page {element.page} is not in the PDF")
-            _ensure_probed(pdf_bytes, key, [element.page])
-            page = _CACHE.page(key, element.page)
-            x0, y0, x1, y1 = element.bbox
-            clip = pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
-            clip &= page.rect
-            if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
-                raise ValueError("element region is empty or outside the page")
-            turn = element.table.turned if element.table is not None else 0
-            rows = _page_rows(page)
-        finally:
-            pymupdf.TOOLS.reset_mupdf_warnings()
+    with _cached_page(pdf_bytes, element.page) as page:
+        if page is None:
+            raise ValueError(f"element page {element.page} is not in the PDF")
+        x0, y0, x1, y1 = element.bbox
+        clip = pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
+        clip &= page.rect
+        if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
+            raise ValueError("element region is empty or outside the page")
+        turn = element.table.turned if element.table is not None else 0
+        rows = _page_rows(page)
     move = _zoom(1.0, turn)
     frame = clip * move
     scale = png_size(png)[0] / frame.width
@@ -1631,24 +1610,17 @@ def check_page(pdf_bytes: bytes, page: int) -> CheckPage | None:
     """The page's `CheckPage`, from the same extraction layout makes (`_page_rows`, so the glyph
     ids are the ones on the page's ledger), or None for a page the file does not have. Same
     document cache, turn and lock as `render_page`."""
-    with _LOCK:
-        _quiet_mupdf()
-        try:
-            key, doc = _CACHE.document(pdf_bytes)
-            if not 0 <= page < doc.page_count:
-                return None
-            _ensure_probed(pdf_bytes, key, [page])
-            sheet = _CACHE.page(key, page)
-            display = _Display.of(sheet)
-            rows = _page_rows(sheet)
-            drawings = sheet.get_cdrawings()
-            known = not page_type.too_complex(drawings)
-            area = sheet.rect.width * sheet.rect.height
-            boxes = [display.box(info["bbox"]) for info in sheet.get_image_info()]
-            clusters = [display.box(tuple(r)) for r in sheet.cluster_drawings()] if known else []
-            figures = [
-                b for b in clusters if (b[2] - b[0]) * (b[3] - b[1]) > CHECK_FIGURE_SHARE * area
-            ] + boxes
-            return CheckPage(float(sheet.rect.width), float(sheet.rect.height), rows, figures)
-        finally:
-            pymupdf.TOOLS.reset_mupdf_warnings()
+    with _cached_page(pdf_bytes, page) as sheet:
+        if sheet is None:
+            return None
+        display = _Display.of(sheet)
+        rows = _page_rows(sheet)
+        drawings = sheet.get_cdrawings()
+        known = not page_type.too_complex(drawings)
+        area = sheet.rect.width * sheet.rect.height
+        boxes = [display.box(info["bbox"]) for info in sheet.get_image_info()]
+        clusters = [display.box(tuple(r)) for r in sheet.cluster_drawings()] if known else []
+        figures = [
+            b for b in clusters if (b[2] - b[0]) * (b[3] - b[1]) > CHECK_FIGURE_SHARE * area
+        ] + boxes
+        return CheckPage(float(sheet.rect.width), float(sheet.rect.height), rows, figures)
