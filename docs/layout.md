@@ -4749,20 +4749,10 @@ when `page_type` calls it `handwritten` (or `handwritten_ocr`) and `extract_ink`
 within the page's ink budget with at least 3 strokes (`image_page_vector.analyse`, through
 `layout.page_ink`). A scan, a photo, a typed page and a page over the caps go through the pass
 exactly as before. Measured on the vector dev set, a clean re-render of the ink does not make the
-reader read better than a scan (docs/eval-handwriting.md), so the strokes serve pictures a person
-compares against and checks, not re-reading. Four uses, none calling a model:
+reader read better than a scan (docs/eval-handwriting.md), so the strokes serve checks, not re-reading. (Drawing the pictures of expressions from the
+strokes, "sharp pictures", was measured worse and removed in wave 18.) Three uses, none calling a
+model:
 
-- **Sharp pictures** (`IMAGE_PAGES_VECTOR_CROPS`, default off). The picture of a display equation,
-  of a prose block or list item that needs a decision, and of a stretch of ink the reading left
-  out is drawn from the strokes that sit in its box (center within the box grown by a fifth of its
-  height and 4 pt): black on white at 300 dpi (long side at most 2,048 px), cut to the ink with
-  6 pt of paper round it, with no ruling, template or pen color. The model's equation request, the
-  review screen and the student file get this picture; the student file's is drawn at the size its
-  text is shown at and tagged with its resolution (`equation_scale.png_dpi`). A box with no stroke
-  in it keeps the ordinary crop. The second reading's and the recovery's line pictures
-  (`image_page._picture`) are drawn the same way, and `run.recrop` draws a stored page the way the
-  conversion did when it is given the pages' kinds. The page picture the first call reads is still
-  the 200 dpi render of the page.
 - **Case check** (`IMAGE_PAGES_VECTOR_CHECKS`, default on). In a display equation's reading, a
   plain letter among c, o, s, u, v, w, x, z is compared with the line's own letters: the x-height
   from a, e, m, n, r and the capital height from digits, capitals nothing else is written like and
@@ -4788,7 +4778,7 @@ compares against and checks, not re-reading. Four uses, none calling a model:
   heights sideways and 1.5 vertically are one stretch; a stretch of 3 or more glyphs, outside the
   strips (5% of the page) where a short header, footer or page number sits, becomes the same figure
   element and required decision that the raster check makes (`image_page.omitted_region`), and
-  `recover_omissions` reads it from a picture drawn from the strokes. It replaces the raster
+  `recover_omissions` reads it from a picture of that part cut from the page picture. It replaces the raster
   comparison on such a page, and sees pale ink, which the raster threshold does not. It is off with
   `IMAGE_PAGES_VECTOR_CHECKS` or `IMAGE_PAGES_OMISSION_CHECK`.
 

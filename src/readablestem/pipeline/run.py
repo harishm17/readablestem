@@ -1456,7 +1456,6 @@ def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
     paid. An element whose crop fails has none."""
     scale = equation_scale.scaler(elements)
     crops: dict[str, bytes] = {}
-    vector: dict[int, image_page_vector.VectorPage] = {}
     try:
         for element in elements:
             if element.kind not in _MODEL_KINDS or page_type.PAGE_NOT_RENDERED in element.reasons:
@@ -1467,17 +1466,6 @@ def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
                     png = layout.crop(
                         pdf, element, dpi=equation_scale.crop_dpi(scale(element)), tag_dpi=True
                     )
-                    png = (
-                        image_page_vector.element_picture(
-                            vector,
-                            element,
-                            dpi=equation_scale.crop_dpi(scale(element)),
-                            tag_dpi=True,
-                        )
-                        or png
-                    )
-                elif (drawn := image_page_vector.element_picture(vector, element)) is not None:
-                    png = drawn
             except Exception as exc:
                 log.warning("crop failed: %s", type(exc).__name__)
                 continue
@@ -1533,9 +1521,6 @@ class _Run:
     observer: Callable[[ModelCall], None] | None = None
     # The scale an equation's picture is shown at in the student file (T3-15).
     eq_scale: Callable[[Element], float] = field(default_factory=lambda: _unit_scale)
-    # Pen strokes of the handwritten vector pages read as images: the pictures of their lines
-    # are drawn from these (`image_page_vector`), by 0-based page.
-    vector: dict[int, image_page_vector.VectorPage] = field(default_factory=dict)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
     # The equations that are a table's cells, and the boxes the main model said are no equation
@@ -1594,13 +1579,6 @@ class _Run:
         failed: the ordinary crop is used then)."""
         if element.kind is not Kind.EQUATION:
             return None
-        if element.page in self.vector:
-            return image_page_vector.element_picture(
-                self.vector,
-                element,
-                dpi=equation_scale.crop_dpi(self.eq_scale(element)),
-                tag_dpi=True,
-            )
         try:
             return layout.crop(
                 self.pdf_bytes,
@@ -1634,8 +1612,6 @@ class _Run:
         text there, or a failed read (the step then works as it did)."""
         if not self.settings.table_file_facts or element.kind is not Kind.TABLE:
             return ()
-        if element.page in self.vector:
-            return ()  # (a handwritten page's strokes are drawn: its picture is not the PDF's)
         try:
             return tuple(layout.table_words(self.pdf_bytes, element, png))
         except Exception as exc:
@@ -1682,11 +1658,7 @@ class _Run:
             return
         # The student file shows an unconverted equation at the size of its text, cut
         # sharp for that size (T3-15); the model is sent the same crop as ever, and the
-        # review screen shows this one. Any other crop is as it was. On a vector page of
-        # handwriting the picture is drawn from the strokes, for the model and the person alike.
-        drawn = image_page_vector.element_picture(self.vector, element)
-        if drawn is not None:
-            png = drawn
+        # review screen shows this one. Any other crop is as it was.
         self.crops[element.id] = self.sharp_equation(element) or png
         if element.id in self.fixes or image_page.is_original(element):
             return  # decided before any model work: a scanned page, a converted page's picture
@@ -1752,8 +1724,7 @@ class _Run:
         except Exception as exc:
             log.warning("crop failed: %s", type(exc).__name__)
             return
-        drawn = image_page_vector.element_picture(self.vector, element)
-        self.crops[element.id] = self.sharp_equation(element) or drawn or png
+        self.crops[element.id] = self.sharp_equation(element) or png
 
     def collect(self, *, block: bool) -> None:
         """Record finished tasks; cancel the queue once the budget is gone."""
@@ -2629,7 +2600,7 @@ def _image_pages_pass(
                 if number in reader_only and outcome.built is None:
                     left_typed.add(number)  # the budget stopped it: it stays as layout read it
         for number, read in result.reads.items():
-            read.vector = vector.get(number)  # (empty when both vector settings are off)
+            read.vector = vector.get(number)  # (empty when IMAGE_PAGES_VECTOR_CHECKS is off)
         if (
             settings.image_pages_omission_check
             and settings.image_pages_recover_omissions
@@ -2871,7 +2842,7 @@ def _convert(
                 for e in elements:
                     if e.page in to_read:
                         typed.setdefault(e.page, []).append(e)
-                if settings.image_pages_vector_crops or settings.image_pages_vector_checks:
+                if settings.image_pages_vector_checks:
                     page_kinds = {n: r.kind for n, r in page_types.items()}
                     vector_pages = image_page_vector.analyse(
                         pdf_bytes, to_read, page_kinds, stopped=strokes_late
@@ -3003,7 +2974,6 @@ def _convert(
                 futures={},
                 cache=step_cache,
                 observer=call_observer,
-                vector=vector_pages if settings.image_pages_vector_crops else {},
                 trace=crop_trace,
             )
             # The text pass adds links, colour runs and passage languages to the elements

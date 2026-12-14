@@ -51,8 +51,8 @@ What becomes of each block (`build`; the tiers are the table in the ADR):
   because a reader that stops early says nothing about what it did not write.
 
 - On a handwritten page whose ink is vector (`image_page_vector`) the omission check compares
-  the pen strokes, not the picture, with the boxes; the pictures of lines are drawn from the
-  strokes; and the reading of each display equation is checked against them (case, scripts).
+  the pen strokes, not the picture, with the boxes, and the reading of each display equation is
+  checked against them (case, scripts).
 
 The page also gets one figure element for the whole page (`ORIGINAL_REASON`): the output
 writes it as the "show the original page" toggle after the page's notice.
@@ -245,8 +245,8 @@ class PageRead:
     png: bytes | None = None
     # Blocks added by reading the stretches the first reading left out (`recover_omissions`).
     recovered: int = 0
-    # The page's pen strokes when its ink is vector (`image_page_vector`): the pictures of lines
-    # are drawn from them and the omission check reads them. None: the page's picture only.
+    # The page's pen strokes when its ink is vector (`image_page_vector`): the omission check
+    # and the checks of the reading read them. None: the page's picture only.
     vector: image_page_vector.VectorPage | None = None
     # The model that answered the page's own request, recorded when it returned (`read_page`),
     # never taken later from `calls`: that list also holds the omission recovery requests and
@@ -399,22 +399,6 @@ def run(
     return result
 
 
-def _picture(
-    page: image_page_vector.VectorPage | None,
-    png: bytes,
-    ink: Ink,
-    pixels: tuple[int, int, int, int],
-    margin: int = second.CROP_MARGIN_PX,
-) -> bytes | None:
-    """The picture of a region of the page: drawn from the strokes when the page has them (clean,
-    cut to the ink), else cut out of the page picture."""
-    if page is not None:
-        drawn = page.cut(pixels, (ink.width, ink.height))
-        if drawn is not None:
-            return drawn
-    return second.cut(png, pixels, margin=margin)
-
-
 RECOVERY_MARGIN = 15  # thousandths of the page a left-out stretch's picture is grown by
 
 
@@ -479,10 +463,8 @@ def recover_omissions(
                     min(1000, region.x1 + RECOVERY_MARGIN),
                     min(1000, region.y1 + RECOVERY_MARGIN),
                 )
-                picture = _picture(
-                    read.vector if settings.image_pages_vector_crops else None,
+                picture = second.cut(
                     read.png,
-                    ink,
                     (
                         round(grown[0] / 1000 * ink.width),
                         round(grown[1] / 1000 * ink.height),

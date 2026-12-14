@@ -656,17 +656,10 @@ class Settings(BaseSettings):
     # left out is converted (with its own decision) and not only flagged
     # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
     image_pages_recover_omissions: bool = True
-    # OFF until measured. On a handwritten page whose ink is vector (`page_type` says
-    # handwritten and `ink_strokes` read strokes from it), draw the picture of each expression
-    # from the strokes alone, black on white at high resolution, for the model and the review
-    # screen (`pipeline.image_page_vector`). The earlier experiment found the model read clean
-    # vector renders no better than scans (0.595 against 0.662 exact, n=74), and the picture
-    # changes what the model and the student file see, so it needs a measurement on real ink
-    # first (docs/eval-handwriting.md, "Checks from strokes").
-    image_pages_vector_crops: bool = False
-    # ... and check the reading against the strokes: a letter in the other case, a script lost,
-    # added or moved, ink no block accounts for (`image_page_vector`). Each only adds a reason
-    # or an omission note; the maths stays a required decision.
+    # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
+    # read strokes from it), check the reading against the strokes: a letter in the other case,
+    # a script lost, added or moved, ink no block accounts for (`image_page_vector`). Each only
+    # adds a reason or an omission note; the maths stays a required decision.
     image_pages_vector_checks: bool = True
     # What a job that asked for its scanned and handwritten pages to be converted may spend, per
     # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page

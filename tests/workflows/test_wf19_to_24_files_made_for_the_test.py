@@ -7,8 +7,9 @@ does in production when a model fails, so what is read is what a person gets the
 a walk, and it holds what the walk found that works; what it found that does not is in the
 register (F-505, F-509, F-511, F-515, F-541).
 
-Not walked here, and why: WF20 (the page check was removed in wave 18: it ran in no job) and WF21 (the offer, its price and the choice are read
-by `tests/test_web_image_pages_option.py`; reading the pages needs a recorded model answer).
+Not walked here, and why: WF20 (the page check was removed in wave 18: it ran in no job) and
+WF21 (the offer, its price and the choice are read by
+`tests/test_web_image_pages_option.py`; reading the pages needs a recorded model answer).
 """
 
 from __future__ import annotations

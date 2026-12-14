@@ -638,6 +638,7 @@ RETIRED_FLAGS: dict[str, Any] = {
     "pipeline.image_page.LAYER_FUZZY_MAX": 600,
     # the image-page second reading (the setting, and the constants of its requests)
     "IMAGE_PAGES_SECOND_READING": False,
+    "IMAGE_PAGES_VECTOR_CROPS": False,
     "pipeline.image_page_check.CROPS_PER_REQUEST": 8,
     "pipeline.image_page_check.MAX_CROPS_PER_PAGE": 40,
     "pipeline.image_page_check.MAX_OUTPUT_TOKENS": 3000,
