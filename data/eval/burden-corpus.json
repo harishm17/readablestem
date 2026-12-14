@@ -7,7 +7,7 @@
  },
  "profile": {
   "name": "production",
-  "sha256": "5fe450c6c1aaf794dae5c1ac667107e5d77fe2959a9aea101b67f8fe78a556b6",
+  "sha256": "d573ec3b0ba22cb5b387b4cfd07f23183b10860d5db15dc14077436f1ff8275b",
   "confirmed": false,
   "differs": [],
   "counted_off": [
@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.34",
- "commit": "19835ccda73ecfa4462413806b9cae7586d8354a",
+ "pipeline_version": "0.5.35",
+ "commit": "90d2d7364e0d2f0007f442addc8fc4abc12b5b5e",
  "provenance": {
-  "commit": "19835ccda73ecfa4462413806b9cae7586d8354a",
+  "commit": "90d2d7364e0d2f0007f442addc8fc4abc12b5b5e",
   "clean": true,
-  "pipeline_version": "0.5.34",
+  "pipeline_version": "0.5.35",
   "render_version": 13,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
@@ -54,18 +54,18 @@
     "r14_exam_513": 49,
     "w_exam_5111": 202,
     "w_exam_5111+exam": 202,
-    "w_handwritten_6006+image_pages": 2,
+    "w_handwritten_6006+image_pages": 6,
     "w_lecture_5111": 134,
     "w_lecture_560": 78,
-    "w_mixed_slides+image_pages": 24,
+    "w_mixed_slides+image_pages": 31,
     "w_notes_6042_ch2": 698,
     "w_pset_801": 155,
-    "w_scan_slides+image_pages": 12,
+    "w_scan_slides+image_pages": 18,
     "w_slides_60001_lec1": 123,
     "w_slides_60001_lec10": 200,
     "w_solutions_1802": 1097
    },
-   "not_recorded": 3216,
+   "not_recorded": 3233,
    "not_measured": []
   },
   "pages": 114,
@@ -428,9 +428,7 @@
      "p3-e7",
      "p5-e10",
      "p5-e6",
-     "p6-e1",
      "p6-e18",
-     "p7-e1",
      "p7-e26",
      "p8-e13",
      "p8-e15",
@@ -506,9 +504,9 @@
      ]
     ],
     "optional": [
-     "p1-e15",
-     "p1-e3",
-     "p1-e7",
+     "p1-e14",
+     "p1-e2",
+     "p1-e6",
      "p2-e0",
      "p2-e1",
      "p2-e4",
@@ -537,9 +535,7 @@
     ],
     "optional": [
      "p1-e1",
-     "p1-e2",
      "p1-e32",
-     "p2-e1",
      "p3-e3",
      "p4-e14",
      "p4-e3",
@@ -680,10 +676,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e3",
-     "p2-e2"
-    ]
+    "optional": []
    },
    {
     "upload": "d2_language_passages",
@@ -709,9 +702,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e2"
-    ]
+    "optional": []
    },
    {
     "upload": "e2_solutions_rubric",
@@ -719,9 +710,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e2"
-    ]
+    "optional": []
    },
    {
     "upload": "e3_calendar",
@@ -743,7 +732,6 @@
      "p1-e11",
      "p1-e15",
      "p1-e17",
-     "p1-e3",
      "p1-e4",
      "p1-e6"
     ]
