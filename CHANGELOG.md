@@ -20,6 +20,11 @@
   checked": the same job goes back in the queue with the box checked, with its decisions kept,
   none of the day's pages counted (the file was counted at its upload and is not sent again) and
   a spending limit of its own, as "Convert it again" has. It is offered once.
+- A document that stopped because every page is scanned or handwritten (one the upload could not
+  tell was) offers "Read the pages" in place of "Upload it again with the box checked": the same
+  file is converted with the box checked, and its pages, given back when it stopped, count again
+  as for an upload. A review card's reason for a page kept as a picture names that button where
+  scanned pages are read when asked for, and no longer says to upload again where they are not.
 - A page a job asked to be read from an image that stayed an image is said to be not read this
   time, with why, on the review card (both views), the job page's note and "Not handled" lines and
   each item's reason; "This tool does not convert scans" is left to jobs that did not ask. Where

@@ -544,12 +544,11 @@ REASON_MESSAGES: dict[str, str] = {
     "budget_unknown": "A spending limit was reached before this item was converted.",
     # Pages and handwriting kept as images before any model work (pipeline.page_type).
     # Final wording for the beta (handwriting design, section 3.3).
+    # Where such pages are read when asked for, `explain_reason` adds how to ask.
     "handwritten_page": "This page is handwritten and was not converted, so it is kept as an "
-    "image, marked “Not converted” (upload again with “Convert scanned or handwritten pages” "
-    "checked).",
+    "image, marked “Not converted”.",
     "scanned_page": "This page is a scanned image and was not converted, so it is kept as an "
-    "image, marked “Not converted” (upload again with “Convert scanned or handwritten pages” "
-    "checked).",
+    "image, marked “Not converted”.",
     "unread_page": "Nothing on this page could be read as text, so the page is kept as an "
     "image, marked “Not converted”.",
     "page_read_failed": "This page could not be read, so it is kept as an image, marked "
@@ -930,9 +929,12 @@ NOT_READ_REASON = (
 NOT_READ_NOTICE = "Sent to be read from an image, not read this time: the page is kept as an image."
 
 
-# The two reasons that point to the scan option: what reading such pages uses is added to them
-# (`outcome.image_pages_cost_offered`), as everywhere else the option is offered.
+# The two reasons that point to the scan option, where it is offered: the way to ask is the
+# document's button (`states.read_pages_step`, ux-instructor row 8), not a new upload, and what
+# reading such pages uses is added (`outcome.image_pages_cost_offered`), as everywhere else the
+# option is offered. A page its job asked to be read is `NOT_READ_REASON` instead.
 SCAN_OPTION_REASONS = ("handwritten_page", "scanned_page")
+READ_PAGES_ROUTE = "“Read the pages kept as pictures” on the document's page reads it."
 
 
 def explain_reason(reason: str, *, scan_cost: str = "", not_read: bool = False) -> Explained:
@@ -943,7 +945,7 @@ def explain_reason(reason: str, *, scan_cost: str = "", not_read: bool = False) 
         return Explained(NOT_READ_REASON, reason, known=True)
     text = REASON_MESSAGES.get(reason)
     if text is not None and scan_cost and reason in SCAN_OPTION_REASONS:
-        text = f"{text} {scan_cost}"
+        text = f"{text} {READ_PAGES_ROUTE} {scan_cost}"
     return Explained(text or UNKNOWN_REASON_MESSAGE, reason, known=text is not None)
 
 

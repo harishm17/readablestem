@@ -19,9 +19,9 @@ from readablestem.config import Settings
 from readablestem.models import make_vision_client
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.database import utc_today
-from readablestem.web.db import Job, PendingUpload, session_scope
+from readablestem.web.db import Job, JobStatus, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
-from readablestem.web.quota import pages_used
+from readablestem.web.quota import give_back_pages, pages_used
 from readablestem.web.worker import Worker
 
 OFFER = "Convert scanned or handwritten pages</label>"
@@ -154,16 +154,29 @@ def test_pages_asked_for_and_not_read_say_so_and_offer_reading_them_again(offere
     assert sent.status_code == 303 and offered.job(job.id).status == "queued"
 
 
-def test_a_finished_document_reads_its_kept_pages_with_one_button_and_no_pages_counted(offered):
+@pytest.mark.parametrize("ended", ["finished", "stopped"])
+def test_a_document_reads_its_scanned_pages_with_one_button_counting_as_the_quota_says(
+    offered, ended
+):
     """ux-instructor row 8: the pages a document kept as pictures, its box not checked, are read
-    by a button on its job page that queues the same job with the box checked. It counts none
-    of the day's pages (the file was counted at its upload and is not sent again)."""
+    by a button on its job page that queues the same job with the box checked, never by a new
+    upload. A finished one counts none of the day's pages (the file was counted at its upload
+    and is not sent again); one that stopped because every page was a scan had its pages given
+    back (`web.quota`), so they count again."""
     client = offered.browser
     job = job_of(upload(client, part_scanned_pdf()), offered)
-    assert convert(offered) == job.id
-    assert offered.job(job.id).error_code == "pages_not_converted"
+    if ended == "finished":
+        assert convert(offered) == job.id
+        assert offered.job(job.id).error_code == "pages_not_converted"
+    else:  # as the worker ends a file its probe could not tell was only scans
+        with session_scope(offered.ctx.factory) as session:
+            row = session.get(Job, job.id)
+            assert row is not None
+            row.status, row.error_code = JobStatus.FAILED, "scanned"
+            give_back_pages(session, job.user_id, row.page_count, day=utc_today())
     button = f"/jobs/{job.id}/read-pages"
-    assert f'action="{button}"' in client.get(f"/jobs/{job.id}").text
+    page = client.get(f"/jobs/{job.id}").text
+    assert f'action="{button}"' in page and "Upload it again with" not in page
     with session_scope(offered.ctx.factory) as session:
         counted = pages_used(session, job.user_id, utc_today())
     sent = client.post(button, data={"csrf_token": token(client, f"/jobs/{job.id}")})
@@ -171,7 +184,8 @@ def test_a_finished_document_reads_its_kept_pages_with_one_button_and_no_pages_c
     again = offered.job(job.id)
     assert (again.status, again.image_pages) == ("queued", True)
     with session_scope(offered.ctx.factory) as session:
-        assert pages_used(session, job.user_id, utc_today()) == counted
+        now = pages_used(session, job.user_id, utc_today())
+    assert now == counted + (again.page_count if ended == "stopped" else 0)
     assert f'action="{button}"' not in client.get(f"/jobs/{job.id}").text
 
 

@@ -655,8 +655,13 @@ to each of its parts that has such pages); the flag only offers it.
   is bounded as a re-run's: the caps count from what the job had spent (`Job.cap_base_usd`), with
   the larger cap of a job that reads such pages, and the daily cap and open pool hold. The
   decisions made are kept (the job inherits from its own result), and once asked the job has the
-  box checked, so the offer is gone. A large file kept for choosing its pages says nothing at upload; each part's job
-  page does when it is done.
+  box checked, so the offer is gone. The same button, "Read the pages", is the next step of a
+  document that stopped because every page is scanned or handwritten (one whose probe could not
+  tell within its allowance, `states.stopped_for_scans`), in place of "Upload it again with the box
+  checked"; such a job gave its pages back when it stopped, so they count again, as "Convert it"
+  after a cancel does. A review card's reason for a page kept as a picture names the button where
+  the box is offered (`messages.READ_PAGES_ROUTE`). A large file kept for choosing its pages says
+  nothing at upload; each part's job page does when it is done.
 - **Quota.** Pages count against the daily quota as for any document (`intake.store_job`),
   open-tier accounts included.
 - **Spend.** A job that asked has the dollar cap `max(MAX_USD_PER_JOB limited by MAX_USD_PER_PAGE,

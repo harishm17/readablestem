@@ -2320,6 +2320,7 @@ READ_PAGES_REFUSED = {
         "read already. Nothing was changed.",
     ),
     "too_many_active": RETRY_REFUSED["too_many_active"],
+    "over_quota": RETRY_REFUSED["over_quota"],
 }
 
 
@@ -2327,19 +2328,23 @@ READ_PAGES_REFUSED = {
 @submit_once("job.retry")
 def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
     """ "Read the pages kept as pictures" on a finished document whose box "Convert scanned or
-    handwritten pages" was not checked (ux-instructor row 8, `web.retry.read_pages`): the same
-    job, with the file it was uploaded with, goes back in the queue with the box checked. No
-    page is counted (it is not an upload: the pages were counted when the file was), the
-    decisions are kept, and every limit holds: the job's own spend caps (counted from what it
-    had spent, with the larger cap of a job that reads such pages), the daily budget, the
-    documents waiting or converting at once and the rate limit. Offered once: after it the
-    job has the box checked."""
+    handwritten pages" was not checked, and "Read the pages" on one that stopped because every
+    page is scanned or handwritten (ux-instructor row 8, `web.retry.read_pages`): the same job,
+    with the file it was uploaded with, goes back in the queue with the box checked. A finished
+    document counts no page (it is not an upload: the pages were counted when the file was); a
+    stopped one gave its pages back, so they count again, as "Convert it" after a cancel
+    (`web.quota`). The decisions are kept, and every limit holds: the job's own spend caps
+    (counted from what it had spent, with the larger cap of a job that reads such pages), the
+    daily budget, the documents waiting or converting at once and the rate limit. Offered once:
+    after it the job has the box checked."""
     ctx = get_ctx(request)
     enforce(request, "retry_user", user.id)
     refused = ""
+    recounted = False
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # the redirect is built from the owned row, not the request
+        recount = states.stopped_for_scans(states.Facts.of(job))
         try:
             retry_rules.read_pages(
                 job,
@@ -2352,7 +2357,15 @@ def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
             if refused == "not_offered" and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
                 refused = "already_queued"
         else:
-            say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+            quota = access.page_quota(ctx.settings, user.access_tier)
+            if recount and not try_consume_pages(
+                session, user.id, job.page_count, quota=quota, day=utc_today()
+            ):
+                session.rollback()  # it stays stopped, and nothing was counted
+                refused = "over_quota"
+            else:
+                recounted = recount
+                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
     if refused == "already_queued":
         flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
         return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
@@ -2363,8 +2376,11 @@ def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
     log_event(logger, "job_read_pages", job_id=job_id)
     flash(
         request,
-        "Your document is queued to be converted again with its scanned and handwritten pages "
-        "read. Your decisions are kept, and nothing was counted against your daily pages.",
+        "Your document is queued to be converted with its scanned and handwritten pages read. "
+        "Its pages were counted against today's pages."
+        if recounted
+        else "Your document is queued to be converted again with its scanned and handwritten "
+        "pages read. Your decisions are kept, and nothing was counted against your daily pages.",
         undo=False,
         kind="success",
     )

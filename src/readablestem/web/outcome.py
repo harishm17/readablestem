@@ -214,17 +214,25 @@ OPT_IN_ROUTE = (
     "Upload it again with “Convert scanned or handwritten pages” checked, or export a PDF from "
     "the original."
 )
+READ_PAGES_ROUTE = (
+    "“Read the pages” converts it from the file you uploaded, or export a PDF from the original."
+)
 
 
-def failed_message(code: str, *, image_pages_offered: bool = False, cost: str = "") -> str | None:
+def failed_message(
+    code: str, *, image_pages_offered: bool = False, cost: str = "", read_pages: bool = False
+) -> str | None:
     """The message of a stopped job's error code, or None for a code with no message here.
     `image_pages_offered`: the deployment offers to convert scanned and handwritten pages, so
     a PDF of only such pages was not converted because the option was not ticked. `cost`:
-    what reading them costs (`image_pages_cost`), said after the way to ask."""
+    what reading them costs (`image_pages_cost`), said after the way to ask. `read_pages`: the
+    viewer has the button that reads them from the file uploaded (`states.read_pages_step`,
+    ux-instructor row 8), the way to ask in place of a new upload."""
     if image_pages_offered and code in IMAGE_PAGE_FAILS:
         what = IMAGE_PAGE_FAILS[code]
         lead = f"{what}, so it was not converted: such pages are read only when you ask."
-        return " ".join(part for part in (lead, OPT_IN_ROUTE, cost) if part)
+        route = READ_PAGES_ROUTE if read_pages else OPT_IN_ROUTE
+        return " ".join(part for part in (lead, route, cost) if part)
     return FAILED_MESSAGES.get(code)
 
 

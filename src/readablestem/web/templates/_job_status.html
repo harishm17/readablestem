@@ -28,13 +28,15 @@
   <p class="gap-note">{{ gap.text }}</p>
   {% endfor %}{% endif %}
   {# The way to ask for scanned and handwritten pages to be read: one button that converts the
-     same document again with the box checked (`states.read_pages_step`, `web.retry.read_pages`). #}
-  {% for gap in state.gaps if gap.action and gap.action.kind == "read_pages" %}
-  {% call form("job.retry", gap.action.href, {"class": "inline-form gap-action", "id": "read-pages-form"}) %}
-    <p id="read-pages-explain">{{ gap.action.explain }}</p>
-    <button type="submit" class="button-secondary" aria-describedby="read-pages-explain">{{ gap.action.label }}</button>
+     same document again with the box checked (`states.read_pages_step`, `web.retry.read_pages`):
+     a gap's action, or the next step of a document that stopped because every page is one. #}
+  {% set read = state.read_pages %}
+  {% if read %}
+  {% call form("job.retry", read.href, {"class": "inline-form gap-action", "id": "read-pages-form"}) %}
+    <p id="read-pages-explain">{{ read.explain }}</p>
+    <button type="submit" class="{{ 'button' if state.stopped else 'button-secondary' }}" aria-describedby="read-pages-explain">{{ read.label }}</button>
   {% endcall %}
-  {% endfor %}
+  {% endif %}
   {% if provider_down|default(false) and job.status in ("queued", "running") %}
   <p id="provider-down-note">The model is not answering right now, so this document
     may stop early with items not converted. If it does, “Try again” converts them once the

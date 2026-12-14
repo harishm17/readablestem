@@ -299,6 +299,12 @@ class State:
         return next((s for s in steps if s.kind in ("retry", "missing")), None)
 
     @property
+    def read_pages(self) -> Step | None:
+        """ "Read the pages" (`read_pages_step`), a gap's action or a stopped job's step."""
+        steps = [*self.steps, *(g.action for g in self.gaps if g.action is not None)]
+        return next((s for s in steps if s.kind == "read_pages"), None)
+
+    @property
     def task(self) -> str:
         """The heading over a finished job's actions: the task, never the label again (F-415)."""
         return "Review" if self.key == "needs_decisions" else "Download"
@@ -556,13 +562,16 @@ def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
     if code in LIMIT_FAILURES:
         return _make("stopped_limit", job_error_message(code), (_upload(),) if owner else ())
     if code in FILE_FAILURES:
+        read = read_pages_step(job, ctx.settings) if owner else None
         message = words.failed_message(
             code,
             image_pages_offered=ctx.image_pages_offered,
             cost=words.image_pages_cost(ctx.settings) if ctx.settings else "",
+            read_pages=read is not None,
         )
         message = message or source_stop_message(code, job.error_detail)
-        return _make("stopped_file", message, (_upload(),) if owner else ())
+        steps = (read, _upload()) if read else (_upload(),) if owner else ()
+        return _make("stopped_file", message, steps)
     # An unknown or missing code: say the step it stopped in, and that the cause is not known.
     stage = job_page.current_stage(dict(job.progress or {}))
     parts = [job_error_message(None)]
@@ -664,18 +673,30 @@ def _offer(
 
 
 def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
-    """Reading the scanned and handwritten pages a finished document keeps as pictures because
-    its box was not checked (ux-instructor row 8): a form that puts the same job back in the
-    queue with the box checked (`web.retry.read_pages`), as "Convert it again" does: none of the
-    day's pages (they were counted at the upload, and the file is not uploaded again), the
-    decisions kept, and a spending limit of its own. Offered while the deployment offers the
-    box and the document has such pages; once asked, the job has the box checked and the offer
-    is gone. The job page, the route and the button read this one rule."""
+    """Reading the scanned and handwritten pages of a document whose box was not checked
+    (ux-instructor row 8): a form that puts the same job back in the queue with the box checked
+    (`web.retry.read_pages`), from the file it was uploaded with. Offered while the deployment
+    offers the box, for a finished document that keeps such pages as pictures, and for one that
+    stopped because every page is one (`stopped_for_scans`); once asked, the job has the box
+    checked and the offer is gone. The job page, the route and the button read this one rule.
+
+    What it counts follows `web.quota`: a finished document uses none of the day's pages (they
+    were counted at the upload, and the file is not uploaded again), as "Convert it again"; one
+    that stopped had its pages given back, so they count again, as "Convert it" after a cancel."""
     if settings is None or not settings.feature_image_pages or job.image_pages:
         return None
-    if job.status != JobStatus.DONE or job.deleted or job.is_sample:
+    if job.deleted or job.is_sample:
         return None
-    if job.error_code not in words.PAGES_NOT_CONVERTED:
+    if stopped_for_scans(job):
+        return Step(
+            "read_pages",
+            "Read the pages",
+            f"/jobs/{job.id}/read-pages",
+            form=True,
+            explain="Converts this document from the file you uploaded, with its scanned and "
+            "handwritten pages read. Its pages count against today's pages, as for an upload.",
+        )
+    if job.status != JobStatus.DONE or job.error_code not in words.PAGES_NOT_CONVERTED:
         return None
     if not words.image_pages_in(dict(job.result_json or {})).possible:
         return None
@@ -687,6 +708,12 @@ def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
         explain="Converts this document again with these pages read. It uses none of your "
         "daily pages, keeps the decisions you made and has a spending limit of its own.",
     )
+
+
+def stopped_for_scans(job: Facts) -> bool:
+    """The conversion stopped because every page is scanned or handwritten (the box was not
+    checked): such a job gave its pages back (`worker.Worker._finish_failed`)."""
+    return job.status == JobStatus.FAILED and job.error_code in words.IMAGE_PAGE_FAILS
 
 
 def _unanalysed_pages(result: Mapping[str, Any] | None) -> int:

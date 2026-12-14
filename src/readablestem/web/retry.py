@@ -113,13 +113,13 @@ def start(job: Job, *, active_others: int, max_active: int) -> str:
 
 
 def read_pages(job: Job, settings: Settings, *, active_others: int, max_active: int) -> None:
-    """Put a finished `job` back in the queue with its box "Convert scanned or handwritten
-    pages" checked (`states.read_pages_step`, ux-instructor row 8); the caller holds the row's
-    lock and commits. Like a re-run: no try is used, no page is counted (the file was counted
-    when it was uploaded, and it is not uploaded again), the decisions made are kept (the job
-    inherits from its own result, `worker.Worker._earlier_version`) and the spend caps count
-    from what the job had spent, with the larger cap of a job that reads such pages
-    (`worker.job_caps`). Once asked the job has the box checked, so it cannot be asked twice.
+    """Put `job` back in the queue with its box "Convert scanned or handwritten pages" checked
+    (`states.read_pages_step`, ux-instructor row 8); the caller holds the row's lock, counts the
+    pages of a job that stopped for its scans (`states.stopped_for_scans`: they were given back)
+    and commits. Like a re-run: no try is used, the decisions made are kept (the job inherits
+    from its own result, `worker.Worker._earlier_version`) and the spend caps count from what
+    the job had spent, with the larger cap of a job that reads such pages (`worker.job_caps`).
+    Once asked the job has the box checked, so it cannot be asked twice.
 
     Raises `RetryRefused`: "not_offered" or "too_many_active"."""
     if states.read_pages_step(states.Facts.of(job), settings) is None:
