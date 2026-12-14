@@ -61,8 +61,8 @@ is.
   text, which may quote a document), or raises. `except: pass` and `except: continue` on a
   broad handler fail the linter (ruff S110, S112).
 - **No code without a caller.** `scripts/dead_code.py` (in `make lint` and CI) fails for a
-  function, class, method or property of the package that nothing calls. Delete it; its
-  history is in git. A new runtime dependency needs a note in the pull request, and its license
+  function, class, method or property of the package that nothing in `src` or `scripts` calls
+  (a test does not count as a caller). Delete it; its history is in git. A new runtime dependency needs a note in the pull request, and its license
   has to fit `THIRD_PARTY_NOTICES.md`.
 
 ## Commits and pull requests

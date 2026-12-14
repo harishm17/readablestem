@@ -226,7 +226,6 @@ PAGE_IMAGE_CACHE_MB = { value = 32, source = "not stated; code default" }
 # This table must stay the last one in the file: the build replaces it to the end.
 [image_facts]
 tex = "unknown"
-install_tex_witness = "unknown"
 latexml = "unknown"
 pandoc = "unknown"
 libreoffice = "unknown"

@@ -563,7 +563,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    "Pixel budget"), a PDF with a page whose drawing instructions inflate past 32 MiB, or a
    document past 128 MiB (`content_too_large`; counted through decoders that stop at the
    budget, before anything parses a page; docs/security.md, "Content budget"), a PDF
-   whose every page is handwritten or scanned (`pipeline.page_type.document_refusal`: `handwritten` with a hidden recognition layer,
+   whose every page is handwritten or scanned (`pipeline.page_type.probe_pages`: `handwritten` with a hidden recognition layer,
    `handwritten_no_text` without one, `scanned` with no text, `scanned_ocr` with a hidden
    OCR layer; text nobody sees never counts; each message says what the PDF is, that its
    hidden text is not used, that nothing was taken from the daily pages, and to upload a
@@ -996,7 +996,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   (required: LaTeX reported errors the reader could not tie to a place, counted; the job is held
   at "Ready" with its sentence), `source_figure_missing` (required: pictures the source names
   that are not in the upload or cannot be read, counted) and `source_not_compared` (worth
-  checking): no compile witness runs for a job (`source.tex_compile` is called by none) and
+  checking): no compile witness runs for a job and
   nothing prints a Word source, so the text was not compared with its printed pages, and the job
   page says so, in one sentence for both kinds, instead of "Every part the tool found was
   converted". A job stored before this has no such line and reads as before.

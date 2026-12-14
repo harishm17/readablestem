@@ -999,7 +999,7 @@ Nothing it prints is document content.
 
 | Job | What it checks |
 |---|---|
-| `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller), a compile of every Python file and an import of every module |
+| `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
 | `pytest` (shards) | `pytest -n auto --shard i/3` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
 | `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
 | `ci-passed` | Fails if any other job failed or was cancelled; the one check to require in branch protection |

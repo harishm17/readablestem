@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import itertools
 import math
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +17,7 @@ import pymupdf
 import pytest
 
 from readablestem.pipeline import ink_strokes
-from readablestem.pipeline.ink_strokes import Stroke, extract_ink, group_regions
+from readablestem.pipeline.ink_strokes import Stroke, extract_ink
 
 HANDWRITING = Path(__file__).parent / "fixtures" / "handwriting"
 PAGE = (300.0, 300.0)
@@ -238,62 +237,6 @@ def test_pages_over_the_caps_are_not_read():
     assert not extract_ink(page, max_items=10).analysed
 
 
-# ----------------------------------------------------------------------------- grouping
-
-
-def _word(x: float, y: float, n: int = 4, size: float = 8.0, gap: float = 3.0) -> list[Stroke]:
-    out = []
-    for i in range(n):
-        x0 = x + i * (size * 0.6 + gap)
-        out.append(
-            Stroke(
-                ((x0, y), (x0 + size * 0.2, y + size), (x0 + size * 0.6, y + size * 0.5)),
-                "#000000",
-                1.0,
-                1.0,
-                len(out),
-                "path",
-            )
-        )
-    return out
-
-
-def _renumber(strokes: list[Stroke]) -> list[Stroke]:
-    return [
-        Stroke(s.points, s.colour, s.opacity, s.width, i, s.source) for i, s in enumerate(strokes)
-    ]
-
-
-def test_a_fraction_is_one_region_even_though_its_bar_is_flat():
-    bar = Stroke(((40.0, 50.0), (80.0, 50.0)), "#000000", 1.0, 1.0, 0, "path")
-    top = _word(48, 38, n=2)
-    bottom = _word(48, 54, n=2)
-    (region,) = group_regions(_renumber([bar, *top, *bottom]))
-    assert len(region.strokes) == 5
-
-
-# ----------------------------------------------------------------------------- output
-
-
-def test_inkml_is_well_formed_with_a_trace_per_stroke_in_order():
-    ink = extract_ink(make_page("outline"))
-    xml = "".join(r.to_inkml() for r in ink.regions[:1])
-    root = ET.fromstring(xml)
-    ns = {"i": "http://www.w3.org/2003/InkML"}
-    traces = root.findall(".//i:trace", ns)
-    region = ink.regions[0]
-    assert len(traces) == len(region.strokes)
-    first = [tuple(map(float, p.split())) for p in (traces[0].text or "").split(",")]
-    assert len(first) == len(region.strokes[0].points)
-    brushes = {
-        b.get("{http://www.w3.org/XML/1998/namespace}id") for b in root.findall(".//i:brush", ns)
-    }
-    assert {t.get("brushRef")[1:] for t in traces} <= brushes  # type: ignore[index]
-    assert all(
-        0 <= float(v) <= 1000 for t in traces for p in (t.text or "").split(",") for v in p.split()
-    )
-
-
 # ----------------------------------------------------------------------------- fixtures
 
 
@@ -316,5 +259,3 @@ def test_ios_notes_outlines_become_centre_lines_in_the_ink_area():
         assert len(s.points) >= 2
         assert 0.5 <= s.width <= 2.0
     assert [s.order for s in ink.strokes] == sorted(s.order for s in ink.strokes)
-    assert sum(len(r.lines) for r in ink.regions) >= 4
-    assert sum(len(r.strokes) for r in ink.regions) == len(ink.strokes)

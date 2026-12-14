@@ -2669,13 +2669,6 @@ def preload() -> None:
         log.warning("table models not preloaded: %s", type(exc).__name__)
 
 
-def reset_models() -> None:
-    """Forget the loaded structure model (tests; after fetching the file)."""
-    with _LOAD_LOCK:
-        _STATE["structurer"] = None
-        _STATE["warned"].discard("model_missing")
-
-
 @dataclass
 class Structure:
     """SLANet-plus's grid for a crop: one slot per cell (boxes in crop pixels)."""

@@ -53,7 +53,7 @@ from dataclasses import asdict, dataclass
 
 from readablestem.eval import equations_symbols as sym
 from readablestem.eval import equations_v2 as v2
-from readablestem.eval.equations import MathMLError, latex_to_mathml
+from readablestem.eval.equations import MathMLError
 
 LABEL = "chem (secondary; chemistry gold only; the primary scorer is exact_lenient)"
 SCORER = "chem"
@@ -174,14 +174,6 @@ def score_chem(pred: str | ET.Element, gold: str | ET.Element) -> ChemScore:
         gold_atoms=len(gold_stream),
         pred_atoms=len(pred_stream),
     )
-
-
-def score_chem_latex(pred_latex: str, gold: str | ET.Element) -> ChemScore:
-    try:
-        pred = latex_to_mathml(pred_latex)
-    except MathMLError as exc:
-        return ChemScore(False, 0.0, len(chem_of(gold)), 0, str(exc))
-    return score_chem(pred, gold)
 
 
 def missing_chem(gold: str | ET.Element) -> ChemScore:

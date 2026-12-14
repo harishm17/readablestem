@@ -234,7 +234,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "FEATURE_LATEX_SOURCE (Job.error_detail)",
         ),
         # What is kept of a source file, and what is only made and removed. The tool compiles no
-        # PDF of a LaTeX source in a job (`source.tex_compile` is called by none), so the notice
+        # PDF of a LaTeX source in a job, so the notice
         # names no stored PDF for it: the file or zip as uploaded (`web.intake`, the "upload"
         # blob) and a temporary folder for the build (`source.convert`).
         (

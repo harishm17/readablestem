@@ -14,6 +14,7 @@ import zipfile
 
 import pytest
 
+from _cartridge_check import check_cartridge
 from readablestem.pipeline import export_cartridge as cc
 from readablestem.pipeline.assemble import with_medium
 from readablestem.pipeline.export_canvas import export_canvas
@@ -56,7 +57,7 @@ def broken(**changes) -> list[str]:
     if "drop" in changes:
         del entries[changes["drop"]]
     entries.update(changes.get("add", {}))
-    return cc.check_cartridge(zipped(entries))
+    return check_cartridge(zipped(entries))
 
 
 # --------------------------------------------------------------------------- the package
@@ -69,7 +70,7 @@ def test_the_cartridge_is_a_zip_with_the_manifest_the_page_and_its_pictures():
         "web_resources/doc-3f9a2b/index.html",
         "web_resources/doc-3f9a2b/images/image-01.png",
     ]
-    assert cc.check_cartridge(data) == []
+    assert check_cartridge(data) == []
 
 
 # --------------------------------------------------------------------------- every document
@@ -77,7 +78,7 @@ def test_the_cartridge_is_a_zip_with_the_manifest_the_page_and_its_pictures():
 
 def test_every_document_the_canvas_export_is_tested_on_makes_a_valid_cartridge(made):  # noqa: F811
     _html, export = made
-    problems = cc.check_cartridge(cc.build_cartridge(export))
+    problems = check_cartridge(cc.build_cartridge(export))
     assert problems == []
     page = parts(cc.build_cartridge(export))[f"web_resources/{FOLDER}/index.html"].decode()
     assert page == with_medium(export.index_html, "Common Cartridge")
@@ -87,21 +88,17 @@ def test_every_document_the_canvas_export_is_tested_on_makes_a_valid_cartridge(m
 
 
 def test_the_check_notices_each_rule_broken():
-    assert cc.check_cartridge(b"not a zip") == ["not a zip file"]
-    assert cc.check_cartridge(zipped({"a.txt": "x"})) == [
+    assert check_cartridge(b"not a zip") == ["not a zip file"]
+    assert check_cartridge(zipped({"a.txt": "x"})) == [
         "imsmanifest.xml is not at the root of the zip"
     ]
-    assert any(
-        "not well-formed" in p for p in cc.check_cartridge(zipped({"imsmanifest.xml": "<a"}))
-    )
+    assert any("not well-formed" in p for p in check_cartridge(zipped({"imsmanifest.xml": "<a"})))
     assert any(
         "not well-formed" in p
-        for p in cc.check_cartridge(
-            zipped({"imsmanifest.xml": '<!DOCTYPE a [<!ENTITY x "y">]><a/>'})
-        )
+        for p in check_cartridge(zipped({"imsmanifest.xml": '<!DOCTYPE a [<!ENTITY x "y">]><a/>'}))
     )
     assert any(
-        "not manifest" in p for p in cc.check_cartridge(zipped({"imsmanifest.xml": "<manifest/>"}))
+        "not manifest" in p for p in check_cartridge(zipped({"imsmanifest.xml": "<manifest/>"}))
     )
     assert any(
         "schemaversion" in p

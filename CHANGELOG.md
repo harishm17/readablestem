@@ -39,6 +39,25 @@
   to any page: the two unread `NOTICE_CODES` lists (`core.types`, `source.docx_reader`; a test now
   keeps `page_checks.TABLE` equal to the message table) and the unread route, kind and harm
   fields of the forms registry in `web/forms.py` (the rendered form HTML is byte-identical).
+- Code removed with no change to any conversion output or stored record: functions and modules
+  only tests called (`render_equation_png`, `cells_from_rows`, `score_chem_latex`,
+  `axe_source_sha256`, `gold/figures_v2_table`, `needs_header_ids`, `reset_models`,
+  `seccomp.denied_names`, `page_type.document_refusal`), `source/tex_compile.py` and the
+  `install_tex_witness` image fact (the profile hash changes), the ink regions and InkML code in
+  `ink_strokes`, the unread `StoppingLine.below_total`, and the `raised_by` and `measured_by`
+  strings of two tables (now comments). `check_cartridge` moved to `tests/_cartridge_check.py`.
+  `scripts/dead_code.py` now counts `src` and `scripts` as callers and not tests, and marks a
+  name only tests call; four names stay in its kept list with their reason. The eval gate no
+  longer calls a report stale for recording a setting the code no longer has when the setting
+  was unset or at the value the code now always uses (`RETIRED_FLAGS`, empty for now). The CLI
+  modules share `cli/args.py` for the error line and the number and date checkers.
+
+- Removed 14 finished one-off measurement scripts that nothing runs (`page_checks_measure`,
+  `arxiv_replay`, `stated_measure`, `layout_algorithm_counts`, `reader_picture_tokens`,
+  `reader_replay`, `reader_build_replay`, `reader_student_replay`, `reader_figure_replay`,
+  `reader_route_counts`, `rw_convert`, `rw_layout_only`, `rw_notation_survey`,
+  `heldout_correct_0523`). Git holds them. No conversion output or stored record changes.
+
 - A typed page with maths that the page reader built, and whose words the text-layer check
   compared with the page's own text layer, is no longer presented as read from a picture. Before,
   each such page opened the student file with "This page was read from a picture of the

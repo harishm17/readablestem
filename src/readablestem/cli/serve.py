@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
+
+from readablestem.cli.args import error as _error
 
 GRACEFUL_SHUTDOWN_S = 5
 
@@ -90,11 +91,6 @@ def register(
     db.add_parser("upgrade", help="apply migrations (alembic upgrade head)").set_defaults(
         func=_cmd_db_upgrade
     )
-
-
-def _error(message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
-    return 2
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:

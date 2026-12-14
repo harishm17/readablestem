@@ -24,7 +24,7 @@ Follows the W3C WAI tables tutorial (https://www.w3.org/WAI/tutorials/tables/):
   across the full width of the body is a section heading: the body is split into one
   `<tbody>` per section and it gets `scope="rowgroup"` (the tutorial's irregular
   headers). An empty header cell (the top-left corner) is written as an empty `<td>`.
-- `headers`/`id` only when scope cannot say it (`needs_header_ids`): a row header after
+- `headers`/`id` only when scope cannot say it: a row header after
   data cells in its row (two tables side by side), a column header below the header
   rows, or multi-level column headers whose spans do not nest inside the top row's
   groups. Then every header cell gets an id (`{id_prefix}-r{row}c{col}`) and every
@@ -178,13 +178,9 @@ class _Layout:
         )
 
 
-def needs_header_ids(grid: TableGrid) -> bool:
+def _needs_ids(layout: _Layout) -> bool:
     """True when `scope` cannot express which headers apply to which cells (see the
     module docstring), so the table is written with `headers`/`id` instead."""
-    return _needs_ids(_Layout.of(grid))
-
-
-def _needs_ids(layout: _Layout) -> bool:
     boundaries = {g.start for g in layout.top_groups()} if layout.header_rows > 1 else set()
     for placed in layout.placed:
         if not placed.is_header:

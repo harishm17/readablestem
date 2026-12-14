@@ -18,7 +18,7 @@ from readablestem.core.types import (
     TableGrid,
 )
 from readablestem.pipeline import html_checks
-from readablestem.pipeline.table_html import needs_header_ids, render_table
+from readablestem.pipeline.table_html import render_table
 
 
 def c(row: int, col: int, text: str = "", **kw) -> TableCell:
@@ -356,7 +356,7 @@ def test_two_level_headers_use_column_groups():
     assert '<td rowspan="2"></td>' in html  # the empty corner is not a header
     assert [tag for tag, _ in table.groups] == ["thead", "tbody"]
     assert len(table.groups[0][1]) == 2  # both header rows in <thead>
-    assert not needs_header_ids(two_level_grid())
+    assert "headers=" not in html
     assert_rectangular(html, 4, 5)
 
 
@@ -376,7 +376,7 @@ def test_spans_are_written_and_cover_the_grid():
     assert named["Earth"]["attrs"] == {"scope": "row", "rowspan": "2"}
     assert named["not measured"]["attrs"] == {"colspan": "2"}
     assert "9.8 m/s\u00b2" in html
-    assert not needs_header_ids(spans_grid())
+    assert "headers=" not in html
     assert_rectangular(html, 4, 3)
 
 

@@ -2,9 +2,11 @@
 
     uv run python scripts/dead_code.py
 
-Runs vulture over the package, with tests/ and scripts/ counted as callers, and prints what
-is left. Exit code 0: nothing is unused. 1: something is, and each is named with its file and
-line. CI runs it in the static job (`make lint` too).
+Runs vulture over the package, with src/ and scripts/ counted as callers, and prints what
+is left. Tests are not callers: a name that only a test calls is code that exists for its test,
+so it is reported too, marked "only tests call it" (delete it and test through what production
+calls, or move it into tests/). Exit code 0: nothing is unused. 1: something is, and each is
+named with its file and line. CI runs it in the static job (`make lint` too).
 
 What it leaves out, and why:
 
@@ -86,8 +88,19 @@ CALLED_BY_A_BASE = {
     "__getattr__": "a module's lazy attribute (PEP 562)",
     "__call__": "a Protocol's call signature",
 }
-# name -> why it stays with no caller in the repository.
-KEPT: dict[str, str] = {}
+# name -> why it stays with no caller in src/ or scripts/.
+_MATH_READER_FAKE = (
+    "the test fake of the second math readers (models/math_readers); it goes if the owner "
+    "deletes those readers"
+)
+KEPT: dict[str, str] = {
+    "FakeTransport": _MATH_READER_FAKE,
+    "json_reply": _MATH_READER_FAKE,
+    "parse_system_section": "the documented form of other systems' outputs in a proof bundle "
+    "(docs/proof.md); whether the proof engine stays is the owner's call",
+    "in_progress": "the upload gate's count, read by tests/test_web_jobs.py to show the gate "
+    "releases; delete it with that test line when web/ is free to change",
+}
 
 
 def _words_in_text_files() -> set[str]:
@@ -98,19 +111,29 @@ def _words_in_text_files() -> set[str]:
     return words
 
 
-def unused() -> list[str]:
-    """One line per unused name: `path:line: kind 'name'`."""
+def _unused(folders: list[str]) -> list:
     finder = Vulture(ignore_decorators=REGISTERED)
-    finder.scavenge([str(REPO / "src"), str(REPO / "tests"), str(REPO / "scripts")])
+    finder.scavenge([str(REPO / folder) for folder in folders])
+    return finder.get_unused_code(min_confidence=60)
+
+
+def unused() -> list[str]:
+    """One line per unused name: `path:line: kind 'name'`, with " (only tests call it)" for a
+    name that src/ and scripts/ do not call but a test does."""
+    # Names a test calls: unused with tests counted as callers too means nobody calls them.
+    nobody = {(item.filename, item.first_lineno) for item in _unused(["src", "scripts", "tests"])}
     in_text = _words_in_text_files()
     lines = []
-    for item in finder.get_unused_code(min_confidence=60):
+    for item in _unused(["src", "scripts"]):
         path = Path(item.filename)
         if item.typ not in KINDS or PACKAGE not in path.parents:
             continue
         if item.name in CALLED_BY_A_BASE or item.name in KEPT or item.name in in_text:
             continue
-        lines.append(f"{path.relative_to(REPO)}:{item.first_lineno}: {item.typ} '{item.name}'")
+        note = "" if (item.filename, item.first_lineno) in nobody else " (only tests call it)"
+        lines.append(
+            f"{path.relative_to(REPO)}:{item.first_lineno}: {item.typ} '{item.name}'{note}"
+        )
     return sorted(lines)
 
 

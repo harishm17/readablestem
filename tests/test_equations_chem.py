@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from readablestem.eval import equations_chem as chem
+from readablestem.eval.equations import latex_to_mathml
 from readablestem.pipeline.validate import safe_latex_to_mathml
 
 # What the authored document's gold has for `\mathrm{H_2O}`: the converter's shape before pipeline
@@ -25,6 +26,10 @@ def same(pred: str, gold: str) -> bool:
     return chem.score_chem(mml(pred), mml(gold)).exact
 
 
+def same_latex(pred: str, gold: str) -> bool:
+    return chem.score_chem(latex_to_mathml(pred), safe_latex_to_mathml(gold, "inline")).exact
+
+
 # ------------------------------------------------- the same chemistry, spelled differently
 
 
@@ -37,7 +42,7 @@ def same(pred: str, gold: str) -> bool:
 )
 def test_water_is_water_in_every_markup_the_primary_scorer_calls_different(pred):
     gold = r"\mathrm{H_2O}"
-    assert chem.score_chem_latex(pred, safe_latex_to_mathml(gold, "inline")).exact
+    assert same_latex(pred, gold)
 
 
 # ---------------------------------------------------------------- what it must not forgive
@@ -52,7 +57,7 @@ def test_water_is_water_in_every_markup_the_primary_scorer_calls_different(pred)
     ],
 )
 def test_a_different_formula_is_a_different_formula(pred, gold):
-    assert not chem.score_chem_latex(pred, safe_latex_to_mathml(gold, "inline")).exact
+    assert not same_latex(pred, gold)
 
 
 def test_a_unconvertible_reading_scores_zero_with_the_error():

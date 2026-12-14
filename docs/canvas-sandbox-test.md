@@ -12,7 +12,7 @@ test exists. About 45 minutes the first time.
 | Question | Test | Not covered |
 |---|---|---|
 | Does the paste page keep text, headings, tables, links, alt text, MathML and ids after Canvas's sanitizer rules? | `test_export_canvas.py` (a model of the sanitizer built from canvas-lms's own list) | Canvas's editor (TinyMCE) cleaning a page again when someone opens it for editing; link rewriting; MathJax |
-| Is the cartridge a well-formed CC 1.3 package of web content? | `test_export_cartridge.py` (`check_cartridge`) | The IMS validator; how any LMS reads it |
+| Is the cartridge a well-formed CC 1.3 package of web content? | `test_export_cartridge.py` (`tests/_cartridge_check.py`) | The IMS validator; how any LMS reads it |
 | Do the equations carry the math font stack, and does Canvas's list keep it? | `test_export_maths_fonts.py` | Which font a reader's computer then uses |
 | Is the student file drawn as math (fractions stacked, scripts raised, nothing cut off) at 1280 and 375 px, with pictures loading? | `test_student_file_browsers.py` in Chromium, Firefox and WebKit (an engine that is not installed is skipped) | Canvas's own page around it |
 | Do the pages of the app pass axe? | `test_web_*_browser.py` | The Canvas pages |

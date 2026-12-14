@@ -143,7 +143,7 @@ pictures; nothing in the text, MathML, alt text, headings, tables or links is ch
 
 The folder is the same `<ascii title>-<first 6 characters of the job id>` as the Canvas zip,
 so two documents imported into one course do not overwrite each other. The same document
-gives the same bytes. `check_cartridge` checks a package against the rules of the CC 1.3
+gives the same bytes. `tests/_cartridge_check.py` checks a package against the rules of the CC 1.3
 profile that apply to this content (the list is in its docstring: root element and namespace,
 schema and version, a titled LOM record, one rooted-hierarchy organization, items that point
 at resources, `webcontent` resources whose `href` is one of their files, every listed file
@@ -2026,7 +2026,7 @@ Keep the two in step when a limit changes.
   cleaned and checked as alt text and escaped when written. The image is still labeled "Not
   converted."
 - **Pages left out** (`DocumentResult.omitted`) are not in the file; the student note says
-  "Page 1 of the original PDF was left out of this file." (`assemble.omitted_pages_note`), and an
+  "Page 1 of the original PDF was left out of this file." (`checked_words.left_out_sentence`), and an
   internal link or cross-reference to an element on such a page is taken off at render
   (`assemble._without_dead_links`).
 - **A paragraph or list item left out** (`DocumentResult.left_out_blocks`) is not in the file,

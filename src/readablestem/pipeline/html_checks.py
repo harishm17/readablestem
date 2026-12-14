@@ -75,7 +75,6 @@ warning otherwise. Results carry rule ids and impact only, never page content.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
 from collections import Counter
@@ -592,10 +591,6 @@ def axe_source() -> str:
     """The vendored axe.min.js (see vendor/README.md for version and checksum)."""
     path = resources.files("readablestem.pipeline").joinpath("vendor", "axe.min.js")
     return path.read_text(encoding="utf-8")
-
-
-def axe_source_sha256() -> str:
-    return hashlib.sha256(axe_source().encode("utf-8")).hexdigest()
 
 
 def violations_to_checks(violations: list[dict[str, Any]]) -> list[Check]:
