@@ -68,7 +68,7 @@ def zip_of(response) -> zipfile.ZipFile:
 
 
 def folder_of(job_id: str) -> str:
-    return f"secret-heading-kinematics-{job_id[:6]}"
+    return f"notes-{job_id[:6]}"  # named from the uploaded file, notes.pdf
 
 
 # --------------------------------------------------------------------------- the route

@@ -67,6 +67,6 @@ def test_the_form_is_named_and_works_from_the_keyboard(site, browser):
     assert page.evaluate("document.activeElement.textContent.trim()") == BUTTON
     with page.expect_download() as download:
         page.keyboard.press("Enter")
-    assert download.value.suggested_filename == f"canvas-secret-heading-kinematics-{job_id[:6]}.zip"
+    assert download.value.suggested_filename == f"canvas-notes-{job_id[:6]}.zip"
     assert names_in(download.value) == ["index.html", "canvas-page.html", "README.txt"]
     context.close()

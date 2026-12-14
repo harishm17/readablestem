@@ -313,14 +313,17 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
 # --------------------------------------------------------------------------- rate limits
 
 
-def enforce(request: Request, rule_name: str, key: str | None = None) -> None:
+def enforce(
+    request: Request, rule_name: str, key: str | None = None, *, limit: int | None = None
+) -> None:
     """Count one attempt against `rule_name` (for this address, or `key`); 429 page when
-    the allowance is used up. Logs the rule name only, never the address."""
+    the allowance is used up. `limit`: this key's allowance when it is not the rule's own (a
+    tier's, `access.uploads_per_window`). Logs the rule name only, never the address."""
     ctx = get_ctx(request)
     if not ctx.settings.rate_limits_enabled:
         return
     key = key or client_ip(request, ctx.settings.trusted_proxy_hops)
-    wait = ctx.limiter.check(rule_name, key)
+    wait = ctx.limiter.check(rule_name, key, limit)
     if wait is None:
         return
     log_event(logger, "rate_limited", logging.WARNING, rule=rule_name)
@@ -328,6 +331,8 @@ def enforce(request: Request, rule_name: str, key: str | None = None) -> None:
     title, what, context = REFUSAL_WORDS.get(
         rule_name, ("Too many attempts", "There have been too many attempts.", {})
     )
+    rule = ctx.limiter.rules[rule_name]
+    what = what.format(limit=rule.limit if limit is None else limit, minutes=rule.window_s // 60)
     raise PageError(
         429,
         title,
@@ -364,6 +369,13 @@ REFUSAL_WORDS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "This network has made several new accounts in the last hour. An existing account "
         "can still sign in.",
         _SIGN_IN_BACK,
+    ),
+    # The rule and its numbers: `{limit}` and `{minutes}` are the person's own (`enforce`).
+    "upload_user": (
+        "Too many uploads",
+        "Each account can upload {limit} files every {minutes} minutes, and this account has "
+        "reached that. Files already uploaded keep converting.",
+        {},
     ),
     "zip_user": (
         "Too many zip downloads",

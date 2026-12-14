@@ -1154,8 +1154,11 @@ becomes **a job of its own**, with the course, exam and keeping choices of the f
   documents waiting or converting (the same 30 or 10) and 40 kept (`intake`), checked per file: a file that
   does not fit is refused and the others still go in;
 - the rate limits: the request counts once against the address (`upload`) and once per file
-  against the person (`upload_user`), so ten files cost ten of the fifteen uploads a person
-  may make in ten minutes (a zip counts once: below);
+  against the person (`upload_user`), so ten files cost ten of the uploads a person may make
+  in ten minutes: 15 for an account made by open sign-up, 60 for an invited or office account
+  (`access.uploads_per_window`; the refusal says the rule and when it clears, and the upload
+  form says it once with the file types); a zip counts once: below. The same file twice in
+  one upload is converted and counted once (`routes.jobs._loaded`);
 - the token, once, and the upload gate (one request in progress per person).
 
 One file is answered as before (303 to its job page, or the upload form again with the
@@ -1325,8 +1328,12 @@ limit and how many with decisions open are left out, and lists the others (the z
 - Only a document that is **ready to post** goes in (finished, no decision open). One with
   decisions open is a draft, and the single download asks first; the zip leaves such documents
   out and says so in its `contents.txt`.
-- Names are the single download's (`slug-of-the-title-<id6>.html`), so two documents called
-  "Notes" never overwrite each other. `contents.txt` lists them in words.
+- Names are the single download's (`routes.jobs.download_filename`: the uploaded file's
+  name, `Lab-3_kinematics-<id6>.html`, or the title's slug when that name has no letter or
+  digit), so the copy sits next to the original and two uploads called "notes.pdf" never
+  overwrite each other. Word, EPUB, Canvas, the Cartridge and the review record are named the
+  same way. `contents.txt` maps each file to the upload it came from, and each document's
+  review record is beside it as `records/<name>.csv` (the owner's CSV).
 - It is built in memory, at most 25 documents and 80 MB of files (the rest are listed in
   `contents.txt` as not included), and with fixed timestamps so the same documents give
   the same bytes.
@@ -2112,13 +2119,18 @@ only, and change nothing (no deletion-clock restart, unlike a download). The job
 both under "Record for your accessibility office".
 
 It lists, in this order: the document (title, file name, pages, when and by whom it was
-converted, the tool and pipeline version, the language, when the record was made, a short
-reference); what the tool did (parts found by kind, accepted by the tool with no decision
+converted, the tool and pipeline version, the language, when the record was made, and
+the file's version, as on the job page, `b9487b-12`); what the tool did (parts found by kind, accepted by the tool with no decision
 from a person, decided by a person, still open, shown as pictures or, for a Word or LaTeX
 file's equations, as LaTeX text); every review decision
-(`ReviewEdit` row: when in UTC, the part, its page, what the tool had, the decision, by whom:
-"you" for the reader, a name for another person, never an address beyond the one "Converted
-by" line the owner sees); the decisions still open; the
+(`ReviewEdit` row: when in UTC, the part, its page, what the tool had, the decision with
+what an edit changed from and to (`record.change_detail`: the LaTeX, alt text, description,
+heading or words before and after), by whom: "you" on the page for the reader, and for
+another person a name, or for the owner (who shared the document by address) the address when
+there is no name (`shares.names_of`); the owner's CSV gives the owner's address where the page
+says "you", and a
+reader's CSV has no "by" column, so no address reaches a CSV another person downloads); the
+decisions still open; the
 parts shown as pictures and why (headed "Parts not converted" when they are shown as LaTeX
 text); the structure checks (how many ran, which did not pass);
 **what was not checked**; what the instructor set (a chosen title, a contact line); and blank

@@ -14,16 +14,16 @@ from sqlalchemy import select
 
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import checked
-from readablestem.web import documents, events, outcome, record, shares, states
+from readablestem.web import documents, events, outcome, output, record, shares, states
 from readablestem.web.database import as_utc
 from readablestem.web.db import ReviewEdit, session_scope, utcnow
 from readablestem.web.deps import CurrentUser, UserDep, get_ctx, render
 from readablestem.web.routes.jobs import (
     content_disposition,
     current_html,
+    download_filename,
     job_access,
     require_done,
-    slug,
 )
 from readablestem.web.shares import REVIEW, VIEW
 from readablestem.web.views import audience_of
@@ -47,10 +47,15 @@ def _record(request: Request, job_id: str, user: CurrentUser) -> tuple[record.Re
         # Who made each edit: the owner, and anyone the document was shared with for review.
         # A person whose account is gone has no edits left (they go with it), so every
         # edit's author is found. The same words name them on the review list
-        # (`shares.names_of`); the CSV leaves the app, so it has no "you".
+        # (`shares.names_of`).
         people = {e.user_id for e in edits}
         who = shares.names_of(session, job, user, people)
-        file_who = shares.names_of(session, job, user, people, you="the owner")
+        # The CSV is the downloader's own file: where the page says "you", it says who that is.
+        # Only the owner's CSV has the column (`csv_actors`), and the owner already sees every
+        # person's address on the review list, so no address reaches anyone it would be new to.
+        file_who = shares.names_of(
+            session, job, user, people, you=user.email if is_owner else "you"
+        )
         # The one place an address is printed, and only to its owner.
         if is_owner:
             owner = f"{user.name} ({user.email})" if user.name else user.email
@@ -77,7 +82,8 @@ def _record(request: Request, job_id: str, user: CurrentUser) -> tuple[record.Re
             else None,
             filename=job.filename,
             title=title,
-            job_ref=job.id[:6],
+            # The version the file itself shows ("183ec7-3"): the file is up to date here.
+            version=output.version_id(job),
             converted_at=as_utc(job.finished_at),
             made_at=utcnow(),
             title_chosen=bool(job.title_override),
@@ -89,7 +95,8 @@ def _record(request: Request, job_id: str, user: CurrentUser) -> tuple[record.Re
             state=state,
             scan_cost=outcome.image_pages_cost_offered(ctx.settings),
         )
-        return made, f"review-record-{slug(title) or 'document'}-{job.id[:6]}"
+        name = download_filename(job.filename, title, job.id).removesuffix(".html")
+        return made, f"review-record-{name}"
 
 
 @router.get("/jobs/{job_id}/record")

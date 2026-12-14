@@ -7,6 +7,7 @@ upload that is not a PDF still costs a probe process).
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 from starlette.requests import Request
 
 from fixtures.web.support import (
@@ -19,7 +20,9 @@ from fixtures.web.support import (
     token,
     upload,
 )
+from readablestem.web import access
 from readablestem.web.abuse import RateLimiter, Rule, client_ip
+from readablestem.web.db import User, session_scope
 
 
 class Clock:
@@ -116,7 +119,16 @@ def test_refused_uploads_do_not_use_the_per_person_allowance(web):
     assert refused == [415] * 3
     good = [upload(web.browser, make_pdf(1), csrf=csrf).status_code for _ in range(person.limit)]
     assert good == [303] * person.limit  # today the 3 refusals take 3 of the 15
-    assert upload(web.browser, make_pdf(1), csrf=csrf).status_code == 429
+    # An invited person (or an office) converts a week's files in one sitting: past the open
+    # sign-up's 15 in the window. The same count stops an open account, with the rule in words.
+    assert upload(web.browser, make_pdf(1), csrf=csrf).status_code == 303
+    with session_scope(web.ctx.factory) as session:
+        user = session.scalar(select(User).where(User.email == ALICE))
+        assert user is not None
+        user.access_tier = access.OPEN
+    refused = upload(web.browser, make_pdf(1), csrf=csrf)
+    assert refused.status_code == 429
+    assert f"upload {person.limit} files every" in refused.text
     bob = web.client()
     login(bob, BOB)
     assert upload(bob, b"not a pdf").status_code == 415

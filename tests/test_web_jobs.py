@@ -308,7 +308,7 @@ def test_download_view_and_crops_of_a_finished_job(web):
     download = fetch(web.browser, f"/jobs/{job_id}/download")
     assert download.status_code == 200
     assert download.headers["content-disposition"].startswith(
-        f'attachment; filename="secret-heading-kinematics-{job_id[:6]}-draft.html"'
+        f'attachment; filename="notes-{job_id[:6]}-draft.html"'  # the uploaded file's name
     )
     assert download.headers["content-security-policy"] == VIEW_CSP
     assert "SECRET-DOC-TEXT" in download.text
@@ -368,6 +368,9 @@ def test_delete_now_removes_the_job_and_everything_derived(web):
     # The notice takes focus: a live region present at page load is not announced.
     box = re.search(r"<div[^>]*>\s*<p>[^<]*have been deleted", page)
     assert box and 'role="status"' in box.group(0) and " autofocus>" in box.group(0)
+    # The line says which document went, by its upload time and pages (not its name: the
+    # notice lives in the session cookie, which holds no content).
+    assert "uploaded" in box.group(0) and "(2 pages)" in box.group(0)
     assert web.browser.get(f"/jobs/{job_id}").status_code == 404
     # The upload's usage event stays for the counts, without the file's fingerprint.
     from readablestem.web.db import Event

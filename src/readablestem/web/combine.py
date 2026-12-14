@@ -91,15 +91,19 @@ def kept_parts(session: Session, job: Job, now: datetime | None = None) -> list[
     return sorted(kept, key=lambda k: k.pages[0])
 
 
+def source_filename(first: Job) -> str:
+    """The name of the file the parts came from: the first part's name without its part tag."""
+    stem, dot, extension = first.filename.rpartition(".")
+    return f"{_PART_SUFFIX.sub('', stem)}{dot}{extension}" if dot else first.filename
+
+
 def title_of(first: Job) -> str:
     """What the file is called (`assemble.document_title`): the title the instructor chose for
     the first part, else the title of the file the parts came from (its name without the part
     tag, the extension and separators), never one part's own heading. It names the Word and
     EPUB files too, so a character that is not text in it is written as
     `output_chars.UNREADABLE`."""
-    stem, dot, extension = first.filename.rpartition(".")
-    name = f"{_PART_SUFFIX.sub('', stem)}{dot}{extension}" if dot else first.filename
-    found = assemble.document_title(first.title_override, "", (), name)
+    found = assemble.document_title(first.title_override, "", (), source_filename(first))
     return DEFAULT_TITLE if found.source == assemble.TITLE_STOCK else output_chars.plain(found.text)
 
 

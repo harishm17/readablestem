@@ -14,6 +14,33 @@
 - A proof run records a job whose page render or input count failed as crashed and runs the next job; before, the error ended the run. A batch's cancel is asked again after a dropped connection.
 - LaTeX holding a control character other than a newline (a backslash a JSON string ate: `\frac` read as a form feed and `rac`) is refused (`control_character`) and goes to review; before, `clean_latex` stripped a leading one and the rest converted, said as "r a c". A table cell holding one is maths that fails (`invalid_latex`), not words. LaTeX from a `.tex` or Word source or typed in the review screen has no JSON in between: its tabs and CR line ends are read as white space first (`validate.tex_white_space`), and the converter itself (gold, eval and proof scoring) is unchanged.
 - On the image-page pass a figure's or table's caption formula that does not validate asks (`inline_math_invalid`), as one in a paragraph does; it stayed in the caption as bracketed LaTeX with no ask.
+## Unreleased: the review record, download names and upload volume (branch w19-record-volume; no pipeline version owed)
+
+- The review record says what an edit changed: each edited LaTeX, alt text, description, heading or
+  text row carries its before and after.
+- The review record names the file's version (`183ec7-3`, as on the job page) in place of a bare
+  reference.
+- The owner's review record CSV gives the owner's address where the page says "you"; a reader's CSV
+  still has no "by" column and no address.
+- The record, the generator tag and `readablestem --version` name the pipeline version;
+  "ReadableSTEM 0.1.0", a package version never bumped, is gone (`__version__` deleted).
+- Accept is no longer offered on an item a person already edited.
+- Downloads are named from the uploaded file (`Lab-3_kinematics-183ec7.html`), the title only when
+  the name has no letter or digit: HTML, Word, EPUB, Canvas (and its Files folder), Cartridge, the
+  record and the zip entries.
+- Every zip (batch, course, all documents, account export) holds each document's review record as
+  `records/<name>.csv`, and `contents.txt` maps each file to its upload.
+- Invited and office accounts may upload 60 files in 10 minutes; open sign-up keeps 15. The refusal
+  says the rule and when it clears, and the upload form's file-type details state it once.
+- The same file twice in one upload (or one zip) is converted once and its pages counted once; the
+  upload page warns when two chosen files have the same name.
+- The exam hint names the file whose name suggested it.
+- A LaTeX edit with a `\left` or `\right` not followed by a bracket, bar or dot (`\right =` lost the
+  "=") is refused in words, as other failed checks are.
+- Deleting a document says which one went in the line that confirms it: its upload time and pages,
+  as My documents shows them (not its name: the notice lives in the session cookie).
+- Downloads named from the uploaded file carry that name in `Content-Disposition`, the one header
+  the privacy canary now allows it in.
 
 ## Unreleased: run-in labels inside a drawn box (branch w19-batch; owes a pipeline version and a new headings record)
 

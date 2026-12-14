@@ -438,12 +438,17 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
-        enforce(request, "upload_user", user.id)
+        enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         counted[0] = 1
 
         def enforce_each(count: int) -> None:
             for _ in range(max(0, count - 1)):
-                enforce(request, "upload_user", user.id)
+                enforce(
+                    request,
+                    "upload_user",
+                    user.id,
+                    limit=access.uploads_per_window(user.access_tier),
+                )
                 counted[0] += 1
 
         outcome = await run_in_threadpool(

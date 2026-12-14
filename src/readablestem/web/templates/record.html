@@ -28,7 +28,7 @@
     <div><dt>Language</dt><dd>{{ record.language }}</dd></div>
     {% if record.checked.origin == "pdf" %}<div><dt>Exam or quiz</dt><dd>{{ exam_words.on if record.exam_mode else exam_words.off }}</dd></div>{% endif %}
     <div><dt>Record made on</dt><dd>{{ long_when(record.made_at) }}</dd></div>
-    <div><dt>Reference</dt><dd>{{ record.job_ref }}</dd></div>
+    <div><dt>Version</dt><dd>{{ record.version }}</dd></div>
     {% if record.state %}<div><dt>State</dt><dd>{{ record.state }}</dd></div>{% endif %}
     {% if record.downloaded is not none %}<div><dt>File types downloaded</dt><dd>{{ record.downloaded|join(", ") or "None yet" }}</dd></div>{% endif %}
   </dl>
@@ -70,7 +70,7 @@
         <td>{% for r in d.refs %}{{ item_ref(r) }}{{ ", " if not loop.last }}{% endfor %}{% if d.more %} and {{ d.more }} more{% endif %}</td>
         <td>{{ d.page or "" }}</td>
         <td>{{ d.tool_had }}</td>
-        <td>{{ d.decision }}</td>
+        <td>{{ d.decision }}{% if d.detail %}<br>{{ d.detail }}{% endif %}</td>
         <td>{{ d.by }}</td>
       </tr>
       {% endfor %}

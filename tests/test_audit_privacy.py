@@ -121,7 +121,12 @@ def test_the_canary_reaches_no_log_event_aggregate_cookie_or_header(web, caplog,
     csrf = token(client, f"/jobs/{job_id}/review")
     seen_headers = []
     for path in (f"/jobs/{job_id}", f"/jobs/{job_id}/review", f"/jobs/{job_id}/download"):
-        seen_headers.append(dict(client.get(path).headers))
+        headers = dict(client.get(path).headers)
+        # A download's own name is the uploaded file's (routes.jobs.download_filename): that one
+        # header is the file's name, given to its owner, and nothing else is in it.
+        named = headers.pop("content-disposition", "")
+        assert not named or named.startswith('attachment; filename="SECRET-FILENAME-')
+        seen_headers.append(headers)
     client.post(
         f"/jobs/{job_id}/review/p1-e4",
         data={"csrf_token": csrf, "action": "edit", "alt": "SECRET-ALT edited"},

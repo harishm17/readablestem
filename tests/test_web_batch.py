@@ -90,15 +90,19 @@ def batch_url(response) -> str:
 
 
 def test_a_zip_of_pdfs_becomes_a_document_each_and_the_batch_page(web):
-    data = make_zip({"a.pdf": make_pdf(1), "Unit 2/b.pdf": make_pdf(2), "c.pdf": make_pdf(1)})
+    first = make_pdf(1)
+    data = make_zip(
+        {"a.pdf": first, "Unit 2/b.pdf": make_pdf(2), "c.pdf": make_pdf(1), "Old/a.pdf": first}
+    )
     response = send_zip(web.alice, data)
     url = batch_url(response)
     assert [j.filename for j in jobs(web)] == ["a.pdf", "b.pdf", "c.pdf"]
-    assert pages_used(web) == 4  # each document's own pages, like any upload
+    assert pages_used(web) == 4  # each document's own pages; the copy of a.pdf is not counted
     page = web.alice.get(url)
     assert page.status_code == 200
     text = text_of(page.text)
-    assert "3 of 3 files uploaded" in text and "3 documents: 3 waiting." in text
+    assert "3 of 4 files uploaded" in text and "3 documents: 3 waiting." in text
+    assert "same file as one before it" in text
     for name in ("a.pdf", "b.pdf", "c.pdf"):
         assert name in text
 
@@ -208,9 +212,17 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
     import io
     import zipfile
 
+    ids = {j.filename: j.id[:6] for j in jobs(web)}
     with zipfile.ZipFile(io.BytesIO(zipped.content)) as archive:
-        assert sorted(n for n in archive.namelist() if n != "contents.txt") != []
-        assert len([n for n in archive.namelist() if n.endswith(".html")]) == 2
+        # Each file is named from the uploaded one, with its review record beside it, and
+        # contents.txt says which upload each came from.
+        names = [f"{stem}-{ids[f'{stem}.pdf']}" for stem in ("a", "b")]
+        assert sorted(archive.namelist()) == sorted(
+            [*(f"{n}.html" for n in names), *(f"records/{n}.csv" for n in names), "contents.txt"]
+        )
+        contents = archive.read("contents.txt").decode()
+        assert f"a-{ids['a.pdf']}.html" in contents and "a.pdf" in contents
+        assert archive.read(f"records/a-{ids['a.pdf']}.csv").decode().count("section") == 1
 
 
 # --------------------------------------------------------------------------- who may open it

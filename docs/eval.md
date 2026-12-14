@@ -40,9 +40,10 @@ system.
 
 ## Versions of the committed reports
 
-Two version numbers exist and they are not the same thing. `__version__` in
-`src/readablestem/__init__.py` (0.1.0) is the package's own and has not been bumped for
-pipeline changes. The version a result is measured under is the **pipeline version**,
+The package version in `pyproject.toml` (0.1.0) is never bumped and is not named anywhere
+the product shows (the package's `__version__` was deleted on 2026-12-14, when the review
+record still said "ReadableSTEM 0.1.0"). The version a result is measured under is the
+**pipeline version**,
 `PIPELINE_VERSION` in `src/readablestem/pipeline/run.py` (0.5.35 as of 2026-12-14; its comment lists what
 each bump changed). Every report records it as `pipeline_version`, and so does a converted
 document (`DocumentResult.pipeline_version`); `eval gate` lists a change of it under the

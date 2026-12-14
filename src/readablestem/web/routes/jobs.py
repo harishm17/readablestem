@@ -13,6 +13,7 @@ while decisions are open; and the language control's POST.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -21,6 +22,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from functools import partial
+from pathlib import PurePosixPath
 from typing import Annotated, Any
 from urllib.parse import quote
 
@@ -75,6 +77,7 @@ from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
 from readablestem.web.database import as_utc, rowcount, utc_today
+from readablestem.web.dates import format_when
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -258,6 +261,8 @@ def upload_error_message(
         "not_pdf": not_accepted,
         "too_large": f"{name} is larger than {s.upload_limit_mb} MB, the most one file can be. "
         "Split it into smaller files and upload each one.",
+        "duplicate_file": f"{name} is the same file as one before it in this upload, so it is "
+        "converted once.",
         "too_many_files": f"You chose more than {access.files_per_upload(tier)} files. Upload "
         f"{access.files_per_upload(tier)} or fewer at a time.",
         "revise_one_file": "A revised version replaces one document: choose one file. To "
@@ -780,6 +785,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         "sample_job": sample_job,
         "own_documents": any(not row.is_sample for row in listing.rows),
         "max_files": access.files_per_upload(user.access_tier),
+        # The per-person upload rule, said once with the file types (`access`, `abuse`).
+        "uploads_per_window": access.uploads_per_window(user.access_tier),
+        "upload_window_minutes": access.upload_window_minutes(),
         "batch_zip": ctx.settings.feature_batch_zip,
         "upload_limit_mb": ctx.settings.upload_limit_mb,
         "ready_documents": len(ready),
@@ -976,7 +984,9 @@ async def create_job(request: Request, user: UserDep) -> Response:
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
-        enforce(request, "upload_user", user.id)  # before anything is read or any process starts
+        enforce(
+            request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier)
+        )  # before anything is read or any process starts
         request.state.upload_counted, request.state.upload_accepted = 1, 0
         return await _take_upload(request, ctx, user)
     finally:
@@ -1148,7 +1158,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if course_id is not None and not await run_in_threadpool(_users_course, ctx, user, course_id):
         return await run_in_threadpool(_course_error_page, request, user, form.fields)
     for _ in form.files[1:]:  # every file after the first is an upload for the rate limits
-        enforce(request, "upload_user", user.id)
+        enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         request.state.upload_counted += 1
     mode = retention.mode_for_upload(
         keep=form.fields.get("keep") == "on", share=form.fields.get("share") == "on"
@@ -1482,7 +1492,10 @@ def _expand_batches(
 def _loaded(files: list[Any], placed: PlacedList, cap: int) -> Iterator[Any]:
     """The files in order, each read just before its turn and let go after it. A document of a zip
     that is over `cap` is refused without being read, and one that does not read (a bad
-    member, the request's budget spent) is a refusal in `placed`."""
+    member, the request's budget spent) is a refusal in `placed`. A file whose bytes are those of
+    one before it in the same upload (chosen twice, or in a zip twice) is converted once: the
+    repeat is a refusal, so its pages are not counted again."""
+    seen: set[bytes] = set()
     for file in files:
         size = getattr(file, "size", None)
         if size is not None and size > cap:
@@ -1493,6 +1506,14 @@ def _loaded(files: list[Any], placed: PlacedList, cap: int) -> Iterator[Any]:
         except batch_intake.READ_ERRORS:
             placed.append(Placed(file.filename, code="zip_limits", status=413))
             continue
+        digest = hashlib.sha256(file.data).digest()
+        if digest in seen:
+            placed.append(Placed(file.filename, code="duplicate_file", status=400))
+            release = getattr(file, "release", None)
+            if release is not None:
+                release()
+            continue
+        seen.add(digest)
         try:
             yield file
         finally:
@@ -2497,11 +2518,26 @@ def slug(text: str) -> str:
     return words
 
 
-def download_filename(title: str, job_id: str) -> str:
-    """The document's title as a slug plus the start of its id, so two versions of a
-    handout (or two uploads called "source.pdf") never overwrite each other in a
-    Downloads folder or a course's files (UX review MF24)."""
-    return f"{slug(title) or 'document'}-{job_id[:6]}.html"
+def file_stem(filename: str) -> str:
+    """The uploaded file's name without its ending, as a file name can carry it on any system:
+    letters and digits of any script, "-" and "_" kept as they are (case too), any other run
+    of characters one hyphen. "Lab 3_kinematics.pdf" -> "Lab-3_kinematics"."""
+    stem = PurePosixPath(filename or "").stem
+    words = re.sub(r"[^\w-]+", "-", unicodedata.normalize("NFKC", stem)).strip("-_")
+    if len(words) > MAX_SLUG:
+        cut = words[:MAX_SLUG]
+        words = cut.rsplit("-", 1)[0] if "-" in cut else cut
+    return words
+
+
+def download_filename(filename: str, title: str, job_id: str, *, extra: str = "") -> str:
+    """The uploaded file's name (`file_stem`), so an office files the converted copy next to
+    the original, or the title's slug when that name holds no letter or digit, plus the start
+    of the id, so two versions of a handout (or two uploads called "source.pdf") never
+    overwrite each other in a Downloads folder or a course's files (UX review MF24). Every file
+    made from a document is named from this: HTML, Word, EPUB, Canvas, Cartridge, the record
+    and the entries of a zip. `extra` follows the name ("-combined")."""
+    return f"{file_stem(filename) or slug(title) or 'document'}{extra}-{job_id[:6]}.html"
 
 
 def content_disposition(filename: str) -> str:
@@ -2536,12 +2572,12 @@ def download(request: Request, job_id: str, user: UserDep) -> Response:
         state = output.check(request, job, role_of(session, job, user), "html")
         if is_head(request):  # the headers need the name only, not a re-render
             title = documents.document_title(job).text
-            name = output.file_name(download_filename(title, job.id), state)
+            name = output.file_name(download_filename(job.filename, title, job.id), state)
             return head_reply("text/html; charset=utf-8", name)
         job = current_html(ctx, session, job)
         title = documents.document_title(job).text
         html = served_html(ctx, session, job, state)
-        name = output.file_name(download_filename(title, job.id), state)
+        name = output.file_name(download_filename(job.filename, title, job.id), state)
         still_open = state.open_decisions
         if is_owner(job, user):  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity (T1-8)
@@ -2558,9 +2594,9 @@ def download(request: Request, job_id: str, user: UserDep) -> Response:
     )
 
 
-def canvas_filename(title: str, job_id: str) -> str:
-    """The Canvas zip's name: the HTML file's name, with a zip's ending."""
-    return "canvas-" + download_filename(title, job_id).removesuffix(".html") + ".zip"
+def canvas_filename(base: str) -> str:
+    """The Canvas zip's name: the HTML file's name (`base`, without its ending), as a zip."""
+    return f"canvas-{base}.zip"
 
 
 @router.get("/jobs/{job_id}/download/canvas")
@@ -2578,8 +2614,10 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
             context={"job_id": job_id},
         )
     ctx = get_ctx(request)
-    html, title, job_ref, state, version = _canvas_source(request, user, job_id, "canvas", number)
-    name = canvas_filename(title, job_ref)
+    html, title, job_ref, base, state, version = _canvas_source(
+        request, user, job_id, "canvas", number
+    )
+    name = canvas_filename(base)
     if is_head(request):
         return head_reply("application/zip", output.file_name(name, state))
     data = export_store.get_or_build(
@@ -2589,7 +2627,7 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
         "canvas",
         html,
         title,
-        lambda: export_canvas.build_zip(_canvas_export(html, title, job_ref, number)),
+        lambda: export_canvas.build_zip(_canvas_export(html, title, job_ref, base, number)),
         options=f"course={number or ''}",
     )
     events.record_download(
@@ -2610,9 +2648,9 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
     )
 
 
-def cartridge_filename(title: str, job_id: str) -> str:
-    """The Common Cartridge's name: the HTML file's name, with the cartridge ending."""
-    return download_filename(title, job_id).removesuffix(".html") + ".imscc"
+def cartridge_filename(base: str) -> str:
+    """The Common Cartridge's name: the HTML file's name (`base`), with the cartridge ending."""
+    return f"{base}.imscc"
 
 
 @router.get("/jobs/{job_id}/download/cartridge")
@@ -2621,8 +2659,10 @@ def download_cartridge(request: Request, job_id: str, user: UserDep) -> Response
     which Canvas, Blackboard, Moodle and D2L import. A GET like the other downloads, for the
     owner only."""
     ctx = get_ctx(request)
-    html, title, job_ref, state, version = _canvas_source(request, user, job_id, "cartridge", None)
-    name = cartridge_filename(title, job_ref)
+    html, title, job_ref, base, state, version = _canvas_source(
+        request, user, job_id, "cartridge", None
+    )
+    name = cartridge_filename(base)
     if is_head(request):
         return head_reply("application/zip", output.file_name(name, state))
     data = export_store.get_or_build(
@@ -2632,7 +2672,7 @@ def download_cartridge(request: Request, job_id: str, user: UserDep) -> Response
         "cartridge",
         html,
         title,
-        lambda: export_cartridge.build_cartridge(_canvas_export(html, title, job_ref, None)),
+        lambda: export_cartridge.build_cartridge(_canvas_export(html, title, job_ref, base, None)),
     )
     events.record_download(
         ctx.factory,
@@ -2686,6 +2726,12 @@ def combine_page(request: Request, job_id: str, user: UserDep) -> Response:
         return _combine_page(request, session, job)
 
 
+def combined_filename(first: Job, ref: str) -> str:
+    """The joined file's name: the source file's, with "-combined" (`download_filename`)."""
+    title = combine_rules.title_of(first)
+    return download_filename(combine_rules.source_filename(first), title, ref, extra="-combined")
+
+
 @router.get("/jobs/{job_id}/combine")
 def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "html") -> Response:
     """One HTML file from the finished parts of this document's source that the owner still
@@ -2707,16 +2753,13 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
         if len(kept) < 2:  # nothing to join yet: the page says what each part still needs
             return _combine_page(request, session, job)
         if is_head(request):  # the name and type only: nothing joined, no clock restarted
-            head_name = download_filename(
-                f"{combine_rules.title_of(kept[0].job)} combined", job.part_group or job.id
-            )
+            head_name = combined_filename(kept[0].job, job.part_group or job.id)
             if file_type == "html":
                 return head_reply("text/html; charset=utf-8", head_name)
             return head_reply(
                 exports.media_type(file_type), head_name.removesuffix(".html") + "." + file_type
             )
-        title = combine_rules.title_of(kept[0].job)
-        name = download_filename(f"{title} combined", job.part_group or job.id)
+        name = combined_filename(kept[0].job, job.part_group or job.id)
         media = "text/html; charset=utf-8"
         if file_type != "html":
             name = name.removesuffix(".html") + "." + file_type
@@ -2793,8 +2836,9 @@ def export_failed_words(version: str, code: str) -> str:
 
 def _canvas_source(
     request: Request, user: CurrentUser, job_id: str, file_type: str, number: str | None
-) -> tuple[str, str, str, output.ExportState, int]:
-    """(html, title, job id, state, result version) of the finished document for a Canvas
+) -> tuple[str, str, str, str, output.ExportState, int]:
+    """(html, title, job id, file name without its ending, state, result version) of the
+    finished document for a Canvas
     download: done, up to date, through the draft gate `output.check` (a draft carries its
     banner). The deletion clock restarts, except for a HEAD, which only asks (`head_reply`)."""
     ctx = get_ctx(request)
@@ -2802,10 +2846,13 @@ def _canvas_source(
         job = job_access(session, job_id, user, VIEW)
         role = role_of(session, job, user)
         state = output.check(request, job, role, file_type, course=number or "")
-        if is_head(request):  # the headers need the title only, not a re-render
-            return "", documents.document_title(job).text, job.id, state, 0
+        if is_head(request):  # the headers need the name only, not a re-render
+            title = documents.document_title(job).text
+            base = download_filename(job.filename, title, job.id).removesuffix(".html")
+            return "", title, job.id, base, state, 0
         job = current_html(ctx, session, job)
         title = documents.document_title(job).text
+        base = download_filename(job.filename, title, job.id).removesuffix(".html")
         html, job_ref, version = (
             served_html(ctx, session, job, state),
             job.id,
@@ -2813,19 +2860,23 @@ def _canvas_source(
         )
         if is_owner(job, user):  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity, as for the HTML
-    return html, title, job_ref, state, version
+    return html, title, job_ref, base, state, version
 
 
 def _canvas_export(
-    html: str, title: str, job_ref: str, number: str | None
+    html: str, title: str, job_ref: str, base: str, number: str | None
 ) -> export_canvas.CanvasExport:
-    """The document's HTML exported for Canvas. A picture the export cannot hold is a 409
-    page, and the HTML file stays available."""
+    """The document's HTML exported for Canvas, in a Files folder named like the zip (`base`,
+    the uploaded file's name), or from the title when that name has no ASCII letter or digit.
+    A picture the export cannot hold is a 409 page, and the HTML file stays available."""
+    folder = export_canvas.folder_name(base.removesuffix(f"-{job_ref[:6]}"), job_ref)
+    if folder == export_canvas.folder_name("", job_ref):
+        folder = export_canvas.folder_name(title, job_ref)
     try:
         return export_canvas.export_canvas(
             html,
             title=title,
-            folder=export_canvas.folder_name(title, job_ref),
+            folder=folder,
             course_number=number,
         )
     except export_canvas.CanvasExportError as exc:
@@ -2951,9 +3002,14 @@ def _delete_now(request: Request, job_id: str, user: CurrentUser) -> Response:
 
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER)
+        # The line says which document went (at the end of a term an office deletes tens of
+        # them) by what My documents shows beside it, its upload time and pages: a notice lives
+        # in the session cookie, which carries no content (`deps.flash`), so not its name.
+        pages = f" ({documents.plural(job.page_count, 'page', 'pages')})" if job.page_count else ""
+        named = f"The document uploaded {format_when(job.created_at)}{pages}"
         # The one supported deletion path: counts the job's categories before deleting.
         delete_jobs(session, [job.id])
         events.forget_upload(session, job_id)  # the file's fingerprint goes with it
     log_event(logger, "job_deleted", job_id=job_id, reason="user")
-    flash(request, "Your document and everything made from it have been deleted.", kind="success")
+    flash(request, f"{named} and everything made from it have been deleted.", kind="success")
     return RedirectResponse("/app", status_code=303)
